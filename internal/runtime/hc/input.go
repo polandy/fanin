@@ -56,7 +56,7 @@ func (r *Runtime) deliver(ctx context.Context, h runtime.RunHandle, text string,
 }
 
 // confirm checks that the sent text left the input box; text still in it gets Enter only, up to UnsentEnters times,
-// never a second send (HC-22, HC-23).
+// never a second send, and only once it is one whole paste (HC-22, HC-23, AW-63).
 func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, answer []byte, sent string) error {
 	status := answerStatus(answer)
 	for enters := 0; ; enters++ {
@@ -65,20 +65,15 @@ func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, answer []byt
 				return err
 			}
 		}
-		text, err := r.readScreen(ctx, h.Pane, InputLines)
-		if hcKind(err) == kindNotFound {
-			return r.promptRefused(h, kindNotFound, err)
-		}
-		if err != nil {
-			return fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of terminal %s is unreadable: %w",
-				runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
-		}
-		if !screen.Unsent(text, sent) {
-			return nil
+		left, whole, err := r.inBox(ctx, h, sent)
+		if err != nil || !left {
+			return err
 		}
 		if enters == r.cfg.UnsentEnters {
-			return fmt.Errorf("%w: the prompt to %s of task %s stayed in the input box of terminal %s after %d Enters "+
-				"(status %s); look at the terminal", runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, enters, status)
+			return unsubmitted(h, enters, whole, status)
+		}
+		if !whole {
+			continue
 		}
 		out, err := r.press(ctx, h, KeyEnter)
 		if err != nil {
@@ -88,6 +83,30 @@ func (r *Runtime) confirm(ctx context.Context, h runtime.RunHandle, answer []byt
 			status = s
 		}
 	}
+}
+
+// inBox reads the input box after a send: left says sent is still in it, whole that it may take Enter.
+func (r *Runtime) inBox(ctx context.Context, h runtime.RunHandle, sent string) (left, whole bool, err error) {
+	text, err := r.readScreen(ctx, h.Pane, InputLines)
+	if hcKind(err) == kindNotFound {
+		return false, false, r.promptRefused(h, kindNotFound, err)
+	}
+	if err != nil {
+		return false, false, fmt.Errorf("%w: prompt to %s of task %s sent, but the input box of terminal %s is "+
+			"unreadable: %w", runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, err)
+	}
+	return screen.Unsent(text, sent), screen.Collapsed(text, sent), nil
+}
+
+// unsubmitted is the error of a text still in the box after the last look: half a paste is ErrPasteBroken.
+func unsubmitted(h runtime.RunHandle, looks int, whole bool, status string) error {
+	if !whole {
+		return fmt.Errorf("%w: only part of the prompt to %s of task %s stood in the input box of terminal %s after "+
+			"%d looks; no Enter on half a prompt, look at the terminal", runtime.ErrPasteBroken, h.Agent, h.TaskID,
+			h.Pane, looks+1)
+	}
+	return fmt.Errorf("%w: the prompt to %s of task %s stayed in the input box of terminal %s after %d Enters "+
+		"(status %s); look at the terminal", runtime.ErrNotSubmitted, h.Agent, h.TaskID, h.Pane, looks, status)
 }
 
 // answerStatus is the status word of hc's answer to a send or a key, or statusUnreported.

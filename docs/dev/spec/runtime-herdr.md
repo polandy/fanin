@@ -8,7 +8,7 @@ adapter. Every herdr call goes through `runtime.Runner`, every wait through the 
 | Method | Does |
 |---|---|
 | `Start(ctx, RunSpec) (RunHandle, error)` | workspace, tab, agent start, prompt; returns once the agent works |
-| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13); text left in the box gets Enter only, and text still there after `UnsentEnters` Enters is `ErrNotSubmitted` (SP-30) |
+| `Prompt(ctx, RunHandle, text) error` | sends text; a refusal is an error at once (SP-5, AW-13); text left in the box gets Enter only, and text still there after `UnsentEnters` Enters is `ErrNotSubmitted` (SP-30); only part of the text in the box gets no Enter and is `ErrPasteBroken` (AW-63) |
 | `Observe(ctx, RunHandle) (<-chan RunEvent, error)` | polls herdr and the pane and streams `RunEvent`s (see Observe) |
 | `Stop(ctx, RunHandle) error` | closes the run's pane, never its tab (FP-7, MG-7); asks `agent get` first: a gone agent, or one in another pane, counts as closed and an unknown status is an error (WD-23) |
 
@@ -19,7 +19,7 @@ are slot names without a lane (C-SLOTS). `RunHandle` names host, agent, workspac
 
 Errors are sentinels in `internal/runtime`, matched with `errors.Is`: `ErrInvalidSpec`, `ErrOddAnswer`,
 `ErrStartFailed`, `ErrAgentTaken`, `ErrTrustDialog`, `ErrPromptRefused`, `ErrNotWorking`, `ErrStatusUnknown`,
-`ErrUnreachable`, `ErrNotSubmitted`.
+`ErrUnreachable`, `ErrNotSubmitted`, `ErrPasteBroken`.
 Each wraps herdr's `*runtime.ExitError` where there is one, and names the agent, pane and tab.
 
 ## herdr commands
@@ -66,7 +66,8 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
    e.g. `❯ [Pasted text #1 +36 lines]`) and that herdr calls `working` has taken the prompt: the start ends.
    Unsent input gets Enter only, never a second paste, even while herdr already calls the agent `working` (SP-29);
    an empty input box (claude: `❯` alone or with its `Try "` hint; opencode: `┃  Ask anything`) gets the prompt
-   again, any other box gets Enter (SP-6). After the last check it is `ErrNotWorking` with the status; when the
+   again, any other box gets Enter (SP-6), except a box that holds only the start of the prompt: it gets neither,
+   and after the last check it is `ErrNotWorking` wrapping `ErrPasteBroken` (AW-63). After the last check it is `ErrNotWorking` with the status; when the
    prompt still sits in the box it also wraps `ErrPromptRefused` and says so, naming the agent and the pane (SP-29).
 
 A failed pane read, resend or Enter is an error, not a skipped step.
@@ -122,6 +123,23 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
   the last Enter has passed. Text left after the last Enter is one `stalled` event with reason `unsent-input`; the
   next input fanin sends starts the count again. Text fanin did not send gets no Enter: fanin's text is a paste
   placeholder or the start of the text it last pasted to that agent, a grey suggestion is not (AW-48).
+- **Paste check (AW-63).** Fanin presses Enter on its own text only when the paste is whole: claude collapsed it
+  into its placeholder (`[Pasted text #1 +42 lines]`), or all of the sent text stands inline in the box, which
+  claude does for a short paste (`screen.Collapsed`). A box that holds only the start of the sent text is a half
+  paste: no Enter, which would submit half a prompt, and no second paste, which would add to it. The confirm step
+  looks `UnsentEnters` more times, `WorkCheckInterval` apart, for the rest to arrive, then answers
+  `ErrPasteBroken`, which never wraps `ErrNotSubmitted`. The observer sends one `stalled` event with reason
+  `paste-broken`, without `Unsent`, instead of the Enter.
+- **Acknowledgement (AW-62).** A pasted text counts as delivered only once the worker acknowledges it: a liveness
+  beat (`heartbeat` or `hook_progress`, OB-16) at or after the paste, read through `Config.Acks` (the store's
+  `LastSeen`; nil checks nothing). Busy state is never guessed from the pane. Each probe on a working or idle
+  agent, once fanin's text has left the box (AW-8 is done), looks: the window starts at the first probe that sees
+  the paste. Without a beat for `AckWait` (5 min) the observer pastes the same text once more through `Prompt` and
+  logs `message re-sent, no acknowledgement`; without one for another `AckWait` it sends one `stalled` event with
+  reason `unacknowledged`. A failed re-send sends it at once. A dialog probe looks at nothing, so nothing is pasted
+  into a dialog. A run that never sent a beat (no hooks, no MCP, e.g. opencode) cannot acknowledge and is not
+  checked; an unreadable beat is logged and decides nothing until the next probe. Keys and dialog answers are not
+  checked. The state lives in the observer: a fanind restart forgets an open check.
 - **Last words (AW-12).** `LastWords` is the last 5 non-empty lines above the input box, so the box and the footer
   are dropped. `Tail` is the whole pane read; the daemon stores it per run.
 
@@ -146,6 +164,8 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
 | `MaxBGWaits` | 50 slices | AW-3 |
 | `UnsentEnters` | 2 Enters per fanin input | AW-8 |
 | `SubmitGrace` | 120 s after an Enter | AW-8 |
+| `AckWait` | 5 min per paste and per re-send | AW-62 |
+| `Acks` | nil (no check); fanind sets the store | AW-62 |
 
 They are not in the YAML config yet; the daemon wiring adds them when it starts workers.
 
