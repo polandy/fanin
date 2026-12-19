@@ -198,7 +198,7 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
   - `scripts/check-go-statements.sh` (`make check-go-statements`, in `ci-checks`): a `go` statement outside
     `internal/safego` fails; start goroutines with `safego.Go`. forbidigo cannot see `go` statements. Test files are exempt;
     `scripts/test-checks.sh` has the fixtures.
-  - containedctx: no `context.Context` in a struct field. revive `context-as-argument`: `ctx` is the first parameter.
+  - containedctx: no `context.Context` in a struct field. revive `context-as-argument`: `ctx` is the first parameter (test helpers exempt).
 - errcheck runs with `check-blank: true`, so `_ = f()` on an error is a finding. Named exclusions only:
   `(*os.File).Close`, `os.Remove`, `(*database/sql.Rows).Close`, `(*database/sql.Tx).Rollback`, `(io.Closer).Close`,
   `http.ResponseWriter.Write`, and the `Write`/`WriteString` of `bytes.Buffer`, `strings.Builder` and `hash.Hash`.

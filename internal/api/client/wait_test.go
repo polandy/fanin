@@ -75,7 +75,7 @@ func status(code int) func(http.ResponseWriter) {
 	}
 }
 
-func startWait(ctx context.Context, t *testing.T, srv *httptest.Server, clk clock.Clock) <-chan waitResult {
+func startWait(t *testing.T, ctx context.Context, srv *httptest.Server, clk clock.Clock) <-chan waitResult {
 	t.Helper()
 	res := make(chan waitResult, 1)
 	c := client.New(srv.URL, token, srv.Client())
@@ -99,7 +99,7 @@ func TestWaitReconnect(t *testing.T) {
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
 		clk := newSignalClock()
-		res := startWait(context.Background(), t, srv, clk)
+		res := startWait(t, context.Background(), srv, clk)
 		clk.Advance(<-clk.armed)
 		got := <-res
 		if got.err != nil {
@@ -116,7 +116,7 @@ func TestWaitReconnect(t *testing.T) {
 		fake := &waitServer{steps: []func(http.ResponseWriter){status(http.StatusUnauthorized)}}
 		srv := httptest.NewServer(fake)
 		t.Cleanup(srv.Close)
-		got := <-startWait(context.Background(), t, srv, newSignalClock())
+		got := <-startWait(t, context.Background(), srv, newSignalClock())
 		var apiErr *client.Error
 		if !errors.As(got.err, &apiErr) || apiErr.Status != http.StatusUnauthorized {
 			t.Errorf("err = %v, want the 401", got.err)
@@ -131,7 +131,7 @@ func TestWaitReconnect(t *testing.T) {
 		t.Cleanup(srv.Close)
 		ctx, cancel := context.WithCancel(context.Background())
 		clk := newSignalClock()
-		res := startWait(ctx, t, srv, clk)
+		res := startWait(t, ctx, srv, clk)
 		<-clk.armed
 		cancel()
 		if got := <-res; !errors.Is(got.err, context.Canceled) {
