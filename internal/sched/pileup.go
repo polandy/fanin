@@ -43,7 +43,7 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
-		o.Paths = t.AllowedPaths
+		o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held, s.undriven.flagged[t.ID]); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
@@ -88,10 +88,15 @@ func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	return string(t.State), model.UnparkOwner, nil
 }
 
-// limits are the project's PR limits, with the serial_parallel disjoint rule of a serial project (SCENARIOS CH-60).
+// limits are the project's PR limits, with the serial_parallel disjoint or lanes rule of a serial project (SCENARIOS
+// CH-60, CH-64).
 func limits(p config.Project) model.Limits {
-	return model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
+	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
 		Slots: p.MaxParallel, Overlap: scope.PathsOverlap}
+	if p.LanesOn() {
+		l.Lanes, l.DefaultLane = p.LaneNames(), p.DefaultLane()
+	}
+	return l
 }
 
 // holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a disjoint project, which the owner

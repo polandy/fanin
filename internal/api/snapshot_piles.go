@@ -26,8 +26,13 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 	for _, p := range info {
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
 			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs), Serial: p.Serial,
-			Disjoint: p.Serial && p.SerialParallel != "", Slots: p.MaxParallel,
+			Disjoint: p.Serial && p.SerialParallel == wire.SerialParallelDisjoint, Slots: p.MaxParallel,
 			Overlap: scope.PathsOverlap}
+		if p.Serial && p.SerialParallel == wire.SerialParallelLanes {
+			l := limits[p.Name]
+			l.Lanes, l.DefaultLane = p.Lanes, p.DefaultLane
+			limits[p.Name] = l
+		}
 	}
 	classified := classify(tasks, holds, open, undriven)
 	out := map[string]model.Skip{}
@@ -78,7 +83,7 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Paths = t.AllowedPaths
+			o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
 			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR),
 				undriven[t.ID])
 			out[project] = append(out[project], o)

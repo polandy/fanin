@@ -12,6 +12,8 @@ const (
 	EditFieldModel    = "model"
 	EditFieldPriority = "priority"
 	EditFieldAfter    = "after"
+	// EditFieldLane is the field of the owner's re-tag of a queued task's lane (SCENARIOS CH-66).
+	EditFieldLane = "lane"
 )
 
 // EditDetail starts the task_edited detail; the changed fields follow, comma-separated (SCENARIOS IN-7).

@@ -91,6 +91,7 @@ cmd_task.go runTaskAdd: --branch string
 cmd_task.go runTaskAdd: --fix-for string
 cmd_task.go runTaskAdd: --force bool
 cmd_task.go runTaskAdd: --label value
+cmd_task.go runTaskAdd: --lane string
 cmd_task.go runTaskAdd: --milestone string
 cmd_task.go runTaskAdd: --model string
 cmd_task.go runTaskAdd: --plan string

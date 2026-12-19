@@ -49,6 +49,11 @@ running daemon. Each project line shows:
   task), and the active holds; a `merge` or `stop` hold names its reason, the failed post-merge hook's last
   output line.
 
+A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
+`lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
+hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
+lane and are not listed.
+
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
 ## fanin why
@@ -150,6 +155,8 @@ fanin task resume t1 --reason "budget raised"                       # queue a pa
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
+fanin task add --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
+fanin task lane t3 backend                                          # move queued t3 into lane backend
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
 fanin task batch alpha t4=top t5=after:t4 t3=high                 # several moves and priorities in one go; prints the undo
@@ -185,7 +192,9 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
   no ordinary task starts and the waiting tasks show `parked PRs at the ceiling`. A project with `serial: true`
   starts no second task while one has an open PR or a live worker, even while that one asks you or gates; the
   next starts after its merge or cancel; with `serial_parallel: disjoint` a task whose `allowed_paths` overlap no
-  holder's starts beside it, and an overlapping one shows `paths overlap <task>`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  holder's starts beside it, and an overlapping one shows `paths overlap <task>`; with `serial_parallel: lanes` one
+  task per lane holds it, the highest-priority ready task of a free lane starts, and a task of a busy lane shows
+  `waits on <task>: lane <name> busy` (see Lanes below). The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
   `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
@@ -358,6 +367,14 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
 - `task import` reads one `model|task` per line; `#` lines and blank lines are skipped but counted. Each task waits
   for the one before it. Importing a changed file again adds only the new lines.
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
+- Lanes (`serial_parallel: lanes`): `task add --lane <name>` puts the task in that lane of the project; without it
+  fanind picks the first lane whose `paths` cover all the task's `allowed_paths` apart from `docs/**`,
+  `cmd/**/testdata/**` and `quality/**`, else the default lane (the one without `paths`); a task without
+  `allowed_paths` goes to the default lane. A lane the project does not have, or `--lane` on a project without
+  lanes, is refused (exit 2) and nothing is queued. `task lane <task> <name>` moves a queued task into another lane
+  and logs `task_edited` with `edited: lane <old> -> <new>`; a task that is not queued is refused (exit 1). One task
+  per lane holds the project; a task of a busy lane waits with `waits on <task>: lane <name> busy` while the other
+  lane's highest-priority ready task starts. `task list`, the snapshot and the queue view show each task's lane.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
@@ -897,7 +914,8 @@ Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer to
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-`return_slots` (when set), `serial` (when on), `serial_parallel` (when `disjoint`), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`return_slots` (when set), `serial` (when on), `serial_parallel` (when `disjoint` or `lanes`, with `lanes` and
+`default_lane` for the latter), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Terminal client

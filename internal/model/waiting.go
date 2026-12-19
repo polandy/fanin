@@ -142,12 +142,15 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	return Waiting{Kind: WaitHold, Short: "held", Text: sk.Detail}
 }
 
-// disjointWaiting is the waiting line of a serial_parallel disjoint refusal; false for a plain serial one
-// (SCENARIOS CH-60).
+// disjointWaiting is the waiting line of a serial_parallel disjoint or lanes refusal; false for a plain serial one
+// (SCENARIOS CH-60, CH-64).
 func disjointWaiting(sk Skip) (Waiting, bool) {
 	on := sk.Wait.Task
 	w := Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(on)}
 	switch {
+	case sk.Lane != "":
+		w.Short = "lane " + sk.Lane + " busy"
+		w.Text = LaneBusy(on, sk.Lane)
 	case sk.Unscoped:
 		w.Text = fmt.Sprintf("waits on %s: serial project, a task without allowed_paths runs alone", on)
 	case sk.Overlap:

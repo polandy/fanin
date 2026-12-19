@@ -60,6 +60,7 @@ func startOwnerDaemonWith(t *testing.T, options []string) (*store.Store, *cliDel
 	})
 	del := &cliDeliverer{}
 	svc := owner.New(st, del, nil)
+	svc.SetLaneCheck(testLanes)
 	reg := api.NewRegistry()
 	api.RegisterBuiltins(reg)
 	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, ConfirmToken: statusConfirm, Clock: clk, Registry: reg,

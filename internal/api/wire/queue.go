@@ -23,6 +23,8 @@ type QueueEntry struct {
 	Priority string `json:"priority"`
 	Rank     int64  `json:"rank"`
 	FixLane  bool   `json:"fix_lane,omitempty"`
+	// Lane is the task's lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).
+	Lane string `json:"lane,omitempty"`
 	// Position counts from 1 in the order the picker tries the ready tasks; 0 for a task that waits on an after.
 	Position int `json:"position"`
 	// Overlap is true when the task's allowed paths overlap an active PR and the picker ranks it behind the others.
