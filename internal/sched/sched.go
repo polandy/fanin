@@ -166,8 +166,6 @@ type Scheduler struct {
 	cursor       int64
 	cursors      map[string]int64
 	savedCursors map[string]int64
-	// rate is the account-wide hold on forge calls after a rate limit (GH-95).
-	forgeHold rateHold
 	// errHold is each project a failed step holds until.
 	errHold map[string]time.Time
 	watched map[model.RunID]*watch

@@ -175,11 +175,6 @@ const (
 	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
 	// (SCENARIOS GH-35).
 	EventForgeRateLimited EventType = "forge_rate_limited"
-	// EventForgeHoldStarted records the start of the account-wide hold on forge calls after a rate limit; its detail
-	// names the reset (SCENARIOS GH-95).
-	EventForgeHoldStarted EventType = "forge_hold_started"
-	// EventForgeHoldLifted records the end of that hold (SCENARIOS GH-95).
-	EventForgeHoldLifted EventType = "forge_hold_lifted"
 	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
 	// names the reset (SCENARIOS GH-65).
 	EventModelQuotaLimited EventType = "model_quota_limited"

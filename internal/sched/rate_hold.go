@@ -25,15 +25,15 @@ type rateHold struct {
 // a hold; only the start of a hold appends an event.
 func (s *Scheduler) startRateHold(ctx context.Context, p config.Project, run model.Run, reset time.Time) error {
 	until := reset.Add(gate.RateLimitMargin)
-	if s.forgeHold.until.After(until) {
+	if s.heads.forge.until.After(until) {
 		return nil
 	}
-	started := s.forgeHold.until.IsZero()
-	s.forgeHold.until = until
+	started := s.heads.forge.until.IsZero()
+	s.heads.forge.until = until
 	if !started {
 		return nil
 	}
-	s.forgeHold.project, s.forgeHold.task = p.Name, run.TaskID
+	s.heads.forge.project, s.heads.forge.task = p.Name, run.TaskID
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: forge rate limited, holding forge calls", "until", until)
 	detail := fmt.Sprintf("forge calls held until %s: the account is rate limited", reset.UTC().Format(forge.RateLimitClockFormat))
 	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -46,12 +46,12 @@ func (s *Scheduler) startRateHold(ctx context.Context, p config.Project, run mod
 // rateHeld reports whether the account's hold keeps run from calling the forge; it then arms a timer of kind at the
 // end of the hold. The first call after the hold ends lifts it with one event.
 func (s *Scheduler) rateHeld(ctx context.Context, p config.Project, run model.Run, kind string) (bool, error) {
-	if s.forgeHold.until.IsZero() {
+	if s.heads.forge.until.IsZero() {
 		return false, nil
 	}
-	if now := s.d.Clock.Now(); !now.Before(s.forgeHold.until) {
-		hold := s.forgeHold
-		s.forgeHold = rateHold{}
+	if now := s.d.Clock.Now(); !now.Before(s.heads.forge.until) {
+		hold := s.heads.forge
+		s.heads.forge = rateHold{}
 		return false, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventForgeHoldLifted, Project: hold.project,
 				TaskID: hold.task, Detail: "forge calls resume: the rate limit is over"})
@@ -59,7 +59,7 @@ func (s *Scheduler) rateHeld(ctx context.Context, p config.Project, run model.Ru
 		})
 	}
 	return true, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind, DueAt: s.forgeHold.until})
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind, DueAt: s.heads.forge.until})
 		return err
 	})
 }

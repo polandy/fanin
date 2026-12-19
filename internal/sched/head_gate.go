@@ -24,6 +24,8 @@ const HeadDetail = "PR head moved"
 type headState struct {
 	gated, moving      map[model.TaskID]string
 	polls, again, owed map[model.TaskID]bool
+	// forge is the account-wide hold on forge calls after a rate limit (GH-95).
+	forge rateHold
 }
 
 func newHeadState() headState {
