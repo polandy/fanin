@@ -113,6 +113,14 @@ func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string
 		})
 }
 
+// SetLane calls POST /api/v1/tasks/{id}/lane with a lane of the task's project (SCENARIOS CH-66).
+func (c *Client) SetLane(ctx context.Context, task, lane string) (wire.Ack, error) {
+	return ack("POST /api/v1/tasks/{id}/lane", wire.LaneRequest{Lane: lane},
+		func(ct string, b io.Reader) (*http.Response, error) {
+			return c.gen.PostTasksIdLaneWithBody(ctx, task, ct, b)
+		})
+}
+
 // SetPriority calls POST /api/v1/tasks/{id}/priority with high, normal or low (SCENARIOS OA-20, CH-42).
 func (c *Client) SetPriority(ctx context.Context, task, priority string) (wire.Ack, error) {
 	return ack("POST /api/v1/tasks/{id}/priority", wire.PriorityRequest{Priority: priority},

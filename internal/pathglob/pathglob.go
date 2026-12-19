@@ -76,10 +76,7 @@ var escapes = strings.NewReplacer(`\[`, "[", `\]`, "]", `\*`, "*", `\?`, "?")
 // Match reports whether file is inside pattern: a path ending in "/" holds everything below it, "*" stays in one
 // directory and a "**" segment spans any number of directories.
 func Match(pattern, file string) bool {
-	if dir, ok := strings.CutSuffix(pattern, "/"); ok {
-		pattern = dir + "/" + anyDirs
-	}
-	return matchSegs(strings.Split(pattern, "/"), strings.Split(file, "/"))
+	return matchSegs(strings.Split(dirGlob(pattern), "/"), strings.Split(file, "/"))
 }
 
 func matchSegs(pat, segs []string) bool {
@@ -99,6 +96,39 @@ func matchSegs(pat, segs []string) bool {
 	}
 	ok, err := path.Match(pat[0], segs[0])
 	return err == nil && ok && matchSegs(pat[1:], segs[1:])
+}
+
+// Covers reports whether every file glob may name also matches pattern, judged conservatively: a "*" or "**" of glob
+// is covered only by a pattern segment that matches it as text, and a "**" of glob only by a "**" of pattern.
+func Covers(pattern, glob string) bool {
+	return coverSegs(strings.Split(dirGlob(pattern), "/"), strings.Split(dirGlob(glob), "/"))
+}
+
+// dirGlob turns a path ending in "/" into the glob of everything below it.
+func dirGlob(p string) string {
+	if dir, ok := strings.CutSuffix(p, "/"); ok {
+		return dir + "/" + anyDirs
+	}
+	return p
+}
+
+func coverSegs(pat, segs []string) bool {
+	if len(pat) == 0 {
+		return len(segs) == 0
+	}
+	if pat[0] == anyDirs {
+		for i := 0; i <= len(segs); i++ {
+			if coverSegs(pat[1:], segs[i:]) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(segs) == 0 || segs[0] == anyDirs {
+		return false
+	}
+	ok, err := path.Match(pat[0], segs[0])
+	return err == nil && ok && coverSegs(pat[1:], segs[1:])
 }
 
 // ExpandBraces expands each {a,b} group of p, as a shell does, into at most MaxPaths paths; ok is false for an

@@ -44,6 +44,24 @@ func runTaskExpedite(ctx context.Context, g Globals, out cli.Output, args []stri
 }
 
 // runTaskPriority sets the priority of a queued task (SCENARIOS OA-20).
+// runTaskLane runs fanin task lane <task> <lane>: it re-tags a queued task into a lane of its project (SCENARIOS CH-66).
+func runTaskLane(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	if len(args) != 2 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("task lane needs a task and a lane: fanin task lane <task> <lane>")
+	}
+	id := args[0]
+	c, err := daemonClient(g, "task lane")
+	if err != nil {
+		return err
+	}
+	ack, err := c.SetLane(ctx, id, args[1])
+	if err != nil {
+		return taskError("task lane "+id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
+}
+
 func runTaskPriority(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) != 2 {
 		return cli.Usagef("task priority needs a task and a priority: fanin task priority <task> %s|%s|%s",

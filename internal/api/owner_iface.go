@@ -33,6 +33,8 @@ type Owner interface {
 	ResumeTask(ctx context.Context, task model.TaskID, reason string) error
 	ReleaseTask(ctx context.Context, task, drop model.TaskID, reason string) error
 	SetPriority(ctx context.Context, task model.TaskID, p model.Priority) error
+	// SetLane re-tags a queued task into a lane of its project (SCENARIOS CH-66).
+	SetLane(ctx context.Context, task model.TaskID, lane string) error
 	MoveTask(ctx context.Context, task model.TaskID, place model.Placement, ref model.TaskID) error
 	QueueBatch(ctx context.Context, project string, b model.QueueBatch) (model.QueueBatchResult, error)
 	ExpediteMatched(ctx context.Context, task model.TaskID, reason string, opts model.ExpediteOpts) (model.FixMatch, error)
