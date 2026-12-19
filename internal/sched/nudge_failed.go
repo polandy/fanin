@@ -85,3 +85,18 @@ func (s *Scheduler) nudgeGone(ctx context.Context, p config.Project, run model.R
 
 // GoneFirstInstruction leads the handover note that carries the undelivered nudge into the fresh run.
 const GoneFirstInstruction = "Your first instruction, which the previous worker never received: "
+
+// nudgeLost takes a nudge the runtime did not deliver: half a paste in the box stalls the run, which hands it over
+// (AW-63); any other cause fails it (AW-13).
+func (s *Scheduler) nudgeLost(ctx context.Context, p config.Project, run model.Run, cause error) {
+	if !errors.Is(cause, runtime.ErrPasteBroken) {
+		s.nudgeFailed(ctx, p, run, cause)
+		return
+	}
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: nudge pasted only in part", "agent",
+		run.Worker.Agent, "err", cause)
+	if err := s.stall(ctx, p, run.ID, StalledDetail+string(runtime.StallPasteBroken), model.StallPasteBroken,
+		""); err != nil {
+		s.fail(ctx, err)
+	}
+}

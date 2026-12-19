@@ -35,6 +35,8 @@ var (
 	ErrTerminalGone = errors.New("runtime: terminal gone")
 	// ErrNotSubmitted is returned when a sent text stays in the agent's input box after the Enter retries.
 	ErrNotSubmitted = errors.New("runtime: message not submitted")
+	// ErrPasteBroken is returned when the input box holds only part of a sent text, so no Enter may submit it.
+	ErrPasteBroken = errors.New("runtime: paste not collapsed")
 	// ErrNotWorking is returned when the agent did not start working after the prompt.
 	ErrNotWorking = errors.New("runtime: agent not working")
 	// ErrStatusUnknown is returned when the runtime cannot say whether the agent lives.
@@ -146,6 +148,10 @@ const (
 	StallBGShell StallReason = "bg-shell"
 	// StallUnsentInput is fanin's text still in the input box after UnsentEnters Enters.
 	StallUnsentInput StallReason = "unsent-input"
+	// StallUnacked is fanin's text and its re-send with no worker beat after either (AW-62).
+	StallUnacked StallReason = StallReason(model.StallUnacknowledged)
+	// StallPasteBroken is fanin's text only partly in the input box; it gets no Enter (AW-63).
+	StallPasteBroken StallReason = "paste-broken"
 )
 
 // DialogUnreadable is the dialog text when the pane shows no readable question.
