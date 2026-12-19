@@ -37,13 +37,9 @@ func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, 
 		if t.State != model.TaskQueued || t.DuplicateOf != "" {
 			continue
 		}
-		free := true
-		for _, dep := range t.After {
-			end, err := model.ResolveAfter(dep, lookup)
-			if err != nil {
-				return nil, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
-			}
-			free = free && end.State == model.TaskDone
+		free, err := s.edgesFree(ctx, t, lookup)
+		if err != nil {
+			return nil, err
 		}
 		if free {
 			ready = append(ready, t)
@@ -79,4 +75,29 @@ func (t *Tx) NextTaskID(ctx context.Context, project string) (model.TaskID, erro
 			return "", err
 		}
 	}
+}
+
+// edgesFree reports whether every after edge of t is met: the end of its chain is done and, at the verified level, its
+// post-merge hook passed (SCENARIOS CH-65, CH-66).
+func (s *Store) edgesFree(ctx context.Context, t model.Task, lookup func(model.TaskID) (model.Task, error)) (bool, error) {
+	free := true
+	for _, dep := range t.After {
+		end, err := model.ResolveAfter(dep, lookup)
+		if err != nil {
+			return false, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
+		}
+		if end.State != model.TaskDone {
+			free = false
+			continue
+		}
+		if !t.NeedsVerified(dep) {
+			continue
+		}
+		hooks, err := s.HookOutcomesOf(ctx, []model.TaskID{end.ID})
+		if err != nil {
+			return false, err
+		}
+		free = free && hooks[end.ID] == model.HookPassed
+	}
+	return free, nil
 }
