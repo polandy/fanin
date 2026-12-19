@@ -128,38 +128,6 @@ func scanRun(sc scanner) (model.Run, error) {
 	return r, nil
 }
 
-func scanEvent(sc scanner) (model.Event, error) {
-	var (
-		ev             model.Event
-		typ, task, run string
-		at             int64
-	)
-	var from, to, attrs string
-	if err := sc.Scan(&ev.Seq, &typ, &ev.Project, &task, &run, &at, &ev.Detail, &from, &to, &ev.Actor, &attrs); err != nil {
-		return model.Event{}, err
-	}
-	var err error
-	if ev.Type, err = model.ParseEventType(typ); err != nil {
-		return model.Event{}, corrupt("event", fmt.Sprint(ev.Seq), err)
-	}
-	if ev.Attrs, err = model.ParseAttrs(ev.Type, attrs); err != nil {
-		return model.Event{}, corrupt("event", fmt.Sprint(ev.Seq), err)
-	}
-	for _, st := range []struct {
-		raw string
-		dst *model.TaskState
-	}{{from, &ev.From}, {to, &ev.To}} {
-		if st.raw == "" {
-			continue
-		}
-		if *st.dst, err = model.ParseTaskState(st.raw); err != nil {
-			return model.Event{}, corrupt("event", fmt.Sprint(ev.Seq), err)
-		}
-	}
-	ev.TaskID, ev.RunID, ev.At = model.TaskID(task), model.RunID(run), fromDB(at)
-	return ev, nil
-}
-
 func readTask(ctx context.Context, q querier, id model.TaskID) (model.Task, error) {
 	t, err := scanTask(q.QueryRowContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE id = ?`, string(id)))
 	if err != nil {
@@ -199,23 +167,23 @@ func (s *Store) Runs(ctx context.Context, task model.TaskID) ([]model.Run, error
 // Events returns the event log of a task in append order.
 func (s *Store) Events(ctx context.Context, task model.TaskID) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE task_id = ? ORDER BY seq`,
+		`SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? ORDER BY e.seq`,
 		string(task))
 	if err != nil {
 		return nil, fmt.Errorf("store: read events of task %q: %w", task, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
 
 // TaskEventsAfter returns up to limit events of task with a sequence number above seq, in append order.
 func (s *Store) TaskEventsAfter(ctx context.Context, task model.TaskID, seq int64, limit int) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE task_id = ? AND seq > ? ORDER BY seq LIMIT ?`,
+		`SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND e.seq > ? ORDER BY e.seq LIMIT ?`,
 		string(task), seq, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: read events of task %q after %d: %w", task, seq, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
 
 // taskMarks is the placeholders and arguments of an IN list over ids.
@@ -268,12 +236,12 @@ func (s *Store) OpenTasks(ctx context.Context) ([]model.Task, error) {
 // EventsAfter returns up to limit events with a sequence number above seq, in append order.
 func (s *Store) EventsAfter(ctx context.Context, seq int64, limit int) ([]model.Event, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE seq > ? ORDER BY seq LIMIT ?`,
+		`SELECT `+eventColumns+` FROM events e WHERE e.seq > ? ORDER BY e.seq LIMIT ?`,
 		seq, limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: read events after %d: %w", seq, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
 
 // EventsQuery selects a page of EventsFiltered; an empty Type, Task or Project does not narrow.
@@ -287,18 +255,18 @@ type EventsQuery struct {
 
 // eventsFilteredSQL builds the query and arguments of q.
 func eventsFilteredSQL(q EventsQuery) (string, []any) {
-	where, args := []string{"seq > ?"}, []any{q.After}
+	where, args := []string{"e.seq > ?"}, []any{q.After}
 	if q.Type != "" {
-		where, args = append(where, "type = ?"), append(args, string(q.Type))
+		where, args = append(where, "e.type_id = "+typeID), append(args, string(q.Type))
 	}
 	if q.Task != "" {
-		where, args = append(where, "task_id = ?"), append(args, string(q.Task))
+		where, args = append(where, "e.task_id = ?"), append(args, string(q.Task))
 	}
 	if q.Project != "" {
-		where, args = append(where, "project = ?"), append(args, q.Project)
+		where, args = append(where, "e.project_id = "+projectID), append(args, q.Project)
 	}
-	return `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events WHERE ` +
-		strings.Join(where, " AND ") + ` ORDER BY seq LIMIT ?`, append(args, q.Limit)
+	return `SELECT ` + eventColumns + ` FROM events e WHERE ` + strings.Join(where, " AND ") + ` ORDER BY e.seq LIMIT ?`,
+		append(args, q.Limit)
 }
 
 // EventsFiltered returns up to q.Limit events above q.After that match the filters, in append order (SCENARIOS AC-34).
@@ -309,13 +277,13 @@ func (s *Store) EventsFiltered(ctx context.Context, q EventsQuery) ([]model.Even
 		return nil, fmt.Errorf("store: read the event log after %d (type %q, task %q, project %q): %w", q.After, q.Type,
 			q.Task, q.Project, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
 
 // LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
 func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
-		to_state, actor, attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(task),
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+		ORDER BY e.seq DESC LIMIT 1`, string(task),
 		string(typ)))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(task))
@@ -325,8 +293,8 @@ func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.
 
 // LastProjectEvent returns the newest event of type typ of project; none is ErrNotFound.
 func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(s.db.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state,
-		to_state, actor, attrs FROM events WHERE project = ? AND type = ? ORDER BY seq DESC LIMIT 1`, project, string(typ)))
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+`
+		AND e.project_id = `+projectID+` ORDER BY e.seq DESC LIMIT 1`, string(typ), project))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of project", project)
 	}
@@ -335,12 +303,12 @@ func (s *Store) LastProjectEvent(ctx context.Context, project string, typ model.
 
 // ProjectEventsAfter returns the events of type typ of project with a sequence number above seq, in append order.
 func (s *Store) ProjectEventsAfter(ctx context.Context, project string, typ model.EventType, seq int64) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state,
-		actor, attrs FROM events WHERE project = ? AND type = ? AND seq > ? ORDER BY seq`, project, string(typ), seq)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+`
+		AND e.project_id = `+projectID+` AND e.seq > ? ORDER BY e.seq`, string(typ), project, seq)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the %s events of project %s after %d: %w", typ, project, seq, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
 
 // LastEventSeq returns the sequence number of the newest event, 0 when the log is empty.
@@ -355,7 +323,8 @@ func (s *Store) LastEventSeq(ctx context.Context) (int64, error) {
 // LastEventAt returns when the project's newest event happened; ok is false when it has none.
 func (s *Store) LastEventAt(ctx context.Context, project string) (at time.Time, ok bool, err error) {
 	var n sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(at) FROM events WHERE project = ?`, project).Scan(&n); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT (SELECT e.at FROM project_latest l JOIN events e ON e.seq = l.seq
+		WHERE l.project_id = `+projectID+`)`, project).Scan(&n); err != nil {
 		return time.Time{}, false, fmt.Errorf("store: read the last event time of %s: %w", project, err)
 	}
 	if !n.Valid {

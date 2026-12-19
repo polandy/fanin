@@ -119,8 +119,10 @@
 
 **SQ-21**
 - The reads the scheduler repeats every step (`ProjectTasks`, `OpenTasks`, `ArmedTimers`, `DueTimers`, `Holds`,
-  `AllHolds`, `OpenQuestions`, `Leases`, and the `Tx` forms) walk an index in their `ORDER BY` order: none of their
-  query plans sorts in a temp B-tree.
+  `AllHolds`, `OpenQuestions`, `Leases`, the event reads `Events`, `TaskEventsAfter`, `EventsAfter`,
+  `LastTaskEvents`, `TaskEventsOfType`, `LatestEventsOf`, `ProjectEventsAfter`, `LastTaskEvent`, `LastProjectEvent`,
+  `LastEventAt`, `LatestEvents`, `LastEventSeq`, and the `Tx` forms) walk an index in their `ORDER BY` order: none of
+  their query plans sorts in a temp B-tree.
 - Source: `docs/dev/spec/store.md`. Test: `internal/store/ordered_reads_test.go`. Mark: CHANGES (new).
 
 **SQ-22**
@@ -282,3 +284,25 @@
   under `-race -shuffle=on` on a CI runner.
 - Source: owner task fanin-1014 (2026-12-15), `docs/dev/guidelines.md` (Race-run speed). Test:
   `internal/storetest/fresh_test.go`. Mark: NEW.
+
+**SQ-45**
+- An event row stores `type_id` and `project_id` from the dictionaries `event_types` and `projects`, filled on first
+  use, and `run_no`, the run's number within the event's task (0 for none; -1 with the id kept in `event_run_ids`
+  when the run id names no run of the task). Every event type, a daemon event without project, task or run, and a
+  run id of another task read back as the `model.Event` appended; a type, project or run id no dictionary or run
+  holds is `ErrCorrupt`. The table has the indexes (`task_id`, `seq`) and (`type_id`, `seq`); `project_latest` holds
+  each project's newest event, kept by the append and repaired after a delete. Every events read of the store
+  searches an index or the `seq` key (whole-log counts, the time-window task list and the retention pass excepted),
+  and an `ORDER BY seq` read of one type sorts in no temp B-tree. The view `events_v` shows the old column names.
+- Source: owner task fanin-752 (2026-12-19), `docs/dev/spec/store.md` (Event rows). Test:
+  `internal/store/eventrow_test.go`, `internal/store/tx_test.go`, `internal/store/ordered_reads_test.go`,
+  `internal/store/events_filter_test.go`. Mark: NEW.
+
+**SQ-46**
+- Migration 0103 and the rebuild after it move the events onto lean rows in batches of `store.EventRebuildBatch`, one
+  transaction each with the watermark `event_rebuild.done_seq`. Every `seq` stays, gaps included, and a new event
+  gets a seq above the old table's sequence. An `Open` stopped between batches fails, leaves the copied batches and
+  the watermark, and a `ReadOnly()` open is `ErrSchemaMismatch`; the next `Open` resumes above the watermark with
+  no event lost or doubled, drops `events_old` and runs the maintenance pass.
+- Source: owner task fanin-752 (2026-12-19), `docs/dev/spec/store.md` (Event rows). Test:
+  `internal/store/eventrow_test.go`. Mark: NEW.

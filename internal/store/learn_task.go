@@ -132,13 +132,13 @@ func (s *Store) PRLearnCause(ctx context.Context, project string, pr int) (model
 // task, PR and the verdict's cause and summary text (SCENARIOS LR-4).
 func (s *Store) RedEvidence(ctx context.Context, project string, cause model.RedCause, from, to time.Time,
 	n int) ([]model.RedEvidence, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state,
-		actor, attrs FROM events WHERE type = ? AND at > ? AND at <= ? AND project = ? ORDER BY seq DESC`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+` AND e.at > ? AND e.at <= ?
+		AND e.project_id = `+projectID+` ORDER BY e.seq DESC`,
 		string(model.EventGateVerdict), toDB(from), toDB(to), project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the red evidence of %s %s: %w", project, cause, err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the red evidence of %s %s: %w", project, cause, err)
 	}

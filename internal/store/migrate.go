@@ -142,5 +142,12 @@ func checkSchema(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		return fmt.Errorf("%w: database schema is version %d, this build knows %d; upgrade fanin and fanind together",
 			ErrSchemaMismatch, current, len(ms))
 	}
+	pending, err := eventRebuildPending(ctx, db)
+	if err != nil {
+		return err
+	}
+	if pending {
+		return fmt.Errorf("%w: the event rows are still being rebuilt; start fanind once to finish it", ErrSchemaMismatch)
+	}
 	return nil
 }

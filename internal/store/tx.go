@@ -32,6 +32,8 @@ type Tx struct {
 	// phaser derives the phase of each touched task before the commit.
 	phaser  Phaser
 	touched []model.TaskID
+	// names maps event dictionary ids; reads in the transaction never fill it.
+	names *eventNames
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -43,7 +45,7 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 	var t *Tx
 	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
 		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget,
-			phaser: s.phaser()}
+			phaser: s.phaser(), names: s.names}
 		if err := fn(ctx, t); err != nil {
 			return err
 		}
@@ -85,17 +87,18 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	if ok, err := t.admit(ctx, ev); !ok || err != nil {
 		return 0, err
 	}
-	res, err := t.tx.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
-		to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(ev.Type), ev.Project, string(ev.TaskID),
-		string(ev.RunID), toDB(ev.At), storedDetail(ev), string(ev.From), string(ev.To), model.CapField(ev.Actor), attrs)
+	row, err := t.rowOf(ctx, ev)
 	if err != nil {
-		return 0, appendError(ev, err)
+		return 0, err
+	}
+	if err := t.checkLateOnce(ctx, ev, row); err != nil {
+		return 0, err
+	}
+	seq, err := t.insertEvent(ctx, ev, row, attrs)
+	if err != nil {
+		return 0, err
 	}
 	t.written = append(t.written, string(ev.Type))
-	seq, err := res.LastInsertId()
-	if err != nil {
-		return 0, fmt.Errorf("store: append event %q of task %q: %w", ev.Type, ev.TaskID, err)
-	}
 	if err := t.noteFact(ctx, ev, seq); err != nil {
 		return 0, err
 	}

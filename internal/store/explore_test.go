@@ -220,9 +220,11 @@ func TestExploreMigrationOnExistingDatabaseEX24(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open before the migration: %v", err)
 	}
+	leanEventsOn(t, old)
 	if err := old.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) }); err != nil {
 		t.Fatal(err)
 	}
+	leanEventsOff(t, old)
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
