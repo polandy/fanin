@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // keptQueries returns the query texts the store's connection holds prepared, sorted.
@@ -70,7 +72,30 @@ func TestOrderedReads(t *testing.T) {
 			func() error { _, err := s.AllHolds(ctx); return err },
 			func() error { _, err := s.OpenQuestions(ctx); return err },
 			func() error { _, err := s.Leases(ctx); return err },
+			// SQ-45: the per-step event reads on the lean rows.
+			func() error { _, err := s.Events(ctx, holderA); return err },
+			func() error { _, err := s.TaskEventsAfter(ctx, holderA, 0, 10); return err },
+			func() error { _, err := s.EventsAfter(ctx, 0, 10); return err },
+			func() error { _, err := s.LastTaskEvents(ctx, holderA, 10); return err },
+			func() error { _, err := s.TaskEventsOfType(ctx, holderA, model.EventTaskCreated); return err },
+			func() error {
+				_, err := s.LatestEventsOf(ctx, model.EventGateVerdict, []model.TaskID{holderA})
+				return err
+			},
+			func() error { _, err := s.ProjectEventsAfter(ctx, project, model.EventMerged, 0); return err },
+			func() error {
+				_, err := s.LastTaskEvent(ctx, holderA, model.EventTaskCreated)
+				return err
+			},
+			func() error {
+				_, err := s.LastProjectEvent(ctx, project, model.EventTaskCreated)
+				return err
+			},
+			func() error { _, _, err := s.LastEventAt(ctx, project); return err },
+			func() error { _, err := s.LatestEvents(ctx); return err },
+			func() error { _, err := s.LastEventSeq(ctx); return err },
 		}
+		createTasks(t, s, holderA)
 		for i, read := range reads {
 			if err := read(); err != nil {
 				t.Fatalf("read %d: %v", i, err)
@@ -81,6 +106,9 @@ func TestOrderedReads(t *testing.T) {
 				return err
 			}
 			if _, err := tx.Holds(ctx, project); err != nil {
+				return err
+			}
+			if _, err := tx.LastTaskEvent(ctx, holderA, model.EventTaskCreated); err != nil {
 				return err
 			}
 			_, err := tx.AllHolds(ctx)
@@ -98,8 +126,8 @@ func TestOrderedReads(t *testing.T) {
 				}
 			}
 		}
-		if checked < 7 {
-			t.Errorf("checked %d ordered queries, want at least 7: the reads above were not kept", checked)
+		if checked < 15 {
+			t.Errorf("checked %d ordered queries, want at least 15: the reads above were not kept", checked)
 		}
 	})
 }
