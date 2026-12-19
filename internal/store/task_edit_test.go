@@ -13,7 +13,7 @@ import (
 // editedText is the task text the edits write.
 const editedText = "new text"
 
-func editTx(t *testing.T, s *Store, ctx context.Context, id model.TaskID, rev int64, next model.TaskText) ([]string,
+func editTx(ctx context.Context, t *testing.T, s *Store, id model.TaskID, rev int64, next model.TaskText) ([]string,
 	error) {
 	t.Helper()
 	var fields []string
@@ -36,7 +36,7 @@ func testIN7EditTaskKeepsTheValuesBefore(t *testing.T) {
 	}
 	next := cur.Text()
 	next.Prompt, next.Priority, next.After = editedText, model.PriorityHigh, []model.TaskID{"t2"}
-	fields, err := editTx(t, s, ctx, "t1", cur.Revision, next)
+	fields, err := editTx(ctx, t, s, "t1", cur.Revision, next)
 	if err != nil {
 		t.Fatalf("EditTask: %v", err)
 	}
@@ -60,7 +60,7 @@ func testIN7EditTaskKeepsTheValuesBefore(t *testing.T) {
 	if types := eventTypes(t, s, "t1"); types[len(types)-1] != model.EventTaskEdited {
 		t.Errorf("events = %v; want task_edited last", types)
 	}
-	if fields, err := editTx(t, s, ctx, "t1", got.Revision, got.Text()); err != nil || fields != nil {
+	if fields, err := editTx(ctx, t, s, "t1", got.Revision, got.Text()); err != nil || fields != nil {
 		t.Errorf("unchanged edit = %v, %v; want no fields and no error", fields, err)
 	}
 	if edits, _ := s.TaskEdits(ctx, "t1"); len(edits) != 1 {
@@ -92,7 +92,7 @@ func testIN12EditTaskRefusals(t *testing.T) {
 		{"unknown_task", "t9", cur.Revision, cur.Text(), func(err error) bool { return errors.Is(err, ErrNotFound) }},
 	} {
 		t.Run("IN-12_"+tc.name, func(t *testing.T) {
-			if _, err := editTx(t, s, ctx, tc.id, tc.rev, tc.next); !tc.is(err) {
+			if _, err := editTx(ctx, t, s, tc.id, tc.rev, tc.next); !tc.is(err) {
 				t.Errorf("EditTask = %v; want the %s refusal", err, tc.name)
 			}
 		})
@@ -143,7 +143,7 @@ func testIN7CorruptEditIsError(t *testing.T) {
 	}
 	next := cur.Text()
 	next.Prompt = editedText
-	if _, err := editTx(t, s, ctx, "t1", cur.Revision, next); err != nil {
+	if _, err := editTx(ctx, t, s, "t1", cur.Revision, next); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE task_edits SET after_ids = 'not json'`); err != nil {

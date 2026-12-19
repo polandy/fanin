@@ -22,7 +22,7 @@ const (
 
 func ptr[T any](v T) *T { return &v }
 
-func enqueueEditable(t *testing.T, svc *Service, ctx context.Context, after ...model.TaskID) model.Task {
+func enqueueEditable(ctx context.Context, t *testing.T, svc *Service, after ...model.TaskID) model.Task {
 	t.Helper()
 	task, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: editText, After: after})
 	if err != nil {
@@ -44,8 +44,8 @@ func startRun(t *testing.T, st *store.Store, id model.TaskID) {
 func testIN7EditKeepsIDAndHistory(t *testing.T) {
 	svc, st := newService(t)
 	ctx := model.WithActor(context.Background(), model.ActorOwner)
-	dep := enqueueEditable(t, svc, ctx)
-	task := enqueueEditable(t, svc, ctx)
+	dep := enqueueEditable(ctx, t, svc)
+	task := enqueueEditable(ctx, t, svc)
 	got, err := svc.Edit(ctx, task.ID, EditRequest{Task: ptr(editNewText), Model: ptr(modelOpus),
 		Priority: ptr(model.PriorityHigh), After: ptr([]model.TaskID{dep.ID, dep.ID})})
 	if err != nil {
@@ -91,7 +91,7 @@ func testIN7EditKeepsIDAndHistory(t *testing.T) {
 func testIN8StartedTaskIsNotEditable(t *testing.T) {
 	svc, st := newService(t)
 	ctx := context.Background()
-	task := enqueueEditable(t, svc, ctx)
+	task := enqueueEditable(ctx, t, svc)
 	startRun(t, st, task.ID)
 	_, err := svc.Edit(ctx, task.ID, EditRequest{Task: ptr(editNewText)})
 	if !errors.Is(err, ErrNotEditable) || !strings.Contains(err.Error(), "--replacement") {
@@ -100,7 +100,7 @@ func testIN8StartedTaskIsNotEditable(t *testing.T) {
 	if got, _ := st.Task(ctx, task.ID); got.Prompt != editText {
 		t.Errorf("prompt = %q; want the old text", got.Prompt)
 	}
-	done := enqueueEditable(t, svc, ctx)
+	done := enqueueEditable(ctx, t, svc)
 	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return tx.SetTaskState(ctx, done.ID, model.TaskCanceled, "test")
 	}); err != nil {
@@ -118,8 +118,8 @@ func testIN8StartedTaskIsNotEditable(t *testing.T) {
 func testIN10IntakeChecksRunAgain(t *testing.T) {
 	svc, st := newService(t)
 	ctx := context.Background()
-	a := enqueueEditable(t, svc, ctx)
-	b := enqueueEditable(t, svc, ctx, a.ID)
+	a := enqueueEditable(ctx, t, svc)
+	b := enqueueEditable(ctx, t, svc, a.ID)
 	other, err := svc.Enqueue(ctx, TaskRequest{Project: projGitea, Task: editText})
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
@@ -159,8 +159,8 @@ func testIN11QueueTokenEditsOnlyItsOwn(t *testing.T) {
 	svc, st := newService(t)
 	owner := model.WithActor(context.Background(), model.ActorOwner)
 	queue := model.WithActor(context.Background(), model.ActorQueue)
-	theirs := enqueueEditable(t, svc, owner)
-	mine := enqueueEditable(t, svc, queue)
+	theirs := enqueueEditable(owner, t, svc)
+	mine := enqueueEditable(queue, t, svc)
 	if _, err := svc.Edit(queue, theirs.ID, EditRequest{Task: ptr(editNewText)}); !errors.Is(err, ErrNotYours) {
 		t.Errorf("queue edit of the owner's task = %v; want ErrNotYours", err)
 	}
@@ -188,7 +188,7 @@ func testIN12StoreErrorKeepsOldText(t *testing.T) {
 			return nil
 		})
 	svc := New(testConfig(), st)
-	task := enqueueEditable(t, svc, ctx)
+	task := enqueueEditable(ctx, t, svc)
 	armed = true
 	if _, err := svc.Edit(ctx, task.ID, EditRequest{Task: ptr(editNewText)}); !errors.Is(err, fail) {
 		t.Fatalf("Edit = %v; want the store error", err)

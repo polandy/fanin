@@ -189,7 +189,20 @@ A change to `.golangci.yml` changes a quality guard: the PR description calls it
   flags a new or touched function over the limit. To lower the baseline, split an offender into smaller functions,
   run `scripts/ratchet-measure.sh`, and put the new `lint.gocognit` number into `quality/baseline.json` in the same
   PR; the ratchet also fails a lower count left in the baseline (scenarios QL-32 to QL-34).
-- errcheck excludes only `(*os.File).Close` on read paths and `os.Remove` in cleanup.
+- Seam rules (CLAUDE.md Code). Each rule names its seam in the finding; test files and the owning packages are exempt:
+  - forbidigo `exec.Command`/`exec.CommandContext`: processes start through `runtime.Runner` (owner: `internal/runtime/exec`).
+  - forbidigo `time.Now|Since|Until|After|NewTimer|NewTicker|Tick`: time comes from the injected `clock.Clock`
+    (owner: `internal/clock`; `scripts/check-no-sleeps.sh` also covers Sleep and AfterFunc).
+  - forbidigo `os.WriteFile|os.Create`: files are written atomically through `internal/atomicfile`
+    (owners: `internal/atomicfile`, `internal/testutil`, `internal/storetest`).
+  - `scripts/check-go-statements.sh` (`make check-go-statements`, in `ci-checks`): a `go` statement outside
+    `internal/safego` fails; start goroutines with `safego.Go`. forbidigo cannot see `go` statements. Test files are exempt;
+    `scripts/test-checks.sh` has the fixtures.
+  - containedctx: no `context.Context` in a struct field. revive `context-as-argument`: `ctx` is the first parameter.
+- errcheck runs with `check-blank: true`, so `_ = f()` on an error is a finding. Named exclusions only:
+  `(*os.File).Close`, `os.Remove`, `(*database/sql.Rows).Close`, `(*database/sql.Tx).Rollback`, `(io.Closer).Close`,
+  `http.ResponseWriter.Write`, and the `Write`/`WriteString` of `bytes.Buffer`, `strings.Builder` and `hash.Hash`.
+  The existing blank assignments are limited by `new-from-merge-base`; fix them when you touch the line.
 - gosec stays off as in skipper; `govulncheck` covers dependencies.
 - Format with `gofmt` (no gofumpt).
 

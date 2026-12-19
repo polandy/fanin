@@ -12,11 +12,32 @@ linters:
     - depguard
     - sloglint
     - gocognit
+    - forbidigo
+    - containedctx
   settings:
     errcheck:
+      check-blank: true
       exclude-functions:
         - (*os.File).Close
         - os.Remove
+        - (*database/sql.Rows).Close
+        - (*database/sql.Tx).Rollback
+        - (io.Closer).Close
+        - (net/http.ResponseWriter).Write
+        - (*bytes.Buffer).Write
+        - (*bytes.Buffer).WriteString
+        - (*strings.Builder).Write
+        - (*strings.Builder).WriteString
+        - (hash.Hash).Write
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^exec\.Command(Context)?$
+          msg: "start external processes through runtime.Runner, not os/exec (CLAUDE.md Code; docs/dev/guidelines.md, Lint)"
+        - pattern: ^time\.(Now|Since|Until|After|NewTimer|NewTicker|Tick)$
+          msg: "read time and wait through the injected clock.Clock, not package time (CLAUDE.md Code; docs/dev/guidelines.md, Lint)"
+        - pattern: ^os\.(WriteFile|Create)$
+          msg: "write files atomically through atomicfile, not os.WriteFile or os.Create (CLAUDE.md Code; docs/dev/guidelines.md, Lint)"
     depguard:
       rules:
         leaf:
@@ -115,12 +136,18 @@ linters:
     revive:
       rules:
         - name: exported
+        - name: context-as-argument
   exclusions:
     presets: []
     rules:
       - path: _test\.go
         linters:
           - gocognit
+          - forbidigo
+          - containedctx
+      - path: internal/(runtime/exec|clock|atomicfile|testutil|storetest)/
+        linters:
+          - forbidigo
 formatters:
   enable:
     - gofmt
