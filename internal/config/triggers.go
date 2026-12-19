@@ -37,13 +37,19 @@ type Webhook struct {
 	Model string `yaml:"model,omitempty"`
 }
 
-// Cron queues one task every Every.
+// Cron queues one task every Every, after its Precheck passes.
 type Cron struct {
 	Project string   `yaml:"project"`
 	Every   Duration `yaml:"every"`
 	Task    string   `yaml:"task,omitempty"`
 	Analyze string   `yaml:"analyze,omitempty"`
 	Model   string   `yaml:"model,omitempty"`
+	// Precheck is a shell command run before each due date; a non-zero exit or a timeout skips the date.
+	Precheck string `yaml:"precheck,omitempty"`
+	// PrecheckTimeout bounds the precheck; zero means the default of the intake package.
+	PrecheckTimeout Duration `yaml:"precheck_timeout,omitempty"`
+	// Grace is how late a missed date may still fire; zero means every missed date fires.
+	Grace Duration `yaml:"grace,omitempty"`
 }
 
 // Release is where a release webhook queues the image bump (SCENARIOS DR-1).
