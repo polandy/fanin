@@ -17,7 +17,7 @@ func lanesService(t *testing.T) *Service {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Projects[0].Serial, cfg.Projects[0].SerialParallel = true, config.SerialParallelLanes
-	cfg.Projects[0].Lanes = []config.Lane{{Name: "ui", Paths: []string{"internal/api/web/**"}}, {Name: "backend"}}
+	cfg.Projects[0].Lanes = []config.Lane{{Name: "ui", Paths: []string{"internal/api/web/**"}}, {Name: laneBackend}}
 	return New(cfg, storetest.Open(t, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))))
 }
 
@@ -33,9 +33,9 @@ func TestEnqueueLane(t *testing.T) {
 		{name: "CH-65_ui_paths_derive_the_ui_lane", req: TaskRequest{Project: projGH, Task: "a",
 			AllowedPaths: []string{"internal/api/web/app.js", "docs/user/operation.md"}}, want: "ui"},
 		{name: "CH-65_other_paths_derive_the_default_lane", req: TaskRequest{Project: projGH, Task: "a",
-			AllowedPaths: []string{"internal/sched/**"}}, want: "backend"},
+			AllowedPaths: []string{"internal/sched/**"}}, want: laneBackend},
 		{name: "CH-65_no_allowed_paths_take_the_default_lane", req: TaskRequest{Project: projGH, Task: "a"},
-			want: "backend"},
+			want: laneBackend},
 		{name: "CH-65_the_owners_lane_wins", req: TaskRequest{Project: projGH, Task: "a", Lane: "ui",
 			AllowedPaths: []string{"internal/sched/**"}}, want: "ui"},
 		{name: "CH-65_an_unknown_lane_queues_nothing", req: TaskRequest{Project: projGH, Task: "a", Lane: "web"},
@@ -63,3 +63,6 @@ func TestEnqueueLane(t *testing.T) {
 		})
 	}
 }
+
+// laneBackend is the default lane of the intake lane tests.
+const laneBackend = "backend"

@@ -18,43 +18,57 @@ func renderLanes(snap wire.Snapshot, project string) string {
 		return ""
 	}
 	info := snap.ProjectInfo[i]
-	reasons := map[string]string{}
-	for _, b := range snap.Board {
-		for _, t := range b.Next {
-			if b.Project == project && t.Reason != "" {
-				reasons[t.ID] = t.Reason
-			}
-		}
-	}
+	reasons := nextReasons(snap, project)
 	var sb strings.Builder
 	for _, lane := range info.Lanes {
-		var holders []string
-		queued, wait := 0, ""
-		for _, t := range snap.Tasks {
-			if t.Project != project || t.FixLane || laneOf(info, t.Lane) != lane {
-				continue
-			}
-			switch model.TaskState(t.State) {
-			case model.TaskBacklog:
-			case model.TaskQueued:
-				queued++
-				if wait == "" && reasons[t.ID] != "" {
-					wait = t.ID + " " + reasons[t.ID]
-				}
-			default:
-				holders = append(holders, t.ID+" "+t.State)
-			}
-		}
-		line := fmt.Sprintf("%slane %s: %s", overviewIndent, lane, cmp.Or(strings.Join(holders, ", "), laneFree))
-		if queued > 0 {
-			line += fmt.Sprintf("; %d queued", queued)
-		}
-		if wait != "" {
-			line += ", " + wait
-		}
-		sb.WriteString(line + "\n")
+		sb.WriteString(laneLine(snap, info, lane, reasons) + "\n")
 	}
 	return sb.String()
+}
+
+// nextReasons maps each queued task the board lists under Next for project to why it waits.
+func nextReasons(snap wire.Snapshot, project string) map[string]string {
+	out := map[string]string{}
+	for _, b := range snap.Board {
+		if b.Project != project {
+			continue
+		}
+		for _, t := range b.Next {
+			if t.Reason != "" {
+				out[t.ID] = t.Reason
+			}
+		}
+	}
+	return out
+}
+
+// laneLine is the status line of one lane: its holders or free, its queued count and the first waiting line.
+func laneLine(snap wire.Snapshot, info wire.ProjectInfo, lane string, reasons map[string]string) string {
+	var holders []string
+	queued, wait := 0, ""
+	for _, t := range snap.Tasks {
+		if t.Project != info.Name || t.FixLane || laneOf(info, t.Lane) != lane {
+			continue
+		}
+		switch model.TaskState(t.State) {
+		case model.TaskBacklog:
+		case model.TaskQueued:
+			queued++
+			if wait == "" && reasons[t.ID] != "" {
+				wait = t.ID + " " + reasons[t.ID]
+			}
+		default:
+			holders = append(holders, t.ID+" "+t.State)
+		}
+	}
+	line := fmt.Sprintf("%slane %s: %s", overviewIndent, lane, cmp.Or(strings.Join(holders, ", "), laneFree))
+	if queued > 0 {
+		line += fmt.Sprintf("; %d queued", queued)
+	}
+	if wait != "" {
+		line += ", " + wait
+	}
+	return line
 }
 
 // laneFree marks a lane no task holds.

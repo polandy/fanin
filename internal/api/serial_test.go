@@ -89,16 +89,16 @@ func TestSnapshotSerialLanesWaiting(t *testing.T) {
 		c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
 			info, err := serialInfo(true)(project)
 			if project == projAlpha {
-				info.SerialParallel, info.Lanes, info.DefaultLane = wire.SerialParallelLanes, []string{"ui", "backend"},
-					"backend"
+				info.SerialParallel, info.Lanes, info.DefaultLane = wire.SerialParallelLanes, []string{"ui", laneBackend},
+					laneBackend
 			}
 			return info, err
 		}
 	})
 	seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, Lane: "ui"}, model.Task{ID: "a2", Lane: "ui"},
-		model.Task{ID: "a3", Lane: "backend"})
+		model.Task{ID: "a3", Lane: laneBackend})
 	snap := snapshot(t, e)
-	if got := projectInfoOf(t, snap, projAlpha); got.SerialParallel != wire.SerialParallelLanes || got.DefaultLane != "backend" {
+	if got := projectInfoOf(t, snap, projAlpha); got.SerialParallel != wire.SerialParallelLanes || got.DefaultLane != laneBackend {
 		t.Errorf("project_info = %+v, want serial_parallel lanes with the default lane backend", got)
 	}
 	want := "waits on a1: lane ui busy"
@@ -113,7 +113,10 @@ func TestSnapshotSerialLanesWaiting(t *testing.T) {
 	for _, task := range snap.Tasks {
 		lanes[task.ID] = task.Lane
 	}
-	if lanes["a1"] != "ui" || lanes["a2"] != "ui" || lanes["a3"] != "backend" {
+	if lanes["a1"] != "ui" || lanes["a2"] != "ui" || lanes["a3"] != laneBackend {
 		t.Errorf("snapshot lanes = %v, want a1 ui, a2 ui, a3 backend", lanes)
 	}
 }
+
+// laneBackend is the default lane of the lane snapshot test.
+const laneBackend = "backend"

@@ -32,7 +32,7 @@ func laneObjects(v any) bool {
 // checkRetired refuses the first retired key of the settings mapping m found at prefix in path.
 func checkRetired(path string, m map[string]any, prefix string) error {
 	for _, key := range slices.Sorted(maps.Keys(m)) {
-		if hint, ok := retiredKeys[key]; ok && !(key == keyLanes && laneObjects(m[key])) {
+		if hint, ok := retiredKeys[key]; ok && (key != keyLanes || !laneObjects(m[key])) {
 			return fmt.Errorf("%w: %s: at %s: key %q is retired (rule %s); %s",
 				ErrInvalid, path, pointer(prefix, key), key, ruleRetired, hint)
 		}

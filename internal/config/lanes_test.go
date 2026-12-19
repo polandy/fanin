@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+// Strings the lane config tests share.
+const (
+	laneBackend = "backend"
+	ptrLanes    = "/lanes"
+	webGlob     = "internal/api/web/**"
+)
+
 // lanesYAML turns alpha into a serial_parallel lanes project with a ui lane and the default lane backend.
 const lanesYAML = alphaYAML + `serial: true
 serial_parallel: lanes
@@ -21,7 +28,7 @@ func TestLanesConfig(t *testing.T) {
 	t.Run("CH-64_lanes_are_read_from_the_project", func(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: lanesYAML}))
 		p := mustProject(t, cfg, "alpha")
-		if !p.LanesOn() || strings.Join(p.LaneNames(), ",") != "ui,backend" || p.DefaultLane() != "backend" {
+		if !p.LanesOn() || strings.Join(p.LaneNames(), ",") != "ui,backend" || p.DefaultLane() != laneBackend {
 			t.Errorf("lanes = %+v (on %v, default %q), want ui and the default lane backend", p.Lanes, p.LanesOn(),
 				p.DefaultLane())
 		}
@@ -36,19 +43,19 @@ func TestLanesConfig(t *testing.T) {
 		want       []string
 	}{
 		{"CH-67_lanes_without_serial_parallel_lanes", alphaYAML + "lanes:\n  - name: ui\n    paths: [web/]\n  - name: backend\n",
-			[]string{"/lanes", "serial_parallel: lanes"}},
+			[]string{ptrLanes, "serial_parallel: lanes"}},
 		{"CH-67_serial_parallel_lanes_without_serial", strings.Replace(lanesYAML, "serial: true\n", "", 1),
 			[]string{"/serial_parallel", "serial: true"}},
 		{"CH-67_a_single_lane", strings.Replace(alphaYAML, "max_parallel: 2", "max_parallel: 1", 1) +
 			"serial: true\nserial_parallel: lanes\nlanes:\n  - name: backend\n",
-			[]string{"/lanes", "fewer than 2 lanes"}},
-		{"CH-67_a_lane_named_twice", strings.Replace(lanesYAML, "name: backend", "name: ui", 1),
+			[]string{ptrLanes, "fewer than 2 lanes"}},
+		{"CH-67_a_lane_named_twice", strings.Replace(lanesYAML, "name: "+laneBackend, "name: ui", 1),
 			[]string{"/lanes/1/name", "listed twice"}},
 		{"CH-67_no_default_lane", strings.Replace(lanesYAML, "  - name: backend\n", "  - name: backend\n    paths: [cmd/]\n", 1),
-			[]string{"/lanes", "exactly one lane without paths"}},
+			[]string{ptrLanes, "exactly one lane without paths"}},
 		{"CH-67_two_default_lanes", strings.Replace(lanesYAML, "    paths: [\"internal/api/web/**\"]\n", "", 1),
-			[]string{"/lanes", "exactly one lane without paths"}},
-		{"CH-67_a_bad_lane_path", strings.Replace(lanesYAML, "internal/api/web/**", "/abs", 1),
+			[]string{ptrLanes, "exactly one lane without paths"}},
+		{"CH-67_a_bad_lane_path", strings.Replace(lanesYAML, webGlob, "/abs", 1),
 			[]string{"/lanes/0/paths", "absolute"}},
 		{"CH-67_max_parallel_other_than_the_lane_count", strings.Replace(lanesYAML, "max_parallel: 2", "max_parallel: 3", 1),
 			[]string{"/max_parallel", "set max_parallel: 2"}},
@@ -86,14 +93,14 @@ func TestLaneFor(t *testing.T) {
 		want  string
 	}{
 		{"CH-65_ui_paths_take_the_ui_lane", []string{"internal/api/web/app.js", "internal/api/web/*.css"}, "ui"},
-		{"CH-65_shared_paths_do_not_count", []string{"internal/api/web/**", "docs/user/operation.md",
+		{"CH-65_shared_paths_do_not_count", []string{webGlob, "docs/user/operation.md",
 			"docs/dev/spec/**", "cmd/fanin/testdata/x.golden", "quality/baseline.json"}, "ui"},
-		{"CH-65_one_path_outside_the_ui_lane_takes_the_default_lane", []string{"internal/api/web/**", "internal/api/x.go"},
-			"backend"},
-		{"CH-65_a_broad_glob_takes_the_default_lane", []string{"internal/**"}, "backend"},
-		{"CH-65_backend_paths_take_the_default_lane", []string{"internal/sched/**"}, "backend"},
-		{"CH-65_only_shared_paths_take_the_default_lane", []string{"docs/user/configuration.md"}, "backend"},
-		{"CH-65_no_allowed_paths_take_the_default_lane", nil, "backend"},
+		{"CH-65_one_path_outside_the_ui_lane_takes_the_default_lane", []string{webGlob, "internal/api/x.go"},
+			laneBackend},
+		{"CH-65_a_broad_glob_takes_the_default_lane", []string{"internal/**"}, laneBackend},
+		{"CH-65_backend_paths_take_the_default_lane", []string{"internal/sched/**"}, laneBackend},
+		{"CH-65_only_shared_paths_take_the_default_lane", []string{"docs/user/configuration.md"}, laneBackend},
+		{"CH-65_no_allowed_paths_take_the_default_lane", nil, laneBackend},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -103,7 +110,7 @@ func TestLaneFor(t *testing.T) {
 		})
 	}
 	t.Run("CH-65_a_project_without_lanes_derives_none", func(t *testing.T) {
-		if got := mustProject(t, cfg, "beta").LaneFor([]string{"internal/api/web/**"}); got != "" {
+		if got := mustProject(t, cfg, "beta").LaneFor([]string{webGlob}); got != "" {
 			t.Errorf("LaneFor = %q, want none", got)
 		}
 	})

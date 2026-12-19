@@ -15,9 +15,15 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// The lanes and the lane-less project of the lane tests.
+const (
+	testLaneBackend = "backend"
+	projOther       = "beta"
+)
+
 // testLanes is the lane check of the owner daemon of the CLI tests: alpha has the lanes ui and backend.
 func testLanes(_, lane string) error {
-	if lane != "ui" && lane != "backend" {
+	if lane != "ui" && lane != testLaneBackend {
 		return fmt.Errorf("lane %q is no lane of alpha; use one of ui, backend", lane)
 	}
 	return nil
@@ -73,14 +79,14 @@ func TestTaskLaneCommand(t *testing.T) {
 func TestRenderLanes(t *testing.T) {
 	snap := wire.Snapshot{
 		ProjectInfo: []wire.ProjectInfo{{Name: projAlpha, SerialParallel: wire.SerialParallelLanes,
-			Lanes: []string{"ui", "backend"}, DefaultLane: "backend"}, {Name: "beta"}},
+			Lanes: []string{"ui", testLaneBackend}, DefaultLane: testLaneBackend}, {Name: projOther}},
 		Tasks: []wire.Task{
 			{ID: "a1", Project: projAlpha, State: string(model.TaskRunning), Lane: "ui"},
 			{ID: "a2", Project: projAlpha, State: string(model.TaskQueued), Lane: "ui"},
 			{ID: "a3", Project: projAlpha, State: string(model.TaskQueued), Lane: "ui"},
 			{ID: "a4", Project: projAlpha, State: string(model.TaskQueued)},
 			{ID: "a5", Project: projAlpha, State: string(model.TaskRunning), FixLane: true},
-			{ID: "a6", Project: projAlpha, State: string(model.TaskBacklog), Lane: "backend"},
+			{ID: "a6", Project: projAlpha, State: string(model.TaskBacklog), Lane: testLaneBackend},
 		},
 		Board: []wire.BoardProject{{Project: projAlpha, Next: []wire.BoardTask{
 			{ID: "a2", Blocked: true, Reason: "waits on a1: lane ui busy"},
@@ -91,7 +97,7 @@ func TestRenderLanes(t *testing.T) {
 	if d := cmp.Diff(want, renderLanes(snap, projAlpha)); d != "" {
 		t.Errorf("lanes (-want +got):\n%s", d)
 	}
-	if got := renderLanes(snap, "beta"); got != "" {
+	if got := renderLanes(snap, projOther); got != "" {
 		t.Errorf("lanes of beta = %q, want none", got)
 	}
 	if got := renderLanes(snap, "gone"); got != "" {

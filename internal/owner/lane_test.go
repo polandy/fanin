@@ -15,7 +15,7 @@ import (
 
 // lanesOf is a lane check of a project with the lanes ui and backend.
 func lanesOf(_, lane string) error {
-	if !slices.Contains([]string{"ui", "backend"}, lane) {
+	if !slices.Contains([]string{"ui", laneBackend}, lane) {
 		return fmt.Errorf("lane %q is no lane; use one of ui, backend", lane)
 	}
 	return nil
@@ -28,12 +28,12 @@ func TestSetLane(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.svc.SetLaneCheck(lanesOf)
-		for _, lane := range []string{"ui", "backend"} {
+		for _, lane := range []string{"ui", laneBackend} {
 			if err := e.svc.SetLane(ctx, nextID, lane); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if got := e.task(t, nextID).Lane; got != "backend" {
+		if got := e.task(t, nextID).Lane; got != laneBackend {
 			t.Errorf("lane = %q, want backend", got)
 		}
 		want := []string{model.EditDetail + "lane none -> ui", model.EditDetail + "lane ui -> backend"}
@@ -52,7 +52,7 @@ func TestSetLane(t *testing.T) {
 		{"CH-66_a_running_task_is_refused", nil, taskID, "ui", lanesOf, ErrNotQueued},
 		{"CH-66_an_unknown_lane_is_refused", nil, nextID, "web", lanesOf, ErrInvalidLane},
 		{"CH-66_without_a_lane_check_every_lane_is_refused", nil, nextID, "ui", nil, ErrInvalidLane},
-		{"CH-66_an_unknown_task_is_not_found", nil, "nope", "ui", lanesOf, store.ErrNotFound},
+		{"CH-66_an_unknown_task_is_not_found", nil, unknown, "ui", lanesOf, store.ErrNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)
@@ -70,3 +70,6 @@ func TestSetLane(t *testing.T) {
 		})
 	}
 }
+
+// laneBackend is the second lane of the lane tests.
+const laneBackend = "backend"
