@@ -303,8 +303,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-35**
 - Given: a gate step (the head read, PR hygiene, the changed-files read) fails with `forge.ErrRateLimited`.
 - Then: the task keeps its state and no owner question opens. A `forge_rate_limited` event names the wait ("forge
-  rate limited until HH:MM UTC"), and the head is read again through the injected clock at the reset
-  (`head_retry` timer). The wait counts no read toward `gate.MaxReadErrors`. An auth failure still asks the owner.
+  rate limited until HH:MM UTC"), and the head is read again through the injected clock at the reset plus
+  `gate.RateLimitMargin` (`head_retry` timer). The gate's own status and files reads wait as GH-94 says. The wait counts no read toward `gate.MaxReadErrors`. An auth failure still asks the owner.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/sched/rate_limit_test.go`. Mark: CHANGES.
 
 **GH-36**
@@ -814,3 +814,22 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the gate is green on H and the PR merges (GH-83 does not turn it red). A red that also names a code, test or
   other CI check keeps GH-83: a green read of the same head stays red.
 - Source: owner task fanin-1066 (honeycomb-527 #933, 2026-12-18). Test: `internal/sched/sticky_red_test.go`. Mark: NEW.
+
+**GH-94**
+- Given: a gate read (the PR statuses, `gh pr view`, or the changed files of `verify_run.required_for`, `gh api`)
+  fails with `forge.ErrRateLimited`, which carries the reset.
+- Then: the task stays `gating` and no owner question opens. The gate arms one `gate_retry` timer at the reset plus
+  `gate.RateLimitMargin` (5 s) on the injected clock, and the gate reading shows `forge: rate limited until HH:MM UTC`
+  in the task view and the queue. The wait uses up no wait and no read error; a good read clears the count. A limit
+  that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate with `gate unreachable: still
+  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once.
+- Source: owner task fanin-1069 (17 tasks in `needs_owner` at once after one rate limit, 2026-12-19). Test:
+  `internal/gate/rate_limit_test.go`, `internal/sched/rate_hold_test.go`. Mark: NEW.
+
+**GH-95**
+- Given: a gate step or head read of one task hit a forge rate limit.
+- Then: the scheduler holds every gate forge call of all tasks on that forge account (the project's `forge` name; tasks on another account read on) until the reset plus the margin: a task that would
+  read the forge arms its retry timer at the end of the hold instead and makes no call. One `forge_hold_started`
+  event opens the hold (a later limit extends it without a new event); the first gate call after it ends appends one
+  `forge_hold_lifted` event.
+- Source: owner task fanin-1069. Test: `internal/sched/rate_hold_test.go`. Mark: NEW.
