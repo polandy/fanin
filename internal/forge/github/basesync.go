@@ -49,7 +49,7 @@ func (c *Client) UpdateBranch(ctx context.Context, repo string, number int, head
 		return fmt.Errorf("%w: update branch of repo %q PR %d head %q; set all three", forge.ErrInvalidRequest, repo,
 			number, head)
 	}
-	_, err := c.gh(ctx, nil, "api", "--method", "PUT", fmt.Sprintf("repos/%s/pulls/%d/update-branch", repo, number),
+	_, err := c.ghWrite(ctx, nil, "api", "--method", "PUT", fmt.Sprintf("repos/%s/pulls/%d/update-branch", repo, number),
 		"-f", "expected_head_sha="+head)
 	return err
 }

@@ -149,5 +149,5 @@ func (c *Client) send(ctx context.Context, method, path string, body any) ([]byt
 	if err != nil {
 		return nil, fmt.Errorf("forge: encode %s %s: %w", method, path, err)
 	}
-	return c.gh(ctx, b, "api", "--method", method, path, "--input", "-")
+	return c.ghWrite(ctx, b, "api", "--method", method, path, "--input", "-")
 }
