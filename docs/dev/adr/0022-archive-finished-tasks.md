@@ -50,7 +50,7 @@ and telemetry tables. A stats rebuild never needs archived rows: it derives only
 `stats_dirty` mark, and `deriveTask` keeps the stored facts of a tombstoned task as it does for a pruned one.
 
 **Tombstone.** `task_tombstones(id, project, title, state, pr, superseded_by, after_ids, created_at, finished_at,
-archived_at, archive_file)` (migration 0104), written in the transaction that deletes the rows. Waits, chains and id
+archived_at, archive_file)` (migration 0105), written in the transaction that deletes the rows. Waits, chains and id
 checks read it through `TaskRef`: the ready check, `ResolveAfter`, `DoneIDsOf` and the intake's wait check see an
 archived task like its live row. `NextTaskID` counts tombstones, and a trigger refuses an insert of an archived id,
 which `CreateTask` reports as `ErrInvalid`; ids are never reused.
