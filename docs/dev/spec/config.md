@@ -72,6 +72,10 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `api.max_streams` | integer ≥ 1 | `32` | SSE streams and waits open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#stream-bounds-scenarios-ac-10ac-12); restart-only |
 | `api.stream_write_timeout` | duration | `30s` | write deadline of each write to an SSE stream or wait; restart-only |
 | `api.live_viewers` | integer ≥ 1 | `3` | live views of running workers open at once; the next one gets 503 with `Retry-After: 5`, see [api](api.md#live-view-scenarios-ac-20ac-23); restart-only |
+| `forge_calls.max_concurrent` | integer ≥ 1 | `4` | `gh` calls running at once across all GitHub forges, see [forge](forge.md#call-limits-and-secondary-rate-limits-scenarios-gh-96-to-gh-99-adr-0026) (GH-98); restart-only |
+| `forge_calls.min_spacing` | duration | `250ms` | least time between two `gh` call starts (GH-98); restart-only |
+| `forge_calls.secondary_retries` | integer ≥ 1 | `3` | retries of a call that hit a secondary rate limit before it surfaces like a primary limit (GH-96, GH-97); restart-only |
+| `forge_calls.pr_view_ttl` | duration | `10s` | how long a PR view is reused; files, commits and diff are kept per head (GH-99); restart-only |
 | `self_deploy.project` | project name | none | fanind's own project; a merge of it triggers `command` ([daemon](daemon.md#self-deploy-trigger-internalselfdeploy-scenarios-dp-8-to-dp-12)); an unknown project is refused (`project-known`) |
 | `self_deploy.command` | string, required with `project` | none | run through `sh -c` in the state directory with `FANIN_STATE_DIR`; must detach the deploy |
 | `self_deploy.retry_after` | duration > 0 | `20m` | the wait after a failed deploy before the next trigger |

@@ -22,7 +22,7 @@ func startIntake(ctx context.Context, cfg config.Config, st *store.Store, svc in
 	var releases intake.Releaser
 	if cfg.Triggers.Release != nil {
 		q := intake.NewReleaseQueue(&intake.Deployer{Config: cfg, Probe: intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}},
-			Workflows: github.New(exec.Runner{Secrets: d.secrets}, d.clock, log,
+			Workflows: github.New(exec.Runner{Secrets: d.secrets}, d.clock, log, github.WithLimiter(d.forgeLimiter),
 				github.WithToken(projectForgeToken(cfg, cfg.Triggers.Release.Project, d.getenv))), Intake: svc, Clock: d.clock, Log: log},
 			intake.ReleaseQueueSize)
 		releases = q

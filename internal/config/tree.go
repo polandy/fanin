@@ -256,6 +256,7 @@ type faninFile struct {
 	EventRate      EventRate   `yaml:"event_rate"`
 	StoreBudget    StoreBudget `yaml:"store_budget"`
 	API            API         `yaml:"api"`
+	ForgeCalls     ForgeCalls  `yaml:"forge_calls"`
 }
 
 type hostsFile struct {
@@ -291,7 +292,8 @@ func (t tree) build() (Config, error) {
 		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
-		Hosts: map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		ForgeCalls: f.ForgeCalls.withDefaults(),
+		Hosts:      map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 	}

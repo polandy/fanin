@@ -193,7 +193,7 @@ const WatchRunTimeout = 6 * time.Hour
 
 // Rerun reruns every job of run id in repo (see SCENARIOS GH-56).
 func (c *Client) Rerun(ctx context.Context, repo string, id int64) error {
-	if _, err := c.gh(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--repo", repo); err != nil {
+	if _, err := c.ghWrite(ctx, nil, "run", "rerun", strconv.FormatInt(id, 10), "--repo", repo); err != nil {
 		return fmt.Errorf("forge: rerun of run %d in %s: %w", id, repo, err)
 	}
 	return nil

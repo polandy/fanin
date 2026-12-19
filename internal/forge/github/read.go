@@ -81,6 +81,9 @@ type checkJSON struct {
 
 // PR reads one pull request; any missing or unknown field is forge.ErrUnreadable (see SCENARIOS GH-5).
 func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, error) {
+	if pr, ok := c.cache.view(prKey{repo, number}, c.clock.Now()); ok {
+		return pr, nil
+	}
 	out, err := c.gh(ctx, nil, "pr", "view", strconv.Itoa(number), "--repo", repo, "--json", viewFields)
 	if err != nil {
 		return forge.PR{}, err
@@ -106,6 +109,7 @@ func (c *Client) PR(ctx context.Context, repo string, number int) (forge.PR, err
 		pr.Checks = append(pr.Checks, ch)
 	}
 	pr.Checks = forge.LatestPerCheck(pr.Checks)
+	c.cache.keepView(pr, c.clock.Now())
 	return pr, nil
 }
 
@@ -128,12 +132,13 @@ func (c *Client) ListOpen(ctx context.Context, repo string) ([]forge.PR, error) 
 		}
 		prs = append(prs, pr)
 	}
+	c.cache.noteHeads(prs)
 	return prs, nil
 }
 
 // Files lists every path the pull request changes, paginated through the REST API.
 func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, error) {
-	out, err := c.gh(ctx, nil, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
+	out, err := c.ghHead(ctx, repo, number, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
 		"--jq", ".[].filename")
 	if err != nil {
 		return nil, err
@@ -151,7 +156,7 @@ func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, 
 
 // AddedFiles lists the paths the pull request adds; an empty path is forge.ErrUnreadable.
 func (c *Client) AddedFiles(ctx context.Context, repo string, number int) ([]string, error) {
-	out, err := c.gh(ctx, nil, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
+	out, err := c.ghHead(ctx, repo, number, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
 		"--jq", `.[] | select(.status == "added") | .filename`)
 	if err != nil {
 		return nil, err
@@ -176,7 +181,7 @@ type commitsJSON struct {
 
 // Commits reads the commit messages of the pull request, oldest first.
 func (c *Client) Commits(ctx context.Context, repo string, number int) ([]string, error) {
-	out, err := c.gh(ctx, nil, "pr", "view", strconv.Itoa(number), "--repo", repo, "--json", "commits")
+	out, err := c.ghHead(ctx, repo, number, "pr", "view", strconv.Itoa(number), "--repo", repo, "--json", "commits")
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +198,7 @@ func (c *Client) Commits(ctx context.Context, repo string, number int) ([]string
 
 // Patches reads the diff of the pull request and splits it per file.
 func (c *Client) Patches(ctx context.Context, repo string, number int) ([]forge.FilePatch, error) {
-	out, err := c.gh(ctx, nil, "pr", "diff", strconv.Itoa(number), "--repo", repo)
+	out, err := c.ghHead(ctx, repo, number, "pr", "diff", strconv.Itoa(number), "--repo", repo)
 	if err != nil {
 		return nil, err
 	}
