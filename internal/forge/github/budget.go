@@ -3,6 +3,10 @@ package github
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,7 +26,8 @@ type budgetWatch struct {
 }
 
 // WithBudgetWatch makes the client read the remaining API points (a free call) after a successful gh call, at most
-// once per forge.BudgetCheckInterval, and log each resource below forge.BudgetLowThreshold.
+// once per forge.BudgetCheckInterval, log the remaining points and the gh calls per operation since the last report,
+// and log each resource below forge.BudgetLowThreshold.
 func WithBudgetWatch() Option { return func(c *Client) { c.budget.on = true } }
 
 // due says whether a report is owed, and marks it taken.
@@ -52,14 +57,24 @@ func (c *Client) watchBudget(ctx context.Context) {
 	}
 	var doc struct {
 		Resources map[string]struct {
-			Limit     int `json:"limit"`
-			Remaining int `json:"remaining"`
+			Limit     int   `json:"limit"`
+			Remaining int   `json:"remaining"`
+			Reset     int64 `json:"reset"`
 		} `json:"resources"`
 	}
 	if err := json.Unmarshal(res.Stdout, &doc); err != nil {
 		c.log.Debug("forge: budget unreadable", "err", err)
 		return
 	}
+	core, graphql := doc.Resources["core"], doc.Resources["graphql"]
+	counts := c.calls.take()
+	calls := make([]string, 0, len(counts))
+	for _, op := range slices.Sorted(maps.Keys(counts)) {
+		calls = append(calls, op+"="+strconv.Itoa(counts[op]))
+	}
+	c.log.InfoContext(ctx, "forge: API calls", "core_remaining", core.Remaining,
+		"core_reset", time.Unix(core.Reset, 0).UTC(), "graphql_remaining", graphql.Remaining,
+		"graphql_reset", time.Unix(graphql.Reset, 0).UTC(), "calls", strings.Join(calls, ", "))
 	for _, name := range budgetResources {
 		if r, ok := doc.Resources[name]; ok && r.Remaining < forge.BudgetLowThreshold {
 			c.log.Warn(forge.BudgetLowLog, "resource", name, "remaining", r.Remaining, "limit", r.Limit)
