@@ -30,6 +30,8 @@ const (
 	taskResume   = "resume"
 	taskRelease  = "release"
 	taskPriority = "priority"
+	// taskLane re-tags a queued task into a lane of its serial_parallel lanes project (SCENARIOS CH-66).
+	taskLane     = "lane"
 	taskExpedite = "expedite"
 	// taskMove puts a queued task elsewhere in its project's queue (SCENARIOS OA-55).
 	taskMove    = "move"
@@ -47,15 +49,15 @@ func init() {
 	register(Command{
 		Name: cmdTask,
 		Summary: "queue, list, cancel, supersede, resume, release and prioritize tasks: " +
-			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|move|batch|expedite|promote|drop|scope|milestone|repair (--project, --task, --analyze or --plan, --reason, --state, --limit)",
+			"task add|list|events|import|edit|cancel|supersede|resume|release|priority|lane|move|batch|expedite|promote|drop|scope|milestone|repair (--project, --task, --analyze or --plan, --reason, --state, --limit)",
 		Run: runTask,
 	})
 }
 
 func runTask(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) == 0 {
-		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
-			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch, taskExpedite, taskPromote,
+		return cli.Usagef("task needs an action: fanin task %s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s", taskAdd, taskList,
+			taskEvents, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskLane, taskMove, taskBatch, taskExpedite, taskPromote,
 			taskDrop, taskScope, taskMilestone, taskRepair)
 	}
 	switch args[0] {
@@ -80,6 +82,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 		return runTaskRelease(ctx, g, out, args[1:])
 	case taskPriority:
 		return runTaskPriority(ctx, g, out, args[1:])
+	case taskLane:
+		return runTaskLane(ctx, g, out, args[1:])
 	case taskMove:
 		return runTaskMove(ctx, g, out, args[1:])
 	case taskBatch:
@@ -98,8 +102,8 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskRepair:
 		return runTaskRepair(ctx, g, out, args[1:])
 	}
-	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
-		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskMove, taskBatch,
+	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
+		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskLane, taskMove, taskBatch,
 		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone, taskRepair)
 }
 
@@ -221,12 +225,13 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	replaces := fs.String("replaces", "", "failed or canceled task the new task supersedes")
 	ms := fs.String("milestone", "", "milestone the task joins")
 	size := fs.String("size", "", "size class S, M or L for the milestone forecast")
+	lane := fs.String("lane", "", "lane of a serial_parallel lanes project; default: derived from --allow")
 	if err := parseTaskFlags(fs, args); err != nil {
 		return err
 	}
 	req := wire.TaskRequest{Backlog: *backlog, Labels: labels, Upgrade: *upgrade, Project: *project, Task: *task, Analyze: *analyze, Plan: *planText, Model: *mdl, Worker: *worker, After: after,
 		AllowedPaths: allow, Branch: *branch, PR: *pr, Priority: *priority, FixFor: *fixFor, Force: *force, Replaces: *replaces,
-		Milestone: *ms, Size: *size}
+		Milestone: *ms, Size: *size, Lane: *lane}
 	if *project == "" || fs.NArg() != 0 {
 		return cli.Usagef("task add needs --project and one of --task, --analyze or --plan: fanin task add --project P --task TEXT")
 	}

@@ -54,6 +54,9 @@ type OpenPR struct {
 	RedGate, Running bool
 	// Paths are the holder's allowed_paths, which a serial_parallel disjoint project compares (SCENARIOS CH-60).
 	Paths []string
+	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
+	Lane    string
+	FixLane bool
 }
 
 // Label names the PR for a reason line.
@@ -144,6 +147,18 @@ type Limits struct {
 	Disjoint bool
 	Slots    int
 	Overlap  PathsOverlap
+	// Lanes are the lane names of serial_parallel lanes and DefaultLane the lane of a task or holder whose lane is
+	// none of them: a serial project admits one task per lane, up to Slots holders (SCENARIOS CH-64).
+	Lanes       []string
+	DefaultLane string
+}
+
+// LaneOf returns lane when it is one of the limits' lanes, else the default lane.
+func (l Limits) LaneOf(lane string) string {
+	if slices.Contains(l.Lanes, lane) {
+		return lane
+	}
+	return l.DefaultLane
 }
 
 // PathsOverlap reports whether two allowed_paths lists may name a common file; an empty list overlaps every list.
@@ -168,11 +183,20 @@ type Admission struct {
 	// (SCENARIOS CH-60).
 	Overlap, Unscoped bool
 	Holders           int
+	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
+	Lane string
+}
+
+// LaneBusy is the waiting line of a task whose lane holder is busy (SCENARIOS CH-64).
+func LaneBusy(holder TaskID, lane string) string {
+	return fmt.Sprintf("waits on %s: lane %s busy", holder, lane)
 }
 
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	switch {
+	case a.Lane != "":
+		return LaneBusy(a.Wait.Task, a.Lane)
 	case a.Unscoped:
 		return fmt.Sprintf("waits (serial project: %s is open; a task without allowed_paths runs alone)", a.Wait.Task)
 	case a.Overlap:
@@ -214,6 +238,9 @@ func prLabels(prs []OpenPR) string {
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
 		return Admission{Admit: true}
+	}
+	if limits.Serial && len(prs) > 0 && len(limits.Lanes) > 0 {
+		return serialLanes(t, prs, limits)
 	}
 	if limits.Serial && len(prs) > 0 {
 		return serialDisjoint(t, prs, limits)
@@ -261,6 +288,23 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 	}
 	if len(prs) >= limits.Slots {
 		return Admission{Wait: prs[0], Serial: true, Holders: len(prs)}
+	}
+	return Admission{Admit: true}
+}
+
+// serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
+// is in t's lane and fewer than limits.Slots hold the project; a holder's or task's unknown lane is the default lane
+// (SCENARIOS CH-64).
+func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
+	lane := limits.LaneOf(t.Lane)
+	holders := slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.FixLane })
+	for _, o := range holders {
+		if limits.LaneOf(o.Lane) == lane {
+			return Admission{Wait: o, Serial: true, Lane: lane}
+		}
+	}
+	if len(holders) > 0 && len(holders) >= limits.Slots {
+		return Admission{Wait: holders[0], Serial: true, Holders: len(holders)}
 	}
 	return Admission{Admit: true}
 }

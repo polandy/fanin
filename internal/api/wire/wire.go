@@ -94,6 +94,8 @@ type Task struct {
 	Worker    string `json:"worker,omitempty"`
 	// AllowedPaths is the task's file scope; empty means none.
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Lane is the task's lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).
+	Lane string `json:"lane,omitempty"`
 	// Warnings are the thin-task findings intake recorded for the task (SCENARIOS IN-14).
 	Warnings []IntakeWarning `json:"warnings,omitempty"`
 	// Branch and PR are the pushed branch and open PR the task continues; empty and 0 when it starts afresh.
