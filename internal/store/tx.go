@@ -32,8 +32,7 @@ type Tx struct {
 	// phaser derives the phase of each touched task before the commit.
 	phaser  Phaser
 	touched []model.TaskID
-	// names maps event dictionary ids; reads in the transaction never fill it.
-	names *eventNames
+	names   *eventNames // event dictionary ids; reads in the transaction never fill it
 	// flags are the Merging and Held of each loop state this transaction wrote (SCENARIOS RP-52).
 	flags map[model.TaskID]loopFlags
 }
@@ -91,9 +90,6 @@ func (t *Tx) AppendEvent(ctx context.Context, ev model.Event) (int64, error) {
 	}
 	row, err := t.rowOf(ctx, ev)
 	if err != nil {
-		return 0, err
-	}
-	if err := t.checkLateOnce(ctx, ev, row); err != nil {
 		return 0, err
 	}
 	seq, err := t.insertEvent(ctx, ev, row, attrs)

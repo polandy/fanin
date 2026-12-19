@@ -91,8 +91,12 @@ func (t *Tx) rowOf(ctx context.Context, ev model.Event) (eventRow, error) {
 	return r, nil
 }
 
-// insertEvent writes ev as row r and keeps its project's newest event; it returns the event's seq.
+// insertEvent writes ev as row r, once per run and kind for a late_result, and keeps its project's newest event; it
+// returns the event's seq.
 func (t *Tx) insertEvent(ctx context.Context, ev model.Event, r eventRow, attrs string) (int64, error) {
+	if err := t.checkLateOnce(ctx, ev, r); err != nil {
+		return 0, err
+	}
 	var seq int64
 	if err := t.tx.QueryRowContext(ctx, `INSERT INTO events (type_id, project_id, task_id, run_no, at, detail,
 		from_state, to_state, actor, attrs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING seq`, r.typeID, r.projectID,
