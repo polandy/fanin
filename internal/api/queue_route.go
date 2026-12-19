@@ -43,7 +43,7 @@ func queueDTO(q model.ProjectQueue) wire.ProjectQueue {
 		Entries: make([]wire.QueueEntry, 0, len(q.Entries))}
 	for _, e := range q.Entries {
 		we := wire.QueueEntry{ID: string(e.Task.ID), Title: e.Task.Title, Priority: string(e.Task.Priority), Rank: e.Task.Rank,
-			FixLane: e.Task.FixLane, Position: e.Position, Overlap: e.Overlap}
+			FixLane: e.Task.FixLane, Lane: e.Task.Lane, Position: e.Position, Overlap: e.Overlap}
 		for _, a := range e.Task.After {
 			we.After = append(we.After, string(a))
 		}

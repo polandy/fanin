@@ -115,6 +115,42 @@ owner like any other refused widening (a scope question, or the worker's questio
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
 owner's call and widens as before; a task queued meanwhile is then judged against the widened list.
 
+#### One task per lane (CH-64 to CH-68)
+
+`serial_parallel: lanes` (read only with `serial: true`) splits a serial project into the lanes of its `lanes`
+setting, a list of `{name, paths}`: the one lane without `paths` is the default lane. One task per lane holds the
+project at a time, under the same holder rule as `serial` (a live run or an open PR, parked or not), so a UI task
+and a backend task go through their merge side by side while two tasks of one lane never do. `limits(p)` sets
+`model.Limits.Lanes` (the lane names) and `DefaultLane` from `config.Project.LanesOn`; `openPRsOf` gives each holder
+its task's lane and fix-lane mark (`OpenPR.Lane`, `OpenPR.FixLane`). `model.Admit` then admits a ready task when no
+holder outside the fix lane is in its lane and fewer than `max_parallel` such holders hold the project; a task or
+holder whose lane is empty or no longer configured counts as the default lane. A refusal is the serial
+`SkipActivePR` skip with `Lane` (reason and waiting text `waits on <task>: lane <name> busy`, queue view `lane
+<name> busy`). `allowed_paths` play no part in admission: files both lanes may touch (`docs/**`,
+`docs/dev/openapi.yaml`) are allowed in both, and a conflict there goes through the usual base merge (GD-9, MG-7),
+never a hold. The picker tries tasks in the usual order and skips a refused one, so the highest-priority ready task
+of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
+(CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task and a holder's continuation pass as in
+CH-58. Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
+`config validate` refuses lanes that cannot run (CH-67): `lanes` without `serial_parallel: lanes` (an old list of
+lane names stays the retired key of LN-2), `serial_parallel: lanes` without `serial: true`, fewer than two lanes, a
+lane name twice, not exactly one lane without paths, an invalid path, `max_parallel` other than the lane count, or
+`max_active_prs` below it.
+
+A task's lane (`tasks.lane`) is set at intake (CH-65): `fanin task add --lane <name>` (or `lane` in the request)
+names it and must be a lane of the project, else intake derives it: the first lane, in config order, whose paths
+cover every code path of the task, its `allowed_paths` minus `config.SharedLanePaths` (`docs/**`,
+`cmd/**/testdata/**`, `quality/**`), else the default lane; a task without code paths falls into the default lane.
+A path is covered when every file it may name matches a lane glob (`pathglob.Covers`, judged conservatively: a
+`**` of the task's path only under a `**` of the lane's). A project without lanes stores none. Widening a task's
+scope later leaves its lane alone; `fanin task lane <task> <name>` (`POST /api/v1/tasks/{id}/lane`, CH-66) re-tags a
+queued task and logs `task_edited` with `edited: lane <old> -> <new>` (`none` for a task without one).
+
+The API snapshot reads the lanes from `project_info.lanes` and `default_lane` (with `serial_parallel: lanes`),
+carries each task's `lane`, and applies the same rule to its waiting reasons; the queue view carries each entry's
+`lane` and shows it as a chip; `fanin status` prints one line per lane under the project: its holders or `free`, the
+count of its queued tasks and the first one's waiting line (CH-68).
+
 A gate return (`gating` to `running`: a fix, review, conflict or regate nudge, or a diagnosis run) is a start and
 needs a free slot (CH-10). Without one, `redPR` leaves the task in `gating`, remembers it in `awaitSlot` and arms a
 gate poll; `fill` reserves a slot for each waiting return before it starts a queued task, so a red PR goes before
@@ -150,7 +186,7 @@ that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
 serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths
-overlap no holder's (see [Serial projects](#serial-projects-ch-58-ch-59)).
+overlap no holder's or `serial_parallel: lanes` one of a free lane (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`

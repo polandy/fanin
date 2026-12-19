@@ -136,6 +136,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := checkPRRules(path, p); err != nil {
 		return err
 	}
+	if err := checkLanes(path, p); err != nil {
+		return err
+	}
 	if _, ok := c.Hosts[p.Host]; !ok && p.Host != HostLocal {
 		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
 			"add it to "+fileHosts+" or use "+HostLocal)

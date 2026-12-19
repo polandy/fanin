@@ -646,7 +646,8 @@ Settings, in a project file or under `defaults`:
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `return_slots` | integer ≥ 0 | `0` | slots past `max_parallel` that only a gate return uses: a gating PR that needs a fix, review, conflict or regate run starts it at once instead of waiting for a slot; new tasks never take them. Size it from the Stats measure `return_slot_wait_p50`/`p85`: a project whose red PRs wait long for a slot gains from one or two |
 | `serial` | bool | `false` | one task at a time through its merge. A task that has an open PR or a live worker holds the project while it works, asks you, is paused or failed with its PR open, gates, waits for its merge or gets a fix round; no other task starts, not even a `high` one, until it merges, you cancel it or it ends. Its own follow-up, a plan task and fix-lane tasks still start. The waiting task shows `waits on <task>: serial project, one task at a time through its merge`. Off, a task that waits on you frees its slot |
-| `serial_parallel` | `off` or `disjoint` | `off` | only with `serial: true`. `disjoint` lets a second (or further) task run, up to `max_parallel`, when its `allowed_paths` share no path with any task that holds the project (a live worker or an open PR). Globs count as overlapping when some file could match both (`src/**` overlaps `src/a.vue`; `scripts/a.sh` and `scripts/b.sh` do not). A task without `allowed_paths` always waits. An overlapping task shows `paths overlap <task>` in the queue. If a running task needs files another holder owns, fanind asks you instead of widening it or replacing the task |
+| `serial_parallel` | `off`, `disjoint` or `lanes` | `off` | only with `serial: true`. `disjoint` lets a second (or further) task run, up to `max_parallel`, when its `allowed_paths` share no path with any task that holds the project (a live worker or an open PR). Globs count as overlapping when some file could match both (`src/**` overlaps `src/a.vue`; `scripts/a.sh` and `scripts/b.sh` do not). A task without `allowed_paths` always waits. An overlapping task shows `paths overlap <task>` in the queue. If a running task needs files another holder owns, fanind asks you instead of widening it or replacing the task `lanes` runs one task per lane of `lanes` at a time, see `lanes` below. |
+| `lanes` | list of `name` and `paths` | none | only with `serial: true` and `serial_parallel: lanes`: one task per lane holds the project at a time (a live worker or an open PR, as for `serial`), so tasks of two lanes go through their merge side by side and two tasks of one lane never do. Leave `paths` off exactly one lane, the default lane; it takes every task no other lane covers. A task belongs to the lane you name with `fanin task add --lane`, else to the first lane whose `paths` cover all its `allowed_paths` apart from `docs/**`, `cmd/**/testdata/**` and `quality/**` (both lanes may change those; a conflict there is merged as usual), else to the default lane; a task without `allowed_paths` is in the default lane. `max_parallel` must equal the number of lanes and `max_active_prs` be at least that; `fanin config validate` refuses anything else. A task whose lane is busy shows `waits on <task>: lane <name> busy`; a task of a free lane starts beside it. Fix-lane tasks keep their own slots and hold no lane. Example: `lanes: [{name: ui, paths: ["internal/api/web/**"]}, {name: backend}]` with `max_parallel: 2` and `max_active_prs: 2`. A list of plain names (`lanes: [a, b]`) is the retired key it was before |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
 | `scope_auto_widen` | bool | `true` | exact files under `docs/dev/` and `docs/user/` are widened even when this is off (never with a guard, workflow, CI or secret file in the request); a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another open task's `allowed_paths`, or the task would pass 10 such files or 20 entries |
 | `auto_answer` | bool | `true` | fanind answers a routine stuck question (resume, retry gate) with its own recommendation once `auto_answer_grace` has passed, and logs `auto-answered <task>: <option>`; never a cancel, release, mark done, failed task, high-priority task or one labelled `release`, `high-impact`, `secrets`, `deletion` or `deploy`; at most twice per task |
@@ -724,6 +725,9 @@ cron:
     project: alpha
     every: 168h                 # first due one interval after fanind first arms it
     task: Update the Go dependencies and fix what breaks.   # or analyze: <question>
+    precheck: test -n "$(git -C /srv/alpha log --since=7.days -1)"   # optional; sh -c on the control host
+    precheck_timeout: 1m        # default 1m; a timeout skips the date
+    grace: 2h                   # optional; a date missed while fanind was down fires only within this window
 release:
   project: alpha                # the config repo whose compose module is bumped
   compose_glob: modules/*/docker-compose.yml   # default
@@ -739,6 +743,12 @@ release:
 - `release`: a GitHub release webhook of the released project. `fanind` waits for the image build, reads its
   digest and queues one task on `release.project` that bumps the image in the one compose module that runs it.
   It needs `git`, `gh` and `docker buildx` on the control host, and both projects on host `local`.
+
+- `cron.<name>.precheck` runs with `sh -c` on the control host before each due date. Exit 0 queues the task; a
+  non-zero exit or a run past `precheck_timeout` queues nothing and writes a `skipped_precheck` event on the
+  project; the next date is armed as usual. A precheck that cannot start is an error, retried after a minute.
+- `cron.<name>.grace`: a date that fell due while `fanind` was down fires once if it is at most `grace` old;
+  an older one queues nothing and writes a `cron_missed` event. Without `grace` a missed date always fires.
 
 `webhooks.<name>.model` and `cron.<name>.model` are optional and must be models of the project's worker kind.
 
@@ -857,7 +867,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 
 | When | Keys |
 |---|---|
-| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
+| at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
 | for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 

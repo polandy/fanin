@@ -170,6 +170,9 @@ type Task struct {
 	WorkerKind string
 	// AllowedPaths is the task's file scope for fanin/scope; empty means no scope (see SCENARIOS SC-1).
 	AllowedPaths []string
+	// Lane is the task's lane in a serial_parallel lanes project: the owner's, else the one intake derived from its
+	// allowed_paths; empty elsewhere (SCENARIOS CH-64, CH-65).
+	Lane string
 	// Branch is the pushed branch the task continues instead of a new one; PR is its open PR, 0 when not named
 	// (see SCENARIOS SP-17, GH-15).
 	Branch       string

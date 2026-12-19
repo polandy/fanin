@@ -101,6 +101,7 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"OverturnRequest", wire.OverturnRequest{}, gen.OverturnRequest{}},
 		{"PendingTask", wire.PendingTask{}, gen.PendingTask{}},
 		{"PriorityRequest", wire.PriorityRequest{}, gen.PriorityRequest{}},
+		{"LaneRequest", wire.LaneRequest{}, gen.LaneRequest{}},
 		{"ProjectInfo", wire.ProjectInfo{}, gen.ProjectInfo{}},
 		{"Question", wire.Question{}, gen.Question{}},
 		{"Questions", wire.Questions{}, gen.Questions{}},

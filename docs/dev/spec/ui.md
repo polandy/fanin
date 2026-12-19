@@ -391,7 +391,8 @@ empty list.
 
 - Order per project, never global: the running, gating and merging tasks of the snapshot first (pill with the state),
   then the ready entries (`position` > 0) in the order the API gives, numbered `#<position>`. Each row: place, id,
-  title (a link to `#task/<id>`), `high`, `fix lane` and `overlap` chips, and why it waits (`wait.short`, the `text` as
+  title (a link to `#task/<id>`), `high`, `fix lane`, `lane <name>` (the entry's `lane`, or the running task's, in a
+  `serial_parallel: lanes` project, CH-68) and `overlap` chips, and why it waits (`wait.short`, the `text` as
   title; an `owner` class in the warn colour; no wait reads "starts when a worker slot is free").
 - Waiting entries (`position` 0) fold under the row of `wait.blocked_by` (else the first `after`): a button "n waiting
   behind" with `aria-expanded`; open, the rows follow indented, 12 px more per link inside the chain (up to 3). A
