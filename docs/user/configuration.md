@@ -724,6 +724,9 @@ cron:
     project: alpha
     every: 168h                 # first due one interval after fanind first arms it
     task: Update the Go dependencies and fix what breaks.   # or analyze: <question>
+    precheck: test -n "$(git -C /srv/alpha log --since=7.days -1)"   # optional; sh -c on the control host
+    precheck_timeout: 1m        # default 1m; a timeout skips the date
+    grace: 2h                   # optional; a date missed while fanind was down fires only within this window
 release:
   project: alpha                # the config repo whose compose module is bumped
   compose_glob: modules/*/docker-compose.yml   # default
@@ -739,6 +742,12 @@ release:
 - `release`: a GitHub release webhook of the released project. `fanind` waits for the image build, reads its
   digest and queues one task on `release.project` that bumps the image in the one compose module that runs it.
   It needs `git`, `gh` and `docker buildx` on the control host, and both projects on host `local`.
+
+- `cron.<name>.precheck` runs with `sh -c` on the control host before each due date. Exit 0 queues the task; a
+  non-zero exit or a run past `precheck_timeout` queues nothing and writes a `skipped_precheck` event on the
+  project; the next date is armed as usual. A precheck that cannot start is an error, retried after a minute.
+- `cron.<name>.grace`: a date that fell due while `fanind` was down fires once if it is at most `grace` old;
+  an older one queues nothing and writes a `cron_missed` event. Without `grace` a missed date always fires.
 
 `webhooks.<name>.model` and `cron.<name>.model` are optional and must be models of the project's worker kind.
 
