@@ -24,6 +24,8 @@ type Merge struct {
 	RetryAttempts int `yaml:"retry_attempts"`
 	// ConflictRuns bounds the fresh runs fanind starts for a merge the forge refuses as not mergeable; then the owner is asked.
 	ConflictRuns int `yaml:"conflict_runs"`
+	// MovedRounds bounds the consecutive merges the forge refuses for a moved head; the last one asks the owner (MG-36).
+	MovedRounds int `yaml:"moved_rounds"`
 	// AutoPaths are the globs a PR's changed files must all match to merge without the go under MergePolicyGo.
 	AutoPaths []string `yaml:"auto_paths,omitempty"`
 	// Trailers are "Key: Value" lines that end every squash commit body fanind writes (MG-6).

@@ -1,0 +1,20 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+)
+
+// headMoved answers a merge the forge refused for a moved head (MG-36): the new head is gated again, and the
+// merge.moved_rounds-th refusal in a row asks the owner instead.
+func (s *Scheduler) headMoved(ctx context.Context, j mergeJob, carry string) error {
+	id := j.run.TaskID
+	if s.movedRounds[id]+1 >= j.p.Merge.MovedRounds {
+		delete(s.movedRounds, id)
+		return s.askOwner(ctx, j.p, j.run, fmt.Sprintf("%s%s: the head moved in %d consecutive gate rounds; "+
+			"nothing merged; retry the gate once the branch stops moving", MergeErrorDetail, j.ref(), j.p.Merge.MovedRounds))
+	}
+	s.movedRounds[id]++
+	s.keepGo(id, carry)
+	return s.gateTurn(ctx, j.p, j.run, j.pr)
+}
