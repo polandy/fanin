@@ -32,6 +32,9 @@ cron:
     project: alpha
     every: 24h
     task: update the dependencies
+    precheck: test -f /var/run/ready
+    precheck_timeout: 30s
+    grace: 2h
 release:
   project: alpha
 `
@@ -45,7 +48,8 @@ func TestLoadTriggers(t *testing.T) {
 			"releases": {Kind: WebhookRelease, Project: projAlpha, SecretEnv: "FANIN_HOOK_RELEASES"},
 		},
 		Cron: map[string]Cron{"nightly": {Project: projAlpha, Every: Duration(24 * time.Hour),
-			Task: "update the dependencies"}},
+			Task: "update the dependencies", Precheck: "test -f /var/run/ready",
+			PrecheckTimeout: Duration(30 * time.Second), Grace: Duration(2 * time.Hour)}},
 		Release: &Release{Project: projAlpha, ComposeGlob: "modules/*/docker-compose.yml", Registry: "ghcr.io",
 			Model: "sonnet"},
 	}
@@ -83,6 +87,8 @@ func TestLoadRefusesBadTriggers(t *testing.T) {
 		{"IN-4_cron_unknown_project", strings.Replace(cron, projAlpha, "gamma", 1),
 			[]string{"/cron/n/project", ruleProjectKnown}},
 		{"IN-4_cron_task_and_analyze", cron + "    analyze: q\n", []string{"/cron/n"}},
+		{"IN-21_cron_bad_grace", cron + "    grace: late\n", []string{"/cron/n/grace", "late"}},
+		{"IN-19_cron_empty_precheck", cron + "    precheck: \"\"\n", []string{"/cron/n/precheck"}},
 		{"IN-4_cron_bad_interval", strings.Replace(cron, "1h", "soon", 1), []string{"/cron/n/every", "soon"}},
 		{"DR-1_release_unknown_project", "release:\n  project: gamma\n",
 			[]string{"/release/project", ruleProjectKnown}},

@@ -2,7 +2,9 @@ package intake
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +13,8 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
@@ -195,6 +199,181 @@ func TestCron(t *testing.T) {
 		<-wc.waits
 		if ids := taskIDs(t, st); len(ids) != 1 {
 			t.Errorf("tasks = %v; want one", ids)
+		}
+	})
+}
+
+const cronPrecheck = "test -f /var/run/ready"
+
+func precheckConfig(grace time.Duration) config.Config {
+	cfg := cronConfig()
+	e := cfg.Triggers.Cron[cronName]
+	e.Precheck = cronPrecheck
+	e.Grace = config.Duration(grace)
+	cfg.Triggers.Cron[cronName] = e
+	return cfg
+}
+
+func precheckArgv() []string { return []string{"sh", "-c", cronPrecheck} }
+
+func cronEvents(t *testing.T, st *store.Store, typ model.EventType) []model.Event {
+	t.Helper()
+	evs, err := st.EventsFiltered(context.Background(), store.EventsQuery{Type: typ, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+func TestCronPrecheck(t *testing.T) {
+	ctx := context.Background()
+	due := cronStart.Add(cronEvery)
+
+	setup := func(t *testing.T, cfg config.Config, reply testutil.Reply) (*Cron, *clock.Manual, *store.Store, *testutil.RecordingRunner) {
+		t.Helper()
+		c, clk, st := newCron(t, cfg)
+		rec := testutil.NewRecordingRunner(t)
+		rec.Expect(precheckArgv(), reply)
+		c.Runner = runtime.Timed(rec, clk, slog.New(slog.DiscardHandler))
+		if err := c.Arm(ctx); err != nil {
+			t.Fatal(err)
+		}
+		clk.Advance(cronEvery)
+		return c, clk, st, rec
+	}
+
+	t.Run("IN-19_precheck_passes_queues_the_task", func(t *testing.T) {
+		c, _, st, rec := setup(t, precheckConfig(0), testutil.Reply{})
+		fire(t, c)
+		rec.Done()
+		if d := cmp.Diff([]model.TaskID{cronID(due)}, taskIDs(t, st)); d != "" {
+			t.Errorf("tasks (-want +got):\n%s", d)
+		}
+		if evs := cronEvents(t, st, model.EventSkippedPrecheck); len(evs) != 0 {
+			t.Errorf("skipped_precheck events = %v, want none", evs)
+		}
+	})
+
+	t.Run("IN-19_precheck_that_cannot_start_keeps_the_timer", func(t *testing.T) {
+		c, _, st, _ := setup(t, precheckConfig(0), testutil.Reply{Err: errors.New("sh: not found")})
+		if err := c.Fire(ctx); err == nil {
+			t.Fatal("Fire = nil, want the start failure")
+		}
+		if ids := taskIDs(t, st); len(ids) != 0 {
+			t.Errorf("tasks = %v, want none", ids)
+		}
+		if d := cmp.Diff([]time.Time{due}, armedDues(t, st)); d != "" {
+			t.Errorf("armed (-want +got):\n%s", d)
+		}
+		if evs := cronEvents(t, st, model.EventSkippedPrecheck); len(evs) != 0 {
+			t.Errorf("skipped_precheck events = %v, want none", evs)
+		}
+	})
+
+	t.Run("IN-20_precheck_fails_skips_and_rearms", func(t *testing.T) {
+		c, _, st, rec := setup(t, precheckConfig(0), testutil.Reply{ExitCode: 3})
+		fire(t, c)
+		rec.Done()
+		if ids := taskIDs(t, st); len(ids) != 0 {
+			t.Errorf("tasks = %v, want none", ids)
+		}
+		evs := cronEvents(t, st, model.EventSkippedPrecheck)
+		if len(evs) != 1 || evs[0].Project != projGH || !strings.Contains(evs[0].Detail, cronName) ||
+			!strings.Contains(evs[0].Detail, "code 3") {
+			t.Errorf("skipped_precheck events = %+v, want one naming %s and code 3", evs, cronName)
+		}
+		if d := cmp.Diff([]time.Time{due.Add(cronEvery)}, armedDues(t, st)); d != "" {
+			t.Errorf("armed (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("IN-20_precheck_timeout_counts_as_a_skip", func(t *testing.T) {
+		c, clk, st, rec := setup(t, precheckConfig(0), testutil.Reply{Hang: true})
+		done := make(chan error, 1)
+		safego.Go(ctx, slog.New(slog.DiscardHandler), func(ctx context.Context) { done <- c.Fire(ctx) })
+		<-rec.Hung()
+		clk.Advance(PrecheckTimeout)
+		if err := <-done; err != nil {
+			t.Fatalf("Fire: %v", err)
+		}
+		if ids := taskIDs(t, st); len(ids) != 0 {
+			t.Errorf("tasks = %v, want none", ids)
+		}
+		evs := cronEvents(t, st, model.EventSkippedPrecheck)
+		if len(evs) != 1 || !strings.Contains(evs[0].Detail, "timed out") {
+			t.Errorf("skipped_precheck events = %+v, want one that says timed out", evs)
+		}
+		if d := cmp.Diff([]time.Time{due.Add(cronEvery)}, armedDues(t, st)); d != "" {
+			t.Errorf("armed (-want +got):\n%s", d)
+		}
+	})
+}
+
+func TestCronGrace(t *testing.T) {
+	ctx := context.Background()
+	due := cronStart.Add(cronEvery)
+	grace := 2 * time.Hour
+
+	arm := func(t *testing.T, cfg config.Config, late time.Duration) (*Cron, *store.Store) {
+		t.Helper()
+		c, clk, st := newCron(t, cfg)
+		if err := c.Arm(ctx); err != nil {
+			t.Fatal(err)
+		}
+		clk.Advance(cronEvery + late)
+		return c, st
+	}
+
+	t.Run("IN-21_missed_inside_grace_fires_once", func(t *testing.T) {
+		cfg := cronConfig()
+		e := cfg.Triggers.Cron[cronName]
+		e.Grace = config.Duration(grace)
+		cfg.Triggers.Cron[cronName] = e
+		c, st := arm(t, cfg, grace)
+		fire(t, c)
+		if d := cmp.Diff([]model.TaskID{cronID(due)}, taskIDs(t, st)); d != "" {
+			t.Errorf("tasks (-want +got):\n%s", d)
+		}
+		if evs := cronEvents(t, st, model.EventCronMissed); len(evs) != 0 {
+			t.Errorf("cron_missed events = %v, want none", evs)
+		}
+	})
+
+	t.Run("IN-21_missed_outside_grace_is_logged_not_fired", func(t *testing.T) {
+		cfg := cronConfig()
+		e := cfg.Triggers.Cron[cronName]
+		e.Grace = config.Duration(grace)
+		cfg.Triggers.Cron[cronName] = e
+		c, st := arm(t, cfg, grace+time.Minute)
+		fire(t, c)
+		fire(t, c)
+		if ids := taskIDs(t, st); len(ids) != 0 {
+			t.Errorf("tasks = %v, want none", ids)
+		}
+		evs := cronEvents(t, st, model.EventCronMissed)
+		if len(evs) != 1 || evs[0].Project != projGH || !strings.Contains(evs[0].Detail, cronName) {
+			t.Errorf("cron_missed events = %+v, want one naming %s", evs, cronName)
+		}
+		if d := cmp.Diff([]time.Time{due.Add(cronEvery)}, armedDues(t, st)); d != "" {
+			t.Errorf("armed (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("IN-21_without_grace_a_missed_date_fires", func(t *testing.T) {
+		c, st := arm(t, cronConfig(), 5*time.Hour)
+		fire(t, c)
+		if d := cmp.Diff([]model.TaskID{cronID(due)}, taskIDs(t, st)); d != "" {
+			t.Errorf("tasks (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("IN-21_missed_outside_grace_skips_the_precheck", func(t *testing.T) {
+		cfg := precheckConfig(grace)
+		c, st := arm(t, cfg, 3*grace)
+		c.Runner = testutil.NewRecordingRunner(t)
+		fire(t, c)
+		if evs := cronEvents(t, st, model.EventCronMissed); len(evs) != 1 {
+			t.Errorf("cron_missed events = %d, want one", len(evs))
 		}
 	})
 }
