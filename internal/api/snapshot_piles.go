@@ -120,8 +120,9 @@ func undrivenIDs(f snapFacts) map[model.TaskID]bool {
 	return out
 }
 
-// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones.
-func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, error) {
+// doneWaits is the ids of the done tasks the open ones wait on: those of the window, and by one read the older ones;
+// it also returns the hook outcomes of those a verified edge names.
+func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]bool, map[model.TaskID]model.HookOutcome, error) {
 	out := make(map[model.TaskID]bool, len(f.done))
 	for _, t := range f.done {
 		out[t.ID] = true
@@ -136,12 +137,13 @@ func (s *Server) doneWaits(ctx context.Context, f snapFacts) (map[model.TaskID]b
 	}
 	older, err := s.Source().DoneIDsOf(ctx, missing)
 	if err != nil {
-		return nil, fmt.Errorf("read which waits are done: %w", err)
+		return nil, nil, fmt.Errorf("read which waits are done: %w", err)
 	}
 	for id := range older {
 		out[id] = true
 	}
-	return out, nil
+	hooks, err := s.hookOutcomes(ctx, verifiedDone(f.tasks, out))
+	return out, hooks, err
 }
 
 // errNoRepairer is an owner channel that cannot repair an undriven task; a build error, never a verdict.

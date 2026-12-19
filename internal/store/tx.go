@@ -121,7 +121,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 	if _, err := model.ParsePriority(string(task.Priority)); err != nil {
 		return fmt.Errorf("%w: task %q: %w", ErrInvalid, task.ID, err)
 	}
-	after, err := json.Marshal(nonNil(task.After))
+	after, err := encodeAfter(task.After, task.AfterVerified)
 	if err != nil {
 		return fmt.Errorf("store: encode after of task %q: %w", task.ID, err)
 	}
@@ -139,7 +139,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		superseded_by, fix_lane_seq, milestone, size, rank) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? THEN (SELECT COALESCE(MAX(fix_lane_seq), 0) + 1 FROM tasks) ELSE 0 END, ?, ?,
 		(SELECT COALESCE(MAX(rank), 0) + ? FROM tasks WHERE project = ?))`,
 		string(task.ID), task.Project, task.Title, task.Prompt, string(task.Shape), string(task.State),
-		boolToDB(task.OwnerTask), string(after), task.OwnerModel, task.ProjectModel, task.PickedModel,
+		boolToDB(task.OwnerTask), after, task.OwnerModel, task.ProjectModel, task.PickedModel,
 		toDB(t.now), toDB(t.now), task.WorkerKind, string(allowed), task.Branch, task.PR,
 		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule, boolToDB(task.FixLane),
 		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size),
