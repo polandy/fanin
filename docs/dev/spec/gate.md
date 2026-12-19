@@ -348,10 +348,17 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56). A conflict wins over failed checks. The scheduler picks the nudge by it.
-`Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `review`
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56) or `clash` (the newest `fanin/clash` status of the head failed, CH-69). A conflict wins over failed checks. The scheduler picks the nudge by it.
+`Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `clash`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
+
+`fanin/clash` (`gate.ClashContext`, posted by the merge-time backstop of [sched](sched.md#a-red-faninclash-ch-69))
+is fanin's own status, not a CI check: GitHub, Gitea and the mirror gate read its newest status apart from the CI
+checks, it never counts as CI for `no checks`, never enters `Failed`, the red-cause key or the stored CI runs, and
+its failure is the red cause `clash` with the reason `clash: <description>` and the head, without waiting for running
+CI. Beside a conflict or failed checks it rides along in `Also`. The scheduler hands it to the worker as a clash,
+never as a CI failure (CH-69).
 
 ## Pre-go check on another host (SCENARIOS GT-13)
 

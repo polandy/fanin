@@ -1,9 +1,11 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
@@ -52,7 +54,7 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 	switch c {
 	case gate.CauseCI:
 		return model.ReasonCIRed, nil
-	case gate.CauseConflict, gate.CauseSeries, gate.CauseReserve:
+	case gate.CauseConflict, gate.CauseSeries, gate.CauseReserve, gate.CauseClash:
 		return model.ReasonConflict, nil
 	case gate.CauseClosed:
 		return model.ReasonClosed, nil
@@ -72,4 +74,25 @@ func gateReason(c gate.Cause) (model.GateReason, error) {
 		return model.ReasonTimingFix, nil
 	}
 	return "", fmt.Errorf("%w: %q; add it to gateReason", ErrNoGateReason, c)
+}
+
+// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason and cause (SCENARIOS EA-3, RC-1).
+func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result) error {
+	reason, err := gateReason(res.Cause)
+	if err != nil {
+		return err
+	}
+	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
+	detail, attrs, err := v.Record()
+	if err != nil {
+		return fmt.Errorf("sched: %w", err)
+	}
+	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
+	attrs[model.AttrRedCause] = string(cause)
+	err = s.recordVerdict(ctx, p, run, v, detail, attrs)
+	if err == nil {
+		s.learnOnRed(ctx, p, cause)
+	}
+	return err
 }

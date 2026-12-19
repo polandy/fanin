@@ -52,7 +52,7 @@ func readGiteaMirror(ctx context.Context, r Reader, t Target) (Result, string, e
 	}
 	checks := []forge.Check{mirror}
 	for _, c := range pr.Checks {
-		if c.Name == ReviewContext || c.Name == scope.Context || c.Name == VerifyContext {
+		if c.Name == ReviewContext || c.Name == scope.Context || c.Name == VerifyContext || c.Name == ClashContext {
 			checks = append(checks, c)
 		}
 	}
