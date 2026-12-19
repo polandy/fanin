@@ -154,7 +154,7 @@ func TestRestart(t *testing.T) {
 					return err
 				})
 				r.goMerge("a1")
-				r.until(func() bool { return r.loopOf("a1").Held != "" })
+				r.until(func() bool { return r.loopOf("a1").Held })
 				if lift == "while fanind is down" {
 					r.stop()
 					if err := r.owner().LiftHold(t.Context(), id); err != nil {
