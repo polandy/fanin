@@ -66,10 +66,6 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 	l := Lease{Project: req.Project, TaskID: req.TaskID, Kind: req.Kind, Token: rand.Text(), Subject: req.Subject,
 		TakenAt: now, ExpiresAt: now.Add(req.Term), Result: req.Result}
 	p := s.phaser()
-	var (
-		mv  phaseMove
-		bad bool
-	)
 	err := s.inTx(ctx, named("TakeLease"), func(tx *sql.Tx) error {
 		var token string
 		err := tx.QueryRowContext(ctx, `SELECT token FROM leases WHERE task_id = ? AND kind = ?`,
@@ -89,15 +85,10 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 		if p == nil {
 			return nil
 		}
-		var err2 error
-		mv, bad, err2 = syncPhase(ctx, tx, p, req.TaskID)
-		return err2
+		return syncPhase(ctx, tx, p, req.TaskID)
 	})
 	if err != nil {
 		return Lease{}, err
-	}
-	if bad {
-		reportPhases(ctx, p, []phaseMove{mv})
 	}
 	return l, nil
 }
@@ -190,10 +181,7 @@ func (s *Store) DropLeases(ctx context.Context, project string) (int64, error) {
 		}
 		return n, nil
 	}
-	var (
-		n   int64
-		bad []phaseMove
-	)
+	var n int64
 	err := s.inTx(ctx, named("DropLeases"), func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `DELETE FROM leases WHERE project = ? RETURNING task_id`, project)
 		if err != nil {
@@ -204,12 +192,10 @@ func (s *Store) DropLeases(ctx context.Context, project string) (int64, error) {
 			return fmt.Errorf("store: drop leases of project %q: %w", project, err)
 		}
 		n = int64(len(ids))
-		bad, err = syncPhasesOf(ctx, tx, p, ids)
-		return err
+		return syncPhasesOf(ctx, tx, p, ids)
 	})
 	if err != nil {
 		return 0, err
 	}
-	reportPhases(ctx, p, bad)
 	return n, nil
 }

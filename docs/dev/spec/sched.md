@@ -1746,7 +1746,7 @@ their run facts in the run's `runs` row (`store.RunDecisionFacts`):
 | Fact | From | Read by |
 |---|---|---|
 | the newest result or gate retry (`asked_seq`) | `result_reported`, `gate_retried` | `readCutOff`: a gate read cut off when it is newer than `verdict_seq` |
-| the newest go (`go_seq`) | `owner_go` | `goWhileDown`: applied when newer than `verdict_seq` and not past the event cursor (MG-12) |
+| the newest go and the head it named (`go_seq`, `owner_go_head`) | `owner_go` | `goWhileDown`: applied for that head when newer than `verdict_seq` and not past the event cursor (MG-12, RP-51) |
 | the merged head, the hook starts since it and the last hook event with its detail (`merged_head`, `hook_starts`, `hook_status`, `hook_detail`; reset by `merged`) | `merged`, `hook_started`, `hook_finished`, `hook_failed` | `resumePostMerge` (RP-24, RP-26) |
 | the running and the last failed verify step (`verify_step`, `failed_step`, `failed_outcome`; cleared by a pass) | verify `progress` notes | the handover's last failing step |
 | the newest `store.RunErrorsKept` (5) run errors (`run_errors`, JSON) | `run_state` with a `model.RunErrorDetails` prefix | the handover's last errors |
@@ -1757,59 +1757,78 @@ Migration 0071 backfilled them once from the events; a restart on backfilled col
 A progress event whose verify attrs are invalid is refused with `model.ErrInvalidAttrs` (EA-11). A run without a
 row is `store.ErrNotFound`.
 
-A stop by ctx writes nothing, so the row keeps what was in flight. After the run resume, `Run` loads the rows of
-the open tasks of scheduled projects and re-derives each task from the store and the forge:
+A stop by ctx writes nothing, so the row keeps what was in flight.
 
-- `gating` with `merging`: the stale merge lock of the task is released and the merge runs again. It reads the
+### Resume by task phase (RP-49 to RP-51)
+
+After the run resume, `Run` resumes every open task of a scheduled project by its stored phase (`tasks.phase`, see
+[model](model.md#task-phases)) and the rows that phase names: its `task_loop` row, its armed timers and, for a
+gating task, its runs (the last PR) and decision facts. The phase dispatch and every gating and post_merge
+resume read no event log; only the `waiting_owner` recovery reads the detail of the task's last `task_state` (AW-57). `Run` installs the phaser on
+the store first and backfills every task without a phase, before it reads the cursors; an unwritable backfill ends
+`Run` with an error (RP-45 to RP-48). The start then drops the leases of the process before, which writes the phase again, so a
+`gate_review` or `merge_hook` phase is stored as what the loop row gives without the lease; the review and the hook
+are resumed from their result files (see Activity leases).
+
+Each task first gets its loop state back (gate state, review head, standing go, ready and go heads, gated head,
+repairs, failed review runs). The phase is read with the task's state (`Store.TaskPhases`), so a move by the run
+resume (SP-20) counts. A task without a stored phase (a store the phaser never ran on) resumes by the phase
+`DerivePhase` gives for its row and loop state. A stored phase that belongs to another state, or one that is not a
+`model.TaskPhase`, fails the start (`sched.ErrPhaseMismatch`, `store.ErrCorrupt`): it is never guessed. Then the
+phase's resume function (`phaseResumes`, one per phase) names the next action:
+
+- `backlog`, `queued`, `starting`, `paused`, `done`, `failed`, `canceled` (`resumeIdle`): nothing. A `starting`
+  task's picker died with the process; the dispatcher picks it again.
+- `working`, `gate_fix` (`resumeWorking`, `resumeGateFix`): the task keeps its run (SP-10); a latest run whose result
+  the loop did not take is taken again as if just reported: the run is `reported`, or its `result_reported` is newer
+  than its last `run_state` (the result came while fanind was down, or a stop cut off its head read, delivery or
+  analysis close); an opencode delivery opens or reuses its PR. A result after the project's cursor is replayed by
+  the first step instead (FP-10).
+- `waiting_owner` (`resumeWaitingOwner`): a task blocked as "no status" whose live run stored a done_pr goes back to
+  running and is gated (AW-57); one whose tail shows the usage limit is held until the reset (GH-70).
+- `merging` (`resumeMerging`): the stale merge lock of the task is released and the merge runs again. It reads the
   PR first: a `MERGED` PR is the daemon's own merge, so the merge is recorded and the hook runs, never the
   closed-PR RED path. An open PR merges as after a wait for the lock, with a re-gate. An unreadable PR goes to the
   owner as `ERROR #<n>: merge state unreadable after a restart: <err>`.
-- `gating` with a held merge: the merge stays held with its re-gate; a hold that was lifted while fanind was down
-  starts it again at once.
-- `gating` in phase `reading` or `checking` without an armed gate timer: the gate is read again. The turn that
-  was cut off is lost; its timers already armed stay, so the waits used and the timeout stay as they were.
-- `gating` with no armed gate timer that no case above resumes (a gate state without a phase, a standing go
-  without a timer): the gate is read now, on the task's last PR and its current head, never waiting again on a
-  stored `WaitEnds`; the line `sched: gate resumed` names the stored state found. Every gating task leaves resume
-  with an armed gate timer, a hold, a merge in progress, a go, or a gate turn started (SP-18).
-- `gating` with nothing in flight and an `owner_go` newer than the task's last `gate_verdict`: the go was given
-  while fanind was down and before the project's event cursor, so it is applied now (MG-12). A go after the
-  cursor is replayed by the first step instead (FP-10); the same holds for a result `resumeResult` would take.
-- `gating` with a review in flight: its result file decides (see Activity leases): a verdict applies once, none
-  clears the review worktree and runs the review again at once; a head whose review was posted is not reviewed
-  again. The failed runs counted on the head stay counted, so the cap hands the
-  task to the owner on the same run as without the restart.
-- `post_merge`: the hook facts since the task's last `merged` decide. A `hook_finished` ends the task `merged #<n>`,
-  a `hook_failed` ends it `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file
-  once when it has one (RP-24). Without one it is a hook cut off by the stop. With `hook.retry` true (the default),
-  one `hook_started` since the `merged` and the merged head recorded on the `merged` event, the stale merge lock is
+- `merge_locked` (`resumeMergeLocked`): the merge stays held with its re-gate; a hold that was lifted while fanind
+  was down starts it again at once.
+- `pr_open` (`resumePROpen`), and `waiting_go` with neither a gate state nor a read in flight: a first read. When
+  no `gate_verdict` follows the task's latest `result_reported` or `gate_retried` (`asked_seq` newer than
+  `verdict_seq`) and no gate timer is armed, the stop cut off the first gate read before the loop stored its phase:
+  the gate is read again. Otherwise an `owner_go` newer than the last verdict was given while fanind was down and
+  before the project's event cursor: it is applied now for the head its facts kept (`owner_go_head`, RP-51; MG-12),
+  so a go for an older head is refused as live. A go after the cursor is replayed by the first step instead (FP-10).
+- `gate_wait_ci`, `gate_ready`, `gate_review`, `waiting_go` (`resumeGateWaitCI`, `resumeGateReady`,
+  `resumeGateReview`, `resumeWaitingGo`): with neither a read in flight (`reading`, `checking`), a gate state nor a
+  standing go, a first read as above. Else, with an armed gate timer, the timer reads next and nothing starts: a
+  `wait` on pending CI fires at its stored due time, the waits used and the timeout stay. Without one the gate is
+  read now, on the task's last PR and its current head, never waiting again on a stored `WaitEnds`; the turn a stop
+  cut off is lost, and the line `sched: gate resumed` names the phase. A review in flight is applied or run again
+  from its result file (see Activity leases); a head whose review was posted is not reviewed again, and the failed
+  runs counted on the head stay counted, so the cap hands the task to the owner on the same run as without the
+  restart.
+- `merge_hook`, `post_merge` (`resumeMergeHook`, `resumePostMergePhase`): the hook facts since the task's last
+  `merged` decide. A `hook_finished` ends the task `merged #<n>`, a `hook_failed` ends it
+  `ERROR #<n>: <hook_failed detail>`. A `hook_started` without an end applies the hook's result file once when it
+  has one (RP-24). Without one it is a hook cut off by the stop. With `hook.retry` true (the default), one
+  `hook_started` since the `merged` and the merged head recorded on the `merged` event, the stale merge lock is
   released and the hook runs once more under the lock with `FANIN_HOOK_ATTEMPT=2`, the same `FANIN_HOOK_RUN_ID` and
   the running hold kept; its end is recorded like a live one (RP-26). Otherwise it is not run again: a second cut, a
   malformed result file, `hook.retry: false` or a merge recorded without its head. Its running hold and the task's
-  merge lock stay as they are (MG-5); the lock frees when its lease ends. The hook is recorded as `hook_failed` and the task ends `ERROR #<n>: post-merge hook
-  cut off by a fanind restart; the deploy state is unknown; <held> held for all slots until 'fanin hold lift
-  <id>'` with a note. A hold the owner lifted meanwhile ends the task `merged #<n>`. Without `hook_started` the
-  stale lock is released and the hook runs under the lock; an empty `post_merge_hook` ends the task at once.
-- `gating` with nothing in flight, no gate timer and no `gate_verdict` since the task's latest `result_reported`
-  or `gate_retried`: the stop cut off the first gate read before the loop stored its phase, so the gate is read
-  again.
-- `running` whose latest run has a result the loop did not take: the run is `reported`, or the run's
-  `result_reported` is newer than its last `run_state`. The result was reported while fanind was down, or a stop
-  cut off its head read, delivery or analysis close. It is taken again as if just reported; an opencode delivery
-  opens or reuses its PR.
-- A running task keeps its run (SP-10); a standing go and the gate state come back with it.
+  merge lock stay as they are (MG-5); the lock frees when its lease ends. The hook is recorded as `hook_failed` and
+  the task ends `ERROR #<n>: post-merge hook cut off by a fanind restart; the deploy state is unknown; <held> held
+  for all slots until 'fanin hold lift <id>'` with a note. A hold the owner lifted meanwhile ends the task
+  `merged #<n>`. Without `hook_started` the stale lock is released and the hook runs under the lock; an empty
+  `post_merge_hook` ends the task at once.
 
-### Task phase (RP-45 to RP-48, shadow mode)
+A gating phase whose runs name no done_pr PR is ungated first, whatever the phase: a blocked result asks the owner,
+any other result blocks the task, no result reads the gate of the task's own PR. Every gating task leaves resume
+with an armed gate timer, a hold, a merge in progress, a go, or a gate turn started (SP-18). Each phase resumes to
+the same action the case analysis by state and loop state gave before the phase was stored (RP-50).
 
-The cases above are what `sched.DerivePhase(task, loop, leases)` names as one `model.TaskPhase` each (see
-[model](model.md#task-phases)): `gating` with `merging` is `merging`, with a held merge `merge_locked`, in phase
-`reading` or with only a gate state or a standing go `gate_wait_ci`, in phase `checking` `gate_ready`, with a
-review in flight `gate_review`, with a ready head and no go `waiting_go`, with nothing in flight `pr_open`;
-`post_merge` with its hook running (the `merge` lease) is `merge_hook`, else `post_merge`; `running` is `gate_fix`
-once a gate turn ran for the task, else `working`; `queued` with a picker running is `starting`. `Run` installs the
-phaser on the store first and backfills every task without a phase, before it reads the cursors; an unwritable
-backfill ends `Run` with an error. From then on the store writes the phase with every state, loop state and lease
-change. Nothing in the scheduler reads it yet: the restart still re-derives from the rows as above.
+The store refuses a phase change the transition table does not list: the write fails with
+`model.ErrPhaseTransition`, nothing of its transaction is kept, and the step fails like any store error, retried and
+in the end quarantined (RP-49).
 
 ## Limits
 
