@@ -111,17 +111,20 @@ func (s *Scheduler) activeCIHold(ctx context.Context, project string, task model
 	return model.Hold{}, false, nil
 }
 
-// nothingReported ends a run that reported nothing; the fix task of a standing ci hold goes to the owner instead and
-// keeps the hold, as no later merge may be what turns the base green (SCENARIOS MG-8).
+// nothingReported ends a run that reported nothing; the fix task of a standing ci hold first reads the base: a fresh
+// green lifts the hold and ends the task done, else it goes to the owner and keeps the hold (SCENARIOS MG-8, MG-35).
 func (s *Scheduler) nothingReported(ctx context.Context, p config.Project, run model.Run, text string) error {
-	_, fixing, err := s.activeCIHold(ctx, p.Name, run.TaskID)
+	h, fixing, err := s.activeCIHold(ctx, p.Name, run.TaskID)
 	if err != nil {
 		return err
 	}
-	if fixing {
+	if !fixing {
+		return s.closeAnalysis(ctx, p, run, IdleDetail+text)
+	}
+	if s.d.BaseCI == nil || h.Scope == model.HoldScopeBranches {
 		return s.askOwner(ctx, p, run, CIFixNothingDetail+text)
 	}
-	return s.closeAnalysis(ctx, p, run, IdleDetail+text)
+	return s.fixNothingRead(ctx, p, run, h, text)
 }
 
 // ciHoldFixedBy returns the ci hold this task's merge lifts, or "".
@@ -164,7 +167,7 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 	}
 	switch {
 	case held && verdict == ciGreen:
-		if _, err := s.liftGreen(ctx, j.p, h, head.SHA); err != nil {
+		if _, err := s.liftGreen(ctx, j.p, h, head); err != nil {
 			return mergeEnd{err: err}, true, false
 		}
 	case !held && verdict == ciRed && !headOnly:
@@ -199,14 +202,6 @@ func onlyHeadChecks(p config.Project, red []string) bool {
 	return len(red) > 0 && !slices.ContainsFunc(red, func(n string) bool {
 		return !slices.Contains(p.Merge.HeadOnlyChecks, n)
 	})
-}
-
-// liftGreen lifts ci hold h on the green base head sha; a branches hold stays (SCENARIOS MG-8, FX-2).
-func (s *Scheduler) liftGreen(ctx context.Context, p config.Project, h model.Hold, sha string) (bool, error) {
-	if h.Scope == model.HoldScopeBranches {
-		return false, nil
-	}
-	return s.liftBecause(ctx, p, h, p.Base+CIGreenNote+sha)
 }
 
 // liftBecause lifts ci hold h for why, cancels its fix task and every other fix task of the project that has not

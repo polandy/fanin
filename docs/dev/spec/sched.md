@@ -1096,15 +1096,27 @@ The hold is re-read against the base as it is now: before each merge it holds, a
 on its `ci_hold` timer, which `Run` arms at its start for a hold that has none. A green base lifts the hold with
 the detail `ci hold <id> lifted: <base> green at <sha>`. In the same transaction a fix task that never started (queued,
 no run) is cancelled with `ci hold <id> lifted: <base> green at <sha>, fix not needed`. Then every live worker of the
-project, a running fix task's too, gets the `nudge-ci-fixed` nudge; a failed nudge is logged. A red or unsettled
+project but the fix task gets the `nudge-ci-fixed` nudge; a failed nudge is logged. A red or unsettled
 base keeps the hold; the timer reads it again, and disarms once the hold is gone.
+
+A green lift tells the fix task that its red is gone (MG-35, `ci_green.go`). A live fix run gets `nudge-ci-green`
+(event kind `ci_fixed`); a fix task in `needs_owner` whose last run reported `nothing` ends `done` with
+`CIRedGoneDetail` (`ci fix not needed, the red base is green again: <text>`) and its questions close. An unfinished
+fix task with an open PR adds `; fix task <id> keeps PR #<n> open` to the lift cause, so the `hold_lifted` event names
+the PR; the done detail names it too. A green read counts only for a head newer than the hold's red head
+(`olderGreen`): a head that is not `BaseSHA` and whose checks all ended before the hold opened is an older head, a
+stale read, and keeps the hold with `CIOlderGreenLog`. fanind cannot order commits from a forge head read, so the
+check times stand in for the order; a check without a time proves nothing and counts as newer, and a green re-run on
+the red head itself lifts the hold.
 
 The owner cancelling the fix task reads the base at once: green lifts the hold as above; red, unsettled or
 unreadable keeps it and asks a `stuck` question about the cancelled fix task (`keep ci hold` leaves it to the timer, `lift ci
 hold` lifts it now, see [owner](owner.md)).
 
-A fix task that reports `nothing` while its hold stands is `needs_owner` and the owner is asked to lift the hold, requeue
-the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for the same red head SHA.
+A fix task that reports `nothing` while its hold stands first reads the base off the loop (MG-35): a green newer head
+lifts the hold and ends the task `done` with `CIRedGoneDetail`, without `needs_owner`. A red, unsettled, older or
+unreadable base (the error is named in the detail) makes it `needs_owner`, and the owner is asked once to lift the
+hold, requeue the fix with a hint or keep the hold (MG-17). A lifted hold never reopens for the same red head SHA.
 
 A red that only the next merge can heal clears without the owner (MG-18). The fix task's prompt (`CIFixGuide`) asks it
 to land a commit of its own, e.g. a dated docs note, when no code fixes the red; its PR merges under the hold as the

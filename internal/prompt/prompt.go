@@ -41,6 +41,8 @@ const (
 	NudgeRegate Name = "nudge-regate"
 	// NudgeCIFixed tells a worker that the base branch is green again (SCENARIOS MG-8).
 	NudgeCIFixed Name = "nudge-ci-fixed"
+	// NudgeCIGreen tells a ci hold's fix task that the base turned green without its fix (SCENARIOS MG-35).
+	NudgeCIGreen Name = "nudge-ci-green"
 	// NudgeClash tells a worker its PR clashes with another task's: the hint names both and the next free number
 	// (SCENARIOS CH-32).
 	NudgeClash Name = "nudge-clash"
@@ -70,7 +72,7 @@ const (
 var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnalyze}
 
 // Nudges lists every shipped nudge.
-var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed,
+var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
 	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
