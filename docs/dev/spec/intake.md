@@ -170,9 +170,16 @@ is lost, and the sender's redelivery starts it again.
 
 ## CLI
 
-`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
+`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID[@merged|@verified]]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
 ID and, on stderr, each thin-task warning (IN-14). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
 hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
 `fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
-[--after ID]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
+[--after ID[@merged|@verified]]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
 warning; a refusal is exit 1 with the API's message, a missing field to change a usage error.
+
+An `--after` entry (and an `after` string of the API) is a task ID with an optional level: `ID` and `ID@merged` wait
+until the task is done (the plain after); `ID@verified` waits until it is done and its post-merge hook passed. The
+hook counts as passed only when its newest `hook_finished` is newer than the task's newest `merged` event; a
+`hook_failed`, no hook end (a project without `post_merge_hook` included) or a hook still running is not a pass and
+keeps the dependent queued, naming the level in `why`. Another level is `ErrInvalid` (400, CH-64). The level is stored
+in the task's `after_ids` as `ID@verified`, so a wait kept through a release or a supersede keeps its level.

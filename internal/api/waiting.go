@@ -12,6 +12,7 @@ import (
 type waitFacts struct {
 	tasks     []model.Task
 	done      map[model.TaskID]bool
+	hooks     map[model.TaskID]model.HookOutcome
 	skips     map[string]model.Skip
 	questions []model.OwnerQuestion
 	started   map[model.TaskID]bool
@@ -45,13 +46,13 @@ func setWaiting(snap *wire.Snapshot, f waitFacts) {
 			continue
 		}
 		p := info[t.Project]
-		in := model.WaitInput{Open: open, Done: done, Skips: skips, Asked: asked, Started: f.started, Paused: p.Paused,
+		in := model.WaitInput{Open: open, Done: done, Hooks: f.hooks, Skips: skips, Asked: asked, Started: f.started, Paused: p.Paused,
 			Slots: p.SlotsUsed, MaxParallel: p.MaxParallel, ActiveLimit: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs)}
 		w, waits := model.WaitingOf(t, in)
 		if waits {
 			snap.Tasks[i].Waiting = &wire.Waiting{Kind: string(w.Kind), WaitKind: string(w.Class), Short: w.Short, Text: w.Text, Root: string(w.Root)}
 		}
-		if !openAfterOf(t, done) {
+		if !openAfterOf(t, done, f.hooks) {
 			if waits {
 				ready[t.Project] = append(ready[t.Project], w)
 			} else {
@@ -71,10 +72,10 @@ func setWaiting(snap *wire.Snapshot, f waitFacts) {
 	}
 }
 
-// openAfterOf is true while a task t waits for is not done.
-func openAfterOf(t model.Task, done map[model.TaskID]bool) bool {
+// openAfterOf is true while a task t waits for is not done, or at the verified level not yet verified.
+func openAfterOf(t model.Task, done map[model.TaskID]bool, hooks map[model.TaskID]model.HookOutcome) bool {
 	for _, id := range t.After {
-		if !done[id] {
+		if !done[id] || (t.NeedsVerified(id) && hooks[id] != model.HookPassed) {
 			return true
 		}
 	}
