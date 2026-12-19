@@ -85,7 +85,7 @@ func (s *Store) TakeLease(ctx context.Context, req LeaseRequest) (Lease, error) 
 		if p == nil {
 			return nil
 		}
-		return syncPhase(ctx, tx, p, req.TaskID)
+		return syncPhase(ctx, tx, p, req.TaskID, nil)
 	})
 	if err != nil {
 		return Lease{}, err

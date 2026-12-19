@@ -71,7 +71,7 @@ each open task by it (see [sched](sched.md#resume-by-task-phase-rp-49-to-rp-51);
 | `gate_fix` | `running` | a worker works on a PR fanin gated before (the loop state's `gated_head` is set) |
 | `working` | `running` | a worker works, no gate turn yet |
 | `waiting_owner` | `needs_owner` | an owner question is open |
-| `merging` | `gating` | a merge in flight (`merging` in the loop state, or a `merge` lease) |
+| `merging` | `gating` | a merge in flight (`merging` in the loop state; a `merge` lease alone is none, RP-52) |
 | `merge_locked` | `gating` | a merge a hold paused (`held`) |
 | `gate_ready` | `gating` | green and ready: the pre-go check runs (phase `checking`, a `pre_go` lease), or the go stands on the ready head |
 | `gate_review` | `gating` | fanin's review runs (a `review` lease) |

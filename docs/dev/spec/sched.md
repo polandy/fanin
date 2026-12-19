@@ -1750,15 +1750,49 @@ worker, review, merge or hook starts. The loop writes what it keeps of a task to
 changes: in the transaction of the transition it belongs to (a review's end, a run sent back to work, a merged
 task's end), after each step and before a merge starts. A green verdict keeps the read's row until the merge it
 starts is recorded, so a stop between the two reads the gate again. A held merge is recorded off the loop with
-its `merge_held` event; its row says `merging` until the loop takes the end, so a restart in between runs the merge
+its `merge_held` event; its phase says `merging` until the loop takes the end, so a restart in between runs the merge
 again, which finds the hold again. The row holds:
 
 - the gate state (`gate.State`: waits used, read errors, polls) and the gate phase, `reading` while a gate turn is
   in flight and `checking` while the pre-go check runs;
 - the head fanin's review last posted on (`review_head`), and the failed review runs on one head
   (`review_fail_head`, `review_fails`);
-- a held merge with its `merge_held` detail, a standing go, and `merging` while a merge is in flight;
+- a held merge, a standing go, and `merging` while a merge is in flight;
 - under `merge.policy: go`, the head of the ready verdict (`ready_head`) and the head the go was for (`go_head`).
+
+A held merge and a merge in flight have no column of their own: the task's stored phase keeps them (`merge_locked`,
+`merging`) and every read of the row gives them back from it (RP-52). The `merging` flag is set whenever this
+process holds or retries the task's merge, so a `merge` lease alone makes no `merging` phase in `gating`; a stale
+one is dropped at the start before the resume, as before. The held merge's detail is kept on its `merge_held` event
+only; nothing read it back.
+
+### What the loop keeps, and where (RP-52)
+
+The stored phase is derived from the loop's own state, so a field can only fold into it when the phase gives it
+back exactly (step 3 of 3, arch review E07). Of the `task_loop` loop columns:
+
+| Column | Kind | Why |
+|---|---|---|
+| `merging`, `held` | derived from the phase | dropped by 0103: `merging` and `merge_locked` are the two flags one to one |
+| `gate_phase` | fact | `reading` or `checking` gives `gate_wait_ci`, `waiting_go` or `gate_ready`, phases a stored gate wait or a standing go give too, and the resume of each differs by it (a first read or a read now) |
+| `go_stands` | fact | gives `gate_ready` with a ready head and `gate_wait_ci` without, both also given by other inputs; the loop's `goAgain` restores from it |
+| `gate_state` | fact | the gate's waits, read errors and polls (JSON) |
+| `review_head`, `ready_head`, `go_head`, `gated_head`, `review_fail_head`, `review_fails`, `repairs` | fact | heads and counters |
+
+No map field of `Scheduler` mirrors the phase: the phase is written from them at each flush, so a phase lookup would
+read a value one flush old within the step and a store read per check. Each one is one of:
+
+- the in-process source of a loop column or the phase: `held`, `goAgain`, `busy`, `gates`, `readyHead`, `goHead`,
+  `reviewed`, `reviewFails`, `repairs`, `inflight` (and `heads.gated`, the retries, outside the struct);
+- a fact the phase does not hold, a head, count, outage or marker of work this process runs off the loop: `errHold`,
+  `watched`, `spawning`, `closing`, `saving`, `salvaging`, `picking`, `headReads`, `netDown`, `hygieneDown`,
+  `filesReads`, `slotWaits`, `drainHeld`, `mergeErr`, `prReading`, `stuckReads`, `policyRefused`, `scopeChecked`,
+  `unreported`, `hookResults`, `nudgedReview`, `descReview`, `descOnly`, `accepting`, `catchingUp`, `reviewDrain`,
+  `verified`, `verifyFails`, `verifyOut`, `verifyWaits`, `quiet`, `ciReading`, `ciUnread`, `releaseReading`,
+  `sharedReds`, `outageReading`, `baseReading`, `baseUnread`, `autoRefused`, `gateSince`, `sweepErr`, `stalled`,
+  `stallCause`, `deadlocked`, `fixBlocked`;
+- a cache rebuilt after a start: `saved` (the loop rows), `cursors` and `savedCursors` (the event
+  cursors), `stopped` (`Store.Stopped`), `changed` (the PR files, read from the forge again).
 
 ### Decision facts (RP-29 to RP-31, GH-62, GH-63)
 
