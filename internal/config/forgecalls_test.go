@@ -28,7 +28,7 @@ func TestForgeCallsConfig(t *testing.T) {
 		"zero_concurrent":  "forge_calls:\n  max_concurrent: 0\n",
 		"negative_retries": "forge_calls:\n  secondary_retries: -1\n",
 		"bad_spacing":      "forge_calls:\n  min_spacing: fast\n",
-		"other_key":        "forge_calls:\n  per_hour: 3\n",
+		"unknown_key":      "forge_calls:\n  per_hour: 3\n",
 	} {
 		t.Run("GH-98_rejects_"+name, func(t *testing.T) {
 			_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + yml})))

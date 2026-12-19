@@ -74,7 +74,7 @@ func (c *Client) watchBudget(ctx context.Context) {
 	for _, op := range slices.Sorted(maps.Keys(counts)) {
 		attrs = append(attrs, op, counts[op])
 	}
-	c.log.Info(forge.CallCountLog, attrs...)
+	c.log.InfoContext(ctx, forge.CallCountLog, attrs...)
 	for _, name := range budgetResources {
 		if r, ok := doc.Resources[name]; ok && r.Remaining < forge.BudgetLowThreshold {
 			c.log.Warn(forge.BudgetLowLog, "resource", name, "remaining", r.Remaining, "limit", r.Limit)

@@ -159,11 +159,11 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		if attempt >= c.secondaryRetries || wait > forge.SecondaryMaxWait {
 			rl.Until = now.Add(min(wait, forge.RateLimitMaxWait))
 			c.backoff.Extend(rl.Until)
-			c.log.Warn("forge: secondary rate limit persists", "op", op, "retries", attempt, "until", rl.Until)
+			c.log.WarnContext(ctx, "forge: secondary rate limit persists", "op", op, "retries", attempt, "until", rl.Until)
 			return nil, rl
 		}
 		c.pause.Extend(now.Add(wait))
-		c.log.Warn("forge: secondary rate limit, retrying", "op", op, "attempt", attempt+1, "wait", wait)
+		c.log.WarnContext(ctx, "forge: secondary rate limit, retrying", "op", op, "attempt", attempt+1, "wait", wait)
 		if err := c.wait(ctx, wait); err != nil {
 			return nil, fmt.Errorf("forge: %s: %w", op, err)
 		}

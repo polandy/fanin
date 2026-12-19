@@ -7,12 +7,12 @@ import (
 
 func TestCountKeyGH37(t *testing.T) {
 	cases := map[string][]string{
-		"gh api repos/{repo}/pulls/{n}/files":          {"gh", "api", "--paginate", "repos/a/b/pulls/42/files", "--jq", ".[].filename"},
-		"gh api repos/{repo}/compare/{range}":          {"gh", "api", "repos/a/b/compare/abc...main"},
-		"gh api repos/{repo}/git/ref/heads/{ref}":      {"gh", "api", "repos/a/b/git/ref/heads/feat/x"},
-		"gh api repos/{repo}/commits/{sha}/check-runs": {"gh", "api", "-H", "Accept: x", "repos/a/b/commits/abc1234def/check-runs?per_page=100"},
-		"gh api graphql": {"gh", "api", "graphql", "-f", "query=x"},
-		"gh api":         {"gh", "api", "--method", "PUT"},
+		"gh api repos/{repo}/pulls/{n}/files":          {"gh", cmdAPI, "--paginate", "repos/a/b/pulls/42/files", "--jq", ".[].filename"},
+		"gh api repos/{repo}/compare/{range}":          {"gh", cmdAPI, "repos/a/b/compare/abc...main"},
+		"gh api repos/{repo}/git/ref/heads/{ref}":      {"gh", cmdAPI, "repos/a/b/git/ref/heads/feat/x"},
+		"gh api repos/{repo}/commits/{sha}/check-runs": {"gh", cmdAPI, "-H", "Accept: x", "repos/a/b/commits/abc1234def/check-runs?per_page=100"},
+		"gh api graphql": {"gh", cmdAPI, "graphql", "-f", "query=x"},
+		"gh api":         {"gh", cmdAPI, "--method", "PUT"},
 		"gh pr view":     {"gh", "pr", "view", "42"},
 	}
 	for want, argv := range cases {

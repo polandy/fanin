@@ -20,11 +20,18 @@ import (
 )
 
 const (
+	filesPath  = "repos/acme/widget/pulls/42/files"
+	oneFile    = "a.go\n"
+	newHead    = "fff999"
+	prURL      = "https://github.com/acme/widget/pull/42"
+	flagState  = "--state"
+	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
+
 	secondaryNoWait = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
 	secondaryWait30 = "gh: You have exceeded a secondary rate limit. (HTTP 403)\nretry-after: 30"
 )
 
-var filesArgv = []string{"gh", api, "--paginate", "repos/acme/widget/pulls/42/files", "--jq", ".[].filename"}
+var filesArgv = []string{"gh", api, "--paginate", filesPath, "--jq", ".[].filename"}
 
 func noJitter(time.Duration) time.Duration { return 0 }
 
@@ -326,7 +333,7 @@ func TestReadCache(t *testing.T) {
 	t.Run("GH-99_a_new_head_reads_the_files_again", func(t *testing.T) {
 		c, r, clk := newCached(t)
 		r.Expect(viewArgv, viewWithHead(t, headSHA))
-		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
+		r.Expect(filesArgv, testutil.Reply{Stdout: oneFile})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -334,7 +341,7 @@ func TestReadCache(t *testing.T) {
 			t.Fatal(err)
 		}
 		clk.Advance(ttl)
-		r.Expect(viewArgv, viewWithHead(t, "fff999"))
+		r.Expect(viewArgv, viewWithHead(t, newHead))
 		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\nc.go\n"})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
@@ -348,7 +355,7 @@ func TestReadCache(t *testing.T) {
 	t.Run("GH-99_without_a_known_head_every_files_read_runs", func(t *testing.T) {
 		c, r, _ := newCached(t)
 		for range 2 {
-			r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
+			r.Expect(filesArgv, testutil.Reply{Stdout: oneFile})
 			if _, err := c.Files(ctx, repo, number); err != nil {
 				t.Fatal(err)
 			}
@@ -359,7 +366,7 @@ func TestReadCache(t *testing.T) {
 		c, r, _ := newCached(t)
 		r.Expect(viewArgv, viewWithHead(t, headSHA))
 		r.Expect(filesArgv, testutil.Reply{ExitCode: 1, Stderr: netStderr})
-		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
+		r.Expect(filesArgv, testutil.Reply{Stdout: oneFile})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -383,7 +390,10 @@ func TestReadCache(t *testing.T) {
 			t.Fatalf("cached PR = %+v, %v", second, err)
 		}
 		second.Checks[0].Name = "changed"
-		third, _ := c.PR(ctx, repo, number)
+		third, err := c.PR(ctx, repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if third.Checks[0].Name == "changed" {
 			t.Error("a caller's change reached the cached view")
 		}
@@ -403,16 +413,16 @@ func TestReadCache(t *testing.T) {
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
-		list := []map[string]any{{"number": number, "title": title, "url": "https://github.com/acme/widget/pull/42",
-			keyState: "OPEN", "headRefName": headBranch, "headRefOid": "fff999", "baseRefName": baseBranch}}
-		r.Expect([]string{"gh", "pr", verbList, flagRepo, repo, "--state", "open", flagLimit, "1000", flagJSON,
-			"number,title,url,state,headRefName,headRefOid,baseRefName"}, testutil.Reply{Stdout: marshal(t, list)})
+		list := []map[string]any{{"number": number, "title": title, "url": prURL,
+			keyState: "OPEN", "headRefName": headBranch, "headRefOid": newHead, "baseRefName": baseBranch}}
+		r.Expect([]string{"gh", "pr", verbList, flagRepo, repo, flagState, "open", flagLimit, "1000", flagJSON,
+			listFields}, testutil.Reply{Stdout: marshal(t, list)})
 		if _, err := c.ListOpen(ctx, repo); err != nil {
 			t.Fatal(err)
 		}
-		r.Expect(viewArgv, viewWithHead(t, "fff999"))
+		r.Expect(viewArgv, viewWithHead(t, newHead))
 		pr, err := c.PR(ctx, repo, number)
-		if err != nil || pr.HeadSHA != "fff999" {
+		if err != nil || pr.HeadSHA != newHead {
 			t.Errorf("PR after a listed head change = %v, %v, want a fresh read", pr.HeadSHA, err)
 		}
 	})
@@ -426,7 +436,7 @@ func TestCallCounts(t *testing.T) {
 		var buf bytes.Buffer
 		c := github.New(r, clk, slog.New(slog.NewTextHandler(&buf, nil)), github.WithBudgetWatch())
 		doc := `{"resources":{"core":{"limit":5000,"remaining":2600,"reset":1795600980},"graphql":{"limit":5000,"remaining":4000}}}`
-		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
+		r.Expect(filesArgv, testutil.Reply{Stdout: oneFile})
 		r.Expect([]string{"gh", api, "rate_limit"}, testutil.Reply{Stdout: doc})
 		if _, err := c.Files(context.Background(), repo, number); err != nil {
 			t.Fatal(err)

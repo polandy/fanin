@@ -3,8 +3,6 @@ package forge
 import (
 	"context"
 	"time"
-
-	"github.com/polandy/fanin/internal/clock"
 )
 
 // The forge call limits fanind applies when fanin.yaml's forge_calls leaves a key unset (SCENARIOS GH-96 to GH-99).
@@ -26,17 +24,23 @@ const (
 // CallCountLog is the log message of the per-operation forge call counts of one budget interval.
 const CallCountLog = "forge: API calls"
 
+// Clock is the time source of the Limiter; clock.Clock satisfies it.
+type Clock interface {
+	Now() time.Time
+	After(d time.Duration) <-chan time.Time
+}
+
 // Limiter caps the forge calls of the whole process: at most max at once, and starts at least spacing apart.
 // A nil Limiter lets every call through.
 type Limiter struct {
-	clock   clock.Clock
+	clock   Clock
 	slots   chan struct{}
 	spacing time.Duration
 	next    chan time.Time
 }
 
 // NewLimiter returns a Limiter of max concurrent calls (at least 1) whose starts lie spacing apart.
-func NewLimiter(clk clock.Clock, maxConcurrent int, spacing time.Duration) *Limiter {
+func NewLimiter(clk Clock, maxConcurrent int, spacing time.Duration) *Limiter {
 	l := &Limiter{clock: clk, slots: make(chan struct{}, max(maxConcurrent, 1)), spacing: spacing,
 		next: make(chan time.Time, 1)}
 	l.next <- time.Time{}
