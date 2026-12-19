@@ -36,8 +36,8 @@ func TestRP46DerivePhaseRestartCases(t *testing.T) {
 		{"running a fix round on a gated PR", model.TaskRunning, store.LoopState{GatedHead: "h1"}, nil, model.PhaseGateFix},
 		{"needs_owner, question open (RP-3)", model.TaskNeedsOwner, store.LoopState{}, nil, model.PhaseWaitingOwner},
 		{"gating with merging", model.TaskGating, store.LoopState{Merging: true, Gate: gateState}, nil, model.PhaseMerging},
-		{"gating, merge lease held", model.TaskGating, store.LoopState{}, lease(model.LeaseMerge), model.PhaseMerging},
-		{"gating with a held merge", model.TaskGating, store.LoopState{Held: "merge hold h1"}, nil, model.PhaseMergeLocked},
+		{"gating, a merge lease alone is no merge in flight (RP-52)", model.TaskGating, store.LoopState{}, lease(model.LeaseMerge), model.PhasePROpen},
+		{"gating with a held merge", model.TaskGating, store.LoopState{Held: true}, nil, model.PhaseMergeLocked},
 		{"gating in phase reading", model.TaskGating, store.LoopState{Phase: loopReading}, nil, model.PhaseGateWaitCI},
 		{"gating in phase checking", model.TaskGating, store.LoopState{Phase: loopChecking}, nil, model.PhaseGateReady},
 		{"gating, pre-go lease held", model.TaskGating, store.LoopState{ReadyHead: "h1"}, lease(model.LeasePreGo), model.PhaseGateReady},
@@ -151,24 +151,34 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := storedPhase(t, st, id); got != model.PhaseWaitingGo {
+		t.Fatalf("phase with the merge lease alone = %q, want %q (RP-52)", got, model.PhaseWaitingGo)
+	}
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetLoopState(ctx, store.LoopState{TaskID: id, ReadyHead: "h1", Merging: true})
+	})
 	if got := storedPhase(t, st, id); got != model.PhaseMerging {
-		t.Fatalf("phase with the merge lease = %q, want %q", got, model.PhaseMerging)
+		t.Fatalf("phase with the merge in flight = %q, want %q", got, model.PhaseMerging)
 	}
 	tx(func(ctx context.Context, tx *store.Tx) error {
 		return tx.DropLoopState(ctx, id)
 	})
-	if got := storedPhase(t, st, id); got != model.PhaseMerging {
-		t.Fatalf("phase after the loop drop = %q, want %q", got, model.PhaseMerging)
+	if got := storedPhase(t, st, id); got != model.PhasePROpen {
+		t.Fatalf("phase after the loop drop = %q, want %q", got, model.PhasePROpen)
 	}
 	if _, err := st.EndLease(ctx, merge); err != nil {
 		t.Fatal(err)
 	}
 	tx(func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetLoopState(ctx, store.LoopState{TaskID: id, Held: "merge hold"})
+		return tx.SetLoopState(ctx, store.LoopState{TaskID: id, Held: true})
 	})
 	if _, err := st.TakeLease(ctx, store.LeaseRequest{Project: projAlpha, TaskID: id, Kind: model.LeaseMerge, Term: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
+	// The held merge starts again: the loop clears the hold and marks the merge in flight.
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetLoopState(ctx, store.LoopState{TaskID: id, Merging: true})
+	})
 	before := stats.PhaseViolations()
 	tx(func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.DropLoopState(ctx, id); err != nil {
@@ -190,7 +200,7 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 	}
 	// A held merge back on a merged task: post_merge -> merge_locked is not in the table, so the write fails.
 	err = st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetLoopState(ctx, store.LoopState{TaskID: id, Held: "merge hold"}); err != nil {
+		if err := tx.SetLoopState(ctx, store.LoopState{TaskID: id, Held: true}); err != nil {
 			return err
 		}
 		return tx.SetTaskState(ctx, id, model.TaskGating, "")

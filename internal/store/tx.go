@@ -32,6 +32,8 @@ type Tx struct {
 	// phaser derives the phase of each touched task before the commit.
 	phaser  Phaser
 	touched []model.TaskID
+	// flags are the Merging and Held of each loop state this transaction wrote (SCENARIOS RP-52).
+	flags map[model.TaskID]loopFlags
 }
 
 // Now is the time the transaction stamps on its rows and events.

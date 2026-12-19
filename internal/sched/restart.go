@@ -132,7 +132,8 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 		}
 		old, had := s.saved[id]
 		switch {
-		case had && sameLoop(l, old):
+		// A row read back empty (its flags went with the phase, RP-52) is dropped.
+		case had && sameLoop(l, old) && !emptyLoop(l):
 		case emptyLoop(l) && had:
 			drop = append(drop, id)
 		case !emptyLoop(l):
@@ -144,7 +145,8 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 
 // loopState is what the loop keeps of task id now.
 func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
-	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: s.held[id].heldWhy, GoStands: s.goAgain[id],
+	_, held := s.held[id]
+	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: held, GoStands: s.goAgain[id],
 		Merging: s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
 		GatedHead:      s.heads.gated[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
@@ -297,7 +299,6 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		j.resume = resumeMerge
 		return s.beginMerge(ctx, j)
 	case resumeHeldMerge:
-		j.heldWhy = r.loop.Held
 		s.held[t.ID] = j
 		return s.heldStill(ctx, j)
 	case resumeFirstRead:
