@@ -3,6 +3,7 @@ package doctor_test
 import (
 	"context"
 	"errors"
+	"github.com/polandy/fanin/internal/archive"
 	"os"
 	"path/filepath"
 	"strings"
@@ -545,5 +546,41 @@ func TestStoreBackupsSQ11(t *testing.T) {
 		if got.Status != doctor.OK || !strings.Contains(got.Detail, w) {
 			t.Errorf("store-backups = %s %q; want ok naming %q", got.Status, got.Detail, w)
 		}
+	}
+}
+
+// TestStoreArchiveOB44 see SCENARIOS OB-44: doctor lists the archive files, their size and the archived tasks.
+func TestStoreArchiveOB44(t *testing.T) {
+	dir := writeConfig(t, nil)
+	db := filepath.Join(dir, "fanin.db")
+	st, err := store.Open(context.Background(), db, clock.Real{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	env := func(string) string { return "" }
+	got := find(t, run(t, dir, healthy(), env), doctor.CheckStoreArchive, "")
+	if got.Status != doctor.OK || !strings.Contains(got.Detail, "0 archived tasks in 0 files") {
+		t.Errorf("store-archive = %s %q; want ok and empty", got.Status, got.Detail)
+	}
+	if err := (archive.Dir{Path: archive.DirOf(db)}).Merge("alpha-2026-11"+archive.FileSuffix,
+		[]archive.Line{{Task: "alpha-1", Project: "alpha"}}); err != nil {
+		t.Fatal(err)
+	}
+	got = find(t, run(t, dir, healthy(), env), doctor.CheckStoreArchive, "")
+	if got.Status != doctor.OK || !strings.Contains(got.Detail, "in 1 files") || !strings.Contains(got.Detail, "B total") {
+		t.Errorf("store-archive = %s %q; want one file and its size", got.Status, got.Detail)
+	}
+	if err := os.RemoveAll(archive.DirOf(db)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(archive.DirOf(db), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = find(t, run(t, dir, healthy(), env), doctor.CheckStoreArchive, "")
+	if got.Status != doctor.Fail {
+		t.Errorf("store-archive with an unreadable directory = %s %q; want fail", got.Status, got.Detail)
 	}
 }
