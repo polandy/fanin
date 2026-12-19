@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -197,6 +198,18 @@ func TestStickyRedNoEarlierRed(t *testing.T) {
 		got, err := s.stickyRed(t.Context(), "a1", in)
 		if err != nil || got.Verdict != gate.Green {
 			t.Errorf("stickyRed = %+v, %v, want the green read unchanged", got, err)
+		}
+	})
+
+	t.Run("GH-83_an_unreadable_event_log_is_an_error_never_a_green", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.seedOpenPR("a1", model.TaskRunning)
+		s := &Scheduler{d: Deps{Store: h.st}}
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		in := gate.Result{Verdict: gate.Green, Head: greenPR().HeadSHA}
+		if _, err := s.stickyRed(ctx, "a1", in); err == nil {
+			t.Error("stickyRed on an unreadable event log = nil, want an error")
 		}
 	})
 }
