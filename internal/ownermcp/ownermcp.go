@@ -70,6 +70,7 @@ type TaskAddInput struct {
 	Worker       string   `json:"worker,omitempty" jsonschema:"worker kind override"`
 	After        []string `json:"after,omitempty" jsonschema:"ids of tasks that must finish first"`
 	AllowedPaths []string `json:"allowed_paths,omitempty" jsonschema:"file scope of the task"`
+	Lane         string   `json:"lane,omitempty" jsonschema:"lane of a serial_parallel lanes project; default derived from allowed_paths"`
 	Branch       string   `json:"branch,omitempty" jsonschema:"a pushed branch to continue; needs pr"`
 	PR           int      `json:"pr,omitempty" jsonschema:"the open PR of that branch"`
 	Priority     string   `json:"priority,omitempty" jsonschema:"high or normal; default normal"`
@@ -201,7 +202,7 @@ func (s *server) taskAdd(ctx context.Context, _ *mcp.CallToolRequest, in TaskAdd
 		return failText("%s needs project and one of task, analyze or plan; pass them", ToolTaskAdd), nil, nil
 	}
 	t, err := s.c.AddTask(ctx, wire.TaskRequest{ID: in.ID, Project: in.Project, Task: in.Task, Analyze: in.Analyze,
-		Plan: in.Plan, Model: in.Model, Worker: in.Worker, After: in.After, AllowedPaths: in.AllowedPaths,
+		Plan: in.Plan, Model: in.Model, Worker: in.Worker, After: in.After, AllowedPaths: in.AllowedPaths, Lane: in.Lane,
 		Branch: in.Branch, PR: in.PR, Priority: in.Priority, Labels: in.Labels, Upgrade: in.Upgrade, FixFor: in.FixFor,
 		Replaces: in.Replaces})
 	if err != nil {

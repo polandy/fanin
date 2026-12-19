@@ -1518,6 +1518,41 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/tasks/{id}/lane:
+    post:
+      summary: Set the lane of a queued task in a serial_parallel lanes project
+      operationId: post_tasks_id_lane
+      x-fanin-auth: owner
+      security:
+        - ownerToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LaneRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ack'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}/move:
     post:
       summary: Move a queued or paused task within its project's queue
@@ -4390,6 +4425,14 @@ components:
         free_text:
           type: boolean
           description: 'FreeText marks a dialog option that takes text: answer it with Text.'
+    LaneRequest:
+      type: object
+      description: >-
+        LaneRequest is the body of POST /api/v1/tasks/{id}/lane: a lane of the task's project (SCENARIOS CH-66).
+      required: [lane]
+      properties:
+        lane:
+          type: string
     PriorityRequest:
       type: object
       description: >-
@@ -4498,7 +4541,15 @@ components:
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
         serial_parallel:
           type: string
-          description: 'SerialParallel is serial_parallel, empty while off; disjoint is its only other value (SCENARIOS CH-60).'
+          description: 'SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).'
+        lanes:
+          type: array
+          items:
+            type: string
+          description: 'Lanes are the lane names of a serial_parallel lanes project in config order (SCENARIOS CH-64).'
+        default_lane:
+          type: string
+          description: 'DefaultLane is the lane without paths of a serial_parallel lanes project (SCENARIOS CH-64).'
         slots_used:
           type: integer
           description: 'SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).'
@@ -5085,6 +5136,9 @@ components:
           items:
             type: string
           description: 'AllowedPaths is the task''s file scope; empty means none.'
+        lane:
+          type: string
+          description: 'Lane is the task''s lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).'
         warnings:
           type: array
           items:
@@ -5310,6 +5364,9 @@ components:
           items:
             type: string
           description: 'AllowedPaths is the task''s file scope for the fanin/scope status (SCENARIOS SC-1).'
+        lane:
+          type: string
+          description: 'Lane names the task''s lane in a serial_parallel lanes project; empty derives it from allowed_paths (SCENARIOS CH-65).'
         branch:
           type: string
           description: 'Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).'
@@ -6291,6 +6348,9 @@ components:
           format: int64
         fix_lane:
           type: boolean
+        lane:
+          type: string
+          description: 'Lane is the task''s lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).'
         position:
           type: integer
           description: 1-based pick position among the ready tasks; 0 for a task that waits on an after.
