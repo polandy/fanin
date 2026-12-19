@@ -138,6 +138,15 @@ func (r *Runtime) noteSent(h runtime.RunHandle, text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sent[promptKey(h)] = text
+	r.pastes[promptKey(h)]++
+	r.pastedAt[promptKey(h)] = r.clock.Now()
+}
+
+// pasted is how many texts fanin has pasted into h's agent and when the last one went out.
+func (r *Runtime) pasted(h runtime.RunHandle) (int, time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pastes[promptKey(h)], r.pastedAt[promptKey(h)]
 }
 
 // lastSent is the text fanin last pasted into h's agent, or "" when none since fanind started.

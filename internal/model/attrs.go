@@ -157,24 +157,6 @@ var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, N
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
 	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort}
 
-// StallReason says why a run moved to stalled.
-type StallReason string
-
-// The stall reasons.
-const (
-	// StallQuiet is a worker whose pane went quiet.
-	StallQuiet StallReason = "quiet"
-	// StallBGShell is a worker waiting on a background shell.
-	StallBGShell StallReason = "bg_shell"
-	// StallNoHeartbeat is a run the stall timer found without a heartbeat.
-	StallNoHeartbeat StallReason = "no_heartbeat"
-	// StallUnsentInput is a worker whose input box kept fanin's text unsent.
-	StallUnsentInput StallReason = "unsent_input"
-)
-
-// AllStallReasons lists every StallReason.
-var AllStallReasons = []StallReason{StallQuiet, StallBGShell, StallNoHeartbeat, StallUnsentInput}
-
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
 type MergeRetryReason string
 
