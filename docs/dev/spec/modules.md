@@ -1,7 +1,7 @@
 # Input modules
 
 Status: designed, nothing built yet. Slice 0 (this document, [ADR-0011](../adr/0011-input-modules.md) and the
-scenarios [IM](../scenarios/IM.md) and [VB](../scenarios/VB.md)) is docs only. The slices of the
+scenarios [IM](../scenarios/IM-input-modules.md) and [VB](../scenarios/VB-deps-module.md)) is docs only. The slices of the
 [slice plan](#slice-plan) ship the code; a scenario becomes active with the slice that tests it.
 
 ## Idea
