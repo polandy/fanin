@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user \
+.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking gen gen-check \
 	ui-unit ci-ui
 
@@ -24,7 +24,7 @@ ci-test-rest: build test-rest
 ci-test-shuffle-sched: test-shuffle-sched test-crash
 ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
+ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen-check
 ci: fast ci-checks ci-test ci-coverage
 
@@ -143,6 +143,9 @@ fmt-check:
 shell-check:
 	bash -n scripts/*.sh internal/mergecheck/check.sh
 	shellcheck scripts/*.sh internal/mergecheck/check.sh
+
+check-test-first:
+	scripts/check-test-first.sh
 
 script-test:
 	scripts/test-checks.sh
