@@ -137,10 +137,10 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 		d := s.ciDigest(ctx, p, run, pr)
 		switch {
 		case d.Unreadable != "":
-			return s.triaged(ctx, p, run, pr, res, triage.Result{}, fmt.Errorf("%s%s", LogsUnreadable, d.Unreadable))
+			return s.triaged(ctx, p, run, pr, res, triage.Result{}, fmt.Errorf("%s%s", LogsUnreadable, d.Unreadable), flakyMain{})
 		case ownCodeFailure(d, task.AllowedPaths):
 			return s.triaged(ctx, p, run, pr, res, triage.Result{Class: triage.ClassCapability,
-				Diagnosis: OwnTestFailure + redStep(d)}, nil)
+				Diagnosis: OwnTestFailure + redStep(d)}, nil, flakyMain{})
 		}
 	}
 	decided, err := s.d.Store.TaskDecisions(ctx, run.TaskID)
@@ -150,7 +150,7 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	req := triage.Request{Project: p.Name, Dir: p.Path, Model: p.Roles.Picker.Model, Task: task.Prompt, Red: why,
 		Evidence: res.RedKey, Decisions: decisionLines(decided)}
 	l, actx, err := s.takeLease(ctx, p, run.TaskID, model.LeaseTriage, string(run.ID), func(ctx context.Context) error {
-		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired)
+		return s.triaged(ctx, p, run, pr, res, triage.Result{}, ErrLeaseExpired, flakyMain{})
 	})
 	if err != nil {
 		return err
@@ -158,11 +158,15 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(actx, log, func(ctx context.Context) {
 		tr, terr := s.d.Triage.Triage(ctx, req)
+		var fm flakyMain
+		if terr == nil && tr.Class == triage.ClassFlaky {
+			fm = s.readFlakyMain(ctx, p, run, pr, res)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {
 				return
 			}
-			if err := s.triaged(ctx, p, run, pr, res, tr, terr); err != nil {
+			if err := s.triaged(ctx, p, run, pr, res, tr, terr, fm); err != nil {
 				s.failWith(ctx, log, fmt.Errorf("sched: apply the triage of %s: %w", run.ID, err))
 			}
 		})
@@ -173,7 +177,7 @@ func (s *Scheduler) startTriage(ctx context.Context, p config.Project, run model
 // triaged applies a finished triage of run: brief and environment ask the owner, flaky queues a fix task, then flaky,
 // capability and a failed triage take today's path (SCENARIOS TR-2 to TR-5).
 func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
-	tr triage.Result, terr error) error {
+	tr triage.Result, terr error, fm flakyMain) error {
 	if err := s.recordUsage(ctx, p, run.TaskID, model.PhaseFix, TriageUsageWhat,
 		cmp.Or(p.Roles.Picker.Model, s.d.Config.Picker.Model), tr.Usage); err != nil {
 		return err
@@ -202,7 +206,7 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 				return BlockedDetail + cur.Worker.Agent + ": " + detail, err
 			})
 	case triage.ClassFlaky:
-		if err := s.flakyFix(ctx, p, cur, pr, res, diag); err != nil {
+		if err := s.flakyFix(ctx, p, cur, pr, res, diag, fm); err != nil {
 			return err
 		}
 		return s.redPR(ctx, p, cur, pr, res)
@@ -227,7 +231,7 @@ func triageClass(tr triage.Result, terr error) (triage.Class, string) {
 // flakyFix records the flaky triage of run on res.Head and queues the fix lane task of its suspect test with the
 // evidence, or names the open one; the red stands and nothing is rerun (SCENARIOS TR-3).
 func (s *Scheduler) flakyFix(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
-	diag string) error {
+	diag string, fm flakyMain) error {
 	evs, err := s.d.Store.Events(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the events of %s: %w", run.TaskID, err)
@@ -237,6 +241,13 @@ func (s *Scheduler) flakyFix(ctx context.Context, p config.Project, run model.Ru
 		d = s.ciDigest(ctx, p, run, pr)
 	}
 	key := flakyKey(d, res)
+	if fm.Read && fm.Key == key {
+		if fm.Main.Passed {
+			return s.recordTriage(ctx, p, run, triage.ClassFlaky, res.Head,
+				diag+"; "+fmt.Sprintf(MainGreenDetail, key, fm.Main.Head))
+		}
+		diag += "; " + fmt.Sprintf(MainRedDetail, key, fm.Main.Head)
+	}
 	red := cmp.Or(res.RedKey, res.String())
 	text := fmt.Sprintf(FlakyFixText, SuspectFixTitle+key, run.TaskID, run.ID, pr, res.Head, red,
 		redReads(evs, res.Head)+1, diag)
@@ -260,6 +271,29 @@ func (s *Scheduler) flakyFix(ctx context.Context, p config.Project, run model.Ru
 		return fmt.Errorf("sched: queue the fix of the flaky red of %s: %w", run.TaskID, err)
 	}
 	return nil
+}
+
+// flakyMain is the result on main of a flaky red's suspect test, read off the loop; Read is false when the red names
+// no test or the result is unreadable, so the fix task queues as before.
+type flakyMain struct {
+	Read bool
+	Key  string
+	Main MainTest
+}
+
+// readFlakyMain reads the suspect test of a flaky CI red on main through the check the suspect-test path shares.
+func (s *Scheduler) readFlakyMain(ctx context.Context, p config.Project, run model.Run, pr int,
+	res gate.Result) flakyMain {
+	if res.Cause != gate.CauseCI || s.d.FailLog == nil {
+		return flakyMain{}
+	}
+	d := s.ciDigest(ctx, p, run, pr)
+	if len(d.Tests()) == 0 {
+		return flakyMain{}
+	}
+	key := flakyKey(d, res)
+	main, ok := s.mainResult(ctx, p, run, key)
+	return flakyMain{Read: ok, Key: key, Main: main}
 }
 
 // flakyKey is the suspect a flaky red names: the digest's first failing test, else the failed checks, else the

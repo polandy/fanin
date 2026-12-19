@@ -142,14 +142,25 @@ func (s *Scheduler) mainResults(ctx context.Context, p config.Project, run model
 		if _, done := out[key]; done {
 			continue
 		}
-		res, err := s.d.MainTests.TestOnMain(ctx, p, key)
-		if err != nil {
-			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "test", key, "err", err)
-			continue
+		if res, ok := s.mainResult(ctx, p, run, key); ok {
+			out[key] = res
 		}
-		out[key] = res
 	}
 	return out
+}
+
+// mainResult reads the result of the suspect test key on main: the one check the suspect-test path and the flaky
+// triage share. ok is false when no reader is wired or the result is unreadable (warned), so the caller queues.
+func (s *Scheduler) mainResult(ctx context.Context, p config.Project, run model.Run, key string) (MainTest, bool) {
+	if s.d.MainTests == nil {
+		return MainTest{}, false
+	}
+	res, err := s.d.MainTests.TestOnMain(ctx, p, key)
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, MainUnreadDetail, "test", key, "err", err)
+		return MainTest{}, false
+	}
+	return res, true
 }
 
 // suspectEvent appends a suspect_test event of run's task with detail.

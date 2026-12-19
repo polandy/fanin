@@ -33,8 +33,13 @@ adopted from the triage skill of herdr-spec-kit.
   one (CH-39). The suspect is recorded for the run with that fix task. The `triaged` event's detail ends with
   `fix task <id> queued for <suspect>; the red stands on head <H> until a new head`, and the red path goes on as for
   `capability`: the worker's fix nudge carries `triage flaky: <that detail>` on every red of that head.
-- Source: fanin-866, fanin-1015 (no rerun to classify). Test: `internal/sched/sticky_red_test.go`,
-  `internal/digest/digest_test.go`. Mark: CHANGES.
+- Before it queues, a CI red whose digest names a test runs the suspect_test path's main check (GH-58) on that test.
+  Passing on main: no fix task and no suspect row; the `triaged` event's detail ends with `no fix task queued:
+  <suspect> passes on main at <sha>; the red belongs to the branch` and the worker's fix nudge carries it. Failing on
+  main: the fix task queues as above and the detail names `<suspect> fails on main at <sha> as well`. An unreadable
+  main result (warned) queues as above.
+- Source: fanin-866, fanin-1015 (no rerun to classify), fanin-1042. Test: `internal/sched/sticky_red_test.go`,
+  `internal/sched/triage_test.go`, `internal/digest/digest_test.go`. Mark: CHANGES.
 
 **TR-4**
 - Given: a triage run that answers `TRIAGE capability: <diagnosis>`.
