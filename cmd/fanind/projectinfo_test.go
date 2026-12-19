@@ -21,8 +21,11 @@ const (
 	forgeGitHub  = "github"
 )
 
+// projLanes is a serial_parallel lanes project.
+const projLanes = "lanes"
+
 // see SCENARIOS UI-6: the project info is read from the config; an unknown project or a colour the config cannot
-// resolve is an error, never an entry with made-up facts. serial_parallel shows only when disjoint (CH-60).
+// resolve is an error, never an entry with made-up facts. serial_parallel shows only when disjoint (CH-60) or lanes, with the lanes (CH-64).
 func TestUI6_ProjectInfo(t *testing.T) {
 	cfg := config.Config{
 		Projects: []config.Project{
@@ -31,6 +34,9 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			{Name: projOverride, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 1,
 				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelDisjoint},
 			{Name: projBadColor, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindMystery, Color: "Teal"},
+			{Name: projLanes, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 2,
+				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelLanes,
+				Lanes: []config.Lane{{Name: "ui", Paths: []string{"web/**"}}, {Name: "backend"}}},
 		},
 		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
 	}
@@ -48,6 +54,10 @@ func TestUI6_ProjectInfo(t *testing.T) {
 		{"override colour", projOverride, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 1, Color: palette.Teal,
 			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: config.SerialParallelDisjoint}, nil},
+		{"CH-64_lanes", projLanes, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
+			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 2, Color: palette.Teal,
+			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: config.SerialParallelLanes,
+			Lanes: []string{"ui", "backend"}, DefaultLane: "backend"}, nil},
 		{"unresolvable colour", projBadColor, wire.ProjectInfo{}, palette.ErrUnknown},
 		{"left the config", projGone, wire.ProjectInfo{}, errProjectNotConfigured},
 	} {

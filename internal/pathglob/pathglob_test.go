@@ -103,3 +103,29 @@ func TestExpandBracesSC31(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS CH-65: Covers holds when every file a glob may name also matches the pattern.
+func TestCoversCH65(t *testing.T) {
+	cases := []struct {
+		pattern, glob string
+		want          bool
+	}{
+		{"internal/api/web/**", "internal/api/web/app.js", true},
+		{"internal/api/web/**", "internal/api/web/**", true},
+		{"internal/api/web/**", "internal/api/web/*.js", true},
+		{"internal/api/web/", "internal/api/web/x/", true},
+		{"internal/api/web/**", "internal/api/*.go", false},
+		{"internal/api/web/**", "internal/**", false},
+		{"docs/**", "docs/user/operation.md", true},
+		{"cmd/**/testdata/**", "cmd/fanin/testdata/a.golden", true},
+		{"cmd/**/testdata/**", "cmd/fanin/main.go", false},
+		{"a/*", "a/**", false},
+		{"a/*.js", "a/*", false},
+		{"a/*", "a/*.js", true},
+	}
+	for _, c := range cases {
+		if got := pathglob.Covers(c.pattern, c.glob); got != c.want {
+			t.Errorf("Covers(%q, %q) = %v, want %v", c.pattern, c.glob, got, c.want)
+		}
+	}
+}
