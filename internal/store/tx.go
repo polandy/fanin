@@ -147,6 +147,9 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	t.touch(task.ID)
+	if err := t.createLane(ctx, task); err != nil {
+		return err
+	}
 	if err := t.createFacts(ctx, task.ID); err != nil {
 		return err
 	}
@@ -304,31 +307,6 @@ func (t *Tx) SetRunWorker(ctx context.Context, id model.RunID, w model.Worker) e
 		return fmt.Errorf("%w: run %q", ErrNotFound, id)
 	}
 	return nil
-}
-
-// Run reads one run inside the transaction; a missing one is ErrNotFound.
-func (t *Tx) Run(ctx context.Context, id model.RunID) (model.Run, error) {
-	return readRun(ctx, t.tx, id)
-}
-
-// Runs returns the runs of a task by number inside the transaction.
-func (t *Tx) Runs(ctx context.Context, task model.TaskID) ([]model.Run, error) {
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE task_id = ? ORDER BY number`,
-		string(task))
-	if err != nil {
-		return nil, fmt.Errorf("store: read runs of task %q: %w", task, err)
-	}
-	return scanAll(rows, scanRun)
-}
-
-// LatestRun reads the task's run with the highest number; a task without runs is ErrNotFound.
-func (t *Tx) LatestRun(ctx context.Context, task model.TaskID) (model.Run, error) {
-	r, err := scanRun(t.tx.QueryRowContext(ctx,
-		`SELECT `+runColumns+` FROM runs WHERE task_id = ? ORDER BY number DESC LIMIT 1`, string(task)))
-	if err != nil {
-		return model.Run{}, notFound(err, "latest run of task", string(task))
-	}
-	return r, nil
 }
 
 // SetRunBudget stores what the run has spent so far as the run's running total and queues a budget check for the

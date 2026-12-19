@@ -48,6 +48,11 @@ type PriorityRequest struct {
 	Priority string `json:"priority"`
 }
 
+// LaneRequest is the body of POST /api/v1/tasks/{id}/lane: a lane of the task's project (SCENARIOS CH-66).
+type LaneRequest struct {
+	Lane string `json:"lane"`
+}
+
 // EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value
 // (SCENARIOS IN-7).
 type EditTaskRequest struct {

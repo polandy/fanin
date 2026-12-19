@@ -33,6 +33,7 @@ const (
 	detailRepaired      = "repaired: "
 	detailReleased      = "waits on failed or canceled tasks dropped"
 	detailPriority      = "priority "
+	detailLane          = "lane "
 	detailMoved         = "moved "
 	detailExpedited     = "in the fix lane"
 	detailExpeditedNow  = "in the fix lane, starts now"
@@ -50,6 +51,7 @@ const (
 	shapeSupersede = `{"by": "<task id>", "reason": "<text>"}`
 
 	shapePriority = `{"priority": "high|normal|low"}`
+	shapeLane     = `{"lane": "<lane>"}`
 	shapeMove     = `{"place": "before|after|top|bottom", "ref": "<task id>"}`
 	shapeScope    = `{"add": ["<glob>"], "reason": "<text>"}`
 	shapePause    = `{"for": "<duration, e.g. 2h>"}`
@@ -102,6 +104,7 @@ func registerOwner(r *Registry) {
 		return wire.Ack{Detail: detailRepaired + string(repair)}, err
 	})
 	cmd("POST /api/v1/tasks/{id}/priority", priority)
+	cmd("POST /api/v1/tasks/{id}/lane", lane)
 	cmd("POST /api/v1/tasks/{id}/move", move)
 	cmd("POST /api/v1/tasks/{id}/scope", widenScope)
 	cmd("POST /api/v1/tasks/{id}/expedite", expedite)
@@ -243,6 +246,16 @@ func priority(s *Server, r *http.Request) (wire.Ack, error) {
 		model.TaskID(r.PathValue("id")), model.Priority(req.Priority))
 }
 
+// lane runs Owner.SetLane with the wire.LaneRequest body (SCENARIOS CH-66).
+func lane(s *Server, r *http.Request) (wire.Ack, error) {
+	var req wire.LaneRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return wire.Ack{}, &bodyError{shape: shapeLane, err: err}
+	}
+	return wire.Ack{Detail: detailLane + req.Lane}, s.cfg.Owner.SetLane(r.Context(), model.TaskID(r.PathValue("id")),
+		req.Lane)
+}
+
 // move runs Owner.MoveTask with the wire.MoveRequest body (SCENARIOS OA-55).
 func move(s *Server, r *http.Request) (wire.Ack, error) {
 	var req wire.MoveRequest
@@ -360,7 +373,7 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 		WriteError(w, http.StatusRequestEntityTooLarge, wire.CodeTooLarge,
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
-		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR), errors.Is(err, model.ErrUnknownValue),
+		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidLane), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR), errors.Is(err, model.ErrUnknownValue),
 		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):

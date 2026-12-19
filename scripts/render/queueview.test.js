@@ -195,6 +195,23 @@ test('UI-R30 the Queue view', async (t) => {
     assert.deepStrictEqual(await phone('#queue', axe), []);
   });
 
+  await t.test('CH-68 1400: a lanes project shows the lane of each row and the busy lane it waits on', async () => {
+    daemon.state.queue = () => {
+      const q = queue();
+      q.projects[0].entries[2] = entry('q3', 'Asks first', 3, { lane: 'ui', wait: { ...wait('active_pr', 'lane ui busy'), text: 'waits on r1: lane ui busy' } });
+      return q;
+    };
+    await desk('#queue', async ({ page, errors }) => {
+      const row = page.locator('.qv-row[data-id="q3"]');
+      assert.match(await row.locator('.qv-marks').innerText(), /lane ui/);
+      assert.match(await row.locator('.qv-why').innerText(), /lane ui busy/);
+      assert.strictEqual(await row.locator('.qv-why').getAttribute('title'), 'waits on r1: lane ui busy');
+      assert.doesNotMatch(await page.locator('.qv-row[data-id="q1"] .qv-marks').innerText(), /lane/);
+      assert.deepStrictEqual(errors, []);
+    });
+    daemon.state.queue = queue;
+  });
+
   await t.test('an unreadable queue is an error with retry, never an empty list', async () => {
     daemon.state.queue = () => ({ status: 500, body: H.apiError('internal', 'fanind runs without a scheduler') });
     await desk('#queue', async ({ page }) => {

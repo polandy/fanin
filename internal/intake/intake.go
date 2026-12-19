@@ -49,6 +49,8 @@ type TaskRequest struct {
 	After []model.TaskID
 	// AllowedPaths is the task's file scope; see scope.Validate for its rules (SCENARIOS SC-1).
 	AllowedPaths []string
+	// Lane is the owner's lane in a serial_parallel lanes project; empty derives it from AllowedPaths (CH-65).
+	Lane string
 	// Branch is a pushed branch the task continues instead of a new one and PR its open PR; PR needs Branch
 	// (SCENARIOS SP-17).
 	Branch string
@@ -233,6 +235,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	task := r.task()
+	if task.Lane, err = laneOf(p, r); err != nil {
+		return "", err
+	}
 	if r.Check {
 		task.Warnings = r.findings(p.Intake)
 		if p.Intake.Strict && len(task.Warnings) > 0 {
@@ -288,6 +293,17 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	return task.ID, nil
+}
+
+// laneOf is the owner's lane of r, checked against p's lanes, else the lane its allowed_paths derive (SCENARIOS CH-65).
+func laneOf(p config.Project, r TaskRequest) (string, error) {
+	if r.Lane == "" {
+		return p.LaneFor(r.AllowedPaths), nil
+	}
+	if err := p.CheckLane(r.Lane); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	return r.Lane, nil
 }
 
 func (r TaskRequest) task() model.Task {

@@ -12,6 +12,8 @@ type TaskRequest struct {
 	After   []string `json:"after,omitempty"`
 	// AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).
 	AllowedPaths []string `json:"allowed_paths,omitempty"`
+	// Lane names the task's lane in a serial_parallel lanes project; empty derives it from AllowedPaths (CH-65).
+	Lane string `json:"lane,omitempty"`
 	// Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
 	Branch string `json:"branch,omitempty"`
 	PR     int    `json:"pr,omitempty"`

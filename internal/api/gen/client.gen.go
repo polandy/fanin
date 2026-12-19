@@ -1159,6 +1159,11 @@ type IntakeWarning struct {
 	Message string `json:"message"`
 }
 
+// LaneRequest LaneRequest is the body of POST /api/v1/tasks/{id}/lane: a lane of the task's project (SCENARIOS CH-66).
+type LaneRequest struct {
+	Lane string `json:"lane"`
+}
+
 // Lease Lease is one daemon-owned activity in flight under a store lease.
 type Lease struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -1343,6 +1348,9 @@ type ProjectInfo struct {
 	Color       string `json:"color"`
 	ColorSource string `json:"color_source"`
 
+	// DefaultLane DefaultLane is the lane without paths of a serial_parallel lanes project (SCENARIOS CH-64).
+	DefaultLane *string `json:"default_lane,omitempty"`
+
 	// Error Error says why the project's config could not be read.
 	Error *string `json:"error,omitempty"`
 
@@ -1350,6 +1358,9 @@ type ProjectInfo struct {
 	FixLane *FixLane `json:"fix_lane,omitempty"`
 	Forge   *string  `json:"forge,omitempty"`
 	Host    *string  `json:"host,omitempty"`
+
+	// Lanes Lanes are the lane names of a serial_parallel lanes project in config order (SCENARIOS CH-64).
+	Lanes *[]string `json:"lanes,omitempty"`
 
 	// MaxActivePrs MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
 	MaxActivePrs *int   `json:"max_active_prs,omitempty"`
@@ -1375,7 +1386,7 @@ type ProjectInfo struct {
 	// Serial Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial *bool `json:"serial,omitempty"`
 
-	// SerialParallel SerialParallel is serial_parallel, empty while off; disjoint is its only other value (SCENARIOS CH-60).
+	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
 	SerialParallel *string `json:"serial_parallel,omitempty"`
 
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
@@ -1454,7 +1465,10 @@ type QueueEntry struct {
 	After   *[]string `json:"after,omitempty"`
 	FixLane *bool     `json:"fix_lane,omitempty"`
 	Id      string    `json:"id"`
-	Overlap *bool     `json:"overlap,omitempty"`
+
+	// Lane Lane is the task's lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).
+	Lane    *string `json:"lane,omitempty"`
+	Overlap *bool   `json:"overlap,omitempty"`
 
 	// Position 1-based pick position among the ready tasks; 0 for a task that waits on an after.
 	Position int        `json:"position"`
@@ -2151,6 +2165,9 @@ type Task struct {
 	KnownShas *[]string `json:"known_shas,omitempty"`
 	Labels    *[]string `json:"labels,omitempty"`
 
+	// Lane Lane is the task's lane in a serial_parallel lanes project; empty elsewhere (SCENARIOS CH-64).
+	Lane *string `json:"lane,omitempty"`
+
 	// Milestone Milestone is the milestone the task belongs to and Size its size class; empty when unset (SCENARIOS MS-4).
 	Milestone *string `json:"milestone,omitempty"`
 	Model     string  `json:"model"`
@@ -2289,6 +2306,9 @@ type TaskRequest struct {
 
 	// Labels Labels and Upgrade feed the project's model rules (SCENARIOS MC-1).
 	Labels *[]string `json:"labels,omitempty"`
+
+	// Lane Lane names the task's lane in a serial_parallel lanes project; empty derives it from allowed_paths (SCENARIOS CH-65).
+	Lane *string `json:"lane,omitempty"`
 
 	// Milestone Milestone names the milestone the task joins and Size its size class S, M or L (SCENARIOS MS-4, MS-12).
 	Milestone *string `json:"milestone,omitempty"`
@@ -2990,6 +3010,9 @@ type PostTasksIdDropJSONRequestBody = ReasonRequest
 
 // PostTasksIdExpediteJSONRequestBody defines body for PostTasksIdExpedite for application/json ContentType.
 type PostTasksIdExpediteJSONRequestBody = ReasonRequest
+
+// PostTasksIdLaneJSONRequestBody defines body for PostTasksIdLane for application/json ContentType.
+type PostTasksIdLaneJSONRequestBody = LaneRequest
 
 // PostTasksIdMilestoneJSONRequestBody defines body for PostTasksIdMilestone for application/json ContentType.
 type PostTasksIdMilestoneJSONRequestBody = TaskMilestoneRequest
@@ -3867,6 +3890,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdLaneWithBody Set the lane of a queued task in a serial_parallel lanes project
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+	PostTasksIdLaneWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksIdLane Set the lane of a queued task in a serial_parallel lanes project
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+	PostTasksIdLane(ctx context.Context, id string, body PostTasksIdLaneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTasksIdLive Server-sent stream of a running worker's screen, read-only and never stored
 	//
@@ -5863,6 +5900,40 @@ func (c *Client) GetTasksIdFilesName(ctx context.Context, id string, name string
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 func (c *Client) PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksIdGoRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdLaneWithBody Set the lane of a queued task in a serial_parallel lanes project
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+func (c *Client) PostTasksIdLaneWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdLaneRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksIdLane Set the lane of a queued task in a serial_parallel lanes project
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+func (c *Client) PostTasksIdLane(ctx context.Context, id string, body PostTasksIdLaneJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdLaneRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10013,6 +10084,53 @@ func NewPostTasksIdGoRequest(server string, id string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewPostTasksIdLaneRequest calls the generic PostTasksIdLane builder with application/json body
+func NewPostTasksIdLaneRequest(server string, id string, body PostTasksIdLaneJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostTasksIdLaneRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostTasksIdLaneRequestWithBody constructs an http.Request for the PostTasksIdLane method, with any body, and a specified content type
+func NewPostTasksIdLaneRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/" + pathParam0 + "/lane"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetTasksIdLiveRequest constructs an http.Request for the GetTasksIdLive method
 func NewGetTasksIdLiveRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -11636,6 +11754,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
 	PostTasksIdGoWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error)
+
+	// PostTasksIdLaneWithBodyWithResponse Set the lane of a queued task in a serial_parallel lanes project
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+	PostTasksIdLaneWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdLaneResponse, error)
+
+	// PostTasksIdLaneWithResponse Set the lane of a queued task in a serial_parallel lanes project
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+	PostTasksIdLaneWithResponse(ctx context.Context, id string, body PostTasksIdLaneJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdLaneResponse, error)
 
 	// GetTasksIdLiveWithResponse Server-sent stream of a running worker's screen, read-only and never stored
 	//
@@ -16568,6 +16700,75 @@ func (r PostTasksIdGoResponse) ContentType() string {
 	return ""
 }
 
+type PostTasksIdLaneResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ack
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksIdLaneResponse) GetJSON200() *Ack {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostTasksIdLaneResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostTasksIdLaneResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostTasksIdLaneResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostTasksIdLaneResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostTasksIdLaneResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostTasksIdLaneResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostTasksIdLaneResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostTasksIdLaneResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTasksIdLiveResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -19186,6 +19387,32 @@ func (c *ClientWithResponses) PostTasksIdGoWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParsePostTasksIdGoResponse(rsp)
+}
+
+// PostTasksIdLaneWithBodyWithResponse Set the lane of a queued task in a serial_parallel lanes project
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+func (c *ClientWithResponses) PostTasksIdLaneWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdLaneResponse, error) {
+	rsp, err := c.PostTasksIdLaneWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdLaneResponse(rsp)
+}
+
+// PostTasksIdLaneWithResponse Set the lane of a queued task in a serial_parallel lanes project
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/lane (the `PostTasksIdLane` operationId).
+func (c *ClientWithResponses) PostTasksIdLaneWithResponse(ctx context.Context, id string, body PostTasksIdLaneJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdLaneResponse, error) {
+	rsp, err := c.PostTasksIdLane(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdLaneResponse(rsp)
 }
 
 // GetTasksIdLiveWithResponse Server-sent stream of a running worker's screen, read-only and never stored
@@ -23117,6 +23344,60 @@ func ParsePostTasksIdGoResponse(rsp *http.Response) (*PostTasksIdGoResponse, err
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostTasksIdLaneResponse parses an HTTP response from a PostTasksIdLaneWithResponse call
+func ParsePostTasksIdLaneResponse(rsp *http.Response) (*PostTasksIdLaneResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostTasksIdLaneResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ack
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 

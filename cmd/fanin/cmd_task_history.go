@@ -89,6 +89,9 @@ func printTasks(out cli.Output, tasks []wire.Task) {
 		if t.Milestone != "" {
 			line += "\tmilestone " + t.Milestone
 		}
+		if t.Lane != "" {
+			line += "\tlane " + t.Lane
+		}
 		out.Println(line)
 	}
 }

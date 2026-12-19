@@ -99,6 +99,13 @@ func TestTaskAddCommand(t *testing.T) {
 			t.Errorf("exit %d, stderr %q, tasks %+v", code, errOut, ts)
 		}
 	})
+	t.Run("CH-65_a_lane_in_a_project_without_lanes_is_a_usage_error", func(t *testing.T) {
+		st, url := startIntakeDaemon(t)
+		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "a", "--lane", "ui")
+		if code != cli.ExitUsage || len(queued(t, st)) != 0 || !strings.Contains(errOut, "runs no lanes") {
+			t.Errorf("exit %d, stderr %q; want usage error 2 naming the missing lanes, nothing queued", code, errOut)
+		}
+	})
 	t.Run("SC-1_an_absolute_allow_is_a_usage_error", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
 		code, _, errOut := taskRun(t, url, "task", "add", "--project", projAlpha, flagTask, "a", "--allow", "/etc")
