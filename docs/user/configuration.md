@@ -633,7 +633,7 @@ Settings, in a project file or under `defaults`:
 | `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
-| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
+| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now: `loop: fanin` on any other host is a config error at validate, start and reload (set `loop: bash` there until remote hosts are scheduled). The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall; a background shell whose pane output keeps changing counts as heartbeat, a silent one stalls after it. Set it per project for long silent commands |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |
