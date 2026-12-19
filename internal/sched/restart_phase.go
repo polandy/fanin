@@ -37,7 +37,7 @@ const (
 	// resumeMergeAgain releases the stale merge lock and runs the merge again.
 	resumeMergeAgain resumeAction = "merge"
 	// resumeHookEnd ends a merged task by its hook facts or runs the hook.
-	resumeHookEnd resumeAction = "post_merge"
+	resumeHookEnd resumeAction = "hook_end"
 )
 
 // phaseResumes names the resume function of every task phase (SCENARIOS RP-50).
