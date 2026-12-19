@@ -3,6 +3,11 @@
 Rules: [spec/ui.md](../../spec/ui.md#projects-view-redesign-specified-not-built). Design:
 [index.html](index.html), approved 2026-12-13.
 
+*Changed by the owner on 2026-12-20 ([ui.md](../../spec/ui.md#navigation-links-and-owner-decisions-of-2026-12-20-approved-not-built),
+design concept D26 and D32): a project opens as its own page `#project/<name>` instead of in place, so task 7 builds
+the open state as that page (page header and up bar instead of the sticky head band and the Collapse buttons), and
+"being fixed" is warn text.*
+
 ## Order
 
 - API pieces first: 1, 2, 3 one after the other (they share `internal/api/wire`, `docs/dev/spec/api.md` and the
