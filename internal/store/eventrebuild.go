@@ -14,7 +14,7 @@ const EventRebuildBatch = 5000
 // rebuildBatchSQL reads the highest seq of the next batch above the watermark.
 const rebuildBatchSQL = `SELECT MAX(seq) FROM (SELECT seq FROM events_old WHERE seq > ? ORDER BY seq LIMIT ?)`
 
-// eventRebuildPending reports whether migration 0104 left events_old to copy.
+// eventRebuildPending reports whether migration 0105 left events_old to copy.
 func eventRebuildPending(ctx context.Context, q querier) (bool, error) {
 	var n int
 	if err := q.QueryRowContext(ctx,

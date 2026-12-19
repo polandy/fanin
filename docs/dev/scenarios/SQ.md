@@ -299,7 +299,7 @@
   `internal/store/events_filter_test.go`. Mark: NEW.
 
 **SQ-46**
-- Migration 0104 and the rebuild after it move the events onto lean rows in batches of `store.EventRebuildBatch`, one
+- Migration 0105 and the rebuild after it move the events onto lean rows in batches of `store.EventRebuildBatch`, one
   transaction each with the watermark `event_rebuild.done_seq`. Every `seq` stays, gaps included, and a new event
   gets a seq above the old table's sequence. An `Open` stopped between batches fails, leaves the copied batches and
   the watermark, and a `ReadOnly()` open is `ErrSchemaMismatch`; the next `Open` resumes above the watermark with
