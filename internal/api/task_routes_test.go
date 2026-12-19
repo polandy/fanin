@@ -204,3 +204,25 @@ func TestStoredWarningsReachTheTaskViewAndTheBoard(t *testing.T) {
 		}
 	})
 }
+
+func TestPostTasksAfterLevelCH64(t *testing.T) {
+	in := &fakeIntake{}
+	_, c := startTaskAPI(t, in)
+	ctx := context.Background()
+	if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x", After: []string{"t0", "t1@verified"}}); err != nil {
+		t.Fatalf("AddTask: %v", err)
+	}
+	if len(in.got) != 1 || !slices.Equal(in.got[0].After, []model.TaskID{"t0", "t1"}) ||
+		!slices.Equal(in.got[0].AfterVerified, []model.TaskID{"t1"}) {
+		t.Errorf("CH-64: intake saw %+v; want after [t0 t1] with t1 verified", in.got)
+	}
+	if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x", After: []string{"t1@deployed"}}); err == nil {
+		t.Error("CH-64: AddTask with an unknown level = nil; want a bad request")
+	}
+	if _, err := c.EditTask(ctx, "alpha-1", wire.EditTaskRequest{After: &[]string{"t1@deployed"}}); err == nil {
+		t.Error("CH-64: EditTask with an unknown level = nil; want a bad request")
+	}
+	if _, err := c.EditTask(ctx, "alpha-1", wire.EditTaskRequest{After: &[]string{"t1@verified"}}); err != nil {
+		t.Errorf("CH-64: EditTask with a verified level = %v; want it accepted", err)
+	}
+}

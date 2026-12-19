@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -57,8 +56,8 @@ func scanAfterEdges(sc scanner) ([]model.AfterEdge, error) {
 	if err := sc.Scan(&id, &project, &after); err != nil {
 		return nil, err
 	}
-	var parents []model.TaskID
-	if err := json.Unmarshal([]byte(after), &parents); err != nil {
+	parents, _, err := decodeAfter(after)
+	if err != nil {
 		return nil, corrupt("task after list", id, err)
 	}
 	edges := make([]model.AfterEdge, 0, len(parents))

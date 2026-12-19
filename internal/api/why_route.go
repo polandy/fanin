@@ -82,7 +82,7 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 			in.Waiting = &model.Waiting{Kind: model.WaitKind(w.Kind), Class: model.WaitClass(w.WaitKind),
 				Short: w.Short, Text: w.Text, Root: model.TaskID(w.Root)}
 		}
-		if in.AfterOpen, err = s.openAfter(ctx, dto.After); err != nil {
+		if in.AfterOpen, err = s.openAfter(ctx, t, dto.After); err != nil {
 			return in, err
 		}
 		if u := dto.Undriven; u != nil {
@@ -114,8 +114,8 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 	return in, err
 }
 
-// openAfter keeps the resolved after-tasks that are not done.
-func (s *Server) openAfter(ctx context.Context, after []string) ([]model.TaskID, error) {
+// openAfter keeps the resolved after-tasks of t that are not done, or at the verified level not yet verified.
+func (s *Server) openAfter(ctx context.Context, t model.Task, after []string) ([]model.TaskID, error) {
 	ids := make([]model.TaskID, len(after))
 	for i, id := range after {
 		ids[i] = model.TaskID(id)
@@ -124,7 +124,13 @@ func (s *Server) openAfter(ctx context.Context, after []string) ([]model.TaskID,
 	if err != nil {
 		return nil, fmt.Errorf("read which after-tasks are done: %w", err)
 	}
-	return slices.DeleteFunc(ids, func(id model.TaskID) bool { return done[id] }), nil
+	hooks, err := s.hookOutcomes(ctx, verifiedDone([]model.Task{t}, done))
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(ids, func(id model.TaskID) bool {
+		return done[id] && (!t.NeedsVerified(id) || hooks[id] == model.HookPassed)
+	}), nil
 }
 
 // leasesOf returns the leases in flight for task id, oldest first.

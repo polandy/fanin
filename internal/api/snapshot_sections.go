@@ -327,9 +327,12 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
-	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
+	hooks, err := s.hookOutcomes(ctx, verifiedDone(f.tasks, f.doneIDs))
+	if err != nil {
+		return err
+	}
+	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs, hooks: hooks,
 		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions, started: idx.started})
-	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
 		pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, false))
 	if err != nil {

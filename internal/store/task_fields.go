@@ -10,15 +10,16 @@ import (
 
 // SetTaskAfter replaces the tasks that task id waits on; the caller logs why (see SCENARIOS OA-12).
 func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.TaskID) error {
-	if _, err := readTask(ctx, t.tx, id); err != nil {
+	cur, err := readTask(ctx, t.tx, id)
+	if err != nil {
 		return err
 	}
-	enc, err := json.Marshal(nonNil(after))
+	enc, err := encodeAfter(after, cur.AfterVerified)
 	if err != nil {
 		return fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET after_ids = ?, updated_at = ?, revision = revision + 1
-		WHERE id = ?`, string(enc), toDB(t.now), string(id)); err != nil {
+		WHERE id = ?`, enc, toDB(t.now), string(id)); err != nil {
 		return fmt.Errorf("store: set after of task %q: %w", id, err)
 	}
 	return nil

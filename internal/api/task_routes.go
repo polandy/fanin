@@ -76,13 +76,14 @@ func registerTasks(r *Registry) {
 					"the body is no task request JSON; see docs/dev/spec/api.md: "+err.Error())
 				return
 			}
-			after := make([]model.TaskID, 0, len(req.After))
-			for _, id := range req.After {
-				after = append(after, model.TaskID(id))
+			after, verified, err := model.SplitAfter(req.After)
+			if err != nil {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
+				return
 			}
 			t, err := s.cfg.Intake.Enqueue(r.Context(), intake.TaskRequest{
 				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
-				Model: req.Model, Worker: req.Worker, After: after, AllowedPaths: req.AllowedPaths,
+				Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AllowedPaths: req.AllowedPaths,
 				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
 				Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
 				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
@@ -117,7 +118,12 @@ func registerTasks(r *Registry) {
 					"the body is no task edit JSON, expected "+shapeEditTask+": "+err.Error())
 				return
 			}
-			ed, err := s.cfg.Intake.Edit(r.Context(), model.TaskID(id), editRequest(req))
+			edit, err := editRequest(req)
+			if err != nil {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
+				return
+			}
+			ed, err := s.cfg.Intake.Edit(r.Context(), model.TaskID(id), edit)
 			if err != nil {
 				writeTaskError(s, w, r, err)
 				return
@@ -202,20 +208,21 @@ func writeTaskError(s *Server, w http.ResponseWriter, r *http.Request, err error
 }
 
 // editRequest is the intake form of an edit body; an absent field stays nil.
-func editRequest(req wire.EditTaskRequest) intake.EditRequest {
+func editRequest(req wire.EditTaskRequest) (intake.EditRequest, error) {
 	out := intake.EditRequest{Task: req.Task, Title: req.Title, Model: req.Model}
 	if req.Priority != nil {
 		p := model.Priority(*req.Priority)
 		out.Priority = &p
 	}
 	if req.After != nil {
-		after := make([]model.TaskID, 0, len(*req.After))
-		for _, id := range *req.After {
-			after = append(after, model.TaskID(id))
+		after, verified, err := model.SplitAfter(*req.After)
+		if err != nil {
+			return out, err
 		}
-		out.After = &after
+		after = nonNilIDs(after)
+		out.After, out.AfterVerified = &after, verified
 	}
-	return out
+	return out, nil
 }
 
 // nonNilStrings returns s, or an empty list for nil, so the JSON answer carries [] and never null.
@@ -224,4 +231,12 @@ func nonNilStrings(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// nonNilIDs returns ids, or an empty list for nil, so an edit that drops every wait still sets the list.
+func nonNilIDs(ids []model.TaskID) []model.TaskID {
+	if ids == nil {
+		return []model.TaskID{}
+	}
+	return ids
 }

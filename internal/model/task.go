@@ -164,6 +164,8 @@ type Task struct {
 	// After lists the tasks that must be done before this one is dispatched; a failed or canceled one stands for
 	// the end of its superseded_by chain (see SCENARIOS CH-17).
 	After []TaskID
+	// AfterVerified lists the tasks of After whose edge also needs a passed post-merge hook (SCENARIOS CH-64).
+	AfterVerified []TaskID
 	// SupersededBy names the task that replaces this failed or canceled one; empty when none does (OA-48).
 	SupersededBy TaskID
 	// WorkerKind is the worker kind the owner asked for; empty means the project's.

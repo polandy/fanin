@@ -236,6 +236,10 @@ fanin milestone close alpha-m1 --reason "goal dropped"             # close it an
 - `task release` lets a queued task run that waits (`--after`) on a failed or canceled task: those waits are
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
+- `--after ID` starts the task once `ID` is done. `--after ID@verified` also needs `ID`'s post-merge hook to have
+  passed: a failed hook, a hook that never reported (a project without `post_merge_hook` included) or one still
+  running keeps the task queued, and `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the
+  wait to plain `ID`, to let it go.
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
   owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
