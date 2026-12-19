@@ -12,7 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// rateHold is the account-wide hold on forge calls after a rate limit (SCENARIOS GH-95).
+// rateHold is the hold of one forge account on forge calls after a rate limit (SCENARIOS GH-95).
 type rateHold struct {
 	// until is when the hold lifts: the reset plus gate.RateLimitMargin; zero without a hold.
 	until time.Time
@@ -25,15 +25,19 @@ type rateHold struct {
 // a hold; only the start of a hold appends an event.
 func (s *Scheduler) startRateHold(ctx context.Context, p config.Project, run model.Run, reset time.Time) error {
 	until := reset.Add(gate.RateLimitMargin)
-	if s.heads.forge.until.After(until) {
+	cur := s.heads.forge[p.Forge]
+	if cur.until.After(until) {
 		return nil
 	}
-	started := s.heads.forge.until.IsZero()
-	s.heads.forge.until = until
-	if !started {
+	if s.heads.forge == nil {
+		s.heads.forge = map[string]rateHold{}
+	}
+	if !cur.until.IsZero() {
+		cur.until = until
+		s.heads.forge[p.Forge] = cur
 		return nil
 	}
-	s.heads.forge.project, s.heads.forge.task = p.Name, run.TaskID
+	s.heads.forge[p.Forge] = rateHold{until: until, project: p.Name, task: run.TaskID}
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: forge rate limited, holding forge calls", "until", until)
 	detail := fmt.Sprintf("forge calls held until %s: the account is rate limited", reset.UTC().Format(forge.RateLimitClockFormat))
 	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -46,12 +50,12 @@ func (s *Scheduler) startRateHold(ctx context.Context, p config.Project, run mod
 // rateHeld reports whether the account's hold keeps run from calling the forge; it then arms a timer of kind at the
 // end of the hold. The first call after the hold ends lifts it with one event.
 func (s *Scheduler) rateHeld(ctx context.Context, p config.Project, run model.Run, kind string) (bool, error) {
-	if s.heads.forge.until.IsZero() {
+	hold := s.heads.forge[p.Forge]
+	if hold.until.IsZero() {
 		return false, nil
 	}
-	if now := s.d.Clock.Now(); !now.Before(s.heads.forge.until) {
-		hold := s.heads.forge
-		s.heads.forge = rateHold{}
+	if now := s.d.Clock.Now(); !now.Before(hold.until) {
+		delete(s.heads.forge, p.Forge)
 		return false, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventForgeHoldLifted, Project: hold.project,
 				TaskID: hold.task, Detail: "forge calls resume: the rate limit is over"})
@@ -59,7 +63,7 @@ func (s *Scheduler) rateHeld(ctx context.Context, p config.Project, run model.Ru
 		})
 	}
 	return true, s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind, DueAt: s.heads.forge.until})
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: kind, DueAt: hold.until})
 		return err
 	})
 }

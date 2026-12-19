@@ -828,7 +828,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-95**
 - Given: a gate step or head read of one task hit a forge rate limit.
-- Then: the scheduler holds every gate forge call of all tasks until the reset plus the margin: a task that would
+- Then: the scheduler holds every gate forge call of all tasks on that forge account (the project's `forge` name; tasks on another account read on) until the reset plus the margin: a task that would
   read the forge arms its retry timer at the end of the hold instead and makes no call. One `forge_hold_started`
   event opens the hold (a later limit extends it without a new event); the first gate call after it ends appends one
   `forge_hold_lifted` event.

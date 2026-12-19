@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -121,6 +122,27 @@ func TestGateRateLimitHold(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.Contains(got, "2 consecutive") || !strings.Contains(got, "gate.rate_limit_resets") {
 			t.Errorf("task detail = %q, want the count of resets and the config key", got)
+		}
+	})
+}
+
+// see SCENARIOS GH-95
+func TestRateHoldPerForgeAccount(t *testing.T) {
+	t.Run("GH-95_a_limit_on_one_forge_account_holds_no_task_of_another", func(t *testing.T) {
+		h := newHarness(t, mergeConfig())
+		h.seedOpenPR("a1", model.TaskGating)
+		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, Log: slog.New(slog.DiscardHandler)}, heads: newHeadState()}
+		alpha := config.Project{Name: projAlpha, Forge: "gh-one"}
+		other := config.Project{Name: "beta", Forge: "gh-two"}
+		run := model.Run{ID: RunID("a1", 1), TaskID: "a1"}
+		if err := s.startRateHold(t.Context(), alpha, run, epoch.Add(resetIn)); err != nil {
+			t.Fatal(err)
+		}
+		if held, err := s.rateHeld(t.Context(), alpha, run, gate.TimerRetry); err != nil || !held {
+			t.Fatalf("rateHeld on the limited account = %v, %v, want held", held, err)
+		}
+		if held, err := s.rateHeld(t.Context(), other, model.Run{TaskID: "b1"}, gate.TimerRetry); err != nil || held {
+			t.Errorf("rateHeld on another account = %v, %v, want a free forge", held, err)
 		}
 	})
 }
