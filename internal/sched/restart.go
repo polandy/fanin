@@ -165,8 +165,11 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	return l, nil
 }
 
-// resumeLoop restores the stored loop state of every open task and resumes the gating and post_merge tasks a
-// stop cut off (SCENARIOS SP-18); tasks and armed are the open tasks and the armed timers at the start.
+// ErrPhaseMismatch is a stored task phase that does not belong to the task's state: the restart cannot resume it.
+var ErrPhaseMismatch = errors.New("sched: stored task phase does not match the task state")
+
+// resumeLoop restores the stored loop state of every open task and resumes each by its stored phase
+// (SCENARIOS SP-18, RP-50); tasks and armed are the open tasks and the armed timers at the start.
 func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []store.Timer) error {
 	rows, err := s.d.Store.LoopStates(ctx)
 	if err != nil {
@@ -176,55 +179,87 @@ func (s *Scheduler) resumeLoop(ctx context.Context, tasks []model.Task, armed []
 	for _, l := range rows {
 		s.saved[l.TaskID], loops[l.TaskID] = l, l
 	}
+	phases, err := s.d.Store.TaskPhases(ctx)
+	if err != nil {
+		return fmt.Errorf("sched: resume: %w", err)
+	}
 	for _, t := range tasks {
 		p, ok := s.project(t.Project)
 		if !ok {
 			continue
 		}
 		l := loops[t.ID]
-		if l.Gate != nil {
-			var st gate.State
-			if err := json.Unmarshal(l.Gate, &st); err != nil {
-				return fmt.Errorf("sched: resume: decode the gate state of %s: %w", t.ID, err)
-			}
-			s.gates[t.ID] = st
+		if err := s.restoreLoop(t.ID, l); err != nil {
+			return err
 		}
-		if l.ReviewHead != "" {
-			s.reviewed[t.ID] = l.ReviewHead
+		// The run resume before may have moved the task: its stored state is read with its phase.
+		sp := phases[t.ID]
+		t.State = sp.State
+		row := resumeRow{phase: sp.Phase, loop: l, gateArmed: gateArmed(t.ID, armed)}
+		if row.phase == "" {
+			row.phase = DerivePhase(t, l, nil)
 		}
-		if l.GoStands {
-			s.goAgain[t.ID] = true
-		}
-		if l.ReadyHead != "" {
-			s.readyHead[t.ID] = l.ReadyHead
-		}
-		if l.GoHead != "" {
-			s.goHead[t.ID] = l.GoHead
-		}
-		if l.GatedHead != "" {
-			s.heads.gated[t.ID] = l.GatedHead
-		}
-		if len(l.Repairs) > 0 {
-			s.repairs[t.ID] = l.Repairs
-		}
-		if l.ReviewFails > 0 {
-			s.reviewFails[t.ID] = reviewFails{head: l.ReviewFailHead, n: l.ReviewFails}
-		}
-		switch t.State {
-		case model.TaskRunning:
-			err = s.resumeResult(ctx, p, t)
-		case model.TaskNeedsOwner:
-			err = s.resumeBlocked(ctx, p, t)
-		case model.TaskGating:
-			err = s.resumeGating(ctx, p, t, l, armed)
-		case model.TaskPostMerge:
-			err = s.resumePostMerge(ctx, p, t)
-		}
-		if err != nil {
+		if err := s.resumeTask(ctx, p, t, row); err != nil {
 			return fmt.Errorf("sched: resume task %s: %w", t.ID, err)
 		}
 	}
 	return nil
+}
+
+// restoreLoop puts the stored loop state l of task id back into the loop's maps.
+func (s *Scheduler) restoreLoop(id model.TaskID, l store.LoopState) error {
+	if l.Gate != nil {
+		var st gate.State
+		if err := json.Unmarshal(l.Gate, &st); err != nil {
+			return fmt.Errorf("sched: resume: decode the gate state of %s: %w", id, err)
+		}
+		s.gates[id] = st
+	}
+	if l.ReviewHead != "" {
+		s.reviewed[id] = l.ReviewHead
+	}
+	if l.GoStands {
+		s.goAgain[id] = true
+	}
+	if l.ReadyHead != "" {
+		s.readyHead[id] = l.ReadyHead
+	}
+	if l.GoHead != "" {
+		s.goHead[id] = l.GoHead
+	}
+	if l.GatedHead != "" {
+		s.heads.gated[id] = l.GatedHead
+	}
+	if len(l.Repairs) > 0 {
+		s.repairs[id] = l.Repairs
+	}
+	if l.ReviewFails > 0 {
+		s.reviewFails[id] = reviewFails{head: l.ReviewFailHead, n: l.ReviewFails}
+	}
+	return nil
+}
+
+// resumeTask runs the next action of task t's stored phase; a phase of another state is ErrPhaseMismatch.
+func (s *Scheduler) resumeTask(ctx context.Context, p config.Project, t model.Task, r resumeRow) error {
+	if r.phase.State() != t.State {
+		return fmt.Errorf("%w: phase %q belongs to state %q, the task is %q; the store's phase write was skipped",
+			ErrPhaseMismatch, r.phase, r.phase.State(), t.State)
+	}
+	act, err := planResume(r)
+	if err != nil {
+		return err
+	}
+	switch act {
+	case resumeNothing:
+		return nil
+	case resumeTakeResult:
+		return s.resumeResult(ctx, p, t)
+	case resumeOwnerWait:
+		return s.resumeBlocked(ctx, p, t)
+	case resumeHookEnd:
+		return s.resumePostMerge(ctx, p, t)
+	}
+	return s.resumeGating(ctx, p, t, r, act)
 }
 
 // lastPR is the latest run of a task and its job when that run reported a PR.
@@ -240,9 +275,9 @@ func (s *Scheduler) lastPR(ctx context.Context, p config.Project, t model.Task) 
 	return mergeJob{p: p, run: run, pr: pr, shape: t.Shape, regate: true}, true, nil
 }
 
-// resumeGating starts again the merge, the held merge or the gate read a stop cut off.
-func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.Task, l store.LoopState,
-	armed []store.Timer) error {
+// resumeGating runs a gating task's action on its last PR; a task whose runs name none is ungated.
+func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.Task, r resumeRow,
+	act resumeAction) error {
 	j, ok, err := s.lastPR(ctx, p, t)
 	if err != nil {
 		return err
@@ -254,35 +289,31 @@ func (s *Scheduler) resumeGating(ctx context.Context, p config.Project, t model.
 		}
 		return s.ungated(ctx, p, t, runs)
 	}
-	switch {
-	case l.Merging:
+	switch act {
+	case resumeMergeAgain:
 		if err := s.releaseStale(ctx, p, t.ID); err != nil {
 			return err
 		}
 		j.resume = resumeMerge
 		return s.beginMerge(ctx, j)
-	case l.Held != "":
-		j.heldWhy = l.Held
+	case resumeHeldMerge:
+		j.heldWhy = r.loop.Held
 		s.held[t.ID] = j
 		return s.heldStill(ctx, j)
-	case l.Phase != "" && !gateArmed(t.ID, armed):
-		s.resumedGate(ctx, t.ID, "phase "+l.Phase+" without a gate timer")
-		return s.gateTurn(ctx, p, j.run, j.pr)
-	case l.Phase == "" && l.Gate == nil && !l.GoStands:
+	case resumeFirstRead:
 		unread, err := s.readCutOff(ctx, t.ID)
 		if err != nil {
 			return err
 		}
-		if unread && !gateArmed(t.ID, armed) {
+		if unread && !r.gateArmed {
 			s.resumedGate(ctx, t.ID, "gate read cut off before its phase was stored")
 			return s.gateTurn(ctx, p, j.run, j.pr)
 		}
 		return s.goWhileDown(ctx, p, t)
-	case gateArmed(t.ID, armed):
+	case resumeGateTimer:
 		return nil
 	}
-	// Gate state or a go stored, no phase, no timer: nothing else reads this gate again.
-	s.resumedGate(ctx, t.ID, "gate state stored without a phase or a gate timer")
+	s.resumedGate(ctx, t.ID, "phase "+string(r.phase)+" without a gate timer")
 	return s.gateTurn(ctx, p, j.run, j.pr)
 }
 

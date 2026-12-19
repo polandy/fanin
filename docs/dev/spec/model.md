@@ -59,8 +59,9 @@ rest to the tracker. fanin keeps the whole lifecycle in one table, because it ow
 
 A `TaskState` says little about what happens next: `gating` alone covers a PR whose gate was not read, a CI wait,
 a review, a go wait, a held merge and a merge in flight. `model.TaskPhase` names one real situation each, and each
-phase belongs to exactly one state (`TaskPhase.State()`). The store keeps it in `tasks.phase` (migration 0098) in
-**shadow mode**: written with every change of its inputs, read by no decision yet (step 1 of 3, arch review E07).
+phase belongs to exactly one state (`TaskPhase.State()`). The store keeps it in `tasks.phase` (migration 0098),
+written with every change of its inputs and checked against the transition table; the scheduler's restart resumes
+each open task by it (see [sched](sched.md#resume-by-task-phase-rp-49-to-rp-51); step 2 of 3, arch review E07).
 
 | Phase | State | Situation (`sched.DerivePhase`, first match) |
 |---|---|---|
@@ -92,8 +93,12 @@ fails the write.
 ### Phase transitions
 
 `model.PhaseTransitions` is the table, `model.CanTransitionPhase(from, to)` checks it (the same phase always
-passes). A change not in the table is stored all the same, logged as the error `sched: phase transition outside the
-table` (task, `from`, `to`) and counted in `fanin_phase_violations_total` after the commit (RP-47). The edges:
+passes). A change not in the table is refused: the write returns an error wrapping `model.ErrPhaseTransition` (and
+`model.ErrTransition`) that names the task, `from`, `to` and the allowed phases, its transaction rolls back, and the
+refusal is counted in `fanin_phase_violations_total` (RP-47, RP-49). The step that wrote it fails like any store
+error: an event's handler holds its project and is retried after `RetryAfter`, and the `EventAttempts`-th failure
+quarantines the event (FP-11, FP-12). A change from an empty phase (a row the backfill has not reached) is not
+checked. The edges:
 
 - `backlog` → `queued`, `canceled`.
 - `queued`, `starting` → each other, `working`, `gate_fix`, `paused`, `canceled`, `backlog`.

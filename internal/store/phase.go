@@ -11,12 +11,12 @@ import (
 )
 
 // Phaser derives the phase of a task from its stored rows and hears of a phase change the transition table does
-// not list; the change is stored all the same (shadow mode, SCENARIOS RP-45 to RP-48).
+// not list; the store refuses that change and fails the write (SCENARIOS RP-45 to RP-49).
 type Phaser interface {
 	// Derive is the phase of task by its row, its loop state (zero without one) and the stored leases.
 	Derive(task model.Task, loop LoopState, leases []Lease) model.TaskPhase
-	// Violation is called after the commit of a change from -> to that model.CanTransitionPhase refuses.
-	Violation(ctx context.Context, task model.TaskID, from, to model.TaskPhase)
+	// Refused is called for a change from -> to that model.CanTransitionPhase refuses, before the write fails.
+	Refused(ctx context.Context, task model.TaskID, from, to model.TaskPhase)
 }
 
 // PhaseRow is a task with its stored phase and the rows its phase is derived from.
@@ -25,12 +25,6 @@ type PhaseRow struct {
 	Phase  model.TaskPhase
 	Loop   LoopState
 	Leases []Lease
-}
-
-// phaseMove is one stored phase change outside the table.
-type phaseMove struct {
-	task     model.TaskID
-	from, to model.TaskPhase
 }
 
 // SetPhaser makes every write of a task's state, loop state or leases store the phase p derives, in the same
@@ -64,11 +58,7 @@ func (t *Tx) syncPhase(ctx context.Context, id model.TaskID) error {
 		return nil
 	}
 	t.touch(id)
-	mv, bad, err := syncPhase(ctx, t.tx, t.phaser, id)
-	if bad {
-		t.badPhases = append(t.badPhases, mv)
-	}
-	return err
+	return syncPhase(ctx, t.tx, t.phaser, id)
 }
 
 // syncPhases stores the phase of every touched task.
@@ -81,28 +71,25 @@ func (t *Tx) syncPhases(ctx context.Context) error {
 	return nil
 }
 
-// reportPhases hands the committed phase changes outside the table to p.
-func reportPhases(ctx context.Context, p Phaser, moves []phaseMove) {
-	for _, mv := range moves {
-		p.Violation(ctx, mv.task, mv.from, mv.to)
-	}
-}
-
-// syncPhase derives and stores the phase of task id through q; bad is a change the table does not list.
-func syncPhase(ctx context.Context, q querier, p Phaser, id model.TaskID) (mv phaseMove, bad bool, err error) {
+// syncPhase derives and stores the phase of task id through q; a change the table does not list is refused with
+// an error wrapping model.ErrPhaseTransition, which fails the write.
+func syncPhase(ctx context.Context, q querier, p Phaser, id model.TaskID) error {
 	row, err := readPhaseRow(ctx, q, id)
 	if err != nil {
-		return mv, false, err
+		return err
 	}
 	to := p.Derive(row.Task, row.Loop, row.Leases)
 	if to == row.Phase {
-		return mv, false, nil
+		return nil
+	}
+	if row.Phase != "" && !model.CanTransitionPhase(row.Phase, to) {
+		p.Refused(ctx, id, row.Phase, to)
+		return fmt.Errorf("store: task %q: %w", id, model.PhaseTransitionError(row.Phase, to))
 	}
 	if _, err := q.ExecContext(ctx, `UPDATE tasks SET phase = ? WHERE id = ?`, string(to), string(id)); err != nil {
-		return mv, false, fmt.Errorf("store: set phase of task %q: %w", id, err)
+		return fmt.Errorf("store: set phase of task %q: %w", id, err)
 	}
-	mv = phaseMove{task: id, from: row.Phase, to: to}
-	return mv, row.Phase != "" && !model.CanTransitionPhase(row.Phase, to), nil
+	return nil
 }
 
 // readPhaseRow reads task id with its stored phase, loop state and leases through q.
@@ -145,9 +132,8 @@ func (s *Store) phaseTx(ctx context.Context, fn func(tx *sql.Tx) ([]model.TaskID
 		return fmt.Errorf("store: begin: %w", err)
 	}
 	ids, err := fn(tx)
-	var bad []phaseMove
 	if err == nil {
-		bad, err = syncPhasesOf(ctx, tx, p, ids)
+		err = syncPhasesOf(ctx, tx, p, ids)
 	}
 	if err != nil {
 		return errors.Join(err, tx.Rollback())
@@ -155,23 +141,17 @@ func (s *Store) phaseTx(ctx context.Context, fn func(tx *sql.Tx) ([]model.TaskID
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit the task phases: %w", err)
 	}
-	reportPhases(ctx, p, bad)
 	return nil
 }
 
-// syncPhasesOf stores the phase of each task of ids through q and returns the changes outside the table.
-func syncPhasesOf(ctx context.Context, q querier, p Phaser, ids []model.TaskID) ([]phaseMove, error) {
-	var bad []phaseMove
+// syncPhasesOf stores the phase of each task of ids through q.
+func syncPhasesOf(ctx context.Context, q querier, p Phaser, ids []model.TaskID) error {
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
-		mv, b, err := syncPhase(ctx, q, p, id)
-		if err != nil {
-			return nil, err
-		}
-		if b {
-			bad = append(bad, mv)
+		if err := syncPhase(ctx, q, p, id); err != nil {
+			return err
 		}
 	}
-	return bad, nil
+	return nil
 }
 
 // BackfillPhases stores the derived phase of every task that has none yet (the rows before migration 0098) and
@@ -231,4 +211,46 @@ func scanTaskID(r scanner) (model.TaskID, error) {
 	var id string
 	err := r.Scan(&id)
 	return model.TaskID(id), err
+}
+
+// StoredPhase is a task's stored state and phase, read together.
+type StoredPhase struct {
+	State model.TaskState
+	Phase model.TaskPhase
+}
+
+// TaskPhases reads the stored state and phase of every task, by task ID; a task the backfill has not reached yet
+// has no phase (""), and an unknown stored state or phase is ErrCorrupt.
+func (s *Store) TaskPhases(ctx context.Context) (map[model.TaskID]StoredPhase, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, state, phase FROM tasks`)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the task phases: %w", err)
+	}
+	type raw struct {
+		id           model.TaskID
+		state, phase string
+	}
+	all, err := scanAll(rows, func(r scanner) (raw, error) {
+		var v raw
+		err := r.Scan(&v.id, &v.state, &v.phase)
+		return v, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the task phases: %w", err)
+	}
+	out := make(map[model.TaskID]StoredPhase, len(all))
+	for _, v := range all {
+		st, err := model.ParseTaskState(v.state)
+		if err != nil {
+			return nil, fmt.Errorf("%w: state of task %s: %w", ErrCorrupt, v.id, err)
+		}
+		sp := StoredPhase{State: st}
+		if v.phase != "" {
+			if sp.Phase, err = model.ParseTaskPhase(v.phase); err != nil {
+				return nil, fmt.Errorf("%w: phase of task %s: %w", ErrCorrupt, v.id, err)
+			}
+		}
+		out[v.id] = sp
+	}
+	return out, nil
 }

@@ -30,6 +30,8 @@ type DecisionFacts struct {
 	Reported []model.RunID
 	// AskedSeq is the newest result_reported or gate_retried event; GoSeq the newest owner_go one; 0 when none.
 	AskedSeq, GoSeq int64
+	// OwnerGoHead is the head the newest owner_go was given for; empty when it named none.
+	OwnerGoHead string
 	// MergedHead is the head of the newest merged event; HookStarts counts the hook_started events after it and
 	// HookStatus and HookDetail are the newest hook_started, hook_finished or hook_failed event after it.
 	MergedHead string
@@ -66,9 +68,9 @@ func (s *Store) DecisionFacts(ctx context.Context, id model.TaskID) (DecisionFac
 		verdictAttrs         string
 	)
 	err := s.db.QueryRowContext(ctx, `SELECT verdict_seq, verdict_detail, verdict_at, verdict_attrs, review_rounds, nudges,
-		reported_runs, asked_seq, go_seq, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
+		reported_runs, asked_seq, go_seq, owner_go_head, merged_head, hook_starts, hook_status, hook_detail, verify_step, failed_step,
 		failed_outcome, run_errors, auto_answers, arbiter_rulings FROM task_loop WHERE task_id = ?`, id).Scan(&f.VerdictSeq, &f.VerdictDetail, &at,
-		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.MergedHead, &f.HookStarts, &hookStatus,
+		&verdictAttrs, &f.ReviewRounds, &nudges, &runs, &f.AskedSeq, &f.GoSeq, &f.OwnerGoHead, &f.MergedHead, &f.HookStarts, &hookStatus,
 		&f.HookDetail, &f.VerifyStep, &f.FailedStep, &failedOn, &errs, &f.AutoAnswers, &f.ArbiterRulings)
 	if errors.Is(err, sql.ErrNoRows) {
 		var n int
@@ -195,7 +197,7 @@ func encodeFact(v any, err error) (string, error) {
 
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
 var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
-	"reported_runs", "asked_seq", "go_seq", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
+	"reported_runs", "asked_seq", "go_seq", "owner_go_head", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
 	"failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
 
 // PRHeads returns the PR heads the scheduler last knew for task id: the head of its last gate turn and the head of

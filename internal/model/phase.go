@@ -1,12 +1,17 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 )
 
+// ErrPhaseTransition is returned for a phase change that PhaseTransitions does not list; it also wraps ErrTransition.
+var ErrPhaseTransition = errors.New("model: phase transition not in the table")
+
 // TaskPhase is the situation a task is in, finer than its TaskState: each phase belongs to exactly one state. The
-// store keeps it in shadow mode; nothing decides on it yet (see docs/dev/spec/model.md "Task phases").
+// store keeps it with every write and refuses a change outside PhaseTransitions; the scheduler's restart resumes
+// each task by it (see docs/dev/spec/model.md "Task phases").
 type TaskPhase string
 
 // The task phases.
@@ -120,7 +125,8 @@ func CanTransitionPhase(from, to TaskPhase) bool {
 	return from == to || slices.Contains(PhaseTransitions[from], to)
 }
 
-// PhaseTransitionError describes from -> to for a log line or an error.
+// PhaseTransitionError is the error of a refused change from -> to; it wraps ErrPhaseTransition and ErrTransition.
 func PhaseTransitionError(from, to TaskPhase) error {
-	return fmt.Errorf("%w: phase %q -> %q; allowed from %q: %v", ErrTransition, from, to, from, PhaseTransitions[from])
+	return fmt.Errorf("%w (%w): phase %q -> %q; allowed from %q: %v", ErrPhaseTransition, ErrTransition, from, to,
+		from, PhaseTransitions[from])
 }
