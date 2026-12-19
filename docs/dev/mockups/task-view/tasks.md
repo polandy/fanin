@@ -9,7 +9,7 @@ UI tasks share `taskpage.js`, `style.css` and `confirm.js`, the API tasks share 
 browser check in `scripts/render` (Chromium, the existing harness) of `#task/<id>` at 390 x 844 and at 1440 x 900, with
 fixtures for a needs-you task with four options, a running task and a failed task: the owner card, its last option
 and its send button are fully visible above the tab bar after scrolling the card into view (compare bounding boxes,
-not pixels), in light and dark. The task adds its scenario IDs to `docs/dev/scenarios/UI.md` (API tasks: `API.md` or
+not pixels), in light and dark. The task adds its scenario IDs to `docs/dev/scenarios/UI-web-ui-render.md` (API tasks: `API.md` or
 the owning area), each with a test, and updates the spec section to the code as built.
 
 **API tasks (failure paths required).** An unreadable store, forge or gate answer is an error, never a verdict. A
