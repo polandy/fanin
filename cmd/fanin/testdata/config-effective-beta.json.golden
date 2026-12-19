@@ -107,6 +107,7 @@
     "/settings/merge/conflict_runs": "default",
     "/settings/merge/lock_lease": "default",
     "/settings/merge/lock_wait": "default",
+    "/settings/merge/moved_rounds": "default",
     "/settings/merge/policy": "default",
     "/settings/merge/release_freeze": "default",
     "/settings/merge/retry_attempts": "default",
@@ -211,6 +212,7 @@
       "conflict_runs": 2,
       "lock_lease": "10m0s",
       "lock_wait": "1h0m0s",
+      "moved_rounds": 3,
       "policy": "auto",
       "release_freeze": "off",
       "retry_attempts": 3

@@ -57,6 +57,7 @@ settings:
     policy: auto # default
     retry_attempts: 3 # default
     conflict_runs: 2 # default
+    moved_rounds: 3 # default
     release_freeze: "off" # default
   intake:
     min_text_chars: 600 # default
