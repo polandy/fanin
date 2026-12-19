@@ -548,6 +548,38 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner decision 2026-12-15 (fanin-1026, see fanin-1025). Test: `internal/sched/serial_disjoint_test.go`.
   Mark: CHANGES (new).
 
+**CH-64**
+- Given: an after entry on `fanin task add`, `fanin task edit` or the API (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{id}`).
+- Then: the entry is `<id>`, `<id>@merged` (both the plain after) or `<id>@verified`; the level is stored with the
+  edge (`tasks.after_ids` as `<id>@verified`) and survives a store round trip, an edit and a release. Any other level is
+  a 400, never read as plain.
+- Source: owner request 2026-12-19 (fanin-870, idea from herdr-spec-kit `@merged`/`@verified`). Test:
+  `internal/model/after_level_test.go`, `internal/store/ready_verified_test.go`, `internal/intake/after_verified_test.go`,
+  `internal/api/task_routes_test.go`. Mark: CHANGES (new).
+
+**CH-65**
+- Given: task B waits `A@verified`; A is merged and done and its newest `hook_finished` is newer than its newest `merged`.
+- Then: B is ready and starts.
+- Source: owner request 2026-12-19 (fanin-870). Test: `internal/store/ready_verified_test.go`. Mark: CHANGES (new).
+
+**CH-66**
+- Given: task B waits `A@verified`; A is done and its hook failed (`hook_failed` is the newest hook end), only
+  started, never ran (no `post_merge_hook`) or left no event.
+- Then: B stays queued: an unknown or failed hook is never a pass. A `hook_failed` after a `hook_finished` of the same merge
+  also holds B. The wait is stuck, not planned, so the owner sees it.
+- Source: owner request 2026-12-19 (fanin-870). Test: `internal/store/ready_verified_test.go`. Mark: CHANGES (new).
+
+**CH-67**
+- Given: B waits `A@verified` and A is done but not verified (CH-66).
+- Then: the waiting line, the snapshot and `fanin why B` name A and the reason: `is merged, but its post-merge hook
+  failed, so it is not verified` or `... has not passed ...`; `why` gives `after_tasks`. Once the hook passed, the wait is gone.
+- Source: owner request 2026-12-19 (fanin-870). Test: `internal/model/after_level_test.go`, `internal/api/why_route_test.go`. Mark: CHANGES (new).
+
+**CH-68**
+- Given: B waits plain `A` (or `A@merged`).
+- Then: nothing changes: B is ready as soon as A is done, whatever the hook of A said.
+- Source: owner request 2026-12-19 (fanin-870). Test: `internal/store/ready_verified_test.go`, `internal/api/why_route_test.go`. Mark: PARITY.
+
 **CH-63**
 - Given: a task the owner expedited with start now (OA-95).
 - Then: the next dispatch pass starts it before any other ready task, a higher-priority one included, on the lowest
