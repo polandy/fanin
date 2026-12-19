@@ -356,16 +356,18 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.draft:
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
-		s.keepGo(j.run.TaskID, end.carry)
-		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.headMoved(ctx, j, end.carry)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
+		delete(s.movedRounds, j.run.TaskID)
 		err = s.conflictRun(ctx, j, end.owner)
 	case end.merged != "":
 		delete(s.policyRefused, j.run.TaskID)
+		delete(s.movedRounds, j.run.TaskID)
 		err = s.mergeDone(ctx, j, end.merged)
 	case end.owner != "":
 		delete(s.policyRefused, j.run.TaskID)
+		delete(s.movedRounds, j.run.TaskID)
 		err = s.askOwner(ctx, j.p, j.run, end.owner)
 	}
 	if err != nil {
