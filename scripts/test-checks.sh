@@ -22,6 +22,16 @@ printf 'package clock\n\nimport "time"\n\nfunc Wait() { <-time.After(time.Second
 expect pass "no-sleeps allows time.After in internal/clock" scripts/check-no-sleeps.sh "$tmp/clock"
 expect pass "no-sleeps passes on the repo tree" scripts/check-no-sleeps.sh
 
+# check-go-statements
+mkdir -p "$tmp/gs/ok/internal/safego" "$tmp/gs/bad/internal/sched" "$tmp/gs/test/internal/sched"
+printf 'package safego\n\nfunc Go(f func()) { go func() { f() }() }\n' > "$tmp/gs/ok/internal/safego/safego.go"
+printf 'package sched\n\nfunc Run(f func()) {\n\tgo f()\n}\n' > "$tmp/gs/bad/internal/sched/run.go"
+printf 'package sched\n\nfunc run(f func()) {\n\tgo f()\n}\n' > "$tmp/gs/test/internal/sched/run_test.go"
+expect pass "go-statements allows a go statement in internal/safego" scripts/check-go-statements.sh "$tmp/gs/ok"
+expect fail "go-statements rejects a go statement outside internal/safego" scripts/check-go-statements.sh "$tmp/gs/bad"
+expect pass "go-statements exempts test files" scripts/check-go-statements.sh "$tmp/gs/test"
+expect pass "go-statements passes on the repo tree" scripts/check-go-statements.sh
+
 # check-docker-user
 expect fail "docker-user rejects a mounting docker run without --user" scripts/check-docker-user.sh scripts/testdata/docker-user/bad.sh
 expect pass "docker-user accepts a docker run with --user" scripts/check-docker-user.sh scripts/testdata/docker-user/good.sh
