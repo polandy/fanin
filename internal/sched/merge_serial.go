@@ -94,9 +94,8 @@ type ReviewTexts interface {
 
 // mergeEnd is what a merge attempt left for the loop to do.
 type mergeEnd struct {
-	// held pauses the merge until the hold is lifted; heldWhy is its detail.
-	held    bool
-	heldWhy string
+	// held pauses the merge until the hold is lifted.
+	held bool
 	// red is a red re-gate: the worker gets a nudge.
 	red *gate.Result
 	// pending re-reads the gate; the merge follows its green.
@@ -335,7 +334,6 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.err != nil:
 		err = end.err
 	case end.held:
-		j.heldWhy = end.heldWhy
 		s.held[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
 	case len(end.clashed) > 0:

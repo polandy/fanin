@@ -32,7 +32,7 @@ func beforeResume(state model.TaskState, l store.LoopState, armed bool) resumeAc
 		switch {
 		case l.Merging:
 			return resumeMergeAgain
-		case l.Held != "":
+		case l.Held:
 			return resumeHeldMerge
 		case l.Phase != "" && !armed:
 			return resumeGateRead
@@ -73,7 +73,7 @@ var phaseFixtures = []phaseFixture{
 		want: resumeGateRead},
 	{phase: model.PhaseWaitingGo, state: model.TaskGating, loop: store.LoopState{ReadyHead: headFirst},
 		want: resumeFirstRead},
-	{phase: model.PhaseMergeLocked, state: model.TaskGating, loop: store.LoopState{Held: "release hold"},
+	{phase: model.PhaseMergeLocked, state: model.TaskGating, loop: store.LoopState{Held: true},
 		want: resumeHeldMerge},
 	{phase: model.PhaseMerging, state: model.TaskGating, loop: store.LoopState{Merging: true}, want: resumeMergeAgain},
 	{phase: model.PhaseMergeHook, state: model.TaskPostMerge, lease: model.LeaseMerge, want: resumeHookEnd},
