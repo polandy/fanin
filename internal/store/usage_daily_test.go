@@ -12,6 +12,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+const usageReviewLabel = "review"
+
 // fullScanTotals is the sum the snapshot made before the daily rollup: every ledger row, grouped.
 func fullScanTotals(t *testing.T, s *Store) []model.TokenTotal {
 	t.Helper()
@@ -74,7 +76,7 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 		Phase: model.PhaseImplementation, Label: "implementation", ModelCalls: 1,
 		TokenCount: model.TokenCount{Input: 10, Output: 5}}
 	head := model.TokenUsage{Project: project, TaskID: usageTask, Model: usageModelB, Phase: model.PhaseReview,
-		Label: "review", TokenCount: model.TokenCount{Input: 3, CacheRead: 40, Output: 2}}
+		Label: usageReviewLabel, TokenCount: model.TokenCount{Input: 3, CacheRead: 40, Output: 2}}
 
 	t.Run("SQ-45_totals_equal_the_full_scan_across_days_and_a_row_that_grows_over_midnight", func(t *testing.T) {
 		s, clk := rollupRig(t)
@@ -98,11 +100,11 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 	t.Run("SQ-45_a_deleted_or_rewritten_ledger_row_moves_the_rollup_with_it", func(t *testing.T) {
 		s := usageRig(t)
 		book(t, s, worker, head)
-		if _, err := s.db.ExecContext(ctx, `UPDATE token_usage SET model = 'sonnet', usd_eq = 1.5 WHERE phase = 'review'`); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE token_usage SET model = 'sonnet', usd_eq = 1.5 WHERE label = ?`, usageReviewLabel); err != nil {
 			t.Fatal(err)
 		}
 		assertRollupEqualsScan(t, s)
-		if _, err := s.db.ExecContext(ctx, `DELETE FROM token_usage WHERE phase = 'review'`); err != nil {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM token_usage WHERE label = ?`, usageReviewLabel); err != nil {
 			t.Fatal(err)
 		}
 		assertRollupEqualsScan(t, s)
@@ -152,7 +154,11 @@ func TestTokenUsageDailyMigrationBackfills(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open with the migration: %v", err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	assertRollupEqualsScan(t, s)
 	got := totals(t, s)
 	if len(got) != 1 || got[0].Calls != 3 || got[0].USDEq != nil {
