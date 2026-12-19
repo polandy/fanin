@@ -87,9 +87,12 @@ type Config struct {
 	// UnsentEnters Enters follow each fanin text left in the input box; SubmitGrace waits for work after one.
 	UnsentEnters int
 	SubmitGrace  time.Duration
+	// Acks reads the run's beats; nil checks no acknowledgement. AckWait is the window per paste and re-send (AW-62).
+	Acks    runtime.Acks
+	AckWait time.Duration
 }
 
-// DefaultConfig returns the limits of SCENARIOS SP-2, SP-6 and AW-3 to AW-8.
+// DefaultConfig returns the limits of SCENARIOS SP-2, SP-6, AW-3 to AW-8 and AW-62.
 func DefaultConfig() Config {
 	return Config{
 		StartTries:        DefaultStartTries,
@@ -107,6 +110,7 @@ func DefaultConfig() Config {
 		MaxBGWaits:        DefaultMaxBGWaits,
 		UnsentEnters:      DefaultUnsentEnters,
 		SubmitGrace:       DefaultSubmitGrace,
+		AckWait:           runtime.DefaultAckWait,
 	}
 }
 
@@ -120,8 +124,11 @@ type Runtime struct {
 	// prompted is when fanin last sent each agent input, keyed by host and agent; inputs counts those inputs.
 	prompted map[string]time.Time
 	inputs   map[string]int
-	// sent is the text fanin last pasted into each agent, keyed like prompted (AW-48).
-	sent map[string]string
+	// sent is the text fanin last pasted into each agent, keyed like prompted (AW-48); pastes counts the pastes and
+	// pastedAt is when the last one went out (AW-62).
+	sent     map[string]string
+	pastes   map[string]int
+	pastedAt map[string]time.Time
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
@@ -129,7 +136,7 @@ var _ runtime.WorkerRuntime = (*Runtime)(nil)
 // New returns a herdr runtime.
 func New(runner runtime.Runner, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
 	return &Runtime{runner: runner, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{}, inputs: map[string]int{},
-		sent: map[string]string{}}
+		sent: map[string]string{}, pastes: map[string]int{}, pastedAt: map[string]time.Time{}}
 }
 
 // Start finds or creates the project's workspace, opens a tab, starts claude and sends the prompt (SCENARIOS SP-1..SP-6).

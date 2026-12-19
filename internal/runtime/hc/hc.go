@@ -97,6 +97,9 @@ type Config struct {
 	// UnsentEnters Enters follow each fanin text left in the input box; SubmitGrace waits for work after one.
 	UnsentEnters int
 	SubmitGrace  time.Duration
+	// Acks reads the run's beats; nil checks no acknowledgement. AckWait is the window per paste and re-send (AW-62).
+	Acks    runtime.Acks
+	AckWait time.Duration
 }
 
 // DefaultConfig returns the limits of docs/dev/spec/runtime-hc.md, Limits.
@@ -117,6 +120,7 @@ func DefaultConfig() Config {
 		MaxBGWaits:        DefaultMaxBGWaits,
 		UnsentEnters:      DefaultUnsentEnters,
 		SubmitGrace:       DefaultSubmitGrace,
+		AckWait:           runtime.DefaultAckWait,
 	}
 }
 
@@ -131,8 +135,11 @@ type Runtime struct {
 	// prompted is when fanin last sent each terminal input, keyed by address; inputs counts those inputs.
 	prompted map[string]time.Time
 	inputs   map[string]int
-	// sent is the text fanin last pasted into each terminal, keyed by address (AW-48).
-	sent map[string]string
+	// sent is the text fanin last pasted into each terminal, keyed by address (AW-48); pastes counts the pastes and
+	// pastedAt is when the last one went out (AW-62).
+	sent     map[string]string
+	pastes   map[string]int
+	pastedAt map[string]time.Time
 }
 
 var _ runtime.WorkerRuntime = (*Runtime)(nil)
@@ -140,7 +147,7 @@ var _ runtime.WorkerRuntime = (*Runtime)(nil)
 // New returns an hc runtime.
 func New(runner runtime.Runner, streamer runtime.Streamer, clk clock.Clock, logger *slog.Logger, cfg Config) *Runtime {
 	return &Runtime{runner: runner, streamer: streamer, clock: clk, logger: logger, cfg: cfg, prompted: map[string]time.Time{},
-		inputs: map[string]int{}, sent: map[string]string{}}
+		inputs: map[string]int{}, sent: map[string]string{}, pastes: map[string]int{}, pastedAt: map[string]time.Time{}}
 }
 
 // hc runs one hc command and returns its stdout.
@@ -209,6 +216,8 @@ func (r *Runtime) forget(h runtime.RunHandle) {
 	delete(r.prompted, h.Pane)
 	delete(r.inputs, h.Pane)
 	delete(r.sent, h.Pane)
+	delete(r.pastes, h.Pane)
+	delete(r.pastedAt, h.Pane)
 }
 
 // noteSent records text as the last text fanin pasted into h's terminal.
@@ -216,6 +225,15 @@ func (r *Runtime) noteSent(h runtime.RunHandle, text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.sent[h.Pane] = text
+	r.pastes[h.Pane]++
+	r.pastedAt[h.Pane] = r.clock.Now()
+}
+
+// pasted is how many texts fanin has pasted into h's terminal and when the last one went out.
+func (r *Runtime) pasted(h runtime.RunHandle) (int, time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pastes[h.Pane], r.pastedAt[h.Pane]
 }
 
 // lastSent is the text fanin last pasted into h's terminal, or "" when none since fanind started.

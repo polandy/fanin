@@ -37,6 +37,10 @@ const (
 	StalledDetail     = model.DetailStalled
 	// MessageNotSubmitted names the cause of a message fanind typed into a pane that stayed unsent.
 	MessageNotSubmitted = "message not submitted"
+	// MessageUnacked names the cause of a message and its re-send the worker sent no beat after (AW-62).
+	MessageUnacked = "message not acknowledged"
+	// PasteBroken names the cause of a message that stood only partly in the worker's input box (AW-63).
+	PasteBroken = "paste not collapsed"
 	// NoStatus names the cause of a worker that stopped without a result.
 	NoStatus        = "no status"
 	unpushedNone    = "none"
@@ -87,14 +91,24 @@ func (s *Scheduler) onStall(ctx context.Context, p config.Project, run model.Run
 	if err != nil || !ok {
 		return err
 	}
+	if why == model.StallPasteBroken {
+		// More text pasted onto half a paste only adds to it: a fresh run takes over (AW-63).
+		reason := fmt.Sprintf("%s: fanin's text stood only partly in the input box; tail: %s", PasteBroken,
+			s.lastWords(ctx, run))
+		return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
+	}
 	if run.Budget.Stalls <= StallNudges {
 		return s.nudge(ctx, p, run, prompt.NudgeStall, nil)
 	}
 	reason := fmt.Sprintf("no progress for %s after the stall nudge; tail: %s", p.StallAfter.Std(),
 		s.lastWords(ctx, run))
-	if why == model.StallUnsentInput {
+	switch why {
+	case model.StallUnsentInput:
 		reason = fmt.Sprintf("%s: fanin's text stayed in the input box after the Enter retries; tail: %s",
 			MessageNotSubmitted, s.lastWords(ctx, run))
+	case model.StallUnacknowledged:
+		reason = fmt.Sprintf("%s: no heartbeat or tool call after fanin's message and its re-send; tail: %s",
+			MessageUnacked, s.lastWords(ctx, run))
 	}
 	return s.handOver(ctx, p, run, reason, model.RolloverStall, model.TaskNeedsOwner)
 }
@@ -247,7 +261,7 @@ func (s *Scheduler) nudgeWith(ctx context.Context, p config.Project, run model.R
 			if o.goneHandover && errors.Is(err, runtime.ErrTerminalGone) && s.nudgeGone(ctx, p, run, err, text) {
 				return
 			}
-			s.nudgeFailed(ctx, p, run, err)
+			s.nudgeLost(ctx, p, run, err)
 		})
 	})
 	return nil

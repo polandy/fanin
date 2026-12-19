@@ -40,9 +40,10 @@ type paneFake struct {
 	reads      int
 	enters     int
 	prompts    int
-	// onEnter and onPrompt run after each Enter and each prompt, under the lock.
+	// onEnter, onPrompt and onRead run after each Enter, each prompt and before each pane read, under the lock.
 	onEnter  func(p *paneFake)
 	onPrompt func(p *paneFake)
+	onRead   func(p *paneFake)
 }
 
 func (p *paneFake) set(status, text string) {
@@ -82,6 +83,9 @@ func (p *paneFake) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, erro
 		return out(noAgents), nil
 	case "pane read":
 		p.reads++
+		if p.onRead != nil {
+			p.onRead(p)
+		}
 		if p.readFails > 0 {
 			p.readFails--
 			return runtime.Result{}, fail(cmd.Argv, "pane read timed out")
