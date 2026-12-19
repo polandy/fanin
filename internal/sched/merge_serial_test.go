@@ -236,7 +236,7 @@ func mergeConfig() config.Config {
 	p.MaxParallel = 4
 	p.PostMergeHook = hookCmd
 	p.PostMergeHookTimeout = config.Duration(hookLimit)
-	p.Merge = config.Merge{LockWait: config.Duration(lockWait), LockLease: config.Duration(lockLease)}
+	p.Merge = config.Merge{LockWait: config.Duration(lockWait), LockLease: config.Duration(lockLease), MovedRounds: 3}
 	return cfg
 }
 
