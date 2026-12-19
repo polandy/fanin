@@ -54,4 +54,4 @@ timer rows plus a `module_items` table, never memory or files.
   module and raising its limits.
 - Revisit if the forge's auto-merge proves unreliable on GitHub, or if a module needs to act on a webhook body.
 
-Spec: [`spec/modules.md`](../spec/modules.md). Scenarios: [IM](../scenarios/IM.md), [VB](../scenarios/VB.md).
+Spec: [`spec/modules.md`](../spec/modules.md). Scenarios: [IM](../scenarios/IM-input-modules.md), [VB](../scenarios/VB-deps-module.md).

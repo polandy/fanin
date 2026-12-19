@@ -36,7 +36,7 @@ func concat(lists ...[]string) []string {
 // see SCENARIOS SC-10
 func TestMerge(t *testing.T) {
 	t.Run("SC-10_11_plus_11_entries_compact_by_basename_prefix_within_the_cap", func(t *testing.T) {
-		allowed := []string{"docs/dev/spec/owner.md", "docs/dev/spec/gate.md", "docs/dev/scenarios/SC.md",
+		allowed := []string{"docs/dev/spec/owner.md", "docs/dev/spec/gate.md", "docs/dev/scenarios/SC-task-scope.md",
 			"cmd/fanin/cmd_task_scope.go", "cmd/fanin/cmd_task_scope_test.go", "internal/owner/scope.go",
 			"internal/owner/scope_test.go", "internal/scope/widen.go", "internal/scope/widen_test.go", readme,
 			gomod}
@@ -48,7 +48,7 @@ func TestMerge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"docs/dev/spec/owner.md", "docs/dev/spec/gate.md", "docs/dev/scenarios/SC.md",
+		want := []string{"docs/dev/spec/owner.md", "docs/dev/spec/gate.md", "docs/dev/scenarios/SC-task-scope.md",
 			"cmd/fanin/cmd*.go", "internal/owner/scope*.go", "internal/scope/widen*.go", readme, gomod,
 			"internal/api/owner*.go", "internal/api/wire/wire.go", "internal/sched/scope*.go",
 			"docs/dev/spec/api.md", "docs/dev/spec/model.md", "internal/model/owner*.go",

@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/milestone` (service and advancer), `internal/store` (migration 0049), the owner
 question kind `milestone`, the API routes under `/api/v1/milestones` and `fanin milestone`. Decision:
-[ADR-0010](../adr/0010-milestones.md). Scenarios: [MS](../scenarios/MS.md).
+[ADR-0010](../adr/0010-milestones.md). Scenarios: [MS](../scenarios/MS-milestones.md).
 
 ## Model
 

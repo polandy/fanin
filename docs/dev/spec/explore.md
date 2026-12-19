@@ -1,7 +1,7 @@
 # Scheduled exploration runs (Bombadil pilot)
 
 Status: design; slice 1 config block (EX-1) is built, the rest is not. Decision: [ADR-0012](../adr/0012-explore-bombadil.md). Scenarios: EX-1 to
-EX-24 ([`scenarios/EX.md`](../scenarios/EX.md)); until the slices below land they are open marks in
+EX-24 ([`scenarios/EX-explore.md`](../scenarios/EX-explore.md)); until the slices below land they are open marks in
 `scripts/scenario-open.txt`.
 
 An exploration run points a property-based UI fuzzer at a fresh, seeded instance of a project's app for a bounded
@@ -149,14 +149,14 @@ One row per finding in table `explore_findings` (next free migration at slice 1)
 ## Redaction, retention
 
 - **Redaction.** Nothing from a run reaches a task text, a note, the UI or a log unredacted: the same redactor as
-  forge text ([FG](../scenarios/FG.md)) runs over the property message, URL and repro command, and header or cookie
+  forge text ([FG](../scenarios/FG-forge-redaction.md)) runs over the property message, URL and repro command, and header or cookie
   values given to the tool (`--header`, `--cookie`) are never put in `repro_cmd`, logs or events, only their
   names. Screenshots and traces may contain the page content of the seeded instance; they stay on the host, are
   never uploaded to the forge and are opened only through the owner's UI/CLI (EX-16).
 - **Retention.** Traces and screenshots of a run with no finding are deleted at the end of the run. Those of a
   finding are kept `keep_days` (default 30) after `last_seen`, and the oldest go first above
   `keep_bytes` (default 2 GiB per host). The finding row stays after its files are gone and says so.
-  Deletion uses the sweep of [worktree and log sweep](../scenarios/SW.md) and is atomic per run directory (EX-18).
+  Deletion uses the sweep of [worktree and log sweep](../scenarios/SW-sweep.md) and is atomic per run directory (EX-18).
 
 ## PR-gate decision
 
