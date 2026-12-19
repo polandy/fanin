@@ -72,6 +72,8 @@ type fakeForge struct {
 	filesRead int
 	patches   []forge.FilePatch
 	reads     int
+	// calls counts every PR read, queued or by number.
+	calls int
 	// byNum answers a read of its PR numbers before the queue, so several PR tasks hold distinct PRs.
 	byNum map[int]forge.PR
 	// contents are the repo files File answers; a missing one is forge.ErrNotFound.
@@ -163,6 +165,7 @@ func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 func (f *fakeForge) nextPR(n int) (forge.PR, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.calls++
 	if pr, ok := f.byNum[n]; ok {
 		return pr, nil
 	}
@@ -205,6 +208,13 @@ func (f *fakeForge) answerFor(pr forge.PR) {
 		f.byNum = map[int]forge.PR{}
 	}
 	f.byNum[pr.Number] = pr
+}
+
+// prCalls is how many PR reads reached the forge, whichever PR they asked for.
+func (f *fakeForge) prCalls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }
 
 func (f *fakeForge) prReads() int {

@@ -67,7 +67,15 @@ A rate limit is never an auth failure and never a question for the owner. The er
 (15 min). The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client
 returns the rate limit without starting `gh`. The scheduler defers a gate step that fails this way (head read, PR
 hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
-is read again at the reset on the injected clock, counting no try. `Snapshot.forge_limits` lists the waiting
+is read again at the reset plus `gate.RateLimitMargin` on the injected clock, counting no try.
+
+A gate read that fails this way (PR statuses, the files read of `verify_run.required_for` or a guard) is handled by the
+gate watcher (SCENARIOS GH-94): the task stays `gating`, a `gate_retry` timer comes at the reset plus the margin, and
+the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A limit that
+persists past `gate.rate_limit_resets` consecutive resets (default 3) ends the gate `gate unreachable` with the count,
+and the owner is asked once. The first limit also starts one hold per forge account (the project's `forge` name) in the scheduler (GH-95): until the reset
+plus the margin no task of a project on that account reads the forge in its gate or head read, each arms its retry at the end of the hold. A
+`forge_hold_started` event opens the hold, a `forge_hold_lifted` event closes it. `Snapshot.forge_limits` lists the waiting
 accounts for `fanin status` and `fanin overview`. With `WithBudgetWatch` (set by fanind) the client logs
 `forge: API budget low` for `core` or `graphql` below `forge.BudgetLowThreshold` remaining points, read from the
 free `gh api rate_limit` at most once per `forge.BudgetCheckInterval`. The same report logs `forge: API calls` at

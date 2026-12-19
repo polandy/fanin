@@ -83,6 +83,7 @@
     "/settings/gate/github/status_url": "default",
     "/settings/gate/github/watch_timeout": "default",
     "/settings/gate/network_outage": "default",
+    "/settings/gate/rate_limit_resets": "default",
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/alpha.yaml:2",
@@ -184,6 +185,7 @@
         "watch_timeout": "30m0s"
       },
       "network_outage": "2h0m0s",
+      "rate_limit_resets": 3,
       "review_parallel": true
     },
     "hook": {
