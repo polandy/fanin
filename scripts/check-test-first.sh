@@ -5,7 +5,8 @@
 set -uo pipefail
 
 base=${TEST_FIRST_BASE:-origin/main}
-branch=${GITHUB_HEAD_REF:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+[ "$branch" = HEAD ] && branch=${GITHUB_HEAD_REF:-HEAD}
 case $branch in release-please--* | release/*) echo "test-first: release branch $branch exempt"; exit 0 ;; esac
 if ! git rev-parse --verify -q "$base" >/dev/null; then
   echo "test-first: base $base not found; fetch it (git fetch origin main) or set TEST_FIRST_BASE" >&2
