@@ -137,7 +137,12 @@ Each `cron` entry is a timer row (`store.Timer`, kind `cron:<name>`). `Cron.Arm`
 now for each entry without a timer and disarms those of removed entries. `Cron.Fire` queues task
 `<project>-cron-<name>-<due unix>` for each due timer, then disarms it and arms the next due date on the grid after
 now: dates missed while `fanind` was down fire once, and a refire after a crash finds the task ID and queues
-nothing (IN-4). `Cron.Run` waits on the injected clock until the earliest timer; a store or intake error is logged
+nothing (IN-4). Before it queues, `Cron.admit` checks the entry: with `grace` set, a due date older than `grace`
+on the injected clock queues nothing and writes a project event `cron_missed` (IN-21); with `precheck` set, it runs
+`sh -c <precheck>` through `Cron.Runner` (`runtime.Timed`, `precheck_timeout`, default `intake.PrecheckTimeout`).
+A non-zero exit or a timeout writes `skipped_precheck` and queues nothing (IN-20); a precheck that cannot start
+returns an error and leaves the timer armed (IN-19). A skipped date is disarmed and the next one armed like a
+fired date. `Cron.Run` waits on the injected clock until the earliest timer; a store or intake error is logged
 and retried after `intake.CronRetry`.
 
 ## Release deploys
