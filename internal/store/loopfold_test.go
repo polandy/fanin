@@ -13,6 +13,12 @@ import (
 
 const loopFoldMigration = "0103_task_loop_fold_phase.sql"
 
+// The task_loop columns migration 0103 folds into the phase.
+const (
+	colMerging = "merging"
+	colHeld    = "held"
+)
+
 // loopColumnNames lists the columns of task_loop.
 func loopColumnNames(t *testing.T, s *Store) []string {
 	t.Helper()
@@ -64,7 +70,7 @@ func TestRP52LoopFlagsFoldIntoPhase(t *testing.T) {
 	t.Run("RP-52_task_loop_has_no_merging_or_held_column", func(t *testing.T) {
 		s, _ := newStore(t)
 		cols := loopColumnNames(t, s)
-		for _, gone := range []string{"merging", "held"} {
+		for _, gone := range []string{colMerging, colHeld} {
 			if slices.Contains(cols, gone) {
 				t.Errorf("task_loop still has column %s", gone)
 			}

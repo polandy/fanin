@@ -248,7 +248,7 @@ func TestRP47PhaseWrites(t *testing.T) {
 			t.Fatal("SetTaskState with an unwritable phase = nil, want an error")
 		}
 		if err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: "x"})
+			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: true})
 		}); err != nil {
 			t.Fatalf("a loop write that keeps the phase = %v, want nil", err)
 		}

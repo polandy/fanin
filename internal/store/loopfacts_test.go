@@ -144,7 +144,7 @@ func TestDecisionFacts(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := old.db.ExecContext(ctx, `INSERT INTO task_loop (task_id, merging, updated_at) VALUES (?, 1, ?)`,
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO task_loop (task_id, go_stands, updated_at) VALUES (?, 1, ?)`,
 			string(holderB), toDB(t0)); err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestDecisionFacts(t *testing.T) {
 				t.Errorf("DecisionFacts(%s) after the backfill (-want +got):\n%s", id, diff)
 			}
 		}
-		want := []LoopState{{TaskID: holderB, Merging: true, UpdatedAt: t0}}
+		want := []LoopState{{TaskID: holderB, GoStands: true, UpdatedAt: t0}}
 		if diff := cmp.Diff(want, loopStates(t, s)); diff != "" {
 			t.Errorf("LoopStates after the backfill (-want +got):\n%s", diff)
 		}

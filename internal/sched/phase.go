@@ -53,12 +53,13 @@ func DerivePhase(task model.Task, loop store.LoopState, leases []store.Lease) mo
 }
 
 // gatingPhase is the phase of a gating task: the merge first, then the pre-go check, the review, the go wait and
-// the gate wait; a task with none of them has a PR whose gate was not read yet.
+// the gate wait; a task with none of them has a PR whose gate was not read yet. A merge lease alone is no merge in
+// flight: the loop's Merging carries it, so the stored phase gives Merging back exactly (SCENARIOS RP-52).
 func gatingPhase(loop store.LoopState, held map[model.LeaseKind]bool) model.TaskPhase {
 	switch {
-	case loop.Merging || held[model.LeaseMerge]:
+	case loop.Merging:
 		return model.PhaseMerging
-	case loop.Held != "":
+	case loop.Held:
 		return model.PhaseMergeLocked
 	case loop.Phase == loopChecking || held[model.LeasePreGo]:
 		return model.PhaseGateReady

@@ -175,6 +175,10 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 	if _, err := st.TakeLease(ctx, store.LeaseRequest{Project: projAlpha, TaskID: id, Kind: model.LeaseMerge, Term: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
+	// The held merge starts again: the loop clears the hold and marks the merge in flight.
+	tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetLoopState(ctx, store.LoopState{TaskID: id, Merging: true})
+	})
 	before := stats.PhaseViolations()
 	tx(func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.DropLoopState(ctx, id); err != nil {
