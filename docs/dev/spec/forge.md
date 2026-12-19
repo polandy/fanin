@@ -70,7 +70,33 @@ hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` e
 is read again at the reset on the injected clock, counting no try. `Snapshot.forge_limits` lists the waiting
 accounts for `fanin status` and `fanin overview`. With `WithBudgetWatch` (set by fanind) the client logs
 `forge: API budget low` for `core` or `graphql` below `forge.BudgetLowThreshold` remaining points, read from the
-free `gh api rate_limit` at most once per `forge.BudgetCheckInterval`.
+free `gh api rate_limit` at most once per `forge.BudgetCheckInterval`. The same report logs `forge: API calls` at
+info: the points left and the reset of `core` and `graphql`, and the `gh` calls per operation since the last
+report, REST paths as templates (`gh api repos/{repo}/pulls/{n}/files`).
+
+## Call limits and secondary rate limits (SCENARIOS GH-96 to GH-99, [ADR-0026](../adr/0026-forge-call-limiter-and-secondary-limits.md))
+
+fanind keeps one `forge.Limiter` for every GitHub client of the process (`github.WithLimiter`). A `gh` call takes a
+slot: at most `forge_calls.max_concurrent` calls at once (default `forge.DefaultMaxConcurrent`, 4). Starts lie at
+least `forge_calls.min_spacing` apart (default `forge.DefaultMinSpacing`, 250 ms). Both wait on the injected clock
+and end with the context. Gitea clients are not limited.
+
+A secondary limit is gh's `secondary rate limit`, or an `HTTP 429` or `retry-after` without the primary wording
+(`API rate limit exceeded`) and without `x-ratelimit-remaining: 0`. It is transient. The client retries the call
+after `retry-after`, else after `forge.SecondaryBaseWait` (1 min) doubled per try plus a random jitter of up to a
+fifth (`forge.SecondaryJitterDiv`), capped at `forge.SecondaryMaxWait` (2 min). While the wait runs, the account's
+secondary pause makes every other call of the client wait as well instead of starting `gh`. After
+`forge_calls.secondary_retries` retries (default `forge.DefaultSecondaryRetries`, 3), or at once for an advised wait
+above `forge.SecondaryMaxWait`, the limit surfaces as a `*forge.RateLimitedError` (`Secondary` set) and extends the
+account backoff. From there it takes the path of a primary limit above, so the scheduler and the gate keep one
+rate-limit path and no owner question opens. A primary limit is never retried in the client.
+
+With `github.WithReadCache` (fanind sets it to `forge_calls.pr_view_ttl`, default `forge.DefaultPRViewTTL`, 10 s),
+the client reuses a PR view for that long. It notes the PR's head from each view and each `gh pr list` row. The
+head-bound reads `Files`, `AddedFiles`, `Commits` and `Patches` are kept for the noted head and read again once the
+head moves. Without a noted head they always run, and a failed read is never kept. A listed head that moved drops
+that PR's view. Any write of the client (PR create, edit, comment, merge, auto-merge, status, branch update or
+delete, rerun, asset push) drops every kept view. Each map holds at most 1024 entries and starts over when full.
 
 ## Squash merge (SCENARIOS MG-6)
 

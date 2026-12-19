@@ -297,7 +297,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   403/429 with `x-ratelimit-remaining: 0`) or a secondary limit (`secondary rate limit`, `retry-after`).
 - Then: the client's error wraps `forge.ErrRateLimited` (never `forge.ErrAuth`, even on an HTTP 403) and carries the
   reset: `retry-after`, else `x-ratelimit-reset`, else `forge.RateLimitDefaultWait`, never beyond
-  `forge.RateLimitMaxWait`. The `gh auth status` hint stays on auth errors only.
+  `forge.RateLimitMaxWait`. The `gh auth status` hint stays on auth errors only. A secondary limit surfaces only
+  after its retries (GH-96, GH-97); a primary one at once.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
 
 **GH-35**
@@ -319,8 +320,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: fanind runs with GitHub forges.
 - Then: after a successful `gh` call, at most once per `forge.BudgetCheckInterval`, the client reads `gh api
   rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
-  for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible.
-- Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
+  for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible. The same read logs
+  `forge: API calls` at info with `core_remaining`, `core_reset`, `graphql_remaining`, `graphql_reset` and `calls`, the `gh`
+  calls per operation since the last report (REST paths as templates such as `gh api repos/{repo}/pulls/{n}/files`).
+- Source: owner addition 2026-12-06 (#619); call counts owner task fanin-1072. Test:
+  `internal/forge/github/ratelimit_test.go`, `internal/forge/github/secondary_test.go`. Mark: CHANGES.
 
 **GH-64**
 - Given: a worker's idle or stalled pane (herdr or hc), or the output of a failing `claude -p` run (review, verify,
@@ -814,3 +818,37 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the gate is green on H and the PR merges (GH-83 does not turn it red). A red that also names a code, test or
   other CI check keeps GH-83: a green read of the same head stays red.
 - Source: owner task fanin-1066 (honeycomb-527 #933, 2026-12-18). Test: `internal/sched/sticky_red_test.go`. Mark: NEW.
+
+**GH-96**
+- Given: `gh` answers a GitHub call with a secondary limit (`secondary rate limit`, or `HTTP 429` or `retry-after`
+  without the primary wording and without `x-ratelimit-remaining: 0`).
+- Then: the client retries the call itself after `retry-after`, else after `forge.SecondaryBaseWait` doubled per try
+  plus jitter of up to a fifth, capped at `forge.SecondaryMaxWait`, all on the injected clock. Meanwhile every other
+  call of the account waits out the same pause and starts no `gh`. A retry that succeeds leaves no account backoff
+  and no owner question.
+- Source: owner task fanin-1072 (every gating task `needs_owner` three times on 2026-12-19 while core points were
+  left). Test: `internal/forge/github/secondary_test.go`. Mark: NEW.
+
+**GH-97**
+- Given: the secondary limit persists through `forge_calls.secondary_retries` retries (default 3), or advises a wait
+  above `forge.SecondaryMaxWait`.
+- Then: the call fails with `*forge.RateLimitedError` (wraps `forge.ErrRateLimited`, never `forge.ErrAuth`) and the
+  account backoff holds until the last advised wait; the scheduler and the gate then wait as for a primary limit
+  (GH-35, GH-94, GH-95).
+- Source: owner task fanin-1072. Test: `internal/forge/github/secondary_test.go`. Mark: NEW.
+
+**GH-98**
+- Given: fanind runs several gating tasks on one or more GitHub accounts.
+- Then: one process-wide `forge.Limiter` holds every `gh` call of its GitHub clients to `forge_calls.max_concurrent`
+  at once (default 4), with starts at least `forge_calls.min_spacing` apart (default 250 ms), on the injected clock;
+  a cancelled context ends the wait. The keys are restart-only.
+- Source: owner task fanin-1072. Test: `internal/forge/github/secondary_test.go`,
+  `internal/config/forgecalls_test.go`. Mark: NEW.
+
+**GH-99**
+- Given: gate steps read the same PR again while its head stays the same.
+- Then: the files, added files, commits and diff of the PR are read once per head the client last saw (from a PR
+  view or the open PR list) and again once that head moves; without a seen head, or after a failed read, they are
+  read again. A PR view is reused for `forge_calls.pr_view_ttl` (default 10 s); a write of the client drops it, and
+  a caller's change to a returned view never reaches the cache.
+- Source: owner task fanin-1072. Test: `internal/forge/github/secondary_test.go`. Mark: NEW.

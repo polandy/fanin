@@ -33,7 +33,9 @@ func TestRateLimit(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c, r := newClient(t)
+			r := testutil.NewRecordingRunner(t)
+			t.Cleanup(r.Done)
+			c := github.New(r, clock.NewManual(start), nil, github.WithSecondaryRetries(0))
 			r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: tc.stderr})
 			_, err := c.PR(context.Background(), repo, number)
 			if !errors.Is(err, forge.ErrRateLimited) || errors.Is(err, forge.ErrAuth) {
