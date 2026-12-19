@@ -40,69 +40,72 @@ These are stated once here; the scenarios point back to them.
 
 ## Areas
 
-One file per area under `scenarios/`, named by the ID prefix. Each file starts with its numbered heading.
+One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Each file starts with its `## Title` heading.
 
-- [`PK`](scenarios/PK.md): 1. Pick
-- [`SP`](scenarios/SP.md): 2. Spawn
-- [`AW`](scenarios/AW.md): 3. Await, stall, nudge budgets
-- [`GH`](scenarios/GH.md): 4. GitHub gate
-- [`GT`](scenarios/GT.md): 5. Gitea gate + dry-activate (NixOS config repo)
-- [`CF`](scenarios/CF.md): 6. Conflicts
-- [`MG`](scenarios/MG.md): 7. Merge lock, post-merge hook, merge hold
-- [`LN`](scenarios/LN.md): 8. Lanes
-- [`CH`](scenarios/CH.md): 40. Chain
-- [`WA`](scenarios/WA.md): 10. watch-agents, arm/park/check, Stop hook
-- [`WD`](scenarios/WD.md): 18. Watchdog
-- [`OC`](scenarios/OC.md): 12. Opencode path + review
-- [`DR`](scenarios/DR.md): 13. deploy-release
-- [`ST`](scenarios/ST.md): 14. status / overview / agents
-- [`RS`](scenarios/RS.md): 15. rotate-state
-- [`OA`](scenarios/OA.md): 16. Owner answers, dialogs, loop-all `next:`
-- [`FP`](scenarios/FP.md): 17. Failure paths
-- [`SH`](scenarios/SH.md): 18. Shadow import
-- [`IN`](scenarios/IN.md): 19. Intake sources
-- [`OB`](scenarios/OB.md): 23. Observability
-- [`SC`](scenarios/SC.md): 21. Task scope
-- [`PL`](scenarios/PL.md): 22. Plan tasks
-- [`RL`](scenarios/RL.md): 23. Worker roles
-- [`FG`](scenarios/FG.md): 24. Forge redaction
-- [`WI`](scenarios/WI.md): 25. Project worker instructions
-- [`HL`](scenarios/HL.md): 26. Health
-- [`UI`](scenarios/UI.md): 30. Web UI render check
-- [`UP`](scenarios/UP.md): 28. Upgrade and build version
-- [`BR`](scenarios/BR.md): 30. Blocked reasons
-- [`PH`](scenarios/PH.md): 30. PR hygiene
-- [`HC`](scenarios/HC.md): 31. hc runtime
-- [`SQ`](scenarios/SQ.md): 32. Store
-- [`MC`](scenarios/MC.md): 33. Model choice per task
-- [`GD`](scenarios/GD.md): 34. Worker hooks
-- [`SW`](scenarios/SW.md): 35. Worktree and log sweep
-- [`VF`](scenarios/VF.md): 36. Verify run
-- [`QL`](scenarios/QL.md): 37. Quality ladder
-- [`PM`](scenarios/PM.md): 38. Permission allowlist
-- [`AC`](scenarios/AC.md): 39. API contract
-- [`PA`](scenarios/PA.md): 40. Proxy auth
-- [`RP`](scenarios/RP.md): 41. Restart safety
-- [`CR`](scenarios/CR.md): 42. Config reload
-- [`TU`](scenarios/TU.md): 43. TUI
-- [`EA`](scenarios/EA.md): 44. Event attrs
-- [`CI`](scenarios/CI.md): 45. CI run statistics
-- [`SF`](scenarios/SF.md): 44. Stats facts
-- [`MS`](scenarios/MS.md): 47. Milestones
-- [`IM`](scenarios/IM.md): 48. Input modules
-- [`VB`](scenarios/VB.md): 49. deps module
-- [`EX`](scenarios/EX.md): 50. Explore
-- [`AF`](scenarios/AF.md): 51. Analysis file result
-- [`FV`](scenarios/FV.md): 52. Formal verification
-- [`VU`](scenarios/VU.md): 53. Verify run record
-- [`TR`](scenarios/TR.md): 54. Failure triage
-- [`QD`](scenarios/QD.md): 55. Quota-aware dispatch
-- [`RC`](scenarios/RC.md): 56. Red-cause lessons
-- [`FX`](scenarios/FX.md): 57. Fix admission
-- [`LR`](scenarios/LR.md): 57. Learning loop
+- [`PK`](scenarios/PK-pick.md): Pick
+- [`SP`](scenarios/SP-spawn.md): Spawn
+- [`AW`](scenarios/AW-await-stall.md): Await, stall, nudge budgets
+- [`GH`](scenarios/GH-github-gate.md): GitHub gate
+- [`GT`](scenarios/GT-gitea-gate.md): Gitea gate + dry-activate (NixOS config repo)
+- [`CF`](scenarios/CF-conflicts.md): Conflicts
+- [`MG`](scenarios/MG-merge-lock.md): Merge lock, post-merge hook, merge hold
+- [`LN`](scenarios/LN-lanes.md): Lanes
+- [`CH`](scenarios/CH-chain.md): Chain
+- [`WA`](scenarios/WA-watch-agents.md): watch-agents, arm/park/check, Stop hook
+- [`WD`](scenarios/WD-watchdog.md): Watchdog
+- [`OC`](scenarios/OC-opencode.md): Opencode path + review
+- [`DR`](scenarios/DR-deploy-release.md): deploy-release
+- [`ST`](scenarios/ST-status.md): status / overview / agents
+- [`RS`](scenarios/RS-rotate-state.md): rotate-state
+- [`OA`](scenarios/OA-owner-answers.md): Owner answers, dialogs, loop-all `next:`
+- [`FP`](scenarios/FP-failure-paths.md): Failure paths
+- [`SH`](scenarios/SH-shadow-import.md): Shadow import
+- [`IN`](scenarios/IN-intake-sources.md): Intake sources
+- [`OB`](scenarios/OB-observability.md): Observability
+- [`SC`](scenarios/SC-task-scope.md): Task scope
+- [`PL`](scenarios/PL-plan-tasks.md): Plan tasks
+- [`RL`](scenarios/RL-worker-roles.md): Worker roles
+- [`FG`](scenarios/FG-forge-redaction.md): Forge redaction
+- [`WI`](scenarios/WI-worker-instructions.md): Project worker instructions
+- [`HL`](scenarios/HL-health.md): Health
+- [`UI`](scenarios/UI-web-ui-render.md): Web UI render check
+- [`UP`](scenarios/UP-upgrade.md): Upgrade
+- [`DP`](scenarios/DP-deploy-self.md): Self-deploy
+- [`BV`](scenarios/BV-build-version.md): Build version
+- [`BR`](scenarios/BR-blocked-reasons.md): Blocked reasons
+- [`PH`](scenarios/PH-pr-hygiene.md): PR hygiene
+- [`HC`](scenarios/HC-hc-runtime.md): hc runtime
+- [`SQ`](scenarios/SQ-store.md): Store
+- [`MC`](scenarios/MC-model-choice.md): Model choice per task
+- [`GD`](scenarios/GD-worker-hooks.md): Worker hooks
+- [`SW`](scenarios/SW-sweep.md): Worktree and log sweep
+- [`VF`](scenarios/VF-verify-run.md): Verify run
+- [`QL`](scenarios/QL-quality-ladder.md): Quality ladder
+- [`PM`](scenarios/PM-permission-allowlist.md): Permission allowlist
+- [`AC`](scenarios/AC-api-contract.md): API contract
+- [`AP`](scenarios/AP-openapi-contract.md): OpenAPI contract
+- [`PA`](scenarios/PA-proxy-auth.md): Proxy auth
+- [`RP`](scenarios/RP-restart-safety.md): Restart safety
+- [`CR`](scenarios/CR-config-reload.md): Config reload
+- [`TU`](scenarios/TU-tui.md): TUI
+- [`EA`](scenarios/EA-event-attrs.md): Event attrs
+- [`CI`](scenarios/CI-ci-run-stats.md): CI run statistics
+- [`SF`](scenarios/SF-stats-facts.md): Stats facts
+- [`MS`](scenarios/MS-milestones.md): Milestones
+- [`IM`](scenarios/IM-input-modules.md): Input modules
+- [`VB`](scenarios/VB-deps-module.md): deps module
+- [`EX`](scenarios/EX-explore.md): Explore
+- [`AF`](scenarios/AF-analysis-file.md): Analysis file result
+- [`FV`](scenarios/FV-formal-verification.md): Formal verification
+- [`VU`](scenarios/VU-verify-run-record.md): Verify run record
+- [`TR`](scenarios/TR-failure-triage.md): Failure triage
+- [`QD`](scenarios/QD-quota-dispatch.md): Quota-aware dispatch
+- [`RC`](scenarios/RC-red-cause-lessons.md): Red-cause lessons
+- [`FX`](scenarios/FX-fix-admission.md): Fix admission
+- [`LR`](scenarios/LR-learning-loop.md): Learning loop
 
 ## Adding a scenario
 
 - A new scenario goes into the file of its area, with the next free number of that prefix. Never renumber or reuse an ID.
-- A new area gets a new file `scenarios/<PREFIX>.md` that starts with a `## N. Title` heading, and one line in the list above.
+- A new area gets a new file `scenarios/<PREFIX>-<area>.md` that starts with a `## Title` heading, and one line in the list above.
 - Every ID is defined once across all files (`make scenario-check` fails on a duplicate) and needs a test that cites it.

@@ -59,7 +59,7 @@ Trigger: the diff touches `internal/api/web/` (`*.js`, `*.css`, `index.html`, `m
 Sources:
 
 - First and binding: `docs/dev/design-concept.md`, with its reference page `docs/dev/design-concept/index.html`.
-- Secondary, losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI.md`, `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`, `docs/dev/adr/0008-*` and `0009-*`, `docs/dev/reviews/ui-review-2026-11-28.md`.
+- Secondary, losing where they disagree with it: `docs/dev/spec/ui.md`, `docs/dev/scenarios/UI-web-ui-render.md`, `docs/dev/mockups/<view>/concept.md` and the approved mockups `docs/dev/mockups/*.html`, `docs/dev/adr/0008-*` and `0009-*`, `docs/dev/reviews/ui-review-2026-11-28.md`.
 
 Read only the sections of the concept that match the change (`grep -n '^#'`, then that range), then apply its section 8 checklist to the diff and to the PR's render screenshots (`scripts/ci-ui.sh`, artifact `fanin-render`), not to the code alone:
 
