@@ -325,4 +325,3 @@ func sameLine(a, b model.ArchiveLine) (bool, error) {
 	}
 	return bytes.Equal(ab, bb), nil
 }
-
