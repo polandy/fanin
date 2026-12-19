@@ -3,9 +3,10 @@ package github
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -65,17 +66,15 @@ func (c *Client) watchBudget(ctx context.Context) {
 		c.log.Debug("forge: budget unreadable", "err", err)
 		return
 	}
-	attrs := []slog.Attr{}
-	for _, name := range budgetResources {
-		if r, ok := doc.Resources[name]; ok {
-			attrs = append(attrs, slog.Int(name+"_remaining", r.Remaining), slog.Time(name+"_reset", time.Unix(r.Reset, 0).UTC()))
-		}
-	}
+	core, graphql := doc.Resources["core"], doc.Resources["graphql"]
 	counts := c.calls.take()
+	calls := make([]string, 0, len(counts))
 	for _, op := range slices.Sorted(maps.Keys(counts)) {
-		attrs = append(attrs, slog.Int(op, counts[op]))
+		calls = append(calls, op+"="+strconv.Itoa(counts[op]))
 	}
-	c.log.LogAttrs(ctx, slog.LevelInfo, forge.CallCountLog, attrs...)
+	c.log.InfoContext(ctx, forge.CallCountLog, "core_remaining", core.Remaining,
+		"core_reset", time.Unix(core.Reset, 0).UTC(), "graphql_remaining", graphql.Remaining,
+		"graphql_reset", time.Unix(graphql.Reset, 0).UTC(), "calls", strings.Join(calls, ", "))
 	for _, name := range budgetResources {
 		if r, ok := doc.Resources[name]; ok && r.Remaining < forge.BudgetLowThreshold {
 			c.log.Warn(forge.BudgetLowLog, "resource", name, "remaining", r.Remaining, "limit", r.Limit)

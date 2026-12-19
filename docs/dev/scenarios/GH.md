@@ -321,7 +321,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: after a successful `gh` call, at most once per `forge.BudgetCheckInterval`, the client reads `gh api
   rate_limit` (free) and logs `forge: API budget low` with the resource (`core`, `graphql`), `remaining` and `limit`
   for each resource below `forge.BudgetLowThreshold`, so the cause of a high spend is visible. The same read logs
-  `forge: API calls` at info with `core_remaining`, `core_reset`, `graphql_remaining`, `graphql_reset` and the `gh`
+  `forge: API calls` at info with `core_remaining`, `core_reset`, `graphql_remaining`, `graphql_reset` and `calls`, the `gh`
   calls per operation since the last report (REST paths as templates such as `gh api repos/{repo}/pulls/{n}/files`).
 - Source: owner addition 2026-12-06 (#619); call counts owner task fanin-1072. Test:
   `internal/forge/github/ratelimit_test.go`, `internal/forge/github/secondary_test.go`. Mark: CHANGES.
