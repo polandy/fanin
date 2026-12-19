@@ -775,6 +775,7 @@ type Drain struct {
 
 // EditTaskRequest EditTaskRequest is the body of PATCH /api/v1/tasks/{id}: the fields to change; an absent one keeps its value (SCENARIOS IN-7).
 type EditTaskRequest struct {
+	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
 	After    *[]string `json:"after,omitempty"`
 	Model    *string   `json:"model,omitempty"`
 	Priority *string   `json:"priority,omitempty"`
@@ -2285,6 +2286,7 @@ type TaskMilestoneRequest struct {
 
 // TaskRequest TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
 type TaskRequest struct {
+	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
 	After *[]string `json:"after,omitempty"`
 
 	// AllowedPaths AllowedPaths is the task's file scope for the fanin/scope status (SCENARIOS SC-1).

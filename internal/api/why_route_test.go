@@ -108,3 +108,56 @@ func TestWhyNoDriverIsLogged(t *testing.T) {
 		}
 	})
 }
+
+// TestWhyRouteVerifiedAfter: a verified after edge keeps naming the merged predecessor until its hook passed (CH-67).
+func TestWhyRouteVerifiedAfter(t *testing.T) {
+	cases := []struct {
+		name     string
+		verified bool
+		hook     model.EventType
+		reason   WhyCode
+		words    string
+	}{
+		{"CH-67_a_failed_hook_names_the_predecessor_and_the_failure", true, model.EventHookFailed, WhyAfterTasks, "post-merge hook failed"},
+		{"CH-67_a_missing_hook_end_is_not_a_pass", true, "", WhyAfterTasks, "has not passed"},
+		{"CH-67_a_passed_hook_frees_the_dependent", true, model.EventHookFinished, WhyReady, ""},
+		{"CH-68_plain_after_ignores_a_failed_hook", false, model.EventHookFailed, WhyReady, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e, _ := whyEnv(t)
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				dep := model.Task{ID: "w2", Project: projAlpha, Title: "dep", Shape: model.ShapePR, After: []model.TaskID{"w1"}}
+				if c.verified {
+					dep.AfterVerified = []model.TaskID{"w1"}
+				}
+				for _, tk := range []model.Task{{ID: "w1", Project: projAlpha, Title: "pred", Shape: model.ShapePR}, dep} {
+					if err := tx.CreateTask(ctx, tk); err != nil {
+						return err
+					}
+				}
+				for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskPostMerge} {
+					if err := tx.SetTaskState(ctx, "w1", st, "test"); err != nil {
+						return err
+					}
+				}
+				for _, typ := range []model.EventType{model.EventMerged, c.hook} {
+					if typ == "" {
+						continue
+					}
+					if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "w1"}); err != nil {
+						return err
+					}
+				}
+				return tx.SetTaskState(ctx, "w1", model.TaskDone, "test")
+			})
+			got, err := client.New(e.srv.URL, ownerToken, nil).Why(context.Background(), "w2")
+			if err != nil {
+				t.Fatalf("Why: %v", err)
+			}
+			if got.ReasonCode != string(c.reason) || !strings.Contains(got.Sentence, c.words) {
+				t.Errorf("why = %+v; want %q containing %q", got, c.reason, c.words)
+			}
+		})
+	}
+}
