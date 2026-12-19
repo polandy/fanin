@@ -17,8 +17,6 @@ type mergeJob struct {
 	shape model.Shape
 	// regate reads the gate again under the lock: another merge may have landed since the last read.
 	regate bool
-	// heldWhy is the detail of the hold that paused the merge.
-	heldWhy string
 	// resume is what a restart left of the merge (SCENARIOS SP-18).
 	resume resumeKind
 	// lease covers the merge in the store (SCENARIOS WD-9).

@@ -28,7 +28,9 @@ func (p *statePhaser) Derive(task model.Task, loop LoopState, leases []Lease) mo
 		return model.PhaseDone
 	case task.State == model.TaskQueued && len(leases) > 0:
 		return model.PhaseStarting
-	case task.State == model.TaskGating && loop.Held != "":
+	case task.State == model.TaskGating && loop.Merging:
+		return model.PhaseMerging
+	case task.State == model.TaskGating && loop.Held:
 		return model.PhaseMergeLocked
 	case task.State == model.TaskGating:
 		return model.PhasePROpen
@@ -114,7 +116,7 @@ func TestRP47PhaseWrites(t *testing.T) {
 			t.Fatalf("phase = %q, violations %v; want pr_open and none", got, bad)
 		}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: "hold"})
+			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: true})
 		})
 		if got := phaseOf(t, s, "t1"); got != model.PhaseMergeLocked {
 			t.Fatalf("phase with a held merge = %q, want merge_locked", got)
@@ -246,7 +248,7 @@ func TestRP47PhaseWrites(t *testing.T) {
 			t.Fatal("SetTaskState with an unwritable phase = nil, want an error")
 		}
 		if err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
-			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: "x"})
+			return tx.SetLoopState(ctx, LoopState{TaskID: "t1", Held: true})
 		}); err != nil {
 			t.Fatalf("a loop write that keeps the phase = %v, want nil", err)
 		}
