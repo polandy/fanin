@@ -43,8 +43,9 @@ func (s *Scheduler) resumeResult(ctx context.Context, p config.Project, t model.
 		RunID: run.ID})
 }
 
-// goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it (SCENARIOS
-// SP-18, MG-12); a go after the project's cursor is replayed by the first step instead (SCENARIOS FP-10).
+// goWhileDown applies a go the owner gave after the task's last gate verdict while no loop read it, for the head
+// its facts kept (SCENARIOS SP-18, MG-12, RP-51); a go after the project's cursor is replayed by the first step
+// instead (SCENARIOS FP-10).
 func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.Task) error {
 	f, err := s.d.Store.DecisionFacts(ctx, t.ID)
 	if err != nil {
@@ -53,13 +54,5 @@ func (s *Scheduler) goWhileDown(ctx context.Context, p config.Project, t model.T
 	if f.GoSeq <= f.VerdictSeq || f.GoSeq > s.cursors[p.Name] {
 		return nil
 	}
-	evs, err := s.d.Store.EventsAfter(ctx, f.GoSeq-1, 1)
-	if err != nil {
-		return fmt.Errorf("read the go event: %w", err)
-	}
-	var head string
-	if len(evs) == 1 && evs[0].Seq == f.GoSeq {
-		head = evs[0].Attrs[model.AttrHead]
-	}
-	return s.ownerGo(ctx, p, t.ID, head)
+	return s.ownerGo(ctx, p, t.ID, f.OwnerGoHead)
 }

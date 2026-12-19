@@ -29,10 +29,9 @@ type Tx struct {
 	dropped map[model.EventType]int64
 	// left lists the states this transaction's transitions leave, observed on commit (SCENARIOS OB-33).
 	left []stateLeft
-	// phaser derives the phase of each touched task before the commit; badPhases are its changes outside the table.
-	phaser    Phaser
-	touched   []model.TaskID
-	badPhases []phaseMove
+	// phaser derives the phase of each touched task before the commit.
+	phaser  Phaser
+	touched []model.TaskID
 }
 
 // Now is the time the transaction stamps on its rows and events.
@@ -53,7 +52,6 @@ func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx 
 	if err == nil {
 		s.budget.apply(t.now, t.staged, t.dropped)
 		s.observeLeft(t.left)
-		reportPhases(ctx, t.phaser, t.badPhases)
 		s.signalChanged()
 	}
 	return err

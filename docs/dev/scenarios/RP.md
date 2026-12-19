@@ -323,11 +323,11 @@ again, no second worker is started, no second run exists.
 **RP-47**
 - Given: a write of a task's state, loop state or lease.
 - Then: the derived phase is stored in the same transaction, each state change of a transaction as its own step. A
-  change the table does not list is stored all the same (shadow mode), logged as the error `sched: phase
-  transition outside the table` with the task and both phases, and counted in `fanin_phase_violations_total`; a
-  rolled back write reports nothing. A phase that cannot be written or read fails the write, never a guess.
-- Source: owner task fanin-492 (arch review E07). Test: `internal/sched/phase_test.go`,
-  `internal/store/phase_test.go`. Mark: NEW.
+  change the table does not list fails the write with `model.ErrPhaseTransition` naming the task and both phases,
+  rolls the transaction back and is counted in `fanin_phase_violations_total` (RP-49); a write rolled back for
+  another reason counts nothing. A phase that cannot be written or read fails the write, never a guess.
+- Source: owner task fanin-492 (arch review E07); enforced by owner task fanin-493. Test:
+  `internal/sched/phase_test.go`, `internal/store/phase_test.go`. Mark: NEW.
 
 **RP-48**
 - Given: the harness after every step, and the random driver (RP-8) over a whole seed.
@@ -335,3 +335,34 @@ again, no second worker is started, no second run exists.
   violation naming the task, both phases.
 - Source: owner task fanin-492 (arch review E07). Test: `internal/sched/random_test.go`,
   `internal/sched/invariant_test.go`. Mark: NEW.
+
+**RP-49**
+- Given: a write of a task's state, loop state or lease (a transaction, a lease take, end or drop) whose derived
+  phase change `model.PhaseTransitions` does not list.
+- Then: the write fails with an error wrapping `model.ErrPhaseTransition` (and `model.ErrTransition`) that names the
+  task, both phases and the allowed ones; nothing of it is stored, the phase stays, and the refusal is counted in
+  `fanin_phase_violations_total`. The step that wrote it fails like any store error: an event's handler holds its
+  project, is retried after `RetryAfter` and the `EventAttempts`-th failure quarantines the event with the refused
+  transition in its detail (FP-11).
+- Source: owner task fanin-493 (arch review E07). Test: `internal/sched/restart_phase_table_test.go`,
+  `internal/store/phase_test.go`. Mark: NEW.
+
+**RP-50**
+- Given: a restart, with an open task in any `model.TaskPhase` (one fixture per phase, written through the store's
+  phaser), with and without an armed gate timer.
+- Then: the start resumes the task by its stored phase, read with its state after the run resume: each phase has one
+  resume function, and it names the same next action the case analysis by task state and loop state gave before
+  (nothing, take the result again, recover the blocked task, first gate read, gate read now, leave it to the armed
+  timer, keep the held merge, merge again, end the merged task by its hook facts). A stored phase of another state or
+  an unknown phase fails the start (`sched.ErrPhaseMismatch`, `store.ErrCorrupt`), never a guess; a task with no
+  stored phase resumes by the phase `DerivePhase` gives.
+- Source: owner task fanin-493 (arch review E07). Test: `internal/sched/restart_phase_table_test.go`. Mark: NEW.
+
+**RP-51**
+- Given: an `owner_go` given while fanind was down and before the project's event cursor, its event pruned from the
+  log; a store from before migration 0102 with `owner_go` events.
+- Then: the go's head is a task fact (`task_loop.owner_go_head`, set by the newest `owner_go`, kept by a loop drop,
+  backfilled by 0102 from the event's attrs), and the restart applies the go for that head without reading the event
+  log: the ready head merges once, a go for an older head is refused and nothing merges.
+- Source: owner task fanin-493 (arch review E07). Test: `internal/sched/restart_phase_table_test.go`,
+  `internal/store/ownergo_test.go`. Mark: NEW.

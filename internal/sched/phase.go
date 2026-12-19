@@ -3,15 +3,11 @@ package sched
 import (
 	"context"
 	"fmt"
-	"log/slog"
 
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
-
-// PhaseViolationLog is the error line of a phase change the transition table does not list (shadow mode).
-const PhaseViolationLog = "sched: phase transition outside the table"
 
 // DerivePhase is the phase task is in by its state, its stored loop state and its activity leases (of any task;
 // only its own count). It reads nothing else, so a backfill and every write derive the same phase.
@@ -78,9 +74,9 @@ func gatingPhase(loop store.LoopState, held map[model.LeaseKind]bool) model.Task
 	return model.PhasePROpen
 }
 
-// phaser is the store's store.Phaser: it derives with DerivePhase and logs and counts a change outside the table.
+// phaser is the store's store.Phaser: it derives with DerivePhase and counts a refused change; the failed write
+// carries the error to the step (SCENARIOS RP-49).
 type phaser struct {
-	log   *slog.Logger
 	stats *metrics.Loop
 }
 
@@ -89,17 +85,15 @@ func (phaser) Derive(task model.Task, loop store.LoopState, leases []store.Lease
 	return DerivePhase(task, loop, leases)
 }
 
-// Violation implements store.Phaser: shadow mode logs and counts, never blocks.
-func (p phaser) Violation(ctx context.Context, task model.TaskID, from, to model.TaskPhase) {
+// Refused implements store.Phaser: it counts the refused change.
+func (p phaser) Refused(context.Context, model.TaskID, model.TaskPhase, model.TaskPhase) {
 	p.stats.PhaseViolation()
-	p.log.ErrorContext(ctx, PhaseViolationLog, "task_id", task, "from", string(from), "to", string(to),
-		"err", model.PhaseTransitionError(from, to))
 }
 
 // startPhases installs the phaser on the store, backfills the tasks without a phase, then reads the event cursors;
 // Run calls it first (SCENARIOS RP-46).
 func (s *Scheduler) startPhases(ctx context.Context) error {
-	s.d.Store.SetPhaser(phaser{log: s.d.Log, stats: s.d.Stats})
+	s.d.Store.SetPhaser(phaser{stats: s.d.Stats})
 	if _, err := s.d.Store.BackfillPhases(ctx); err != nil {
 		return fmt.Errorf("sched: %w", err)
 	}
