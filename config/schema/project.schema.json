@@ -87,7 +87,9 @@
           "additionalProperties": false,
           "properties": {
             "schedule": {"description": "weekly start as `M H * * D` in fanind's local time (D 0-7, 0 and 7 Sunday), or off", "type": "string", "pattern": "^(off|[0-9]{1,2} [0-9]{1,2} \\* \\* [0-7])$", "default": "0 3 * * 1"},
-            "on_mapped_merge": {"description": "queue the task after a merge whose changed files match a feature's paths", "type": "boolean", "default": true}
+            "on_mapped_merge": {"description": "queue the task after a merge whose changed files match a feature's paths", "type": "boolean", "default": true},
+            "setup": {"description": "shell command fanind runs in a maintain run's worktree before the worker starts, such as `npm ci`; a failure pauses the task env_broken (VF-59)", "type": "string", "minLength": 1},
+            "setup_timeout": {"description": "the setup command is killed past this and counts as env_broken", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
           }
         }
       }

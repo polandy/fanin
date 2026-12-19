@@ -109,7 +109,7 @@ func TestHookHeartbeat(t *testing.T) {
 // config, never with the token on the command line.
 func TestRunSettingsInstallHooks(t *testing.T) {
 	run := model.Run{ID: "h1-run-1", Token: testToken}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:9"}.Prepare(t.Context(), config.Project{}, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:9"}.Prepare(t.Context(), config.Project{}, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestRunSettingsInstallHooks(t *testing.T) {
 func TestGuardHookInstalled(t *testing.T) {
 	run := model.Run{ID: "g1-run-1", Token: testToken}
 	p := config.Project{PushVerifyTimeout: config.Duration(45 * time.Minute)}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:9"}.Prepare(t.Context(), p, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:9"}.Prepare(t.Context(), p, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

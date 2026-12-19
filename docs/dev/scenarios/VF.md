@@ -354,3 +354,14 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   nothing. An unreadable git answer is an error; the scheduler logs it and starts the run anyway.
 - Source: owner task fanin-844 (honeycomb-341). Test: `internal/skills/legacy_test.go`,
   `internal/sched/verifyinit_test.go`. Mark: CHANGES (new).
+
+**VF-59**
+- Given: a run of a task labelled `verify-maintain`, its project's `verify_run.maintain.setup` (e.g. `npm ci`) set or
+  not.
+- Then: before the worker starts fanind creates a fresh `<runs dir>/<run id>/evidence/<n>` and puts it as
+  `EVIDENCE_DIR` into the `env` of the run's Claude settings; it runs the setup through `sh -c` in the worktree, bounded
+  by `setup_timeout`. An ordinary run gets neither. A directory that cannot be created, a failed setup, or a setup with
+  no installer wired starts no worker and pauses the task as a `blocked` `env_broken` report naming the cause. The
+  maintain prompt says `EVIDENCE_DIR` is set and to use no `VAR=value` prefix.
+- Source: owner task fanin-1067 (honeycomb-verify-maintain-m13223916). Test: `internal/sched/maintainenv_test.go`,
+  `internal/config/verifyrun_test.go`, `internal/verifymaintain/verifymaintain_test.go`. Mark: CHANGES (new).

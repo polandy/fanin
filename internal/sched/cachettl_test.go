@@ -26,7 +26,7 @@ func TestSettingsCacheTTLSF46(t *testing.T) {
 		t.Run(tt.kind, func(t *testing.T) {
 			run := model.Run{ID: "d1-run-cache", Token: testToken}
 			paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Kinds: kinds}.Prepare(t.Context(),
-				config.Project{WorkerKind: tt.kind}, run)
+				config.Project{WorkerKind: tt.kind}, run, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

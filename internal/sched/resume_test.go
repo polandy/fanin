@@ -186,7 +186,7 @@ func TestFilesPrepare(t *testing.T) {
 	dir := t.TempDir()
 	f := Files{Dir: dir, DaemonURL: testDaemonURL}
 	run := model.Run{ID: "a1-run-1", Token: "secret"}
-	paths, err := f.Prepare(t.Context(), config.Project{}, run)
+	paths, err := f.Prepare(t.Context(), config.Project{}, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +237,7 @@ func TestFilesPrepare(t *testing.T) {
 		t.Errorf("AW-14: settings (-want +got):\n%s", diff)
 	}
 	quoted, err := Files{Dir: t.TempDir(), DaemonURL: "http://h", Command: "/opt/it's/fanin"}.Prepare(t.Context(),
-		config.Project{}, run)
+		config.Project{}, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestFilesPrepare(t *testing.T) {
 	if err := os.WriteFile(blocked, nil, filePerm); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Files{Dir: blocked}).Prepare(t.Context(), config.Project{}, run); err == nil {
+	if _, err := (Files{Dir: blocked}).Prepare(t.Context(), config.Project{}, run, nil); err == nil {
 		t.Error("Prepare under a file = nil, want an error")
 	}
 }
@@ -259,7 +259,7 @@ func TestFilesPrepareRolloverPct(t *testing.T) {
 	t.Run("OB-8_the_run_env_carries_the_projects_rollover_pct", func(t *testing.T) {
 		var p config.Project
 		p.Budgets.RolloverPct = 60
-		paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://h"}.Prepare(t.Context(), p, model.Run{ID: "a2-run-1", Token: "tok"})
+		paths, err := Files{Dir: t.TempDir(), DaemonURL: "http://h"}.Prepare(t.Context(), p, model.Run{ID: "a2-run-1", Token: "tok"}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -351,6 +351,8 @@ verify_run:
   maintain:                 # when fanind queues the skill's verify-maintain task
     schedule: "0 3 * * 1"   # weekly "M H * * D", fanind's local time; default Monday 03:00; off for none
     on_mapped_merge: true   # also after a merge that changes a path a feature maps; default true
+    setup: npm ci           # run in the maintain worktree before the worker starts; default none
+    setup_timeout: 10m      # default 10m
 ```
 
 `skill` is required; an unknown key under `verify_run` is an error. `host` must be `local`: a remote host fails the
@@ -361,6 +363,9 @@ The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
 `maintain` is on by default once `verify_run` is set (see [Verify maintenance](operation.md#verify-maintenance)).
 `schedule` takes only a weekly cron, `M H * * D` with D 0-7 (0 and 7 are Sunday), or `off`; another form or a
 minute or hour out of range fails the load with `/verify_run/maintain/schedule`.
+`setup` is the project's install command: a maintain worker starts in a fresh worktree without dependency
+directories, and the skill's helpers cannot start without them. A failed or timed-out setup starts no worker and
+pauses the task `env_broken` with the command's error.
 
 What a verify skill may run: the run reads the repo, writes and edits files in the worktree and in its evidence
 directory (`runs/<run>/evidence/<attempt>/`, added as a working directory), runs its own helper scripts at any depth below

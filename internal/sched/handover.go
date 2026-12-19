@@ -245,7 +245,12 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		s.spawnFailed(ctx, p, run, err)
 		return
 	}
-	paths, err := s.d.Files.Prepare(ctx, p, run)
+	env, err := s.maintainEnv(task, run)
+	if err != nil {
+		s.spawnFailed(ctx, p, run, err)
+		return
+	}
+	paths, err := s.d.Files.Prepare(ctx, p, run, env)
 	if err != nil {
 		s.spawnFailed(ctx, p, run, err)
 		return
@@ -262,6 +267,9 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		if err == nil {
 			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
+		}
+		if err == nil {
+			err = s.maintainSetup(sctx, p, task, spec)
 		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })

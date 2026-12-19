@@ -237,6 +237,26 @@ read by `internal/verify/featuremap`). It bakes in these rules (VF-18):
 the skill directory) or `blocked`. A product gap is a fix task through `fanin_task_add`, never a report or an edit of
 the map that hides it (VF-26).
 
+#### The maintain run's environment
+
+A maintain run gets the run environment of a verify run before its worker starts (VF-59):
+
+- **Evidence.** fanind creates a fresh attempt directory `<runs dir>/<run id>/evidence/<n>` (`verify.NewAttempt`, the
+  layout of a verify run's evidence, VF-49) and puts `EVIDENCE_DIR` into the `env` of the run's Claude settings, so
+  every Bash call of the session has it and the skill's helpers need no `VAR=value` prefix or export. It lives in the
+  run directory and is swept with it, by the same rules as a verify run's evidence (SW-4, SW-6). Opencode workers
+  read no Claude settings and get none; the maintain skill is a Claude skill.
+- **Dependencies.** A verify run installs nothing itself; its skill may run the build tools it is allowed. A maintain
+  worker works in a fresh worktree without the project's dependency directories, so fanind runs the project's
+  `verify_run.maintain.setup` (a shell command such as `npm ci`, through `sh -c` in the worktree, bounded by
+  `setup_timeout`, default `10m`) after the skill is provisioned and before the worker starts. No `setup` runs
+  nothing; a `setup` with no installer wired fails closed.
+- **Failure.** A directory that cannot be created or a failed or timed-out setup is `sched.ErrRunEnv`: no worker
+  starts, and fanind applies the policy of a worker's `blocked` report with reason `env_broken` and the cause as its
+  text: the task pauses for the owner, a restart and a repeated cause as in BR-7 and BR-14.
+- The maintain task's prompt says that `EVIDENCE_DIR` is set and the setup ran, and to call the helpers with no
+  prefix and no export.
+
 ### Queueing the maintain task
 
 fanind queues the task itself (`internal/verifymaintain`, loop `verify-maintain`, SCENARIOS VF-29) for every project

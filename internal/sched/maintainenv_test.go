@@ -128,6 +128,11 @@ func TestMaintainRunEnv(t *testing.T) {
 		h.start()
 		h.addTask(maintainTask("a1"))
 		h.envBrokenPause(blocker)
+		before := len(h.events("a1", model.EventTaskState))
+		h.s.envBroken(t.Context(), h.cfg.Projects[0], model.Run{ID: RunID("a1", 1), TaskID: "a1"}, ErrRunEnv)
+		if after := len(h.events("a1", model.EventTaskState)); after != before {
+			t.Errorf("task_state events = %d after a second env_broken on the ended run, want %d", after, before)
+		}
 	})
 
 	t.Run("VF-59_the_setup_runs_in_the_worktree_before_the_start", func(t *testing.T) {
