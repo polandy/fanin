@@ -510,4 +510,48 @@ expect fail "QL-36 lint rejects an import from internal/config to internal/scope
 config_needs_forge() { go list -deps ./internal/config | grep -q 'internal/forge$'; }
 expect fail "QL-36 internal/config does not depend on internal/forge" config_needs_forge
 
+# check-test-first: temporary repos with an origin/main ref and a feature branch
+tf_repo() { # tf_repo <name>: a repo with one commit on main, a ref origin/main and branch feat/x
+  local r="$tmp/tf/$1"
+  mkdir -p "$r/internal/x" && git init -q -b main "$r" || return 1
+  git -C "$r" config user.email t@example.com && git -C "$r" config user.name t
+  git -C "$r" config commit.gpgsign false
+  printf 'package x\n' > "$r/internal/x/x.go"
+  git -C "$r" add -A && git -C "$r" commit -qm "chore: init" && git -C "$r" update-ref refs/remotes/origin/main HEAD
+  git -C "$r" checkout -qb feat/x
+}
+tf_commit() { # tf_commit <repo> <file> <message...>
+  local r="$tmp/tf/$1" f=$2
+  shift 2
+  mkdir -p "$(dirname "$r/$f")" && printf '// %s\n' "$RANDOM" >> "$r/$f"
+  git -C "$r" add -A && git -C "$r" commit -qm "$@"
+}
+tf_run() { (cd "$tmp/tf/$1" && "$OLDPWD/scripts/check-test-first.sh"); }
+tf_repo ok && tf_commit ok internal/x/x_test.go "test: red" && tf_commit ok internal/x/x.go "fix: green"
+expect pass "test-first passes a test commit before the fix" tf_run ok
+tf_repo bad && tf_commit bad internal/x/x.go "fix: first" && tf_commit bad internal/x/x_test.go "test: late"
+expect fail "test-first rejects a fix before the test" tf_run bad
+expect pass "test-first names the offending commit" bash -c "cd '$tmp/tf/bad' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q \"\$(git rev-parse --short HEAD~1)\""
+tf_repo same && printf '// a\n' >> "$tmp/tf/same/internal/x/x_test.go" && tf_commit same internal/x/x.go "fix: both in one"
+expect fail "test-first rejects a commit with the fix and its test together" tf_run same
+tf_repo docs && tf_commit docs docs/dev/a.md "docs: only"
+expect pass "test-first passes a docs-only branch" tf_run docs
+tf_repo ci && tf_commit ci .github/workflows/ci.yml "ci: only"
+expect pass "test-first passes a ci-only branch" tf_run ci
+tf_repo deps && tf_commit deps internal/x/x.go "chore(deps): bump"
+expect pass "test-first exempts a chore(deps) commit" tf_run deps
+tf_repo trailer && tf_commit trailer internal/x/x.go "refactor: move" -m "Test-First: none (pure refactor)"
+expect pass "test-first accepts the Test-First: none trailer" tf_run trailer
+tf_repo notrailer && tf_commit notrailer internal/x/x.go "refactor: move" -m "Test-First: none"
+expect fail "test-first rejects a trailer without a reason" tf_run notrailer
+tf_repo rel && git -C "$tmp/tf/rel" checkout -qb release-please--branches--main && tf_commit rel internal/x/x.go "chore: release 1.0.0"
+expect pass "test-first exempts a release branch" tf_run rel
+tf_repo merge && tf_commit merge internal/x/x_test.go "test: red" && tf_commit merge internal/x/x.go "fix: green"
+git -C "$tmp/tf/merge" checkout -q main && tf_commit merge internal/x/y.go "feat: on main" && git -C "$tmp/tf/merge" update-ref refs/remotes/origin/main HEAD
+git -C "$tmp/tf/merge" checkout -q feat/x && git -C "$tmp/tf/merge" merge -q --no-edit main
+expect pass "test-first ignores merge commits and main's commits" tf_run merge
+tf_repo nomain && git -C "$tmp/tf/nomain" update-ref -d refs/remotes/origin/main
+expect fail "test-first fails closed without origin/main" bash -c "cd '$tmp/tf/nomain' && '$PWD/scripts/check-test-first.sh'; [ \$? -eq 2 ] && exit 1"
+expect pass "test-first passes on the repo tree" scripts/check-test-first.sh
+
 [ "$failures" -eq 0 ]
