@@ -213,7 +213,8 @@ func eventsCmd(addr string) runtime.Cmd {
 	return runtime.Cmd{Argv: []string{Program, "events", "--json", "--terminal", addr}}
 }
 
-// kick resends the prompt into an empty input box, or presses Enter on text left in it (SCENARIOS SP-6).
+// kick resends the prompt into an empty input box, or presses Enter on text left in it; half the prompt gets
+// neither (SCENARIOS SP-6, AW-63).
 func (r *Runtime) kick(ctx context.Context, spec runtime.RunSpec, h runtime.RunHandle) error {
 	text, err := r.readScreen(ctx, h.Pane, InputLines)
 	if err != nil {
@@ -222,6 +223,9 @@ func (r *Runtime) kick(ctx context.Context, spec runtime.RunSpec, h runtime.RunH
 	if screen.EmptyClaudeInput.MatchString(text) {
 		_, err := r.deliver(ctx, h, spec.Prompt, true)
 		return err
+	}
+	if screen.Unsent(text, spec.Prompt) && !screen.Collapsed(text, spec.Prompt) {
+		return nil
 	}
 	return r.Press(ctx, h, KeyEnter)
 }
