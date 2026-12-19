@@ -41,7 +41,10 @@
           "every": {"description": "interval between two runs; the first is due one interval after it is first armed", "$ref": "settings.schema.json#/$defs/duration"},
           "task": {"description": "owner task text (shape pr)", "type": "string", "minLength": 1},
           "analyze": {"description": "owner question text (shape analysis)", "type": "string", "minLength": 1},
-          "model": {"$ref": "#/$defs/model"}
+          "model": {"$ref": "#/$defs/model"},
+          "precheck": {"description": "shell command run with sh -c on the control host before each due date; a non-zero exit or a timeout skips that date", "type": "string", "minLength": 1},
+          "precheck_timeout": {"description": "longest the precheck may run; default 1m", "$ref": "settings.schema.json#/$defs/duration"},
+          "grace": {"description": "how late after its due date a missed run may still fire; an older one is logged as cron_missed; without it a missed run always fires", "$ref": "settings.schema.json#/$defs/duration"}
         },
         "oneOf": [{"required": ["task"]}, {"required": ["analyze"]}]
       }

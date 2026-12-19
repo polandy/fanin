@@ -100,6 +100,12 @@ const (
 	// EventVerifyMaintainSkipped records on a project a weekly verify-maintain task fanind could not queue; the detail
 	// names the cause and the fix (SCENARIOS VF-29).
 	EventVerifyMaintainSkipped EventType = "verify_maintain_skipped"
+	// EventSkippedPrecheck records on a project a cron date whose precheck exited non-zero or timed out; the detail
+	// names the entry and the cause (SCENARIOS IN-20).
+	EventSkippedPrecheck EventType = "skipped_precheck"
+	// EventCronMissed records on a project a cron date that was older than its grace window when fanind found it;
+	// the detail names the entry and the date (SCENARIOS IN-21).
+	EventCronMissed EventType = "cron_missed"
 	// EventClashDetected records a clash between the yielding task's PR and an earlier one; the detail is the clash
 	// key (SCENARIOS CH-34).
 	EventClashDetected EventType = "clash_detected"
@@ -293,7 +299,7 @@ var AllEventTypes = []EventType{
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
 	EventUndriven, EventDriven, EventGatePhase,
-	EventConfirmationRequested, EventConfirmationClosed,
+	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -361,7 +367,8 @@ var EventClasses = map[EventType]EventClass{
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
 	EventVerifyMaintainSkipped: EventClassState,
-	EventUndriven:              EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
+	EventSkippedPrecheck:       EventClassState, EventCronMissed: EventClassState,
+	EventUndriven: EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

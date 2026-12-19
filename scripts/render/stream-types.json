@@ -106,7 +106,9 @@
     "driven",
     "gate_phase",
     "confirmation_requested",
-    "confirmation_closed"
+    "confirmation_closed",
+    "skipped_precheck",
+    "cron_missed"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -215,6 +217,8 @@
     "driven",
     "gate_phase",
     "confirmation_requested",
-    "confirmation_closed"
+    "confirmation_closed",
+    "skipped_precheck",
+    "cron_missed"
   ]
 }
