@@ -232,12 +232,26 @@ func rewired(after []model.TaskID, id, repl model.TaskID) []model.TaskID {
 	return out
 }
 
+// rewiredVerified is the verified waits of d after id became repl: a verified wait on id makes the one on repl verified.
+func rewiredVerified(d model.Task, id, repl model.TaskID) []model.TaskID {
+	out := make([]model.TaskID, 0, len(d.AfterVerified))
+	for _, a := range d.AfterVerified {
+		if a == id {
+			a = repl
+		}
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // rewire moves the waits of deps from id to repl and returns the task_cancelled detail that records it.
 func rewire(ctx context.Context, tx *store.Tx, deps []model.Task, id, repl model.TaskID, reason string) (string,
 	error) {
 	ids := make([]model.TaskID, 0, len(deps))
 	for _, d := range deps {
-		if err := tx.SetTaskAfter(ctx, d.ID, rewired(d.After, id, repl)); err != nil {
+		if err := tx.SetTaskAfterLevels(ctx, d.ID, rewired(d.After, id, repl), rewiredVerified(d, id, repl)); err != nil {
 			return "", err
 		}
 		ids = append(ids, d.ID)

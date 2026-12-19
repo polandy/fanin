@@ -67,6 +67,11 @@ store_budget:                       # optional; the database size alarm
   size_mb: 500                      # database file budget in MiB (default 500)
   wal_mb: 64                        # WAL budget in MiB (default 64)
   growth_per_day_mb: 50             # growth of file and WAL per day in MiB (default 50)
+forge_calls:                        # optional; the limit on GitHub calls
+  max_concurrent: 4                 # gh calls at once across all GitHub forges (default 4)
+  min_spacing: 250ms                # least time between two call starts (default 250ms)
+  secondary_retries: 3              # retries of a secondary rate limit before the gate waits for the reset (default 3)
+  pr_view_ttl: 10s                  # how long a PR view is reused (default 10s)
 api:                                # optional; bounds of the event streams and waits
   max_streams: 32                   # SSE streams and fanin wait calls open at once (default 32)
   stream_write_timeout: 30s         # a client that takes no data this long is cut off (default 30s)
@@ -104,6 +109,13 @@ A task stays while it belongs to a milestone or something live still names it. I
 its verify runs stay in the store, its id stays taken, and `fanin task show`, the API and the task page read it from
 the archive by id; lists show only the live store. Unset is 14 days, `0s` turns archiving off; the key is live. See
 [Backup and restore](operation.md#backup-and-restore) for the archive files.
+
+`forge_calls` keeps fanind's GitHub calls below the account's rate limits. At most `max_concurrent` `gh` calls run at
+once, across all GitHub forges, and two starts lie at least `min_spacing` apart. A secondary (burst) rate limit is
+retried after GitHub's `retry-after`, else after one minute doubled per try, up to `secondary_retries` times. If it
+persists, the gate waits for the reset like for the hourly limit and asks no question. The file list, commits and diff
+of a PR are read once per head; a PR view is reused for `pr_view_ttl`. Every five minutes the log line
+`forge: API calls` shows the points left and the calls per operation. Restart `fanind` after a change.
 
 `event_rate` guards the database against a runaway event writer. Every minute fanind counts the events of the last
 `window` (default `10m`) per type; a type with more than `max_per_type` (default `1000`, at least 1) raises one

@@ -115,6 +115,11 @@ func newForges(cfg config.Config, runner runtime.Runner, getenv func(string) str
 		mirrors: newMirrorRuns(runner, log)}, nil
 }
 
+// newForgeLimiter is the process-wide limiter of forge_calls (SCENARIOS GH-98).
+func newForgeLimiter(cfg config.Config, clk clock.Clock) *forge.Limiter {
+	return forge.NewLimiter(clk, cfg.ForgeCalls.MaxConcurrent, cfg.ForgeCalls.MinSpacing.Std())
+}
+
 // faninForges is the forge name of each loop: fanin project of cfg.
 func faninForges(cfg config.Config) map[string]string {
 	out := map[string]string{}

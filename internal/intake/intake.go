@@ -47,6 +47,8 @@ type TaskRequest struct {
 	Worker string
 	// After lists the tasks that must be done first.
 	After []model.TaskID
+	// AfterVerified lists the tasks of After whose edge also needs a passed post-merge hook (SCENARIOS CH-64).
+	AfterVerified []model.TaskID
 	// AllowedPaths is the task's file scope; see scope.Validate for its rules (SCENARIOS SC-1).
 	AllowedPaths []string
 	// Lane is the owner's lane in a serial_parallel lanes project; empty derives it from AllowedPaths (CH-65).
@@ -316,7 +318,7 @@ func (r TaskRequest) task() model.Task {
 	}
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
-		After: r.After, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
+		After: r.After, AfterVerified: r.AfterVerified, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
 		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(), Milestone: r.Milestone, Size: r.Size,
 	}

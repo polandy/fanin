@@ -210,6 +210,17 @@
         "window": {"description": "the sliding window the events are counted in", "$ref": "settings.schema.json#/$defs/duration", "default": "10m"}
       }
     },
+    "forge_calls": {
+      "description": "the process-wide limit on GitHub calls, the retries of a secondary rate limit and the PR view cache",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_concurrent": {"description": "gh calls running at once across all GitHub forges", "type": "integer", "minimum": 1, "default": 4},
+        "min_spacing": {"description": "the least time between two gh call starts", "$ref": "settings.schema.json#/$defs/duration", "default": "250ms"},
+        "secondary_retries": {"description": "retries of a call that hit a secondary rate limit before it waits like a primary limit", "type": "integer", "minimum": 1, "default": 3},
+        "pr_view_ttl": {"description": "how long a PR view is reused before gh pr view runs again", "$ref": "settings.schema.json#/$defs/duration", "default": "10s"}
+      }
+    },
     "api": {
       "description": "the bounds of the SSE streams, long-poll waits and live views of the HTTP API",
       "type": "object",

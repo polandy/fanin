@@ -144,6 +144,8 @@ type Config struct {
 	ArchiveAfter       Duration // how long a finished task stays live before the daily pass archives it; 0 is off (OB-40)
 	// EventRate is the alarm on a runaway event writer (SCENARIOS OB-25).
 	EventRate EventRate
+	// ForgeCalls limits the GitHub calls of the process (SCENARIOS GH-96 to GH-99).
+	ForgeCalls ForgeCalls
 	// StoreBudget is the alarm on a growing database (SCENARIOS OB-28).
 	StoreBudget StoreBudget
 	// API bounds the SSE streams and waits (SCENARIOS AC-10, AC-11).

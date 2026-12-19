@@ -31,6 +31,8 @@ type RateLimitedError struct {
 	Until time.Time
 	// Detail is the forge's answer, or "waiting for an earlier limit" for a call the backoff held back.
 	Detail string
+	// Secondary marks a secondary (burst) limit, which the client retries before it surfaces (SCENARIOS GH-96).
+	Secondary bool
 }
 
 // Error names the reset and the forge's answer.

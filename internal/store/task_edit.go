@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -52,11 +51,11 @@ func (t *Tx) EditTask(ctx context.Context, id model.TaskID, rev int64, next mode
 	if len(fields) == 0 {
 		return nil, nil
 	}
-	after, err := json.Marshal(nonNil(next.After))
+	after, err := encodeAfter(next.After, next.AfterVerified)
 	if err != nil {
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
-	prevAfter, err := json.Marshal(nonNil(before.After))
+	prevAfter, err := encodeAfter(before.After, before.AfterVerified)
 	if err != nil {
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
@@ -69,13 +68,13 @@ func (t *Tx) EditTask(ctx context.Context, id model.TaskID, rev int64, next mode
 	}
 	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET title = ?, prompt = ?, owner_model = ?, priority = ?,
 		after_ids = ?, updated_at = ?, revision = revision + 1 WHERE id = ?`, next.Title, next.Prompt, next.Model,
-		string(next.Priority), string(after), toDB(t.now), string(id)); err != nil {
+		string(next.Priority), after, toDB(t.now), string(id)); err != nil {
 		return nil, fmt.Errorf("store: edit task %q: %w", id, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO task_edits (task_id, at, actor, fields, title, prompt, model,
 		priority, after_ids) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, string(id), toDB(t.now), model.CapField(t.actor),
 		strings.Join(fields, ","), before.Title, before.Prompt, before.Model, string(before.Priority),
-		string(prevAfter)); err != nil {
+		prevAfter); err != nil {
 		return nil, fmt.Errorf("store: keep the text of task %q before its edit: %w", id, err)
 	}
 	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventTaskEdited, Project: task.Project, TaskID: id,
@@ -101,7 +100,7 @@ func (s *Store) TaskEdits(ctx context.Context, id model.TaskID) ([]model.TaskEdi
 			return e, err
 		}
 		e.TaskID, e.At, e.Fields, e.Before.Priority = id, fromDB(at), strings.Split(fields, ","), model.Priority(priority)
-		if err := json.Unmarshal([]byte(after), &e.Before.After); err != nil {
+		if e.Before.After, e.Before.AfterVerified, err = decodeAfter(after); err != nil {
 			return e, corrupt("after of an edit of task", string(id), err)
 		}
 		return e, nil
