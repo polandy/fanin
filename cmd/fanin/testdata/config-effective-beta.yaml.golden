@@ -83,6 +83,7 @@ settings:
       max_polls: 20 # projects/beta.yaml:10
     review_parallel: true # default
     network_outage: 2h0m0s # default
+    rate_limit_resets: 3 # default
   oc_merge: manual # projects/beta.yaml:6
   loop: bash # default
   stop_requires_base: overlap # default

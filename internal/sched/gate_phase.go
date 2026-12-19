@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -72,6 +73,9 @@ func readFailure(step gate.Step, err error) error {
 		return err
 	case step.Err != nil:
 		return step.Err
+	case !step.Final && !step.RateLimitedUntil.IsZero():
+		return fmt.Errorf("%w until %s: the gate reads again after the reset", forge.ErrRateLimited,
+			step.RateLimitedUntil.UTC().Format(forge.RateLimitClockFormat))
 	case !step.Final && (step.State.ReadErrors > 0 || step.State.NetworkFailures > 0):
 		return fmt.Errorf("%w (%d failed reads, %d network failures)", errReadRetried, step.State.ReadErrors,
 			step.State.NetworkFailures)

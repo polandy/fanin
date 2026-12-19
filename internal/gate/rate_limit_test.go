@@ -63,7 +63,7 @@ func TestGateRateLimit(t *testing.T) {
 	t.Run("GH-94_a_reset_in_the_past_waits_the_default", func(t *testing.T) {
 		f := &fakeForge{reads: []read{{err: limitedAt(-time.Minute)}, {pr: openPR()}}}
 		_, armed := drive(t, f, limits(), githubTarget())
-		if want := start.Add(forge.RateLimitDefaultWait); len(armed) != 1 || !armed[0].DueAt.Equal(want) {
+		if want := start.Add(forge.RateLimitDefaultWait + gate.RateLimitMargin); len(armed) != 1 || !armed[0].DueAt.Equal(want) {
 			t.Errorf("timers %v, want one retry at %s", armed, want)
 		}
 	})
@@ -94,6 +94,7 @@ func TestGateRateLimit(t *testing.T) {
 	})
 
 	t.Run("GH-94_a_good_read_between_limits_restarts_the_count", func(t *testing.T) {
+		running := pendingPR(check("ci", forge.CheckPending, 0), review(forge.CheckSuccess, 1, ""))
 		f := &fakeForge{reads: []read{{err: limitedAt(time.Minute)}, {pr: running}, {err: limitedAt(20 * time.Minute)},
 			{pr: openPR()}}}
 		lim := limits()

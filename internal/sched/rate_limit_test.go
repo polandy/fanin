@@ -33,7 +33,7 @@ func TestRateLimitDefersTheGate(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
 		for i := range errs {
-			due := epoch.Add(time.Duration(i+1) * resetIn)
+			due := epoch.Add(time.Duration(i+1)*resetIn + gate.RateLimitMargin)
 			r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(due) })
 			if got := r.task("a1").State; got == model.TaskNeedsOwner {
 				t.Fatalf("task state = %s after %d rate limits, want no question", got, i+1)
@@ -44,7 +44,7 @@ func TestRateLimitDefersTheGate(t *testing.T) {
 					t.Errorf("rate limit events = %v, want one naming the wait", evs)
 				}
 			}
-			r.advance(resetIn)
+			r.advance(resetIn + gate.RateLimitMargin)
 		}
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
@@ -59,14 +59,14 @@ func TestRateLimitDefersTheGate(t *testing.T) {
 		r.start()
 		run := r.startPR("a1", "")
 		r.report(run, donePR)
-		r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(epoch.Add(resetIn)) })
+		r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(epoch.Add(resetIn + gate.RateLimitMargin)) })
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Fatalf("task state = %s, want no question for a rate limit", got)
 		}
 		if got := len(hy.tidied()); got != 1 {
 			t.Errorf("tidy calls = %d before the reset, want 1", got)
 		}
-		r.advance(resetIn)
+		r.advance(resetIn + gate.RateLimitMargin)
 		r.until(r.taskIn("a1", model.TaskDone))
 		if got := len(hy.tidied()); got != 2 {
 			t.Errorf("tidy calls = %d, want 2: the step ran again after the reset", got)

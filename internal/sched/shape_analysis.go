@@ -185,6 +185,9 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		s.busy[run.TaskID] = turnAgain
 		return nil
 	}
+	if held, err := s.rateHeld(ctx, p, run, gate.TimerRetry); held || err != nil {
+		return err
+	}
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -275,6 +278,11 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	if !step.Final {
 		prev := s.gates[run.TaskID]
 		s.gates[run.TaskID] = step.State
+		if !step.RateLimitedUntil.IsZero() {
+			if err := s.startRateHold(ctx, p, run, step.RateLimitedUntil); err != nil {
+				return err
+			}
+		}
 		log := s.logFor(p.Name, run.TaskID, run.ID)
 		if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
 			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,

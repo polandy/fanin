@@ -3,7 +3,6 @@ package sched
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -16,22 +15,32 @@ const holdEnd = resetIn + gate.RateLimitMargin
 
 // rateConfig is mergeConfig whose gate waits out resets rate limit resets in a row.
 func rateConfig(resets int) config.Config {
-	cfg := mergeConfig()
+	cfg := outageConfig()
 	cfg.Projects[0].Gate.RateLimitResets = resets
 	return cfg
 }
 
-// limitedGate scripts a head read that passes and then reads that fail with a rate limit lifting resetIn after the epoch.
+// limitedGate scripts a head read of a PR with a pending check, then reads that fail with a rate limit lifting resetIn
+// after the epoch.
 func limitedGate(r *mergeRig) {
 	reads := make([]forge.PR, 8)
 	errs := make([]error, len(reads))
 	for i := range reads {
 		reads[i] = greenPR()
 	}
+	reads[0] = pendingPR()
 	for i := 1; i < len(errs); i++ {
 		errs[i] = limited(resetIn)
 	}
 	r.f.prs, r.f.errs = reads, errs
+}
+
+// gateLimited reports the PR of a1 and moves the gate to its first wait read, which the forge answers with the limit.
+func (r *mergeRig) gateLimited() {
+	r.t.Helper()
+	r.report(r.startPR("a1", ""), donePR)
+	r.until(r.logged(GateWaits))
+	r.advance(gate.WatchInterval)
 }
 
 // see SCENARIOS GH-94, GH-95
@@ -40,17 +49,20 @@ func TestGateRateLimitHold(t *testing.T) {
 		r := prRig(t, rateConfig(3))
 		limitedGate(r)
 		r.start()
-		r.report(r.startPR("a1", ""), donePR)
+		r.gateLimited()
 		r.until(func() bool { return r.timers("a1")[gate.TimerRetry].Equal(epoch.Add(holdEnd)) })
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Fatalf("task state = %s while rate limited, want %s", got, model.TaskGating)
 		}
-		rec, ok, err := r.st.GateRecord(t.Context(), "a1")
-		if err != nil || !ok || !strings.Contains(rec.Reading.Error, "rate limited until") {
-			t.Errorf("gate record = %+v, %v, %v, want an unreadable reading naming the reset", rec.Reading, ok, err)
-		}
+		r.until(func() bool {
+			rec, ok, err := r.st.GateRecord(t.Context(), "a1")
+			return err == nil && ok && strings.Contains(rec.Reading.Error, "rate limited until")
+		})
 		r.f.answer(greenPR())
 		r.advance(holdEnd)
+		if !r.nextTimer(gate.TimerSettle) {
+			t.Fatalf("task state = %s before the settle read, want %s", r.task("a1").State, model.TaskGating)
+		}
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
 		if got := r.task("a1").State; got == model.TaskNeedsOwner {
 			t.Errorf("task state = %s after the reset, want the gate to go on", got)
@@ -61,7 +73,7 @@ func TestGateRateLimitHold(t *testing.T) {
 		r := prRig(t, rateConfig(3))
 		limitedGate(r)
 		r.start()
-		r.report(r.startPR("a1", ""), donePR)
+		r.gateLimited()
 		r.until(r.hasEvent("a1", model.EventForgeHoldStarted))
 		r.f.answer(greenPR())
 		r.advance(holdEnd)
@@ -74,11 +86,13 @@ func TestGateRateLimitHold(t *testing.T) {
 	})
 
 	t.Run("GH-95_a_second_task_makes_no_forge_call_while_the_account_is_held", func(t *testing.T) {
-		r := prRig(t, rateConfig(3))
+		cfg := rateConfig(3)
+		cfg.Projects[0].MaxActivePRs = 4
+		r := prRig(t, cfg)
 		limitedGate(r)
 		r.f.answerFor(holdPR(7))
 		r.start()
-		r.report(r.startPR("a1", ""), donePR)
+		r.gateLimited()
 		r.until(r.hasEvent("a1", model.EventForgeHoldStarted))
 		calls := r.f.prCalls()
 		r.report(r.startPR("a2", ""), model.Result{Kind: model.ResultDonePR, PR: 7})
@@ -98,18 +112,11 @@ func TestGateRateLimitHold(t *testing.T) {
 		r := prRig(t, rateConfig(2))
 		limitedGate(r)
 		r.start()
-		r.report(r.startPR("a1", ""), donePR)
+		r.gateLimited()
 		for range 10 {
 			if !r.nextRetry() {
 				break
 			}
-			r.f.mu.Lock()
-			r.f.errs = append(r.f.errs[:0:0], nil)
-			for range 7 {
-				r.f.errs = append(r.f.errs, &forge.RateLimitedError{Until: r.clk.Now().Add(time.Minute), Detail: "again"})
-			}
-			r.f.reads = 0
-			r.f.mu.Unlock()
 		}
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.lastDetail("a1"); !strings.Contains(got, "2 consecutive") || !strings.Contains(got, "gate.rate_limit_resets") {

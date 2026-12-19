@@ -106,6 +106,9 @@ func (s *Scheduler) checkHead(ctx context.Context, p config.Project, run model.R
 	if s.d.Gates == nil {
 		return s.startGate(ctx, p, run, pr, nil)
 	}
+	if held, err := s.rateHeld(ctx, p, run, TimerHeadRetry); held || err != nil {
+		return err
+	}
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
