@@ -144,6 +144,10 @@ func (c Config) checkProject(path string, p Project) error {
 		return refErr(path, "/host", p.Host, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
 			"use another host or drop observe from "+p.Host)
 	}
+	if p.Loop == LoopFanin && p.Host != HostLocal {
+		return refErr(path, "/loop", p.Loop, ruleLoopRemote, "not scheduled for project "+projectOfPath(path)+" on remote host "+p.Host,
+			"set loop: "+LoopBash+" there until remote hosts are scheduled")
+	}
 	if _, ok := c.Forges[p.Forge]; !ok {
 		return refErr(path, "/forge", p.Forge, ruleForgeKnown, "not a forge of "+fileForges, "add it to "+fileForges)
 	}
@@ -296,4 +300,9 @@ func (c Config) checkQuotaFallback(path string, p Project) error {
 		}
 	}
 	return nil
+}
+
+// projectOfPath returns the project name a project file path gives.
+func projectOfPath(path string) string {
+	return strings.TrimSuffix(pathpkg.Base(path), extYAML)
 }

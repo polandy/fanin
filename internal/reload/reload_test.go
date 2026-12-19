@@ -337,3 +337,34 @@ func TestReloadAppliedSF12(t *testing.T) {
 		t.Error("the reload was undone")
 	}
 }
+
+// TestReloadRemoteLoopFaninCR16 covers SCENARIOS CR-16: a reload that adds loop: fanin on a remote host is refused.
+func TestReloadRemoteLoopFaninCR16(t *testing.T) {
+	remote := map[string]string{
+		"hosts.yaml":         "hosts:\n  host-a:\n    address: host-a.example.com\n",
+		"projects/beta.yaml": "path: /path/to/beta\nhost: host-a\nforge: github\nmax_parallel: 1\nloop: fanin\n",
+	}
+	t.Run("CR-16_a_remote_loop_fanin_project_is_refused_and_the_running_config_stays", func(t *testing.T) {
+		e := newEnv(t)
+		write(t, e.dir, remote)
+		res, err := e.svc.Reload(t.Context())
+		if !errors.Is(err, ErrConfig) || !errors.Is(err, config.ErrInvalid) {
+			t.Fatalf("Reload = %+v, %v; want ErrConfig wrapping ErrInvalid", res, err)
+		}
+		for _, want := range []string{"beta", "/loop", "set loop: bash there until remote hosts are scheduled"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error %q lacks %q", err, want)
+			}
+		}
+		if len(e.sch.got) != 0 || e.hook.applied != 0 {
+			t.Errorf("sched got %d configs, hook applied %d; want none", len(e.sch.got), e.hook.applied)
+		}
+	})
+	t.Run("CR-16_a_local_loop_fanin_project_is_accepted", func(t *testing.T) {
+		e := newEnv(t)
+		write(t, e.dir, map[string]string{"projects/beta.yaml": "path: /path/to/beta\nhost: local\nforge: github\nmax_parallel: 1\nloop: fanin\n"})
+		if _, err := e.svc.Reload(t.Context()); err != nil {
+			t.Fatalf("Reload: %v", err)
+		}
+	})
+}
