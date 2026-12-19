@@ -43,6 +43,7 @@ type snapFacts struct {
 	confirms    []model.Confirmation
 	done        []model.Task
 	doneIDs     map[model.TaskID]bool
+	hooks       map[model.TaskID]model.HookOutcome
 	doneOmitted int
 	holds       []model.Hold
 	locks       []model.Lock
@@ -173,7 +174,7 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
 	}
-	f.doneIDs, err = s.doneWaits(ctx, f)
+	f.doneIDs, f.hooks, err = s.doneWaits(ctx, f)
 	return f, err
 }
 
@@ -327,7 +328,7 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
-	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs,
+	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs, hooks: f.hooks,
 		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions, started: idx.started})
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,

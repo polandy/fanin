@@ -29,6 +29,8 @@ type EditRequest struct {
 	Model    *string
 	Priority *model.Priority
 	After    *[]model.TaskID
+	// AfterVerified marks the entries of After at the verified level; it applies only with After.
+	AfterVerified []model.TaskID
 }
 
 // Edited is the outcome of an edit: the task as written, the fields it changed and the intake warnings on its text.
@@ -131,9 +133,12 @@ func (s *Service) edited(ctx context.Context, tx *store.Tx, task model.Task, r E
 	}
 	if r.After != nil {
 		next.After = unique(*r.After)
+		next.AfterVerified = slices.DeleteFunc(unique(r.AfterVerified), func(id model.TaskID) bool {
+			return !slices.Contains(next.After, id)
+		})
 	}
 	req := TaskRequest{ID: task.ID, Project: task.Project, Model: next.Model, Worker: task.WorkerKind,
-		After: next.After, AllowedPaths: task.AllowedPaths, Branch: task.Branch, PR: task.PR, Priority: next.Priority}
+		After: next.After, AfterVerified: next.AfterVerified, AllowedPaths: task.AllowedPaths, Branch: task.Branch, PR: task.PR, Priority: next.Priority}
 	switch task.Shape {
 	case model.ShapeAnalysis:
 		req.Analyze = next.Prompt
