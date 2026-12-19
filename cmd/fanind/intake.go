@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/intake"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -33,7 +34,8 @@ func startIntake(ctx context.Context, cfg config.Config, st *store.Store, svc in
 		return nil, nil, fmt.Errorf("fanind: %w; fix webhooks in triggers.yaml", err)
 	}
 	if len(cfg.Triggers.Cron) > 0 {
-		c := &intake.Cron{Config: cfg, Store: st, Intake: svc, Clock: d.clock, Log: log}
+		c := &intake.Cron{Config: cfg, Store: st, Intake: svc, Clock: d.clock,
+			Runner: runtime.Timed(exec.Runner{Secrets: d.secrets}, d.clock, log), Log: log}
 		loops = append(loops, c.Run)
 	}
 	dones := make([]<-chan struct{}, 0, len(loops))
