@@ -25,6 +25,7 @@ const (
 	newHead    = "fff999"
 	prURL      = "https://github.com/acme/widget/pull/42"
 	flagState  = "--state"
+	stateOpen  = "open"
 	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
 
 	secondaryNoWait = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
@@ -415,7 +416,7 @@ func TestReadCache(t *testing.T) {
 		}
 		list := []map[string]any{{"number": number, "title": title, "url": prURL,
 			keyState: "OPEN", "headRefName": headBranch, "headRefOid": newHead, "baseRefName": baseBranch}}
-		r.Expect([]string{"gh", "pr", verbList, flagRepo, repo, flagState, "open", flagLimit, "1000", flagJSON,
+		r.Expect([]string{"gh", "pr", verbList, flagRepo, repo, flagState, stateOpen, flagLimit, "1000", flagJSON,
 			listFields}, testutil.Reply{Stdout: marshal(t, list)})
 		if _, err := c.ListOpen(ctx, repo); err != nil {
 			t.Fatal(err)
