@@ -496,7 +496,12 @@ question recommends resume, never cancel (AW-48).
 
 - **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
   over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
-  `max_runs_per_task` runs.
+  `max_runs_per_task` runs. A runtime stall of reason `unacknowledged` (the worker sent no beat after a message
+  and its re-send, AW-62) climbs the same ladder; its run attr is `unacknowledged` and the handover reason starts
+  `message not acknowledged`. A stall of reason `paste-broken` (fanin's text only partly in the box, AW-63), and a
+  nudge whose `Prompt` answers `ErrPasteBroken`, mark the run stalled (`paste_broken`) and hand it over at once,
+  with no `nudge-stall` and no Enter: more text pasted onto half a paste only adds to it. That reason starts
+  `paste not collapsed`.
 - **Silent stop (AW-11).** A runtime `idle` event on a live, unreported run climbs this ladder:
   1. The idle carries `BGFooter`, so a background footer outlasted the adapter's hold: wait again, up to
      `MaxFooterWaits` (3) times. Each wait arms an `await` timer `FooterWait` later: `stall_after / 4`, so every
