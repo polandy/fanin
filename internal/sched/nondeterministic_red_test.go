@@ -2,11 +2,9 @@ package sched
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
-	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -17,21 +15,11 @@ const (
 		"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
 )
 
-// setSourcePaths sets the project's source_paths key, failing the test while the key does not exist.
-func setSourcePaths(t *testing.T, p *config.Project, src []string) {
-	t.Helper()
-	f := reflect.ValueOf(p).Elem().FieldByName("SourcePaths")
-	if !f.IsValid() {
-		t.Fatal("config.Project has no SourcePaths: the source_paths key is missing")
-	}
-	f.Set(reflect.ValueOf(src))
-}
-
 // nondetRig is a PR rig whose project lists source paths, whose PR is red on flakyUITest and changes files.
 func nondetRig(t *testing.T, mt *fakeMainTests, src []string, files ...string) *mergeRig {
 	t.Helper()
 	cfg := mergeConfig()
-	setSourcePaths(t, &cfg.Projects[0], src)
+	cfg.Projects[0].SourcePaths = src
 	r := prRig(t, cfg, redPR())
 	r.failLog = &fakeFailLog{log: flakyUILog}
 	r.f.files = files

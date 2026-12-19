@@ -300,6 +300,20 @@ fanind downloads the newest unexpired artifact of that name from a run on the he
 to the review, which must name every file on an `Inspected:` line. A missing artifact, a file that is no PNG, a
 width without a file or a limit passed posts no review status; the gate keeps the PR red until the next try works.
 
+`source_paths` lists the app code, its tests and their helpers:
+
+```yaml
+source_paths:
+  - internal/**
+  - cmd/**
+  - "*_test.go"
+```
+
+A CI red that names a failing test on a PR whose changed files match none of them cannot come from the PR. If the
+test passes on the base branch, or the PR was green on an earlier head, the test is nondeterministic: fanind queues
+a fix task in the fix lane that asks for the root cause (never a retry or a longer timeout), parks the PR's task on
+it and sends the worker no fix nudge. A PR that touches a listed path keeps the normal red path. Unset, the rule is off.
+
 `review_skip_paths` lists low-risk paths whose PRs need no review run:
 
 ```yaml
@@ -582,6 +596,7 @@ Project-only keys (not allowed under `defaults`):
 | `reserve_numbers` | bool | `false` | workers reserve each number of the `clash_series` from fanind (`fanin_reserve`) when they add a file, so parallel PRs never take the same number; a PR whose new numbered file uses a number its task did not reserve is RED until the worker renames it. Off, the later PR of a clash renumbers |
 | `clash_series` | list of regexes | `adr/(\d{4})-`, `migrations/(\d{4})_` | numbered series (one capture group for the number): two open PRs that add the same number clash and the later one renumbers |
 | `clash_gapless` | list of regexes | `migrations/(\d{4})_` | the `clash_series` patterns whose numbers must stay gapless: the later PR of a clash does not take a gap number but waits until the earlier open PRs of the series merge or close, then renumbers to main's next number |
+| `source_paths` | list of patterns | none | the app code, its tests and their helpers; a PR that changes none of them and whose red CI test passed on main or on an earlier head gets a fix task for the test, and its worker is not nudged (see the `source_paths` paragraph above) |
 | `review_skip_paths` | list of patterns | none | a PR whose changed files all match is ready without a review run (see Review checks) |
 | `review_screenshot_check` | string | unset | CI check whose green state on the head proves the PR body's image URLs (see Review checks) |
 | `review_screenshot_hosts` | list of host or host/path-prefix | `raw.githubusercontent.com`, `github.com/user-attachments/` | hosts fanind fetches the PR body's screenshots from for the review (see Review checks) |

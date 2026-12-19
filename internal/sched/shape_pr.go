@@ -181,7 +181,7 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 		if v.Repeat = repeated; parked {
 			return s.redVerdict(ctx, p, run, v, res)
 		}
-		if err := s.redPR(ctx, p, run, v.PR, res); err != nil {
+		if err := s.redOrPark(ctx, p, run, v.PR, res, files, filesErr); err != nil {
 			return err
 		}
 		if _, waits := s.slotWaits[run.TaskID]; waits || s.drainHeld[run.TaskID] != nil {
