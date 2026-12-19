@@ -1,4 +1,4 @@
-## 47. Milestones
+## Milestones
 
 **MS-1**
 - A project opts in with a `milestones` block (`acceptance` required, `release` optional). `fanin milestone add

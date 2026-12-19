@@ -1,4 +1,4 @@
-## 53. Verify run record
+## Verify run record
 
 Per-feature verify results and the `verify_runs` record ([spec](../spec/verify.md#per-feature-results-and-the-run-record), [store](../spec/store.md)).
 

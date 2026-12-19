@@ -1,4 +1,4 @@
-## 9. Chain
+## Chain
 
 These scenarios cover `chain.sh`, which runs a file of tasks in order.
 
@@ -403,7 +403,6 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   published yet lists no entries; without a scheduler the route answers 500.
 - Source: owner task fanin-803 (queue view 1/7, 2026-12-09). Test: `internal/sched/queue_view_test.go`,
   `internal/api/queue_route_test.go`. Mark: CHANGES (new).
-
 
 **CH-48**
 - Given: a project with `reserve_numbers: true` and its numbered series (`clash_series`, default `adr/(\d{4})-` and

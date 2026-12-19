@@ -1,4 +1,4 @@
-## 18. Shadow import
+## Shadow import
 
 `fanind --shadow DIR` mirrors the bash state into the store during migration step 3 ([spec](spec/shadow.md)).
 

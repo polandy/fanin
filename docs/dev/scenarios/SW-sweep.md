@@ -1,4 +1,4 @@
-## 35. Worktree and log sweep
+## Worktree and log sweep
 
 fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows what it could not remove ([spec](spec/sweep.md)).
 

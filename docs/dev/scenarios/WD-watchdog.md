@@ -1,4 +1,4 @@
-## 11. Watchdog
+## Watchdog
 
 These scenarios cover how a hung loop is detected and killed.
 

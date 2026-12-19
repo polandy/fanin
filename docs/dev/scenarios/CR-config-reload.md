@@ -1,4 +1,4 @@
-## 42. Config reload
+## Config reload
 
 A config change takes effect without a restart: `fanin config reload` (owner API) or SIGHUP loads the directory
 with the same validator, swaps the config atomically and records what changed ([spec](spec/config.md#runtime-reload)).

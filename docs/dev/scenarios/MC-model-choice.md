@@ -1,4 +1,4 @@
-## 33. Model choice per task
+## Model choice per task
 
 **MC-1**
 - A project's `model_rules` choose the worker model without a model call: the default model per task shape

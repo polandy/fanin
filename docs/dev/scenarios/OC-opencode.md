@@ -1,4 +1,4 @@
-## 12. Opencode path + review
+## Opencode path + review
 
 These scenarios cover sandboxed opencode workers and the PR review.
 
@@ -374,7 +374,6 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `review_failed` whose detail names the block and the schema path (`review of … after 2 tries: … breaks the review
   schema: …`), counted toward `ReviewAttempts`.
 - Source: the same task. Test: `internal/review/bounded_test.go`. Mark: CHANGES.
-
 
 **OC-50**
 - Given: a task parked on a `blocker` question (OC-29, OC-36), and the owner answers it.

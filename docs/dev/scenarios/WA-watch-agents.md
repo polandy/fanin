@@ -1,4 +1,4 @@
-## 10. watch-agents, arm/park/check, Stop hook
+## watch-agents, arm/park/check, Stop hook
 
 These scenarios cover how the owner session learns that a worker settled.
 

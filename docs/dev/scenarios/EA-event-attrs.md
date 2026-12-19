@@ -1,4 +1,4 @@
-## 44. Event attrs
+## Event attrs
 
 **EA-1**
 - An event carries `attrs`, a flat JSON object of string values stored in `events.attrs` (empty for none). Each

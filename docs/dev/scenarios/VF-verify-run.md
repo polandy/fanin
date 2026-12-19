@@ -1,4 +1,4 @@
-## 36. Verify run
+## Verify run
 
 An opt-in fresh agent run per PR head ([spec](spec/verify.md), [ADR-0005](adr/0005-verify-fresh-run.md)). The block
 is `verify_run`; the `verify` step list of AW-17 is separate.

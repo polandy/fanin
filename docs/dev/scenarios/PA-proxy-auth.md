@@ -1,4 +1,4 @@
-## 40. Proxy auth
+## Proxy auth
 
 Behind a reverse proxy that authenticates the user, the web UI runs commands without the owner token
 ([spec](../spec/api.md#trusted-proxy-scenarios-pa-1pa-5)).

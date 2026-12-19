@@ -217,7 +217,7 @@ style (`GATE_STYLES` in `pipeline.js`: pill colour, warn border, time-split buck
 The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. This section is the
 rule set the build is tested against; until its tasks merge, `#projects` stays as the `#pipeline` row above describes
 it. The build order is [tasks.md](../mockups/projects-view/tasks.md). No scenario ID exists yet: each build task adds
-its scenario to `docs/dev/scenarios/UI.md` together with the test that cites it. Each task that replaces a rule of
+its scenario to `docs/dev/scenarios/UI-web-ui-render.md` together with the test that cites it. Each task that replaces a rule of
 UI-16, UI-R15, UI-27 or UI-28 on the phone card changes that scenario and its test in the same PR.
 
 ### The collapsed card
@@ -649,7 +649,7 @@ menu's Cancel by two options in the owner card (TV-12); the menu stays for runni
 Target design of `#task/<id>` and the pipeline drawer, approved by the owner on 2026-12-13
 ([mockup and notes](../mockups/task-view/README.md)). It is built by the tasks TV-1 to TV-18 below; until a task ships,
 the text above for that part (the `#task/<id>` row, UI-R07, UI-R22, UI-R14a) describes the running code. Each task
-updates this section to the code as built and adds its scenario IDs (`docs/dev/scenarios/UI.md`).
+updates this section to the code as built and adds its scenario IDs (`docs/dev/scenarios/UI-web-ui-render.md`).
 
 **Order of the page.** Top to bottom, the same on the phone, the desktop page and the drawer:
 

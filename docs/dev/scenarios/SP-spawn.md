@@ -1,4 +1,4 @@
-## 2. Spawn
+## Spawn
 
 These scenarios cover starting a worker and handing it its prompt.
 
@@ -142,6 +142,29 @@ These scenarios cover starting a worker and handing it its prompt.
 - Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
+
+**SP-19**
+- Given: a task adopts a branch (SP-17) that the worktree of another task of the project still has checked out.
+- Then: a holder task that is `done`, `canceled` or `failed` has its worktree released when it is clean and origin has its
+  `HEAD`: the tree is removed, the local branch deleted, and the spawn goes on. A dirty tree (`ErrDirty`), unpushed
+  commits (`ErrUnpushed`), a git failure or an unreadable store fails the spawn before the start, naming the tree
+  and the fix. A holder that is live, and a tree no task has, are never released: a `running`, `needs_owner` or
+  `paused` task whose branch is the adopted one keeps the task queued (SP-37); any other live holder (its error names
+  the task and its state) fails the spawn on `ErrInUse`, and so does a tree no task has unless SP-35 adopts a clean one.
+- Source: fanin task 138 (a follow-up of a finished task's PR failed with `branch is checked out in` the old worktree).
+  Test: `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`. Mark: CHANGES.
+
+**SP-20**
+- Given: fanind restarts while a run is `starting` and has no stored pane (the spawn never finished: every `hc run`
+  failed, or the daemon stopped before the start was recorded).
+- Then: the run ends `failed` with `never started: <agent> had no terminal when fanind restarted`, its task goes
+  back to `queued` and gets a fresh run; if that spawn fails too, the task fails with `spawn failed` and the cause.
+  A `starting` run with a stored pane is observed as before. A cancel or resume of the task stops a spawn still
+  retrying at once (its start ctx is cancelled; the run stays `canceled`). `fanin task resume` also takes a running
+  task whose latest run is `starting` with no pane; any other running task is refused.
+- Source: a deploy where every `hc run` failed and fanind was restarted: two tasks stayed `running` for good.
+  Test: `internal/sched/resume_test.go`, `internal/sched/cancel_test.go`, `internal/owner/stuck_test.go`.
+  Mark: CHANGES. SP-11 keeps its slot for a run that did start but whose status is unknown.
 
 **SP-21**
 - Given: a gating task whose runs name no `done_pr` PR, when its gate timer fires or fanind starts again.

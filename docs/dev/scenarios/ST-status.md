@@ -1,4 +1,4 @@
-## 14. status / overview / agents
+## status / overview / agents
 
 These read-only views move to the snapshot API and the UI.
 

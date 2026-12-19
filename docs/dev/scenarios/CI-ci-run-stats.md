@@ -1,4 +1,4 @@
-## 45. CI run statistics
+## CI run statistics
 
 **CI-1**
 - Every completed check the gate reads on a PR head (success, failure or cancelled; not pending, skipped,

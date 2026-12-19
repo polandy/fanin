@@ -1,4 +1,4 @@
-## 54. Failure triage
+## Failure triage
 
 A run that fails its fix rounds gets one short read-only triage run before fanind rolls it over or asks the owner, so a
 wrong brief or a broken environment is not paid for with fresh runs ([spec](spec/sched.md#failure-triage)). Idea

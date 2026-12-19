@@ -1,4 +1,4 @@
-## 27. Web UI render check
+## Web UI render check
 
 **UI-1**
 - CI renders every web UI view (`inbox`, `board`, `task`, `hosts`) at 1280, 390, 360 and 320 px and in landscape (844x390) from fixture data served by a

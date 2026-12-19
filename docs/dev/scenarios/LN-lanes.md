@@ -1,4 +1,4 @@
-## 8. Lanes
+## Lanes
 
 These scenarios cover today's named lanes, which slots replace.
 

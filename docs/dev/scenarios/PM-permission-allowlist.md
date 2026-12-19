@@ -1,4 +1,4 @@
-## 38. Permission allowlist
+## Permission allowlist
 
 A project's `permissions.allow` goes into the run's settings; a prompt it does not cover becomes an owner question
 ([spec](spec/permission.md)).

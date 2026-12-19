@@ -1,4 +1,4 @@
-## 13. deploy-release
+## deploy-release
 
 **DR-1**
 - Given: a GitHub repo with a release tag.

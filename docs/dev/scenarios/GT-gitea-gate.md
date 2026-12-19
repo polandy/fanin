@@ -1,4 +1,4 @@
-## 5. Gitea gate + dry-activate (NixOS config repo)
+## Gitea gate + dry-activate (NixOS config repo)
 
 These scenarios cover `gitea-gate.sh`, `gitea-pr.sh` and the dry-activate step.
 

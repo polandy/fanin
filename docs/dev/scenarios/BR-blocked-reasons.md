@@ -1,4 +1,4 @@
-## 29. Blocked reasons
+## Blocked reasons
 
 A blocked result names one reason class; `fanind` applies its policy ([sched](spec/sched.md#blocked-reasons-br-1-to-br-5)).
 

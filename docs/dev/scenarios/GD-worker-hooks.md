@@ -1,4 +1,4 @@
-## 34. Worker hooks
+## Worker hooks
 
 **GD-1**
 - Given: a Claude worker runs a Bash command containing `git push` (not `--dry-run`).

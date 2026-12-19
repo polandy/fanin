@@ -1,4 +1,4 @@
-## 4. GitHub gate
+## GitHub gate
 
 These scenarios cover `pr-gate.sh` and the waits around it.
 

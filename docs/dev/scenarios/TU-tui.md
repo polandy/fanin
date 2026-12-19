@@ -1,4 +1,4 @@
-## 43. TUI
+## TUI
 
 `fanin tui`, the terminal client for the owner: phone first, same data and words as the web UI, keys without
 Shift ([spec](../spec/tui.md)). Every scenario stays open until the TUI PR named in `scripts/scenario-open.txt` tests

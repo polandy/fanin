@@ -1,4 +1,4 @@
-## 15. rotate-state
+## rotate-state
 
 **RS-1**
 - Run manually at ≥ 100 KiB (or with `--force`), keeping 300 records. It keeps:

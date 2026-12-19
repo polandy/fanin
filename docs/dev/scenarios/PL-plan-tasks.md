@@ -1,4 +1,4 @@
-## 22. Plan tasks
+## Plan tasks
 
 A task of shape `plan`: a read-only plan run, the owner's approval of one revision, then the queued tasks
 ([spec](spec/plan.md)).

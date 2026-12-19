@@ -1,4 +1,4 @@
-## 41. Restart safety
+## Restart safety
 
 fanind may be restarted at any time (spec/sched.md "Restart at any time"). The test restarts the daemon mid-run in
 each phase, with a fake hc and the manual clock, and checks that the run is adopted: its own terminal is observed
@@ -48,7 +48,6 @@ again, no second worker is started, no second run exists.
 - Given: a run whose progress and `done_pr` result were committed while fanind was down.
 - Then: after the start they are applied once: one gate verdict, one merge, one hook run, no second run or worker.
 - Source: —. Test: `internal/sched/restart_phases_test.go`. Mark: CHANGES (new).
-
 
 **RP-8**
 - Given: the random-order driver: each step one seeded action (a task added, a worker result of any shape, a new

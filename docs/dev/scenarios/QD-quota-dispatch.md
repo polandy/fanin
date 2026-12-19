@@ -1,4 +1,4 @@
-## 55. Quota-aware dispatch
+## Quota-aware dispatch
 
 The Claude usage-limit backoff (GH-64 to GH-70) reacts once a limit is hit; quota-aware dispatch acts before it is
 hit. A worker kind with a `usage` block has its 5-hour and weekly windows read before a run starts; a run whose

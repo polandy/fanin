@@ -1,4 +1,4 @@
-## 7. Merge lock, post-merge hook, merge hold
+## Merge lock, post-merge hook, merge hold
 
 These scenarios cover how merges are serialised and what happens after one.
 

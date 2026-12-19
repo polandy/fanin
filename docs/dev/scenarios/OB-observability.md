@@ -1,4 +1,4 @@
-## 20. Observability
+## Observability
 
 Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 

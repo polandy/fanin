@@ -1,4 +1,4 @@
-## 50. Analysis file result
+## Analysis file result
 
 An analysis ends in a browser-viewable file that fanind stores and serves, never in a repo ([operation](../../user/operation.md#analysis-results), [worker contract](../spec/worker-contract.md)). Owner decision 2026-12-07.
 

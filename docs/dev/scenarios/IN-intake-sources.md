@@ -1,4 +1,4 @@
-## 19. Intake sources
+## Intake sources
 
 Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as the CLI ([spec](spec/intake.md)).
 

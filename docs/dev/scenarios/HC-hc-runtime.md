@@ -1,4 +1,4 @@
-## 31. hc runtime
+## hc runtime
 
 The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integration tests put a fake `hc` on PATH.
 

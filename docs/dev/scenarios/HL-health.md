@@ -1,4 +1,4 @@
-## 26. Health
+## Health
 
 **HL-1**
 - `GET /api/v1/health` lists per configured forge, sorted by name, the `token_env` variable and whether it is set

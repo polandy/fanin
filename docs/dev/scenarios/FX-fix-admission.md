@@ -1,4 +1,4 @@
-## 57. Fix admission
+## Fix admission
 
 A fix task never waits behind a limit that the very red state it fixes occupies. Part of the fix-admission design
 (owner-approved 2026-12-04).

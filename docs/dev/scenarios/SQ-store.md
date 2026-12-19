@@ -1,4 +1,4 @@
-## 32. Store
+## Store
 
 **SQ-1**
 - Each store connection keeps one prepared statement per query text, so a repeated query is parsed once. A query run

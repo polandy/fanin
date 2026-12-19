@@ -2,7 +2,7 @@
 
 Status: specified, not built. `fanin tui` is a terminal client for the owner, phone first, with the same data and
 words as the [web UI](ui.md). It reads the [API](api.md) through `internal/api/client` and needs no new endpoint.
-Scenarios: TU-1 to TU-28 ([`scenarios/TU.md`](../scenarios/TU.md)). Owner-approved concept revision 2.2,
+Scenarios: TU-1 to TU-28 ([`scenarios/TU-tui.md`](../scenarios/TU-tui.md)). Owner-approved concept revision 2.2,
 2026-12-03.
 
 ## Principles
@@ -736,7 +736,7 @@ string a golden. v1.3 rather than the v2 beta keeps the pin stable.
 - Files under 400 lines: one file per view, one per sheet, plus `feed.go`, `keys.go`, `render.go`, `palette.go`,
   `frame.go`, `stage.go`, `anim.go`.
 - The TUI PRs touch only `internal/tui`, `cmd/fanin/cmd_tui.go`, `go.mod`/`vendor` (once, PR 1), `docs/user`,
-  `docs/dev/scenarios/TU.md`, their own lines in `scripts/scenario-open.txt`, one `Whoami` method in
+  `docs/dev/scenarios/TU-tui.md`, their own lines in `scripts/scenario-open.txt`, one `Whoami` method in
   `internal/api/client` (PR 5), and two single lines elsewhere: `cmd/fanin/testdata/cli-surface.golden` (the new
   subcommand, AC-2) and, if it changes, the TU index line in `docs/dev/scenarios.md`.
 - `fanin overview` and `fanin wait` stay CLI commands; the TUI does not replace them.

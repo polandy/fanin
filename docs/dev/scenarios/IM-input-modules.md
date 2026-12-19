@@ -1,4 +1,4 @@
-## 48. Input modules
+## Input modules
 
 Design: [`spec/modules.md`](../spec/modules.md), [ADR-0011](../adr/0011-input-modules.md). A scenario is active with the slice that tests it; until then it is in `scripts/scenario-open.txt`.
 

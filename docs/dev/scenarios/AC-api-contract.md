@@ -1,4 +1,4 @@
-## 39. API contract
+## API contract
 
 The HTTP API and the CLI are contracts: `docs/dev/openapi.yaml` describes `/api/v1`, and a golden file lists the CLI's
 commands and flags ([spec](spec/api.md#contract)); the breaking-change check
@@ -21,23 +21,6 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Then: `make api-breaking` compares against the merge base of `HEAD` and `origin/main` and passes; a path the branch
   removed from the merge base still fails (exit 1); a clone without the merge base exits 2 and says to fetch more history.
 - Source: issue #541. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
-
-**AP-1**
-- Given: the daemon's API without a token.
-- Then: `GET /api/v1/openapi.yaml` answers 200 `application/yaml` with the embedded copy of `docs/dev/openapi.yaml`, byte for byte.
-- Source: issue #289. Test: `internal/api/openapi_contract_test.go`. Mark: CHANGES (new).
-
-**AP-2**
-- Given: the registry that `RegisterBuiltins` fills.
-- Then: the set of `(method, path)` under `/api/v1` and the auth tier of each (`x-fanin-auth`: `public`, `read`, `owner`,
-  `run`, `webhook`) equal the spec's; a route without a spec entry fails the drift test.
-- Source: issue #289. Test: `internal/api/openapi_contract_test.go`. Mark: CHANGES (new).
-
-**AP-3**
-- Given: the real SQLite fixtures behind `GET /api/v1/snapshot`, `/tasks` and `/questions`.
-- Then: each response body validates against its schema of the spec (kinds, required fields, no unknown property);
-  the validator rejects a wrong kind, a missing required field and an unknown property.
-- Source: issue #289. Test: `internal/api/openapi_contract_test.go`. Mark: CHANGES (new).
 
 **AC-4**
 - Given: a configured queue token and every command route of the registry.

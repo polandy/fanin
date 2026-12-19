@@ -1,4 +1,4 @@
-## 6. Conflicts
+## Conflicts
 
 These scenarios cover a PR that conflicts with main.
 

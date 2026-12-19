@@ -1,4 +1,4 @@
-## 21. Task scope
+## Task scope
 
 A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.md#task-scope-scenarios-sc-1-sc-2)).
 
@@ -168,7 +168,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   Mark: CHANGES (C-LOOP).
 
 **SC-22**
-- The scenario file of each scenario ID the task text cites (`LR-10` → `docs/dev/scenarios/LR.md`, when it exists and
+- The scenario file of each scenario ID the task text cites (`LR-10` → `docs/dev/scenarios/LR-learning-loop.md`, the file named `<PREFIX>-*.md`, when it exists and
   holds that ID) and the spec page it links first (`../spec/learn.md`) are inside. A scenario file no cited ID
   points to, another spec page, a protected path and a page that cannot be read (an error, never a verdict) are
   not.
@@ -273,7 +273,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 
 **SC-32**
 - Given: a task of any lane, a fix-lane task included, whose push the guard refused for spec, scenario or other
-  `docs/dev/**` and `docs/user/**` files only (`docs/dev/spec/sweep.md`, `docs/dev/scenarios/SW.md`), in a project
+  `docs/dev/**` and `docs/user/**` files only (`docs/dev/spec/sweep.md`, `docs/dev/scenarios/SW-sweep.md`), in a project
   with `scope_auto_widen` off or on.
 - Then: fanind widens the task itself (SC-4): `scope_widened` by `fanind`, one decision taken by `fanind`, no owner
   question. A request with a workflow, CI, guard or secret file, a glob, or a file another open task holds still

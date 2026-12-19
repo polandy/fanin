@@ -1,4 +1,4 @@
-## 16. Owner answers, dialogs, loop-all `next:`
+## Owner answers, dialogs, loop-all `next:`
 
 These scenarios cover how owner answers reach workers and what the owner session runs next.
 

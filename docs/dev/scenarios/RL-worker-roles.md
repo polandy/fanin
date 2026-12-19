@@ -1,4 +1,4 @@
-## 23. Worker roles
+## Worker roles
 
 **RL-1**
 - A project's `roles.picker|worker|reviewer.model` names the model of each role. Without it a role keeps today's

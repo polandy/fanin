@@ -1,4 +1,4 @@
-## 17. Failure paths
+## Failure paths
 
 These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 

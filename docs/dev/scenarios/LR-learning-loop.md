@@ -1,4 +1,4 @@
-## 57. Learning loop
+## Learning loop
 
 A red cause that keeps coming back in one project becomes one learn task through the normal gate
 ([learn](../spec/learn.md), [ADR-0020](../adr/0020-learning-loop.md), [config](../spec/config.md)).
@@ -125,7 +125,6 @@ A red cause that keeps coming back in one project becomes one learn task through
   with the reason), `effective` marks it judged, `inconclusive` keeps it and counts the evaluation; nothing is judged
   before its window has passed or while the memory is off.
 - Test: `internal/sched/learn_eval_test.go`. Mark: NEW.
-
 
 **LR-15**
 - Given: a project with learning on, `learn.allowed_paths` and `learn.curate_after` (default `5`).

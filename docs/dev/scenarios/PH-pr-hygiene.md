@@ -1,4 +1,4 @@
-## 30. PR hygiene
+## PR hygiene
 
 fanind repairs in Go what needs no judgement before any review or nudge; no LLM call is made
 ([spec](spec/gate.md#pr-hygiene-scenarios-ph-1-to-ph-7)).

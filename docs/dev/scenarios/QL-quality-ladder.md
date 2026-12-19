@@ -1,4 +1,4 @@
-## 37. Quality ladder
+## Quality ladder
 
 Every quality requirement moves as far down as it can: compiler, deterministic checks, verification, review skills,
 the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check itself.

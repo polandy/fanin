@@ -1,4 +1,4 @@
-## 1. Pick
+## Pick
 
 These scenarios cover how the next task is chosen and with which model.
 

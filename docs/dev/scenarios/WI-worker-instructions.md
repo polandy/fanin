@@ -1,4 +1,4 @@
-## 25. Project worker instructions
+## Project worker instructions
 
 **WI-1**
 - A project's `instructions` (text) or `instructions_file` (path in its checkout) is the standing rule block of

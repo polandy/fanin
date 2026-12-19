@@ -1,4 +1,4 @@
-## 24. Forge redaction
+## Forge redaction
 
 **FG-1**
 - Every PR title and body, comment and review text, and commit status description fanin posts to a forge passes a

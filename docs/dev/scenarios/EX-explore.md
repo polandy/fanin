@@ -1,4 +1,4 @@
-## 50. Explore
+## Explore
 
 Scheduled exploration runs ([spec](../spec/explore.md), [ADR-0012](../adr/0012-explore-bombadil.md)). A scenario is active with the slice that tests it; until then it is in `scripts/scenario-open.txt` (see "Coverage gaps today" in the spec).
 
