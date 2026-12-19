@@ -373,6 +373,7 @@ function sheet(pq) {
   add('Pick', e && e.position > 0 ? 'pick #' + e.position : e ? 'waits for ' + ((e.after || []).join(', ') || 'a dependency') : '');
   add('Priority', (e && e.priority) || (t && t.priority) || PRIORITY_NORMAL);
   add('Rank', e && e.rank);
+  add('Lane', (e && e.lane) || (t && t.lane));
   add('Why it waits', e && e.wait ? e.wait.text : '');
   add('Waits for', e && (e.after || []).length ? e.after.join(', ') : '');
   add('Marks', e ? [e.fix_lane ? 'fix lane' : '', e.overlap ? 'overlap with an open PR' : ''].filter(Boolean).join(', ') : '');
@@ -473,6 +474,9 @@ function pill(r) {
   return el('span', { class: 'qv-pos muted' }, r.kind === ROW_WAITING ? 'after' : 'behind');
 }
 
+// workLane is the row's lane of a serial_parallel lanes project; empty elsewhere.
+const workLane = (r) => r.lane || (r.task && r.task.lane) || '';
+
 // row is one task: its grip, place, id and title as a link to the task page, its marks and why it waits. A ready row
 // outside the fix lane and a waiting row can be dragged (docs/dev/spec/ui.md "Drag and drop").
 function row(r, opts) {
@@ -490,6 +494,7 @@ function row(r, opts) {
   el('span', { class: 'qv-marks' },
     r.priority === PRIORITY_HIGH ? el('span', { class: 'chip qv-high' }, 'high') : null,
     r.fix_lane ? el('span', { class: 'chip' }, 'fix lane') : null,
+    workLane(r) ? el('span', { class: 'chip', title: 'one task per lane holds the serial project' }, 'lane ' + workLane(r)) : null,
     r.overlap ? el('span', { class: 'chip', title: 'its paths overlap an open PR, so it is tried after the others' }, 'overlap') : null),
   why ? el('span', { class: 'qv-why' + (r.wait && r.wait.class === 'owner' ? ' warn-text' : ''), title: r.wait ? r.wait.text : null }, why) : null,
   el('span', { class: 'qv-end' }, opts.fold || null, act));
