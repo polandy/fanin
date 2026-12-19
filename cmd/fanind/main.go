@@ -25,6 +25,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
@@ -99,6 +100,8 @@ type deps struct {
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops *loops
 	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
+	// forgeLimiter is the one limiter of every gh call of the process; serveDaemon sets it (SCENARIOS GH-98).
+	forgeLimiter *forge.Limiter
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config, pane tail).
@@ -158,6 +161,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.drain = drain.New()
 	d.quota = &quota.Backoff{}
 	d.reap, d.book = sched.NewReapTrigger(), verify.NewBook()
+	d.forgeLimiter = forge.NewLimiter(d.clock, cfg.ForgeCalls.MaxConcurrent, cfg.ForgeCalls.MinSpacing.Std())
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {

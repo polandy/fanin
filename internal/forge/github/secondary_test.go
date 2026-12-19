@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/runtime"
@@ -299,7 +300,7 @@ func TestReadCache(t *testing.T) {
 	t.Run("GH-99_a_files_read_of_an_unchanged_head_is_not_repeated", func(t *testing.T) {
 		c, r, clk := newCached(t)
 		r.Expect(viewArgv, viewWithHead(t, headSHA))
-		r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\nb.go\n")})
+		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\nb.go\n"})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -325,7 +326,7 @@ func TestReadCache(t *testing.T) {
 	t.Run("GH-99_a_new_head_reads_the_files_again", func(t *testing.T) {
 		c, r, clk := newCached(t)
 		r.Expect(viewArgv, viewWithHead(t, headSHA))
-		r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\n")})
+		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -334,7 +335,7 @@ func TestReadCache(t *testing.T) {
 		}
 		clk.Advance(ttl)
 		r.Expect(viewArgv, viewWithHead(t, "fff999"))
-		r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\nc.go\n")})
+		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\nc.go\n"})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -347,7 +348,7 @@ func TestReadCache(t *testing.T) {
 	t.Run("GH-99_without_a_known_head_every_files_read_runs", func(t *testing.T) {
 		c, r, _ := newCached(t)
 		for range 2 {
-			r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\n")})
+			r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
 			if _, err := c.Files(ctx, repo, number); err != nil {
 				t.Fatal(err)
 			}
@@ -358,7 +359,7 @@ func TestReadCache(t *testing.T) {
 		c, r, _ := newCached(t)
 		r.Expect(viewArgv, viewWithHead(t, headSHA))
 		r.Expect(filesArgv, testutil.Reply{ExitCode: 1, Stderr: netStderr})
-		r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\n")})
+		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
 		if _, err := c.PR(ctx, repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -425,7 +426,7 @@ func TestCallCounts(t *testing.T) {
 		var buf bytes.Buffer
 		c := github.New(r, clk, slog.New(slog.NewTextHandler(&buf, nil)), github.WithBudgetWatch())
 		doc := `{"resources":{"core":{"limit":5000,"remaining":2600,"reset":1795600980},"graphql":{"limit":5000,"remaining":4000}}}`
-		r.Expect(filesArgv, testutil.Reply{Stdout: []byte("a.go\n")})
+		r.Expect(filesArgv, testutil.Reply{Stdout: "a.go\n"})
 		r.Expect([]string{"gh", api, "rate_limit"}, testutil.Reply{Stdout: doc})
 		if _, err := c.Files(context.Background(), repo, number); err != nil {
 			t.Fatal(err)
@@ -437,4 +438,13 @@ func TestCallCounts(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestForgeCallDefaultsMatchConfig(t *testing.T) {
+	if config.DefaultForgeMaxConcurrent != forge.DefaultMaxConcurrent ||
+		config.DefaultForgeMinSpacing != forge.DefaultMinSpacing ||
+		config.DefaultForgeSecondaryRetries != forge.DefaultSecondaryRetries ||
+		config.DefaultForgePRViewTTL != forge.DefaultPRViewTTL {
+		t.Error("GH-98: forge_calls defaults in internal/config differ from the forge package's")
+	}
 }

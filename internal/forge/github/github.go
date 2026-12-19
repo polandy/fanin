@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strconv"
@@ -28,6 +29,11 @@ const TokenVar = "GH_TOKEN"
 // MG-6).
 var MergeRetryDelays = []time.Duration{10 * time.Second, 30 * time.Second, 60 * time.Second}
 
+const (
+	secondaryMarker = "secondary rate limit"
+	http429         = "HTTP 429"
+)
+
 // gh exits 1 for every failure, so its stderr is the only signal of the cause.
 var (
 	networkMarkers = []string{
@@ -37,9 +43,12 @@ var (
 		"Gateway Time-out", "timed out",
 	}
 	// rateLimitMarkers are gh's answers to a primary or secondary limit; they win over the 403 of authMarkers.
-	rateLimitMarkers = []string{"API rate limit", "secondary rate limit", "HTTP 429"}
-	retryAfterRe     = regexp.MustCompile(`(?i)retry-after:?\s*(\d+)`)
-	resetRe          = regexp.MustCompile(`(?i)x-ratelimit-reset:?\s*(\d{9,})`)
+	rateLimitMarkers = []string{"API rate limit", secondaryMarker, http429}
+	// primaryMarkers are gh's wordings of the primary hourly quota.
+	primaryMarkers  = []string{"API rate limit exceeded", "API rate limit already exceeded"}
+	retryAfterRe    = regexp.MustCompile(`(?i)retry-after:?\s*(\d+)`)
+	remainingZeroRe = regexp.MustCompile(`(?i)x-ratelimit-remaining:?\s*0\b`)
+	resetRe         = regexp.MustCompile(`(?i)x-ratelimit-reset:?\s*(\d{9,})`)
 	// authMarkers are gh's answers to a login or token the forge refuses.
 	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
@@ -64,7 +73,14 @@ type Client struct {
 	token  forge.Secret
 	// backoff is the account's shared rate-limit wait; every call of the client honours it.
 	backoff forge.Backoff
-	budget  budgetWatch
+	// pause is the account's secondary-limit wait: calls wait it out instead of failing (SCENARIOS GH-96).
+	pause            forge.Backoff
+	budget           budgetWatch
+	limiter          *forge.Limiter
+	secondaryRetries int
+	jitter           func(limit time.Duration) time.Duration
+	calls            callCounts
+	cache            readCache
 }
 
 // Option configures New.
@@ -76,6 +92,27 @@ func WithScrubber(s *forge.Scrubber) Option { return func(c *Client) { c.scrub =
 
 // WithToken gives every gh call the token as GH_TOKEN; an empty one leaves gh on its own login.
 func WithToken(token forge.Secret) Option { return func(c *Client) { c.token = token } }
+
+// WithLimiter makes every gh call of the client take a slot of l, which fanind shares across its forge clients
+// (SCENARIOS GH-98).
+func WithLimiter(l *forge.Limiter) Option { return func(c *Client) { c.limiter = l } }
+
+// WithSecondaryRetries sets how often a secondary rate limit is retried before it surfaces (default
+// forge.DefaultSecondaryRetries).
+func WithSecondaryRetries(n int) Option { return func(c *Client) { c.secondaryRetries = max(n, 0) } }
+
+// WithJitter replaces the random jitter of the secondary backoff; f returns a duration in [0, limit).
+func WithJitter(f func(limit time.Duration) time.Duration) Option {
+	return func(c *Client) { c.jitter = f }
+}
+
+// randomJitter is a random duration in [0, limit).
+func randomJitter(limit time.Duration) time.Duration {
+	if limit <= 0 {
+		return 0
+	}
+	return rand.N(limit)
+}
 
 // Authed adds a non-empty token to cmd as GH_TOKEN and lets it through the runner's secrets filter.
 func Authed(cmd runtime.Cmd, token forge.Secret) runtime.Cmd {
@@ -97,62 +134,149 @@ func New(runner runtime.Runner, clk clock.Clock, log *slog.Logger, opts ...Optio
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	c := &Client{runner: runner, clock: clk, log: log, scrub: forge.DefaultScrubber()}
+	c := &Client{runner: runner, clock: clk, log: log, scrub: forge.DefaultScrubber(),
+		secondaryRetries: forge.DefaultSecondaryRetries, jitter: randomJitter}
 	for _, o := range opts {
 		o(c)
 	}
 	return c
 }
 
-// gh runs one gh call and turns a failure into a redacted error wrapping a forge sentinel where one fits.
+// gh runs one gh call and turns a failure into a redacted error wrapping a forge sentinel where one fits. A secondary
+// rate limit is retried after its advised wait, else a jittered doubling backoff, up to the client's retries; a
+// persisting one sets the account backoff and surfaces (SCENARIOS GH-96, GH-97).
 func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
 	argv := append([]string{Program}, args...)
 	op := opName(argv)
+	for attempt := 0; ; attempt++ {
+		out, err := c.once(ctx, stdin, argv, op)
+		var rl *forge.RateLimitedError
+		if !errors.As(err, &rl) || !rl.Secondary {
+			return out, err
+		}
+		wait := c.secondaryWait(rl.Detail, attempt)
+		now := c.clock.Now()
+		if attempt >= c.secondaryRetries || wait > forge.SecondaryMaxWait {
+			rl.Until = now.Add(min(wait, forge.RateLimitMaxWait))
+			c.backoff.Extend(rl.Until)
+			c.log.Warn("forge: secondary rate limit persists", "op", op, "retries", attempt, "until", rl.Until)
+			return nil, rl
+		}
+		c.pause.Extend(now.Add(wait))
+		c.log.Warn("forge: secondary rate limit, retrying", "op", op, "attempt", attempt+1, "wait", wait)
+		if err := c.wait(ctx, wait); err != nil {
+			return nil, fmt.Errorf("forge: %s: %w", op, err)
+		}
+	}
+}
+
+// secondaryWait is retry-after when gh names it, else SecondaryBaseWait doubled per attempt plus jitter, capped at
+// SecondaryMaxWait.
+func (c *Client) secondaryWait(detail string, attempt int) time.Duration {
+	if d, ok := retryAfter(detail); ok {
+		return d
+	}
+	base := forge.SecondaryBaseWait << min(attempt, maxShift)
+	return min(base+c.jitter(base/forge.SecondaryJitterDiv), forge.SecondaryMaxWait)
+}
+
+// maxShift bounds the doubling of the secondary backoff so it cannot overflow.
+const maxShift = 16
+
+// once runs gh a single time: it honours the account backoff and the secondary pause, takes a limiter slot, and
+// classifies a failure.
+func (c *Client) once(ctx context.Context, stdin []byte, argv []string, op string) ([]byte, error) {
 	if until, ok := c.backoff.Until(c.clock.Now()); ok {
 		return nil, &forge.RateLimitedError{Until: until, Detail: op + " held back by the account's rate limit"}
 	}
+	if until, ok := c.pause.Until(c.clock.Now()); ok {
+		if err := c.wait(ctx, until.Sub(c.clock.Now())); err != nil {
+			return nil, fmt.Errorf("forge: %s: %w", op, err)
+		}
+	}
+	release, err := c.limiter.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("forge: %s: %w", op, err)
+	}
+	c.calls.add(countKey(argv))
 	res, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Stdin: stdin, Timeout: runtime.ForgeTimeout}, c.token))
+	release()
 	if err == nil {
 		c.watchBudget(ctx)
 		return res.Stdout, nil
 	}
+	return nil, c.classify(ctx, op, err)
+}
+
+// classify turns a failed gh run into a redacted error wrapping a forge sentinel where one fits.
+func (c *Client) classify(ctx context.Context, op string, err error) error {
 	if ctxErr := ctx.Err(); ctxErr != nil {
-		return nil, fmt.Errorf("forge: %s: %w", op, ctxErr)
+		return fmt.Errorf("forge: %s: %w", op, ctxErr)
 	}
 	var exit *runtime.ExitError
 	if !errors.As(err, &exit) {
-		return nil, forge.RedactError(fmt.Errorf("forge: %s: %w", op, err))
+		return forge.RedactError(fmt.Errorf("forge: %s: %w", op, err))
 	}
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
 	tail := forge.BoundText(c.token.Scrub(exit.StderrTail))
 	switch {
 	case containsAny(tail, rateLimitMarkers):
 		until := c.clock.Now().Add(rateLimitWait(tail, c.clock.Now()))
+		detail := fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)
+		if secondaryLimit(tail) {
+			return &forge.RateLimitedError{Until: until, Detail: detail, Secondary: true}
+		}
 		c.backoff.Extend(until)
 		c.log.Warn("forge: rate limited", "op", op, "until", until)
-		return nil, &forge.RateLimitedError{Until: until, Detail: fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)}
+		return &forge.RateLimitedError{Until: until, Detail: detail}
 	case exit.Code < 0:
 		// A gh killed by a signal (a deploy restart) says nothing about the forge or the login.
-		return nil, fmt.Errorf("%w: %s: killed by a signal (exit %d): %s", forge.ErrNetwork, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: killed by a signal (exit %d): %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, networkMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
 	case containsAny(tail, headMovedMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
 	case containsAny(tail, mergePolicyMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
 	case containsAny(tail, tokenScopeMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s; refresh the token with the workflow scope", forge.ErrTokenScope,
+		return fmt.Errorf("%w: %s: exit %d: %s; refresh the token with the workflow scope", forge.ErrTokenScope,
 			op, exit.Code, tail)
 	case containsAny(tail, notMergeableMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s; merge the base into the branch and push", forge.ErrNotMergeable, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: exit %d: %s; merge the base into the branch and push", forge.ErrNotMergeable, op, exit.Code, tail)
 	case containsAny(tail, notFoundMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
+		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
 	case containsAny(tail, authMarkers):
-		return nil, fmt.Errorf("%w: %s: exit %d: %s; check that gh is authenticated (gh auth status)", forge.ErrAuth,
+		return fmt.Errorf("%w: %s: exit %d: %s; check that gh is authenticated (gh auth status)", forge.ErrAuth,
 			op, exit.Code, tail)
 	default:
-		return nil, fmt.Errorf("forge: %s: exit %d: %s", op, exit.Code, tail)
+		return fmt.Errorf("forge: %s: exit %d: %s", op, exit.Code, tail)
 	}
+}
+
+// secondaryLimit reports a secondary (burst) limit: gh names it, or a 429 or retry-after without the primary
+// wording or an exhausted x-ratelimit-remaining.
+func secondaryLimit(tail string) bool {
+	if strings.Contains(tail, secondaryMarker) {
+		return true
+	}
+	if containsAny(tail, primaryMarkers) || remainingZeroRe.MatchString(tail) {
+		return false
+	}
+	_, advised := retryAfter(tail)
+	return advised || strings.Contains(tail, http429)
+}
+
+// retryAfter reads the retry-after wait in gh's answer.
+func retryAfter(tail string) (time.Duration, bool) {
+	m := retryAfterRe.FindStringSubmatch(tail)
+	if m == nil {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return time.Duration(n) * time.Second, true
 }
 
 // RateLimitedUntil returns the reset of the account's active rate-limit backoff.
@@ -162,10 +286,8 @@ func (c *Client) RateLimitedUntil() (time.Time, bool) { return c.backoff.Until(c
 // passes forge.RateLimitMaxWait.
 func rateLimitWait(stderr string, now time.Time) time.Duration {
 	wait := forge.RateLimitDefaultWait
-	if m := retryAfterRe.FindStringSubmatch(stderr); m != nil {
-		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-			wait = time.Duration(n) * time.Second
-		}
+	if d, ok := retryAfter(stderr); ok {
+		wait = d
 	} else if m := resetRe.FindStringSubmatch(stderr); m != nil {
 		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
 			wait = time.Unix(n, 0).Sub(now)
