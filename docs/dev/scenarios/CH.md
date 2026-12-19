@@ -556,3 +556,59 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   without start now the same expedite waits for the full lane. A stop hold still stops it; a task waiting on `after`
   is not ready and waits. Starting clears the mark.
 - Source: owner request 2026-12-17 (fanin-1056). Test: `internal/sched/expedite_now_test.go`. Mark: CHANGES (new).
+
+**CH-64**
+- Given: a project with `serial: true`, `serial_parallel: lanes`, `lanes` ui (`paths: [internal/api/web/**]`) and
+  backend (no `paths`, the default lane), `max_parallel` 2, and holders as in CH-58 (a live run or an open PR, parked
+  or not), each in its task's lane.
+- Then: a ready task starts when no holder is in its lane and fewer than `max_parallel` tasks hold the project: a
+  backend task starts beside a ui holder and a ui task beside a backend holder, while a second ui task stays queued,
+  no `run_started` event, with the queue view's `lane ui busy` and the text `waits on <holder>: lane ui busy`, and
+  starts on the next step after the holder's merge or cancel. A waiting task of one lane never holds back the other
+  lane's highest-priority ready task. `allowed_paths` play no part: a shared path (`docs/**`) never makes a task
+  wait. A task or holder without a lane, or with one the config no longer has, is in the default lane. A fix-lane
+  task neither waits on a lane nor holds one (CH-19); a plan task and a holder's continuation start as in CH-58.
+- Source: owner request 2026-12-19 (fanin-1068). Test: `internal/model/serial_lanes_test.go`,
+  `internal/sched/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-65**
+- Given: a task queued in the project of CH-64, with or without `--lane` (`lane` in the request).
+- Then: a named lane must be a lane of the project, else the request is refused (`ErrInvalid`, 400, exit 2) naming
+  the lanes, and nothing is queued; `--lane` on a project without lanes is refused the same way, naming the missing
+  setting. Without one, the task's lane is the first lane, in config order, whose `paths` cover all its code paths:
+  its `allowed_paths` minus `docs/**`, `cmd/**/testdata/**` and `quality/**` (a path is covered when every file it
+  may name matches a lane glob; `internal/**` is not covered by `internal/api/web/**`); else the default lane. A task
+  with no code paths or no `allowed_paths` is in the default lane. A project without lanes stores none.
+- Source: owner request 2026-12-19 (fanin-1068). Test: `internal/config/lanes_test.go`,
+  `internal/pathglob/pathglob_test.go`, `internal/intake/lane_test.go`, `cmd/fanin/cmd_task_test.go`.
+  Mark: CHANGES (new).
+
+**CH-66**
+- Given: a queued task of the project of CH-64.
+- Then: `fanin task lane <task> <name>` (`POST /api/v1/tasks/{id}/lane`) sets its lane and logs `task_edited` with
+  `edited: lane <old> -> <new>` (`none` for a task without one). A lane the project does not have is refused (400,
+  exit 2) naming the lanes; a task that is not queued is refused (409, exit 1); an unknown task is 404. Nothing
+  changes on a refusal.
+- Source: owner request 2026-12-19 (fanin-1068). Test: `internal/owner/lane_test.go`,
+  `internal/api/lane_route_test.go`, `cmd/fanin/cmd_task_lane_test.go`, `internal/store/lane_test.go`.
+  Mark: CHANGES (new).
+
+**CH-67**
+- Given: a project file with `lanes` or `serial_parallel: lanes`.
+- Then: `fanin config validate`, start and reload refuse it (`ErrInvalid`, rule `lanes`, naming the key and the
+  fix) when `lanes` is set without `serial_parallel: lanes`, `serial_parallel: lanes` without `serial: true`, it has
+  fewer than two lanes, a lane name twice, not exactly one lane without `paths`, an invalid lane path, `max_parallel`
+  other than the lane count, or `max_active_prs` below it. `lanes` as a list of plain names stays the retired key of
+  LN-2. `lanes` is live on reload.
+- Source: owner request 2026-12-19 (fanin-1068). Test: `internal/config/lanes_test.go`. Mark: CHANGES (new).
+
+**CH-68**
+- Given: the project of CH-64 with tasks in both lanes.
+- Then: the snapshot carries each task's `lane` and `project_info.lanes` and `default_lane`; the queue view shows a
+  `lane <name>` chip on each row of a lane and the busy lane as the row's reason (the waiting line as its title);
+  `fanin task list` adds `lane <name>`; `fanin status` prints one line per lane under
+  the project: the tasks that hold it or `free`, the count of its queued tasks and the first one's waiting line
+  (`lane ui: a1 running; 2 queued, a2 waits on a1: lane ui busy`).
+- Source: owner request 2026-12-19 (fanin-1068). Test: `internal/api/serial_test.go`,
+  `internal/api/lane_route_test.go`, `cmd/fanin/cmd_task_lane_test.go`, `scripts/render/queueview.test.js`.
+  Mark: CHANGES (new).

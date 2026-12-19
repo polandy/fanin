@@ -81,3 +81,42 @@ func TestSnapshotSerialDisjointWaiting(t *testing.T) {
 		t.Errorf("a3 waiting = %+v, want none: its paths are disjoint", w)
 	}
 }
+
+// see SCENARIOS CH-64, CH-68: with serial_parallel lanes the snapshot carries each task's lane, lets a task of a free
+// lane through and names the busy lane.
+func TestSnapshotSerialLanesWaiting(t *testing.T) {
+	e := newEnvConfig(t, func(c *Config) {
+		c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
+			info, err := serialInfo(true)(project)
+			if project == projAlpha {
+				info.SerialParallel, info.Lanes, info.DefaultLane = wire.SerialParallelLanes, []string{"ui", laneBackend},
+					laneBackend
+			}
+			return info, err
+		}
+	})
+	seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, Lane: "ui"}, model.Task{ID: "a2", Lane: "ui"},
+		model.Task{ID: "a3", Lane: laneBackend})
+	snap := snapshot(t, e)
+	if got := projectInfoOf(t, snap, projAlpha); got.SerialParallel != wire.SerialParallelLanes || got.DefaultLane != laneBackend {
+		t.Errorf("project_info = %+v, want serial_parallel lanes with the default lane backend", got)
+	}
+	want := "waits on a1: lane ui busy"
+	if w := waitingOf(t, snap, "a2"); w == nil || w.Kind != string(model.WaitActivePR) || w.Text != want ||
+		w.Short != "lane ui busy" {
+		t.Errorf("a2 waiting = %+v, want text %q", w, want)
+	}
+	if w := waitingOf(t, snap, "a3"); w != nil {
+		t.Errorf("a3 waiting = %+v, want none: its lane is free", w)
+	}
+	lanes := map[string]string{}
+	for _, task := range snap.Tasks {
+		lanes[task.ID] = task.Lane
+	}
+	if lanes["a1"] != "ui" || lanes["a2"] != "ui" || lanes["a3"] != laneBackend {
+		t.Errorf("snapshot lanes = %v, want a1 ui, a2 ui, a3 backend", lanes)
+	}
+}
+
+// laneBackend is the default lane of the lane snapshot test.
+const laneBackend = "backend"

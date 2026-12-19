@@ -394,6 +394,10 @@
             "array"
           ]
         },
+        "lane": {
+          "description": "lane of a serial_parallel lanes project; default derived from allowed_paths",
+          "type": "string"
+        },
         "model": {
           "description": "model override",
           "type": "string"
