@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/verify"
 )
 
@@ -44,7 +45,7 @@ func TestVF49RetryOnTheSameHeadGetsAFreshEvidenceDir(t *testing.T) {
 	if second == first {
 		t.Fatalf("retry reuses %s, want a fresh directory", first)
 	}
-	if rel, err := filepath.Rel(filepath.Join(v.runsDir, "r-1", evidenceDir), second); err != nil || !filepath.IsLocal(rel) {
+	if rel, err := filepath.Rel(filepath.Join(v.runsDir, "r-1", sched.EvidenceDirName), second); err != nil || !filepath.IsLocal(rel) {
 		t.Errorf("attempt dir %s is not below the run's evidence directory", second)
 	}
 	if ents, err := os.ReadDir(second); err != nil || len(ents) != 0 {

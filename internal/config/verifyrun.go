@@ -37,6 +37,10 @@ type VerifyMaintain struct {
 	Schedule string `yaml:"schedule"`
 	// OnMappedMerge queues the task after a merge whose changed files match a feature's paths.
 	OnMappedMerge bool `yaml:"on_mapped_merge"`
+	// Setup is the shell command fanind runs in a maintain run's worktree before its worker starts; empty runs none.
+	Setup string `yaml:"setup,omitempty"`
+	// SetupTimeout bounds Setup.
+	SetupTimeout Duration `yaml:"setup_timeout"`
 }
 
 // Weekly is a weekly time: a weekday, hour and minute in local time.

@@ -95,8 +95,13 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 	}
 }
 
-// spawnFailed ends the run and its task failed (SCENARIOS SP-8); a run that already ended, as by a cancel, stays.
+// spawnFailed ends the run and its task failed (SCENARIOS SP-8), or pauses it env_broken when fanind could not set up
+// the run's environment (VF-59); a run that already ended, as by a cancel, stays.
 func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model.Run, cause error) {
+	if errors.Is(cause, ErrRunEnv) {
+		s.envBroken(ctx, p, run, cause)
+		return
+	}
 	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
 		return
 	}

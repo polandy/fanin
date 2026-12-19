@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -49,7 +50,8 @@ const (
 // RunFiles writes what a run needs on disk before its start and returns its MCP config and settings files; it
 // also marks a run's worker closed and lists the runs not marked (WD-23).
 type RunFiles interface {
-	Prepare(ctx context.Context, p config.Project, run model.Run) (RunPaths, error)
+	// env is added to the Claude session's environment (SCENARIOS VF-59); nil adds nothing.
+	Prepare(ctx context.Context, p config.Project, run model.Run, env map[string]string) (RunPaths, error)
 	// RunDir is the run directory Prepare creates for run.
 	RunDir(run model.RunID) string
 	// RemoveRunDir deletes the run directory at path with its files; one gone already is nil (SCENARIOS SW-6).
@@ -165,8 +167,9 @@ type opencodeConfig struct {
 }
 
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
-// whose status line and hooks read the token from that file so that no command line carries it.
-func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunPaths, error) {
+// whose status line and hooks read the token from that file so that no command line carries it; env goes into the
+// settings' env.
+func (f Files) Prepare(_ context.Context, p config.Project, run model.Run, env map[string]string) (RunPaths, error) {
 	dir := f.RunDir(run.ID)
 	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return RunPaths{}, fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run.ID, err,
@@ -176,22 +179,27 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run) (RunP
 	if cmd == "" {
 		cmd = DefaultCommand
 	}
-	env := map[string]string{faninmcp.EnvURL: f.DaemonURL, faninmcp.EnvRunID: string(run.ID),
+	mcpEnv := map[string]string{faninmcp.EnvURL: f.DaemonURL, faninmcp.EnvRunID: string(run.ID),
 		faninmcp.EnvRunToken: string(run.Token)}
 	if p.Budgets.RolloverPct > 0 {
-		env[faninmcp.EnvRolloverPct] = strconv.Itoa(p.Budgets.RolloverPct)
+		mcpEnv[faninmcp.EnvRolloverPct] = strconv.Itoa(p.Budgets.RolloverPct)
 	}
 	paths := RunPaths{MCPConfig: filepath.Join(dir, MCPConfigName), Settings: filepath.Join(dir, SettingsName)}
 	mcp := faninmcp.MCPConfig{Servers: map[string]faninmcp.MCPServer{MCPServerName: {Command: cmd, Args: []string{WorkerMCPArg},
-		Env: env}}}
+		Env: mcpEnv}}}
 	if err := writeJSON(paths.MCPConfig, "MCP config", run.ID, mcp); err != nil {
 		return RunPaths{}, err
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
 		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deniedClaude}}
+	sessionEnv := maps.Clone(env)
 	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
-		settings.Env = map[string]string{EnvPromptCache1H: "1"}
+		sessionEnv = map[string]string{EnvPromptCache1H: "1"}
+		maps.Copy(sessionEnv, env)
+	}
+	if len(sessionEnv) > 0 {
+		settings.Env = sessionEnv
 	}
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))

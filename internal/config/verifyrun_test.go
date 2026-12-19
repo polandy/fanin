@@ -23,7 +23,7 @@ func TestLoadVerifyRunVF1(t *testing.T) {
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + verifyRunSkillYAML}))
 		alpha, beta := cfg.Projects[0], cfg.Projects[1]
 		want := &VerifyRun{Skill: "verify-web", RequiredFor: []string{"**"}, Host: HostLocal, Timeout: Duration(30 * time.Minute),
-			Maintain: VerifyMaintain{Schedule: "0 3 * * 1", OnMappedMerge: true}}
+			Maintain: VerifyMaintain{Schedule: "0 3 * * 1", OnMappedMerge: true, SetupTimeout: Duration(10 * time.Minute)}}
 		if diff := cmp.Diff(want, alpha.VerifyRun); diff != "" {
 			t.Errorf("verify_run (-want +got):\n%s", diff)
 		}
@@ -34,7 +34,7 @@ func TestLoadVerifyRunVF1(t *testing.T) {
 			"  timeout: 10m\n  model: opus\n"
 		cfg, _ = mustLoad(t, with(map[string]string{fileAlpha: full}))
 		want = &VerifyRun{Skill: "verify-web", RequiredFor: []string{"web/**", "api/*.go"}, Host: HostLocal,
-			Timeout: Duration(10 * time.Minute), Model: modelOpus, Maintain: VerifyMaintain{Schedule: "0 3 * * 1", OnMappedMerge: true}}
+			Timeout: Duration(10 * time.Minute), Model: modelOpus, Maintain: VerifyMaintain{Schedule: "0 3 * * 1", OnMappedMerge: true, SetupTimeout: Duration(10 * time.Minute)}}
 		if diff := cmp.Diff(want, cfg.Projects[0].VerifyRun); diff != "" {
 			t.Errorf("full verify_run (-want +got):\n%s", diff)
 		}
@@ -144,10 +144,12 @@ func TestSchemaVerifyRun(t *testing.T) {
 // a weekly cron or off, and refuses anything else with its pointer.
 func TestLoadVerifyMaintainVF29(t *testing.T) {
 	t.Run("VF-29_maintain_block_set_and_off", func(t *testing.T) {
-		yaml := verifyRunSkillYAML + "  maintain:\n    schedule: 30 22 * * 7\n    on_mapped_merge: false\n"
+		yaml := verifyRunSkillYAML + "  maintain:\n    schedule: 30 22 * * 7\n    on_mapped_merge: false\n" +
+			"    setup: npm ci\n    setup_timeout: 5m\n"
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + yaml}))
 		m := cfg.Projects[0].VerifyRun.Maintain
-		if diff := cmp.Diff(VerifyMaintain{Schedule: "30 22 * * 7", OnMappedMerge: false}, m); diff != "" {
+		want := VerifyMaintain{Schedule: "30 22 * * 7", OnMappedMerge: false, Setup: "npm ci", SetupTimeout: Duration(5 * time.Minute)}
+		if diff := cmp.Diff(want, m); diff != "" {
 			t.Errorf("maintain (-want +got):\n%s", diff)
 		}
 		w, ok, err := m.Weekly()
@@ -169,6 +171,8 @@ func TestLoadVerifyMaintainVF29(t *testing.T) {
 			{"daily_cron", "  maintain:\n    schedule: 0 3 * * *\n", []string{ptrMaintainSchedule}},
 			{"minute_out_of_range", "  maintain:\n    schedule: 60 3 * * 1\n", []string{ptrMaintainSchedule, ruleMaintainSchedule, "or off"}},
 			{"hour_out_of_range", "  maintain:\n    schedule: 0 24 * * 1\n", []string{ptrMaintainSchedule, ruleMaintainSchedule}},
+			{"VF-59_empty_setup", "  maintain:\n    setup: \"\"\n", []string{"/verify_run/maintain/setup"}},
+			{"VF-59_bad_setup_timeout", "  maintain:\n    setup_timeout: later\n", []string{"/verify_run/maintain/setup_timeout"}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alphaYAML + verifyRunSkillYAML + tc.yaml})))

@@ -545,7 +545,7 @@ type failingFiles struct{}
 
 var errDisk = errors.New("disk full")
 
-func (failingFiles) Prepare(context.Context, config.Project, model.Run) (RunPaths, error) {
+func (failingFiles) Prepare(context.Context, config.Project, model.Run, map[string]string) (RunPaths, error) {
 	return RunPaths{}, errDisk
 }
 

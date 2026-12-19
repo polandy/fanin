@@ -13,7 +13,7 @@ import (
 func TestSettingsAllowlist(t *testing.T) {
 	run := model.Run{ID: "d1-run-1", Token: testToken}
 	p := config.Project{Permissions: config.Permissions{Allow: []string{"Read", "Bash(git status*)"}}}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), p, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), p, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestSettingsAllowlist(t *testing.T) {
 		}
 	})
 	t.Run("PM-2_no_allowlist_writes_an_empty_list", func(t *testing.T) {
-		paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run)
+		paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -72,7 +72,7 @@ func TestSettingsAllowlist(t *testing.T) {
 // approved by fanind (allowrule.Scratch), never written to permissions.allow.
 func TestScratchNotNative(t *testing.T) {
 	run := model.Run{ID: "d1-run-7", Token: testToken}
-	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run)
+	paths, err := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}.Prepare(t.Context(), config.Project{}, run, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
