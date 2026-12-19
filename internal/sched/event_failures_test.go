@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
@@ -192,6 +193,35 @@ func TestPersistedEventFailures(t *testing.T) {
 		if got := h.failureRows(); len(got) != 0 {
 			t.Errorf("event_failures = %v, want the attempt of the stopped apply given back", got)
 		}
+	})
+
+	t.Run("RP-40_a_drain_refusal_while_applying_gives_the_counted_attempt_back", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.stall(run)
+		var mu sync.Mutex
+		armed, refused := false, false
+		h.crashedApply(store.WithWriteHook(func(_ int, op string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			if op == opBumpEventAttempt {
+				armed = true
+				return nil
+			}
+			if armed && !refused {
+				refused = true
+				return drain.ErrDraining
+			}
+			return nil
+		}))
+		h.appendEvents(progressOf(projAlpha, run.TaskID, run.ID))
+		h.until(func() bool {
+			mu.Lock()
+			got := refused
+			mu.Unlock()
+			return got && len(h.failureRows()) == 0
+		})
 	})
 
 	t.Run("RP-40_a_stop_of_an_idle_loop_counts_no_attempt", func(t *testing.T) {
