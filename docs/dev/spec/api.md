@@ -228,7 +228,9 @@ and their workers; the daemon adds the load from the config and the store, so no
 ## Task read
 
 `GET /api/v1/tasks/{id}` answers `wire.TaskDetail` for one task in any state, so a link to a done task keeps working
-(UI-10):
+(UI-10). A task archived out of the live store is read from its archive line through `Config.Archive` with the same
+reads, so its detail is the same as before; a damaged archive is a 500 `internal`, never a 404 (OB-41,
+[store](store.md#archive)):
 
 | Field | Content |
 |---|---|

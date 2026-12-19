@@ -207,13 +207,13 @@ func (d *doctor) store() {
 		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
 		return
 	}
-	events := d.storeEvents(st, path)
+	events, arch := d.storeEvents(st, path), d.storeArchive(st, path)
 	if err := st.Close(); err != nil {
 		d.add(CheckStore, "", fmt.Errorf("close %s: %w", path, err))
 		return
 	}
 	d.add(CheckStore, "", nil, path)
-	d.res = append(d.res, events, d.storeBackups(path))
+	d.res = append(d.res, events, d.storeBackups(path), arch)
 }
 
 func (d *doctor) herdr(ctx context.Context) {

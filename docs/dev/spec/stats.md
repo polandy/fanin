@@ -312,3 +312,7 @@ forward, and the newest event of each project and type. While the stored facts v
 The facts of a pruned task are final: `deriveTask` keeps the stored `task_facts`, `run_facts` and `slot_spans` of a
 task with a `pruned_tasks` row, so a rebuild, a `FactsVersion` bump and a later ledger mark leave them as they were.
 A version bump re-derives only the tasks whose events are still in the log.
+The same holds for a task archived out of the live store ([ADR-0022](../adr/0022-archive-finished-tasks.md),
+[store](store.md#archive)): its `task_facts`, `run_facts`, `slot_spans` and token ledger rows stay live, and
+`deriveTask` keeps the facts of a task with a `task_tombstones` row, so the stats, a rebuild and the cost reports
+never need archived rows.

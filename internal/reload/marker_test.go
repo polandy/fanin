@@ -40,7 +40,7 @@ func TestReloadMarkerSF41(t *testing.T) {
 func TestBehaviourKeysSF41(t *testing.T) {
 	for key, want := range map[string]bool{
 		"projects.alpha.max_parallel": true, "models": true, "hosts": true, "worker_kinds": true,
-		"stats": false, "metrics": false, "prices": false, "telemetry_retention": false, "event_retention": false,
+		"stats": false, "metrics": false, "prices": false, "telemetry_retention": false, "event_retention": false, "archive_after": false,
 		"projects.alpha.color": false,
 	} {
 		if got := behaviourKey(key); got != want {

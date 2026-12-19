@@ -163,7 +163,7 @@ func checkAfter(ctx context.Context, tx *store.Tx, task model.Task, after []mode
 		if dep == task.ID {
 			return invalidf("after %q is the task itself; name the tasks it waits on", dep)
 		}
-		d, err := tx.Task(ctx, dep)
+		d, err := tx.TaskRef(ctx, dep)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)

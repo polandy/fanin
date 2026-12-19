@@ -106,6 +106,7 @@ tags C-STORE and C-LOCK.
 | `explore_findings` | `id`, unique (`project`, `fingerprint`) | one finding of a project (0087, SCENARIOS EX-11 to EX-13; spec `explore.md`): `run_id` (first sight), `last_run_id`, `property`, `trace_path`, `screenshots` (JSON list), `repro_cmd`, `status` (`store.FindingNew`, `FindingConfirmed`, `FindingIgnored`), `task_id` (empty while none), `first_seen`, `last_seen`, `seen_count`. `Tx.UpsertExploreFinding` inserts as `new` or, for a known fingerprint, only moves `last_seen`, `last_run_id` and `seen_count` (first_seen, status, task and trace stay); `Tx.SetFindingTask` and `Tx.SetFindingStatus` change one (unknown is `ErrNotFound`), `Store.ListFindings` reads a project's, last seen first |
 | `formal_results` | (`run_id`, `area`), index (`project`, `area`, `checked_at`) | the formal-verification result of a run per area (0084, SCENARIOS FV-12): outcome, tool, version, bounds, counterexample and state graph JSON (capped, `ErrFormalTooLarge`), sync commit, head sha, `checked_at`. `Tx.RecordFormalResult` writes, `FormalResultsByRun` and `FormalResultsByProject` (latest per area) read |
 | `task_gate` | `task_id` | the last gate reading of a task with the phase it gives (0093, SCENARIOS GH-84 to GH-87; spec [gate](gate.md#gate-phase-scenarios-gh-84-to-gh-90)): `head`, `gate_phase` (a `model.GatePhase`), `since` (when that phase began), `read_at`, `reading` (JSON of `model.GateReading`: the four conditions, open and failed checks, the CI start). `Tx.SetGateRecord` replaces it; the scheduler writes it only when a read changes the reading, and `since` only when the phase changes. `Store.GateRecord` and `Store.GateRecordsOf` read it; a reading that is not JSON is `ErrCorrupt`. The row stays when the task leaves `gating`; only a gating task shows it. Not to be confused with `task_loop.gate_phase`, the gate work in flight of the resume state |
+| `task_tombstones` | `id`, index `project` | what stays live of an archived task (0105, OB-43): project, title, state, PR, `superseded_by`, `after_ids`, `created_at`, `finished_at`, `archived_at`, `archive_file`; the trigger `tasks_archived_id` refuses a task insert with an archived id. See [Archive](#archive) |
 | `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
 
 ## Event attrs
@@ -292,9 +293,9 @@ A restart opens the same file and reads:
 
 ## Retention
 
-The store keeps everything but telemetry and old events. Tasks, runs, lifted holds and answered questions are never
-deleted or rewritten. Events are deleted only by `PruneEvents` below the stats watermark (SF-17), which the daily
-retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38). The pass deletes the events of a `done` or
+The store keeps everything but telemetry, old events and archived tasks. Lifted holds and answered questions of a live
+task are never deleted or rewritten. Events are deleted only by `PruneEvents` below the stats watermark (SF-17) and by
+the archive pass below, which the daily retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38). The pass deletes the events of a `done` or
 `canceled` task that finished more than `event_retention` ago (default 90 days, `0s` turns it off), and events
 without a task after the shorter of `event_retention` and `model.DaemonEventRetention` (30 days). It keeps
 `capacity_changed` and the newest daemon event of each project and type. A task goes whole: all of its events lie
@@ -303,10 +304,46 @@ daemon events) is its own transaction and writes `pruned_tasks(task_id, events, 
 0097). `Store.PrunedEvents` reads that row, so the task detail, its event page, `fanin task events` and the task page
 say "older events pruned" instead of showing a silent gap (OB-39). Past the window, a task's history is its task row,
 runs, questions and `task_facts`. The event write budget (see Transactions) keeps a runaway writer of observation
-events from filling the log inside the window. Archiving whole tasks is a separate decision with its own ADR.
-Archiving is proposed in [ADR-0022](../adr/0022-archive-finished-tasks.md): a `done` or `canceled` task whose last state
-change is older than `archive_after` (default 7 days) and that nothing live waits on moves to a separate archive file,
-and a tombstone stays live; `failed` tasks stay live. Until that ADR is accepted and implemented, the rule above holds.
+events from filling the log inside the window.
+
+### Archive
+
+Whole tasks leave the live store once they finished more than `archive_after` ago (default 336h, 14 days,
+`model.DefaultArchiveAfter`; `0s` turns it off) ([ADR-0022](../adr/0022-archive-finished-tasks.md), OB-40 to OB-45).
+After the event prune, the daily retention pass calls `Store.ArchiveTasks` in batches of `ArchiveBatchTasks` (100)
+until one is not full. A batch takes a `done` or `canceled` task whose `task_facts.finished_at` lies before the
+window, whose events all lie at or below the stats watermark (facts version current), that belongs to no milestone,
+and that no learn task, lease, armed timer, open question, active hold (`fix_task`) or project lock names. `failed`
+tasks stay live.
+
+- **Format.** `archive/` beside the store file (`archive.DirOf`), one file `<project>-<YYYY-MM>.jsonl.gz` per project
+  and UTC month the task finished, one JSON line per task sorted by id: `task`, `project`, `finished_at` and `tables`,
+  each table's rows as column maps (bytes as `{"blob": base64}`, text that is not UTF-8 as `{"raw_text": base64}`).
+  The line holds the moved tables `tasks`, `runs`, `run_progress`, `run_transcript`, `run_phase`, `events`,
+  `owner_questions`, `decisions`, `plans`, `task_edits`, `task_files`, `task_attachments`, `blocker_ledgers`,
+  `task_loop`, `task_gate`, `number_reservations`, `queue_wait`, `scope_self_widened` and `budget_checks`, plus
+  copies of `token_usage`, `verify_runs` and `pruned_tasks`, which stay live. Equal lines give equal file bytes.
+- **Write, verify, delete.** The rows are read on one snapshot; each file is read (a corrupt one stops the batch and is
+  never written over), the batch's lines replace the same tasks in it, the file is replaced atomically and read back
+  line by line (`archive.ErrVerify` on a difference). Only then, in one transaction per batch, each task is checked
+  again (it still qualifies and its rows still encode to the archived line, else it stays live and counts as
+  `Changed`), its tombstone is written and its moved rows are deleted, children first. A write or verify failure
+  deletes nothing; a crash before the delete leaves the task live and the next pass rewrites the same bytes.
+- **What stays live.** `task_facts`, `run_facts`, `slot_spans`, the rollups, the token ledger, `verify_runs`,
+  `pruned_tasks`, `task_quality`, `fix_causes` and the CI, learn, suspect and telemetry rows. `deriveTask` keeps the
+  stored facts of a tombstoned task, so a rebuild never needs archived rows.
+- **Tombstones.** `task_tombstones` (migration 0105) keeps the id, project, title, state, PR, `superseded_by`,
+  `after_ids`, creation and finish time, `archived_at` and the archive file. `TaskRef` (store and `Tx`) answers the
+  live row or the tombstone as a task; `Ready`, `ResolveAfter`, `DoneIDsOf` and the intake's wait check use it.
+  `NextTaskID` counts tombstones, and the trigger `tasks_archived_id` refuses an archived id, which `CreateTask`
+  reports as `ErrInvalid`.
+- **Reads.** `Store.ArchivedTask(id, dir)` reads the tombstone and its line and returns an `ArchiveView`: a
+  throwaway store, a fresh file in the temp directory migrated per read (about 0.1 s), holding the task's rows,
+  removed on `Close`. The store takes the archive directory as the `ArchiveFiles` interface (`archive.Dir` in
+  fanind); the line codec is `model.ArchiveLine`. A task
+  without a tombstone is `ErrNotFound`; an unreadable file or a missing line is that archive error
+  (`archive.ErrCorrupt`, `archive.ErrMissing`, `fs.ErrNotExist`), never `ErrNotFound`. The task read of the API uses
+  it ([api](api.md#task-read)). Lists read only the live store.
 
 Telemetry is the exception (arch review E06, SCENARIOS SQ-17 to SQ-20). Two tables hold the high-frequency signals no
 decision reads from the event log. `telemetry(id, at, project, task_id, run_id, kind, attrs)` holds `token_usage` (the

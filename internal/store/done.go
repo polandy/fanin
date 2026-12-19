@@ -36,7 +36,9 @@ func (s *Store) DoneIDsOf(ctx context.Context, ids []model.TaskID) (map[model.Ta
 		return out, nil
 	}
 	marks, args := taskMarks(ids)
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM tasks WHERE state = ? AND id IN (`+marks+`)`,
+	marks = placeholders(2, len(ids))
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM tasks WHERE state = ?1 AND id IN (`+marks+`)
+		UNION SELECT id FROM task_tombstones WHERE state = ?1 AND id IN (`+marks+`)`,
 		append([]any{string(model.TaskDone)}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read which of %d tasks are done: %w", len(ids), err)
