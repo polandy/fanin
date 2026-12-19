@@ -117,3 +117,23 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   `fanin overview` prints `intake warnings (n)`.
 - Source: owner task fanin-564. Test: `internal/api/task_routes_test.go`, `cmd/fanin/cmd_overview_test.go`.
   Mark: CHANGES (new).
+
+**IN-19**
+- Given: a cron entry with a `precheck` command whose due date has come.
+- Then: the daemon runs `sh -c <precheck>` on the control host first. Exit 0 queues the task as without a
+  precheck. A precheck that cannot start is an error: nothing is queued, the timer stays armed and the date is
+  retried after `intake.CronRetry`.
+- Source: owner task fanin-871 (Orca's `--precheck`). Test: `internal/intake/cron_test.go`. Mark: CHANGES (new).
+
+**IN-20**
+- Given: a cron entry whose precheck exits non-zero, or runs past `precheck_timeout` (default 1m).
+- Then: no task is queued, a `skipped_precheck` event on the project names the entry and the exit code or the
+  timeout, and the next due date is armed as after a fire.
+- Source: owner task fanin-871. Test: `internal/intake/cron_test.go`. Mark: CHANGES (new).
+
+**IN-21**
+- Given: a cron entry with `grace`, and `fanind` down past its due date.
+- Then: a due date no older than `grace` fires once as in IN-4; an older one queues nothing and logs one
+  `cron_missed` event on the project naming the entry and the due date; the next due date is armed either way.
+  Without `grace` a missed date always fires (IN-4).
+- Source: owner task fanin-871. Test: `internal/intake/cron_test.go`. Mark: CHANGES (new).

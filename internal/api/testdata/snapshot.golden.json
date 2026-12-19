@@ -654,7 +654,9 @@
       "driven",
       "gate_phase",
       "confirmation_requested",
-      "confirmation_closed"
+      "confirmation_closed",
+      "skipped_precheck",
+      "cron_missed"
     ],
     "refresh_types": [
       "task_created",
@@ -761,7 +763,9 @@
       "driven",
       "gate_phase",
       "confirmation_requested",
-      "confirmation_closed"
+      "confirmation_closed",
+      "skipped_precheck",
+      "cron_missed"
     ]
   },
   "last_seq": 13
