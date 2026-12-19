@@ -289,3 +289,58 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   prune mark is a 500, never a page without the notice.
 - Source: [ADR-0025](../adr/0025-event-retention.md). Test: `internal/api/pruned_events_test.go`,
   `cmd/fanin/cmd_task_history_test.go`, `scripts/render/taskpage.test.js`. Mark: CHANGES (new).
+
+**OB-40**
+- Given: `archive_after` (default 336h, `0s` turns it off) and the daily retention pass (OB-17).
+- Then: after the event prune, the pass calls `Store.ArchiveTasks` with `now - archive_after` in batches of
+  `store.ArchiveBatchTasks`, until one is not full, and logs `sched: tasks archived` with the counts. A batch takes a
+  `done` or `canceled` task whose facts finished before the window, whose events all lie at or below the stats
+  watermark, that belongs to no milestone and that no learn task, lease, timer, open question, active hold or project
+  lock names. It writes each task as one line (its rows by table) into `archive/<project>-<YYYY-MM>.jsonl.gz` beside
+  the store (the month the task finished, UTC), then deletes the moved rows and writes a `task_tombstones` row. A
+  `failed`, open or young task stays. `task_facts`, `run_facts`, the token ledger and the verify runs stay live; a
+  stats rebuild keeps an archived task's facts. A negative or non-duration value is a config error; the key is live.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md), `docs/user/configuration.md`. Test:
+  `internal/store/archive_test.go`, `internal/archive/archive_test.go`, `internal/sched/archive_test.go`,
+  `internal/config/event_retention_test.go`. Mark: CHANGES (new).
+
+**OB-41**
+- Given: a task that is only a tombstone.
+- Then: `GET /api/v1/tasks/{id}`, and so `fanin task show`, loads its archive line into a throwaway store and answers
+  the same `wire.TaskDetail` as before archiving. A task never archived is still a 404. A missing or corrupt archive
+  file, or a file without the task's line, is a 500 naming the file, never a 404 and never an empty history.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md). Test: `internal/api/archive_read_test.go`,
+  `internal/store/archive_test.go`. Mark: CHANGES (new).
+
+**OB-42**
+- Given: an archive batch.
+- Then: the order is write, verify, delete. The archive file is replaced atomically and read back; a write or
+  read-back failure deletes nothing and is logged as `sched: archive failed`, fails no step and runs again after
+  `sched.RetentionRetry`. A crash between the write and the delete leaves the task live; the next pass writes the
+  same line again, giving the same file bytes and no second line. A task whose rows changed after the copy stays live
+  (`changed`) and is taken by a later batch. A corrupt existing file is never written over.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md). Test: `internal/store/archive_test.go`,
+  `internal/archive/archive_test.go`, `internal/sched/archive_test.go`. Mark: CHANGES (new).
+
+**OB-43**
+- Given: archived tasks.
+- Then: their ids stay taken: the next task id counts the tombstones and a create with an archived id is
+  `ErrInvalid`. A wait (`after`) on an archived task, its `superseded_by` chain, the ready check, `DoneIDsOf` and the
+  intake's wait check read the tombstone's state, title and chain like the live row.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md). Test: `internal/store/archive_test.go`. Mark: CHANGES
+  (new).
+
+**OB-44**
+- Given: the archive directory.
+- Then: `fanin archive verify` re-reads every file and prints its size, tasks and rows per table, then checks that
+  every tombstone's file holds its line; an unreadable file, a lost file or a lost line fails the command. `fanin
+  doctor` shows a `store-archive` row with the archived task count, the file count and their total size.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md). Test: `cmd/fanin/cmd_archive_test.go`,
+  `internal/archive/archive_test.go`, `internal/doctor/doctor_test.go`. Mark: CHANGES (new).
+
+**OB-45**
+- Given: `fanin backup`.
+- Then: after the store copy it copies every archive file into `archive/` of the backup directory, replacing each
+  copy atomically; a copy that fails fails the backup.
+- Source: [ADR-0022](../adr/0022-archive-finished-tasks.md), `docs/user/operation.md`. Test:
+  `cmd/fanin/cmd_archive_test.go`. Mark: CHANGES (new).

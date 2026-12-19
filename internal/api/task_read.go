@@ -33,6 +33,9 @@ func registerTaskRead(r *Registry) {
 				return
 			}
 			d, err := buildTaskDetail(r.Context(), s, model.TaskID(id))
+			if errors.Is(err, store.ErrNotFound) && s.cfg.Archive != nil {
+				d, err = s.archivedDetail(r.Context(), model.TaskID(id))
+			}
 			switch {
 			case errors.Is(err, store.ErrNotFound):
 				WriteError(w, http.StatusNotFound, wire.CodeNotFound,

@@ -30,7 +30,7 @@ func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, 
 		if t, ok := byID[id]; ok {
 			return t, nil
 		}
-		return s.Task(ctx, id)
+		return s.TaskRef(ctx, id)
 	}
 	var ready []model.Task
 	for _, t := range tasks {
@@ -54,25 +54,27 @@ func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, 
 
 // ResolveAfter returns the end of the superseded_by chain from task id (see SCENARIOS CH-17).
 func (s *Store) ResolveAfter(ctx context.Context, id model.TaskID) (model.TaskID, error) {
-	end, err := model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return s.Task(ctx, id) })
+	end, err := model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return s.TaskRef(ctx, id) })
 	return end.ID, err
 }
 
 // ResolveAfter returns the end of the superseded_by chain from task id inside the transaction (CH-17).
 func (t *Tx) ResolveAfter(ctx context.Context, id model.TaskID) (model.Task, error) {
-	return model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return t.Task(ctx, id) })
+	return model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return t.TaskRef(ctx, id) })
 }
 
-// NextTaskID returns the first unused "<project>-<n>" ID, counting from the project's task count.
+// NextTaskID returns the first unused "<project>-<n>" ID, counting from the project's live and archived tasks; an
+// archived task's id is never handed out again (SCENARIOS OB-43).
 func (t *Tx) NextTaskID(ctx context.Context, project string) (model.TaskID, error) {
 	var n int
-	if err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE project = ?`, project).Scan(&n); err != nil {
+	if err := t.tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM tasks WHERE project = ?1) +
+		(SELECT COUNT(*) FROM task_tombstones WHERE project = ?1)`, project).Scan(&n); err != nil {
 		return "", fmt.Errorf("store: count tasks of project %q: %w", project, err)
 	}
 	for {
 		n++
 		id := model.TaskID(fmt.Sprintf("%s-%d", project, n))
-		if _, err := readTask(ctx, t.tx, id); err != nil {
+		if _, err := readTaskRef(ctx, t.tx, id); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				return id, nil
 			}

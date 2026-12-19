@@ -123,6 +123,8 @@ type Config struct {
 	PRImages PRImager
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
+	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
+	Archive ArchiveOpener
 	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
 	Fleet Fleet
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.

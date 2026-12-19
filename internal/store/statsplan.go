@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -183,6 +184,9 @@ func writeStats(ctx context.Context, tx *sql.Tx, now time.Time, p *statsPlan) er
 // the task's events were pruned, since its stored facts are final (ADR-0025).
 func deriveTask(ctx context.Context, q querier, now time.Time, id model.TaskID, upTo int64) (derivedTask, error) {
 	if _, pruned, err := prunedMark(ctx, q, id); err != nil || pruned {
+		return derivedTask{id: id, keep: true}, err
+	}
+	if _, err := readTombstone(ctx, q, id); !errors.Is(err, ErrNotFound) {
 		return derivedTask{id: id, keep: true}, err
 	}
 	in, err := statsInput(ctx, q, id, upTo)

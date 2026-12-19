@@ -45,7 +45,7 @@ type PrunedMark struct {
 }
 
 // PruneEvents deletes one batch of events the stats layer has consumed and will not need again, in one transaction
-// (SCENARIOS SF-17, ADR-0025). It is the only path that deletes events. A task goes whole: only a terminal task whose
+// (SCENARIOS SF-17, ADR-0025). Besides ArchiveTasks it is the only path that deletes events. A task goes whole: only a terminal task whose
 // facts finished before b.Before and whose events all lie at or below the watermark and before b.Before, and it gets
 // a pruned_tasks mark in the same transaction. A daemon event goes once it is below the watermark and before
 // b.DaemonBefore, unless it is a capacity change or the newest event of its project and type. While the stored facts

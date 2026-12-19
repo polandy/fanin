@@ -108,7 +108,8 @@
 - Source: —. Test: `internal/store/rollup_test.go`. Mark: CHANGES (metrics M06).
 
 **SF-17**
-- `Store.PruneEvents` (event retention, ADR-0025) is the only path that deletes events. It deletes only events at or
+- `Store.PruneEvents` (event retention, ADR-0025) and `Store.ArchiveTasks` (ADR-0022, OB-40, after a verified
+  archive write) are the only paths that delete events. `PruneEvents` deletes only events at or
   below the stats watermark. A task goes whole: only a terminal task whose facts finished before the window and
   whose events all lie below the watermark and before the window, never an open task of any age. It never deletes a
   `capacity_changed` event or the newest daemon event of a project and type, and nothing while the stored facts
