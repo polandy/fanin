@@ -67,6 +67,12 @@ func triageRigWith(t *testing.T, upgrade string, tr *fakeTriager) (*mergeRig, *f
 // triageRigLog is triageRigWith with the failed CI log reader fl.
 func triageRigLog(t *testing.T, upgrade string, tr *fakeTriager, fl FailLogs) (*mergeRig, *fakeTriager) {
 	t.Helper()
+	return triageRigMain(t, upgrade, tr, fl, nil)
+}
+
+// triageRigMain is triageRigLog with the main-test reader mt.
+func triageRigMain(t *testing.T, upgrade string, tr *fakeTriager, fl FailLogs, mt MainTests) (*mergeRig, *fakeTriager) {
+	t.Helper()
 	cfg := mergeConfig()
 	p := &cfg.Projects[0]
 	p.Budgets.FixRoundsPerRun = 4
@@ -77,6 +83,7 @@ func triageRigLog(t *testing.T, upgrade string, tr *fakeTriager, fl FailLogs) (*
 	if fl != nil {
 		r.failLog = fl
 	}
+	r.mainTests = mt
 	r.start()
 	return r, tr
 }
@@ -430,6 +437,60 @@ func TestTriageRecordedDecisions(t *testing.T) {
 		got := tr.requests()[0].Decisions
 		if len(got) != 1 || !strings.Contains(got[0], "parse or read?") || !strings.Contains(got[0], "read") {
 			t.Errorf("triage decisions = %q, want the recorded decision with its question and chosen option", got)
+		}
+	})
+}
+
+// see SCENARIOS TR-3
+func TestTriageFlakyChecksMain(t *testing.T) {
+	const (
+		diag = "locator.click timed out"
+		head = "abc1234"
+		log  = "test\tRun tests\t2026-12-01T10:00:00Z --- FAIL: TestGrid (0.01s)\n" +
+			"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
+	)
+	flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: diag}
+	run := func(t *testing.T, mt *fakeMainTests) (*mergeRig, string) {
+		r, _ := triageRigMain(t, "", &fakeTriager{res: flaky}, &fakeFailLog{log: log}, mt)
+		a1 := r.startPR("a1", "")
+		r.redRound(a1, 1)
+		r.redRound(a1, 2)
+		r.report(a1, donePR)
+		return r, r.nudgedWith(a1, 3)
+	}
+
+	t.Run("TR-3_a_timeout_red_that_passes_on_main_queues_no_fix_task_and_nudges_the_worker", func(t *testing.T) {
+		r, text := run(t, &fakeMainTests{res: MainTest{Head: head, Passed: true}})
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none", got)
+		}
+		want := fmt.Sprintf(MainGreenDetail, "ex.com/p.TestGrid", head)
+		if !strings.Contains(text, want) {
+			t.Errorf("fix nudge = %q, want %q", text, want)
+		}
+		if got := r.events("a1", model.EventTriaged); len(got) != 1 || !strings.Contains(got[0], want) {
+			t.Errorf("triaged events = %v, want one naming %q", got, want)
+		}
+		if !contains(r.events("a1", model.EventWorkerNudged), string(prompt.NudgeFix)) {
+			t.Errorf("nudges = %v, want a fix nudge", r.events("a1", model.EventWorkerNudged))
+		}
+	})
+
+	t.Run("TR-3_a_timeout_red_that_fails_on_main_too_queues_the_fix_task", func(t *testing.T) {
+		r, _ := run(t, &fakeMainTests{res: MainTest{Head: head}})
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Fatalf("fix tasks = %v, want one", got)
+		}
+		want := fmt.Sprintf(MainRedDetail, "ex.com/p.TestGrid", head)
+		if got := r.events("a1", model.EventTriaged); len(got) != 1 || !strings.Contains(got[0], want) {
+			t.Errorf("triaged events = %v, want one naming %q", got, want)
+		}
+	})
+
+	t.Run("TR-3_an_unreadable_main_result_queues_the_fix_task_as_before", func(t *testing.T) {
+		r, _ := run(t, &fakeMainTests{err: errors.New("forge down")})
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Fatalf("fix tasks = %v, want one", got)
 		}
 	})
 }
