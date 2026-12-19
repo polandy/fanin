@@ -58,7 +58,8 @@ func TestHealingMerge(t *testing.T) {
 	t.Run("MG-18_a_red_that_the_healing_merge_did_not_heal_keeps_the_hold_and_the_next_merge", func(t *testing.T) {
 		healed := redBase()
 		healed.SHA = redSHA2
-		r := healRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase(), healed}})
+		// the fix task's nothing reads the base once (MG-35), the healing merge once, then a2's merge
+		r := healRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase(), redBase(), healed}})
 		r.goMerge("a1")
 		r.until(r.taskIn("a1", model.TaskDone))
 		r.goMerge("a2")

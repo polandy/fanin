@@ -145,8 +145,9 @@ func TestCIHoldRecheck(t *testing.T) {
 		if diff := cmp.Diff([]string{string(prompt.NudgeCIFixed)}, r.events(w1.TaskID, model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges of the other run (-want +got):\n%s", diff)
 		}
-		if got := r.events(fix, model.EventWorkerNudged); len(got) != 0 {
-			t.Errorf("nudges of the fix task = %v, want none", got)
+		r.until(func() bool { return len(r.events(fix, model.EventWorkerNudged)) > 0 })
+		if diff := cmp.Diff([]string{string(prompt.NudgeCIGreen)}, r.events(fix, model.EventWorkerNudged)); diff != "" {
+			t.Errorf("nudges of the fix task (-want +got), want only nudge-ci-green (MG-35):\n%s", diff)
 		}
 		if !r.task(fix).FixLane {
 			t.Errorf("fix task %s FixLane = false after the lift, want the lane kept", fix)
