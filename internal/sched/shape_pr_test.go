@@ -1059,10 +1059,10 @@ func TestPRWriteFaults(t *testing.T) {
 		{"GH-9_FP-6_an_unwritable_running_task_sends_no_nudge", "",
 			`BEFORE UPDATE OF state ON tasks WHEN NEW.state = 'running'`, "send a1 back to work", mergeConfig(), redPR()},
 		{"GH-13_FP-6_an_unwritable_green_verdict_never_merges", "",
-			`BEFORE INSERT ON events WHEN NEW.type = 'gate_verdict'`, "record the gate verdict of a1", mergeConfig(),
+			`BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'gate_verdict')`, "record the gate verdict of a1", mergeConfig(),
 			greenPR()},
 		{"OC-7_FP-6_an_unwritable_ready_verdict_never_merges", kindOC,
-			`BEFORE INSERT ON events WHEN NEW.type = 'gate_verdict'`, "record the gate verdict of a1", manual, greenPR()},
+			`BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'gate_verdict')`, "record the gate verdict of a1", manual, greenPR()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

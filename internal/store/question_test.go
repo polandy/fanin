@@ -430,10 +430,7 @@ func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
 			ctx := context.Background()
 			createTasks(t, s, "t1")
 			for _, typ := range []model.EventType{model.EventQuestionAsked, model.EventQuestionAnswered, model.EventOwnerIntervened, model.EventReviewResult} {
-				if _, err := s.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
-					to_state, actor, attrs) VALUES (?, ?, 't1', '', ?, '', '', '', '', ?)`, string(typ), project, toDB(t0), bad); err != nil {
-					t.Fatal(err)
-				}
+				rawEvent(t, s, typ, project, "t1", toDB(t0), "", "", bad)
 			}
 			q := question("t1")
 			q.Arbiter = true
@@ -447,7 +444,7 @@ func TestInvalidEventAttrsDoNotBlockAnswers(t *testing.T) {
 				return tx.AnswerQuestion(ctx, id, nowLabel, model.AnsweredByOwner)
 			})
 			var agreed string
-			if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(json_extract(attrs, '$.arbiter_agreed'), '') FROM events
+			if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(json_extract(attrs, '$.arbiter_agreed'), '') FROM events_v
 				WHERE type = ? AND json_valid(attrs) AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL`,
 				string(model.EventQuestionAnswered)).Scan(&agreed); err != nil {
 				t.Fatal(err)

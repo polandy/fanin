@@ -40,12 +40,12 @@ func (s *Store) AfterWindowData(ctx context.Context, project string, since time.
 		marks[i] = "?"
 		args = append(args, string(typ))
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE at > ? AND (? = '' OR project = ?)
-		AND type IN (`+strings.Join(marks, ", ")+`) ORDER BY seq`, args...)
+	rows, err = s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.at > ? AND (? = '' OR e.project_id = `+projectID+`)
+		AND e.type_id IN (SELECT id FROM event_types WHERE name IN (`+strings.Join(marks, ", ")+`)) ORDER BY e.seq`, args...)
 	if err != nil {
 		return model.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
 	}
-	if in.Events, err = scanAll(rows, scanEvent); err != nil {
+	if in.Events, err = s.evq().all(ctx, rows); err != nil {
 		return model.AfterWindowInput{}, fmt.Errorf("store: read the events of the after-edges: %w", err)
 	}
 	return in, nil

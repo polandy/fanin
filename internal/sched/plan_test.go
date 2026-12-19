@@ -513,7 +513,7 @@ func TestPlanStopRequeues(t *testing.T) {
 		h.withOwner()
 		h.planner = pl
 		stopRun(h, pl)
-		h.sql(`CREATE TRIGGER fault_requeue BEFORE INSERT ON events WHEN NEW.type = 'plan_requeued'
+		h.sql(`CREATE TRIGGER fault_requeue BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'plan_requeued')
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		h.start()
 		h.addTask(planTask("p1"))
