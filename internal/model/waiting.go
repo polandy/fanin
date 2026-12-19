@@ -46,6 +46,8 @@ type WaitInput struct {
 	// Open are the open tasks, by ID; Done holds the IDs of the done ones.
 	Open map[TaskID]Task
 	Done map[TaskID]bool
+	// Hooks holds the post-merge hook outcome of the done tasks a verified after edge names.
+	Hooks map[TaskID]HookOutcome
 	// Skips are the pile-up and hold skips of the queued tasks (see Evaluate).
 	Skips map[TaskID]Skip
 	// Asked holds the tasks with an open owner question.
@@ -170,6 +172,7 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 		return Waiting{}, false
 	}
 	root, seen := first, map[TaskID]bool{t.ID: true, first: true}
+	holder := t
 	for {
 		rt, open := in.Open[root]
 		if !open || rt.State != TaskQueued {
@@ -179,12 +182,14 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 		if !ok || seen[next] {
 			break
 		}
-		root, seen[next] = next, true
+		holder, root, seen[next] = rt, next, true
 	}
 	var why string
 	class := WaitPlanned
 	rt, open := in.Open[root]
 	switch {
+	case in.Done[root]:
+		why, class = verifiedWait(holder, root, in), WaitStuck
 	case !open:
 		why, class = "is canceled", WaitStuck
 	case rt.State == TaskQueued:
@@ -205,7 +210,7 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 
 // openAfter returns the first task in t.After that is not done.
 func openAfter(t Task, in WaitInput) (TaskID, bool) {
-	i := slices.IndexFunc(t.After, func(id TaskID) bool { return !in.Done[id] })
+	i := slices.IndexFunc(t.After, func(id TaskID) bool { return !in.Done[id] || verifiedWait(t, id, in) != "" })
 	if i < 0 {
 		return "", false
 	}
