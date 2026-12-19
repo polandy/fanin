@@ -441,3 +441,10 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: incident 2026-12-16/17 (honeycomb: main CI red, fixed by another task's merge; the fix task reported
   nothing and the owner had to answer two questions by hand). Test: `internal/sched/ci_green_test.go`,
   `internal/sched/merge_ci_test.go`. Mark: NEW.
+
+**MG-36**
+- Given: a merge the forge refuses because the PR head moved after the gate (MG-33), repeatedly.
+- Then: each refusal drops the old verdict and runs the whole gate again on the new head; no merge is ever bound to
+  a head other than the gated one. The `merge.moved_rounds`-th (default 3) consecutive refusal merges nothing and asks
+  the owner (needs_owner); a merge, a conflict or an owner question resets the count.
+- Source: owner task fanin-1070. Test: `internal/sched/moved_rounds_test.go`. Mark: NEW.
