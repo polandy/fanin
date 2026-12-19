@@ -83,7 +83,8 @@ These scenarios cover how merges are serialised and what happens after one.
   - The fix's merge lifts the hold and nudges the other workers with `NUDGE_CI_FIXED`.
   - A ci hold marks its fix task as fix lane for good (`tasks.fix_lane`, also for `hold add ci --fix` and `hold
     fix`): a lifted hold (e.g. a green base) leaves the running fix in the lane, and the lift nudges every live
-    worker but the fix task.
+    worker but the fix task with `NUDGE_CI_FIXED`; a green lift tells the fix task itself with `nudge-ci-green`
+    (MG-35).
   - A failed nudge is named in the lift line.
   - `--ci-fix` without a hold merges like any task.
   - Only a failed newest completed run of a check on the base head opens a hold; a cancelled, skipped or
@@ -226,7 +227,8 @@ These scenarios cover how merges are serialised and what happens after one.
 
 **MG-17**
 - Given: a ci hold on a red base head that no code fix can clear (a check that reads only the head commit, e.g. a
-  trailer check, fails for a squash commit already on main) and its fix task reports `nothing`.
+  trailer check, fails for a squash commit already on main) and its fix task reports `nothing` while the base is
+  still red (a green base ends the fix task `done` instead, MG-35).
 - Then: the fix task is `needs_owner` with a `stuck` question whose options are `lift ci hold` (recommended; the next
   merge clears main), `requeue fix` (takes the owner's hint as text and queues the fix task again with it) and `keep
   ci hold`. fanin never answers it on its own. `requeue fix` without a hint is refused. A `needs_owner` fix task
@@ -417,3 +419,25 @@ These scenarios cover how merges are serialised and what happens after one.
   nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
   `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
 - Source: fanin-905. Test: `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.
+
+**MG-35**
+- Given: a ci hold on red base head R with its fix task, and the base turns green without the fix (another task's
+  merge fixed it).
+- Then:
+  - The ci hold timer or the next held merge reads the base: green on the base head lifts the hold by itself
+    (`hold_lifted` `ci hold <id> lifted: <base> green at <sha>`, log line `sched: ci hold lifted`). A green read is
+    of a head newer than R unless the head is not R and every check on it ended before the hold opened: that is an
+    older head (a stale read), the hold stays and `sched: ci hold stays, the green base head is older than its red
+    head` is logged. A check without a time proves nothing. A green re-run on R itself still lifts the hold (MG-8).
+  - The lift tells the fix task: a live fix run gets `nudge-ci-green` (merge the base; keep a change of value, else
+    close its PR and report `nothing`); a fix task waiting on the owner after it reported `nothing` ends `done` with
+    `ci fix not needed, the red base is green again: <text>` and its stuck and parked questions close. A queued fix
+    task is cancelled as before (MG-8).
+  - A fix task that reports `nothing` while its hold stands reads the base first: a green newer head lifts the hold
+    and ends the task `done` with the same detail, no `needs_owner`, no question. Still red, unsettled, an older
+    head or an unreadable base keeps the hold and asks the owner once, as in MG-17 (unreadable names the error).
+  - A fix task with an open PR is never dropped silently: the `hold_lifted` cause and its done detail end with
+    `; fix task <id> keeps PR #<n> open`.
+- Source: incident 2026-12-16/17 (honeycomb: main CI red, fixed by another task's merge; the fix task reported
+  nothing and the owner had to answer two questions by hand). Test: `internal/sched/ci_green_test.go`,
+  `internal/sched/merge_ci_test.go`. Mark: NEW.

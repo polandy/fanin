@@ -98,15 +98,7 @@ func (s *Scheduler) recheck(ctx context.Context, p config.Project, h model.Hold)
 	if h.Scope == model.HoldScopeBranches {
 		return false, nil, nil
 	}
-	head, readErr := s.d.BaseCI.BaseChecks(ctx, p)
-	if readErr != nil {
-		return false, readErr, nil
-	}
-	if v, _ := baseVerdict(head.Checks); v != ciGreen {
-		return false, nil, nil
-	}
-	lifted, err = s.liftGreen(ctx, p, h, head.SHA)
-	return lifted, nil, err
+	return s.liftIfGreen(ctx, p, h)
 }
 
 // ciUnreadable logs a failed re-read of hold h and tells the owner once until a read succeeds.
@@ -138,7 +130,7 @@ func (s *Scheduler) fixCancelled(ctx context.Context, p config.Project, id model
 				log.WarnContext(ctx, CIUnreadLog, "hold", h.ID, "err", err)
 			}
 			if v, _ := baseVerdict(head.Checks); err == nil && v == ciGreen {
-				if _, err := s.liftGreen(ctx, p, h, head.SHA); err != nil {
+				if _, err := s.liftGreen(ctx, p, h, head); err != nil {
 					log.ErrorContext(ctx, "sched: cannot lift the ci hold of a cancelled fix task", "hold", h.ID,
 						"err", err)
 				}

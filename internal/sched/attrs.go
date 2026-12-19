@@ -21,6 +21,7 @@ var nudgeKinds = map[prompt.Name]model.NudgeKind{
 	prompt.NudgeStall:        model.NudgeKindStall,
 	prompt.NudgeRegate:       model.NudgeKindRegate,
 	prompt.NudgeCIFixed:      model.NudgeKindCIFixed,
+	prompt.NudgeCIGreen:      model.NudgeKindCIFixed,
 	prompt.NudgeFix:          model.NudgeKindFix,
 	prompt.NudgeReview:       model.NudgeKindReview,
 	prompt.NudgeVerify:       model.NudgeKindVerify,
