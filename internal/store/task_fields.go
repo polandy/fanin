@@ -10,11 +10,20 @@ import (
 
 // SetTaskAfter replaces the tasks that task id waits on; the caller logs why (see SCENARIOS OA-12).
 func (t *Tx) SetTaskAfter(ctx context.Context, id model.TaskID, after []model.TaskID) error {
+	return t.SetTaskAfterLevels(ctx, id, after, nil)
+}
+
+// SetTaskAfterLevels is SetTaskAfter with the verified edges named: nil keeps those of the current waits that stay, a
+// list replaces them (SCENARIOS CH-64).
+func (t *Tx) SetTaskAfterLevels(ctx context.Context, id model.TaskID, after, verified []model.TaskID) error {
 	cur, err := readTask(ctx, t.tx, id)
 	if err != nil {
 		return err
 	}
-	enc, err := encodeAfter(after, cur.AfterVerified)
+	if verified == nil {
+		verified = cur.AfterVerified
+	}
+	enc, err := encodeAfter(after, verified)
 	if err != nil {
 		return fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
