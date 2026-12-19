@@ -38,12 +38,16 @@ func projectInfo(src config.Source) api.ProjectResolver {
 				budgets[string(state)] = int64(d.Std() / time.Second)
 			}
 		}
-		var parallel string
-		if p.SerialParallel == config.SerialParallelDisjoint {
+		var parallel, defLane string
+		var lanes []string
+		switch {
+		case p.SerialParallel == config.SerialParallelDisjoint:
 			parallel = p.SerialParallel
+		case p.LanesOn():
+			parallel, lanes, defLane = p.SerialParallel, p.LaneNames(), p.DefaultLane()
 		}
 		return wire.ProjectInfo{StateBudgets: budgets, Host: p.Host, Forge: p.Forge, WorkerKind: p.WorkerKind,
-			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, ReturnSlots: p.ReturnSlots, Serial: p.Serial, SerialParallel: parallel, Color: color,
+			Runtime: cfg.WorkerKinds[p.WorkerKind].Runtime, MaxParallel: p.MaxParallel, MaxActivePRs: p.MaxActivePRs, MaxParkedPRs: p.MaxParkedPRs, ReturnSlots: p.ReturnSlots, Serial: p.Serial, SerialParallel: parallel, Lanes: lanes, DefaultLane: defLane, Color: color,
 			ColorSource: source}, nil
 	}
 }

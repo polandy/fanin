@@ -150,6 +150,8 @@ type Service struct {
 	milestones MilestoneAnswerer
 	// guardPaths returns a project's quality.guard_paths; nil means none.
 	guardPaths func(project string) []string
+	// laneCheck checks a lane name against a project's lanes; nil refuses every lane (CH-66).
+	laneCheck LaneCheck
 	// batchStep runs after each op of a queue batch, inside its transaction; a test seam, nil in production.
 	batchStep func(i int)
 	// answering serialises answers, so one question is never delivered twice.

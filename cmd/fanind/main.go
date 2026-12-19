@@ -207,6 +207,13 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.loops.Go(ctx, loopDBSize, sizeWatch.Run)
 	svc := owner.New(st, owner.NoDeliverer{}, log)
 	svc.SetNotifier(notify.Questions{N: notifier})
+	svc.SetLaneCheck(func(project, lane string) error {
+		p, ok := live.Current().Project(project)
+		if !ok {
+			return fmt.Errorf("project %s is no longer configured; check the config", project)
+		}
+		return p.CheckLane(lane)
+	})
 	svc.SetGuardPaths(func(project string) []string {
 		if p, ok := live.Current().Project(project); ok && p.Quality != nil {
 			return p.Quality.GuardPaths

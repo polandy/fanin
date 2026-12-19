@@ -18,8 +18,12 @@ type ProjectInfo struct {
 	ReturnSlots int `json:"return_slots,omitempty"`
 	// Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial bool `json:"serial,omitempty"`
-	// SerialParallel is serial_parallel, empty while off; disjoint is its only other value (SCENARIOS CH-60).
+	// SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
 	SerialParallel string `json:"serial_parallel,omitempty"`
+	// Lanes are the lane names of a serial_parallel lanes project in config order and DefaultLane the one without
+	// paths (SCENARIOS CH-64).
+	Lanes       []string `json:"lanes,omitempty"`
+	DefaultLane string   `json:"default_lane,omitempty"`
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`
@@ -48,3 +52,9 @@ type ProjectInfo struct {
 	// FixLane is the project's current fix lane task; absent while the lane is empty (SCENARIOS WD-27).
 	FixLane *FixLane `json:"fix_lane,omitempty"`
 }
+
+// The serial_parallel values ProjectInfo carries (SCENARIOS CH-60, CH-64).
+const (
+	SerialParallelDisjoint = "disjoint"
+	SerialParallelLanes    = "lanes"
+)

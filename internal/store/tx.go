@@ -146,6 +146,11 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		return fmt.Errorf("store: create task %q: %w", task.ID, err)
 	}
 	t.touch(task.ID)
+	if task.Lane != "" {
+		if err := t.SetTaskLane(ctx, task.ID, task.Lane); err != nil {
+			return err
+		}
+	}
 	if err := t.createFacts(ctx, task.ID); err != nil {
 		return err
 	}

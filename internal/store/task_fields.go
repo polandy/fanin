@@ -52,6 +52,27 @@ func (t *Tx) SetTaskPriority(ctx context.Context, id model.TaskID, p model.Prior
 	return nil
 }
 
+// SetTaskLane sets the lane of task id; the caller checks the name against the project's lanes (SCENARIOS CH-66).
+func (t *Tx) SetTaskLane(ctx context.Context, id model.TaskID, lane string) error {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return err
+	}
+	if _, err := t.tx.ExecContext(ctx, `UPDATE tasks SET lane = ?, updated_at = ?, revision = revision + 1
+		WHERE id = ?`, lane, toDB(t.now), string(id)); err != nil {
+		return fmt.Errorf("store: set lane of task %q: %w", id, err)
+	}
+	return nil
+}
+
+// TaskLane reads the lane of task id inside the transaction (SCENARIOS CH-66).
+func (t *Tx) TaskLane(ctx context.Context, id model.TaskID) (string, error) {
+	var lane string
+	if err := t.tx.QueryRowContext(ctx, `SELECT lane FROM tasks WHERE id = ?`, string(id)).Scan(&lane); err != nil {
+		return "", notFound(err, "task", string(id))
+	}
+	return lane, nil
+}
+
 // SetTaskAllowedPaths replaces the file scope of task id; the caller validates paths with scope.Validate.
 func (t *Tx) SetTaskAllowedPaths(ctx context.Context, id model.TaskID, paths []string) error {
 	if _, err := readTask(ctx, t.tx, id); err != nil {
