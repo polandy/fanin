@@ -1,16 +1,15 @@
 package api
 
 import (
-	_ "embed"
 	"net/http"
+
+	devdocs "github.com/polandy/fanin/docs/dev"
 )
 
 const contentTypeYAML = "application/yaml"
 
-// openAPISpec is a copy of docs/dev/openapi.yaml; TestOpenAPIServedWithoutTokenAP1 keeps them equal.
-//
-//go:embed openapi.yaml
-var openAPISpec []byte
+// openAPISpec is docs/dev/openapi.yaml, embedded from its one source.
+var openAPISpec = devdocs.OpenAPI
 
 func init() { RegisterBuiltin(registerOpenAPI) }
 
