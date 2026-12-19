@@ -4,6 +4,10 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -13,7 +17,7 @@ import (
 )
 
 const (
-	learnScenarios = "docs/dev/scenarios/LR.md"
+	learnScenarios = "docs/dev/scenarios/LR-learning-loop.md"
 	learnSpec      = "docs/dev/spec/learn.md"
 	eventFile      = "internal/model/event.go"
 	streamTypes    = "scripts/render/stream-types.json"
@@ -31,6 +35,22 @@ func readFrom(files map[string]string) func(string) ([]byte, error) {
 			return []byte(b), nil
 		}
 		return nil, fs.ErrNotExist
+	}
+}
+
+// listFrom lists the files of files under dir, as os.ReadDir would; a dir without a file is fs.ErrNotExist.
+func listFrom(files map[string]string) func(string) ([]string, error) {
+	return func(dir string) ([]string, error) {
+		var out []string
+		for p := range files {
+			if path.Dir(p) == strings.TrimSuffix(dir, "/") {
+				out = append(out, path.Base(p))
+			}
+		}
+		if len(out) == 0 {
+			return nil, fs.ErrNotExist
+		}
+		return out, nil
 	}
 }
 
@@ -84,7 +104,7 @@ func TestResolveSC21ProtectedNeverImplied(t *testing.T) {
 
 // TestResolveSC22CitedDocs: see SCENARIOS SC-22.
 func TestResolveSC22CitedDocs(t *testing.T) {
-	pages := map[string]string{learnScenarios: scenarioPage, "docs/dev/scenarios/QD.md": "# QD\n\n**QD-1**\n"}
+	pages := map[string]string{learnScenarios: scenarioPage, "docs/dev/scenarios/QD-quota-dispatch.md": "# QD\n\n**QD-1**\n"}
 	tests := []struct {
 		name  string
 		text  string
@@ -96,12 +116,12 @@ func TestResolveSC22CitedDocs(t *testing.T) {
 		{"scenario page not cited", "Implement QD-1.", []string{learnScenarios}, nil, []string{learnScenarios}},
 		{"cited ID missing from its page", "Implement LR-99.", []string{learnScenarios}, nil, []string{learnScenarios}},
 		{"spec page of another area", learnPrompt, []string{"docs/dev/spec/gate.md"}, nil, []string{"docs/dev/spec/gate.md"}},
-		{"cited page without a file", "see ZZ-1", []string{"docs/dev/scenarios/ZZ.md"}, nil, []string{"docs/dev/scenarios/ZZ.md"}},
+		{"cited page without a file", "see ZZ-1", []string{"docs/dev/scenarios/ZZ-none.md"}, nil, []string{"docs/dev/scenarios/ZZ-none.md"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rest, im, err := scope.Resolve(scope.Facts{Allowed: []string{"internal/learn/"}, Text: tt.text,
-				Read: readFrom(pages)}, tt.files, nil)
+				Read: readFrom(pages), List: listFrom(pages)}, tt.files, nil)
 			if err != nil {
 				t.Fatalf("Resolve = %v", err)
 			}
@@ -123,15 +143,25 @@ func TestResolveSC22CitedDocs(t *testing.T) {
 func TestResolveSC22UnreadablePageIsAnError(t *testing.T) {
 	boom := errors.New("disk")
 	_, _, err := scope.Resolve(scope.Facts{Allowed: []string{"a/"}, Text: learnPrompt,
-		Read: func(string) ([]byte, error) { return nil, boom }}, []string{learnScenarios}, nil)
+		Read: func(string) ([]byte, error) { return nil, boom },
+		List: listFrom(map[string]string{learnScenarios: scenarioPage})}, []string{learnScenarios}, nil)
 	if !errors.Is(err, boom) {
 		t.Fatalf("Resolve = %v, want the read error", err)
 	}
 }
 
+func TestResolveSC22UnlistableDirIsAnError(t *testing.T) {
+	boom := errors.New("disk")
+	_, _, err := scope.Resolve(scope.Facts{Allowed: []string{"a/"}, Text: learnPrompt, Read: readFrom(nil),
+		List: func(string) ([]string, error) { return nil, boom }}, []string{learnScenarios}, nil)
+	if !errors.Is(err, boom) {
+		t.Fatalf("Resolve = %v, want the list error", err)
+	}
+}
+
 func TestResolveSC22ProtectedCitedDoc(t *testing.T) {
 	pages := map[string]string{learnScenarios: scenarioPage}
-	rest, im, err := scope.Resolve(scope.Facts{Allowed: []string{"a/"}, Text: learnPrompt, Read: readFrom(pages),
+	rest, im, err := scope.Resolve(scope.Facts{Allowed: []string{"a/"}, Text: learnPrompt, Read: readFrom(pages), List: listFrom(pages),
 		Guard: []string{"docs/dev/spec/"}}, []string{learnSpec, learnScenarios}, nil)
 	if err != nil {
 		t.Fatalf("Resolve = %v", err)
@@ -204,5 +234,26 @@ func TestPostForSC21(t *testing.T) {
 		Description: scope.DescriptionInside + "; " + scope.DescriptionImplied + testX}}
 	if diff := cmp.Diff(want, f.posted); diff != "" || v.State != forge.StatusSuccess {
 		t.Fatalf("posted -want +got:\n%s", diff)
+	}
+}
+
+// TestListDirSC22: see SCENARIOS SC-22.
+func TestListDirSC22(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "LR-learning-loop.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := scope.ListDir(dir)
+	if err != nil {
+		t.Fatalf("ListDir = %v", err)
+	}
+	if diff := cmp.Diff([]string{"LR-learning-loop.md"}, got); diff != "" {
+		t.Fatalf("names -want +got:\n%s", diff)
+	}
+	if _, err := scope.ListDir(filepath.Join(dir, "none")); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("ListDir of a missing dir = %v, want fs.ErrNotExist", err)
 	}
 }

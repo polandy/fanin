@@ -852,7 +852,7 @@ func TestScopeRaisedMarkerSC30(t *testing.T) {
 
 // see SCENARIOS SC-32
 func TestScopeDocsWiden(t *testing.T) {
-	docs := []string{"docs/dev/spec/sweep.md", "docs/dev/scenarios/SW.md"}
+	docs := []string{"docs/dev/spec/sweep.md", "docs/dev/scenarios/SW-sweep.md"}
 	run := func(t *testing.T, files []string) (*mergeRig, model.Run) {
 		t.Helper()
 		cfg := widenConfig()
