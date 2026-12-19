@@ -98,10 +98,9 @@ type deps struct {
 	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
 	reap *sched.ReapTrigger
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
-	loops *loops
-	book  *verify.Book // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
-	// forgeLimiter is the one limiter of every gh call of the process; serveDaemon sets it (SCENARIOS GH-98).
-	forgeLimiter *forge.Limiter
+	loops        *loops
+	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
+	forgeLimiter *forge.Limiter // the one limiter of every gh call of the process; serveDaemon sets it (GH-98)
 }
 
 // RunsDir is the directory next to the store that holds the per-run files (MCP config, pane tail).
@@ -157,11 +156,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	live := config.NewLive(cfg)
 	log := cfg.Logger(d.logOut)
-	d.secrets = childSecrets(cfg)
-	d.drain = drain.New()
-	d.quota = &quota.Backoff{}
-	d.reap, d.book = sched.NewReapTrigger(), verify.NewBook()
-	d.forgeLimiter = forge.NewLimiter(d.clock, cfg.ForgeCalls.MaxConcurrent, cfg.ForgeCalls.MinSpacing.Std())
+	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New(), &quota.Backoff{}
+	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
