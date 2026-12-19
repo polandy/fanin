@@ -150,13 +150,19 @@ func (o *observer) unsent(ctx context.Context, text string) (bool, error) {
 		return false, nil
 	}
 	now := o.r.clock.Now()
-	if !screen.Unsent(text, o.r.lastSent(o.h)) {
+	sent := o.r.lastSent(o.h)
+	if !screen.Unsent(text, sent) {
 		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
 			o.resume = true
 			return true, nil
 		}
 		o.pending = false
 		return false, nil
+	}
+	if !screen.Collapsed(text, sent) {
+		o.resume = false
+		o.pasteBroken(ctx, text)
+		return true, nil
 	}
 	if o.enters < o.r.cfg.UnsentEnters {
 		o.enters, o.entered, o.resume = o.enters+1, now, true
@@ -172,6 +178,17 @@ func (o *observer) unsent(ctx context.Context, text string) (bool, error) {
 			LastWords: screen.LastWords(text), Tail: text, Unsent: true})
 	}
 	return true, nil
+}
+
+// pasteBroken reports fanin's text only partly in the box once, without an Enter or a second paste (AW-63).
+func (o *observer) pasteBroken(ctx context.Context, text string) {
+	if o.stuck {
+		return
+	}
+	o.stuck = true
+	o.move(ctx, phaseIdle)
+	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallPasteBroken,
+		LastWords: screen.LastWords(text), Tail: text})
 }
 
 // shellStall reports a background shell whose screen has not changed for BGShellWindow (AW-5).
@@ -204,6 +221,27 @@ func (o *observer) tick(ctx context.Context) error {
 		o.phase == phaseIdle && o.r.inputCount(o.h) != o.inputs:
 		return o.settle(ctx)
 	}
+	return o.acked(ctx)
+}
+
+// acked re-sends fanin's last paste once when the worker sent no beat after it for AckWait, and reports a re-send
+// that went the same way as one unacknowledged stall; nothing happens while fanin's text is in the box or a dialog
+// shows (AW-62).
+func (o *observer) acked(ctx context.Context) error {
+	if o.pending || o.phase == phaseBlocked {
+		return nil
+	}
+	resend := func(ctx context.Context) error { return o.r.Prompt(ctx, o.h, o.r.lastSent(o.h)) }
+	beats := time.Time{}.Add(o.span(0))
+	if !o.ack.Look(ctx, o.h, beats, func() (int, time.Time) { return o.r.pasted(o.h) }, resend, o.r.logger) {
+		return nil
+	}
+	text, err := o.read(ctx)
+	if err != nil {
+		return err
+	}
+	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnacked,
+		LastWords: screen.LastWords(text), Tail: text})
 	return nil
 }
 

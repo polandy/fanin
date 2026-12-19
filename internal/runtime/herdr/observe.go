@@ -59,6 +59,8 @@ type observation struct {
 	stuck   bool
 	enters  int
 	entered time.Time
+	// ack follows whether the worker acknowledged fanin's last paste (AW-62).
+	ack runtime.AckCheck
 }
 
 // Observe polls herdr and the pane and streams the run's events until ctx ends, the agent is gone or herdr
@@ -69,7 +71,7 @@ func (r *Runtime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runt
 			runtime.ErrInvalidSpec, h.Agent, h.Pane)
 	}
 	ch := make(chan runtime.RunEvent)
-	o := &observation{r: r, h: h, ch: ch, pending: true}
+	o := &observation{r: r, h: h, ch: ch, pending: true, ack: runtime.AckCheck{Acks: r.cfg.Acks, Wait: r.cfg.AckWait}}
 	safego.Go(ctx, r.logger, func(ctx context.Context) {
 		defer close(ch)
 		o.run(ctx)
@@ -110,12 +112,29 @@ func (o *observation) probe(ctx context.Context) (bool, error) {
 	switch st {
 	case StatusBlocked:
 		o.blocked(ctx, text)
+		return false, nil
 	case StatusWorking:
 		o.working(ctx, text)
 	default:
-		return false, o.idle(ctx, text)
+		if err := o.idle(ctx, text); err != nil {
+			return false, err
+		}
 	}
+	o.acked(ctx, text)
 	return false, nil
+}
+
+// acked re-sends fanin's last paste once when the worker sent no beat after it for AckWait, and reports a re-send
+// that went the same way as one unacknowledged stall; nothing happens while fanin's text is in the box (AW-62).
+func (o *observation) acked(ctx context.Context, text string) {
+	if o.pending {
+		return
+	}
+	resend := func(ctx context.Context) error { return o.r.Prompt(ctx, o.h, o.r.lastSent(o.h)) }
+	if o.ack.Look(ctx, o.h, o.r.clock.Now(), func() (int, time.Time) { return o.r.pasted(o.h) }, resend, o.r.logger) {
+		o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallUnacked,
+			LastWords: screen.LastWords(text), Tail: text})
+	}
 }
 
 func (o *observation) agentStatus(ctx context.Context) (string, error) {
@@ -233,12 +252,17 @@ func (o *observation) unsent(ctx context.Context, text string) (bool, error) {
 		return false, nil
 	}
 	now := o.r.clock.Now()
-	if !screen.Unsent(text, o.r.lastSent(o.h)) {
+	sent := o.r.lastSent(o.h)
+	if !screen.Unsent(text, sent) {
 		if o.enters > 0 && now.Sub(o.entered) < o.r.cfg.SubmitGrace {
 			return true, nil
 		}
 		o.pending = false
 		return false, nil
+	}
+	if !screen.Collapsed(text, sent) {
+		o.pasteBroken(ctx, text)
+		return true, nil
 	}
 	if o.enters < o.r.cfg.UnsentEnters {
 		o.enters, o.entered = o.enters+1, now
@@ -253,6 +277,17 @@ func (o *observation) unsent(ctx context.Context, text string) (bool, error) {
 			LastWords: screen.LastWords(text), Tail: text, Unsent: true})
 	}
 	return true, nil
+}
+
+// pasteBroken reports fanin's text only partly in the box once, without an Enter or a second paste (AW-63).
+func (o *observation) pasteBroken(ctx context.Context, text string) {
+	if o.stuck {
+		return
+	}
+	o.stuck = true
+	o.move(ctx, phaseIdle, text)
+	o.emit(ctx, runtime.RunEvent{Type: runtime.RunEventStalled, Reason: runtime.StallPasteBroken,
+		LastWords: screen.LastWords(text), Tail: text})
 }
 
 func (o *observation) blocked(ctx context.Context, text string) {

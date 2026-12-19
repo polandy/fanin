@@ -545,3 +545,31 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
     paths are unchanged.
 - Source: owner task fanin-869 (budget per kind and tier from herdr-spec-kit). Test: `internal/sched/measured_budget_test.go`,
   `internal/model/tokenbudget_test.go`, `internal/metrics/loop_test.go`, `cmd/fanin/cmd_status_test.go`. Mark: NEW.
+
+**AW-62**
+- Given: fanin pastes a message into a running claude worker's box (the start prompt, a nudge, a fix round, an owner
+  answer) on the herdr or hc runtime, and the run has sent at least one liveness beat (`heartbeat` or
+  `hook_progress`, OB-16).
+- Then: the message counts as delivered only once the worker acknowledges it: a beat at or after the send, read from
+  the store. Without one for `AckWait` (5 min) the observer pastes the same text once more and logs `message re-sent,
+  no acknowledgement`; without one for another `AckWait` after the re-send it sends one `stalled` event with reason
+  `unacknowledged` (run attr `unacknowledged`), which takes the AW-10 stall ladder. Nothing is re-sent while fanin's
+  text still sits in the box (AW-8 handles it) or a dialog shows, and a run that never sent a beat (no hooks, no MCP)
+  is not checked. A failed re-send escalates at once. An unreadable beat is no verdict: the check waits for the next
+  probe. Keys and dialog answers are not re-sent.
+- Source: owner task fanin-873 (firstmate: an inbox rung until acknowledged, busy state never guessed). Test:
+  `internal/runtime/ack_test.go`, `internal/runtime/herdr/ack_test.go`, `internal/runtime/hc/ack_test.go`,
+  `internal/sched/unacked_test.go`. Mark: NEW.
+
+**AW-63**
+- Given: fanin's text still in a claude worker's input box when fanin would press Enter on it (the start check SP-6,
+  the confirm step SP-30 and HC-22, the observers' AW-8 Enter).
+- Then: Enter is pressed only when the paste is collapsed into claude's placeholder (`[Pasted text #1 +42 lines]`)
+  or the whole sent text stands in the box (claude leaves a short paste inline). A box that holds only part of the
+  sent text gets no Enter and no second paste: the confirm step answers `ErrPasteBroken` (never `ErrNotSubmitted`, so
+  the AW-45 Enter does not run either) and the observers send one `stalled` event with reason `paste-broken` (run
+  attr `paste_broken`, `Unsent` unset). The scheduler hands such a run over at once, without a stall nudge, since
+  more text pasted onto half a paste only adds to it.
+- Source: owner task fanin-873 (Orca's paste check). Test: `internal/runtime/screen/unsent_test.go`,
+  `internal/runtime/herdr/submit_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/ack_test.go`,
+  `internal/runtime/hc/ack_test.go`, `internal/sched/unacked_test.go`. Mark: NEW.

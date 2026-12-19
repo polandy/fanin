@@ -97,3 +97,45 @@ func TestLastWordsTitledBox_AW48(t *testing.T) {
 		t.Errorf("LastWords() = %q, want it to end with %q, above the titled box", got, want)
 	}
 }
+
+// Enter goes only on a paste claude collapsed, or on the whole sent text inline; a half paste gets none (AW-63).
+func TestCollapsed_AW63(t *testing.T) {
+	box := func(input string) string {
+		return "done\n──── fanin · a task · fanin-873-1 ─\n❯ " + input + "\n────────\n  footer"
+	}
+	const sent = "do the task and push"
+	cases := []struct {
+		name, text, sent string
+		want             bool
+	}{
+		{"collapsed placeholder", box("[Pasted text #1 +42 lines]"), sent, true},
+		{"placeholder, sent text unknown", box("[Pasted text #1 +42 lines]"), "", true},
+		{"placeholder without a box frame", "done\n❯ [Pasted text #2]\n", sent, true},
+		{"whole text inline", box("do the task and push"), sent, true},
+		{"whole text wrapped over lines", "done\n──────\n❯ do the task\n  and push\n──────\n  footer", sent, true},
+		{"whole text in hc's envelope", box(`<hc from="t1 a">do the task and push</hc>`), sent, true},
+		{"half the text inline", box("do the task"), sent, false},
+		{"half the text in hc's envelope", box(`<hc from="t1 a">do the`), sent, false},
+		{"inline text, sent text unknown", box("do the task"), "", false},
+		{"empty box", box(""), sent, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := Collapsed(c.text, c.sent); got != c.want {
+				t.Errorf("Collapsed() = %v, want %v", got, c.want)
+			}
+		})
+	}
+	t.Run("the real inline nudge screen holds only the start of the nudge", func(t *testing.T) {
+		text, err := os.ReadFile(filepath.Join("testdata", inlinePaste))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if Collapsed(string(text), sentNudge) {
+			t.Error("Collapsed() = true on a box that ends in the middle of the nudge, want false")
+		}
+		if !Unsent(string(text), sentNudge) {
+			t.Error("Unsent() = false, want the half paste still recognised as fanin's text")
+		}
+	})
+}

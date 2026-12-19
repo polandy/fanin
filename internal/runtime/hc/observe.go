@@ -48,6 +48,8 @@ type observer struct {
 	floor          int
 	fails          int
 	lastErr        error
+	// ack follows whether the worker acknowledged fanin's last paste (AW-62).
+	ack runtime.AckCheck
 }
 
 // Observe follows the run's terminal through `hc events` until it is gone, hc stays unreadable or ctx ends (HC-9..HC-16).
@@ -55,7 +57,8 @@ func (r *Runtime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan runt
 	if h.Pane == "" {
 		return nil, fmt.Errorf("%w: RunHandle.Pane is empty for agent %q; nothing to observe", runtime.ErrInvalidSpec, h.Agent)
 	}
-	o := &observer{r: r, h: h, ch: make(chan runtime.RunEvent), pending: true}
+	o := &observer{r: r, h: h, ch: make(chan runtime.RunEvent), pending: true,
+		ack: runtime.AckCheck{Acks: r.cfg.Acks, Wait: r.cfg.AckWait}}
 	safego.Go(ctx, r.logger, o.run)
 	return o.ch, nil
 }
