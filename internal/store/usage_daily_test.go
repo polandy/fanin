@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -125,4 +126,36 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 			t.Fatalf("ledger after the failed write = %d rows, %d calls; want the first write only (1, 1)", n, calls)
 		}
 	})
+}
+
+// see SCENARIOS SQ-45: migration 0104 backfills the rollup from the ledger rows already there.
+func TestTokenUsageDailyMigrationBackfills(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0104_token_usage_daily.sql"))
+	if err != nil {
+		t.Fatalf("open before the migration: %v", err)
+	}
+	day := t0.Add(-48 * time.Hour)
+	for i, usd := range []any{nil, 0.5, 0.25} {
+		if _, err := old.db.ExecContext(ctx, `INSERT INTO token_usage (project, task_id, run_id, shape, model, phase,
+			label, input_tokens, cache_creation_tokens, cache_read_tokens, output_tokens, missing, at, usd_eq)
+			VALUES (?, '', '', 'pr', 'opus', 'pick', ?, 10, 1, 2, 3, 0, ?, ?)`, project, "l"+string(rune('a'+i)),
+			toDB(day.Add(time.Duration(i)*24*time.Hour)), usd); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+	if err != nil {
+		t.Fatalf("open with the migration: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	assertRollupEqualsScan(t, s)
+	got := totals(t, s)
+	if len(got) != 1 || got[0].Calls != 3 || got[0].USDEq != nil {
+		t.Fatalf("totals = %+v, want one group of 3 calls and no usd_eq (one row is unpriced)", got)
+	}
 }

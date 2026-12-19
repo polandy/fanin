@@ -329,6 +329,16 @@ them after a few hours. Keeping them as events forever keeps that growth; deleti
 the audit trail for every reader. A separate table that wakes nothing, with daily sums past the window, keeps the
 event log to what decisions read; per-beat detail older than `telemetry_retention` is gone, cost history stays in
 the `token_usage` ledger.
+The token ledger has a daily rollup (SQ-45): `token_usage_daily(day, project, shape, model, phase, …)` holds, per UTC
+day of the row's `at`, the sums `TokenTotals` reads: `calls` (row count), `missing`, `model_calls`, `late_calls`,
+`subagent_tokens`, the four token kinds and `usd_eq` with `usd_unpriced`, the number of rows without a price (a group's
+`usd_eq` is absent while any row of it is unpriced, as in a scan). Triggers on `token_usage` (insert, update, delete)
+apply the change in the same statement, so a growing worker row that crosses midnight, `BackfillCost`'s renames and merges
+and any other writer stay exact, and a failed rollup write fails the ledger write and rolls the transaction back: nothing
+is lost or counted twice. Migration 0104 creates the table and backfills it from the existing ledger. `TokenTotals`
+reads the rollup only; its output, and the API of `TokenTotals`, are unchanged. Why triggers and not a fold of closed
+days: a row's `at` moves forward when it grows, so a folded past day would need unfolding; the trigger moves the row's
+contribution between days instead, and no snapshot scans the ledger.
 Storage maintenance (SQ-29 to SQ-32): the retention pass ends with `Store.Maintain`, outside any `Transition`. It
 runs `PRAGMA wal_checkpoint(TRUNCATE)` on its own connection (busy timeout `BusyTimeout`) once the WAL is
 `WALCheckpointMin` (1 MiB) or larger, since SQLite's automatic checkpoint keeps a smaller one in check, so a reader it waits for
