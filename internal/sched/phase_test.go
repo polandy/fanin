@@ -3,7 +3,7 @@ package sched
 import (
 	"context"
 	"encoding/json"
-	"log/slog"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -72,10 +72,10 @@ func TestRP46DerivePhaseRestartCases(t *testing.T) {
 }
 
 // phaseStore opens a store seeded from the migrated template with the scheduler's phaser installed.
-func phaseStore(t *testing.T, stats *metrics.Loop, logs *syncBuffer) *store.Store {
+func phaseStore(t *testing.T, stats *metrics.Loop) *store.Store {
 	t.Helper()
 	h := newHarness(t, testConfig())
-	h.st.SetPhaser(phaser{log: slog.New(slog.NewTextHandler(logs, nil)), stats: stats})
+	h.st.SetPhaser(phaser{stats: stats})
 	return h.st
 }
 
@@ -96,11 +96,11 @@ func storedPhase(t *testing.T, st *store.Store, id model.TaskID) model.TaskPhase
 }
 
 // TestRP47ShadowWriteStoresAndFlagsPhase: every state, loop state and lease write stores the derived phase in its
-// transaction; a change outside the table is stored all the same, logged as an error and counted (SCENARIOS RP-47).
-// see SCENARIOS RP-47
+// transaction; a change outside the table fails the write, rolls it back and is counted (SCENARIOS RP-47, RP-49).
+// see SCENARIOS RP-47, RP-49
 func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
-	stats, logs := &metrics.Loop{}, &syncBuffer{}
-	st := phaseStore(t, stats, logs)
+	stats := &metrics.Loop{}
+	st := phaseStore(t, stats)
 	ctx := t.Context()
 	const id model.TaskID = "t1"
 	tx := func(fn func(ctx context.Context, tx *store.Tx) error) {
@@ -139,7 +139,7 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 	})
 	step()
 	if stats.PhaseViolations() != 0 {
-		t.Fatalf("legal moves counted %d violations:\n%s", stats.PhaseViolations(), logs.String())
+		t.Fatalf("legal moves counted %d refused transitions", stats.PhaseViolations())
 	}
 	want := []model.TaskPhase{model.PhaseQueued, model.PhaseStarting, model.PhaseQueued, model.PhasePROpen,
 		model.PhaseWaitingGo}
@@ -180,7 +180,7 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 		t.Fatalf("phase = %q, want %q", got, model.PhaseMergeHook)
 	}
 	if before != 0 || stats.PhaseViolations() != 0 {
-		t.Fatalf("legal merge moves counted %d violations:\n%s", stats.PhaseViolations(), logs.String())
+		t.Fatalf("legal merge moves counted %d refused transitions", stats.PhaseViolations())
 	}
 	if _, err := st.DropLeases(ctx, "alpha"); err != nil {
 		t.Fatal(err)
@@ -188,23 +188,25 @@ func TestRP47ShadowWriteStoresAndFlagsPhase(t *testing.T) {
 	if got := storedPhase(t, st, id); got != model.PhasePostMerge {
 		t.Fatalf("phase after the lease drop = %q, want %q", got, model.PhasePostMerge)
 	}
-	// A held merge back on a merged task: post_merge -> merge_locked is not in the table.
-	tx(func(ctx context.Context, tx *store.Tx) error {
+	// A held merge back on a merged task: post_merge -> merge_locked is not in the table, so the write fails.
+	err = st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetLoopState(ctx, store.LoopState{TaskID: id, Held: "merge hold"}); err != nil {
 			return err
 		}
 		return tx.SetTaskState(ctx, id, model.TaskGating, "")
 	})
-	if got := storedPhase(t, st, id); got != model.PhaseMergeLocked {
-		t.Fatalf("phase = %q, want %q", got, model.PhaseMergeLocked)
+	if !errors.Is(err, model.ErrPhaseTransition) || !strings.Contains(err.Error(), `"post_merge" -> "merge_locked"`) {
+		t.Fatalf("refused write = %v, want ErrPhaseTransition naming post_merge -> merge_locked", err)
+	}
+	if got := storedPhase(t, st, id); got != model.PhasePostMerge {
+		t.Fatalf("phase after the refused write = %q, want %q", got, model.PhasePostMerge)
+	}
+	task, err := st.Task(ctx, id)
+	if err != nil || task.State != model.TaskPostMerge {
+		t.Fatalf("task after the refused write = %s, %v; want post_merge, rolled back", task.State, err)
 	}
 	if n := stats.PhaseViolations(); n != 1 {
-		t.Fatalf("violations = %d, want 1 (post_merge -> merge_locked):\n%s", n, logs.String())
-	}
-	line := logs.String()
-	if !strings.Contains(line, "level=ERROR") || !strings.Contains(line, PhaseViolationLog) ||
-		!strings.Contains(line, "from=post_merge") || !strings.Contains(line, "to=merge_locked") {
-		t.Fatalf("log lacks the violation line:\n%s", line)
+		t.Fatalf("refused transitions = %d, want 1 (post_merge -> merge_locked)", n)
 	}
 }
 
@@ -230,7 +232,7 @@ func TestRP46BackfillStoresDerivedPhase(t *testing.T) {
 	if got := storedPhase(t, h.st, "t1"); got != "" {
 		t.Fatalf("phase without a phaser = %q, want none", got)
 	}
-	h.st.SetPhaser(phaser{log: slog.New(slog.DiscardHandler), stats: h.stats})
+	h.st.SetPhaser(phaser{stats: h.stats})
 	n, err := h.st.BackfillPhases(ctx)
 	if err != nil || n != 2 {
 		t.Fatalf("backfill = %d, %v; want 2, nil", n, err)
@@ -259,4 +261,4 @@ func (f fixedPhaser) Derive(model.Task, store.LoopState, []store.Lease) model.Ta
 	return model.TaskPhase(f)
 }
 
-func (fixedPhaser) Violation(context.Context, model.TaskID, model.TaskPhase, model.TaskPhase) {}
+func (fixedPhaser) Refused(context.Context, model.TaskID, model.TaskPhase, model.TaskPhase) {}
