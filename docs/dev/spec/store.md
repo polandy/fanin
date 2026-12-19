@@ -185,7 +185,7 @@ an error from it fails that read (SQ-14). fanind never sets either (SQ-16).
 next to `model.AllEventTypes`, puts every type in one class: `state` types (`task_state`, `run_state`, `merged`,
 `question_*`, `hold_*`, every daemon type, `event_suppressed` itself and every type a decision reads) are never
 dropped; `observation` types (`progress`, `queue_waiting`, `gate_started`, `reconciled`, `worker_nudged`, `notified`,
-`notify_failed`, `permission_approved`, `forge_rate_limited`, `model_quota_limited`, and any type missing from the table) get
+`notify_failed`, `permission_approved`, `forge_rate_limited`, `forge_hold_started`, `forge_hold_lifted`, `model_quota_limited`, and any type missing from the table) get
 `model.ObservationEventLimit` (120) appends per sliding `model.EventBudgetWindow` (1m) on the injected clock. A test
 fails when a type of `AllEventTypes` is in neither class or a daemon type is an observation.
 
