@@ -148,17 +148,13 @@ type Service struct {
 	followUps FollowUps
 	// milestones runs the answers to milestone questions; nil refuses them.
 	milestones MilestoneAnswerer
-	// guardPaths returns a project's quality.guard_paths; nil means none.
+	// guardPaths returns a project's quality.guard_paths (nil: none); laneCheck checks a lane (nil refuses all, CH-66).
 	guardPaths func(project string) []string
+	laneCheck  LaneCheck
 	// batchStep runs after each op of a queue batch, inside its transaction; a test seam, nil in production.
 	batchStep func(i int)
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
-}
-
-// Notifier pushes a note to the owner about the stored question id; notify.Questions adapts a notify.Notifier.
-type Notifier interface {
-	NotifyQuestion(ctx context.Context, project, id string, q model.OwnerQuestion) error
 }
 
 // New returns the owner channel over st; log may be nil.
@@ -168,9 +164,6 @@ func New(st *store.Store, d Deliverer, log *slog.Logger) *Service {
 	}
 	return &Service{store: st, deliver: d, log: log}
 }
-
-// SetNotifier sets the push channel that gets a note per new question; call it before serving.
-func (s *Service) SetNotifier(n Notifier) { s.notifier = n }
 
 // SetDeliverer sets the channel that hands answers to workers; call it before serving.
 func (s *Service) SetDeliverer(d Deliverer) { s.deliver = d }

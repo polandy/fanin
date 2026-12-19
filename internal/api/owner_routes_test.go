@@ -39,6 +39,7 @@ func (d *recordingDeliverer) Deliver(_ context.Context, del owner.Delivery) erro
 type ownerEnv struct {
 	st  *store.Store
 	del *recordingDeliverer
+	svc *owner.Service
 	url string
 	c   *client.Client
 }
@@ -50,14 +51,15 @@ func newOwnerEnv(t *testing.T) *ownerEnv {
 	del := &recordingDeliverer{}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
+	svc := owner.New(st, del, nil)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: fixed(configured), Owner: owner.New(st, del, nil), ConfirmToken: confirmToken})
+		Projects: fixed(configured), Owner: svc, ConfirmToken: confirmToken})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	e := &ownerEnv{st: st, del: del, url: srv.URL, c: client.New(srv.URL, ownerToken, nil)}
+	e := &ownerEnv{st: st, del: del, svc: svc, url: srv.URL, c: client.New(srv.URL, ownerToken, nil)}
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "build", Shape: model.ShapePR}); err != nil {
 			return err
