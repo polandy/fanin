@@ -9,7 +9,7 @@ import (
 )
 
 // leanEventsMigration is the migration that moves events onto lean rows (SCENARIOS SQ-45).
-const leanEventsMigration = "0103_lean_events.sql"
+const leanEventsMigration = "0104_lean_events.sql"
 
 // leanEventsOn gives a store opened before leanEventsMigration the lean event tables, so the current Tx code can
 // append to it; leanEventsOff folds what it appended back into the old table.

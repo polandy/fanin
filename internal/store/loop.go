@@ -13,7 +13,8 @@ import (
 )
 
 // LoopState is what the scheduler keeps of one open task between its steps, so a restart resumes the task where
-// it was (see SCENARIOS SP-18). The store does not read Gate or Phase.
+// it was (see SCENARIOS SP-18). The store does not read Gate or Phase. Held and Merging have no column: the stored
+// task phase keeps them, and every read gives them back from it (SCENARIOS RP-52).
 type LoopState struct {
 	TaskID model.TaskID
 	// Gate is the JSON of the gate's wait state; nil when there is none.
@@ -22,11 +23,11 @@ type LoopState struct {
 	Phase string
 	// ReviewHead is the head fanin's review last posted on.
 	ReviewHead string
-	// Held is the detail of the merge a hold paused; empty when none is held.
-	Held string
+	// Held marks a merge a hold paused: the phase merge_locked.
+	Held bool
 	// GoStands is the owner's go that the next green gate merges on.
 	GoStands bool
-	// Merging marks a merge in flight.
+	// Merging marks a merge in flight: the phase merging.
 	Merging bool
 	// ReadyHead is the PR head the ready verdict under merge.policy go is for.
 	ReadyHead string
@@ -56,7 +57,11 @@ func (r Repair) Equal(o Repair) bool {
 	return r.Reason == o.Reason && r.N == o.N && r.At.Equal(o.At) && r.Looped == o.Looped
 }
 
-// SetLoopState writes the loop state of its task, replacing the one before; it appends no event.
+// loopFlags are the loop state fields the stored phase keeps instead of a column (SCENARIOS RP-52).
+type loopFlags struct{ merging, held bool }
+
+// SetLoopState writes the loop state of its task, replacing the one before; it appends no event. Held and Merging
+// go into the phase this transaction derives; without a phaser they are not kept.
 func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 	if l.TaskID == "" {
 		return fmt.Errorf("%w: loop state without a task; name the task", ErrInvalid)
@@ -73,20 +78,24 @@ func (t *Tx) SetLoopState(ctx context.Context, l LoopState) error {
 	if err != nil {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
-	_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, gate_state, gate_phase, review_head, held,
-		go_stands, merging, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+	_, err = t.tx.ExecContext(ctx, `INSERT INTO task_loop (task_id, gate_state, gate_phase, review_head,
+		go_stands, ready_head, go_head, gated_head, review_fail_head, review_fails, repairs, updated_at, has_loop)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
 		ON CONFLICT (task_id) DO UPDATE SET has_loop = 1, gate_state = excluded.gate_state, gate_phase = excluded.gate_phase,
-		review_head = excluded.review_head, held = excluded.held, go_stands = excluded.go_stands,
-		merging = excluded.merging, ready_head = excluded.ready_head, go_head = excluded.go_head,
+		review_head = excluded.review_head, go_stands = excluded.go_stands,
+		ready_head = excluded.ready_head, go_head = excluded.go_head,
 		gated_head = excluded.gated_head,
 		review_fail_head = excluded.review_fail_head, review_fails = excluded.review_fails,
 		repairs = excluded.repairs, updated_at = excluded.updated_at`,
-		l.TaskID, string(l.Gate), l.Phase, l.ReviewHead, model.CapField(l.Held), boolDB(l.GoStands), boolDB(l.Merging),
+		l.TaskID, string(l.Gate), l.Phase, l.ReviewHead, boolDB(l.GoStands),
 		l.ReadyHead, l.GoHead, l.GatedHead, l.ReviewFailHead, l.ReviewFails, repairs, toDB(t.now))
 	if err != nil {
 		return fmt.Errorf("store: write the loop state of task %s: %w", l.TaskID, err)
 	}
+	if t.flags == nil {
+		t.flags = map[model.TaskID]loopFlags{}
+	}
+	t.flags[l.TaskID] = loopFlags{merging: l.Merging, held: l.Held}
 	t.touch(l.TaskID)
 	return nil
 }
@@ -100,6 +109,7 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 	}
 	cols := strings.Join(factColumns, ", ")
 	err := t.tx.QueryRowContext(ctx, `DELETE FROM task_loop WHERE task_id = ? RETURNING `+cols, task).Scan(ptrs...)
+	delete(t.flags, task)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -114,13 +124,14 @@ func (t *Tx) DropLoopState(ctx context.Context, task model.TaskID) error {
 	return nil
 }
 
-// loopColumns are the task_loop columns scanLoop reads.
-const loopColumns = `task_id, gate_state, gate_phase, review_head, held, go_stands, merging, ready_head, go_head,
-	gated_head, review_fail_head, review_fails, repairs, updated_at`
+// loopSelect reads the stored loop states with their task's phase, the rows scanLoop reads.
+const loopSelect = `SELECT l.task_id, l.gate_state, l.gate_phase, l.review_head, l.go_stands, l.ready_head,
+	l.go_head, l.gated_head, l.review_fail_head, l.review_fails, l.repairs, l.updated_at, COALESCE(t.phase, '')
+	FROM task_loop l LEFT JOIN tasks t ON t.id = l.task_id WHERE l.has_loop = 1`
 
 // LoopStates returns every stored loop state, by task ID; a gate state that is not JSON is ErrCorrupt.
 func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+loopColumns+` FROM task_loop WHERE has_loop = 1 ORDER BY task_id`)
+	rows, err := s.db.QueryContext(ctx, loopSelect+` ORDER BY l.task_id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the loop states: %w", err)
 	}
@@ -131,18 +142,18 @@ func (s *Store) LoopStates(ctx context.Context) ([]LoopState, error) {
 	return out, nil
 }
 
-// scanLoop reads one row of loopColumns.
+// scanLoop reads one row of loopSelect; Merging and Held come from the task's stored phase (SCENARIOS RP-52).
 func scanLoop(r scanner) (LoopState, error) {
 	var (
-		l             LoopState
-		gate, repairs string
-		goes, merging int64
-		updated       int64
+		l                    LoopState
+		gate, repairs, phase string
+		goes, updated        int64
 	)
-	if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &l.Held, &goes, &merging, &l.ReadyHead, &l.GoHead,
-		&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated); err != nil {
+	if err := r.Scan(&l.TaskID, &gate, &l.Phase, &l.ReviewHead, &goes, &l.ReadyHead, &l.GoHead,
+		&l.GatedHead, &l.ReviewFailHead, &l.ReviewFails, &repairs, &updated, &phase); err != nil {
 		return l, err
 	}
+	l.Merging, l.Held = phase == string(model.PhaseMerging), phase == string(model.PhaseMergeLocked)
 	if gate != "" {
 		if !json.Valid([]byte(gate)) {
 			return l, fmt.Errorf("%w: gate state of task %s is not JSON", ErrCorrupt, l.TaskID)
@@ -153,7 +164,7 @@ func scanLoop(r scanner) (LoopState, error) {
 	if l.Repairs, derr = decodeRepairs(repairs); derr != nil {
 		return l, fmt.Errorf("%w: repairs of task %s: %w", ErrCorrupt, l.TaskID, derr)
 	}
-	l.GoStands, l.Merging, l.UpdatedAt = goes != 0, merging != 0, fromDB(updated)
+	l.GoStands, l.UpdatedAt = goes != 0, fromDB(updated)
 	return l, nil
 }
 

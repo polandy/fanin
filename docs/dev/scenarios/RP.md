@@ -366,3 +366,17 @@ again, no second worker is started, no second run exists.
   log: the ready head merges once, a go for an older head is refused and nothing merges.
 - Source: owner task fanin-493 (arch review E07). Test: `internal/sched/restart_phase_table_test.go`,
   `internal/store/ownergo_test.go`. Mark: NEW.
+
+**RP-52**
+- Given: a merge in flight or a merge a hold paused, written as the loop state of a gating task; a store from before
+  migration 0103 whose `task_loop` row has `merging` or `held` set, or whose stored phase is `merging` or
+  `merge_locked` without them.
+- Then: `task_loop` has no `merging` or `held` column; the stored phase keeps them (`merging`, `merge_locked`), and
+  every read of a loop state gives them back from it (`Merging`, `Held`), so a later write of the task's state or
+  leases derives the same phase and the restart resumes to the same action as before (merge again, keep the held
+  merge). A merge lease alone is no merge in flight in `gating`. Migration 0103 writes the phase the dropped columns
+  gave and clears a `merging` or `merge_locked` they no longer give, for the start's backfill to derive; a task in
+  another state keeps its phase. Without a phaser the flags are not kept. No new behaviour: the restart tests
+  (RP-50) and the random driver (RP-8, RP-48) are its failure-path coverage.
+- Source: owner task fanin-494 (arch review E07). Test: `internal/store/loopfold_test.go`,
+  `internal/sched/loopfold_test.go`, `internal/sched/phase_test.go`. Mark: NEW.

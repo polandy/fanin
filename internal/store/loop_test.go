@@ -34,7 +34,7 @@ func TestLoopState(t *testing.T) {
 			t.Fatal(err)
 		}
 		first := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":1}`), Phase: "reading",
-			ReviewHead: shaABC, Held: "paused #42: merge held", GoStands: true, Merging: true}
+			ReviewHead: shaABC, Held: true, GoStands: true, Merging: true}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, first) })
 		clk.Advance(time.Minute)
 		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def",
@@ -50,7 +50,8 @@ func TestLoopState(t *testing.T) {
 		}
 		s = openStore(t, path, clk)
 		second.UpdatedAt = t0.Add(time.Minute)
-		want := []LoopState{second, {TaskID: holderB, Merging: true, UpdatedAt: t0.Add(time.Minute)}}
+		// Without a phaser the phase keeps no Merging (RP-52).
+		want := []LoopState{second, {TaskID: holderB, UpdatedAt: t0.Add(time.Minute)}}
 		if diff := cmp.Diff(want, loopStates(t, s)); diff != "" {
 			t.Errorf("LoopStates after a reopen (-want +got):\n%s", diff)
 		}

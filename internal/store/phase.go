@@ -58,7 +58,11 @@ func (t *Tx) syncPhase(ctx context.Context, id model.TaskID) error {
 		return nil
 	}
 	t.touch(id)
-	return syncPhase(ctx, t.tx, t.phaser, id)
+	f, ok := t.flags[id]
+	if !ok {
+		return syncPhase(ctx, t.tx, t.phaser, id, nil)
+	}
+	return syncPhase(ctx, t.tx, t.phaser, id, &f)
 }
 
 // syncPhases stores the phase of every touched task.
@@ -71,12 +75,16 @@ func (t *Tx) syncPhases(ctx context.Context) error {
 	return nil
 }
 
-// syncPhase derives and stores the phase of task id through q; a change the table does not list is refused with
-// an error wrapping model.ErrPhaseTransition, which fails the write.
-func syncPhase(ctx context.Context, q querier, p Phaser, id model.TaskID) error {
+// syncPhase derives and stores the phase of task id through q; flags, when set, are the Merging and Held its
+// transaction wrote, which the stored phase does not hold yet. A change the table does not list is refused with an
+// error wrapping model.ErrPhaseTransition, which fails the write.
+func syncPhase(ctx context.Context, q querier, p Phaser, id model.TaskID, flags *loopFlags) error {
 	row, err := readPhaseRow(ctx, q, id)
 	if err != nil {
 		return err
+	}
+	if flags != nil {
+		row.Loop.Merging, row.Loop.Held = flags.merging, flags.held
 	}
 	to := p.Derive(row.Task, row.Loop, row.Leases)
 	if to == row.Phase {
@@ -104,8 +112,7 @@ func readPhaseRow(ctx context.Context, q querier, id model.TaskID) (PhaseRow, er
 		return row, fmt.Errorf("store: read phase of task %q: %w", id, err)
 	}
 	row.Phase = model.TaskPhase(phase)
-	row.Loop, err = scanLoop(q.QueryRowContext(ctx, `SELECT `+loopColumns+` FROM task_loop WHERE task_id = ?
-		AND has_loop = 1`, string(id)))
+	row.Loop, err = scanLoop(q.QueryRowContext(ctx, loopSelect+` AND l.task_id = ?`, string(id)))
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		row.Loop = LoopState{}
@@ -147,7 +154,7 @@ func (s *Store) phaseTx(ctx context.Context, fn func(tx *sql.Tx) ([]model.TaskID
 // syncPhasesOf stores the phase of each task of ids through q.
 func syncPhasesOf(ctx context.Context, q querier, p Phaser, ids []model.TaskID) error {
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
-		if err := syncPhase(ctx, q, p, id); err != nil {
+		if err := syncPhase(ctx, q, p, id, nil); err != nil {
 			return err
 		}
 	}

@@ -338,7 +338,7 @@ func TestEventReadPlans(t *testing.T) {
 	}
 }
 
-// oldEvent is a row of the events table before migration 0103.
+// oldEvent is a row of the events table before migration 0104.
 type oldEvent struct {
 	Seq                            int64
 	Type, Project, Task, Run       string
@@ -367,7 +367,7 @@ func readOldEvents(t *testing.T, db *sql.DB, table string) []oldEvent {
 // fixtureEvents is how many events the migration fixture holds: more than two batches.
 const fixtureEvents = 2*EventRebuildBatch + 777
 
-// oldEventStore writes a database at the schema before migration 0103 with fixtureEvents events: gaps in seq, task
+// oldEventStore writes a database at the schema before migration 0104 with fixtureEvents events: gaps in seq, task
 // events with and without a run, a run id of another task, daemon events without project, task or run, and a
 // sequence above the newest seq. It returns the path and the rows.
 func oldEventStore(t *testing.T) (string, []oldEvent, int64) {

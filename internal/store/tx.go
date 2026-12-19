@@ -34,6 +34,8 @@ type Tx struct {
 	touched []model.TaskID
 	// names maps event dictionary ids; reads in the transaction never fill it.
 	names *eventNames
+	// flags are the Merging and Held of each loop state this transaction wrote (SCENARIOS RP-52).
+	flags map[model.TaskID]loopFlags
 }
 
 // Now is the time the transaction stamps on its rows and events.
