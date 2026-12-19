@@ -512,3 +512,72 @@ func TestLeanEventsMigration(t *testing.T) {
 		checkRebuilt(t, s, want, sequence)
 	})
 }
+
+// TestLeanEventRowFaults: see SCENARIOS SQ-45. An unreadable dictionary, run number or late result check fails the
+// read or the append; it never names an event wrong.
+func TestLeanEventRowFaults(t *testing.T) {
+	ctx := context.Background()
+	errFault := errors.New("injected fault")
+	appendRun := func(tx *Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: "t1", RunID: "r1"})
+		return err
+	}
+	for _, tc := range []struct {
+		name, frag string
+		act        func(s *Store) error
+	}{
+		{"type_dictionary", "SELECT id, name FROM event_types", func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"project_dictionary", "SELECT id, name FROM projects", func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"run_numbers", "SELECT number, id FROM runs", func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"type_row_in_a_transition", "SELECT name FROM event_types WHERE id", func(s *Store) error {
+			return s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+				return second(tx.LastTaskEvent(ctx, "t1", model.EventMerged))
+			})
+		}},
+		{"type_id_on_append", "SELECT id FROM event_types WHERE name", func(s *Store) error {
+			return s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return appendRun(tx) })
+		}},
+		{"run_number_on_append", "SELECT number FROM runs WHERE id", func(s *Store) error {
+			return s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return appendRun(tx) })
+		}},
+		{"late_result_check", "SELECT EXISTS (SELECT 1 FROM events e", func(s *Store) error {
+			return s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: project, TaskID: "t1",
+					RunID: "r1", Detail: "done_pr"})
+				return err
+			})
+		}},
+	} {
+		t.Run("SQ-45_unreadable_"+tc.name, func(t *testing.T) {
+			var mu sync.Mutex
+			armed := false
+			path := filepath.Join(t.TempDir(), "fanin.db")
+			seedFresh(t, path)
+			s, err := Open(ctx, path, clock.NewManual(t0), WithReadHook(func(q string) error {
+				mu.Lock()
+				defer mu.Unlock()
+				if armed && strings.Contains(q, tc.frag) {
+					return errFault
+				}
+				return nil
+			}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			closeOnCleanup(t, s)
+			createTasks(t, s, "t1")
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				if err := tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Slot: 1}); err != nil {
+					return err
+				}
+				return appendRun(tx)
+			})
+			mu.Lock()
+			armed = true
+			mu.Unlock()
+			if err := tc.act(s); !errors.Is(err, errFault) {
+				t.Errorf("with %q failing: %v, want the fault", tc.frag, err)
+			}
+		})
+	}
+}
