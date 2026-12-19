@@ -149,12 +149,16 @@ func (t *Tx) AddWorkerTokens(ctx context.Context, id model.RunID, input, output 
 	return t.setPhase(ctx, id, cur)
 }
 
-// TokenTotals sums the ledger per project, task shape, model and phase.
+// TokenTotals sums the ledger per project, task shape, model and phase from token_usage_daily, which the ledger's
+// triggers keep exact (SCENARIOS SQ-45), so the cost does not grow with the number of usage rows.
 func (s *Store) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project, shape, model, phase, `+totalsSQL+` FROM token_usage
-		GROUP BY project, shape, model, phase ORDER BY project, shape, model, phase`)
+	rows, err := s.db.QueryContext(ctx, `SELECT project, shape, model, phase, SUM(calls), SUM(missing),
+		SUM(model_calls), SUM(late_calls), SUM(subagent_tokens), SUM(input_tokens), SUM(cache_creation_tokens),
+		SUM(cache_read_tokens), SUM(output_tokens), CASE WHEN SUM(usd_unpriced) = 0 THEN SUM(usd_eq) END
+		FROM token_usage_daily GROUP BY project, shape, model, phase HAVING SUM(calls) > 0
+		ORDER BY project, shape, model, phase`)
 	if err != nil {
-		return nil, fmt.Errorf("store: sum the token ledger: %w", err)
+		return nil, fmt.Errorf("store: sum the token ledger rollup: %w", err)
 	}
 	return scanAll(rows, func(sc scanner) (model.TokenTotal, error) {
 		var g model.TokenTotal
