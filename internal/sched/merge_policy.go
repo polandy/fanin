@@ -81,6 +81,9 @@ func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.Task
 // needsFiles reports whether the gate reads the PR's changed files with a final verdict v: a green analysis PR
 // tells docs from code, merge.auto_paths checks a PR that would merge without the go (SCENARIOS MG-12).
 func needsFiles(p config.Project, task model.Task, v gate.Verdict) bool {
+	if v == gate.Red {
+		return len(p.SourcePaths) > 0 && task.Shape != model.ShapeAnalysis
+	}
 	if task.Shape == model.ShapeAnalysis {
 		return v == gate.Green
 	}

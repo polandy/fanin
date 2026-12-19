@@ -313,6 +313,8 @@ type Project struct {
 	ClashGapless []string `yaml:"clash_gapless,omitempty"`
 	// ReserveNumbers makes workers reserve the ClashSeries numbers through fanind; the gate checks them (CH-48).
 	ReserveNumbers bool `yaml:"reserve_numbers,omitempty"`
+	// SourcePaths are the app code, tests and helpers: a red test on a diff touching none gets a fix task (TR-11).
+	SourcePaths []string `yaml:"source_paths,omitempty"`
 	// ReviewSkipPaths are the low-risk path patterns whose PRs get no review run (SCENARIOS OC-17).
 	ReviewSkipPaths []string `yaml:"review_skip_paths,omitempty"`
 	// ReviewScreenshotHosts allow-lists the PR body's screenshot hosts; empty means the review's default (OC-51).
@@ -389,12 +391,4 @@ func (c Config) Project(name string) (Project, bool) {
 		}
 	}
 	return Project{}, false
-}
-
-// HostOf returns the host p runs on; local is this host.
-func (c Config) HostOf(p Project) Host {
-	if p.Host == HostLocal {
-		return Host{Name: HostLocal, Local: true}
-	}
-	return c.Hosts[p.Host]
 }

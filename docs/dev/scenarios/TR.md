@@ -92,3 +92,16 @@ adopted from the triage skill of herdr-spec-kit.
   red is not class `brief` for it and goes to the worker as a fix nudge.
 - Source: owner task fanin-1066 (honeycomb-527 #933). Test: `internal/triage/triage_test.go`,
   `internal/sched/triage_test.go`. Mark: NEW.
+
+**TR-11**
+- Given: a PR's CI red whose failed log names failing tests, a project with `source_paths`, and a PR whose changed
+  files match none of them (a docs or CI-script diff), where each test passed on the base head (GH-58) or the PR
+  had a green gate verdict on an earlier head.
+- Then: the red is nondeterministic, not the branch's. Before any nudge, fanind queues (or names the open one for,
+  CH-39) a fix lane task `fix(test): red outside the diff: <test>` that asks for the root cause and never a retry,
+  longer timeout, skip or sleep, records the suspect with that fix task, appends a `suspect_test` event naming the
+  evidence and the fix, and parks the PR's task paused on the test until the fix merges. The worker gets no fix
+  nudge and no fix round. A diff that touches a `source_paths` file, a test that fails on main too or whose main
+  result is unreadable, unreadable changed files or no `source_paths` leave today's red path (GH-58, TR-3).
+- Source: owner task fanin-1045 (honeycomb PR #902: a CI-script diff, an e2e test that passed on its previous head).
+  Test: `internal/sched/nondeterministic_red_test.go`. Mark: CHANGES (GH-58).
