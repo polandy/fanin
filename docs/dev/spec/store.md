@@ -335,7 +335,7 @@ day of the row's `at`, the sums `TokenTotals` reads: `calls` (row count), `missi
 `usd_eq` is absent while any row of it is unpriced, as in a scan). Triggers on `token_usage` (insert, update, delete)
 apply the change in the same statement, so a growing worker row that crosses midnight, `BackfillCost`'s renames and merges
 and any other writer stay exact, and a failed rollup write fails the ledger write and rolls the transaction back: nothing
-is lost or counted twice. Migration 0104 creates the table and backfills it from the existing ledger. `TokenTotals`
+is lost or counted twice. Migration 0105 creates the table and backfills it from the existing ledger. `TokenTotals`
 reads the rollup only; its output, and the API of `TokenTotals`, are unchanged. Why triggers and not a fold of closed
 days: a row's `at` moves forward when it grows, so a folded past day would need unfolding; the trigger moves the row's
 contribution between days instead, and no snapshot scans the ledger.

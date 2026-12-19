@@ -130,11 +130,11 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-45: migration 0104 backfills the rollup from the ledger rows already there.
+// see SCENARIOS SQ-45: migration 0105 backfills the rollup from the ledger rows already there.
 func TestTokenUsageDailyMigrationBackfills(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")
-	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0104_token_usage_daily.sql"))
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, "0105_token_usage_daily.sql"))
 	if err != nil {
 		t.Fatalf("open before the migration: %v", err)
 	}
