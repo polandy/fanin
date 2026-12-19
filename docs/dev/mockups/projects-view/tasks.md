@@ -12,7 +12,7 @@ Rules: [spec/ui.md](../../spec/ui.md#projects-view-redesign-specified-not-built)
 
 ## For every task
 
-- One PR, test first, with its scenario in `docs/dev/scenarios/UI.md` (or the area of the API piece) and the test
+- One PR, test first, with its scenario in `docs/dev/scenarios/UI-web-ui-render.md` (or the area of the API piece) and the test
   that cites it. The spec section and `docs/dev/spec/api.md` change in the same PR where the task changes a rule.
 - A view task has a browser test in `scripts/render/` against the fixture daemon, run with `make ci-ui`, at
   **390x844 and 1180x820**, light and dark: no sideways scroll, every target at least 44 px, and the task's own

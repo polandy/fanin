@@ -37,7 +37,7 @@ func TestCheckWidenSC4(t *testing.T) {
 		{"SC-4 two plain files pass", func(*scope.WidenFacts) {}, ""},
 		{"SC-5 switched off", func(f *scope.WidenFacts) { f.Enabled = false }, scope.RefusedOff},
 		{"SC-32 docs files pass while switched off", func(f *scope.WidenFacts) {
-			f.Enabled, f.Paths = false, []string{sweepDoc, "docs/dev/scenarios/SW.md", "docs/user/a.md"}
+			f.Enabled, f.Paths = false, []string{sweepDoc, "docs/dev/scenarios/SW-sweep.md", "docs/user/a.md"}
 		}, ""},
 		{"SC-32 a docs file and a source file stay off", func(f *scope.WidenFacts) {
 			f.Enabled, f.Paths = false, []string{sweepDoc, srcFile}

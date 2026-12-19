@@ -14,7 +14,7 @@ and interaction rules this concept is the first source and they are secondary.
 | Secondary source | Holds |
 |---|---|
 | [spec/ui.md](spec/ui.md), [spec/web-splash.md](spec/web-splash.md), [spec/agent-ui.md](spec/agent-ui.md) | views, routes, data, per-view behaviour, tests |
-| [scenarios/UI.md](scenarios/UI.md) | acceptance scenarios (UI-*, UI-R*) |
+| [scenarios/UI-web-ui-render.md](scenarios/UI-web-ui-render.md) | acceptance scenarios (UI-*, UI-R*) |
 | [mockups/](mockups/) (v3, pipeline, queue, verify, splash) | approved designs of single views |
 | [reviews/ui-review-2026-11-28.md](reviews/ui-review-2026-11-28.md) | the review the current UI grew from, with owner decisions |
 | [adr/0009](adr/0009-web-ui-without-a-build-step-es-modules.md), [adr/0008](adr/0008-web-ui-exposure-and-authentication.md) | no build step, ES modules; exposure and sign-in |

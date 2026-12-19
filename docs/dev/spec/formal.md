@@ -3,7 +3,7 @@
 Status: design only; built are the `formal_verify` config key (FV-1, FV-2) and the `coverage.md` parser with
 area selection and staleness (`internal/verify/formal`, FV-3). Decision:
 [ADR-0013](../adr/0013-formal-verification-skills.md). Scenarios: FV-1 to FV-11
-([`scenarios/FV.md`](../scenarios/FV.md)); the unbuilt ones are open marks in `scripts/scenario-open.txt`.
+([`scenarios/FV-formal-verification.md`](../scenarios/FV-formal-verification.md)); the unbuilt ones are open marks in `scripts/scenario-open.txt`.
 
 A project may check chosen properties of its code with a model checker, a verifier or a proof, within stated bounds.
 A fresh agent runs the area's skill against a PR head; the verdict goes to the gate. It follows the shape of the
