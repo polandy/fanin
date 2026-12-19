@@ -195,16 +195,27 @@ func LastWords(text string) string {
 // Unsent reports fanin's text still in claude's input box: a paste placeholder, or box text that starts sent. A grey
 // suggestion or the owner's own typing is neither (see SCENARIOS AW-8, AW-48).
 func Unsent(text, sent string) bool {
+	typed, pasted := boxInput(text)
+	return pasted || (typed != "" && strings.HasPrefix(squeeze(sent), squeeze(typed)))
+}
+
+// Collapsed reports fanin's text in claude's input box as one whole paste, safe to submit with Enter: claude's paste
+// placeholder, or all of sent inline. A box with only the start of sent is a half paste (see SCENARIOS AW-63).
+func Collapsed(text, sent string) bool {
+	typed, pasted := boxInput(text)
+	return pasted || (typed != "" && squeeze(typed) == squeeze(sent))
+}
+
+// boxInput is the text typed in the input box without hc's envelope, and whether it is a paste placeholder; with no
+// box in sight only a placeholder on an input line counts.
+func boxInput(text string) (string, bool) {
 	ls := lines(text)
 	i := inputBox(ls)
 	if i < 0 {
-		return pasteLeft(bottom(ls, pasteLines))
+		return "", pasteLeft(bottom(ls, pasteLines))
 	}
 	typed := strings.TrimSpace(hcEnvelope.ReplaceAllString(boxText(ls[i:]), ""))
-	if pastePlaceholder.MatchString(typed) {
-		return true
-	}
-	return typed != "" && strings.HasPrefix(squeeze(sent), squeeze(typed))
+	return typed, pastePlaceholder.MatchString(typed)
 }
 
 // pasteLines is how far up the pane the placeholder of a paste left in the input line is looked for.

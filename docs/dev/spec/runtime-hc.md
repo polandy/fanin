@@ -100,6 +100,8 @@ A failed screen read, resend or key during Start is an error, not a skipped step
   `ErrUnreachable` (HC-8, HC-20). `not_found` on the read or the send also wraps `ErrTerminalGone` (HC-21).
   After the send Prompt reads the input box: text still there gets Enter only, at most `UnsentEnters` times
   `WorkCheckInterval` apart, and text left after that is `ErrNotSubmitted` naming task, terminal and status (HC-22).
+  Enter goes only on a whole paste; a box that holds only the start of the text gets none and ends as
+  `ErrPasteBroken`, as in the herdr adapter's paste check (AW-63). Start's kick leaves such a box alone too.
 - **Press** is `hc keys <addr> <key>`. hc lets keys through to a blocked terminal, which is the point: an owner's
   option number answers the dialog (OA-1). `finished` and `not_found` are `ErrPromptRefused`; `invalid_params` is
   `ErrInvalidSpec`; `unavailable` is `ErrUnreachable`.
@@ -176,6 +178,11 @@ incomplete. That is enough for the dialog and the footer; `Tail` takes what came
   `UnsentEnters` times, then one `stalled` event with reason `unsent-input` and `Unsent` set, as in the herdr
   adapter. Fanin's text is a paste placeholder or the start of the text fanin last sent that terminal; claude's
   titled box and the no-break space after `❯` are read as such, a grey suggestion is not (AW-48, HC-23).
+- **Paste check and acknowledgement (AW-62, AW-63).** As in the herdr adapter: a half paste in the box gets no
+  Enter and one `stalled` event with reason `paste-broken`; a paste with no beat after it for `AckWait` is pasted
+  once more, and a re-send with none for another `AckWait` is one `stalled` event with reason `unacknowledged`. The
+  check runs on each heartbeat line of a root that is not blocked, after fanin's text left the box, and its window
+  is counted in heartbeats like the others.
 - **Liveness (HC-15).** No line, heartbeat included, for `HeartbeatMiss` (45 s), or the stream process ending
   while `ctx` lives, re-opens the stream up to `ReadRetries` times, `ReadRetryInterval` apart. The fresh snapshot
   is compared with the last known root record, so a change made while the stream was down still produces its
@@ -229,6 +236,8 @@ Each error wraps the `*runtime.ExitError` where there is one and names the agent
 | `MaxBGWaits` | 50 slices | AW-3 |
 | `UnsentEnters` | 2 Enters per fanin input | AW-8, HC-22 |
 | `SubmitGrace` | 120 s after an Enter | AW-8 |
+| `AckWait` | 5 min per paste and per re-send | AW-62 |
+| `Acks` | nil (no check); fanind sets the store | AW-62 |
 
 ## Config
 

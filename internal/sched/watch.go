@@ -248,10 +248,7 @@ func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEven
 				"sched: quiet pane ignored, the hooks send the heartbeat", "agent", w.run.Worker.Agent)
 			break
 		}
-		why := model.StallQuiet
-		if ev.Reason == runtime.StallUnsentInput {
-			why = model.StallUnsentInput
-		}
+		why := stallWhy(ev.Reason)
 		if p, ok := s.project(w.project); ok {
 			id := w.run.ID
 			stall := func(ctx context.Context) error {
@@ -350,3 +347,18 @@ func fromHooks(detail string) bool {
 
 // LockRequeueDetail leads the detail of a run whose spawn met a git lock held outside fanind; its task is queued again once.
 const LockRequeueDetail = "git lock busy: "
+
+// stallWhys is the run attr of each runtime stall reason that is not quiet.
+var stallWhys = map[runtime.StallReason]model.StallReason{
+	runtime.StallUnsentInput: model.StallUnsentInput,
+	runtime.StallUnacked:     model.StallUnacknowledged,
+	runtime.StallPasteBroken: model.StallPasteBroken,
+}
+
+// stallWhy is the run attr of a runtime stall reason; any other reason is quiet.
+func stallWhy(r runtime.StallReason) model.StallReason {
+	if why, ok := stallWhys[r]; ok {
+		return why
+	}
+	return model.StallQuiet
+}
