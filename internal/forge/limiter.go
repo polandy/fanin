@@ -21,9 +21,6 @@ const (
 	SecondaryJitterDiv = 5
 )
 
-// CallCountLog is the log message of the per-operation forge call counts of one budget interval.
-const CallCountLog = "forge: API calls"
-
 // Clock is the time source of the Limiter; clock.Clock satisfies it.
 type Clock interface {
 	Now() time.Time

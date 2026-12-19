@@ -443,7 +443,7 @@ func TestCallCounts(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := buf.String()
-		for _, want := range []string{forge.CallCountLog, "repos/{repo}/pulls/{n}/files", "core_remaining=2600"} {
+		for _, want := range []string{"forge: API calls", "repos/{repo}/pulls/{n}/files", "core_remaining=2600"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("log = %q, want %q", out, want)
 			}

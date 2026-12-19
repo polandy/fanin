@@ -72,7 +72,7 @@ func (c *Client) watchBudget(ctx context.Context) {
 	for _, op := range slices.Sorted(maps.Keys(counts)) {
 		calls = append(calls, op+"="+strconv.Itoa(counts[op]))
 	}
-	c.log.InfoContext(ctx, forge.CallCountLog, "core_remaining", core.Remaining,
+	c.log.InfoContext(ctx, "forge: API calls", "core_remaining", core.Remaining,
 		"core_reset", time.Unix(core.Reset, 0).UTC(), "graphql_remaining", graphql.Remaining,
 		"graphql_reset", time.Unix(graphql.Reset, 0).UTC(), "calls", strings.Join(calls, ", "))
 	for _, name := range budgetResources {
