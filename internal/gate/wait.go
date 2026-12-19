@@ -37,6 +37,9 @@ const (
 // NetworkBackoffMax caps the doubling retry of a forge network outage (see SCENARIOS GH-57).
 const NetworkBackoffMax = 10 * time.Minute
 
+// RateLimitMargin is added to a forge rate-limit reset before the gate reads again (SCENARIOS GH-94).
+const RateLimitMargin = 5 * time.Second
+
 // WatchInterval is how often a GitHub wait reads pending checks again, like gh pr checks --watch (SCENARIOS GH-7).
 const WatchInterval = 30 * time.Second
 
@@ -57,6 +60,10 @@ type State struct {
 	NetworkFailures int
 	// OutageSince is when the current run of network failures began.
 	OutageSince time.Time
+	// RateLimits counts the forge rate limits in a row; they use up no wait and no read error (GH-94).
+	RateLimits int
+	// RateLimitUntil is the reset of the latest rate limit.
+	RateLimitUntil time.Time
 	// AdvisorySince is when a pending check outside the required ones was first seen.
 	AdvisorySince time.Time
 	// RequiredSince is when a required check was first seen not started.
@@ -79,6 +86,8 @@ type Step struct {
 	// Err wraps ErrUnreachable when the reads kept failing, forge.ErrInvalidRequest for a bad target, or forge.ErrAuth
 	// or forge.ErrNotFound at once; nobody is nudged then.
 	Err error
+	// RateLimitedUntil is the reset of the forge rate limit this turn waits out; zero for any other turn.
+	RateLimitedUntil time.Time
 	// Timer is the armed timer when the gate is not final.
 	Timer store.Timer
 	State State
@@ -135,6 +144,7 @@ func (w *Watcher) next(st State, res Result, err error) Step {
 		return w.readFailed(st, err)
 	}
 	st.ReadErrors, st.NetworkFailures, st.OutageSince = 0, 0, time.Time{}
+	st.RateLimits, st.RateLimitUntil = 0, time.Time{}
 	if w.target.Kind == forge.KindGitea {
 		return w.giteaNext(st, res)
 	}
@@ -150,12 +160,34 @@ func (w *Watcher) readFailed(st State, err error) Step {
 	if errors.Is(err, forge.ErrNetwork) {
 		return w.networkFailed(st, err)
 	}
+	if until, ok := forge.RateLimitUntil(err); ok {
+		return w.rateLimited(st, until, err)
+	}
 	st.ReadErrors++
 	if st.ReadErrors >= MaxReadErrors {
 		return Step{Final: true, State: st, Err: fmt.Errorf("%w: %d failed reads with backoff from %s: %w",
 			ErrUnreachable, st.ReadErrors, RetryInterval, err)}
 	}
 	return w.arm(st, TimerRetry, RetryInterval<<(st.ReadErrors-1))
+}
+
+// rateLimited waits out a forge rate limit until its reset plus RateLimitMargin; it uses up no wait and no read
+// error, and ends the gate once the limit persists past gate.rate_limit_resets resets in a row (SCENARIOS GH-94).
+func (w *Watcher) rateLimited(st State, until time.Time, err error) Step {
+	now := w.clock.Now()
+	if !until.After(now) {
+		until = now.Add(forge.RateLimitDefaultWait)
+	}
+	resets := w.limits.RateLimitResets
+	if st.RateLimits >= resets {
+		return Step{Final: true, State: st, Err: fmt.Errorf("%w: still rate limited after %d consecutive resets; "+
+			"gate.rate_limit_resets is %d: %w", ErrUnreachable, st.RateLimits, resets, err)}
+	}
+	st.RateLimits++
+	st.RateLimitUntil = until
+	step := w.arm(st, TimerRetry, until.Add(RateLimitMargin).Sub(now))
+	step.RateLimitedUntil = until
+	return step
 }
 
 // networkFailed waits out a forge network outage with backoff capped at NetworkBackoffMax; it uses up no wait and
