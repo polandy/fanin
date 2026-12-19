@@ -232,7 +232,8 @@ func checkTask(t *testing.T, tk model.Task, why string) {
 		t.Errorf("labels (-want +got):\n%s", diff)
 	}
 	for _, want := range []string{"chore(verify): maintain the verify-web skill of alpha", "maintain-verify-skill",
-		"at most one PR", "fanin_task_add", "Scope: only " + skillRoot + "/", why} {
+		"at most one PR", "fanin_task_add", "Scope: only " + skillRoot + "/", why,
+		"EVIDENCE_DIR is set", "no VAR=value prefix"} {
 		if !strings.Contains(tk.Prompt, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, tk.Prompt)
 		}
