@@ -1,6 +1,7 @@
 # Recurring jobs
 
-Status: concept, nothing built. It builds on what already exists:
+Status: concept, nothing built. Updated after the owner review of PR #789 (2026-12-20): jobs are visible in the
+web UI, and the owner can create and edit them there. It builds on what already exists:
 
 - `cron` entries in `triggers.yaml`: timer rows, `precheck`, `grace` ([intake](../spec/intake.md#cron), IN-4, IN-19 to IN-21).
 - The input-module design: observe, then decide in a pure function, then act through intake, the forge and notify
@@ -13,9 +14,20 @@ never starts a run and never merges by itself.
 
 ## 1. Job definition
 
-Jobs live in `triggers.yaml` under `jobs:`, next to `webhooks` and `release`. They are config, not API: they get
-the schema, `KnownFields(true)`, the reference checks and config review like every other source. The API changes
-only runtime state: pause, resume, run now.
+A job comes from one of two sources. Both use the same JSON Schema fragment, the same reference checks and the same
+runner:
+
+- **`triggers.yaml` under `jobs:`**, next to `webhooks` and `release`. The file owns these jobs. The web UI, the
+  CLI and the API show them read-only; pause, resume and run now still work, because those change runtime state,
+  not the definition.
+- **The store, written through the API.** The owner creates and edits these jobs in the web UI or with `fanin job`.
+  A `jobs` table holds the current definition, and `job_revisions` keeps every revision with its author, time and
+  changed fields.
+
+A name is unique across both sources. A store job whose name later appears in `triggers.yaml` makes the reload
+fail, naming both, so neither silently wins. `fanin job export <name>` prints a store job as YAML, so it can move into
+the file. Ceilings in `fanin.yaml` (`jobs.ceilings`: tasks per run, open tasks, tokens per day, tokens per task)
+bound every job; the API can never set a value above them, and they change only in the file.
 
 ```yaml
 jobs:
@@ -118,25 +130,82 @@ Job tasks are ordinary tasks. They get no gate of their own and no bypass.
   (`quality.guard_paths`, `gate.owner_paths_file`, rulesets), the dependency policy (`dependabot.yml`,
   `renovate.json`), and majors: `merge.policy` treats a `deps-major` task as `go`. A job config cannot change
   `merge.policy` or skip a guard.
-- Enabling a job, widening its scope and raising its limits are changes to `triggers.yaml`, and so the owner's.
+- A job has no field for `merge.policy`, a guard or the gate. The schema rejects such a key, from the file and from
+  the API alike.
+- The API runs the config checks on every write. It refuses `allowed_paths` that reach a workflow directory,
+  `scripts/check-*`, `quality.guard_paths`, `gate.owner_paths_file` entries or `secrets/`, priority `high`, a
+  model outside the project's worker kind, and limits above the ceilings. A refusal is a 400 that names the field,
+  the value and the fix.
+- Creating, editing and deleting a job need the confirm token. Enabling a job, widening its scope and raising its
+  limits are therefore always the owner's.
 
-## 7. Visibility
+## 7. Web UI, API and CLI
 
-The store gets a `job_runs` table (`job, project, due_at, started_at, outcome, items, tasks, error`) and
-pause rows. Outcomes: `queued n`, `empty`, `acted n`, `skipped_open`, `missed`, `check_failed`, `paused`.
+Mockup: [`mockups/recurring-jobs/index.html`](../mockups/recurring-jobs/index.html), built into the approved
+Zielbild. It shows phone and desktop in both themes; choose a "Job" entry under "Springen zu".
 
-- **CLI:** `fanin job list` prints name, schedule and zone, scope, next run, last outcome and paused.
-  `fanin job show <name> [--project P]` prints the last runs, their items and their tasks.
-  `fanin job pause|resume <name> [--project P] [--for 7d]` and `fanin job run <name> [--project P]` (now, with the
-  same check, dedupe and limits).
-- **API:** `GET /api/v1/jobs`, `GET /api/v1/jobs/{name}`, and `POST /api/v1/jobs/{name}/pause|resume|run` with the
-  owner token. A pause needs no confirm token; `run` is subject to the same limits as a due date.
-- **Web UI:** a Jobs route with one row per job and project: next run as a relative time with the absolute time on
-  hover, the last outcome as a chip, and pause and run-now buttons. A task started by a job shows a `from job
-  bot-prs` chip that links back.
-- `fanin overview` adds one line per job with a `check_failed` or a paused project. Empty runs stay silent: they
-  appear in `job show` and send no notification. A daily digest via notify lists what the jobs did (merged, fixed,
-  waiting for go, exhausted) and is not sent when nothing happened.
+The store records each run in `job_runs` (`job, project, due_at, started_at, outcome, items, tasks, error`), and
+pauses in their own rows. The outcomes are `queued`, `acted` (cheap actions, no worker), `empty`,
+`skipped_open`, `missed`, `caught_up`, `check_failed` and `paused`.
+
+### Web UI
+
+- **Place:** on the desktop, Jobs sits in the main navigation between Queue and Stats, because jobs create queue
+  work. On the phone it is in the ⋯ menu; the four tabs stay. Deep links: `#jobs`, `#job-<name>`,
+  `#job-edit-<name>`, `#job-new`. Breadcrumbs: Jobs / name / Edit, or the up bar on the phone.
+- **List:** one row per job, with its title and its state (active, paused until a date, check failing). The row shows
+  the schedule with its zone and the projects. It also shows the next run (relative, with the absolute time on
+  hover), the last run's outcome pill and one sentence about it. A failing check is a warn card at the top. The list
+  uses rows, not a table, so phone and desktop show the same content without sideways scrolling.
+- **Detail:** a page header with Run now (an armed button), Pause… (an inline block for the duration and the
+  projects) and Edit.
+  - Schedule and scope, with the next runs and the source (revision, or `triggers.yaml`).
+  - Today's limits as bars against their maximum.
+  - What the job starts, per item class, including the classes that start no task.
+  - The run history: one row per project and due date, linked to the tasks.
+- **Form (create and edit):** one form for both.
+  - **Schedule:** cron or interval. Each keystroke is checked against `POST /api/v1/jobs/validate`, and the
+    form shows the next three runs or the error in words ("4 fields; a schedule needs 5 …", "weekday 9 is out of
+    range 0–7"). The zone is a select.
+  - **Projects:** all, or only those picked.
+  - **Check:** the kind. A shell check shows the precheck field.
+  - **Per class:** the template or text, the model, and a priority of normal or low. The high option is shown but
+    disabled, with the reason.
+  - **Allowed paths:** a refused path shows inline with the rule it breaks.
+  - **Limits:** each shows its ceiling. A new job's first run is a dry run by default.
+  - **Saving:** a review block lists the changes in words and flags "raises a limit". Confirm and save then uses
+    the confirm token, like go and cancel. Delete is on the edit page under the confirm token; the mockup does not
+    draw it.
+- **Links from existing pages:** a warn chip in the Pipeline insight strip when a check fails, a Jobs row on Now
+  and on Queue, a Jobs button and a menu entry on the project page, and a "Recurring jobs" card in Settings. A task
+  started by a job carries a `from job <name>` chip that links back.
+- **Notifications:** empty runs stay silent. A daily digest via notify lists what the jobs did (merged, fixed,
+  waiting for go, exhausted), and it is not sent when nothing happened.
+
+### API (spec-first in `openapi.yaml`, ADR-0012)
+
+| Call | Token | Effect |
+|---|---|---|
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/{name}`, `GET /api/v1/jobs/{name}/runs` | owner, or the proxy login | read |
+| `POST /api/v1/jobs/validate` | owner | checks a definition and returns errors and the next runs; stores nothing |
+| `POST /api/v1/jobs`, `PUT /api/v1/jobs/{name}`, `DELETE /api/v1/jobs/{name}` | owner, then confirm | 202 with a confirmation; the write happens on approval (ADR-0023) |
+| `POST /api/v1/jobs/{name}/pause` (`for`, `project`) | owner | immediate; it only reduces work |
+| `POST /api/v1/jobs/{name}/resume`, `POST /api/v1/jobs/{name}/run` (`project`) | owner | immediate; a run takes the same check, dedupe and limits as a due date |
+
+- `PUT` carries the `revision` it edits; a stale revision is 409, so two browsers cannot overwrite each other.
+- A write to a job from `triggers.yaml` is 409, naming the file.
+- The queue token can do none of these.
+- Every write and every pause writes a `job_changed` event with the actor.
+
+### CLI
+
+- `fanin job list` prints name, schedule and zone, scope, next run, last outcome and pause state.
+- `fanin job show <name> [--project P]` prints the last runs, their items and their tasks.
+- `fanin job add -f job.yaml` and `fanin job edit <name> -f job.yaml` send the same body as the form.
+  `fanin job rm <name>` deletes a job. All three go through the confirm step (`--confirm`, as for `go`).
+- `fanin job pause|resume <name> [--project P] [--for 7d]` and `fanin job run <name> [--project P]`.
+- `fanin job export <name>` prints a job as YAML for `triggers.yaml`.
+- `fanin overview` adds one line for each job with a `check_failed` or a paused project.
 
 ## 8. First job: the daily bot-PR sweep
 
@@ -167,8 +236,9 @@ code is the deps module's slices 2 and 3. Delivery order: job core with `shell` 
    timer, one dedupe and one UI. Amend ADR-0011 in the first implementation PR.
 2. **Daily or near-continuous for bot PRs?** Recommendation: daily at 03:00. Bot PRs wait 8 to 130 hours today, and
    forge auto-merge merges as soon as the checks pass. A `pull_request` webhook may set the timer to now later.
-3. **Jobs created through the API?** Recommendation: no. Config only, so every recurring spend is reviewed.
-   Revisit if the owner wants ad-hoc reminders.
+3. **Where should an edited definition live?** The owner decided on the 2026-12-20 review that jobs can be created and edited
+   in fanin. Recommendation: in the store, with revisions. `triggers.yaml` jobs stay file-owned and read-only in
+   the UI, and `fanin job export` bridges the two.
 4. **One token budget across all jobs?** Recommendation: not yet. Per job `max_tokens_per_day` plus the metric
    `fanin_job_tokens_total`; a global cap once a second spending job exists.
 5. **What about a `needs_owner` item that stays open?** Recommendation: it blocks only its own item. The digest
@@ -176,8 +246,15 @@ code is the deps module's slices 2 and 3. Delivery order: job core with `shell` 
 
 ## Decisions (self)
 
-- Jobs live under `jobs:` in `triggers.yaml`. `cron` becomes a deprecated alias with one code path; the API covers
-  only pause, resume and run now.
+- Jobs come from two sources: `jobs:` in `triggers.yaml` (file-owned, read-only in the UI) and the store
+  (created and edited through the API, the web UI and the CLI, with revisions). Names are unique across both, and a
+  clash fails the reload. `cron` becomes a deprecated alias of the file form.
+- Creating, editing and deleting a job need the owner token plus the confirm token. Pause, resume and run now need
+  the owner token only. The queue token can do none of these. Ceilings in `fanin.yaml` bound every job, and the API
+  never exceeds them.
+- UI: Jobs sits between Queue and Stats on the desktop and in the ⋯ menu on the phone. The list uses rows, not a
+  table. Saving goes through a review block that names the changes. A new job's first run is a dry run. Validation
+  comes from one server endpoint, so the UI and the config share one parser.
 - The schedule is a 5-field cron or `every`, in an IANA zone that defaults to fanind's local time. DST: a skipped
   time fires at the next valid minute, a repeated time fires once.
 - Checks are Go check kinds in fanind that follow the module shape (Observe, pure Decide). `shell` stays as the
