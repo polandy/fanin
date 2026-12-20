@@ -13,6 +13,14 @@ const (
 	remoteHostsYAML = hostsYAML + "    fanin_path: /usr/local/bin/fanin\n    workdir: /srv/fanin\n    tunnel_port: 7421\n"
 	gammaYAML       = "path: /srv/gamma\nhost: host-a\nforge: github\nloop: fanin\nworker_runtime: hc\nmax_parallel: 1\n"
 	fileGamma       = "projects/gamma.yaml"
+	rhHostA         = "host-a"
+	rhGamma         = "gamma"
+	rhPtrLoop       = "/loop"
+	rhOpencode      = `"opencode"`
+	rhPtrFallback   = "/fallback"
+	rhPtrVerifyRun  = "/verify_run"
+	rhAddrA         = "host-a.example.com"
+	rhHosts         = "hosts"
 )
 
 func remoteTree(hosts, gamma string) map[string]string {
@@ -32,26 +40,26 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 		want  []string
 	}{
 		{"RH-5_missing_fanin_path", strings.Replace(remoteHostsYAML, "    fanin_path: /usr/local/bin/fanin\n", "", 1), gammaYAML,
-			fileGamma, []string{"/host", `"host-a"`, ruleRemoteHostKeys, "fanin_path"}},
+			fileGamma, []string{"/host", `"` + rhHostA + `"`, ruleRemoteHostKeys, "fanin_path"}},
 		{"RH-5_missing_workdir", strings.Replace(remoteHostsYAML, "    workdir: /srv/fanin\n", "", 1), gammaYAML,
 			fileGamma, []string{"workdir", ruleRemoteHostKeys}},
 		{"RH-5_missing_tunnel_port", strings.Replace(remoteHostsYAML, "    tunnel_port: 7421\n", "", 1), gammaYAML,
 			fileGamma, []string{"tunnel_port", ruleRemoteHostKeys}},
 		{"RH-5_names_the_project", strings.Replace(remoteHostsYAML, "    workdir: /srv/fanin\n", "", 1), gammaYAML, fileGamma,
-			[]string{"gamma", ruleRemoteHostKeys}},
-		{"RH-5_bare_host_keeps_the_local_only_rule", hostsYAML, gammaYAML, fileGamma, []string{"/loop", ruleLoopRemote}},
+			[]string{rhGamma, ruleRemoteHostKeys}},
+		{"RH-5_bare_host_keeps_the_local_only_rule", hostsYAML, gammaYAML, fileGamma, []string{rhPtrLoop, ruleLoopRemote}},
 		{"RH-5_worker_runtime_herdr", remoteHostsYAML, strings.Replace(gammaYAML, "hc", "herdr", 1), fileGamma,
 			[]string{"/worker_runtime", `"herdr"`, ruleRemoteHostRuntime, "worker_runtime: hc"}},
 		{"RH-5_opencode_kind", remoteHostsYAML, gammaYAML + "worker_kind: opencode\n", fileGamma,
-			[]string{"/worker_kind", `"opencode"`, ruleRemoteHostKind}},
+			[]string{"/worker_kind", rhOpencode, ruleRemoteHostKind}},
 		{"RH-5_opencode_fallback", remoteHostsYAML, gammaYAML + "fallback: opencode\n", fileGamma,
-			[]string{"/fallback", `"opencode"`, ruleRemoteHostKind}},
+			[]string{rhPtrFallback, rhOpencode, ruleRemoteHostKind}},
 		{"RH-5_verify_run", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma,
-			[]string{"/verify_run", ruleRemoteHostVerifyRun}},
+			[]string{rhPtrVerifyRun, ruleRemoteHostVerifyRun}},
 		{"RH-5_valid_keys_still_refused_by_the_local_only_rule", remoteHostsYAML, gammaYAML, fileGamma,
-			[]string{"/loop", ruleLoopRemote}},
+			[]string{rhPtrLoop, ruleLoopRemote}},
 		{"RH-5_tunnel_port_twice", remoteHostsYAML + "  host-b:\n    address: b.example.com\n    tunnel_port: 7421\n", gammaYAML,
-			fileHosts, []string{"/hosts/host-b/tunnel_port", "7421", ruleTunnelPort, "host-a"}},
+			fileHosts, []string{"/hosts/host-b/tunnel_port", "7421", ruleTunnelPort, rhHostA}},
 		{"RH-5_tunnel_port_below_1024", strings.Replace(remoteHostsYAML, "7421", "80", 1), gammaYAML, fileHosts,
 			[]string{"/hosts/host-a/tunnel_port"}},
 		{"RH-5_unknown_host_key", remoteHostsYAML + "    colour: blue\n", gammaYAML, fileHosts, []string{unknownKey}},
@@ -84,7 +92,7 @@ func TestRemoteHostPassesRH5(t *testing.T) {
 	t.Run("RH-5_valid_remote_loop_project_passes_the_remote_rules", func(t *testing.T) {
 		files := remoteTree(remoteHostsYAML+"    mirror_dir: m/a\n", strings.Replace(gammaYAML, "loop: fanin\n", "loop: bash\n", 1))
 		cfg, _ := mustLoad(t, files)
-		want := Host{Name: "host-a", Address: "host-a.example.com", FaninPath: "/usr/local/bin/fanin", Workdir: "/srv/fanin",
+		want := Host{Name: rhHostA, Address: rhAddrA, FaninPath: "/usr/local/bin/fanin", Workdir: "/srv/fanin",
 			TunnelPort: 7421, MirrorDir: "m/a"}
 		if diff := cmp.Diff(want, cfg.Hosts["host-a"]); diff != "" {
 			t.Errorf("host (-want +got):\n%s", diff)
@@ -136,9 +144,9 @@ func TestDiffRemoteHostKeysRH5(t *testing.T) {
 		{"RH-5_workdir", func(h *Host) { h.Workdir = "/x" }, []Change{{"hosts.h.workdir", ClassRestart}}},
 		{"RH-5_tunnel_port", func(h *Host) { h.TunnelPort = 7422 }, []Change{{"hosts.h.tunnel_port", ClassRestart}}},
 		{"RH-6_mirror_dir", func(h *Host) { h.MirrorDir = "n" }, []Change{{"hosts.h.mirror_dir", ClassRestart}}},
-		{"RH-5_address_stays_live", func(h *Host) { h.Address = "b" }, []Change{{"hosts", ClassLive}}},
+		{"RH-5_address_stays_live", func(h *Host) { h.Address = "b" }, []Change{{rhHosts, ClassLive}}},
 		{"RH-5_both", func(h *Host) { h.Address, h.Workdir = "b", "/x" },
-			[]Change{{"hosts", ClassLive}, {"hosts.h.workdir", ClassRestart}}},
+			[]Change{{rhHosts, ClassLive}, {"hosts.h.workdir", ClassRestart}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			next := Config{Hosts: map[string]Host{"h": old.Hosts["h"]}}
