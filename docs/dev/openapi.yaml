@@ -54,8 +54,8 @@ paths:
       description: >-
         The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304
         and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted
-        counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the
-        newest 50 decisions plus every pending or open one.
+        counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}); decisions are read with
+        GET /api/v1/decisions and the task read.
       operationId: get_snapshot
       x-fanin-auth: read
       parameters:
@@ -178,11 +178,45 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/decisions:
     get:
-      summary: Routine decisions workers took; the merge of their PR confirms them
-      description: With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
+      summary: 'The decisions log: routine decisions workers took, newest first'
+      description: >-
+        One page of the log, newest first. project, state and q filter (q matches the question, the chosen option
+        and the task id); before is the next_before of the page before; limit defaults to 50. A state that is not
+        a decision state, a limit outside 1..200 and a before that is no cursor are a 400 naming the value and
+        what is allowed. With open=true only the decisions not settled yet (pending, or legacy open), unpaged.
       operationId: get_decisions
       x-fanin-auth: read
       parameters:
+        - name: project
+          in: query
+          required: false
+          description: Only the decisions of this project.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: 'Only decisions in this state: open, pending, confirmed, overturned or void.'
+          schema:
+            type: string
+        - name: q
+          in: query
+          required: false
+          description: Only decisions whose question, chosen option or task id contains this text.
+          schema:
+            type: string
+        - name: before
+          in: query
+          required: false
+          description: The next_before of the previous page.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Page size, 1 to 200; default 50.
+          schema:
+            type: integer
         - name: open
           in: query
           required: false
@@ -200,12 +234,10 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/confirm:
     post:
-      summary: Confirm the open worker decisions the owner saw, in one step
+      summary: Removed; a decision is confirmed when its PR merges
       description: >-
-        Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One
-        result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error
-        (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision
-        recorded after the owner's list is not touched.
+        Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
+      deprecated: true
       operationId: post_decisions_confirm
       x-fanin-auth: owner
       security:
@@ -225,11 +257,16 @@ paths:
                 $ref: '#/components/schemas/ConfirmDecisionsResult'
         '400':
           $ref: '#/components/responses/Error400'
+        '410':
+          $ref: '#/components/responses/Error410'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/confirm:
     post:
-      summary: Confirm a pending worker decision before its merge
+      summary: Removed; a decision is confirmed when its PR merges
+      description: >-
+        Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
+      deprecated: true
       operationId: post_decisions_id_confirm
       x-fanin-auth: owner
       security:
@@ -248,10 +285,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Ack'
-        '404':
-          $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
+        '410':
+          $ref: '#/components/responses/Error410'
         '500':
           $ref: '#/components/responses/Error500'
   /api/v1/decisions/{id}/overturn:
@@ -3457,6 +3492,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorBody'
+    Error410:
+      description: gone, a route that was removed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorBody'
     Error413:
       description: too_large
       content:
@@ -4867,7 +4908,16 @@ components:
           description: 'ResolvedBy is merge, task_end or migration; empty while pending or for the owner.'
         pr:
           type: integer
-          description: 'PR is the merged PR that confirmed the decision; absent for none.'
+          description: 'PR is the merged PR that confirmed the decision, or the open PR a pending decision goes in with; absent for none.'
+        spec_path:
+          type: string
+          description: 'SpecPath is the spec file that states the decision; absent when not recorded.'
+        spec_anchor:
+          type: string
+          description: 'SpecAnchor is the section of SpecPath; absent when not recorded.'
+        spec_missing:
+          type: boolean
+          description: 'SpecMissing is set on a task read while the review blocks the PR for a decision the spec lacks.'
         decided_at:
           type: string
           format: date-time
@@ -4877,13 +4927,19 @@ components:
     Decisions:
       type: object
       description: >-
-        Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
-      required: [decisions]
+        Decisions is the body of GET /api/v1/decisions: one page of the log, newest first.
+      required: [decisions, total]
       properties:
         decisions:
           type: array
           items:
             $ref: '#/components/schemas/Decision'
+        total:
+          type: integer
+          description: Total counts the decisions that match the filters, over every page.
+        next_before:
+          type: string
+          description: The before value of the next page; absent on the last one.
     ConfirmDecisionsRequest:
       type: object
       description: >-
@@ -5175,12 +5231,12 @@ components:
             $ref: '#/components/schemas/Hold'
         worker_decisions:
           type: array
-          description: 'WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).'
+          description: 'Always empty since fanin-1064: read decisions with GET /api/v1/decisions and the task read. Kept so older clients still validate.'
           items:
             $ref: '#/components/schemas/Decision'
         worker_decisions_total:
           type: integer
-          description: 'WorkerDecisionsTotal counts every recorded decision; worker_decisions lists the newest 50 and every open one.'
+          description: 'Always 0 since fanin-1064; GET /api/v1/decisions has total.'
         done_omitted:
           type: integer
           description: 'DoneOmitted counts the done tasks left out: finished before done_since or beyond the cap of 200.'
@@ -5428,7 +5484,7 @@ components:
       description: >-
         TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first
         (GET /api/v1/tasks/{id}).
-      required: [task, runs, questions, verdicts, events, edits]
+      required: [task, runs, questions, verdicts, events, edits, decisions]
       properties:
         task:
           $ref: '#/components/schemas/Task'
@@ -5467,6 +5523,14 @@ components:
           description: Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
           items:
             $ref: '#/components/schemas/TaskEdit'
+        decisions:
+          type: array
+          description: Decisions are the decisions the task's workers took, in any state, oldest first.
+          items:
+            $ref: '#/components/schemas/Decision'
+        decisions_summary:
+          type: string
+          description: 'One line that sums up decisions, e.g. "2 decided · in the spec · confirmed on merge #812"; absent without any.'
     TaskEdit:
       type: object
       description: >-

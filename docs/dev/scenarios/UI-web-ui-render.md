@@ -330,31 +330,26 @@
   `TestUIR14d_IconsAreTheBrandFiles`, `scripts/render/install.test.js`. Mark: CHANGES (new).
 
 **UI-R17**
-- The Decisions view puts the owner's work first. `#decisions` has no per-project cards: the title "Decisions" with the
-  open count, then "Open (n)" with every open decision across projects, important first, then oldest first ("No open
-  decisions." when there is none), then "Reviewed (n)", a `<details>` closed by default, newest first, left out when
-  nothing was reviewed. One card per decision: a meta line with the project and its colour bar, the task link, the
-  state as a word in a pill, an "important" pill, and the relative time with the absolute time as title; the question
-  (body font, weight 600); "Chose: <label>" with the label in a pill and the option's description; "Why: <why>". No
-  monospace text and no `question -> label (why)` line. Open cards keep Confirm and the Overturn form (same requests,
-  the correction draft survives a re-render, UI-R03). Card text is 15 px, the meta line 13 px; links and buttons are
-  at least 24 px high, 44 px on a touch screen or at 1099 px and below, and the page never scrolls sideways at 390 px.
-- Source: the owner's task fanin-519 of 2026-12-05. Test: `scripts/render/decisions.test.js` (1440x900 and 390x844
-  against a stub daemon with 2 open, 2 confirmed and 1 overturned decision, and the empty state),
-  `scripts/render/pipeline.test.js` (`agoLabel`). Mark: CHANGES (new).
+- `#decisions` is the read-only "Decisions log". Title without a count; the line "What workers decided, as written into
+  the specs. Read-only: to overturn one, open its task."; the groups Project (All and each project) and State (All,
+  confirmed, pending, void, overturned) as wrapping `aria-pressed` buttons; a Search field (question, choice, task id);
+  a `role="status"` line "n of N decisions · newest first"; one row per decision (project marker, task id, time,
+  question, "→ choice", state dot and word, one "Open" button to the task with its Decisions section open); 50 rows per
+  page and "Show more". A filter with no match says "No decisions match <filters>." with "Clear filters". An unreadable
+  read shows the error with Retry and keeps the stale rows, never "No decisions". The log has no Confirm, no Overturn
+  and no Accept all. Controls are 44 px high on a touch screen or at 1099 px and below; nothing scrolls sideways at 320,
+  390, 1194 and 1440 px.
+- Source: owner task fanin-1064 (replaces fanin-519). Test: `scripts/render/decisions.test.js`,
+  `internal/api/renderfixture/fixture_test.go` (`TestUIR17_FixtureServesDecisions`). Mark: CHANGES (rewritten).
 
 **UI-R19**
-- The open worker decisions are counted where the owner looks. `openDecisions(snap)` (the worker decisions in state
-  `open`) feeds the desktop nav link, the phone Decisions tab and the heading of `#decisions`. With a count above zero
-  the nav link reads "Decisions" and a `.badge` (`aria-hidden`) with the count, and carries `aria-label="Decisions, N
-  open"`; at zero there is no badge element and no aria-label. A live snapshot changes the badge in place: the nav node
-  and its focus stay. On a phone (1099 px and below) the tab bar is Now, Projects, Decisions, Hosts (only with host
-  data), never more than 5 tabs; the Decisions tab (`#decisions`) has the same badge, and `#projects` holds no
-  decision cards. Every tab is at least 44 px high and 64 px wide at 390 px with four tabs, its label one line of at
-  least 12 px, and the tab bar does not overflow. The badge text has at least 4.5:1 contrast in the light and the dark
-  scheme.
-- Source: the owner's task fanin-522 of 2026-12-06. Test: `scripts/render/decisions.test.js` (1440x900, 390x844 and
-  820x1180, contrast computed in both schemes), `scripts/render/phone.test.js`. Mark: CHANGES (new).
+- No Decisions nav link, tab or badge exists. The desktop nav has no Decisions link; the phone tab bar is Now, Projects,
+  Queue, Hosts (Hosts only with host data), never more than 4 tabs, each at least 44 px high and 64 px wide with a one-line
+  label. The decisions log is the item "Decisions log" of the header "⋯" menu on every device, and "All decisions in
+  <project> →" at the end of a task's Decisions section leads to it filtered. There is no `aria-label="Decisions, N open"`
+  anywhere and `openDecisions` does not exist.
+- Source: owner task fanin-1064 (replaces fanin-522). Test: `scripts/render/decisions.test.js`,
+  `scripts/render/phone.test.js`. Mark: CHANGES (rewritten).
 
 **UI-R19**
 - The desktop pipeline (from 1100 px) has an insight strip between the header and the canvas: `<section class="insight"
@@ -1002,3 +997,38 @@
   fixture's harbor card with Waiting open stays within the 2400 px phone budget.
 - Source: owner task fanin-1057. Test: `scripts/render/disclosure.test.js`, `scripts/render/a11y.test.js`,
   `scripts/render/viewports.test.js`, `scripts/render/shoot.js`. Mark: CHANGES (new).
+
+**UI-R54**
+- Given: tasks with confirmed, pending, void, overturned and no decisions, and one pending decision the review holds as
+  not in the spec.
+- Then: the task page has the level-1 section "Decisions (n)" first after the Now box, closed at first, its summary line
+  the API's `decisions_summary`; `?section=decisions` opens it; absent without decisions (Details says "Decisions:
+  none"); each decision shows the question, "Decided: <choice>", "Why: <why>" and a meta line with the state mark
+  (confirmed on merge `--s-done`; goes in with PR #n, void and queued `--s-queued`; overturned `--s-paused`; not in the
+  spec yet `--warn`, never amber), "In spec: <path> · <section>" or "In spec · PR #n" and the time. The section ends with
+  "All decisions in <project> →". A gating task the review holds for a decision missing from the spec shows the
+  daemon's attention and reason in the Now box and never in Needs you.
+- Source: owner task fanin-1064. Test: `scripts/render/decisions.test.js`, `scripts/render/shoot.js`. Mark: CHANGES (new).
+
+**UI-R55**
+- Given: a confirmed and a pending decision on a task page.
+- Then: "Overturn…" under each (none on void and overturned); step 1 "What should it be instead?" with the effect as a
+  hint, Cancel, and "Next: check the effect" disabled while empty with "Write the correction first."; step 2 the confirm
+  card with the effect as a question, a preview, Back and "Overturn and queue task" or "Overturn and tell the worker"
+  (52 px), which sends `POST /api/v1/decisions/{id}/overturn {text}`. A 401 opens the Unlock dialog and sends again; a
+  409 shows "Not done: <message>" and keeps the text; a network error keeps the draft; the draft survives a live update.
+  Success shows "Overturned: follow-up <id> queued in <project>." or "Overturned: the correction went to the worker on PR
+  #n.", then the decision shows "Your correction: …" and the follow-up link.
+- Source: owner task fanin-1064. Test: `scripts/render/decisions.test.js`, `scripts/render/drafts.test.js`. Mark: CHANGES (new).
+
+**UI-R56**
+- Given: `#decisions` and a task page with the Decisions section open, the overturn form and the confirm card, at 390x844 and
+  1440x900.
+- Then: axe-core finds no violation.
+- Source: owner task fanin-1064. Test: `scripts/render/a11y.test.js`. Mark: CHANGES (new).
+
+**UI-R57**
+- Given: the real render fixture with decisions in every state.
+- Then: `#decisions` and `#task/<id>` (merged, PR blocked, void, overturned, none) render in the light and the dark scheme
+  at 390x844, 1194x834 and 1440x900 without sideways scroll, and the phone tab bar has four tabs.
+- Source: owner task fanin-1064. Test: `scripts/render/shoot.js`, `scripts/render/decisions.test.js`. Mark: CHANGES (new).

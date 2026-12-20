@@ -31,10 +31,13 @@ export function setDraft(id, value) {
   saveDrafts();
 }
 
+// DECISION_DRAFT is the key prefix of an overturn correction; it lives until it is sent or cancelled, not with a question.
+export const DECISION_DRAFT = 'decision-';
+
 // pruneDrafts drops the drafts of questions that are no longer open.
 export function pruneDrafts(open) {
   let dropped = false;
-  for (const id of drafts.keys()) if (!open.has(id)) { drafts.delete(id); dropped = true; }
+  for (const id of drafts.keys()) if (!open.has(id) && !id.startsWith(DECISION_DRAFT)) { drafts.delete(id); dropped = true; }
   if (dropped) saveDrafts();
 }
 

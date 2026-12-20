@@ -283,23 +283,6 @@ func eventDTO(ev model.Event) wire.Event {
 		RunID: string(ev.RunID), At: ev.At, Detail: model.EventLine(ev), Actor: ev.Actor}
 }
 
-// workerDecisions reads the newest DecisionLimit worker decisions and every open one, with the count of all; a
-// daemon without the review has none.
-func workerDecisions(ctx context.Context, s *Server) ([]wire.Decision, int, error) {
-	out := []wire.Decision{}
-	if s.cfg.Decisions == nil {
-		return out, 0, nil
-	}
-	ds, total, err := s.cfg.Decisions.RecentDecisions(ctx, DecisionLimit)
-	if err != nil {
-		return nil, 0, fmt.Errorf("read worker decisions: %w", err)
-	}
-	for _, d := range ds {
-		out = append(out, decisionDTO(d))
-	}
-	return out, total, nil
-}
-
 // pendingTasks lists the merged, undeployed tasks of rec with the runs of each that are not over; the task may
 // be done, so its runs are read apart from the open tasks' (SCENARIOS DP-16).
 func pendingTasks(ctx context.Context, src Source, rec deploy.State) ([]wire.PendingTask, error) {
