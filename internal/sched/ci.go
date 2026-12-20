@@ -66,7 +66,8 @@ func (c *ciTap) observation(project string, task model.TaskID) (model.CIObservat
 // ciRunOf is the stored run of a completed CI check; fanin's own statuses, pending, skipped and expected checks and
 // a check without a finish time are none.
 func ciRunOf(c forge.Check) (model.CIRun, bool) {
-	if c.Expected || c.UpdatedAt.IsZero() || c.Name == gate.ReviewContext || c.Name == gate.VerifyContext {
+	if c.Expected || c.UpdatedAt.IsZero() || c.Name == gate.ReviewContext || c.Name == gate.VerifyContext ||
+		c.Name == gate.ClashContext {
 		return model.CIRun{}, false
 	}
 	var concl model.CIConclusion
@@ -111,7 +112,7 @@ func (c *ciTap) stampRed(step gate.Step) gate.Result {
 	}
 	res.Head = c.pr.HeadSHA
 	for _, ch := range forge.LatestPerCheck(c.pr.Checks) {
-		if ch.Name != gate.ReviewContext && (ch.State == forge.CheckFailure || ch.State == forge.CheckCancelled) {
+		if ch.Name != gate.ReviewContext && ch.Name != gate.ClashContext && (ch.State == forge.CheckFailure || ch.State == forge.CheckCancelled) {
 			res.Failed = append(res.Failed, ch.Name)
 		}
 	}
