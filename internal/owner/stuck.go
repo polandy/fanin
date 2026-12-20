@@ -266,7 +266,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 				q.Options, q.Recommended = facts.options(adopt, adopt, StuckClosePR, StuckCancel)
 				return q, true, nil
 			}
-			if reportedPR(run) && !strings.Contains(q.Question, MergeConflictMarker) {
+			if hasPR(task, run) && !strings.Contains(q.Question, MergeConflictMarker) {
 				labels, rec = []string{StuckRetryGate, StuckResume}, StuckRetryGate
 			}
 			labels = append(labels, StuckMarkDone)
