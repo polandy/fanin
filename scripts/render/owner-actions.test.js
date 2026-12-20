@@ -100,7 +100,7 @@ for (const [width, height] of VIEWPORTS) {
     const { context, page } = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready], .mproj', viewport: { width, height } });
     t.after(() => context.close());
     const h = page.locator('.mproj .mproj-h').first();
-    if (width < 500 && (await h.getAttribute('aria-expanded')) !== 'true') await h.click();
+    if (width <= 1099 && (await h.getAttribute('aria-expanded')) !== 'true') await h.click();
     const summary = page.locator('details.project-menu summary').first();
     await summary.waitFor();
     const box = await summary.boundingBox();

@@ -37,7 +37,8 @@ async function stubDaemon() {
   return { ...daemon, live };
 }
 
-async function open(browser, daemon, hash = '#pipeline', ready = '.mproj') {
+// open shows the cards with p's open through its deep link (UI-R51); '#pipeline' shows them all closed.
+async function open(browser, daemon, hash = '#pipeline?open=p', ready = '.mproj') {
   daemon.posts.length = 0;
   return H.openPage(browser, daemon.base, { hash, ready, viewport: PHONE, hasTouch: true, isMobile: true });
 }
@@ -50,11 +51,11 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
 
-  await t.test('one card per project, the most urgent first and the only one open, with summary counts', async () => {
-    const { context, page, errors } = await open(browser, daemon);
+  await t.test('one card per project, the most urgent first, all closed at first, with summary counts', async () => {
+    const { context, page, errors } = await open(browser, daemon, '#pipeline');
     try {
       assert.deepStrictEqual(await page.locator('.mproj').evaluateAll((ns) => ns.map((n) => n.dataset.project)), ['p', 'z']);
-      assert.deepStrictEqual(await page.locator('.mproj-h').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-expanded'))), ['true', 'false']);
+      assert.deepStrictEqual(await page.locator('.mproj-h').evaluateAll((ns) => ns.map((n) => n.getAttribute('aria-expanded'))), ['false', 'false']);
       assert.strictEqual(await summary(page, 'p'), '3 need you 1 being fixed 1 running 3 done');
       assert.strictEqual(await summary(page, 'z'), '1 running 1 in gate 1 queued');
       assert.strictEqual(await page.locator('.canvas').count(), 0, 'no zoomable canvas on a phone');
@@ -72,7 +73,6 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       const warn = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--warn)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
       const style = await page.locator(mc).evaluate((n) => { const s = getComputedStyle(n); return { color: s.color, weight: s.fontWeight }; });
       assert.deepStrictEqual(style, { color: warn, weight: '600' });
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'needs attention');
       for (const scheme of ['light', 'dark']) {
         await page.emulateMedia({ colorScheme: scheme });
         const ratio = await H.contrastOf(page, mc);
@@ -81,22 +81,21 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('a chain without an owner-stage task says being fixed, not needs attention', async () => {
+  await t.test('a task without an owner action is listed as being fixed above the lists, never folded', async () => {
     daemon.live.snap = () => H.snapshotOf({ projects: ['p'], tasks: [...H.redGateTasks('p').slice(2), task('x', 'p', 'queued', { after: ['g-ci'], created_at: at(60) })] });
     const { context, page } = await open(browser, daemon);
     try {
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-h .cmark').innerText(), 'being fixed');
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mattn .mrow.b-stuck[data-id="g-ci"]').count(), 1);
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mc.stuck').innerText(), '1 being fixed');
     } finally { daemon.live.snap = snapshotOf; await context.close(); }
   });
 
   await t.test('an open card shows rows with the action only on rows that wait for the owner, done tasks fold', async () => {
     const { context, page } = await open(browser, daemon);
     try {
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .chain-fold').count(), 1);
-      await page.locator('.mproj[data-project="p"] .chain-fold').click();
       const rows = await page.locator('.mproj[data-project="p"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
       assert.deepStrictEqual([...rows].sort(), ['ask', 'bad', 'down', 'fix', 'rdy']);
-      assert.ok(rows.indexOf('down') < rows.indexOf('bad'), 'the task that waits sits above the task it waits for');
+      assert.deepStrictEqual((await page.locator('.mproj[data-project="p"] .mattn .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id))).sort(), ['ask', 'bad', 'down', 'rdy'], 'what needs the owner or is being fixed stands above the lists');
       assert.strictEqual(await page.locator('.mrow[data-id="ask"] button').innerText(), 'Answer');
       assert.strictEqual(await page.locator('.mrow[data-id="rdy"] button').innerText(), 'Review');
       assert.strictEqual(await page.locator('.mrow[data-id="bad"] button').innerText(), 'Review');
@@ -104,18 +103,20 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
       assert.strictEqual(await page.locator('.mrow[data-id="fix"] .why').count(), 0);
       assert.match(await page.locator('.mrow[data-id="bad"] .ms').innerText(), /blocks 1/);
       assert.strictEqual(await page.locator('.mproj[data-project="p"] .mbanner').count(), 1, 'the CI hold has a banner');
-      await page.locator('.mstub').tap();
+      assert.strictEqual(await page.locator('.mrow.b-done').count(), 0, 'Done is closed');
+      await page.locator('.mproj[data-project="p"] .msec[data-sec="done"] .msec-h').tap();
       assert.deepStrictEqual(await page.locator('.mrow.b-done').evaluateAll((ns) => ns.map((n) => n.dataset.id)), ['d1', 'd2']);
     } finally { await context.close(); }
   });
 
-  await t.test('tapping a card header opens and closes it', async () => {
+  await t.test('tapping a card header opens it and closes the other one; a second tap closes it', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mproj[data-project="z"] .mproj-h').tap();
-      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 2);
-      await page.locator('.mproj[data-project="p"] .mproj-h').tap();
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mrow').count(), 0);
+      assert.strictEqual(await page.locator('.mproj[data-project="z"] .mrow').count(), 1, 'Running is open: r1');
+      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mrow').count(), 0, 'p closed');
+      await page.locator('.mproj[data-project="z"] .mproj-h').tap();
+      assert.strictEqual(await page.locator('.mproj .mrow').count(), 0);
       await page.locator('.mproj[data-project="p"] .mproj-h').tap();
       assert.ok(await page.locator('.mproj[data-project="p"] .mrow').count() > 0);
     } finally { await context.close(); }
@@ -171,7 +172,7 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mrow[data-id=\"ask\"] button').tap();
-      const small = await page.evaluate((min) => [...document.querySelectorAll('.mproj-h, .mrow button, .mstub, #tabbar > *, #drawer button, .mbanner button')]
+      const small = await page.evaluate((min) => [...document.querySelectorAll('.mproj-h, .msec-h, .disc-chip, .disc-back, .disc-collapse, .mrow button, #tabbar > *, #drawer button, .mbanner button')]
         .filter((n) => n.offsetParent !== null || getComputedStyle(n).position === 'fixed')
         .filter((n) => n.getBoundingClientRect().height < min)
         .map((n) => n.className + ' ' + n.getBoundingClientRect().height), TOUCH_MIN);
@@ -250,32 +251,35 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('UI-R12 a chain folds into one row and the fold is remembered per project', async () => {
-    const { context, page } = await open(browser, daemon);
+  await t.test('UI-R12 a waiting chain folds into one row and the fold is remembered per project', async () => {
+    daemon.live.snap = () => H.snapshotOf({ projects: ['p'], tasks: [task('c1', 'p', 'running', { created_at: at(1) }),
+      task('c2', 'p', 'queued', { after: ['c1'], created_at: at(2) }), task('c3', 'p', 'queued', { after: ['c2'], created_at: at(3) })] });
+    const { context, page } = await open(browser, daemon, '#pipeline?open=p&section=waiting');
     try {
       const fold = page.locator('.mproj[data-project="p"] .chain-fold');
-      assert.strictEqual((await fold.locator('span').first().innerText()).trim(), 'Chain · 2 tasks · next: Task bad');
-      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 0, 'a folded chain lists no member');
+      assert.strictEqual((await fold.locator('span').first().innerText()).trim(), 'Chain · 2 tasks · next: Task c2');
+      assert.strictEqual(await page.locator('.mrow[data-id="c2"]').count(), 0, 'a folded chain lists no member');
       await fold.click();
-      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 1, 'a tap shows the members');
+      assert.deepStrictEqual(await page.locator('.msec[data-sec="waiting"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id)), ['c3', 'c2'], 'the task that waits sits above the task it waits for');
       await page.reload();
       await page.waitForSelector('.mproj');
-      assert.strictEqual(await page.locator('.mrow[data-id="bad"]').count(), 1, 'the fold state survives a reload');
-    } finally { await context.close(); }
+      assert.strictEqual(await page.locator('.mrow[data-id="c2"]').count(), 1, 'the fold state survives a reload');
+    } finally { daemon.live.snap = snapshotOf; await context.close(); }
   });
 
-  await t.test('UI-17 an open card lists the tasks that move or need the owner, the queued ones fold', async () => {
+  await t.test('UI-17 an open card lists its tasks in Running, In gate, Waiting and Done, one list at a time', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       await page.locator('.mproj[data-project="z"] .mproj-h').tap();
       const ids = () => page.locator('.mproj[data-project="z"] .mrow').evaluateAll((ns) => ns.map((n) => n.dataset.id));
-      assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2']);
-      const stub = page.locator('.mproj[data-project="z"] .mstub');
-      assert.strictEqual((await stub.innerText()).trim(), '1 queued · show\n1 ready');
-      await stub.tap();
-      assert.deepStrictEqual((await ids()).sort(), ['r1', 'r2', 'z4']);
-      assert.strictEqual((await page.locator('.mproj[data-project="z"] .mstub').innerText()).trim(), '1 queued · hide');
-      assert.strictEqual(await page.locator('.mproj[data-project="p"] .mstub').count(), 1, 'p has only the done fold: nothing queued');
+      assert.deepStrictEqual(await ids(), ['r1']);
+      const heads = page.locator('.mproj[data-project="z"] .msec-h');
+      assert.deepStrictEqual((await heads.allInnerTexts()).map((x) => x.split('\n')[0].trim()), ['Running · 1', 'In gate · 1', 'Waiting · 1', 'Done · 0']);
+      const waiting = page.locator('.mproj[data-project="z"] .msec[data-sec="waiting"] .msec-h');
+      assert.strictEqual(await waiting.locator('.fold-why').innerText(), '1 ready');
+      await waiting.tap();
+      assert.deepStrictEqual(await ids(), ['z4']);
+      assert.strictEqual(await page.locator('.mproj[data-project="z"] a.qv-link').innerText(), 'Open in Queue →');
     } finally { await context.close(); }
   });
 

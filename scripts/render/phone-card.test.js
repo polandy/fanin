@@ -38,7 +38,7 @@ test('UI-28 the phone project card and the tab bar', async (t) => {
 
   for (const scheme of ['light', 'dark']) {
     await t.test(`${scheme}: running rows, no overlap, no overflow`, async () => {
-      const { context, page, errors } = await H.openPage(browser, daemon.base, { hash: '#projects', ready: '.mrow', viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: scheme });
+      const { context, page, errors } = await H.openPage(browser, daemon.base, { hash: '#projects?open=fanin', ready: '.mrow', viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: scheme });
       try {
         if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/phone-${scheme}.png`, fullPage: true });
         const rows = await page.locator('.mrow.b-' + 'running').count();
@@ -67,7 +67,7 @@ test('UI-28 the phone project card and the tab bar', async (t) => {
     });
 
     await t.test(`${scheme}: every tab has the same layout with and without a badge`, async () => {
-      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects', ready: '.mrow', viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: scheme });
+      const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects?open=fanin', ready: '.mrow', viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: scheme });
       try {
         await page.locator('#tab-hosts:not([hidden])').waitFor();
         await page.locator('#tab-decisions .badge').waitFor();

@@ -23,6 +23,9 @@ const AXE_VIEWS = [
   { name: 'projects (phone)', hash: '#projects', ready: '.mproj', ...PHONE },
   { name: 'needs you (phone)', hash: '#needs', ready: '#review .rcard', ...PHONE },
   { name: 'task (phone)', hash: '#task/fanin-cutover-2', ready: '#taskpage[data-ready]', ...PHONE },
+  // UI-R53: the anchored accordion with a card and a task section open.
+  { name: 'projects (phone) with a card open', hash: '#projects', ready: '.mproj', ...PHONE, open: (p) => p.locator('.mproj-h').first().click(), done: '.disc-bar' },
+  { name: 'task (phone) with a section open', hash: '#task/fanin-cutover-2?section=activity', ready: '.tp-sec.open', ...PHONE },
 ];
 
 async function axe(page) {
@@ -280,4 +283,39 @@ test('UI-R14a axe-core finds no violation in the formal views', async (t) => {
       });
     });
   }
+});
+
+test('UI-R53 the anchored accordion names its heads, headings and context bar', async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const heads = (page) => page.locator('.disc-h').evaluateAll((ns) => ns.map((n) => ({
+    id: n.id, expanded: n.getAttribute('aria-expanded'), controls: n.getAttribute('aria-controls'),
+    target: !!document.getElementById(n.getAttribute('aria-controls')), heading: n.parentElement.tagName,
+  })));
+  const bar = (page) => page.locator('.disc-bar').evaluate((n) => ({ tag: n.tagName, label: n.getAttribute('aria-label'),
+    live: n.querySelector('.disc-pos').getAttribute('aria-live'), current: n.querySelectorAll('[aria-current="true"]').length }));
+
+  await t.test('Projects: h2 card heads and h3 section heads, each with aria-expanded and aria-controls', async () => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#projects', ready: '.mproj', ...PHONE }, async ({ page }) => {
+      await page.locator('.mproj-h').first().click();
+      await page.locator('.disc-bar .disc-chip').first().click();
+      await page.locator('.disc-bar .disc-chip[aria-current="true"]').waitFor();
+      const hs = await heads(page);
+      assert.ok(hs.some((h) => h.heading === 'H3'), 'the open card has section heads');
+      for (const h of hs) {
+        assert.ok(['true', 'false'].includes(h.expanded) && h.controls && h.target, JSON.stringify(h));
+        assert.strictEqual(h.heading, h.id.includes('--') ? 'H3' : 'H2', h.id);
+      }
+      assert.deepStrictEqual(await bar(page), { tag: 'NAV', label: 'Where you are', live: 'polite', current: 1 });
+    });
+  });
+
+  await t.test('task page: h3 section heads with aria-expanded and aria-controls, the bar while one is open', async () => {
+    await H.withPage(browser, FIXTURE_UI, { hash: '#task/fanin-cutover-2', ready: '.tp-sec', ...PHONE }, async ({ page }) => {
+      for (const h of await heads(page)) assert.ok(h.heading === 'H3' && h.controls && h.target && h.expanded === 'false', JSON.stringify(h));
+      await page.locator('.tp-sec-h').first().click();
+      await page.locator('.disc-bar').waitFor();
+      assert.deepStrictEqual(await bar(page), { tag: 'NAV', label: 'Where you are', live: 'polite', current: 1 });
+    });
+  });
 });

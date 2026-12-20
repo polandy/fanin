@@ -152,10 +152,6 @@ func (s *Scheduler) stopAndDrain(ctx context.Context) {
 
 // signalIdle beats the heartbeat and tells the waiter the loop is about to wait.
 func (s *Scheduler) signalIdle() {
-	if s.d.Beat != nil {
-		s.d.Beat()
-	}
-	if s.d.Waiting != nil {
-		s.d.Waiting()
-	}
+	s.d.Beat()
+	s.d.Waiting()
 }

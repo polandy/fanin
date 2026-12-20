@@ -9,17 +9,13 @@ import { el, newestQuestion, render, snap } from './app.js';
 import { vfChip } from './verify.js';
 import { queueHref } from './queueview.js';
 import { prChip } from './prchip.js';
+import { deepOf, discBar, discBody, discCollapse, discHead, discMark, discOpen, discSub, discSync } from './disclosure.js';
 // The pipeline view on a phone (docs/dev/mockups/pipeline/concept.md "Mobile"): one collapsible card per project
 // instead of the graph. A row opens the same detail as a bottom sheet (pipeline-drawer.js).
 
 const PHONE_QUERY = `(max-width: ${PHONE_MAX_W}px)`;
 const SPLIT_QUERY = `(min-width: ${SPLIT_MIN_W}px) and (max-width: ${PHONE_MAX_W}px)`;
-const phoneOpen = new Set();
-const phoneDoneOpen = new Set();
-const phoneQueuedOpen = new Set();
-const phoneBacklogOpen = new Set();
 const phoneChains = foldSet('phonechains');
-let phoneInitial = true;
 
 export const pipePhone = () => window.matchMedia(PHONE_QUERY).matches;
 // pipeSplit is the tablet range: Now on the left, the task page on the right.
@@ -117,14 +113,6 @@ function phoneChain(project, ordered, rows, byId) {
   return el('div', { class: 'chain' }, head, ...(open ? phoneRows(rows, byId) : []));
 }
 
-function phoneDoneFold(project, done, byId, nodes) {
-  const open = phoneDoneOpen.has(project);
-  const stub = el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(open),
-    onclick: () => { if (open) phoneDoneOpen.delete(project); else phoneDoneOpen.add(project); render(); } },
-  el('span', { class: 'rail only' }, el('i')), done.count + ' done ✓ · ' + (open ? 'hide' : 'show'));
-  return open ? [...phoneRows(nodes, byId), stub] : [stub];
-}
-
 // phoneBanners say what holds a project; their one button opens the item in review, where the action sits.
 function phoneBanners(project, info) {
   const out = [];
@@ -143,58 +131,97 @@ function phoneBanners(project, info) {
   return out;
 }
 
-function phoneCard(project, ctx) {
+// SECTIONS are the level-2 lists of an open card in order; a task's bucket picks its list.
+const SECTIONS = [
+  { key: 'running', label: 'Running', buckets: ['running'], empty: 'Nothing runs.' },
+  { key: 'gate', label: 'In gate', buckets: ['gate'], empty: 'No PR is in the gate.' },
+  { key: 'waiting', label: 'Waiting', buckets: ['queued', 'backlog'], empty: 'Nothing waits.' },
+  { key: 'done', label: 'Done', buckets: [], empty: 'Nothing is done yet.' },
+];
+const SECTION_KEYS = SECTIONS.map((x) => x.key);
+// WAIT_SHOWN is how many single waiting tasks the Waiting list shows before it hands over to the Queue view.
+const WAIT_SHOWN = 5;
+const SCOPE = 'projects';
+
+// phoneLists sorts a project's open tasks into the attention rows and the four lists.
+function phoneLists(project, ctx) {
   const { byId, open, board } = ctx;
-  const info = snap.project_info.find((p) => p.name === project) || { name: project };
   const mine = open.filter((t) => t.project === project);
-  const done = { count: board ? board.done.count : 0 };
+  const bucket = new Map(mine.map((t) => [t.id, phoneBucket(t, byId)]));
+  const of = (bs) => mine.filter((t) => bs.includes(bucket.get(t.id))).sort((a, b) => Pipeline.STAGES.indexOf(Pipeline.stageOf(a)) - Pipeline.STAGES.indexOf(Pipeline.stageOf(b)));
   const doneNodes = [...byId.values()].filter((t) => t.project === project && t.state === 'done');
-  const counts = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, backlog: 0, done: done.count };
-  for (const t of mine) counts[phoneBucket(t, byId)]++;
-  const isOpen = phoneOpen.has(project);
-  const holds = snap.holds.filter((h) => h.project === project).length;
-  const marks = el('span', { class: 'mmarks' }, holds ? el('span', { class: 'bad' }, holds + ' hold') : null,
-    snap.locks.some((l) => l.project === project) ? el('span', { class: 'lockmark' }, 'lock') : null,
-    info.paused ? el('span', { class: 'pausemark' }, 'paused') : null);
-  const sum = el('span', { class: 'msum' }, PHONE_COUNTS.filter(([k]) => counts[k] > 0).map(([k, label]) =>
-    el('span', { class: 'mc ' + k }, el('i'), counts[k] + ' ' + label(counts[k]))));
-  const head = el('button', { class: 'mproj-h', type: 'button', 'aria-expanded': String(isOpen), onclick: () => {
-    if (phoneOpen.has(project)) phoneOpen.delete(project); else phoneOpen.add(project);
-    render();
-  } }, el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('h2', {}, project), marks, milestoneChip(project, 'slotlbl'), el('span', { class: 'grow' }),
-    slotsLabel(info, 'slotlbl'), prsLabel(info), el('span', { class: 'chev' + (isOpen ? ' open' : '') }, '›')), sum);
-  const card = el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head);
-  if (!isOpen) return card;
-  card.append(...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')));
-  const showQueued = phoneQueuedOpen.has(project);
-  const showBacklog = phoneBacklogOpen.has(project);
-  const shown = (t) => phoneBucket(t, byId) === 'backlog' ? showBacklog : showQueued || phoneBucket(t, byId) !== 'queued';
-  const chains = Pipeline.chainsOf(mine);
-  for (const c of chains.filter((x) => x.length > 1)) {
-    const ordered = phoneChainOrder(c);
-    const rows = ordered.filter(shown);
-    if (!rows.length) continue;
-    card.append(phoneChain(project, ordered, rows, byId));
-  }
-  const singles = chains.filter((x) => x.length === 1).flat().filter(shown).sort((a, b) => Pipeline.STAGES.indexOf(Pipeline.stageOf(a)) - Pipeline.STAGES.indexOf(Pipeline.stageOf(b)));
-  if (singles.length) card.append(el('div', { class: 'chain singles' }, ...singles.map((t) => phoneRow(t, byId, 'only'))));
-  if (counts.queued > 0) {
-    card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showQueued),
-      onclick: () => { if (showQueued) phoneQueuedOpen.delete(project); else phoneQueuedOpen.add(project); render(); } },
-    el('span', { class: 'rail only' }, el('i')), el('span', { class: 'mstub-t' }, counts.queued + ' queued · ' + (showQueued ? 'hide' : 'show'),
-      showQueued ? null : el('span', { class: 'fold-why' }, whyText(queuedWhy(mine.filter((t) => phoneBucket(t, byId) === 'queued'))))))));
-    if (showQueued) card.append(el('a', { class: 'qv-link', href: queueHref(project) }, 'Open in Queue →'));
-  }
-  if (counts.backlog > 0) {
-    card.append(el('div', { class: 'chain singles' }, el('button', { class: 'mstub', type: 'button', 'aria-expanded': String(showBacklog),
-      onclick: () => { if (showBacklog) phoneBacklogOpen.delete(project); else phoneBacklogOpen.add(project); render(); } },
-    el('span', { class: 'rail only' }, el('i')), counts.backlog + ' backlog · ' + (showBacklog ? 'hide' : 'show'))));
-  }
-  if (done.count > 0) card.append(el('div', { class: 'chain singles' }, ...phoneDoneFold(project, done, byId, doneNodes)));
-  return card;
+  const lists = Object.fromEntries(SECTIONS.map((x) => [x.key, of(x.buckets)]));
+  lists.done = doneNodes;
+  const counts = { you: 0, stuck: 0, running: 0, gate: 0, queued: 0, backlog: 0, done: board ? board.done.count : 0 };
+  for (const t of mine) counts[bucket.get(t.id)]++;
+  const sizes = { running: counts.running, gate: counts.gate, waiting: counts.queued + counts.backlog, done: counts.done };
+  return { mine, lists, counts, sizes, attention: of(['you', 'stuck']), bucket };
 }
 
-// renderPipelinePhone lists the project cards, most urgent first; on the first visit only the first one is open.
+const firstList = (sizes) => ['running', 'gate', 'waiting'].find((k) => sizes[k] > 0) || null;
+
+// phoneWaiting lists the waiting tasks: each chain folded into one row, then the first WAIT_SHOWN singles and a link
+// to the project's Queue view for the rest.
+function phoneWaiting(project, l, byId) {
+  const out = [];
+  const chains = Pipeline.chainsOf(l.lists.waiting);
+  for (const c of chains.filter((x) => x.length > 1)) out.push(phoneChain(project, phoneChainOrder(c), phoneChainOrder(c), byId));
+  const singles = chains.filter((x) => x.length === 1).flat();
+  if (singles.length) out.push(el('div', { class: 'chain singles' }, ...singles.slice(0, WAIT_SHOWN).map((t) => phoneRow(t, byId, 'only'))));
+  const more = singles.length - WAIT_SHOWN;
+  out.push(el('a', { class: 'qv-link', href: queueHref(project) }, (more > 0 ? more + ' more · ' : '') + 'Open in Queue →'));
+  return out;
+}
+
+// phoneHint is the one line a closed list shows under its label: why the rest waits, else its first title.
+function phoneHint(key, l, byId) {
+  if (key === 'waiting') return l.sizes.waiting ? el('span', { class: 'fold-why' }, whyText(queuedWhy(l.mine.filter((t) => l.bucket.get(t.id) === 'queued')))) : null;
+  const first = l.lists[key][0];
+  return first ? el('span', { class: 'msec-hint' }, first.title || first.id) : null;
+}
+
+// phoneSection is one level-2 list of the open card: its head with the count and its rows, or one line when empty.
+function phoneSection(project, x, l, byId, info) {
+  const open = discSub(SCOPE) === x.key;
+  const n = l.sizes[x.key];
+  const rows = () => {
+    if (x.key === 'waiting' && n) return phoneWaiting(project, l, byId);
+    if (l.lists[x.key].length) return [el('div', { class: 'chain singles' }, ...phoneRows(l.lists[x.key], byId))];
+    return [el('p', { class: 'msec-empty' }, x.key === 'running' && info.paused ? 'Nothing runs while the project is paused.' : x.empty)];
+  };
+  return el('div', { class: 'msec' + (open ? ' open' : ''), 'data-sec': x.key },
+    el('h3', { class: 'msec-t' }, discHead(SCOPE, project, x.key, 'msec-h',
+      el('span', { class: 'msec-l' }, x.label + ' · ' + n, open ? null : phoneHint(x.key, l, byId)),
+      el('span', { class: 'chev' + (open ? ' open' : ''), 'aria-hidden': 'true' }, '›'))),
+    discBody(SCOPE, project, x.key, 'msec-b', open, rows));
+}
+
+function phoneCard(project, ctx) {
+  const { byId } = ctx;
+  const info = snap.project_info.find((p) => p.name === project) || { name: project };
+  const l = phoneLists(project, ctx);
+  const isOpen = discOpen(SCOPE) === project;
+  const holds = snap.holds.filter((h) => h.project === project).length;
+  const marks = el('span', { class: 'mmarks' }, holds ? el('span', { class: 'bad' }, holds + ' hold') : null,
+    snap.locks.some((x) => x.project === project) ? el('span', { class: 'lockmark' }, 'lock') : null,
+    info.paused ? el('span', { class: 'pausemark' }, 'paused') : null);
+  const shown = PHONE_COUNTS.filter(([k]) => l.counts[k] > 0);
+  const sum = el('span', { class: 'msum' }, shown.map(([k, label]) => el('span', { class: 'mc ' + k }, el('i'), l.counts[k] + ' ' + label(l.counts[k]))));
+  const changed = discMark(SCOPE, project, shown.map(([k]) => k + l.counts[k]).join(),
+    'Changed: ' + shown.map(([k, label]) => l.counts[k] + ' ' + label(l.counts[k])).join(' · '));
+  const head = el('h2', { class: 'mproj-t' }, discHead(SCOPE, project, null, 'mproj-h',
+    el('span', { class: 'mph', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, el('span', { class: 'mname' }, project), marks,
+      milestoneChip(project, 'slotlbl'), el('span', { class: 'grow' }), slotsLabel(info, 'slotlbl'), prsLabel(info),
+      isOpen ? el('span', { class: 'disc-verb' }, 'Collapse') : null, el('span', { class: 'chev' + (isOpen ? ' open' : ''), 'aria-hidden': 'true' }, '›')),
+    changed, sum));
+  const body = () => [...phoneBanners(project, info), el('div', { class: 'acts mproj-acts' }, actionProjectMenu(project, !!info.paused), vfChip(project, 'chip')),
+    l.attention.length ? el('div', { class: 'chain singles mattn' }, ...phoneRows(l.attention, byId)) : null,
+    ...SECTIONS.map((x) => phoneSection(project, x, l, byId, info)),
+    discCollapse(SCOPE, project)];
+  return el('section', { class: 'card mproj' + (isOpen ? ' open' : ''), 'data-project': project }, head, discBody(SCOPE, project, null, 'mproj-b', isOpen, body));
+}
+
+// renderPipelinePhone lists the project cards, most urgent first, all of them closed until the owner opens one.
 export function renderPipelinePhone() {
   const L = Pipeline.layout(snap);
   setPipeTasks(L.byId);
@@ -207,10 +234,16 @@ export function renderPipelinePhone() {
   };
   const projects = L.lanes.map((l) => l.project).sort((a, b) => weight(b) - weight(a));
   const idleLine = L.idle.length ? el('p', { class: 'idle-line' }, 'Idle: ' + L.idle.join(', ')) : null;
+  const ctx = (p) => ({ byId: L.byId, open, board: boards.get(p) });
+  discSync(SCOPE, { keys: projects, subs: () => SECTION_KEYS, first: (p) => firstList(phoneLists(p, ctx(p)).sizes), deep: deepOf('open', 'section') });
   if (projects.length === 0) return [el('p', { class: 'muted' }, 'Nothing is in the pipeline. No project has an open task; add one with fanin task add.'), ...(idleLine ? [idleLine] : [])];
-  if (phoneInitial) { phoneInitial = false; phoneOpen.add(projects[0]); }
-  const list = el('div', { class: 'mlist' }, projects.map((p) => phoneCard(p, { byId: L.byId, open, board: boards.get(p) })));
-  return idleLine ? [list, idleLine] : [list];
+  const cur = discOpen(SCOPE);
+  const curInfo = cur && (snap.project_info.find((p) => p.name === cur) || {});
+  const curSizes = cur && phoneLists(cur, ctx(cur)).sizes;
+  const bar = cur ? discBar(SCOPE, { back: 'Projects', title: cur, color: 'var(--pal-' + (curInfo.color || 'blue') + ')', level: 2,
+    sections: SECTIONS.map((x) => ({ key: x.key, label: x.label, chip: [el('span', {}, x.label), ' ', el('b', {}, String(curSizes[x.key]))] })) }) : null;
+  const list = el('div', { class: 'mlist' }, projects.map((p) => phoneCard(p, ctx(p))));
+  return [bar, list, idleLine].filter(Boolean);
 }
 
 // A resize across the breakpoint swaps the layout; the sheet or graph state is rebuilt from the snapshot.

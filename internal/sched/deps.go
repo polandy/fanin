@@ -28,6 +28,8 @@ var (
 	ErrRemoteHost = errors.New("sched: loop: fanin on a remote host")
 	// ErrNoWorktrees is a Claude run spawned without Deps.Worktrees; it fails closed (SCENARIOS SP-12).
 	ErrNoWorktrees = errors.New("sched: no worktree maker")
+	// ErrMissingDep is a required Deps field left nil; New names each one (SCENARIOS FP-21, FP-22).
+	ErrMissingDep = errors.New("sched: missing dependency")
 )
 
 // Picker chooses a task for a non-owner task; *pick.Picker is the real one.

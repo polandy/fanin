@@ -15,7 +15,7 @@ import (
 // loopSched is a scheduler of mergeConfig on st that is never run.
 func loopSched(t *testing.T, st *store.Store, clk clock.Clock) *Scheduler {
 	t.Helper()
-	s, err := New(Deps{Config: mergeConfig(), Store: st, Clock: clk, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(withRequired(t, Deps{Config: mergeConfig(), Store: st, Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		t.Fatal(err)
 	}

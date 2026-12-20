@@ -2,9 +2,9 @@
 // SCENARIOS UI-R05: the render check's viewport matrix and its sideways-scroll verdict (pure Node, runs in make ci).
 const test = require('node:test');
 const assert = require('node:assert');
-const { VIEWPORTS, VIEWS, sidewaysScroll, viewportsOf } = require('./shoot.js');
+const { VIEWPORTS, DEVICE_VIEWPORTS, VIEWS, sidewaysScroll, viewportsOf } = require('./shoot.js');
 
-const byName = Object.fromEntries(VIEWPORTS.map((v) => [v.name, v]));
+const byName = Object.fromEntries([...VIEWPORTS, ...DEVICE_VIEWPORTS].map((v) => [v.name, v]));
 
 test('UI-R05 the matrix has the desktop, three phone widths and the phone in landscape', () => {
   assert.deepStrictEqual(VIEWPORTS.map((v) => [v.name, v.width, v.height]), [
@@ -37,4 +37,16 @@ test('UI-R38 the 400-task fixture is shot on the desktop and the phone, each wit
   const hundreds = VIEWS.filter((v) => v.fixture === 'hundreds');
   assert.deepStrictEqual(hundreds.map((v) => [v.name, v.viewports]), [['pipeline-hundreds', ['1440']], ['pipeline-phone-hundreds', ['390']]]);
   for (const v of hundreds) assert.strictEqual(typeof v.check, 'function', v.name + ' has a check');
+});
+
+test('UI-R53 the anchored accordion is shot closed, open and after close at 390x844, 360x780 and 1194x834, light and dark', () => {
+  assert.deepStrictEqual(DEVICE_VIEWPORTS.map((v) => [v.name, v.width, v.height]), [['390x844', 390, 844], ['360x780', 360, 780], ['1194x834', 1194, 834]]);
+  const disc = VIEWS.filter((v) => /^(projects|task)-(closed|open|section-open|after-close)$/.test(v.name));
+  assert.deepStrictEqual(disc.map((v) => v.name), ['projects-closed', 'projects-open', 'projects-after-close', 'task-closed', 'task-section-open', 'task-after-close']);
+  for (const v of disc) assert.strictEqual(v.schemes, true, v.name + ' is shot light and dark');
+  for (const v of disc.filter((x) => x.name.startsWith('task'))) assert.deepStrictEqual(v.viewports, ['390x844', '360x780', '1194x834'], v.name);
+  for (const v of disc.filter((x) => /open|after/.test(x.name))) assert.ok(v.act || /section=/.test(v.hash), v.name + ' opens something');
+  const large = VIEWS.find((v) => v.name === 'projects-large-waiting');
+  assert.deepStrictEqual([large.fixture, large.viewports, large.hash], ['large', ['390x844'], '#projects?open=harbor&section=waiting']);
+  assert.strictEqual(typeof large.check, 'function');
 });

@@ -14,7 +14,7 @@
   /* surfaces and text */
   --bg: #fafafa; --card: #fff; --overlay: #fff; --fg: #1a1a1a; --muted: #666; --line: #d8d8d8; --line-strong: #868b94;
   /* meaning */
-  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c; --accent-bg: #f4f6fd;
   /* task state: text colour and tinted ground */
   --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-blocked: #6b5b45; --s-blocked-bg: #f1ece4;
   --s-running: #1d5fd1; --s-running-bg: #e3ecfd; --s-gating: #6d3fd6; --s-gating-bg: #efe8fd;
@@ -44,7 +44,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
-    --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+    --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080; --accent-bg: #1a2440;
     --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
     --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
     --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
@@ -59,7 +59,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #14161a; --card: #1d2026; --overlay: #272c35; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
-  --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+  --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080; --accent-bg: #1a2440;
   --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-blocked: #d2b994; --s-blocked-bg: #2e2820;
   --s-running: #8db4ff; --s-running-bg: #1a2a4a; --s-gating: #c2a6ff; --s-gating-bg: #2a2045;
   --s-ready: #6fdc9b; --s-ready-bg: #143222; --s-owner: #ffc565; --s-owner-bg: #3a2a0c;
@@ -437,6 +437,26 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .dnd-ghost.no .dnd-pill { background: var(--bad); color: var(--card); }
 .dnd-confirm { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-top: 1px dashed var(--line); }
 .dnd-confirm p { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); font-weight: 600; }
+.acc-bar { display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--r-2); }
+.acc-top { display: flex; align-items: center; gap: var(--sp-2); }
+.acc-top .btn { min-height: var(--target); }
+.acc-where { display: grid; min-width: 0; }
+.acc-name { font-weight: 700; border-left: 4px solid var(--pc); padding-left: var(--sp-2); }
+.acc-pos { font-size: var(--fs-meta); }
+.acc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.acc-chips .btn { min-height: var(--target); border-radius: var(--r-pill); }
+.acc-chips .btn[aria-current="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.acc-card { border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); }
+.acc-card.open { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.acc-card h4, .acc-card h5 { margin: 0; font-size: inherit; }
+.acc-h { display: flex; align-items: center; gap: var(--sp-2); width: 100%; min-height: 64px; padding: var(--sp-3); border: 0; background: none; color: var(--fg); font: inherit; text-align: left; }
+.acc-card.open > h4 .acc-h { background: var(--accent-bg); }
+.acc-h.here { box-shadow: inset 0 0 0 4px var(--accent); }
+.acc-h .grow { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.acc-sec .acc-h { min-height: 48px; font-weight: 600; border-top: 1px solid var(--line); }
+.acc-sec.open .acc-h { background: var(--accent-bg); }
+.acc-mark { display: flex; align-items: center; gap: var(--sp-2); color: var(--accent); font-size: var(--fs-meta); font-weight: 600; }
+.acc-mark i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 </style>
 </head>
 <body>
@@ -686,6 +706,17 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="card skel" aria-busy="true"><span class="sr-only">Loading</span></div>
   <div class="w2"><div class="tblwrap"><table class="tbl"><thead><tr><th>Task</th><th>Project</th><th class="num">Cycle time</th></tr></thead><tbody><tr><td><a href="#components">orchard-sync-2</a></td><td>orchard</td><td class="num">3 h 10 min</td></tr><tr><td><a href="#components">quill-feed-1</a></td><td>quill</td><td class="num">1 h 05 min</td></tr></tbody></table></div><span class="mk-cap">table</span></div>
   <div class="w2"><details class="fold"><summary>Reviewed (14)</summary><p class="muted">Newest first.</p></details><details class="fold" open><summary>Edits (2)</summary><p class="muted">28 Nov 10:58 · owner · title, priority</p></details><span class="mk-cap">disclosure: closed, open</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Anchored accordion, context bar</h3><p>Phone and tablet: one card or section open per level, two levels at most. The open card has the accent frame and the band tone; the sticky context bar names it, says where you are (a polite live region) and, from four sections, lists them as wrapping chips. Back, Collapse and Escape give the scroll saved at open back and ring the head until the next tap; browser back closes the open item first. A closed card whose counts changed since you looked shows the accent dot and the words. From 1100 px one item per level stays, the bar goes.</p>
+<div class="mk-states">
+  <div class="w2"><nav class="acc-bar" aria-label="Where you are (example)"><div class="acc-top"><button class="btn" type="button">‹ Projects</button><div class="acc-where"><span class="acc-name" style="--pc:var(--pal-teal)">harbor</span><span class="acc-pos">harbor · Waiting</span></div></div>
+    <div class="acc-chips"><button class="btn" type="button" aria-current="false">Running 2</button><button class="btn" type="button" aria-current="false">In gate 1</button><button class="btn" type="button" aria-current="true">Waiting 116</button><button class="btn" type="button" aria-current="false">Done 3</button></div></nav><span class="mk-cap">context bar: back, name in its colour, position, section chips</span></div>
+  <div class="w2"><div class="acc-card open"><h4><button class="acc-h" type="button" aria-expanded="true"><span class="grow"><b>harbor</b><span class="muted">1 needs you · 2 running · 1 in gate · 116 queued</span></span><span style="color:var(--accent)">Collapse</span></button></h4>
+    <div class="acc-sec"><h5><button class="acc-h" type="button" aria-expanded="false"><span class="grow">Running · 2<span class="muted">Fix the retry storm on timeout</span></span>›</button></h5></div>
+    <div class="acc-sec open"><h5><button class="acc-h" type="button" aria-expanded="true"><span class="grow">Waiting · 116</span>⌄</button></h5><p class="muted" style="margin:0;padding:var(--sp-2) var(--sp-3)">Chain · 4 tasks · next: Move tables · then the first five, “111 more · Open in Queue →”</p></div></div><span class="mk-cap">open card: frame, band, one section open</span></div>
+  <div class="w2"><div class="acc-card"><h4><button class="acc-h" type="button" aria-expanded="false"><span class="grow"><b>ember</b><span class="acc-mark"><i aria-hidden="true"></i>Changed: 1 needs you</span><span class="muted">1 needs you · 1 queued</span></span>›</button></h4></div><span class="mk-cap">closed card, changed since you looked</span></div>
+  <div class="w2"><div class="acc-card"><h4><button class="acc-h here" type="button" aria-expanded="false"><span class="grow"><b>lumen</b><span class="muted">1 running · 1 in gate · 1 queued</span></span>›</button></h4></div><span class="mk-cap">after Back: “you were here” ring until the next tap</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Empty, loading, error</h3><p>An empty place says why it is empty and what comes next. A failed read never looks empty: it says what failed and offers the retry.</p>
