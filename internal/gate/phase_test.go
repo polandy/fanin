@@ -182,7 +182,7 @@ func TestGH84NewReading(t *testing.T) {
 			{Name: chkE2E, State: forge.CheckPending, UpdatedAt: started.Add(time.Minute)},
 		}}, res: gate.Result{Verdict: gate.Pending, Unposted: []string{chkRender}},
 			want: model.GateReading{Head: headSHA, BaseBranch: base, Base: model.GateBaseUpToDate, CI: model.GateCIRunning,
-				Green: 1, Total: 4, Open: []string{chkTest, chkE2E, chkRender}, CIStarted: started,
+				Green: 1, Total: 4, Open: []string{chkTest, chkE2E, chkRender}, Running: 2, CIStarted: started,
 				Review: model.GateReviewNone}},
 		{name: "red and conflict", pr: forge.PR{HeadSHA: headSHA, Mergeable: forge.MergeableConflicted,
 			Checks: []forge.Check{{Name: chkTest, State: forge.CheckFailure},

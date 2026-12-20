@@ -27,6 +27,8 @@ type fakeBaseSync struct {
 	updates []string
 	// updateErr is the update's answer; only a nil one or forge.ErrHeadMoved moves the PR.
 	updateErr error
+	// noop leaves the PR head as it was after a successful update.
+	noop bool
 }
 
 func (b *fakeBaseSync) Behind(_ context.Context, _ config.Project, _ int, head string) (int, error) {
@@ -42,7 +44,7 @@ func (b *fakeBaseSync) UpdateBranch(_ context.Context, _ config.Project, _ int, 
 	b.updates = append(b.updates, head)
 	err := b.updateErr
 	b.mu.Unlock()
-	if err == nil || errors.Is(err, forge.ErrHeadMoved) {
+	if !b.noop && (err == nil || errors.Is(err, forge.ErrHeadMoved)) {
 		b.f.answer(movedPR())
 	}
 	return err

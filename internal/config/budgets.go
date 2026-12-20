@@ -12,10 +12,12 @@ type Budgets struct {
 
 // StateBudgets are the progress budgets per task phase; the schema fills them, zero (tests only) turns one off (SCENARIOS WD-28).
 type StateBudgets struct {
-	Reported      Duration `yaml:"reported"`
-	GateRead      Duration `yaml:"gate_read"`
-	ReviewStart   Duration `yaml:"review_start"`
-	CIPending     Duration `yaml:"ci_pending"`
+	Reported    Duration `yaml:"reported"`
+	GateRead    Duration `yaml:"gate_read"`
+	ReviewStart Duration `yaml:"review_start"`
+	CIPending   Duration `yaml:"ci_pending"`
+	// CIBacklog bounds a head whose check runs all wait for a runner (SCENARIOS WD-33).
+	CIBacklog     Duration `yaml:"ci_backlog"`
 	QueuedBlocked Duration `yaml:"queued_blocked"`
 	OwnerReminder Duration `yaml:"owner_reminder"`
 }

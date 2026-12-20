@@ -216,7 +216,8 @@
                 "reported": {"description": "a reported result that does not reach the gate", "$ref": "#/$defs/duration", "default": "2m"},
                 "gate_read": {"description": "a gating task without a gate verdict or a CI wait", "$ref": "#/$defs/duration", "default": "2m"},
                 "review_start": {"description": "a head whose only missing check is the review, with no review run", "$ref": "#/$defs/duration", "default": "10m"},
-                "ci_pending": {"description": "pending CI checks without a new gate verdict", "$ref": "#/$defs/duration", "default": "2h"},
+                "ci_pending": {"description": "pending CI checks that started and make no progress", "$ref": "#/$defs/duration", "default": "2h"},
+                "ci_backlog": {"description": "a head whose pending check runs all wait for a runner: one question that recommends waiting", "$ref": "#/$defs/duration", "default": "8h"},
                 "queued_blocked": {"description": "a queued task waiting on its after tasks, the active PR limit or the parked ceiling", "$ref": "#/$defs/duration", "default": "24h"},
                 "owner_reminder": {"description": "a needs_owner or paused task that is not retryable: a reminder note, no question", "$ref": "#/$defs/duration", "default": "24h"}
               }

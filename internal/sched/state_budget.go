@@ -2,18 +2,15 @@ package sched
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -50,6 +47,10 @@ type budgetFacts struct {
 	// leased says a driving lease is held; ciWait that a gate timer waits on pending checks.
 	leased bool
 	ciWait bool
+	// reading is the readable stored gate reading of this gating stay when read; readAt is when it last changed.
+	reading model.GateReading
+	read    bool
+	readAt  time.Time
 	// wait is the recorded queue wait; waitAt the newest queue_waiting, task_released or task_edited; movedAt the
 	// newest task_released or task_edited; livePred says the first open after task is open and drives itself,
 	// predAt is since when that after task is in its state.
@@ -72,20 +73,7 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 			return model.PhaseReported, later(since, f.reportedAt)
 		}
 	case model.TaskGating:
-		since = later(since, f.retriedAt)
-		current := f.hasVerdict && !f.verdict.At.Before(since)
-		switch {
-		case current && f.verdict.State == model.VerdictGreen && f.verdict.Ready, f.leased:
-			// The go wait shows only its age; a lease has its own term.
-		case current && noReview(f.verdict):
-			return model.PhaseReviewStart, later(f.verdict.At, f.reviewFailAt)
-		case f.ciWait && current:
-			return model.PhaseCIPending, later(since, f.verdict.At)
-		case f.ciWait:
-			return model.PhaseCIPending, since
-		case !current:
-			return model.PhaseGateRead, since
-		}
+		return gatingBudgetPhase(f, later(since, f.retriedAt))
 	case model.TaskQueued:
 		if slices.Contains(blockedWaits, f.wait) && (f.wait != model.WaitPredecessor || !f.livePred) {
 			return model.PhaseQueuedBlocked, later(later(since, f.waitAt), f.predAt)
@@ -94,6 +82,30 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 		if !f.retryable {
 			return model.PhaseOwnerWait, later(since, f.answeredAt)
 		}
+	}
+	return "", time.Time{}
+}
+
+// gatingBudgetPhase is the budget phase of the gating task in f whose stay ran since since.
+func gatingBudgetPhase(f budgetFacts, since time.Time) (model.BudgetPhase, time.Time) {
+	current := f.hasVerdict && !f.verdict.At.Before(since)
+	ciRuns := f.read && f.reading.CI == model.GateCIRunning
+	if f.read {
+		since = later(since, f.readAt) // a changed reading is progress: a check started, ended or restarted
+	}
+	switch {
+	case current && f.verdict.State == model.VerdictGreen && f.verdict.Ready, f.leased:
+		// The go wait shows only its age; a lease has its own term.
+	case current && noReview(f.verdict):
+		return model.PhaseReviewStart, later(f.verdict.At, f.reviewFailAt)
+	case ciRuns && f.reading.Backlog():
+		return model.PhaseCIBacklog, later(stateSince(f.task), f.reading.QueuedSince)
+	case (f.ciWait || ciRuns) && current:
+		return model.PhaseCIPending, later(since, f.verdict.At)
+	case f.ciWait || ciRuns:
+		return model.PhaseCIPending, since
+	case !current:
+		return model.PhaseGateRead, since
 	}
 	return "", time.Time{}
 }
@@ -136,6 +148,8 @@ func stateBudget(p config.Project, phase model.BudgetPhase) time.Duration {
 		return b.ReviewStart.Std()
 	case model.PhaseCIPending:
 		return b.CIPending.Std()
+	case model.PhaseCIBacklog:
+		return b.CIBacklog.Std()
 	case model.PhaseQueuedBlocked:
 		return b.QueuedBlocked.Std()
 	case model.PhaseOwnerWait:
@@ -263,7 +277,17 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		if f.retriedAt, err = at(model.EventGateRetried); err != nil {
 			return f, err
 		}
-		f.reviewFailAt, err = newest(model.EventReviewFailed, model.EventReviewTimedOut)
+		if f.reviewFailAt, err = newest(model.EventReviewFailed, model.EventReviewTimedOut); err != nil {
+			return f, err
+		}
+		rec, ok, rerr := s.d.Store.GateRecord(ctx, task.ID)
+		if rerr != nil {
+			return f, fmt.Errorf("sched: %w", rerr)
+		}
+		// A reading from before this gating stay says nothing about its head.
+		if ok && !rec.Reading.Unreadable && !rec.ReadAt.Before(stateSince(task)) {
+			f.reading, f.read, f.readAt = rec.Reading, true, rec.ReadAt
+		}
 	case model.TaskQueued:
 		kinds, rerr := s.d.Store.QueueWaits(ctx, task.Project)
 		if rerr != nil {
@@ -317,77 +341,4 @@ func (s *Scheduler) lastTaskEvent(ctx context.Context, id model.TaskID, typ mode
 		return model.Event{}, false, fmt.Errorf("sched: read the newest %s of %s: %w", typ, id, err)
 	}
 	return ev, true, nil
-}
-
-// fireStateBudget decides the task's phase again: not due yet arms it at the new end, past its budget records one
-// budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28).
-func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t store.Timer) error {
-	phase, since, mark, _, err := s.budgetState(ctx, t.TaskID)
-	if err != nil {
-		return err
-	}
-	limit := stateBudget(p, phase)
-	if limit == 0 || mark.current {
-		return s.rearm(ctx, t, time.Time{}, nil)
-	}
-	now := s.d.Clock.Now()
-	if due := since.Add(limit); now.Before(due) {
-		return s.rearm(ctx, t, due, nil)
-	}
-	return s.exceedBudget(ctx, p, t, phase, since, limit)
-}
-
-// The texts of a budget question and reminder.
-const (
-	budgetAck     = "Acknowledged"
-	budgetAckHint = "no change; fanind asks again only after the task makes progress and stalls anew"
-	budgetDoLabel = "Act"
-)
-
-// budgetAdvice is the recommended command per phase; none resumes without a changed input.
-var budgetAdvice = map[model.BudgetPhase]string{
-	model.PhaseReported:      "read fanind's log for why the reported PR of %s did not reach the gate and fix that cause",
-	model.PhaseGateRead:      "check the PR of %s on the forge and fanind's log for its gate read, then fix the token or forge cause",
-	model.PhaseReviewStart:   "read fanind's log for why the review of %s did not start and fix the reviewer setup",
-	model.PhaseCIPending:     "open the checks of the PR of %s on the forge; re-run or fix the CI run that does not finish",
-	model.PhaseQueuedBlocked: "merge or cancel what %s waits on, or drop the wait with fanin task release",
-	model.PhaseOwnerWait:     "answer the open question of %s, or cancel it with fanin task cancel",
-}
-
-// exceedBudget records budget_exceeded for the phase, disarms t and asks the owner once; an owner wait or a daemon
-// without an owner channel gets a note instead.
-func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.Timer, phase model.BudgetPhase,
-	since time.Time, limit time.Duration) error {
-	age := s.d.Clock.Now().Sub(since).Round(time.Second)
-	text := fmt.Sprintf("Task %s has been in %s for %s without progress (budget %s).", t.TaskID, phase, age, limit)
-	advice := fmt.Sprintf(budgetAdvice[phase], t.TaskID)
-	record := func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.DisarmTimer(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventBudgetExceeded, Project: p.Name, TaskID: t.TaskID,
-			Detail: text, Attrs: model.Attrs{model.AttrBudgetPhase: string(phase),
-				model.AttrBudgetSeconds: strconv.FormatInt(int64(limit/time.Second), 10),
-				model.AttrBudgetSince:   sinceAttr(since)}})
-		return err
-	}
-	log := s.logFor(p.Name, t.TaskID, "")
-	log.WarnContext(ctx, "sched: state budget exceeded", "phase", phase, "budget", limit, "age", age)
-	s.d.Stats.BudgetExceeded(phase)
-	if phase == model.PhaseOwnerWait || s.d.Owner == nil {
-		if err := s.d.Store.Transition(ctx, record); err != nil {
-			return fmt.Errorf("sched: record the exceeded state budget of %s: %w", t.TaskID, err)
-		}
-		s.note(ctx, log, model.Run{}, notify.Note{Project: p.Name, TaskID: t.TaskID,
-			Text: "Reminder: " + text + " Recommended: " + advice + "."})
-		return nil
-	}
-	q := model.OwnerQuestion{ID: rand.Text(), TaskID: t.TaskID, Project: p.Name, Kind: model.QuestionBudget,
-		Question:    text + " Recommended: " + advice + ".",
-		Options:     []model.Option{{Label: budgetDoLabel, Description: advice}, {Label: budgetAck, Description: budgetAckHint}},
-		Recommended: recommendAct}
-	if _, err := s.d.Owner.AskNoteWith(ctx, q, record); err != nil {
-		return fmt.Errorf("sched: ask the owner about the exceeded state budget of %s: %w", t.TaskID, err)
-	}
-	return nil
 }

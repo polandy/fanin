@@ -425,11 +425,28 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | Phase | Task | Since (the newest of) | Budget key, default |
   |---|---|---|---|
   | `reported` | running, latest run `reported` | `state_since`, `result_reported` | `reported`, 2m |
-  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer and no kept pending gate state | `state_since`, `gate_retried` | `gate_read`, 2m |
+  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer, no kept pending gate state and no stored reading with running checks | `state_since`, `gate_retried`, the stored reading's change | `gate_read`, 2m |
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
-  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, or the gate turn keeps a pending wait while it reads again | `state_since`, `gate_retried`, the current verdict | `ci_pending`, 2h |
+  | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
+  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
   | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+
+  The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
+  `state_since`; an older one belongs to an earlier gating stay and is left out, as is an unreadable one. Its
+  `read_at` moves only when the reading says something new, so a check that starts, finishes or restarts on a new
+  head (a base update pulled into the branch) is progress for `gate_read` and `ci_pending`, and a read that says the
+  same is none. A stored reading with running checks is a CI wait even between two gate turns with no wait timer and
+  no kept gate state, so it never counts as a `gate_read` stall (WD-33). The reading counts the open checks by phase:
+  `queued` the check runs that wait for a runner (forge `Queued`), `running` the others, a commit status included; an
+  unposted required check is neither. `queued > 0` with `running == 0` is a runner backlog: `noteReading` sets
+  `queued_since` to its first read and keeps it while the backlog holds on the same head, the `ci_backlog` phase
+  counts from it and `ci_pending` does not run out meanwhile. The gate view then reads `CI on <head> waits for
+  runners since HH:MM UTC: <checks> queued, <green> of <total> green.`; status, overview and the web UI show that
+  sentence, and the API's `gate.ci` object gains no field for it. A reading change appends no event of its own,
+  so `noteReading` arms the task's budget again after each write. The `ci_backlog` question words the phase as a
+  runner backlog and recommends `Wait` (the run is queued, not stuck; a re-run only adds to the queue) with `Act`
+  (add runners or cancel other queued runs) second; every other phase keeps `Act` then `Acknowledged`.
 
   A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
   review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
@@ -1070,7 +1087,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
   refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
   with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
   mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the

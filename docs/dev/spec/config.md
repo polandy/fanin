@@ -230,7 +230,8 @@ Settings, in a project file or under `defaults`:
 | `budgets.state.reported` | duration | `2m` | a reported run whose task does not reach the gate (WD-28) |
 | `budgets.state.gate_read` | duration | `2m` | a gating task without a verdict or a CI wait (WD-28) |
 | `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |
-| `budgets.state.ci_pending` | duration | `2h` | pending checks without a new verdict (WD-28) |
+| `budgets.state.ci_pending` | duration | `2h` | pending checks that run without a new verdict or a changed reading (WD-28, WD-33) |
+| `budgets.state.ci_backlog` | duration | `8h` | a head whose pending check runs all wait for a runner, none running: one question that recommends waiting (WD-33) |
 | `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task (not one that is live), the active PR limit or the parked ceiling (WD-28) |
 | `budgets.state.owner_reminder` | duration | `24h` | a non-retryable `needs_owner` or `paused` task: a reminder note (WD-28) |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
@@ -241,7 +242,7 @@ Settings, in a project file or under `defaults`:
 | `merge.lock_lease` | duration | `10m` | lease of the merge lock, renewed while held; a dead holder frees it after this (MG-3) |
 | `merge.retry_attempts` | int | `3` | retries (0–10) of an expired pre-go or merge lease and of a store error in the merge, after 1, 2, 4 min…; then the owner is asked (MG-22, RP-27) |
 | `merge.conflict_runs` | int | `2` | fresh runs (0–10) of a task whose merge the forge refused as not mergeable; each merges the base into the branch, runs the CI mirror and pushes; then the owner is asked, recommending `resume` (MG-23) |
-| `merge.moved_rounds` | int | `3` | consecutive merges (1–10) the forge refuses because the PR head moved after the gate; each drops the old verdict and gates the new head, the last asks the owner (MG-36) |
+| `merge.moved_rounds` | int | `3` | consecutive merges (1–10) the forge refuses because the PR head moved after the gate (fanind's own base syncs do not count, MG-37); each drops the old verdict and gates the new head, the last asks the owner (MG-36) |
 | `merge.policy` | `auto` \| `go` | `auto` | `auto` merges a green PR without the owner except a release PR (MG-13) and a guard loosening (QL-6); `go` turns every verdict that would merge on its own into a ready verdict for the owner's go (MG-12) |
 | `merge.auto_paths` | list of globs | none | under `go`, a PR whose changed files all match merges without the go; each entry is checked like `allowed_paths` (rule `glob-valid`) (MG-12) |
 | `merge.trailers` | list of strings | none | `Key: Value` lines (schema pattern `^[A-Za-z0-9-]+: \S.*$`) that end every squash commit body (MG-6) |

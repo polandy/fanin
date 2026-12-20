@@ -53,6 +53,19 @@ func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
 	return nil
 }
 
+// budgetOnReading arms the budget of task id again after its stored gate reading changed: a check that started,
+// ended or restarted moves the CI phases without an event (SCENARIOS WD-33).
+func (s *Scheduler) budgetOnReading(ctx context.Context, project string, id model.TaskID) error {
+	p, ok := s.project(project)
+	if !ok || !hasBudgets(p) {
+		return nil
+	}
+	if err := s.armStateBudget(ctx, p, id); err != nil {
+		return s.oweBudget(ctx, p, id, err)
+	}
+	return nil
+}
+
 // oweBudget logs a failed arm of id's budget and owes it to the next timer pass; a canceled ctx is the error.
 func (s *Scheduler) oweBudget(ctx context.Context, p config.Project, id model.TaskID, err error) error {
 	if ctx.Err() != nil {

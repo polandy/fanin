@@ -110,15 +110,26 @@ type GateReading struct {
 	Total  int      `json:"total,omitempty"`
 	Open   []string `json:"open,omitempty"`
 	Failed []string `json:"failed,omitempty"`
+	// Queued counts the open check runs that wait for a runner, Running the open checks that run (SCENARIOS WD-33).
+	Queued  int `json:"queued,omitempty"`
+	Running int `json:"running,omitempty"`
+	// QueuedSince is when the head's checks began to wait for runners with none running; zero without a backlog.
+	QueuedSince time.Time `json:"queued_since,omitzero"`
 	// CIStarted is when the oldest open check started; zero when not known.
 	CIStarted time.Time  `json:"ci_started,omitzero"`
 	Review    GateReview `json:"review"`
 }
 
-// SameAs reports whether r and o say the same; CIStarted is left out, the ages of a read move it a little.
+// Backlog reports whether r is a runner backlog: open check runs wait for a runner and none runs (SCENARIOS WD-33).
+func (r GateReading) Backlog() bool {
+	return !r.Unreadable && r.CI == GateCIRunning && r.Queued > 0 && r.Running == 0
+}
+
+// SameAs reports whether r and o say the same; CIStarted and QueuedSince are left out, the ages of a read move them.
 func (r GateReading) SameAs(o GateReading) bool {
 	return r.Head == o.Head && r.BaseBranch == o.BaseBranch && r.Unreadable == o.Unreadable && r.Error == o.Error &&
 		r.Base == o.Base && r.Behind == o.Behind && r.CI == o.CI && r.Green == o.Green && r.Total == o.Total &&
+		r.Queued == o.Queued && r.Running == o.Running &&
 		slices.Equal(r.Open, o.Open) && slices.Equal(r.Failed, o.Failed) && r.Review == o.Review
 }
 
