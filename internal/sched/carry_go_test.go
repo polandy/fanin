@@ -3,8 +3,10 @@ package sched
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"testing"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
@@ -74,6 +76,22 @@ func TestGoAcrossMovedHead(t *testing.T) {
 		}
 		if got := r.task("a1").State; got != model.TaskGating {
 			t.Errorf("task = %s, want %s", got, model.TaskGating)
+		}
+	})
+}
+
+func TestBaseMergedHeadTaskUnreadable(t *testing.T) {
+	t.Run("MG-33_an_unreadable_task_carries_no_go", func(t *testing.T) {
+		clk := clock.NewManual(epoch)
+		s := &Scheduler{d: Deps{
+			Store:    closedStore(t, clk),
+			Gates:    unitGates{},
+			Branches: &mergeOnlyBranches{only: true},
+			Log:      slog.New(slog.DiscardHandler),
+		}}
+		j := mergeJob{run: model.Run{ID: "r1", TaskID: "a1"}}
+		if got := s.baseMergedHead(t.Context(), j, "a1"); got != "" {
+			t.Errorf("baseMergedHead = %q, want none for an unreadable task", got)
 		}
 	})
 }
