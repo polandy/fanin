@@ -7,13 +7,16 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// carriedHead returns the PR's current head when the owner's go for approved still covers it: the push only merged
-// the base. Any other new commit, or anything unreadable, returns "" and the new head asks for a go (MG-33).
-func (s *Scheduler) carriedHead(ctx context.Context, j mergeJob, approved string) string {
-	if j.goHead == "" || approved != j.goHead {
-		return ""
+// movedEnd ends a merge the forge refused for a moved head: own when the new head differs from head only by merge
+// commits (fanind's base sync, MG-37), and carry when the owner's go for head still covers it (MG-33). Any other
+// new commit, or anything unreadable, counts as a worker move and the new head asks for a go.
+func (s *Scheduler) movedEnd(ctx context.Context, j mergeJob, head string) mergeEnd {
+	cur := s.baseMergedHead(ctx, j, head)
+	end := mergeEnd{moved: true, own: cur != ""}
+	if j.goHead != "" && head == j.goHead {
+		end.carry = cur
 	}
-	return s.baseMergedHead(ctx, j, approved)
+	return end
 }
 
 // baseMergedHead returns the PR's current head when it differs from approved only by merge commits (fanind's own

@@ -96,10 +96,28 @@ func TestMovedRoundsOwnSync(t *testing.T) {
 		cfg := mergeConfig()
 		cfg.Projects[0].Merge.MovedRounds = 1
 		r := prRig(t, cfg)
+		r.branches = &mergeOnlyBranches{only: true}
 		bs := &fakeBaseSync{behind: map[string]int{greenPR().HeadSHA: 2}, f: r.f}
 		r.baseSync = bs
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
+	})
+}
+
+func TestMovedRoundsNoopSync(t *testing.T) {
+	t.Run("MG-37_an_update_that_leaves_the_head_unchanged_counts_and_asks_the_owner", func(t *testing.T) {
+		cfg := mergeConfig()
+		cfg.Projects[0].Merge.MovedRounds = 2
+		r := prRig(t, cfg)
+		r.branches = &mergeOnlyBranches{only: true}
+		bs := &fakeBaseSync{behind: map[string]int{greenPR().HeadSHA: 2}, f: r.f, noop: true}
+		r.baseSync = bs
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		if got := len(bs.updated()); got != 2 {
+			t.Errorf("branch updates = %d, want 2 before the owner is asked", got)
+		}
 	})
 }

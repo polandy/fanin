@@ -284,7 +284,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
-		return mergeEnd{moved: true, carry: s.carriedHead(ctx, j, head), own: s.baseMergedHead(ctx, j, head) != ""}
+		return s.movedEnd(ctx, j, head)
 	}
 	detail := mergeFailDetail(j, err)
 	switch {

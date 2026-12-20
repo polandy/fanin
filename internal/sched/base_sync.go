@@ -45,7 +45,9 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 	err = s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
 	switch {
 	case err == nil:
-		return mergeEnd{moved: true, own: true}, true
+		end := s.movedEnd(ctx, j, head)
+		end.carry = ""
+		return end, true
 	case errors.Is(err, forge.ErrHeadMoved):
 		return mergeEnd{moved: true}, true
 	case errors.Is(err, forge.ErrNotMergeable):
