@@ -175,13 +175,10 @@ type Scheduler struct {
 	// salvaging: cancelled work pushed (SP-36).
 	salvaging map[model.TaskID]bool
 	budgets   budgetPass
-	// picking holds the slot of each task whose picker or planner runs.
-	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
-	// stopped are the projects a consumed pause holds until they are resumed; gaps the reserve gap scans (CH-74).
+	// stopped are the projects a consumed pause holds until they are resumed.
 	stopped map[string]bool
-	gaps    gapState
 	retryAt time.Time
 	// retentionAt is when the next telemetry retention pass (OB-17) runs; zero runs it at the first step.
 	retentionAt time.Time
@@ -238,6 +235,8 @@ type Scheduler struct {
 	Timers
 	// Reconciler owns the reconcile pass, the restart and the lease state (spec: docs/dev/spec/sched.md, Components).
 	Reconciler
+	// Admission owns the dispatch, the slots and the parked PRs (spec: docs/dev/spec/sched.md, Components).
+	Admission
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -251,7 +250,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
@@ -262,7 +261,7 @@ func New(d Deps) (*Scheduler, error) {
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
-	s.Reconciler = newReconciler(&s.d, s)
+	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

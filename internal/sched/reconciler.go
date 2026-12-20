@@ -108,3 +108,6 @@ func (s *Reconciler) logFor(project string, task model.TaskID, run model.RunID) 
 
 // inflightLeases is the live map of the activities this process runs under a store lease (SCENARIOS WD-9).
 func (s *Reconciler) inflightLeases() map[string]leased { return s.inflight }
+
+// undrivenFlagged says the task has an open undriven episode (SCENARIOS WD-30).
+func (s *Reconciler) undrivenFlagged(id model.TaskID) bool { return s.undriven.flagged[id] }

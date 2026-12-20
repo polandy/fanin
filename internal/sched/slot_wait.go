@@ -27,7 +27,7 @@ type slotWait struct {
 }
 
 // returnMax is the slots task id may use for a gate return: max_parallel and return_slots, plus the fix lane's slots.
-func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.TaskID) (int, error) {
+func (s *Admission) returnMax(ctx context.Context, p config.Project, id model.TaskID) (int, error) {
 	fixes, err := s.fixLane(ctx, p)
 	if err != nil {
 		return 0, err
@@ -42,8 +42,8 @@ func (s *Scheduler) returnMax(ctx context.Context, p config.Project, id model.Ta
 // awaitSlot reports whether the gate return of run waits: a return from gating to running needs a free slot like
 // any start (SCENARIOS CH-10). A waiting task stays in gating, keeps a slot reserved against queued new work and has
 // its gate read again.
-func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error) {
-	if held, err := s.drainHolds(ctx, p, run); held || err != nil {
+func (s *Admission) awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if held, err := s.host.drainHolds(ctx, p, run); held || err != nil {
 		return held, err
 	}
 	max, err := s.returnMax(ctx, p, run.TaskID)
@@ -55,16 +55,16 @@ func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.R
 		return false, err
 	}
 	if l.slots < max {
-		delete(s.slotWaits, run.TaskID)
+		delete(s.host.slotWaiting(), run.TaskID)
 		return false, nil
 	}
-	if _, waits := s.slotWaits[run.TaskID]; !waits {
+	if _, waits := s.host.slotWaiting()[run.TaskID]; !waits {
 		if err := s.slotWaitStarted(ctx, p, run); err != nil {
 			return false, err
 		}
 	}
-	s.slotWaits[run.TaskID] = &slotWait{}
-	s.gates[run.TaskID] = gate.State{}
+	s.host.slotWaiting()[run.TaskID] = &slotWait{}
+	s.host.gateStates()[run.TaskID] = gate.State{}
 	_, err = storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,
 		DueAt: s.d.Clock.Now().Add(SlotRepoll)})
 	if err != nil {
@@ -74,7 +74,7 @@ func (s *Scheduler) awaitSlot(ctx context.Context, p config.Project, run model.R
 }
 
 // slotWaitStarted records the start of a gate return's wait for a slot, once per wait (SCENARIOS SF-29).
-func (s *Scheduler) slotWaitStarted(ctx context.Context, p config.Project, run model.Run) error {
+func (s *Admission) slotWaitStarted(ctx context.Context, p config.Project, run model.Run) error {
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Type: model.EventSlotWaitStarted, Detail: slotWaitDetail})
@@ -83,16 +83,16 @@ func (s *Scheduler) slotWaitStarted(ctx context.Context, p config.Project, run m
 	if err != nil {
 		return fmt.Errorf("sched: record the slot wait of %s: %w", run.TaskID, err)
 	}
-	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: ready task skipped", "reason", slotWaitDetail,
+	s.host.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: ready task skipped", "reason", slotWaitDetail,
 		"reason_class", string(model.ReasonSelf), "event", slotWaitEvent, "live", true)
 	return nil
 }
 
 // reserveReturns counts the gate returns of p that wait for a slot into l.reserved, so no queued task takes the slot
 // a return will use, and arms the gate poll of a waiting one at once when a slot is free for it.
-func (s *Scheduler) reserveReturns(ctx context.Context, p config.Project, l *load) error {
-	ids := make([]model.TaskID, 0, len(s.slotWaits))
-	for id := range s.slotWaits {
+func (s *Admission) reserveReturns(ctx context.Context, p config.Project, l *load) error {
+	ids := make([]model.TaskID, 0, len(s.host.slotWaiting()))
+	for id := range s.host.slotWaiting() {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
@@ -105,11 +105,11 @@ func (s *Scheduler) reserveReturns(ctx context.Context, p config.Project, l *loa
 			continue
 		}
 		if t.State != model.TaskGating {
-			delete(s.slotWaits, id)
+			delete(s.host.slotWaiting(), id)
 			continue
 		}
 		l.reserved++
-		w := s.slotWaits[id]
+		w := s.host.slotWaiting()[id]
 		max, err := s.returnMax(ctx, p, id)
 		if err != nil {
 			return err

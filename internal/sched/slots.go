@@ -25,8 +25,8 @@ type load struct {
 }
 
 // load reads the slots of the project's live runs and adds the slots its pickers hold (concept C-SLOTS).
-func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
-	v, err := s.view(ctx, p)
+func (s *Admission) load(ctx context.Context, p config.Project) (load, error) {
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return load{used: map[int]bool{}}, err
 	}
@@ -34,7 +34,7 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 }
 
 // loadOf is load over a view read just before.
-func (s *Scheduler) loadOf(ctx context.Context, p config.Project, v projectView) (load, error) {
+func (s *Admission) loadOf(ctx context.Context, p config.Project, v projectView) (load, error) {
 	l := load{used: map[int]bool{}}
 	for _, t := range v.tasks {
 		if t.State.Terminal() {

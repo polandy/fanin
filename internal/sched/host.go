@@ -75,3 +75,9 @@ func (s *Scheduler) savedLoops() map[model.TaskID]store.LoopState { return s.sav
 
 // retryPending is the live map of the backoff sequence each pending retry waits out (SCENARIOS MG-22).
 func (s *Scheduler) retryPending() map[retryKey]uint64 { return s.retries.pending }
+
+// stoppedProjects is the live map of the projects a consumed pause holds until they are resumed.
+func (s *Scheduler) stoppedProjects() map[string]bool { return s.stopped }
+
+// dropFallback forgets the quota fallback candidate planned for the task (SCENARIOS QD-6).
+func (s *Scheduler) dropFallback(id model.TaskID) { delete(s.quota.plan.fallback, id) }
