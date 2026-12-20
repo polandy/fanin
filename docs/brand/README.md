@@ -48,7 +48,7 @@ Keep free space of at least **1/4 of the mark height** on all sides of the mark 
 - `fanin-icon.svg`: rounded app icon, Night tile with Mist mark and dark amber dot
 - `fanin-icon-small.svg`: same with a larger mark, for 32 px and below
 - `fanin-icon-square.svg`: full-bleed square without rounded corners
-- `fanin-icon-{16,32,48,64,128,256,512,1024}.png`: 16 and 32 use the small variant
+- `fanin-icon-{16,32,48,64,128,192,256,512,1024}.png`: 16 and 32 use the small variant
 - `favicon.ico`: 16, 32 and 48 px; `favicon.svg`: for modern browsers
 - `apple-touch-icon.png`: 180 px, full-bleed (iOS rounds the corners itself)
 
