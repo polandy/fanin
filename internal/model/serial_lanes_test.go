@@ -12,7 +12,8 @@ const (
 var lanesLimits = Limits{Active: 2, Parked: 2, Serial: true, Slots: 2, Lanes: []string{laneUI, laneBackend},
 	DefaultLane: laneBackend}
 
-// see SCENARIOS CH-64: one task per lane holds a serial_parallel lanes project.
+// see SCENARIOS CH-64, CH-69: one task per lane holds a serial_parallel lanes project; other lanes' holders never
+// count against it.
 func TestAdmitSerialLanes(t *testing.T) {
 	holder := func(id TaskID, lane string) OpenPR { return OpenPR{Task: id, Class: ClassActive, Lane: lane} }
 	task := func(lane string) Task { return Task{ID: "b", Shape: ShapePR, Lane: lane} }
@@ -44,8 +45,20 @@ func TestAdmitSerialLanes(t *testing.T) {
 		{name: "CH-64_a_fix_lane_holder_holds_no_lane", task: task(laneBackend),
 			prs: []OpenPR{{Task: "f", Class: ClassActive, Lane: laneBackend, FixLane: true}, holder("a", laneUI)},
 			lim: lanesLimits, admit: true},
-		{name: "CH-64_max_parallel_holders_refuse_a_free_lane", task: task(laneUI),
-			prs: []OpenPR{holder("a", laneBackend), holder("c", laneBackend)}, lim: lanesLimits, wait: "a", holders: 2},
+		{name: "CH-69_holders_of_another_lane_never_fill_a_free_lane", task: task(laneUI),
+			prs: []OpenPR{holder("a", laneBackend), holder("c", laneBackend)}, lim: lanesLimits, admit: true},
+		{name: "CH-69_five_gating_backend_holders_leave_the_ui_lane_free", task: task(laneUI),
+			prs: []OpenPR{holder("a", laneBackend), holder("c", laneBackend), holder("d", laneBackend),
+				holder("e", laneBackend), holder("f", laneBackend)}, lim: lanesLimits, admit: true},
+		{name: "CH-69_a_backend_task_waits_on_its_own_lane_not_the_count", task: task(laneBackend),
+			prs: []OpenPR{holder("a", laneUI), holder("c", laneBackend), holder("d", laneBackend)}, lim: lanesLimits,
+			wait: "c", lane: laneBackend},
+		{name: "CH-69_without_lanes_max_parallel_disjoint_holders_refuse", task: Task{ID: "b", Shape: ShapePR,
+			Lane: laneUI, AllowedPaths: []string{"b/**"}},
+			prs: []OpenPR{{Task: "a", Class: ClassActive, Paths: []string{"a/**"}},
+				{Task: "c", Class: ClassActive, Paths: []string{"c/**"}}},
+			lim: Limits{Active: 2, Parked: 2, Serial: true, Disjoint: true, Slots: 2,
+				Overlap: func(a, b []string) bool { return a[0] == b[0] }}, wait: "a", holders: 2},
 		{name: "CH-64_paths_never_matter_under_lanes",
 			task: Task{ID: "b", Shape: ShapePR, Lane: laneBackend, AllowedPaths: []string{pathDocs}},
 			prs:  []OpenPR{{Task: "a", Class: ClassActive, Lane: laneUI, Paths: []string{pathDocs}}}, lim: lanesLimits,
