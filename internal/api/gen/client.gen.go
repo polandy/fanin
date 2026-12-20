@@ -1733,14 +1733,23 @@ type StatsAfterWindows struct {
 
 // StatsBreakdown StatsBreakdown is one measure split by a dimension, groups sorted by key (SCENARIOS SF-21).
 type StatsBreakdown struct {
-	By      string       `json:"by"`
-	From    time.Time    `json:"from"`
-	Groups  []StatsGroup `json:"groups"`
-	Metric  string       `json:"metric"`
-	Project string       `json:"project"`
-	Range   string       `json:"range"`
-	To      time.Time    `json:"to"`
-	Unit    string       `json:"unit"`
+	By string `json:"by"`
+
+	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time   `json:"data_from,omitempty"`
+	From     time.Time    `json:"from"`
+	Groups   []StatsGroup `json:"groups"`
+	Metric   string       `json:"metric"`
+	Project  string       `json:"project"`
+
+	// Projects The project set asked for; empty means all, and project is its one member, else empty (SCENARIOS SF-53).
+	Projects []string  `json:"projects"`
+	Range    string    `json:"range"`
+	To       time.Time `json:"to"`
+
+	// Tz The IANA time zone that aligns today, days, weeks and months.
+	Tz   string `json:"tz"`
+	Unit string `json:"unit"`
 }
 
 // StatsCacheLoss StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a range, and an estimate of the extra cost (SCENARIOS SF-47).
@@ -1820,6 +1829,82 @@ type StatsCompareWindow struct {
 	To   time.Time `json:"to"`
 }
 
+// StatsCost StatsCost is the answer of GET /api/v1/stats/cost: the prorated subscription fee (real spend) against the API list-price equivalent of the tokens (hypothetical) (SCENARIOS SF-56 to SF-58).
+type StatsCost struct {
+	ApiPerMerge *float32         `json:"api_per_merge,omitempty"`
+	ApiUsd      float32          `json:"api_usd"`
+	Bucket      string           `json:"bucket"`
+	ByKind      []StatsKindCost  `json:"by_kind"`
+	ByModel     []StatsCostGroup `json:"by_model"`
+	ByProject   []StatsCostGroup `json:"by_project"`
+	DataFrom    *time.Time       `json:"data_from,omitempty"`
+
+	// EveryProject The billable tokens of each project with rows in the window, whatever the project set.
+	EveryProject []StatsProjectTokens `json:"every_project"`
+
+	// Factor Factor is api_usd over paid_usd; absent without a fee.
+	Factor *float32  `json:"factor,omitempty"`
+	From   time.Time `json:"from"`
+
+	// Limits Limits are the live usage readings per worker kind with usage configured; absent when none is.
+	Limits *[]StatsUsage `json:"limits,omitempty"`
+	Merged int           `json:"merged"`
+
+	// PaidPerMerge PaidPerMerge and APIPerMerge are absent without a merge.
+	PaidPerMerge *float32 `json:"paid_per_merge,omitempty"`
+
+	// PaidUsd PaidUSD is absent without a configured fee, never 0.
+	PaidUsd        *float32            `json:"paid_usd,omitempty"`
+	Prices         []StatsPrice        `json:"prices"`
+	Project        string              `json:"project"`
+	Projects       []string            `json:"projects"`
+	Range          string              `json:"range"`
+	Rows           int                 `json:"rows"`
+	Series         []StatsCostPoint    `json:"series"`
+	Subscription   []StatsSubscription `json:"subscription"`
+	To             time.Time           `json:"to"`
+	Tokens         int                 `json:"tokens"`
+	Top            []StatsCostTask     `json:"top"`
+	Tz             string              `json:"tz"`
+	UnpricedRows   int                 `json:"unpriced_rows"`
+	UnpricedTokens int                 `json:"unpriced_tokens"`
+}
+
+// StatsCostGroup StatsCostGroup is the cost of one project or model.
+type StatsCostGroup struct {
+	ApiUsd float32         `json:"api_usd"`
+	Key    string          `json:"key"`
+	Kinds  []StatsKindCost `json:"kinds"`
+	Merged int             `json:"merged"`
+
+	// PaidUsd PaidUSD is the group's share of the paid fee by API equivalent; absent without a fee.
+	PaidUsd        *float32 `json:"paid_usd,omitempty"`
+	Tokens         int      `json:"tokens"`
+	UnpricedTokens int      `json:"unpriced_tokens"`
+}
+
+// StatsCostPoint StatsCostPoint is one bucket of the cost series.
+type StatsCostPoint struct {
+	ApiUsd  float32         `json:"api_usd"`
+	ByModel []StatsModelUSD `json:"by_model"`
+	PaidUsd *float32        `json:"paid_usd,omitempty"`
+	Start   time.Time       `json:"start"`
+}
+
+// StatsCostTask StatsCostTask is one task's cost in the window, merged or not.
+type StatsCostTask struct {
+	ApiUsd float32 `json:"api_usd"`
+
+	// Outcome Outcome is the outcome of a task that finished in the window, else empty.
+	Outcome string   `json:"outcome"`
+	PaidUsd *float32 `json:"paid_usd,omitempty"`
+	Project string   `json:"project"`
+	Runs    int      `json:"runs"`
+	TaskId  string   `json:"task_id"`
+	Tokens  int      `json:"tokens"`
+	Url     string   `json:"url"`
+}
+
 // StatsCoverage StatsCoverage is how many candidate rows a measure could use over the health window.
 type StatsCoverage struct {
 	Coverage *float32 `json:"coverage"`
@@ -1863,6 +1948,13 @@ type StatsHealth struct {
 	SlotHorizon time.Time `json:"slot_horizon"`
 	To          time.Time `json:"to"`
 	WantVersion int       `json:"want_version"`
+}
+
+// StatsKindCost StatsKindCost is the tokens of one kind and their API list-price equivalent.
+type StatsKindCost struct {
+	ApiUsd float32 `json:"api_usd"`
+	Kind   string  `json:"kind"`
+	Tokens int     `json:"tokens"`
 }
 
 // StatsLearn StatsLearn is the answer of GET /api/v1/stats/learn: the learn tasks, newest first.
@@ -1964,12 +2056,37 @@ type StatsMetric struct {
 	Value *float32 `json:"value"`
 }
 
+// StatsModelUSD StatsModelUSD is the API equivalent of one model in a bucket.
+type StatsModelUSD struct {
+	ApiUsd float32 `json:"api_usd"`
+	Model  string  `json:"model"`
+}
+
 // StatsPoint StatsPoint is one bucket of a series; Start is the bucket's UTC start, the first one clipped to the window.
 type StatsPoint struct {
 	Samples int       `json:"samples"`
 	Start   time.Time `json:"start"`
 	UsdEq   *float32  `json:"usd_eq"`
 	Value   *float32  `json:"value"`
+}
+
+// StatsPrice StatsPrice is one configured list price in USD per million tokens, with the day it was last checked.
+type StatsPrice struct {
+	CacheRead  float32 `json:"cache_read"`
+	CacheWrite float32 `json:"cache_write"`
+
+	// Checked Checked is the day the price was last checked against the provider (YYYY-MM-DD); empty when not recorded.
+	Checked string  `json:"checked"`
+	From    string  `json:"from"`
+	Input   float32 `json:"input"`
+	Model   string  `json:"model"`
+	Output  float32 `json:"output"`
+}
+
+// StatsProjectTokens defines model for StatsProjectTokens.
+type StatsProjectTokens struct {
+	Project string `json:"project"`
+	Tokens  int64  `json:"tokens"`
 }
 
 // StatsSLE StatsSLE is the service level expectation of cycle time: percentile of the merged tasks merge within target_seconds.
@@ -1989,18 +2106,27 @@ type StatsSLE struct {
 
 // StatsSeries StatsSeries is one measure per hour (ranges up to 2d) or per UTC day (SCENARIOS SF-20).
 type StatsSeries struct {
-	// Bucket Bucket is hour or day.
-	Bucket string    `json:"bucket"`
-	From   time.Time `json:"from"`
+	// Bucket Bucket is hour, day, week or month (SCENARIOS SF-52).
+	Bucket string `json:"bucket"`
+
+	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
+	From     time.Time  `json:"from"`
 
 	// Markers Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).
 	Markers []StatsMarker `json:"markers"`
 	Metric  string        `json:"metric"`
 	Points  []StatsPoint  `json:"points"`
 	Project string        `json:"project"`
-	Range   string        `json:"range"`
-	To      time.Time     `json:"to"`
-	Unit    string        `json:"unit"`
+
+	// Projects The project set asked for; empty means all, and project is its one member, else empty (SCENARIOS SF-53).
+	Projects []string  `json:"projects"`
+	Range    string    `json:"range"`
+	To       time.Time `json:"to"`
+
+	// Tz The IANA time zone that aligns today, days, weeks and months.
+	Tz   string `json:"tz"`
+	Unit string `json:"unit"`
 }
 
 // StatsSonnetCandidate StatsSonnetCandidate is a merged task that ran mostly on opus with no fix round and a small diff.
@@ -2012,16 +2138,30 @@ type StatsSonnetCandidate struct {
 	Tokens    int    `json:"tokens"`
 }
 
+// StatsSubscription StatsSubscription is one configured monthly fee from its day on.
+type StatsSubscription struct {
+	From       string  `json:"from"`
+	MonthlyUsd float32 `json:"monthly_usd"`
+}
+
 // StatsSummary StatsSummary is every measure over the rolling window (from, to] (SCENARIOS SF-18, SF-19).
 type StatsSummary struct {
-	From    time.Time     `json:"from"`
-	Metrics []StatsMetric `json:"metrics"`
-	Project string        `json:"project"`
-	Range   string        `json:"range"`
+	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time    `json:"data_from,omitempty"`
+	From     time.Time     `json:"from"`
+	Metrics  []StatsMetric `json:"metrics"`
+	Project  string        `json:"project"`
+
+	// Projects The project set asked for; empty means all, and project is its one member, else empty (SCENARIOS SF-53).
+	Projects []string `json:"projects"`
+	Range    string   `json:"range"`
 
 	// Sle StatsSLE is the service level expectation of cycle time: percentile of the merged tasks merge within target_seconds.
 	Sle StatsSLE  `json:"sle"`
 	To  time.Time `json:"to"`
+
+	// Tz The IANA time zone that aligns today, days, weeks and months.
+	Tz string `json:"tz"`
 }
 
 // StatsTask StatsTask is one task's part of a measure; an empty TaskID holds ledger rows booked without a task.
@@ -2038,14 +2178,23 @@ type StatsTask struct {
 
 // StatsTasks StatsTasks is the drill-down behind a measure, worst first; the samples add up to the measure's (SCENARIOS SF-22).
 type StatsTasks struct {
+	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
+
 	// From From and To are the window, narrowed to the bucket when one was asked for.
-	From    time.Time   `json:"from"`
-	Metric  string      `json:"metric"`
-	Project string      `json:"project"`
-	Range   string      `json:"range"`
-	Tasks   []StatsTask `json:"tasks"`
-	To      time.Time   `json:"to"`
-	Unit    string      `json:"unit"`
+	From    time.Time `json:"from"`
+	Metric  string    `json:"metric"`
+	Project string    `json:"project"`
+
+	// Projects The project set asked for; empty means all, and project is its one member, else empty (SCENARIOS SF-53).
+	Projects []string    `json:"projects"`
+	Range    string      `json:"range"`
+	Tasks    []StatsTask `json:"tasks"`
+	To       time.Time   `json:"to"`
+
+	// Tz The IANA time zone that aligns today, days, weeks and months.
+	Tz   string `json:"tz"`
+	Unit string `json:"unit"`
 }
 
 // StatsTokenCost StatsTokenCost is the token use per merged PR over a range: summed over all runs of the task, per project and per model, and the opus merges likely solvable by sonnet (SCENARIOS SF-48 to SF-50).
@@ -2053,7 +2202,10 @@ type StatsTokenCost struct {
 	ByModel    []StatsTokenGroup      `json:"by_model"`
 	ByProject  []StatsTokenGroup      `json:"by_project"`
 	Candidates []StatsSonnetCandidate `json:"candidates"`
-	From       time.Time              `json:"from"`
+
+	// DataFrom The first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
+	From     time.Time  `json:"from"`
 
 	// NoTokens NoTokens counts the merged tasks without token data; they are in no figure.
 	NoTokens int `json:"no_tokens"`
@@ -2061,11 +2213,17 @@ type StatsTokenCost struct {
 	// Overall StatsTokenStat is the billable tokens of the merged PRs of one group; Median and P90 are per PR.
 	Overall StatsTokenStat `json:"overall"`
 	Project string         `json:"project"`
-	Range   string         `json:"range"`
+
+	// Projects The project set asked for; empty means all, and project is its one member, else empty (SCENARIOS SF-53).
+	Projects []string `json:"projects"`
+	Range    string   `json:"range"`
 
 	// SonnetMaxDiffLines SonnetMaxDiffLines is the configured diff size under which an opus merge without fix rounds is flagged.
 	SonnetMaxDiffLines int       `json:"sonnet_max_diff_lines"`
 	To                 time.Time `json:"to"`
+
+	// Tz The IANA time zone that aligns today, days, weeks and months.
+	Tz string `json:"tz"`
 }
 
 // StatsTokenGroup StatsTokenGroup is the StatsTokenStat of one project or model.
@@ -2085,10 +2243,32 @@ type StatsTokenStat struct {
 	Total  int     `json:"total"`
 }
 
+// StatsUsage StatsUsage is the scheduler's last usage reading of one worker kind; unknown when it gave none, never a meter.
+type StatsUsage struct {
+	At      time.Time          `json:"at"`
+	Kind    string             `json:"kind"`
+	Unknown bool               `json:"unknown"`
+	Windows []StatsUsageWindow `json:"windows"`
+}
+
+// StatsUsageWindow StatsUsageWindow is one window of a live usage reading.
+type StatsUsageWindow struct {
+	Model    *string   `json:"model,omitempty"`
+	Name     string    `json:"name"`
+	ResetsAt time.Time `json:"resets_at"`
+	UsedPct  float32   `json:"used_pct"`
+}
+
 // StatsView StatsView is what the full Stats view shows, in one answer: the summary, the health and the view's breakdowns, each equal to its own route's answer (SCENARIOS SF-44).
 type StatsView struct {
 	// Breakdowns The splits of the view in a fixed order; find one by metric and by.
 	Breakdowns []StatsBreakdown `json:"breakdowns"`
+
+	// Cost StatsCost is the answer of GET /api/v1/stats/cost: the prorated subscription fee (real spend) against the API list-price equivalent of the tokens (hypothetical) (SCENARIOS SF-56 to SF-58).
+	Cost StatsCost `json:"cost"`
+
+	// DataFrom The first day of the token ledger, absent while it is empty (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 
 	// Health StatsHealth is how far the stats reach and what they miss over the last 30 days (SCENARIOS SF-23).
 	Health StatsHealth `json:"health"`
@@ -2766,20 +2946,38 @@ type GetStatsBreakdownParams struct {
 	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
 	By string `form:"by" json:"by"`
 
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsCacheLossParams defines parameters for GetStatsCacheLoss.
 type GetStatsCacheLossParams struct {
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsCompareParams defines parameters for GetStatsCompare.
@@ -2792,6 +2990,24 @@ type GetStatsCompareParams struct {
 
 	// Project Narrow to one project; empty is all projects.
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
+// GetStatsCostParams defines parameters for GetStatsCost.
+type GetStatsCostParams struct {
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsHealthParams defines parameters for GetStatsHealth.
@@ -2826,20 +3042,38 @@ type GetStatsSeriesParams struct {
 	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsSummaryParams defines parameters for GetStatsSummary.
 type GetStatsSummaryParams struct {
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
@@ -2847,11 +3081,20 @@ type GetStatsTasksParams struct {
 	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 
 	// Bucket RFC 3339 start of one series bucket of the range (hour up to 2d, UTC day above) to narrow the drill-down to; any other instant is a 400.
 	Bucket *string `form:"bucket,omitempty" json:"bucket,omitempty"`
@@ -2859,20 +3102,38 @@ type GetStatsTasksParams struct {
 
 // GetStatsTokenCostParams defines parameters for GetStatsTokenCost.
 type GetStatsTokenCostParams struct {
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsViewParams defines parameters for GetStatsView.
 type GetStatsViewParams struct {
-	// Range today, 1h, 12h, 24h, 2d, 7d or 30d: a rolling window (from, now]; today starts at 00:00 UTC. Default 7d; any other value is a 400.
+	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
 	Range *string `form:"range,omitempty" json:"range,omitempty"`
 
-	// Project Narrow to one project; empty is all projects. Slot utilisation is fleet-wide and ignores it.
-	Project *string `form:"project,omitempty" json:"project,omitempty"`
+	// From Start of an absolute window (from, to], RFC 3339; replaces range. Not before to, else a 400 (SCENARIOS SF-51).
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To End of the absolute window, RFC 3339; needs from and defaults to now; a time after now is a 400.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Tz IANA time zone that aligns today and the day, week and month buckets; default UTC, an unknown name is a 400.
+	Tz *string `form:"tz,omitempty" json:"tz,omitempty"`
+
+	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
+	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetTasksParams defines parameters for GetTasks.
@@ -3662,6 +3923,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
 	GetStatsCompare(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetStatsCost Paid subscription against the API list-price equivalent
+	//
+	// The subscription fee prorated to the window (real spend) against the API list-price equivalent of the tokens (hypothetical), by project, model and token kind, the ten most expensive tasks, per merged PR, a series per bucket, the configured prices and fees and the live usage readings (SCENARIOS SF-56 to SF-58).
+	//
+	// Corresponds with GET /api/v1/stats/cost (the `GetStatsCost` operationId).
+	GetStatsCost(ctx context.Context, params *GetStatsCostParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetStatsHealth How far the stats reach
 	//
 	// The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -3717,7 +3985,7 @@ type ClientInterface interface {
 
 	// GetStatsSeries One stats metric per bucket
 	//
-	// The metric per hour for ranges up to 2d and per UTC day above; the first bucket is clipped to the window (SCENARIOS SF-20).
+	// The metric per bucket: hours up to 2 days, days up to 62, weeks (from Monday) up to 366, months above, aligned to tz; the first bucket is clipped to the window (SCENARIOS SF-20, SF-52).
 	//
 	// Corresponds with GET /api/v1/stats/series (the `GetStatsSeries` operationId).
 	GetStatsSeries(ctx context.Context, params *GetStatsSeriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5371,6 +5639,23 @@ func (c *Client) GetStatsCompare(ctx context.Context, params *GetStatsComparePar
 	return c.Client.Do(req)
 }
 
+// GetStatsCost Paid subscription against the API list-price equivalent
+//
+// The subscription fee prorated to the window (real spend) against the API list-price equivalent of the tokens (hypothetical), by project, model and token kind, the ten most expensive tasks, per merged PR, a series per bucket, the configured prices and fees and the live usage readings (SCENARIOS SF-56 to SF-58).
+//
+// Corresponds with GET /api/v1/stats/cost (the `GetStatsCost` operationId).
+func (c *Client) GetStatsCost(ctx context.Context, params *GetStatsCostParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsCostRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetStatsHealth How far the stats reach
 //
 // The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -5496,7 +5781,7 @@ func (c *Client) PostStatsRebuild(ctx context.Context, reqEditors ...RequestEdit
 
 // GetStatsSeries One stats metric per bucket
 //
-// The metric per hour for ranges up to 2d and per UTC day above; the first bucket is clipped to the window (SCENARIOS SF-20).
+// The metric per bucket: hours up to 2 days, days up to 62, weeks (from Monday) up to 366, months above, aligned to tz; the first bucket is clipped to the window (SCENARIOS SF-20, SF-52).
 //
 // Corresponds with GET /api/v1/stats/series (the `GetStatsSeries` operationId).
 func (c *Client) GetStatsSeries(ctx context.Context, params *GetStatsSeriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8587,9 +8872,45 @@ func NewGetStatsBreakdownRequest(server string, params *GetStatsBreakdownParams)
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -8653,9 +8974,45 @@ func NewGetStatsCacheLossRequest(server string, params *GetStatsCacheLossParams)
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -8730,6 +9087,108 @@ func NewGetStatsCompareRequest(server string, params *GetStatsCompareParams) (*h
 		if params.Project != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetStatsCostRequest constructs an http.Request for the GetStatsCost method
+func NewGetStatsCostRequest(server string, params *GetStatsCostParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/cost"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -9096,9 +9555,45 @@ func NewGetStatsSeriesRequest(server string, params *GetStatsSeriesParams) (*htt
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -9162,9 +9657,45 @@ func NewGetStatsSummaryRequest(server string, params *GetStatsSummaryParams) (*h
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -9236,9 +9767,45 @@ func NewGetStatsTasksRequest(server string, params *GetStatsTasksParams) (*http.
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -9314,9 +9881,45 @@ func NewGetStatsTokenCostRequest(server string, params *GetStatsTokenCostParams)
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -9380,9 +9983,45 @@ func NewGetStatsViewRequest(server string, params *GetStatsViewParams) (*http.Re
 
 		}
 
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Tz != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "tz", *params.Tz, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Project != nil {
 
-			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -11492,6 +12131,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/stats/compare (the `GetStatsCompare` operationId).
 	GetStatsCompareWithResponse(ctx context.Context, params *GetStatsCompareParams, reqEditors ...RequestEditorFn) (*GetStatsCompareResponse, error)
 
+	// GetStatsCostWithResponse Paid subscription against the API list-price equivalent
+	//
+	// The subscription fee prorated to the window (real spend) against the API list-price equivalent of the tokens (hypothetical), by project, model and token kind, the ten most expensive tasks, per merged PR, a series per bucket, the configured prices and fees and the live usage readings (SCENARIOS SF-56 to SF-58).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/cost (the `GetStatsCost` operationId).
+	GetStatsCostWithResponse(ctx context.Context, params *GetStatsCostParams, reqEditors ...RequestEditorFn) (*GetStatsCostResponse, error)
+
 	// GetStatsHealthWithResponse How far the stats reach
 	//
 	// The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -11557,7 +12205,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetStatsSeriesWithResponse One stats metric per bucket
 	//
-	// The metric per hour for ranges up to 2d and per UTC day above; the first bucket is clipped to the window (SCENARIOS SF-20).
+	// The metric per bucket: hours up to 2 days, days up to 62, weeks (from Monday) up to 366, months above, aligned to tz; the first bucket is clipped to the window (SCENARIOS SF-20, SF-52).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15243,6 +15891,61 @@ func (r GetStatsCompareResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetStatsCompareResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsCostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsCost
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsCostResponse) GetJSON200() *StatsCost {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsCostResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsCostResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsCostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsCostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsCostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsCostResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -18940,6 +19643,21 @@ func (c *ClientWithResponses) GetStatsCompareWithResponse(ctx context.Context, p
 	return ParseGetStatsCompareResponse(rsp)
 }
 
+// GetStatsCostWithResponse Paid subscription against the API list-price equivalent
+//
+// The subscription fee prorated to the window (real spend) against the API list-price equivalent of the tokens (hypothetical), by project, model and token kind, the ten most expensive tasks, per merged PR, a series per bucket, the configured prices and fees and the live usage readings (SCENARIOS SF-56 to SF-58).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/cost (the `GetStatsCost` operationId).
+func (c *ClientWithResponses) GetStatsCostWithResponse(ctx context.Context, params *GetStatsCostParams, reqEditors ...RequestEditorFn) (*GetStatsCostResponse, error) {
+	rsp, err := c.GetStatsCost(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsCostResponse(rsp)
+}
+
 // GetStatsHealthWithResponse How far the stats reach
 //
 // The facts watermark against the event log, coverage per metric and the gaps over the last 30 days; range is ignored but must be valid (SCENARIOS SF-23).
@@ -19047,7 +19765,7 @@ func (c *ClientWithResponses) PostStatsRebuildWithResponse(ctx context.Context, 
 
 // GetStatsSeriesWithResponse One stats metric per bucket
 //
-// The metric per hour for ranges up to 2d and per UTC day above; the first bucket is clipped to the window (SCENARIOS SF-20).
+// The metric per bucket: hours up to 2 days, days up to 62, weeks (from Monday) up to 366, months above, aligned to tz; the first bucket is clipped to the window (SCENARIOS SF-20, SF-52).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -22240,6 +22958,46 @@ func ParseGetStatsCompareResponse(rsp *http.Response) (*GetStatsCompareResponse,
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsCostResponse parses an HTTP response from a GetStatsCostWithResponse call
+func ParseGetStatsCostResponse(rsp *http.Response) (*GetStatsCostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsCostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsCost
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500

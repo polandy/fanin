@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -25,10 +26,10 @@ func statsCacheLoss(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if q.project != "" {
+	if len(q.projects) > 0 {
 		var keep []model.CacheLoss
 		for _, r := range rows {
-			if r.Project == q.project {
+			if slices.Contains(q.projects, r.Project) {
 				keep = append(keep, r)
 			}
 		}

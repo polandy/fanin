@@ -20,6 +20,7 @@ func statsTokenCost(ctx context.Context, q statsQuery) (any, error) {
 func (q statsQuery) tokenCostOf(d model.Data) wire.StatsTokenCost {
 	c := model.SummarizeTokenCost(d.Tasks, q.targets.SonnetMaxDiffLines)
 	out := wire.StatsTokenCost{Range: string(q.rng), From: q.window.From, To: q.window.To, Project: q.project,
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d),
 		Overall: tokenStatDTO(c.Overall), NoTokens: c.NoTokens, ByProject: tokenGroupsDTO(c.ByProject),
 		ByModel: tokenGroupsDTO(c.ByModel), SonnetMaxDiffLines: q.targets.SonnetMaxDiffLines,
 		Candidates: []wire.StatsSonnetCandidate{}}

@@ -85,16 +85,17 @@ func TestParseRangeSF18(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
 		from time.Time
-		unit time.Duration
+		unit Bucket
 	}{
-		{"today", time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), time.Hour},
-		{"1h", ago(time.Hour), time.Hour},
-		{"12h", ago(12 * time.Hour), time.Hour},
-		{"24h", ago(24 * time.Hour), time.Hour},
-		{"2d", ago(48 * time.Hour), time.Hour},
-		{"7d", ago(7 * Day), Day},
-		{"30d", ago(30 * Day), Day},
-		{"", ago(7 * Day), Day},
+		{string(RangeToday), time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), BucketHour},
+		{"1h", ago(time.Hour), BucketHour},
+		{"12h", ago(12 * time.Hour), BucketHour},
+		{"24h", ago(24 * time.Hour), BucketHour},
+		{"2d", ago(48 * time.Hour), BucketHour},
+		{"7d", ago(7 * Day), BucketDay},
+		{"30d", ago(30 * Day), BucketDay},
+		{string(Range90d), ago(90 * Day), BucketWeek},
+		{"", ago(7 * Day), BucketDay},
 	} {
 		t.Run("SF-18_range_"+tc.in, func(t *testing.T) {
 			r, err := ParseRange(tc.in)
@@ -102,16 +103,16 @@ func TestParseRangeSF18(t *testing.T) {
 				t.Fatalf("ParseRange(%q): %v", tc.in, err)
 			}
 			w := r.Window(queryNow)
-			if !w.From.Equal(tc.from) || !w.To.Equal(queryNow) || r.Unit() != tc.unit {
-				t.Errorf("%q: window %v..%v unit %v; want %v..%v unit %v", tc.in, w.From, w.To, r.Unit(), tc.from,
+			if b := r.Span(queryNow, time.UTC).Bucket; !w.From.Equal(tc.from) || !w.To.Equal(queryNow) || b != tc.unit {
+				t.Errorf("%q: window %v..%v unit %v; want %v..%v unit %v", tc.in, w.From, w.To, b, tc.from,
 					queryNow, tc.unit)
 			}
 		})
 	}
-	for _, bad := range []string{"3d", "1H", "week", "90d"} {
+	for _, bad := range []string{"3d", "1H", "week", "365d"} {
 		t.Run("SF-18_unknown_"+bad, func(t *testing.T) {
 			_, err := ParseRange(bad)
-			if !errors.Is(err, ErrUnknownRange) || !strings.Contains(err.Error(), "today, 1h, 12h, 24h, 2d, 7d, 30d") {
+			if !errors.Is(err, ErrUnknownRange) || !strings.Contains(err.Error(), "today, 1h, 12h, 24h, 2d, 7d, 30d, 90d") {
 				t.Errorf("ParseRange(%q) = %v; want ErrUnknownRange listing the ranges", bad, err)
 			}
 		})
@@ -133,13 +134,14 @@ func TestWindowEdgesSF18(t *testing.T) {
 			if err != nil || len(drill) != 1 || drill[0].TaskID != "now" {
 				t.Errorf("Drill = %+v, %v; want only the merge at now", drill, err)
 			}
-			pts := Series(MeasureMerged, d, w, r.Unit())
+			sp := r.Span(queryNow, time.UTC)
+			pts := Series(MeasureMerged, d, sp)
 			last := pts[len(pts)-1]
 			var total float64
 			for _, p := range pts {
 				total += *p.Value.Value
 			}
-			if total != 1 || f64(last.Value.Value) != "1" || !last.Start.Equal(queryNow.Truncate(r.Unit())) {
+			if total != 1 || f64(last.Value.Value) != "1" || !last.Start.Equal(sp.Bucket.start(queryNow, time.UTC)) {
 				t.Errorf("series total %v, last %v at %v; want 1 in the bucket of now", total, f64(last.Value.Value), last.Start)
 			}
 			groups := Breakdown(MeasureMerged, DimProject, d, w.Whole())
@@ -220,8 +222,7 @@ func TestComputeSF19(t *testing.T) {
 // up to the window's.
 func TestSeriesSF20(t *testing.T) {
 	d := queryData()
-	w := Range24h.Window(queryNow)
-	pts := Series(MeasureMerged, d, w, Range24h.Unit())
+	pts := Series(MeasureMerged, d, Range24h.Span(queryNow, time.UTC))
 	if len(pts) != 25 || !pts[0].Start.Equal(time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)) {
 		t.Fatalf("24h series has %d buckets from %v; want 25 from 2026-12-04T10:00Z", len(pts), pts[0].Start)
 	}
@@ -236,7 +237,7 @@ func TestSeriesSF20(t *testing.T) {
 	if d := cmp.Diff(map[string]string{"08:00": "1", "09:00": "2"}, got); d != "" || total != 3 {
 		t.Errorf("merges by bucket (-want +got):\n%s total %v", d, total)
 	}
-	days := Series(MeasureMerged, d, Range7d.Window(queryNow), Range7d.Unit())
+	days := Series(MeasureMerged, d, Range7d.Span(queryNow, time.UTC))
 	if len(days) != 8 || !days[7].Start.Equal(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)) || f64(days[7].Value.Value) != "3" {
 		t.Errorf("7d series = %d buckets, last %v = %s; want 8 days, today 3", len(days), days[len(days)-1].Start,
 			f64(days[len(days)-1].Value.Value))
@@ -325,7 +326,10 @@ func TestDrillSF22(t *testing.T) {
 	if diff := cmp.Diff([]TaskID{"a2", "a1", "b1", ""}, ids(MeasureTokens)); diff != "" {
 		t.Errorf("tokens drill-down, biggest first, unbound rows as one (-want +got):\n%s", diff)
 	}
-	bucket, _ := Drill(MeasureMerged, d, w.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), time.Hour))
+	bucket, err := Drill(MeasureMerged, d, Span{Window: w, Bucket: BucketHour}.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(bucket) != 2 {
 		t.Errorf("drill-down of the 09:00 bucket = %+v; want a1 and a3", bucket)
 	}
@@ -399,7 +403,7 @@ func TestSlotMeasuresSF34(t *testing.T) {
 		}
 	})
 	t.Run("SF-34_project_filter", func(t *testing.T) {
-		d := slotData().ForProject(projB)
+		d := slotData().ForProjects([]string{projB})
 		if v := Compute(MeasureSlotOccupancy, d, w.Whole()); f64(v.Value) != oneIn24 {
 			t.Errorf("beta occupancy = %s, want 450/10800", f64(v.Value))
 		}

@@ -48,6 +48,12 @@ type StatsSummary struct {
 	Project string        `json:"project"`
 	Metrics []StatsMetric `json:"metrics"`
 	SLE     StatsSLE      `json:"sle"`
+	// Projects is the project set asked for; empty means all, and Project is its one member, else empty.
+	Projects []string `json:"projects"`
+	// TZ is the IANA time zone that aligns today, days, weeks and months.
+	TZ string `json:"tz"`
+	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }
 
 // StatsPoint is one bucket of a series; Start is the bucket's UTC start, the first one clipped to the window.
@@ -64,13 +70,19 @@ type StatsSeries struct {
 	Unit    string `json:"unit"`
 	Range   string `json:"range"`
 	Project string `json:"project"`
-	// Bucket is hour or day.
+	// Bucket is hour, day, week or month (SCENARIOS SF-52).
 	Bucket string       `json:"bucket"`
 	From   time.Time    `json:"from"`
 	To     time.Time    `json:"to"`
 	Points []StatsPoint `json:"points"`
 	// Markers are the change markers inside the window, oldest first (SCENARIOS SF-38).
 	Markers []StatsMarker `json:"markers"`
+	// Projects is the project set asked for; empty means all, and Project is its one member, else empty.
+	Projects []string `json:"projects"`
+	// TZ is the IANA time zone that aligns today, days, weeks and months.
+	TZ string `json:"tz"`
+	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }
 
 // StatsGroup is one measure for one project, host or model.
@@ -92,6 +104,12 @@ type StatsBreakdown struct {
 	From    time.Time    `json:"from"`
 	To      time.Time    `json:"to"`
 	Groups  []StatsGroup `json:"groups"`
+	// Projects is the project set asked for; empty means all, and Project is its one member, else empty.
+	Projects []string `json:"projects"`
+	// TZ is the IANA time zone that aligns today, days, weeks and months.
+	TZ string `json:"tz"`
+	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }
 
 // StatsTask is one task's part of a measure; an empty TaskID holds ledger rows booked without a task.
@@ -115,6 +133,12 @@ type StatsTasks struct {
 	From  time.Time   `json:"from"`
 	To    time.Time   `json:"to"`
 	Tasks []StatsTask `json:"tasks"`
+	// Projects is the project set asked for; empty means all, and Project is its one member, else empty.
+	Projects []string `json:"projects"`
+	// TZ is the IANA time zone that aligns today, days, weeks and months.
+	TZ string `json:"tz"`
+	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }
 
 // StatsCoverage is how many candidate rows a measure could use over the health window.
@@ -139,6 +163,10 @@ type StatsView struct {
 	Breakdowns []StatsBreakdown `json:"breakdowns"`
 	// TokenCost is the answer of GET /api/v1/stats/token-cost for the view's range.
 	TokenCost StatsTokenCost `json:"token_cost"`
+	// Cost is the answer of GET /api/v1/stats/cost for the view's window (SCENARIOS SF-56).
+	Cost StatsCost `json:"cost"`
+	// DataFrom is the first day of the token ledger, absent while it is empty (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }
 
 // StatsCacheLoss is the runs whose idle waits (owner question, CI wait, backoff) outlived the prompt cache TTL over a

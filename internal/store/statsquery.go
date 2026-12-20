@@ -20,11 +20,17 @@ const statsArbiterSQL = `SELECT e.task_id, ` + projectName + `, ` + typeName + `
 // statsDataUncached reads the window (from, to] from the tables (SCENARIOS SF-18): task facts by finish, ledger rows
 // by booking, PR check runs by finish and the host and class slot hours that overlap it.
 func (s *Store) statsDataUncached(ctx context.Context, from, to time.Time) (model.Data, error) {
-	return s.statsDataBetween(ctx, toDB(from), toDB(to), toDB(from.Truncate(time.Hour)))
+	return s.statsDataBetween(ctx, toDB(from), toDB(to), toDB(from.Truncate(time.Hour)), s.ledgerCut())
 }
 
-// statsDataBetween reads the rows at lo < at <= hi and the slot hours at hourLo <= hour < hi.
-func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (model.Data, error) {
+// ledgerCut is the hour before which the stats read the token rollup instead of the ledger rows (SCENARIOS SF-54).
+func (s *Store) ledgerCut() int64 {
+	return toDB(s.clock.Now().Add(-model.RawLedgerSpan).Truncate(time.Hour))
+}
+
+// statsDataBetween reads the rows at lo < at <= hi and the slot hours at hourLo <= hour < hi; ledger rows before
+// cut come from the token rollup, one row per bucket at its start.
+func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo, cut int64) (model.Data, error) {
 	var d model.Data
 	rows, err := s.db.QueryContext(ctx, taskFactsSQL+` WHERE finished_at > ? AND finished_at <= ? ORDER BY task_id`,
 		lo, hi)
@@ -34,13 +40,11 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (mod
 	if d.Tasks, err = scanAll(rows, scanTaskFacts); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the task facts: %w", err)
 	}
-	rows, err = s.db.QueryContext(ctx, `SELECT task_id, project, model, at, input_tokens, cache_creation_tokens,
-		cache_read_tokens, output_tokens, usd_eq FROM token_usage WHERE at > ? AND at <= ? ORDER BY id`, lo, hi)
-	if err != nil {
-		return model.Data{}, fmt.Errorf("store: read the token ledger: %w", err)
+	if d.Tokens, err = s.statsTokens(ctx, lo, hi, cut); err != nil {
+		return model.Data{}, err
 	}
-	if d.Tokens, err = scanAll(rows, scanTokenRow); err != nil {
-		return model.Data{}, fmt.Errorf("store: read the token ledger: %w", err)
+	if d.DataFrom, err = s.ledgerFirstDay(ctx); err != nil {
+		return model.Data{}, err
 	}
 	if d.CI, err = s.ciRowsBetween(ctx, lo, hi); err != nil {
 		return model.Data{}, err
@@ -68,19 +72,75 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo int64) (mod
 	return d, nil
 }
 
+// statsTokens reads the ledger rows at lo < at <= hi: the rolled-up buckets that start in (lo, cut) from
+// stats_daily before the compaction mark and stats_hourly after it, then the rows at or after cut.
+func (s *Store) statsTokens(ctx context.Context, lo, hi, cut int64) ([]model.TokenRow, error) {
+	var out []model.TokenRow
+	if lo < cut {
+		rows, err := s.db.QueryContext(ctx, `SELECT day, project, metric, dimension, sum, count FROM stats_daily
+			WHERE metric IN (?, ?, ?) AND day > ? AND day < ? AND day <= ? AND day < (SELECT compacted_to FROM stats_state WHERE id = 1)
+			UNION ALL SELECT hour, project, metric, dimension, sum, count FROM stats_hourly
+			WHERE metric IN (?, ?, ?) AND hour > ? AND hour < ? AND hour <= ? ORDER BY 1, 2, 3, 4`,
+			model.MetricTokensKind, model.MetricTokensUnpriced, model.MetricUSDEq, lo, cut, hi,
+			model.MetricTokensKind, model.MetricTokensUnpriced, model.MetricUSDEq, lo, cut, hi)
+		if err != nil {
+			return nil, fmt.Errorf("store: read the token rollup: %w", err)
+		}
+		rolled, err := scanAll(rows, scanRollupRow)
+		if err != nil {
+			return nil, fmt.Errorf("store: read the token rollup: %w", err)
+		}
+		out = model.RolledTokens(rolled)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, model, run_id, at, input_tokens,
+		cache_creation_tokens, cache_read_tokens, output_tokens, usd_eq FROM token_usage
+		WHERE at > ? AND at >= ? AND at <= ? ORDER BY id`, lo, cut, hi)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the token ledger: %w", err)
+	}
+	raw, err := scanAll(rows, scanTokenRow)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the token ledger: %w", err)
+	}
+	return append(out, raw...), nil
+}
+
+// ledgerFirstDay is the start of the first UTC day of the token ledger, read from its daily rollup; zero when empty.
+func (s *Store) ledgerFirstDay(ctx context.Context) (time.Time, error) {
+	var day sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT MIN(day) FROM token_usage_daily`).Scan(&day); err != nil {
+		return time.Time{}, fmt.Errorf("store: read the first ledger day: %w", err)
+	}
+	if !day.Valid {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.DateOnly, day.String)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("store: read the first ledger day %q: %w", day.String, err)
+	}
+	return t, nil
+}
+
+func scanRollupRow(sc scanner) (model.RollupRow, error) {
+	var r model.RollupRow
+	var start int64
+	err := sc.Scan(&start, &r.Project, &r.Metric, &r.Dimension, &r.Sum, &r.Count)
+	r.Start = fromDB(start)
+	return r, err
+}
+
 func scanTokenRow(sc scanner) (model.TokenRow, error) {
 	var (
 		r     model.TokenRow
 		id    string
 		at    int64
-		count model.TokenCount
 		usdEq sql.NullFloat64
 	)
-	if err := sc.Scan(&id, &r.Project, &r.Model, &at, &count.Input, &count.CacheCreation, &count.CacheRead,
-		&count.Output, &usdEq); err != nil {
+	if err := sc.Scan(&id, &r.Project, &r.Model, &r.RunID, &at, &r.Count.Input, &r.Count.CacheCreation,
+		&r.Count.CacheRead, &r.Count.Output, &usdEq); err != nil {
 		return model.TokenRow{}, err
 	}
-	r.TaskID, r.At, r.Billable, r.USD = model.TaskID(id), fromDB(at), count.Billable(), usdFromDB(usdEq)
+	r.TaskID, r.At, r.Billable, r.USD = model.TaskID(id), fromDB(at), r.Count.Billable(), usdFromDB(usdEq)
 	return r, nil
 }
 

@@ -15,6 +15,7 @@ type statsCache struct {
 	ok   bool
 	gen  uint64
 	from time.Time
+	cut  int64
 	data model.Data
 }
 
@@ -28,14 +29,15 @@ func (s *Store) StatsData(ctx context.Context, from, to time.Time) (model.Data, 
 	c := &s.stats
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if gen := s.WriteCount(); !c.ok || c.gen != gen || from.Before(c.from) {
+	cut := s.ledgerCut()
+	if gen := s.WriteCount(); !c.ok || c.gen != gen || from.Before(c.from) || c.cut != cut {
 		c.ok = false
 		s.statsLoads.Add(1)
-		d, err := s.statsDataBetween(ctx, toDB(from), math.MaxInt64, toDB(from.Truncate(time.Hour)))
+		d, err := s.statsDataBetween(ctx, toDB(from), math.MaxInt64, toDB(from.Truncate(time.Hour)), cut)
 		if err != nil {
 			return model.Data{}, err
 		}
-		c.ok, c.gen, c.from, c.data = true, gen, from, d
+		c.ok, c.gen, c.from, c.cut, c.data = true, gen, from, cut, d
 	}
 	return c.data.Window(from, to), nil
 }
