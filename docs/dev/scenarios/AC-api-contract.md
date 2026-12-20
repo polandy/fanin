@@ -262,7 +262,8 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 
 **AC-34**
 - Given: events of several tasks, projects and types in the store.
-- Then: `EventsFiltered` narrows by type, task and project, pages after a seq and cuts at the limit, and each filter
-  reads through an index.
+- Then: `EventsFiltered` narrows by type, task and project, pages after a seq and cuts at the limit; the type and
+  task filters read through their index, the project filter walks `seq` in order (events keep no project index,
+  SQ-45), and none sorts in a temp B-tree.
 - Source: owner's task fanin-653. Test: `internal/store/events_filter_test.go` (`TestAC34EventsFiltered`,
   `TestAC34EventsFilteredUsesIndexes`). Mark: CHANGES (new).

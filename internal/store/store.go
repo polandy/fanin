@@ -59,6 +59,7 @@ type Store struct {
 	reads *Store
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
 	maint *sql.DB
+	names *eventNames // the event dictionaries' names by id
 	// path is the database file.
 	path      string
 	freeSpace func(dir string) (uint64, error) // see WithFreeSpace
@@ -204,7 +205,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		maint = sql.OpenDB(mc)
 		maint.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
@@ -247,6 +248,9 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 		return nil
 	})
 	if err != nil {
+		return err
+	}
+	if err := s.rebuildEvents(ctx); err != nil {
 		return err
 	}
 	if from > 0 && from < to {

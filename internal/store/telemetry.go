@@ -22,7 +22,7 @@ const (
 // scheduler nor an SSE client. It is for telemetry: an event appended inside fn is ErrInvalid (SCENARIOS SQ-17).
 func (s *Store) Quiet(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	return s.inTx(ctx, named("Quiet"), func(tx *sql.Tx) error {
-		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), quiet: true})
+		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), quiet: true, names: s.names})
 	})
 }
 

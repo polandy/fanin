@@ -162,7 +162,9 @@ func TestRP52LoopFlagsFoldIntoPhase(t *testing.T) {
 			if err != nil {
 				t.Fatalf("open before the migration: %v", err)
 			}
+			leanEventsOn(t, old)
 			createTasks(t, old, holderA, holderB)
+			leanEventsOff(t, old)
 			for _, q := range []string{
 				`UPDATE tasks SET state = 'gating', phase = '` + c.phase + `' WHERE id = '` + holderA + `'`,
 				`UPDATE task_loop SET has_loop = 1, gated_head = 'h1', ` + c.set + ` WHERE task_id = '` + holderA + `'`,

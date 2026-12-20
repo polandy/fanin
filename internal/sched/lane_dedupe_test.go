@@ -299,6 +299,7 @@ func TestFixLaneStoreFailures(t *testing.T) {
 		if err == nil {
 			t.Error("queueSuspectFix = nil error, want the unreadable suspect tests reported")
 		}
+		h.sql(`DROP VIEW events_v`)
 		h.sql(`DROP TABLE runs`)
 		if err := h.s.noteDuplicate(t.Context(), p, ev); err == nil {
 			t.Error("noteDuplicate = nil error, want the unreadable runs reported")

@@ -93,7 +93,8 @@ func TestSetHoldFixRepointsParked(t *testing.T) {
 			return tx.SetTaskState(ctx, "w1", model.TaskPaused, "parked")
 		})
 		if _, err := s.db.ExecContext(context.Background(),
-			`UPDATE events SET attrs = 'not json' WHERE task_id = 'w1' AND type = ?`, string(model.EventTaskState)); err != nil {
+			`UPDATE events SET attrs = 'not json' WHERE task_id = 'w1'
+			AND type_id = (SELECT id FROM event_types WHERE name = ?)`, string(model.EventTaskState)); err != nil {
 			t.Fatal(err)
 		}
 		err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {

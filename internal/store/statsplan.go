@@ -69,6 +69,8 @@ type statsPlan struct {
 	tasks            []derivedTask
 	slots            *slotPlan
 	rollup           *rollupPlan
+	// names maps the event ids of the plan's reads.
+	names *eventNames
 }
 
 // derivedTask is the facts of one task; keep is set when they are past retention and the stored rows stay.
@@ -102,7 +104,7 @@ func (s *Store) planStats(ctx context.Context, now time.Time, rebuild bool) (p *
 			err = fmt.Errorf("store: end the stats snapshot: %w", rbErr)
 		}
 	}()
-	p = &statsPlan{}
+	p = &statsPlan{names: s.names}
 	if p.mark, err = readStatsMark(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -130,7 +132,7 @@ func (s *Store) planStats(ctx context.Context, now time.Time, rebuild bool) (p *
 		return nil, fmt.Errorf("store: list the tasks to derive: %w", err)
 	}
 	for _, id := range ids {
-		d, err := deriveTask(ctx, tx, now, id, p.newLast)
+		d, err := deriveTask(ctx, s.evqOn(tx), now, id, p.newLast)
 		if err != nil {
 			return nil, err
 		}
@@ -181,7 +183,7 @@ func writeStats(ctx context.Context, tx *sql.Tx, now time.Time, p *statsPlan) er
 
 // deriveTask derives the facts of one task from the events up to upTo; keep is set when they are past retention or
 // the task's events were pruned, since its stored facts are final (ADR-0025).
-func deriveTask(ctx context.Context, q querier, now time.Time, id model.TaskID, upTo int64) (derivedTask, error) {
+func deriveTask(ctx context.Context, q eventQuerier, now time.Time, id model.TaskID, upTo int64) (derivedTask, error) {
 	if _, pruned, err := prunedMark(ctx, q, id); err != nil || pruned {
 		return derivedTask{id: id, keep: true}, err
 	}

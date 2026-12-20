@@ -69,18 +69,24 @@ func TestAC34EventsFiltered(t *testing.T) {
 	}
 }
 
-// see SCENARIOS AC-34: each filter combination reads through an index, never a table scan.
+// see SCENARIOS AC-34, SQ-45: the type and task filters read through their index; the project filter walks the seq
+// key in order, since events keep no project index; none sorts in a temp B-tree.
 func TestAC34EventsFilteredUsesIndexes(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t)
 	seedFilterEvents(t, s)
-	for _, q := range []EventsQuery{
-		{Type: model.EventProgress, Limit: 1}, {Task: holderA, Limit: 1}, {Project: project, Limit: 1},
+	for _, tc := range []struct {
+		q    EventsQuery
+		want string
+	}{
+		{EventsQuery{Type: model.EventProgress, Limit: 1}, "INDEX events_type"},
+		{EventsQuery{Task: holderA, Limit: 1}, "INDEX events_task"},
+		{EventsQuery{Project: project, Limit: 1}, "SEARCH e USING INTEGER PRIMARY KEY (rowid>?)"},
 	} {
-		sqlText, _ := eventsFilteredSQL(q)
+		sqlText, _ := eventsFilteredSQL(tc.q)
 		plan := strings.Join(queryPlan(ctx, t, s, sqlText), "; ")
-		if !strings.Contains(plan, "INDEX events_") {
-			t.Errorf("query %q plans as %q; add an index for its filter", sqlText, plan)
+		if !strings.Contains(plan, tc.want) || strings.Contains(plan, "TEMP B-TREE") {
+			t.Errorf("query %q plans as %q; want %q and no temp B-tree", sqlText, plan, tc.want)
 		}
 	}
 }

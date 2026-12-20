@@ -30,8 +30,8 @@ func (s *Store) RunCounts(ctx context.Context) ([]Count, error) {
 
 // EventCounts returns the events per project and type.
 func (s *Store) EventCounts(ctx context.Context) ([]Count, error) {
-	return s.counts(ctx, "events per type", `SELECT project, type, COUNT(*) FROM events
-		GROUP BY project, type ORDER BY project, type`)
+	return s.counts(ctx, "events per type", `SELECT `+projectName+`, `+typeName+`, COUNT(*) FROM events e
+		GROUP BY e.project_id, e.type_id ORDER BY 1, 2`)
 }
 
 // FindingCount is the review findings of one project with one rule and layer.
@@ -45,7 +45,7 @@ type FindingCount struct {
 // FindingCounts returns the review_finding events per project, rule and layer, read from each event's JSON detail
 // (SCENARIOS QL-15); a detail that is no finding is an error.
 func (s *Store) FindingCounts(ctx context.Context) ([]FindingCount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT project, detail FROM events WHERE type = ? ORDER BY seq`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+projectName+`, e.detail FROM events e WHERE e.type_id = `+typeID+` ORDER BY e.seq`,
 		string(model.EventReviewFinding))
 	if err != nil {
 		return nil, fmt.Errorf("store: count review findings: %w", err)
@@ -84,8 +84,8 @@ func (s *Store) FindingCounts(ctx context.Context) ([]FindingCount, error) {
 
 // NudgeCounts returns the worker_nudged events of each run of task, counted by nudge template (SCENARIOS OB-5).
 func (s *Store) NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT run_id, detail, COUNT(*) FROM events WHERE task_id = ? AND type = ?
-		GROUP BY run_id, detail`, string(task), string(model.EventWorkerNudged))
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runIDExpr+`, e.detail, COUNT(*) FROM events e
+		WHERE e.task_id = ? AND +e.type_id = `+typeID+` GROUP BY 1, 2`, string(task), string(model.EventWorkerNudged))
 	if err != nil {
 		return nil, fmt.Errorf("store: count the nudges of task %q: %w", task, err)
 	}
@@ -118,8 +118,8 @@ func (s *Store) NudgeCountsOf(ctx context.Context, ids []model.TaskID) (map[mode
 		return out, nil
 	}
 	marks, args := taskMarks(ids)
-	rows, err := s.db.QueryContext(ctx, `SELECT run_id, detail, COUNT(*) FROM events WHERE type = ? AND task_id IN (`+marks+`)
-		GROUP BY run_id, detail`, append([]any{string(model.EventWorkerNudged)}, args...)...)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+runIDExpr+`, e.detail, COUNT(*) FROM events e
+		WHERE e.type_id = `+typeID+` AND e.task_id IN (`+marks+`) GROUP BY 1, 2`, append([]any{string(model.EventWorkerNudged)}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: count the nudges of %d tasks: %w", len(ids), err)
 	}

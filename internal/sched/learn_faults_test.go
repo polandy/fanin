@@ -20,8 +20,8 @@ import (
 // The query fragments the learn fault tests fail.
 const (
 	qLearnRows   = "FROM learn_tasks l JOIN"
-	qRedCauses   = "(? = '' OR project = ?)"
-	qRedEvidence = "ORDER BY seq DESC"
+	qRedCauses   = "(? = '' OR e.project_id = "
+	qRedEvidence = "e.at <= ?\n\t\tAND e.project_id = "
 	qNextTaskID  = "SELECT COUNT(*) FROM tasks WHERE project = ?"
 	qLessons     = "FROM learn_entries WHERE"
 )
