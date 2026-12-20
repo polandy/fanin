@@ -1,6 +1,6 @@
 # Remote worker hosts spec
 
-Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH.md`](../scenarios/RH.md),
 all open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
