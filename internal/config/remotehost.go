@@ -8,6 +8,40 @@ import (
 	"strings"
 )
 
+// Host is a worker host; Local marks this host, Observe one that is shown in the fleet view only (ST-6).
+type Host struct {
+	Name    string `yaml:"name"`
+	Address string `yaml:"address,omitempty"`
+	Local   bool   `yaml:"local"`
+	Observe bool   `yaml:"observe,omitempty"`
+	// FaninPath, Workdir, TunnelPort and MirrorDir are the keys of a remote worker host (RH-5, RH-6); restart-only.
+	FaninPath  string `yaml:"fanin_path,omitempty"`
+	Workdir    string `yaml:"workdir,omitempty"`
+	TunnelPort int    `yaml:"tunnel_port,omitempty"`
+	MirrorDir  string `yaml:"mirror_dir,omitempty"`
+}
+
+type hostsFile struct {
+	Hosts map[string]struct {
+		Address    string `yaml:"address"`
+		Observe    bool   `yaml:"observe"`
+		FaninPath  string `yaml:"fanin_path"`
+		Workdir    string `yaml:"workdir"`
+		TunnelPort int    `yaml:"tunnel_port"`
+		MirrorDir  string `yaml:"mirror_dir"`
+	} `yaml:"hosts"`
+}
+
+// Rule names of the remote worker host checks (RH-5, RH-6).
+const (
+	ruleRemoteHostKeys      = "remote-host-keys"
+	ruleRemoteHostRuntime   = "remote-host-runtime"
+	ruleRemoteHostKind      = "remote-host-kind"
+	ruleRemoteHostVerifyRun = "remote-host-verify-run"
+	ruleTunnelPort          = "tunnel-port-unique"
+	ruleMirrorDir           = "mirror-dir"
+)
+
 // DefaultMirrorDirPrefix is what a host's mirror_dir defaults to, followed by the host name (RH-6).
 const DefaultMirrorDirPrefix = "mirrors/"
 
