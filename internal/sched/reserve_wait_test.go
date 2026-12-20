@@ -287,3 +287,34 @@ func TestReserveWaitEdges(t *testing.T) {
 		}
 	})
 }
+
+func TestReserveWaitContinuationRechecks(t *testing.T) {
+	t.Run("CH-74_a_release_after_fill's_check_still_holds_the_continuation_until_the_scan", func(t *testing.T) {
+		r, _, runs := reserveRig(t)
+		r.report(runs[1], verifyRed("12"))
+		r.until(r.taskIn("a2", model.TaskQueued))
+		var cont continued
+		var err error
+		var scans int
+		r.onLoop(func(ctx context.Context) {
+			p := r.alpha()
+			if _, err = r.s.gapHeld(ctx, p); err != nil {
+				return
+			}
+			if err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "dropped")
+			}); err != nil {
+				return
+			}
+			cont, err = r.s.continuation(ctx, p, r.task("a2"))
+			scans = r.s.gaps.scans[p.Name]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cont.held || cont.ok || scans != 1 {
+			t.Errorf("continuation = held %v ok %v with %d scans, want held behind one gap scan", cont.held, cont.ok, scans)
+		}
+		r.until(func() bool { return slices.Equal(r.reservedOf("a2"), []int{105}) })
+	})
+}
