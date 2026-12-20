@@ -69,6 +69,11 @@ func reportedPR(run model.Run) bool {
 	return run.State == model.RunReported && run.Result != nil && run.Result.Kind == model.ResultDonePR
 }
 
+// hasPR reports whether task has a PR to gate: its own PR, or the one its latest run reported.
+func hasPR(task model.Task, run model.Run) bool {
+	return task.PR > 0 || reportedPR(run)
+}
+
 // retryGateTx moves a needs_owner task whose run reported a PR back to running and appends gate_retried, so the
 // scheduler gates the PR again (see SCENARIOS OA-17).
 func retryGateTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason string) error {
@@ -76,8 +81,8 @@ func retryGateTx(ctx context.Context, tx *store.Tx, id model.TaskID, reason stri
 	if err != nil {
 		return err
 	}
-	if !reportedPR(run) {
-		return fmt.Errorf("%w: the latest run of task %q reported no PR; resume it or mark it done", ErrNotWaiting, id)
+	if !hasPR(task, run) {
+		return fmt.Errorf("%w: task %q has no PR and its latest run reported none; resume it or mark it done", ErrNotWaiting, id)
 	}
 	detail := withReason(RetryGateDetail, reason)
 	if err := closeQuestions(ctx, tx, id, detail); err != nil {
