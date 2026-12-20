@@ -217,27 +217,6 @@ func (s *Scheduler) gatedPR(ctx context.Context, p config.Project, run model.Run
 	return s.ready(ctx, p, run, v)
 }
 
-// redVerdict records the red gate result res of v's PR as a gate_verdict with its reason and cause (SCENARIOS EA-3, RC-1).
-func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
-	res gate.Result) error {
-	reason, err := gateReason(res.Cause)
-	if err != nil {
-		return err
-	}
-	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
-	detail, attrs, err := v.Record()
-	if err != nil {
-		return fmt.Errorf("sched: %w", err)
-	}
-	cause := model.ClassifyRed(reason, v.Red, v.Cause+"\n"+v.Summary)
-	attrs[model.AttrRedCause] = string(cause)
-	err = s.recordVerdict(ctx, p, run, v, detail, attrs)
-	if err == nil {
-		s.learnOnRed(ctx, p, cause)
-	}
-	return err
-}
-
 // redPR sends the worker back with a fix, conflict or review nudge while its budget lasts; a closed PR or a gate
 // that timed out goes to the owner (SCENARIOS GH-9, GH-10, CF-1, CF-2).
 func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error {
@@ -280,6 +259,8 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	case gate.CauseOwner:
 		s.bindReady(run.TaskID, res.Head)
 		return s.blockAnalysis(ctx, p, run, why)
+	case gate.CauseClash:
+		return s.clashRed(ctx, p, cur, pr, res)
 	case gate.CauseUnposted:
 		return s.gateBroken(ctx, p, run, pr, strings.Join(res.Reasons, "; "))
 	case gate.CauseOutage:

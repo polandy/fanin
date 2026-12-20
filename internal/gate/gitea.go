@@ -58,10 +58,12 @@ func Gitea(pr forge.PR, t Target) Result {
 	if pr.Mergeable == forge.MergeableConflicted {
 		reasons = append(reasons, string(forge.MergeableConflicted))
 	}
-	var verify *forge.Check
+	var verify, clash *forge.Check
 	checks := make([]forge.Check, 0, len(pr.Checks))
 	for i, c := range pr.Checks {
 		switch {
+		case c.Name == ClashContext:
+			clash = newest(clash, &pr.Checks[i])
 		case c.Name != VerifyContext:
 			checks = append(checks, c)
 		case !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)):
@@ -73,9 +75,12 @@ func Gitea(pr forge.PR, t Target) Result {
 	if len(bad) > 0 {
 		reasons = append(reasons, "failed: "+strings.Join(bad, ", "))
 	}
+	cause, also, reasons := withClash(cause, reasons, clash)
 	switch {
 	case len(reasons) > 0:
-		return red(cause, reasons...)
+		res := red(cause, reasons...)
+		res.Also = also
+		return clashHead(res, pr.HeadSHA)
 	case queued.Count+running.Count > 0:
 		return waitFor(queued, running, missing, pendingNames(checks))
 	case len(missing) > 0 && hasCI(checks):
