@@ -254,39 +254,49 @@ func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map
 			holders = append(holders, id)
 			continue
 		}
-		t, err := s.d.Store.Task(ctx, id)
+		holds, err := s.holdsLane(ctx, p, id)
 		if err != nil {
-			return nil, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
+			return nil, err
 		}
-		if t.State.Terminal() || t.State == model.TaskPostMerge {
-			continue
+		if holds {
+			holders = append(holders, id)
 		}
-		var held bool
-		if t.State == model.TaskGating {
-			pr, err := s.host.taskPR(ctx, t)
-			if err != nil {
-				return nil, err
-			}
-			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
-				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-			}
-		}
-		if model.ClassOf(t.State, held, false) == model.ClassParked {
-			continue
-		}
-		if t.State == model.TaskQueued {
-			runs, err := s.d.Store.Runs(ctx, id)
-			if err != nil {
-				return nil, fmt.Errorf("sched: read the runs of %s: %w", id, err)
-			}
-			if len(runs) == 0 {
-				continue
-			}
-		}
-		holders = append(holders, id)
 	}
 	slices.Sort(holders)
 	return holders, nil
+}
+
+// holdsLane says fix-lane task id holds a lane slot: it is not ended or post_merge, not parked, and not queued
+// without a run.
+func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
+	t, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
+	}
+	if t.State.Terminal() || t.State == model.TaskPostMerge {
+		return false, nil
+	}
+	var held bool
+	if t.State == model.TaskGating {
+		pr, err := s.host.taskPR(ctx, t)
+		if err != nil {
+			return false, err
+		}
+		if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
+			return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+		}
+	}
+	if model.ClassOf(t.State, held, false) == model.ClassParked {
+		return false, nil
+	}
+	if t.State != model.TaskQueued {
+		return true, nil
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	return len(runs) > 0, nil
 }
 
 // holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.

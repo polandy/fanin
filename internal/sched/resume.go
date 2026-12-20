@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -28,21 +29,14 @@ func (s *Reconciler) resume(ctx context.Context) error {
 		if !ok {
 			continue
 		}
-		runs, err := s.d.Store.Runs(ctx, t.ID)
+		run, live, err := s.liveRun(ctx, p, t)
 		if err != nil {
-			return fmt.Errorf("sched: resume: read the runs of %s: %w", t.ID, err)
+			return err
 		}
-		if len(runs) == 0 || runs[len(runs)-1].State.Terminal() {
+		if !live {
 			continue
 		}
-		run := runs[len(runs)-1]
-		log := s.host.logFor(p.Name, t.ID, run.ID)
-		if run.State == model.RunStarting && run.Worker.Pane == "" {
-			if err := s.neverStarted(ctx, p.Name, t, run); err != nil {
-				return fmt.Errorf("sched: resume: requeue %s: %w", t.ID, err)
-			}
-			continue
-		}
+		log := s.logFor(p.Name, t.ID, run.ID)
 		if run.Worker.Agent == "" || run.Worker.Pane == "" {
 			w := &watch{project: p.Name, run: run}
 			s.host.watchedRuns()[run.ID] = w
@@ -60,6 +54,25 @@ func (s *Reconciler) resume(ctx context.Context) error {
 	return s.resumeLoop(ctx, tasks, armed)
 }
 
+// liveRun is the live run of open task t that resume adopts; a run that never started is requeued and not live.
+func (s *Reconciler) liveRun(ctx context.Context, p config.Project, t model.Task) (model.Run, bool, error) {
+	runs, err := s.d.Store.Runs(ctx, t.ID)
+	if err != nil {
+		return model.Run{}, false, fmt.Errorf("sched: resume: read the runs of %s: %w", t.ID, err)
+	}
+	if len(runs) == 0 || runs[len(runs)-1].State.Terminal() {
+		return model.Run{}, false, nil
+	}
+	run := runs[len(runs)-1]
+	if run.State == model.RunStarting && run.Worker.Pane == "" {
+		if err := s.neverStarted(ctx, p.Name, t, run); err != nil {
+			return model.Run{}, false, fmt.Errorf("sched: resume: requeue %s: %w", t.ID, err)
+		}
+		return model.Run{}, false, nil
+	}
+	return run, true, nil
+}
+
 // neverStarted ends a run that was starting with no worker when fanind stopped and queues its task for a fresh
 // run (SCENARIOS SP-20); nothing else would ever finish that spawn.
 func (s *Reconciler) neverStarted(ctx context.Context, project string, task model.Task, run model.Run) error {
@@ -73,7 +86,7 @@ func (s *Reconciler) neverStarted(ctx context.Context, project string, task mode
 	if err != nil {
 		return err
 	}
-	s.host.logFor(project, task.ID, run.ID).WarnContext(ctx, "sched: run never started, task queued again",
+	s.logFor(project, task.ID, run.ID).WarnContext(ctx, "sched: run never started, task queued again",
 		"agent", run.Worker.Agent)
 	return nil
 }

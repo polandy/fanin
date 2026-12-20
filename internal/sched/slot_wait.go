@@ -83,7 +83,7 @@ func (s *Admission) slotWaitStarted(ctx context.Context, p config.Project, run m
 	if err != nil {
 		return fmt.Errorf("sched: record the slot wait of %s: %w", run.TaskID, err)
 	}
-	s.host.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: ready task skipped", "reason", slotWaitDetail,
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: ready task skipped", "reason", slotWaitDetail,
 		"reason_class", string(model.ReasonSelf), "event", slotWaitEvent, "live", true)
 	return nil
 }

@@ -74,7 +74,7 @@ func (s *Reconciler) onStuckAt(ctx context.Context, id model.TaskID, seq int64) 
 		waits, err := s.waitsOn(ctx, t, id)
 		switch {
 		case err != nil:
-			s.host.logFor(t.Project, t.ID, "").ErrorContext(ctx, stuckAskFailed, "err", err)
+			s.logFor(t.Project, t.ID, "").ErrorContext(ctx, stuckAskFailed, "err", err)
 		case !waits:
 		case dead:
 			s.askStuck(ctx, t)
@@ -108,7 +108,7 @@ func (s *Reconciler) askUnasked(ctx context.Context, p config.Project, t model.T
 	}
 	ok, err := s.d.Owner.AskStuck(ctx, t.ID)
 	if err != nil {
-		s.host.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
+		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, reconcileAskFailed, "err", err)
 		return nil
 	}
 	if !ok {
@@ -134,7 +134,7 @@ func (s *Reconciler) waitsOn(ctx context.Context, t model.Task, id model.TaskID)
 // closeStale asks Owner to close the stuck questions of task once it is no longer stuck, logging a failure.
 func (s *Reconciler) closeStale(ctx context.Context, task model.Task) {
 	closed, err := s.d.Owner.CloseStale(ctx, task.ID)
-	log := s.host.logFor(task.Project, task.ID, "")
+	log := s.logFor(task.Project, task.ID, "")
 	if err != nil {
 		log.ErrorContext(ctx, "sched: cannot close a stale stuck question", "err", err)
 		return
@@ -175,7 +175,7 @@ func (s *Reconciler) askStuckAt(ctx context.Context, task model.Task, seq int64)
 		}
 	}
 	asked, err := s.d.Owner.AskStuckWith(ctx, task.ID, before)
-	log := s.host.logFor(task.Project, task.ID, "")
+	log := s.logFor(task.Project, task.ID, "")
 	if errors.Is(err, errAnsweredLater) {
 		return
 	}

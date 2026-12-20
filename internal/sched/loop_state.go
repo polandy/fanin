@@ -53,22 +53,7 @@ func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop 
 				return err
 			}
 		}
-		for project, seq := range cursors {
-			if err := tx.SetEventCursor(ctx, project, seq); err != nil {
-				return fmt.Errorf("sched: write the event cursors: %w", err)
-			}
-		}
-		for _, l := range set {
-			if err := tx.SetLoopState(ctx, l); err != nil {
-				return fmt.Errorf("sched: write the loop states: %w", err)
-			}
-		}
-		for _, id := range drop {
-			if err := tx.DropLoopState(ctx, id); err != nil {
-				return fmt.Errorf("sched: write the loop states: %w", err)
-			}
-		}
-		return nil
+		return writeLoop(ctx, tx, cursors, set, drop)
 	})
 	if err != nil {
 		return err
@@ -81,6 +66,27 @@ func (s *Scheduler) commitLoop(ctx context.Context, set []store.LoopState, drop 
 	}
 	for _, id := range drop {
 		delete(s.saved, id)
+	}
+	return nil
+}
+
+// writeLoop writes the moved event cursors, sets set and drops drop in tx.
+func writeLoop(ctx context.Context, tx *store.Tx, cursors map[string]int64, set []store.LoopState,
+	drop []model.TaskID) error {
+	for project, seq := range cursors {
+		if err := tx.SetEventCursor(ctx, project, seq); err != nil {
+			return fmt.Errorf("sched: write the event cursors: %w", err)
+		}
+	}
+	for _, l := range set {
+		if err := tx.SetLoopState(ctx, l); err != nil {
+			return fmt.Errorf("sched: write the loop states: %w", err)
+		}
+	}
+	for _, id := range drop {
+		if err := tx.DropLoopState(ctx, id); err != nil {
+			return fmt.Errorf("sched: write the loop states: %w", err)
+		}
 	}
 	return nil
 }

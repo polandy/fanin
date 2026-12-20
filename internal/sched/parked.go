@@ -43,24 +43,9 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	need := ownerParked(open, qs)
-	asked := map[model.TaskID]bool{}
-	for _, q := range qs {
-		if q.Project != p.Name || q.Kind != model.QuestionParked {
-			continue
-		}
-		asked[q.TaskID] = true
-		keep := ceilingTask != "" && len(need) > 0 || !ceilingPass
-		for _, t := range tasks {
-			if t.ID == q.TaskID && t.FixLane {
-				keep = slices.Contains(fixParks, t.State)
-			}
-		}
-		if !keep {
-			if err := s.d.Owner.ClosePark(ctx, q.TaskID); err != nil {
-				return fmt.Errorf("sched: close the parked question of %s: %w", q.TaskID, err)
-			}
-			delete(asked, q.TaskID)
-		}
+	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
+	if err != nil {
+		return err
 	}
 	if ceilingPass && ceilingTask != "" && len(need) > 0 && !s.askedCeiling(tasks, asked) &&
 		!s.keptWaiting(ctx, ceilingTask, tasks) {
@@ -76,6 +61,32 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 		}
 	}
 	return nil
+}
+
+// closeParks closes each parked question of p whose cause is gone and returns the tasks still asked about; a
+// question of a fix-lane task stays while the task parks, any other while keep holds.
+func (s *Admission) closeParks(ctx context.Context, p config.Project, qs []model.OwnerQuestion, tasks []model.Task,
+	keepCeiling bool) (map[model.TaskID]bool, error) {
+	asked := map[model.TaskID]bool{}
+	for _, q := range qs {
+		if q.Project != p.Name || q.Kind != model.QuestionParked {
+			continue
+		}
+		asked[q.TaskID] = true
+		keep := keepCeiling
+		for _, t := range tasks {
+			if t.ID == q.TaskID && t.FixLane {
+				keep = slices.Contains(fixParks, t.State)
+			}
+		}
+		if !keep {
+			if err := s.d.Owner.ClosePark(ctx, q.TaskID); err != nil {
+				return nil, fmt.Errorf("sched: close the parked question of %s: %w", q.TaskID, err)
+			}
+			delete(asked, q.TaskID)
+		}
+	}
+	return asked, nil
 }
 
 // askFixPark asks the owner about the parked fix-lane task t, read again first: a task resumed since the pass began
@@ -152,7 +163,7 @@ func (s *Admission) holdFixLive(ctx context.Context, t model.Task) (bool, error)
 func (s *Admission) keptWaiting(ctx context.Context, task model.TaskID, tasks []model.Task) bool {
 	qs, err := s.d.Store.TaskQuestions(ctx, task)
 	if err != nil {
-		s.host.logFor("", task, "").WarnContext(ctx, "sched: read the parked answers, asking again", "err", err)
+		s.logFor("", task, "").WarnContext(ctx, "sched: read the parked answers, asking again", "err", err)
 		return false
 	}
 	for i := len(qs) - 1; i >= 0; i-- {
@@ -193,7 +204,7 @@ func (s *Admission) askParked(ctx context.Context, p config.Project, task model.
 	if _, err := s.d.Owner.AskNote(ctx, parkedQuestion(p.Name, task, text, act)); err != nil {
 		return fmt.Errorf("sched: ask the owner about the parked PRs of %s: %w", p.Name, err)
 	}
-	s.host.logFor(p.Name, task, "").WarnContext(ctx, "sched: parked PRs asked about", "question", text)
+	s.logFor(p.Name, task, "").WarnContext(ctx, "sched: parked PRs asked about", "question", text)
 	return nil
 }
 

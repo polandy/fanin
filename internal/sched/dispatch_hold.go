@@ -23,7 +23,7 @@ func (s *Admission) consumePause(ctx context.Context, p config.Project, task mod
 	}
 	if paused {
 		s.host.stoppedProjects()[p.Name] = true
-		s.host.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
+		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
 	}
 	return paused, nil
 }
@@ -72,7 +72,7 @@ func (s *Admission) notePassed(ctx context.Context, p config.Project, id model.T
 		return fmt.Errorf("sched: record task %s passing hold %s: %w", id, h.ID, err)
 	}
 	if added {
-		s.host.logFor(p.Name, id, "").InfoContext(ctx, "sched: "+HoldPassedDetail+h.ID, "hold", h.ID, "reason", h.Reason)
+		s.logFor(p.Name, id, "").InfoContext(ctx, "sched: "+HoldPassedDetail+h.ID, "hold", h.ID, "reason", h.Reason)
 	}
 	return nil
 }

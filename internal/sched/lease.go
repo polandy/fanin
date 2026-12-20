@@ -105,7 +105,7 @@ func (s *Reconciler) endLease(ctx context.Context, l store.Lease) bool {
 		delete(s.inflight, l.Token)
 	}
 	if !ended {
-		s.host.logFor(l.Project, l.TaskID, "").WarnContext(ctx, LeaseStaleLog, "kind", l.Kind)
+		s.logFor(l.Project, l.TaskID, "").WarnContext(ctx, LeaseStaleLog, "kind", l.Kind)
 	}
 	return ended
 }
@@ -160,7 +160,7 @@ func (s *Reconciler) expireLeases(ctx context.Context, leases []store.Lease) err
 		}
 		a.cancel()
 		delete(s.inflight, l.Token)
-		s.host.logFor(p.Name, l.TaskID, "").WarnContext(ctx, LeaseExpiredLog, "kind", l.Kind, "subject", l.Subject,
+		s.logFor(p.Name, l.TaskID, "").WarnContext(ctx, LeaseExpiredLog, "kind", l.Kind, "subject", l.Subject,
 			"taken_at", l.TakenAt)
 		if err := s.reportExpired(ctx, a); err != nil {
 			s.unreported[l.Token] = a

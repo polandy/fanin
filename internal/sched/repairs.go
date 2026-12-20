@@ -120,7 +120,7 @@ func (s *Reconciler) gateRepair(ctx context.Context, p config.Project, t model.T
 func (s *Reconciler) escalateLoop(ctx context.Context, p config.Project, t model.Task, runs []model.Run, reason string) error {
 	code := repairCodes[reason]
 	if len(runs) == 0 {
-		s.host.logFor(p.Name, t.ID, "").ErrorContext(ctx, "sched: reconcile loop on a task without a run; resume it", "reason", code)
+		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, "sched: reconcile loop on a task without a run; resume it", "reason", code)
 		s.markRepair(t.ID, reason, func(r *store.Repair) { r.Looped = true })
 		return nil
 	}
@@ -145,7 +145,7 @@ func (s *Reconciler) escalateLoop(ctx context.Context, p config.Project, t model
 	s.quiet[t.ID] = seq
 	s.markRepair(t.ID, reason, func(r *store.Repair) { r.Looped = true })
 	s.d.Stats.ReconcileLoop(code)
-	s.host.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: reconcile loop escalated", "reason", code, "repairs", n)
+	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: reconcile loop escalated", "reason", code, "repairs", n)
 	return nil
 }
 
@@ -211,7 +211,7 @@ func (s *Reconciler) drivePostMerge(ctx context.Context, p config.Project, t mod
 		return s.postMergeRead(ctx, p, t.ID, forge.PR{State: forge.StateMerged}, nil)
 	}
 	s.prReading[t.ID] = true
-	log := s.host.logFor(p.Name, t.ID, run.ID)
+	log := s.logFor(p.Name, t.ID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		r, target, err := s.d.Gates.For(ctx, p, pr)
 		var got forge.PR
@@ -247,7 +247,7 @@ func (s *Reconciler) postMergeRead(ctx context.Context, p config.Project, id mod
 		return nil
 	}
 	if readErr != nil {
-		s.host.logFor(p.Name, id, "").ErrorContext(ctx, reconcilePRUnread, "err", readErr)
+		s.logFor(p.Name, id, "").ErrorContext(ctx, reconcilePRUnread, "err", readErr)
 		return nil
 	}
 	runs, err := s.d.Store.Runs(ctx, id)
@@ -324,7 +324,7 @@ func (s *Reconciler) reconcileTask(ctx context.Context, p config.Project, t mode
 		delete(s.repairs, t.ID)
 	}
 	if errors.Is(err, errRepairRefused) {
-		s.host.logFor(p.Name, t.ID, "").InfoContext(ctx, RepairRefusedLog)
+		s.logFor(p.Name, t.ID, "").InfoContext(ctx, RepairRefusedLog)
 		return nil
 	}
 	return err
@@ -342,4 +342,36 @@ func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []strin
 		}
 	}
 	return missing
+}
+
+// repairTimers arms the stall and timeout timers a working run lacks.
+func (s *Reconciler) repairTimers(ctx context.Context, p config.Project, t model.Task, runs []model.Run, g gaps) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoTimers); err != nil || !ok {
+		return err
+	}
+	now := s.d.Clock.Now()
+	return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
+		return armTimers(ctx, tx, p, t.ID, now, g.missing...)
+	})
+}
+
+// repairNoGate reads the gate of a gate wait without a gate read again, or arms its retry when no PR is named.
+func (s *Reconciler) repairNoGate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, g gaps) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
+		return err
+	}
+	if run, pr, ok := gatedPR(runs); ok {
+		if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
+			if leaseRefused(err) {
+				return errRepairRefused
+			}
+			return err
+		}
+		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
+	}
+	due := s.d.Clock.Now()
+	return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
+		return err
+	})
 }

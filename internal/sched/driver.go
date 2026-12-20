@@ -222,7 +222,7 @@ func (s *Reconciler) flagUndriven(ctx context.Context, p config.Project, t model
 		return fmt.Errorf("sched: flag task %s undriven: %w", t.ID, err)
 	}
 	s.undriven.mark(model.Event{Type: model.EventUndriven, TaskID: t.ID})
-	s.host.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: task has no driver; the owner confirms its repair",
+	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: task has no driver; the owner confirms its repair",
 		"repair", repair, "detail", detail)
 	return nil
 }

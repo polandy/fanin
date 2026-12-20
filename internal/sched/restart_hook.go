@@ -21,7 +21,7 @@ func (s *Reconciler) hookEnded(ctx context.Context, j mergeJob) error {
 	if !ok {
 		return s.hookCutOff(ctx, j)
 	}
-	log := s.host.logFor(j.p.Name, j.run.TaskID, j.run.ID)
+	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	o, err := hook.ReadOutcome(path)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
@@ -91,7 +91,7 @@ func (s *Reconciler) hookCutOff(ctx context.Context, j mergeJob) error {
 	}
 	_, stopped := hookHold(j.p)
 	detail := hookFailedDetail(j, HookCutOffLine, stopped, id)
-	s.host.note(ctx, s.host.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, notify.Note{Project: j.p.Name,
+	s.host.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, notify.Note{Project: j.p.Name,
 		TaskID: j.run.TaskID, Text: detail})
 	return s.host.mergeDone(ctx, j, detail)
 }
@@ -109,7 +109,7 @@ func (s *Reconciler) hookRetry(ctx context.Context, j mergeJob) error {
 	if err := s.releaseStale(ctx, j.p, j.run.TaskID); err != nil {
 		return err
 	}
-	s.host.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, "sched: post-merge hook cut off by a restart runs "+
+	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).InfoContext(ctx, "sched: post-merge hook cut off by a restart runs "+
 		"once more", "pr", j.pr, "hook_run_id", hook.RunID(j.run.TaskID, j.mergedHead), "attempt", hook.RetryAttempt)
 	j.resume, j.hookAttempt, j.hookHold = resumeHook, hook.RetryAttempt, id
 	return s.host.beginMerge(ctx, j)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
@@ -243,16 +244,7 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		}
 		return s.moveRun(ctx, ev.RunID, model.RunStalled, model.RunWorking, model.DetailUnstalled, nil)
 	case model.EventResultReported:
-		if err := s.reported(ctx, ev); err != nil {
-			return err
-		}
-		if err := s.resultAnswered(ctx, ev); err != nil {
-			return err
-		}
-		if err := s.finishAnalysis(ctx, p, ev); err != nil {
-			return err
-		}
-		return s.finishPR(ctx, p, ev)
+		return s.resultReported(ctx, p, ev)
 	case model.EventTokenUsage:
 		return s.checkBudget(ctx, p, ev)
 	case model.EventRunState:
@@ -308,6 +300,20 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		s.undriven.mark(ev)
 	}
 	return nil
+}
+
+// resultReported applies a worker's result: the run is reported, an answered question closes, the gate starts.
+func (s *Scheduler) resultReported(ctx context.Context, p config.Project, ev model.Event) error {
+	if err := s.reported(ctx, ev); err != nil {
+		return err
+	}
+	if err := s.resultAnswered(ctx, ev); err != nil {
+		return err
+	}
+	if err := s.finishAnalysis(ctx, p, ev); err != nil {
+		return err
+	}
+	return s.finishPR(ctx, p, ev)
 }
 
 // reported moves the run to reported and disarms its timers (reportTimers): the result is in.

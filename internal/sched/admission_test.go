@@ -117,7 +117,7 @@ func eventsOf(t *testing.T, st *store.Store, typ model.EventType) []model.Event 
 
 // see SCENARIOS FP-12, FP-2
 func TestAdmissionDispatch(t *testing.T) {
-	projects := []config.Project{{Name: projAlpha}, {Name: "beta"}, {Name: "gamma"}}
+	projects := []config.Project{{Name: projAlpha}, {Name: projBash}, {Name: "gamma"}}
 	t.Run("FP-12_a_failed_fill_holds_only_its_project", func(t *testing.T) {
 		ad, host := newUnitAdmission(t, Deps{})
 		host.projects, host.held = projects, map[string]bool{"gamma": true}
@@ -125,7 +125,7 @@ func TestAdmissionDispatch(t *testing.T) {
 		if err := ad.dispatch(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if !cmp.Equal(host.filled, []string{projAlpha, "beta"}) || !cmp.Equal(host.holds, []string{projAlpha}) ||
+		if !cmp.Equal(host.filled, []string{projAlpha, projBash}) || !cmp.Equal(host.holds, []string{projAlpha}) ||
 			host.live != 1 {
 			t.Errorf("filled %v, held %v, liveness %d; want alpha and beta filled, alpha held, one check",
 				host.filled, host.holds, host.live)
@@ -164,7 +164,7 @@ func TestAdmissionLoad(t *testing.T) {
 		ad, host := newUnitAdmission(t, Deps{Store: openStore(t)})
 		host.v = liveView()
 		ad.picking["c1"] = reservation{project: projAlpha, slot: 3}
-		ad.picking["x1"] = reservation{project: "beta", slot: 4}
+		ad.picking["x1"] = reservation{project: projBash, slot: 4}
 		l, err := ad.load(t.Context(), p)
 		if err != nil {
 			t.Fatal(err)

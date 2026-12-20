@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -88,6 +87,30 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 	if err := s.expireLeases(ctx, pr.leases); err != nil {
 		return err
 	}
+	open, err := s.reconcileTasks(ctx, pr)
+	if err != nil {
+		return err
+	}
+	if err := s.dropClosed(ctx, pr, open); err != nil {
+		return err
+	}
+	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
+		return err
+	}
+	if err := s.host.liftOrphanOutages(ctx, pr); err != nil {
+		return err
+	}
+	s.host.pollHeads(ctx, pr)
+	s.d.Stats.SetNoDriver(s.driverless)
+	s.host.reap(ctx)
+	s.host.evaluateLearn(ctx)
+	s.host.sampleRows(ctx)
+	s.reconcileAt = now.Add(ReconcileEvery)
+	return nil
+}
+
+// reconcileTasks runs the driver check on every open task of a scheduled project and returns the open tasks.
+func (s *Reconciler) reconcileTasks(ctx context.Context, pr progress) (map[model.TaskID]bool, error) {
 	s.driverless = 0
 	open := map[model.TaskID]bool{}
 	asked := map[model.TaskID]bool{}
@@ -101,10 +124,15 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 			continue
 		}
 		if err := s.reconcileDriven(ctx, p, t, pr, asked[t.ID]); err != nil {
-			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
+			return nil, fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
 		}
 	}
 	s.undriven.keep(open)
+	return open, nil
+}
+
+// dropClosed forgets the repairs and merge errors of the tasks no longer open and disarms their timers.
+func (s *Reconciler) dropClosed(ctx context.Context, pr progress, open map[model.TaskID]bool) error {
 	for id := range s.repairs {
 		if !open[id] {
 			delete(s.repairs, id)
@@ -126,18 +154,6 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 			}
 		}
 	}
-	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
-		return err
-	}
-	if err := s.host.liftOrphanOutages(ctx, pr); err != nil {
-		return err
-	}
-	s.host.pollHeads(ctx, pr)
-	s.d.Stats.SetNoDriver(s.driverless)
-	s.host.reap(ctx)
-	s.host.evaluateLearn(ctx)
-	s.host.sampleRows(ctx)
-	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
 }
 
@@ -291,32 +307,10 @@ func (s *Reconciler) reconcileGaps(ctx context.Context, p config.Project, t mode
 		s.host.watch(ctx, p.Name, g.run)
 	}
 	if len(g.missing) > 0 {
-		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoTimers); err != nil || !ok {
-			return err
-		}
-		now := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
-			return armTimers(ctx, tx, p, t.ID, now, g.missing...)
-		})
+		return s.repairTimers(ctx, p, t, runs, g)
 	}
 	if g.noGate {
-		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
-			return err
-		}
-		if run, pr, ok := gatedPR(runs); ok {
-			if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
-				if leaseRefused(err) {
-					return errRepairRefused
-				}
-				return err
-			}
-			return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
-		}
-		due := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
-			return err
-		})
+		return s.repairNoGate(ctx, p, t, runs, g)
 	}
 	switch {
 	case g.noRun:
@@ -353,7 +347,7 @@ func (s *Reconciler) closeUnneeded(ctx context.Context, qs []model.OwnerQuestion
 		seen[q.TaskID] = true
 		closed, err := s.d.Owner.CloseStale(ctx, q.TaskID)
 		if err != nil {
-			s.host.logFor(p.Name, q.TaskID, "").ErrorContext(ctx, reconcileCloseFailed, "err", err)
+			s.logFor(p.Name, q.TaskID, "").ErrorContext(ctx, reconcileCloseFailed, "err", err)
 			continue
 		}
 		if closed {
@@ -381,6 +375,6 @@ func (s *Reconciler) recordReconciled(ctx context.Context, p config.Project, id 
 	if err != nil {
 		return fmt.Errorf("sched: record the reconciled %q of %s: %w", reason, id, err)
 	}
-	s.host.logFor(p.Name, id, run).InfoContext(ctx, "sched: reconciled", "reason", reason)
+	s.logFor(p.Name, id, run).InfoContext(ctx, "sched: reconciled", "reason", reason)
 	return nil
 }
