@@ -296,7 +296,7 @@ func TestReleaseHoldFailures(t *testing.T) {
 	})
 	t.Run("MG-31_without_a_PR_reader_the_hold_stays_unread", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
-		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}}
+		s := wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}})
 		if _, err := h.withOwner().AddReleaseHold(t.Context(), projAlpha, releasePR, ""); err != nil {
 			t.Fatal(err)
 		}

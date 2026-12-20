@@ -7,5 +7,7 @@ func wired(s *Scheduler) *Scheduler {
 	mq.d, mq.host = &s.d, s
 	gc := &s.GateControl
 	gc.d, gc.host = &s.d, s
+	tm := &s.Timers
+	tm.d, tm.host = &s.d, s
 	return s
 }

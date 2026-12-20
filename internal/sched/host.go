@@ -1,8 +1,7 @@
 package sched
 
 import (
-	"time"
-
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -46,5 +45,17 @@ func (s *Scheduler) slotWaiting() map[model.TaskID]*slotWait { return s.slotWait
 // stuckReading is the live map of the tasks whose stuck-gate read runs (SCENARIOS MG-16).
 func (s *Scheduler) stuckReading() map[model.TaskID]bool { return s.stuckReads }
 
-// wakeStallBy moves the next stall pass forward to due at the latest.
-func (s *Scheduler) wakeStallBy(due time.Time) { s.stallWake = earliest(s.stallWake, due) }
+// watchOf is the watch of a run, nil when the loop does not watch it.
+func (s *Scheduler) watchOf(id model.RunID) *watch { return s.watched[id] }
+
+// projectList is the projects the scheduler drives.
+func (s *Scheduler) projectList() []config.Project { return s.projects }
+
+// paused says a consumed pause holds the project until it is resumed.
+func (s *Scheduler) paused(project string) bool { return s.stopped[project] }
+
+// isPicking says the task's picker or planner runs.
+func (s *Scheduler) isPicking(id model.TaskID) bool {
+	_, ok := s.picking[id]
+	return ok
+}

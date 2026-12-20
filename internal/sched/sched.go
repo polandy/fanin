@@ -247,13 +247,8 @@ type Scheduler struct {
 	sweepErr              map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
-	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
-	stalled    map[string]bool
-	stallCause map[string]askedCause // newest asked stalled question and its cause, per project
-	stallWake  time.Time
-	deadlocked map[string]bool // projects whose WD-14 alarm was counted
-	// fixBlocked holds, per project, the lane tasks whose WD-27 question was raised.
-	fixBlocked map[string]map[model.TaskID]model.FixBlockReason
+	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
+	Timers
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -277,9 +272,9 @@ func New(d Deps) (*Scheduler, error) {
 		verified:    map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
 		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, stallCause: map[string]askedCause{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
-	s.MergeQueue, s.GateControl = newMergeQueue(&s.d, s), newGateControl(&s.d, s)
+	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

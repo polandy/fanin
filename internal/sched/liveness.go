@@ -11,9 +11,9 @@ import (
 )
 
 // checkLiveness runs the liveness invariant for every project right after dispatch (SCENARIOS WD-14).
-func (s *Scheduler) checkLiveness(ctx context.Context) error {
-	for _, p := range s.projects {
-		if s.errHeld(p.Name) {
+func (s *Timers) checkLiveness(ctx context.Context) error {
+	for _, p := range s.host.projectList() {
+		if s.host.errHeld(p.Name) {
 			continue
 		}
 		if err := s.liveness(ctx, p); err != nil {
@@ -24,27 +24,27 @@ func (s *Scheduler) checkLiveness(ctx context.Context) error {
 }
 
 // liveness records the wait kinds of p's queued tasks, paused or not, and checks the invariant of a running project.
-func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
+func (s *Timers) liveness(ctx context.Context, p config.Project) error {
 	in, open, err := s.livenessInput(ctx, p)
 	if err != nil {
 		if in.LaneUnreadable {
-			if raiseErr := s.raiseFixBlocks(ctx, p, model.Evaluate(in)); raiseErr != nil {
+			if raiseErr := s.host.raiseFixBlocks(ctx, p, model.Evaluate(in)); raiseErr != nil {
 				return errors.Join(err, raiseErr)
 			}
 		}
 		return err
 	}
 	v := model.Evaluate(in)
-	if err := s.recordQueueWaits(ctx, p, in, v); err != nil {
+	if err := s.host.recordQueueWaits(ctx, p, in, v); err != nil {
 		return err
 	}
-	if s.stopped[p.Name] {
+	if s.host.paused(p.Name) {
 		return nil
 	}
-	if err := s.noteFixLane(ctx, p, in); err != nil {
+	if err := s.host.noteFixLane(ctx, p, in); err != nil {
 		return err
 	}
-	if err := s.raiseFixBlocks(ctx, p, v); err != nil {
+	if err := s.host.raiseFixBlocks(ctx, p, v); err != nil {
 		return err
 	}
 	if len(v.FixBlocked) > 0 {
@@ -63,6 +63,12 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 		s.stalled[p.Name] = true
 		return nil
 	}
+	return s.raiseDeadlock(ctx, p, v)
+}
+
+// raiseDeadlock logs every skipped ready task of the deadlocked project, asks the owner once and counts the alarm
+// (SCENARIOS WD-14).
+func (s *Timers) raiseDeadlock(ctx context.Context, p config.Project, v model.Liveness) error {
 	for _, sk := range v.Skips {
 		s.logFor(p.Name, sk.Task, "").WarnContext(ctx, "sched: ready task skipped", "reason", sk.Detail,
 			"reason_class", string(sk.Class), "event", sk.Event, "live", sk.Live)
@@ -82,14 +88,14 @@ func (s *Scheduler) liveness(ctx context.Context, p config.Project) error {
 
 // livenessInput reads what the invariant needs; an unreadable store is an error, never a verdict.
 // It also returns the project's open stalled-loop questions.
-func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
+func (s *Timers) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
 	stalled []model.OwnerQuestion, err error) {
 	in.Limits = limits(p)
-	v, err := s.view(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return in, nil, err
 	}
-	load, err := s.loadOf(ctx, p, v)
+	load, err := s.host.loadOf(ctx, p, v)
 	if err != nil {
 		return in, nil, err
 	}
@@ -99,19 +105,19 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 		return in, nil, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; !ok {
+		if !s.host.isPicking(t.ID) {
 			in.Ready = append(in.Ready, t)
 		}
 	}
-	if in.Open, err = s.openPRsOf(ctx, p, v); err != nil {
+	if in.Open, err = s.host.openPRsOf(ctx, p, v); err != nil {
 		return in, nil, err
 	}
 	in.FixLane = fixLaneOf(v.tasks)
 	in.LaneSlots = laneSlots(p)
-	if in.LaneHolders, err = s.laneHolders(ctx, p, in.FixLane, ""); err != nil {
+	if in.LaneHolders, err = s.host.laneHolders(ctx, p, in.FixLane, ""); err != nil {
 		return in, nil, err
 	}
-	if in.FixDepth, err = s.fixDepths(ctx, in.Ready, in.FixLane, in.LaneHolders); err != nil {
+	if in.FixDepth, err = s.host.fixDepths(ctx, in.Ready, in.FixLane, in.LaneHolders); err != nil {
 		return in, nil, err
 	}
 	in.NoSlot = load.free(p.MaxParallel+in.LaneSlots) == 0
@@ -119,7 +125,7 @@ func (s *Scheduler) livenessInput(ctx context.Context, p config.Project) (in mod
 		in.LaneUnreadable = true
 		return in, nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 	}
-	if err := s.markRedPRs(ctx, in.Open, v); err != nil {
+	if err := s.host.markRedPRs(ctx, in.Open, v); err != nil {
 		return in, nil, err
 	}
 	in.Tasks = v.tasks
