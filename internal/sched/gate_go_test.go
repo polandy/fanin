@@ -295,8 +295,8 @@ func TestWaitsOnSomething(t *testing.T) {
 func TestGatedUnreadableStore(t *testing.T) {
 	t.Run("MG-16_an_unreadable_store_is_an_error_never_a_verdict", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
-		s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
-			slotWaits: map[model.TaskID]*slotWait{}}
+		s := wired(&Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+			slotWaits: map[model.TaskID]*slotWait{}})
 		if err := h.st.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -398,9 +398,9 @@ func TestGreenVerdictOfOldHead(t *testing.T) {
 				Detail: detail})
 			return err
 		})
-		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, Owner: h.withOwner(), Log: slog.New(slog.DiscardHandler)},
+		s := wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk, Owner: h.withOwner(), Log: slog.New(slog.DiscardHandler)},
 			busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{},
-			gates: map[model.TaskID]gate.State{}, heads: newHeadState()}
+			gates: map[model.TaskID]gate.State{}, heads: newHeadState()})
 		// The head moved to B and its gate is waiting on pending checks.
 		s.heads.gated["a1"] = "headB"
 		s.gates["a1"] = gate.State{Waits: 1}
@@ -564,8 +564,8 @@ func TestStuckReadNotGating(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
-			slotWaits: map[model.TaskID]*slotWait{}, stuckReads: map[model.TaskID]bool{}}
+		s := wired(&Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+			slotWaits: map[model.TaskID]*slotWait{}, stuckReads: map[model.TaskID]bool{}})
 		err := s.stuckRead(t.Context(), h.cfg.Projects[0], model.Run{ID: "r1", TaskID: "a1"}, prNumber,
 			model.GateVerdict{State: model.VerdictGreen}, gate.Result{}, nil)
 		if err != nil || len(h.gatedQuestions()) != 0 {

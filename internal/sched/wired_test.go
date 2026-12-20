@@ -5,5 +5,7 @@ package sched
 func wired(s *Scheduler) *Scheduler {
 	mq := &s.MergeQueue
 	mq.d, mq.host = &s.d, s
+	gc := &s.GateControl
+	gc.d, gc.host = &s.d, s
 	return s
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // nudgesOf counts the nudges called name the task got over all its runs.
-func (s *Scheduler) nudgesOf(ctx context.Context, id model.TaskID, name prompt.Name) (int, error) {
+func (s *GateControl) nudgesOf(ctx context.Context, id model.TaskID, name prompt.Name) (int, error) {
 	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
 		return 0, fmt.Errorf("sched: read the facts of %s: %w", id, err)
@@ -79,7 +79,7 @@ func issueRef(res model.Result) string {
 // staleConflict reads the PR again and reports a conflict that is not confirmed: the forge no longer says
 // CONFLICTING (it recomputes lazily), or the branch already holds the base head. Without a gate forge or a
 // BaseContainers the forge's answer alone decides.
-func (s *Scheduler) staleConflict(ctx context.Context, p config.Project, run model.Run, pr int) (bool, error) {
+func (s *GateControl) staleConflict(ctx context.Context, p config.Project, run model.Run, pr int) (bool, error) {
 	if s.d.Gates == nil {
 		return false, nil
 	}
@@ -102,7 +102,7 @@ func (s *Scheduler) staleConflict(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return false, fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
-	tree, hasTree, err := s.treeFor(ctx, p, task, run.Hint)
+	tree, hasTree, err := s.host.treeFor(ctx, p, task, run.Hint)
 	if err != nil || !hasTree {
 		return false, err
 	}

@@ -107,3 +107,6 @@ func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 func (s *MergeQueue) logFor(project string, task model.TaskID, run model.RunID) *slog.Logger {
 	return s.host.logFor(project, task, run)
 }
+
+// goAgains is the live map of the standing goes that the next green gate merges on.
+func (s *MergeQueue) goAgains() map[model.TaskID]bool { return s.goAgain }
