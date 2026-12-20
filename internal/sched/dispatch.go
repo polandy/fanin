@@ -36,6 +36,9 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 
 // fill starts the project's start now tasks, then its ready tasks, owner tasks first, until no slot or no task is left.
 func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
+	if held, err := s.gapHeld(ctx, p); held || err != nil {
+		return err
+	}
 	if err := s.fillFirst(ctx, p); err != nil {
 		return err
 	}

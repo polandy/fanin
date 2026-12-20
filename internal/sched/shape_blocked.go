@@ -51,6 +51,11 @@ const (
 // scopeBlocked, else no reason asks the owner (SCENARIOS BR-2 to BR-5, SC-8, SC-9).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
+	if res.Reason == model.ReasonVerifyRedOutsideDiff || res.Reason == model.ReasonNeedsDecision {
+		if parked, err := s.parkOnReserve(ctx, p, task, run); parked || err != nil {
+			return err
+		}
+	}
 	switch res.Reason {
 	case model.ReasonEnvBroken:
 		if resumed, err := s.restartResume(ctx, p, task, run, res); resumed || err != nil {
@@ -307,13 +312,28 @@ func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, tas
 		return false, nil
 	}
 	detail := ParkedDetail + strings.Join(ids, ", ") + ": " + res.Text
+	if err := s.parkAfter(ctx, p, task, run, after, detail); err != nil {
+		return false, fmt.Errorf("sched: park %s after %s: %w", task.ID, strings.Join(ids, ", "), err)
+	}
+	return true, nil
+}
+
+// parkAfter queues task again with the waits after, ends run and records task_resumed with detail, in one
+// transaction, then closes the run's pane; a gating task passes through running.
+func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	after []model.TaskID, detail string) error {
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
-		return false, err
+		return err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskAfter(ctx, task.ID, after); err != nil {
 			return err
+		}
+		if task.State == model.TaskGating {
+			if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, detail); err != nil {
+				return err
+			}
 		}
 		if err := tx.SetTaskState(ctx, task.ID, model.TaskQueued, detail); err != nil {
 			return err
@@ -328,11 +348,11 @@ func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, tas
 		return disarm(ctx, tx, timers)
 	})
 	if err != nil {
-		return false, fmt.Errorf("sched: park %s after %s: %w", task.ID, strings.Join(ids, ", "), err)
+		return err
 	}
 	s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
 	if run.Worker.Pane != "" {
 		s.closePane(ctx, p, run)
 	}
-	return true, nil
+	return nil
 }

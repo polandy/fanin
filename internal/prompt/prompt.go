@@ -139,6 +139,13 @@ const SeriesInstruction = "For every new file of one of these series, call `fani
 	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
 	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
+// SeriesWaitInstruction follows SeriesInstruction: a gapless series red only for lower numbers of other open tasks
+// is a wait (SCENARIOS CH-75).
+const SeriesWaitInstruction = "When your verify or CI is red only because a number you reserved sits above lower " +
+	"reserved numbers that other open tasks have not merged yet (a series the store keeps gapless), that is a wait, " +
+	"not a failure: commit, push, and report `blocked` with reason `verify_red_outside_diff` naming the red test. " +
+	"fanind parks the task after those tasks and resumes it once they merged; never ask the owner about it."
+
 // OwnerAnswersHeading leads the recorded owner answers of a worker prompt.
 const OwnerAnswersHeading = "Owner answers (binding):"
 
@@ -212,7 +219,7 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 		for _, sr := range v.Series {
 			out += "- `" + sr + "`\n"
 		}
-		out += SeriesInstruction + "\n"
+		out += SeriesInstruction + "\n" + SeriesWaitInstruction + "\n"
 	}
 	if len(v.RedCauses) > 0 {
 		heading := LessonsHeading

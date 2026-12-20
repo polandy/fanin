@@ -72,6 +72,61 @@ func (s *Store) PRReservations(ctx context.Context, project string, pr int) (mod
 	return model.TaskID(id), got, err
 }
 
+// Reservation is one number of a series and the task that holds it.
+type Reservation struct {
+	Number int
+	Task   model.TaskID
+}
+
+const seriesHoldersSQL = `SELECT number, task_id FROM number_reservations WHERE project = ? AND series = ?
+	ORDER BY number`
+
+// SeriesReservations lists every number held in project's series, ascending (SCENARIOS CH-71, CH-74).
+func (s *Store) SeriesReservations(ctx context.Context, project, series string) ([]Reservation, error) {
+	rows, err := s.db.QueryContext(ctx, seriesHoldersSQL, project, series)
+	return scanHolders(rows, err, project, series)
+}
+
+// SeriesReservations is Store.SeriesReservations inside the transaction.
+func (t *Tx) SeriesReservations(ctx context.Context, project, series string) ([]Reservation, error) {
+	rows, err := t.tx.QueryContext(ctx, seriesHoldersSQL, project, series)
+	return scanHolders(rows, err, project, series)
+}
+
+// MoveReservation gives the holder of number from in project's series the number to instead; a free from is
+// ErrNotFound and a held to fails on the primary key (SCENARIOS CH-74).
+func (t *Tx) MoveReservation(ctx context.Context, project, series string, from, to int) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE number_reservations SET number = ? WHERE project = ? AND series = ?
+		AND number = ?`, to, project, series, from)
+	if err != nil {
+		return fmt.Errorf("store: move reserved number %d of %s series %s to %d: %w", from, project, series, to, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err == nil {
+			err = ErrNotFound
+		}
+		return fmt.Errorf("store: move reserved number %d of %s series %s: %w", from, project, series, err)
+	}
+	return nil
+}
+
+func scanHolders(rows *sql.Rows, err error, project, series string) ([]Reservation, error) {
+	if err != nil {
+		return nil, fmt.Errorf("store: read the holders of %s series %s: %w", project, series, err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (Reservation, error) {
+		var r Reservation
+		var id string
+		err := sc.Scan(&r.Number, &id)
+		r.Task = model.TaskID(id)
+		return r, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the holders of %s series %s: %w", project, series, err)
+	}
+	return out, nil
+}
+
 func scanNumbers(rows *sql.Rows, err error) ([]int, error) {
 	if err != nil {
 		return nil, err
