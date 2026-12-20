@@ -68,25 +68,30 @@ type eventRow struct {
 
 // rowOf maps ev's type, project and run onto the ids it is stored with.
 func (t *Tx) rowOf(ctx context.Context, ev model.Event) (eventRow, error) {
+	return eventRowOf(ctx, t.tx, string(ev.Type), ev.Project, ev.TaskID, ev.RunID)
+}
+
+// eventRowOf maps an event's type, project and run onto its stored ids, adding dictionary names on first use.
+func eventRowOf(ctx context.Context, q querier, typ, project string, task model.TaskID, run model.RunID) (eventRow, error) {
 	var r eventRow
 	var err error
-	if r.typeID, err = dictID(ctx, t.tx, typeDict, string(ev.Type)); err != nil {
+	if r.typeID, err = dictID(ctx, q, typeDict, typ); err != nil {
 		return r, err
 	}
-	if r.projectID, err = dictID(ctx, t.tx, projectDict, ev.Project); err != nil {
+	if r.projectID, err = dictID(ctx, q, projectDict, project); err != nil {
 		return r, err
 	}
-	if ev.RunID == "" {
+	if run == "" {
 		return r, nil
 	}
-	err = t.tx.QueryRowContext(ctx, `SELECT number FROM runs WHERE id = ? AND task_id = ?`, string(ev.RunID),
-		string(ev.TaskID)).Scan(&r.runNo)
+	err = q.QueryRowContext(ctx, `SELECT number FROM runs WHERE id = ? AND task_id = ?`, string(run),
+		string(task)).Scan(&r.runNo)
 	if errors.Is(err, sql.ErrNoRows) || err == nil && r.runNo <= runNoNone {
 		r.runNo = runNoOther
 		return r, nil
 	}
 	if err != nil {
-		return r, fmt.Errorf("store: the run number of %q: %w", ev.RunID, err)
+		return r, fmt.Errorf("store: the run number of %q: %w", run, err)
 	}
 	return r, nil
 }

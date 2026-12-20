@@ -62,8 +62,10 @@ integers and reals as JSON numbers, text as strings, bytes as `{"blob": <base64>
 `{"raw_text": <base64>}`. The line holds the moved tables (`tasks`, `runs`, `run_progress`, `run_transcript`,
 `run_phase`, `events`, `owner_questions`, `decisions`, `plans`, `task_edits`, `task_files`, `task_attachments`,
 `blocker_ledgers`, `task_loop`, `task_gate`, `number_reservations`, `queue_wait`, `scope_self_widened`,
-`budget_checks`) and copies of the ledger, verify run and prune mark rows, which stay live. Equal input gives equal
-bytes.
+`budget_checks`) and copies of the ledger, verify run and prune mark rows, which stay live. Events are written by
+name, as `events_v` shows them (`seq`, `type`, `project`, `task_id`, `run_id`, ...), never with the dictionary ids
+and run numbers of the lean event row (SQ-45): those ids belong to one store file, so a line keeps its meaning in any
+store, and putting it back maps the names onto that store's ids. Equal input gives equal bytes.
 
 **Write, verify, delete.** The daily retention pass runs it after the event prune, in batches of
 `store.ArchiveBatchTasks` (100), until a batch is not full:

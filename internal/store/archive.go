@@ -46,6 +46,14 @@ type archiveTable struct {
 	move        bool
 }
 
+// archiveReads replace the plain row copy of a table: events are archived by name (type, project, run id), so a
+// line never holds dictionary ids.
+var archiveReads = map[string]string{
+	tableEvents: `SELECT e.seq, ` + typeName + ` AS type, ` + projectName + ` AS project, e.task_id, ` + runIDExpr +
+		` AS run_id, e.at, e.detail, e.from_state, e.to_state, e.actor, e.attrs FROM events e
+		WHERE e.task_id = ?1 ORDER BY e.seq`,
+}
+
 // archiveTables are the tables of an archive line, parents first: the order rows are put back in.
 var archiveTables = []archiveTable{
 	{tableTasks, `id = ?1`, true},
@@ -241,7 +249,11 @@ func readArchiveLine(ctx context.Context, q querier, id model.TaskID) (model.Arc
 
 // readRows reads the rows of task id in table t as column maps, in rowid order.
 func readRows(ctx context.Context, q querier, t archiveTable, id model.TaskID) ([]model.ArchiveRow, error) {
-	rows, err := q.QueryContext(ctx, `SELECT * FROM `+t.name+` WHERE `+t.where+` ORDER BY rowid`, string(id))
+	query, ok := archiveReads[t.name]
+	if !ok {
+		query = `SELECT * FROM ` + t.name + ` WHERE ` + t.where + ` ORDER BY rowid`
+	}
+	rows, err := q.QueryContext(ctx, query, string(id))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the %s rows of task %q to archive: %w", t.name, id, err)
 	}
@@ -309,6 +321,9 @@ func dropArchived(ctx context.Context, tx *sql.Tx, l model.ArchiveLine, file str
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+t.name+` WHERE `+t.where, string(id)); err != nil {
 			return false, fmt.Errorf("store: delete the archived %s rows of task %q: %w", t.name, id, err)
 		}
+	}
+	if err := afterEventsDeleted(ctx, tx); err != nil {
+		return false, err
 	}
 	return true, nil
 }

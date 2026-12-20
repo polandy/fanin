@@ -307,7 +307,8 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
 **OB-41**
 - Given: a task that is only a tombstone.
 - Then: `GET /api/v1/tasks/{id}`, and so `fanin task show`, loads its archive line into a throwaway store and answers
-  the same `wire.TaskDetail` as before archiving. A task never archived is still a 404. A missing or corrupt archive
+  the same `wire.TaskDetail` as before archiving, events included, also an event whose run id names another task's
+  run. A task never archived is still a 404. A missing or corrupt archive
   file, or a file without the task's line, is a 500 naming the file, never a 404 and never an empty history.
 - Source: [ADR-0022](../adr/0022-archive-finished-tasks.md). Test: `internal/api/archive_read_test.go`,
   `internal/store/archive_test.go`. Mark: CHANGES (new).

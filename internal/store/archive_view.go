@@ -77,8 +77,12 @@ func putLine(ctx context.Context, tx *sql.Tx, l model.ArchiveLine) error {
 		if err != nil {
 			return err
 		}
+		put := putRow
+		if t.name == tableEvents {
+			put = putEvent
+		}
 		for _, r := range l.Tables[t.name] {
-			if err := putRow(ctx, tx, t.name, cols, r); err != nil {
+			if err := put(ctx, tx, t.name, cols, r); err != nil {
 				return err
 			}
 		}
@@ -99,6 +103,46 @@ func putRow(ctx context.Context, tx *sql.Tx, table string, cols map[string]bool,
 	if _, err := tx.ExecContext(ctx, `INSERT INTO `+table+` (`+strings.Join(names, ", ")+`) VALUES (`+
 		placeholders(1, len(names))+`)`, args...); err != nil {
 		return fmt.Errorf("store: put back an archived %s row: %w", table, err)
+	}
+	return nil
+}
+
+// The named columns of an archived event row that the events table keeps as ids.
+const (
+	eventColType    = "type"
+	eventColProject = "project"
+	eventColRun     = "run_id"
+)
+
+// putEvent inserts one archived event, mapping its type, project and run id onto this store's ids.
+func putEvent(ctx context.Context, tx *sql.Tx, table string, cols map[string]bool, r model.ArchiveRow) error {
+	named := make(map[string]string, 4)
+	for _, c := range []string{eventColType, eventColProject, eventColRun, "task_id"} {
+		v, ok := r[c].(string)
+		if !ok {
+			return fmt.Errorf("%w: archived event column %q is %T, want a string", ErrCorrupt, c, r[c])
+		}
+		named[c] = v
+	}
+	er, err := eventRowOf(ctx, tx, named[eventColType], named[eventColProject], model.TaskID(named["task_id"]),
+		model.RunID(named[eventColRun]))
+	if err != nil {
+		return err
+	}
+	row := maps.Clone(r)
+	for _, c := range []string{eventColType, eventColProject, eventColRun} {
+		delete(row, c)
+	}
+	row["type_id"], row["project_id"], row["run_no"] = er.typeID, er.projectID, er.runNo
+	if err := putRow(ctx, tx, table, cols, row); err != nil {
+		return err
+	}
+	if er.runNo != runNoOther {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO event_run_ids (seq, run_id) VALUES (?, ?)`, r["seq"],
+		named[eventColRun]); err != nil {
+		return fmt.Errorf("store: put back the run id of an archived event: %w", err)
 	}
 	return nil
 }

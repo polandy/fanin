@@ -480,6 +480,8 @@ func TestArchiveLineSchemaOB41(t *testing.T) {
 		"unknown_table":  func(l *archive.Line) { l.Tables["nope"] = []archive.Row{{"x": int64(1)}} },
 		"unknown_column": func(l *archive.Line) { l.Tables[tableTasks][0]["nope"] = int64(1) },
 		"bad_row":        func(l *archive.Line) { l.Tables[tableRuns] = []archive.Row{{"id": "r9"}} },
+		"event_type_id":  func(l *archive.Line) { l.Tables[tableEvents][0][eventColType] = int64(1) },
+		"event_column":   func(l *archive.Line) { l.Tables[tableEvents][0]["nope"] = int64(1) },
 	} {
 		t.Run("OB-41_"+name+"_is_an_error", func(t *testing.T) {
 			s, b := oldTask(t)

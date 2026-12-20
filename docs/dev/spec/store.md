@@ -362,7 +362,10 @@ tasks stay live.
   The line holds the moved tables `tasks`, `runs`, `run_progress`, `run_transcript`, `run_phase`, `events`,
   `owner_questions`, `decisions`, `plans`, `task_edits`, `task_files`, `task_attachments`, `blocker_ledgers`,
   `task_loop`, `task_gate`, `number_reservations`, `queue_wait`, `scope_self_widened` and `budget_checks`, plus
-  copies of `token_usage`, `verify_runs` and `pruned_tasks`, which stay live. Equal lines give equal file bytes.
+  copies of `token_usage`, `verify_runs` and `pruned_tasks`, which stay live. Event rows are written by name
+  (`type`, `project`, `run_id` in place of `type_id`, `project_id`, `run_no`), so a line holds no dictionary id; the
+  view maps them back onto its own ids and `event_run_ids`, and the delete drops the task's `event_run_ids` rows and
+  repairs `project_latest`. Equal lines give equal file bytes.
 - **Write, verify, delete.** The rows are read on one snapshot; each file is read (a corrupt one stops the batch and is
   never written over), the batch's lines replace the same tasks in it, the file is replaced atomically and read back
   line by line (`archive.ErrVerify` on a difference). Only then, in one transaction per batch, each task is checked
