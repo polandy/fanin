@@ -306,3 +306,11 @@
   no event lost or doubled, drops `events_old` and runs the maintenance pass.
 - Source: owner task fanin-752 (2026-12-19), `docs/dev/spec/store.md` (Event rows). Test:
   `internal/store/eventrow_test.go`. Mark: NEW.
+
+**SQ-47**
+- `TokenTotals` reads `token_usage_daily`, the per-UTC-day rollup of the token ledger that triggers on `token_usage` keep
+  exact, and its output equals the sum over every ledger row: for a fixture over several days, a worker row that grows
+  after it was first written (also across midnight UTC), a rewritten or deleted row and an unpriced row. A rollup write
+  that fails fails the ledger write too, and the ledger keeps the earlier rows only. Migration 0106 backfills the rollup
+  from the existing ledger.
+- Source: owner task fanin-859 (2026-12-12). Test: `internal/store/usage_daily_test.go`. Mark: NEW.
