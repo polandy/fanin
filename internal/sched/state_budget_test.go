@@ -46,8 +46,8 @@ func newBudgetRig(t *testing.T) *budgetRig {
 // restart builds a fresh scheduler on the same store and runs the budget's start pass, as Run does.
 func (r *budgetRig) restart() {
 	r.h.t.Helper()
-	s, err := New(Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
-		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(withRequired(r.h.t, Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
+		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		r.h.t.Fatal(err)
 	}
