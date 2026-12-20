@@ -6962,11 +6962,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsUsageWindow'
+    StatsProjectTokens:
+      type: object
+      required: [project, tokens]
+      properties:
+        project:
+          type: string
+        tokens:
+          type: integer
+          format: int64
     StatsCost:
       type: object
       description: >-
         StatsCost is the answer of GET /api/v1/stats/cost: the prorated subscription fee (real spend) against the API list-price equivalent of the tokens (hypothetical) (SCENARIOS SF-56 to SF-58).
-      required: [range, from, to, project, projects, tz, bucket, api_usd, tokens, unpriced_tokens, rows, unpriced_rows, merged, by_project, by_model, by_kind, top, series, prices, subscription]
+      required: [range, from, to, project, projects, tz, bucket, api_usd, tokens, unpriced_tokens, rows, unpriced_rows, merged, by_project, by_model, by_kind, top, series, prices, subscription, every_project]
       properties:
         range:
           type: string
@@ -7012,6 +7021,11 @@ components:
           description: 'PaidPerMerge and APIPerMerge are absent without a merge.'
         api_per_merge:
           type: number
+        every_project:
+          type: array
+          description: 'The billable tokens of each project with rows in the window, whatever the project set.'
+          items:
+            $ref: '#/components/schemas/StatsProjectTokens'
         by_project:
           type: array
           items:

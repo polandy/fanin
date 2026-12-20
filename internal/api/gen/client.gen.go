@@ -1839,6 +1839,9 @@ type StatsCost struct {
 	ByProject   []StatsCostGroup `json:"by_project"`
 	DataFrom    *time.Time       `json:"data_from,omitempty"`
 
+	// EveryProject The billable tokens of each project with rows in the window, whatever the project set.
+	EveryProject []StatsProjectTokens `json:"every_project"`
+
 	// Factor Factor is api_usd over paid_usd; absent without a fee.
 	Factor *float32  `json:"factor,omitempty"`
 	From   time.Time `json:"from"`
@@ -2078,6 +2081,12 @@ type StatsPrice struct {
 	Input   float32 `json:"input"`
 	Model   string  `json:"model"`
 	Output  float32 `json:"output"`
+}
+
+// StatsProjectTokens defines model for StatsProjectTokens.
+type StatsProjectTokens struct {
+	Project string `json:"project"`
+	Tokens  int64  `json:"tokens"`
 }
 
 // StatsSLE StatsSLE is the service level expectation of cycle time: percentile of the merged tasks merge within target_seconds.

@@ -2,6 +2,7 @@ package model
 
 import (
 	"math"
+	"slices"
 	"testing"
 	"time"
 )
@@ -116,6 +117,16 @@ func TestComputeCostSF57(t *testing.T) {
 	set := ComputeCost(costInput([]string{projB}, subs))
 	if set.PaidUSD == nil || !nearUSD(*set.PaidUSD, *paid*4/12) || !nearUSD(set.APIUSD, 4) {
 		t.Errorf("SF-57: project set paid %v api %v; want a third of %v and 4", set.PaidUSD, set.APIUSD, *paid)
+	}
+	if !slices.Equal(set.EveryProject, c.EveryProject) || len(c.EveryProject) < 2 {
+		t.Errorf("SF-57: every project of the set %+v; want all projects %+v", set.EveryProject, c.EveryProject)
+	}
+	var every int64
+	for _, p := range c.EveryProject {
+		every += p.Tokens
+	}
+	if every != c.Tokens {
+		t.Errorf("SF-57: every project adds up to %d tokens; want %d", every, c.Tokens)
 	}
 }
 

@@ -30,7 +30,10 @@ func (q statsQuery) costOf(all model.Data) wire.StatsCost {
 		Rows: c.Rows, UnpricedRows: c.UnpricedRows, Merged: c.Merged, PaidPerMerge: c.PaidPerMerge,
 		APIPerMerge: c.APIPerMerge, ByProject: costGroupsDTO(c.ByProject), ByModel: costGroupsDTO(c.ByModel),
 		ByKind: kindCostsDTO(c.ByKind), Top: []wire.StatsCostTask{}, Series: []wire.StatsCostPoint{},
-		Prices: []wire.StatsPrice{}, Subscription: []wire.StatsSubscription{}}
+		Prices: []wire.StatsPrice{}, Subscription: []wire.StatsSubscription{}, EveryProject: []wire.StatsProjectTokens{}}
+	for _, p := range c.EveryProject {
+		out.EveryProject = append(out.EveryProject, wire.StatsProjectTokens{Project: p.Project, Tokens: p.Tokens})
+	}
 	for _, t := range c.Top {
 		out.Top = append(out.Top, wire.StatsCostTask{TaskID: string(t.TaskID), Project: t.Project,
 			URL: notify.TaskPath + string(t.TaskID), APIUSD: t.APIUSD, PaidUSD: t.PaidUSD, Tokens: t.Tokens,

@@ -113,6 +113,14 @@ type StatsCost struct {
 	Series       []StatsCostPoint    `json:"series"`
 	Prices       []StatsPrice        `json:"prices"`
 	Subscription []StatsSubscription `json:"subscription"`
+	// EveryProject is the billable tokens of each project in the window, whatever the project set.
+	EveryProject []StatsProjectTokens `json:"every_project"`
 	// Limits are the live usage readings per worker kind with usage configured; absent when none is.
 	Limits []StatsUsage `json:"limits,omitempty"`
+}
+
+// StatsProjectTokens is the billable tokens of one project in the window.
+type StatsProjectTokens struct {
+	Project string `json:"project"`
+	Tokens  int64  `json:"tokens"`
 }

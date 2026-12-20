@@ -353,6 +353,8 @@ them: `paid_usd` is real spend, `api_usd` what the same tokens would have cost a
   `limits` carries the scheduler's last 5-hour and weekly reading of each worker kind with `usage` configured
   (`Scheduler.UsageReadings`, read every minute for dispatch); a failed reading is `unknown` with no windows, never a
   meter; no kind read means no `limits`. Readings are not stored, so there is no history.
+- **Every project.** `every_project` is the billable tokens of each project with rows in the window, whatever the
+  set, so the project picker shows every project's share without a read per project.
 - **Known gap.** The ledger has one cache write column, so 1-hour cache writes are priced at the 5-minute rate and the
   API equivalent of a 1h-TTL kind is a little low; the UI states it in the footnote.
 
