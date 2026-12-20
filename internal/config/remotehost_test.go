@@ -21,6 +21,7 @@ const (
 	rhPtrVerifyRun  = "/verify_run"
 	rhAddrA         = "host-a.example.com"
 	rhHosts         = "hosts"
+	rhPtrHost       = "/host"
 )
 
 func remoteTree(hosts, gamma string) map[string]string {
@@ -40,7 +41,7 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 		want  []string
 	}{
 		{"RH-5_missing_fanin_path", strings.Replace(remoteHostsYAML, "    fanin_path: /usr/local/bin/fanin\n", "", 1), gammaYAML,
-			fileGamma, []string{"/host", `"` + rhHostA + `"`, ruleRemoteHostKeys, "fanin_path"}},
+			fileGamma, []string{rhPtrHost, `"` + rhHostA + `"`, ruleRemoteHostKeys, "fanin_path"}},
 		{"RH-5_missing_workdir", strings.Replace(remoteHostsYAML, "    workdir: /srv/fanin\n", "", 1), gammaYAML,
 			fileGamma, []string{"workdir", ruleRemoteHostKeys}},
 		{"RH-5_missing_tunnel_port", strings.Replace(remoteHostsYAML, "    tunnel_port: 7421\n", "", 1), gammaYAML,
