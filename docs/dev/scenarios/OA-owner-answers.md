@@ -156,7 +156,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: `retry gate` moves the task back to `running`, logs `gate_retried` with the reported run, and the
   scheduler gates the run's PR again from the head read. `mark done` ends the task `done` and its open run
   `canceled` with `marked done by the owner`, logs `task_marked_done`, and the scheduler closes the worker's pane;
-  tasks that wait on it start. Either closes the question. `retry gate` without a reported `done_pr`, or either
+  tasks that wait on it start. Either closes the question. `retry gate` is offered, and accepted, when the task has a PR (its own, or the latest run's `done_pr`); without one, or either
   option on a task that is not `needs_owner`, is refused and the question stays open.
 - Source: owner addition 2026-11-30. Test: `internal/owner/stuck_test.go`, `internal/sched/stuck_test.go`.
   Mark: CHANGES.

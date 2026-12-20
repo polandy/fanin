@@ -41,10 +41,11 @@ An answer to a `stuck` question delivers nothing: after the parse it runs the pi
 reason `owner answered question <id>`: `resume` is `ResumeTask`, `release` is `ReleaseTask`, `release dependents`
 releases every queued task that waits on this one, `cancel` is `Cancel`, `lift ci hold` lifts the `ci`
 hold the cancelled task was to fix and `keep ci hold` only closes the question. On a `needs_owner` task, `retry gate`
-moves it back to `running` and logs `gate_retried` with its latest run, which must have reported `done_pr`; `mark
+moves it back to `running` and logs `gate_retried` with its latest run; the task must have a PR, its own `PR` or the
+one its latest run reported as `done_pr`, and the question offers `retry gate` on exactly that test; `mark
 done` ends it `done` and its open run `canceled` with `marked done by the owner` and logs `task_marked_done`
 (`RunID`: the run it ended). Either is `ErrNotWaiting` on a task that is not `needs_owner`, and `retry gate` also on
-a task whose latest run reported no PR (SCENARIOS OA-17). The command closes the question; a refused command is the
+a task with no PR (SCENARIOS OA-17). The command closes the question; a refused command is the
 answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other kind.
 
 `Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
