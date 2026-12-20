@@ -10,7 +10,7 @@ LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 
 ## Components (E13)
 
 `Scheduler` is the reactor; three components hold their own code and state and are embedded in it by value
-([ADR-0027](../adr/0027-scheduler-components-embedded.md)). Each calls the rest of fanind only through its host
+([ADR-0028](../adr/0028-scheduler-components-embedded.md)). Each calls the rest of fanind only through its host
 interface, defined next to it and implemented by `Scheduler`; `New` binds each to the scheduler's `Deps`.
 
 | Component | Files | State it owns | Host |

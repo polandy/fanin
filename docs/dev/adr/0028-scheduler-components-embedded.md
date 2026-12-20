@@ -1,4 +1,4 @@
-# ADR-0027: Scheduler components embedded by value, with a host interface each
+# ADR-0028: Scheduler components embedded by value, with a host interface each
 
 Status: accepted
 
