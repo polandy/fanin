@@ -12,6 +12,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// EventBatch is how many store events one step reads at a time.
+const EventBatch = 256
+
 // EventAttempts is how often a store event's handler may fail before the event is quarantined (SCENARIOS FP-11).
 const EventAttempts = 5
 

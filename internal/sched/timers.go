@@ -103,3 +103,21 @@ func (s *Timers) logFor(project string, task model.TaskID, run model.RunID) *slo
 
 // wakeStallBy moves the next stall pass forward to due at the latest.
 func (s *Timers) wakeStallBy(due time.Time) { s.stallWake = earliest(s.stallWake, due) }
+
+// The timer kinds the scheduler arms per task.
+const (
+	TimerStall   = "stall"
+	TimerTimeout = "worker_timeout"
+	// TimerAwait looks again at a worker that stopped while its background footer was live (SCENARIOS AW-11).
+	TimerAwait = "await"
+	// TimerCIHold re-reads the base branch of a ci hold; its task is the hold's fix task (SCENARIOS MG-8).
+	TimerCIHold = "ci_hold"
+	// TimerHeadRetry reads a PR head again after a transient forge error (SCENARIOS GH-28).
+	TimerHeadRetry = "head_retry"
+	// TimerBaseWatch reads the base head of a project for a red no merge has seen; it has no task (SCENARIOS MG-24).
+	TimerBaseWatch = "base_watch"
+	// TimerAutoResume queues a task whose worker could not be reached for a fresh run (SCENARIOS AW-50).
+	TimerAutoResume = "auto_resume"
+	// TimerSpawnRetry holds a queued task whose spawn met a network outage until its backoff ends (SCENARIOS SP-32).
+	TimerSpawnRetry = "spawn_retry"
+)
