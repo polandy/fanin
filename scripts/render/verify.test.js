@@ -93,7 +93,7 @@ test('VU-22 to VU-29 the verify views', async (t) => {
   });
 
   await t.test('VU-25 task page: verdict, features, reasons as text, lazy screenshot with alt, terminal in pre, side-effect table', async () => {
-    const { context, page } = await open('#task/fanin-231', '#taskpage[data-ready]');
+    const { context, page } = await open('#task/fanin-231?section=checks', '#taskpage[data-ready]');
     try {
       const b = page.locator('.tp-verify');
       await b.locator('pre.ev-term', { hasText: '500 <b>boom</b>' }).waitFor();
@@ -117,7 +117,7 @@ test('VU-22 to VU-29 the verify views', async (t) => {
   ]) {
     await t.test('VU-26 task page: ' + name, async () => {
       v.tasks['fanin-231'] = taskView(over);
-      const { context, page } = await open('#task/fanin-231', '#taskpage[data-ready]');
+      const { context, page } = await open('#task/fanin-231?section=checks', '#taskpage[data-ready]');
       try {
         await page.locator('.tp-verify .vf-banner').first().waitFor();
         assert.match(await page.locator('.tp-verify').innerText(), want);

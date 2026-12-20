@@ -16,6 +16,15 @@ const VIEWPORTS = [
   { name: '320', width: 320, height: HEIGHT },
   { name: '844x390', width: 844, height: 390 },
 ];
+// The device sizes only the views that name them run at.
+const DEVICE_VIEWPORTS = [
+  { name: '390x844', width: 390, height: 844 },
+  { name: '360x780', width: 360, height: 780 },
+  { name: '1194x834', width: 1194, height: 834 },
+];
+// The anchored accordion's real-render check (UI-R53): phone, small phone and iPad, light and dark.
+const DISC_VIEWPORTS = ['390x844', '360x780', '1194x834'];
+const DISC_PHONE_VIEWPORTS = ['390x844', '360x780'];
 const PHONE_VIEWPORTS = ['390', '360', '320', '844x390'];
 // Only these get the dark shot and the mock-up beside them.
 const COMPARE_VIEWPORTS = ['1280', '390'];
@@ -26,7 +35,7 @@ const VIEWS = [
   { name: 'decisions', hash: '#decisions' },
   { name: 'task', hash: '#task/fanin-cutover-2' },
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
-  { name: 'task-edit', hash: '#task/fanin-cutover-3', ready: '.tp-edits' },
+  { name: 'task-edit', hash: '#task/fanin-cutover-3?section=text', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
   // The Queue view has no mockup in the tree: dark shots without one (UI-R30).
   { name: 'queue', hash: '#queue', ready: '#queue[data-ready]', dark: true },
@@ -42,7 +51,49 @@ const VIEWS = [
   { name: 'pipeline-hundreds', hash: '#pipeline', ready: '#pipe[data-ready]', viewports: ['1440'], fixture: 'hundreds', check: checkPipelineHundreds },
   { name: 'pipeline-phone-hundreds', hash: '#pipeline', ready: '.mproj', viewports: ['390'], fixture: 'hundreds', check: checkPipelinePhoneHundreds },
   { name: 'pipeline-phone-large', hash: '#pipeline', ready: '.mproj', viewports: ['390'], fixture: 'large', check: checkPipelinePhoneLarge },
+  // The anchored accordion (UI-R53): closed, one card or section open, and after close; the large fixture's biggest
+  // card with Waiting open stays within the phone budget.
+  { name: 'projects-closed', hash: '#projects', ready: '#main > *', viewports: DISC_VIEWPORTS, schemes: true },
+  { name: 'projects-open', hash: '#projects', ready: '.mproj', viewports: DISC_PHONE_VIEWPORTS, schemes: true, act: openFirstCard, check: checkOneOpen },
+  { name: 'projects-after-close', hash: '#projects', ready: '.mproj', viewports: DISC_PHONE_VIEWPORTS, schemes: true, act: closeFirstCard, check: checkClosedRing },
+  { name: 'task-closed', hash: '#task/fanin-cutover-2', ready: '.tp-sec', viewports: DISC_VIEWPORTS, schemes: true },
+  { name: 'task-section-open', hash: '#task/fanin-cutover-2?section=activity', ready: '.tp-sec.open', viewports: DISC_VIEWPORTS, schemes: true },
+  { name: 'task-after-close', hash: '#task/fanin-cutover-2', ready: '.tp-sec', viewports: DISC_VIEWPORTS, schemes: true, act: closeFirstSection, check: checkClosedRing },
+  { name: 'projects-large-waiting', hash: '#projects?open=harbor&section=waiting', ready: '.msec[data-sec="waiting"].open', viewports: ['390x844'], fixture: 'large', check: checkPipelinePhoneLarge },
 ];
+
+// openFirstCard taps the first project card open and waits for the context bar.
+async function openFirstCard(page) {
+  await page.locator('.mproj-h').first().click();
+  await page.locator('.disc-bar').waitFor();
+}
+
+// closeFirstCard opens the first card and goes back, so the shot shows the head with its "you were here" ring.
+async function closeFirstCard(page) {
+  await openFirstCard(page);
+  await page.locator('.disc-bar .disc-back').click();
+  await page.locator('.disc-here').waitFor();
+}
+
+// closeFirstSection opens the first task page section and closes it with Escape.
+async function closeFirstSection(page) {
+  await page.locator('.tp-sec-h').first().click();
+  await page.locator('.tp-sec.open').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('.disc-here').waitFor();
+}
+
+// checkOneOpen wants exactly one open card with the context bar.
+async function checkOneOpen(page) {
+  const info = await page.evaluate(() => ({ open: document.querySelectorAll('.mproj.open').length, bar: document.querySelectorAll('.disc-bar').length }));
+  return info.open === 1 && info.bar === 1 ? [] : [`want one open card and its context bar, got ${info.open} open and ${info.bar} bars`];
+}
+
+// checkClosedRing wants nothing open after the close and the ring on the head that was open.
+async function checkClosedRing(page) {
+  const info = await page.evaluate(() => ({ open: document.querySelectorAll('.disc-h[aria-expanded="true"]').length, ring: document.querySelectorAll('.disc-here').length }));
+  return info.open === 0 && info.ring === 1 ? [] : [`want nothing open and one ringed head after close, got ${info.open} open and ${info.ring} rings`];
+}
 const PHONE_LARGE_BUDGET_PX = 2400;
 const LARGE_LANES = 8;
 // The generated fixture (renderfixture.GenerateJSON): 400 tasks in 6 projects, every one with open work (UI-R38).
@@ -163,19 +214,17 @@ async function checkPipelinePhoneLarge(page) {
   return height > PHONE_LARGE_BUDGET_PX ? [`the phone pipeline is ${height} px tall, budget ${PHONE_LARGE_BUDGET_PX} px`] : [];
 }
 
-// checkPipelinePhone reads the phone cards: a card per project with its summary, only the first one open, a tab bar.
+// checkPipelinePhone reads the phone cards: a card per project with its summary, none open at first, a tab bar.
 async function checkPipelinePhone(page) {
   const problems = [];
   const info = await page.evaluate(() => ({
     cards: [...document.querySelectorAll('.mproj')].map((c) => ({ open: c.classList.contains('open'), summary: c.querySelector('.msum').children.length })),
-    rows: document.querySelectorAll('.mproj.open .mrow').length,
     tabs: document.querySelectorAll('#tabbar > *').length,
     canvas: document.querySelectorAll('.canvas').length,
   }));
   if (info.cards.length === 0) problems.push('pipeline has no project card');
-  if (info.cards.filter((c) => c.open).length !== 1 || (info.cards[0] && !info.cards[0].open)) problems.push('only the first project card should be open');
+  if (info.cards.some((c) => c.open)) problems.push('no project card should be open at first');
   if (info.cards.some((c) => c.summary === 0)) problems.push('a project card has no summary count');
-  if (info.rows === 0) problems.push('the open project card has no task row');
   if (info.tabs !== PHONE_TABS) problems.push(`the tab bar has ${info.tabs} entries, want ${PHONE_TABS}`);
   if (info.canvas !== 0) problems.push('the phone draws the graph canvas');
   return problems;
@@ -190,7 +239,7 @@ function sidewaysScroll({ root, body, inner }) {
   return null;
 }
 
-async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'light', ready = '#main > *', check = null }) {
+async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'light', ready = '#main > *', check = null, act = null }) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme });
   const problems = [];
   try {
@@ -205,6 +254,7 @@ async function inspect(browser, { url, width, height = HEIGHT, colorScheme = 'li
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForSelector(ready, { timeout: READY_TIMEOUT_MS });
     await page.evaluate(() => document.fonts.ready);
+    if (act) await act(page);
     const sideways = sidewaysScroll(await page.evaluate(() => ({ root: document.documentElement.scrollWidth, body: document.body.scrollWidth, inner: window.innerWidth })));
     if (sideways) problems.push(sideways);
     const png = await page.screenshot({ fullPage: true });
@@ -245,10 +295,11 @@ async function main(argv) {
   };
   try {
     for (const v of VIEWS) {
-      for (const vp of VIEWPORTS.filter((x) => viewportsOf(v).includes(x.name))) {
+      for (const vp of [...VIEWPORTS, ...DEVICE_VIEWPORTS].filter((x) => viewportsOf(v).includes(x.name))) {
         const url = `${bases[v.fixture] || base}/ui/${v.hash}`;
         const { width, height } = vp;
-        await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check }, `${v.name} at ${vp.name}`);
+        await shoot(`${v.name}-${vp.name}.png`, { url, width, height, ready: v.ready, check: v.check, act: v.act }, `${v.name} at ${vp.name}`);
+        if (v.schemes) await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark', ready: v.ready, check: v.check, act: v.act }, `${v.name} dark at ${vp.name}`);
         if (!(compare.has(v.name) || v.dark) || !COMPARE_VIEWPORTS.includes(vp.name)) continue;
         await shoot(`${v.name}-dark-${vp.name}.png`, { url, width, height, colorScheme: 'dark', ready: v.ready }, `${v.name} dark at ${vp.name}`);
         if (!compare.has(v.name)) continue;
@@ -265,7 +316,7 @@ async function main(argv) {
   return 0;
 }
 
-module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, verticalScrollProblem, VIEWS, VIEWPORTS };
+module.exports = { viewportsOf, inspect, compareViews, sidewaysScroll, verticalScrollProblem, VIEWS, VIEWPORTS, DEVICE_VIEWPORTS };
 
 if (require.main === module) {
   main(process.argv).then((code) => process.exit(code), (err) => { console.error(err); process.exit(1); });

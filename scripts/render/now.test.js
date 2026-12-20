@@ -245,9 +245,8 @@ test('UI-R13 the phone start page Now', async (t) => {
   });
 
   await t.test('UI-R13 U7 the drawer stage bar shows where a failed task stopped, with the failure as its own marker', async () => {
-    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects', ready: '.mproj', viewport: PHONE, hasTouch: true, isMobile: true });
+    const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects?open=p', ready: '.mproj', viewport: PHONE, hasTouch: true, isMobile: true });
     try {
-      await page.locator('.chain-fold').first().tap();
       await page.locator('.mrow[data-id="bad"] button').tap();
       await page.locator('#taskpage .stages').waitFor();
       assert.strictEqual(await page.locator('#taskpage .stages div.on').innerText(), 'queued');

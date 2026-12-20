@@ -27,7 +27,7 @@ async function setup(t, ctx, command) {
   daemon.state.details.q1 = { task: snapshotOf().tasks[0], edits };
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
-  const { context, page } = await H.openPage(browser, daemon.base, { hash: '#task/q1', ready: '#taskpage[data-ready]', ...ctx });
+  const { context, page } = await H.openPage(browser, daemon.base, { hash: '#task/q1?section=text', ready: '#taskpage[data-ready]', ...ctx });
   t.after(() => context.close());
   return { daemon, page };
 }
@@ -81,7 +81,7 @@ for (const [name, ctx] of [['desktop', DESKTOP], ['phone', PHONE]]) {
   test(`IN-13 ${name}: the fixture fanind renders the Edit action, the preview and the history`, async (t) => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
-    const { context, page } = await H.openPage(browser, H.fixtureBase(), { hash: '#task/fanin-cutover-3', ready: '#taskpage[data-ready]', ...ctx });
+    const { context, page } = await H.openPage(browser, H.fixtureBase(), { hash: '#task/fanin-cutover-3?section=text', ready: '#taskpage[data-ready]', ...ctx });
     t.after(() => context.close());
     assert.match(await page.locator('.tp-edits > summary').innerText(), /Edits \(1\)/);
     assert.ok(!(await page.locator('#taskpage').innerText()).split('\n').includes('null'), 'an empty section draws nothing');

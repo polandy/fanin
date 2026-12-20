@@ -32,7 +32,7 @@ test('UI-R08 event flow', async (t) => {
 
   await t.test('UI-R08 a token_usage or progress event causes no snapshot request, a task_state event does', async () => {
     reset();
-    await H.withPage(browser, daemon.base, { hash: '#task/run1', ready: '#taskpage[data-ready]', clock: START, ...PHONE }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#task/run1?section=activity', ready: '#taskpage[data-ready]', clock: START, ...PHONE }, async ({ page }) => {
       await page.locator('#live.on').waitFor();
       const before = daemon.state.snapshotReads.length;
       daemon.push(ev(6, 'token_usage'));
@@ -65,7 +65,7 @@ test('UI-R08 event flow', async (t) => {
 
   await t.test('UI-R08 the task page opens one stream per task, appends events and does not read the task again', async () => {
     reset();
-    await H.withPage(browser, daemon.base, { hash: '#task/run1', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#task/run1?section=activity', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
       await page.locator('#live.on').waitFor();
       await page.locator('.tp-reports summary', { hasText: '3 reports' }).waitFor();
       const mine = () => daemon.state.streamReqs.filter((r) => r.task === 'run1');
@@ -84,7 +84,7 @@ test('UI-R08 event flow', async (t) => {
 
   await t.test('UI-R08 a dropped task stream shows reconnecting and reconnects from its cursor', async () => {
     reset();
-    await H.withPage(browser, daemon.base, { hash: '#task/run1', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#task/run1?section=activity', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
       await page.locator('#live.on').waitFor();
       daemon.push(ev(6, 'progress'));
       await page.locator('.tp-reports summary', { hasText: '4 reports' }).waitFor();
@@ -98,7 +98,7 @@ test('UI-R08 event flow', async (t) => {
 
   await t.test('UI-R08 the render shell keeps the scroll of the task page across a streamed event', async () => {
     reset();
-    await H.withPage(browser, daemon.base, { hash: '#task/run1', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#task/run1?section=activity', ready: '#taskpage[data-ready]', ...PHONE }, async ({ page }) => {
       await page.locator('#live.on').waitFor();
       await page.evaluate(() => { document.body.style.minHeight = '3000px'; window.scrollTo(0, 300); });
       daemon.push(ev(6, 'progress'));

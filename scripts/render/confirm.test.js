@@ -56,12 +56,14 @@ async function stubDaemon() {
   return { ...(await H.startDaemon({ snapshot: () => world.snap, command: apply })), world };
 }
 
-async function open(browser, daemon, { hash = '#pipeline', ready = '#pipe[data-ready], .mproj', viewport = DESKTOP, ...ctx } = {}) {
+// open starts on the pipeline; on a phone project p's card is open through its deep link (UI-R51).
+async function open(browser, daemon, { viewport = DESKTOP, hash = viewport === PHONE ? PHONE_HASH : '#pipeline', ready = '#pipe[data-ready], .mproj', ...ctx } = {}) {
   daemon.world.snap = snapshotOf();
   daemon.posts.length = 0;
   return H.openPage(browser, daemon.base, { hash, ready, viewport, clock: true, ...ctx });
 }
 
+const PHONE_HASH = '#pipeline?open=p';
 const urls = (daemon) => daemon.posts.map((p) => p.url);
 const text = (loc) => loc.innerText().then((s) => s.replace(/\s+/g, ' ').trim());
 const isArmed = (loc) => loc.evaluate((b) => b.classList.contains('armed'));
@@ -237,7 +239,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
 
   await t.test('touch: an option is a radio, the recommended one is preselected, and a tap sends nothing until Send', async () => {
     const where = {
-      sheet: { hash: '#pipeline', ready: '.mproj', scope: '#taskpage', send: '.now .acts .send',
+      sheet: { hash: PHONE_HASH, ready: '.mproj', scope: '#taskpage', send: '.now .acts .send',
         open: async (page) => { await page.locator('.mrow[data-id="ask1"] button').tap(); await page.locator('#taskpage[data-ready] .now').waitFor(); } },
       review: { hash: '#pipeline', ready: '.mproj', scope: '#review', send: '.rmain .send',
         open: async (page) => { await openReview(page); await page.keyboard.press('j'); } },
@@ -288,7 +290,7 @@ test('UI-R07 one confirmation for every action that needs one', async (t) => {
       assert.ok(btn.h >= TOUCH_MIN, `the button is ${btn.h} px high`);
       assert.ok(btn.right < 24, 'the button sits on the right');
       await page.locator('.mrow[data-id="ask1"] .mt').tap();
-      assert.strictEqual(await page.evaluate(() => location.hash), '#pipeline', 'the row text is no control');
+      assert.strictEqual(await page.evaluate(() => location.hash), PHONE_HASH, 'the row text is no control');
       await page.locator('.mrow[data-id="ask1"] button').tap();
       await page.locator('#taskpage[data-ready]').waitFor();
       assert.deepStrictEqual(daemon.posts, []);

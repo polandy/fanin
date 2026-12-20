@@ -76,7 +76,7 @@ test('UI-R10 the task page', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
 
   await t.test('a running task: Now box, waiting behind it, timeline, folded reports and text', async () => {
-    const { context, page, errors } = await open(browser, daemon, '#task/run1');
+    const { context, page, errors } = await open(browser, daemon, '#task/run1?section=activity');
     try {
       assert.ok(daemon.state.taskReads.includes('run1'), 'the page reads GET /api/v1/tasks/{id}');
       const now = await text(page, '.now');
@@ -104,10 +104,10 @@ test('UI-R10 the task page', async (t) => {
       await page.locator('.tp-reports summary').click();
       assert.strictEqual(await page.locator('.tp-reports li').count(), 12);
 
-      assert.strictEqual(await page.locator('.tp-prompt').evaluate((d) => d.open), false, 'the task text is folded');
-      await page.locator('.tp-prompt summary').click();
-      assert.match(await page.locator('.tp-prompt .tp-text').innerText(), /First line of the text\s+second line/);
-      assert.ok(!/mono/i.test(await page.locator('.tp-prompt .tp-text').evaluate((n) => getComputedStyle(n).fontFamily)), 'in body font');
+      assert.strictEqual(await page.locator('.tp-text').count(), 0, 'the task text is folded');
+      await page.locator('.tp-sec[data-sec="text"] .tp-sec-h').click();
+      assert.match(await page.locator('.tp-sec[data-sec="text"] .tp-text').innerText(), /First line of the text\s+second line/);
+      assert.ok(!/mono/i.test(await page.locator('.tp-text').evaluate((n) => getComputedStyle(n).fontFamily)), 'in body font');
 
       const meta = await text(page, '.tp-meta');
       assert.match(meta, /feat\/page · PR #7/, 'separators between branch and PR');
@@ -117,7 +117,7 @@ test('UI-R10 the task page', async (t) => {
   });
 
   await t.test('UI-29 the PR, head SHA and branch link to the forge; a SHA of the task in an event is linked, other hex is not', async () => {
-    const { context, page, errors } = await open(browser, daemon, '#task/lnk1', TOUCH);
+    const { context, page, errors } = await open(browser, daemon, '#task/lnk1?section=activity', TOUCH);
     try {
       const a = (sel) => page.locator(sel).evaluateAll((ns) => ns.map((n) => [n.textContent, n.getAttribute('href'), n.getAttribute('target')]));
       assert.deepStrictEqual(await a('.tp-meta a'), [['feat/lnk', LINKS.branch + 'feat/lnk', '_blank'], ['PR #12', LINKS.pr + '12', '_blank'], ['head 0123abc', LINKS.commit + HEAD, '_blank']]);
@@ -129,7 +129,7 @@ test('UI-R10 the task page', async (t) => {
   });
 
   await t.test('UI-29 a project without a forge URL shows plain text', async () => {
-    const { context, page } = await open(browser, daemon, '#task/nolnk');
+    const { context, page } = await open(browser, daemon, '#task/nolnk?section=activity');
     try {
       assert.strictEqual(await page.locator('.tp-meta a, .tp-detail a').count(), 0);
       assert.match(await text(page, '.tp-meta'), /feat\/lnk · PR #12 · head 0123abc/);
@@ -149,7 +149,7 @@ test('UI-R10 the task page', async (t) => {
   });
 
   await t.test('a done task shows its title, when it merged and the PR link, not an error', async () => {
-    const { context, page, errors } = await open(browser, daemon, '#task/old1');
+    const { context, page, errors } = await open(browser, daemon, '#task/old1?section=details');
     try {
       assert.strictEqual(await page.locator('.tp-title').innerText(), 'An old merged task');
       assert.match(await text(page, '.now'), /merged 10:41/);
@@ -162,7 +162,7 @@ test('UI-R10 the task page', async (t) => {
 
   await t.test('OB-39 a task whose older events were pruned says so under its activity', async () => {
     for (const [id, want] of [['prn1', 'Older events pruned (14)'], ['old1', null]]) {
-      const { context, page, errors } = await open(browser, daemon, '#task/' + id);
+      const { context, page, errors } = await open(browser, daemon, '#task/' + id + '?section=activity');
       try {
         const n = await page.locator('.tp-pruned').count();
         assert.strictEqual(n, want ? 1 : 0, id);
@@ -180,7 +180,7 @@ test('UI-R10 the task page', async (t) => {
   });
 
   await t.test('phone: a row opens the page route, back returns to the list at its scroll position', async () => {
-    const { context, page } = await open(browser, daemon, '#projects', { ...TOUCH, ready: '.mrow' });
+    const { context, page } = await open(browser, daemon, '#projects?open=p', { ...TOUCH, ready: '.mrow' });
     try {
       await page.locator('.mrow[data-id="bulk30"]').evaluate((n) => n.scrollIntoView({ block: 'center' }));
       const y = await page.evaluate(() => window.scrollY);
@@ -191,7 +191,7 @@ test('UI-R10 the task page', async (t) => {
       assert.ok(await page.locator('#drawer').isHidden(), 'no sheet on a phone');
       await page.goBack();
       await page.waitForSelector('.mrow');
-      assert.strictEqual(await page.evaluate(() => location.hash), '#projects');
+      assert.strictEqual(await page.evaluate(() => location.hash), '#projects?open=p');
       await page.waitForFunction((want) => Math.abs(window.scrollY - want) < 3, y);
     } finally { await context.close(); }
   });
