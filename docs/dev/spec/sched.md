@@ -19,7 +19,7 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
 | `GateControl` (GH) | `gate_control.go`, `gated.go`, `gate_ungated.go`, `regate.go`, `broken_gate.go`, `review.go`, `review_record.go`, `review_blockers.go`, `review_nudge.go`, `shape_pr.go`, `shape_pr_red.go`, `shape_pr_read.go`, `head_retry.go`, `ci_hold.go`, `ci_adopt.go` | `headReads`, `filesReads`, `reviewed`, `reviewFails`, `nudgedReview`, `fresh`, `descOnly`, `reviewDrain`, `ciReading`, `ciUnread`, `sharedReds` | `gateHost` |
 | `Timers` (WD, AW) | `timers.go`, `timer.go`, `timer_fire.go`, `nudge.go`, `nudge_record.go`, `stalled.go`, `timeout.go`, `runaway.go`, `liveness.go`, `fix_waiters.go` | `stalled`, `stallCause`, `stallWake`, `deadlocked`, `fixBlocked` | `timerHost` |
 | `Reconciler` (RP, WD-8, WD-9, WD-16, WD-30) | `reconciler.go`, `progress.go`, `repairs.go`, `driver.go`, `reconcile_defer.go`, `restart.go`, `restart_result.go`, `restart_hook.go`, `resume.go`, `stuck.go`, `lease.go` | `reconcileAt`, `deferredSince`, `inflight`, `unreported`, `cutReviews`, `hookResults`, `repairs`, `quiet`, `gateSince`, `undriven`, `driverless`, `prReading`, `saving` | `reconcileHost` |
-| `Admission` (SP, PK, CH, FP-12) | `admission.go`, `dispatch.go`, `dispatch_hold.go`, `slots.go`, `slot_wait.go`, `pileup.go`, `parked.go`, `pickfallback.go`, `busy.go` | `picking`, `gaps` | `admissionHost` |
+| `Admission` (SP, PK, CH, FP-12) | `admission.go`, `dispatch.go`, `dispatch_spawn.go`, `dispatch_hold.go`, `slots.go`, `slot_wait.go`, `pileup.go`, `parked.go`, `pickfallback.go`, `busy.go` | `picking`, `gaps` | `admissionHost` |
 
 - **Scheduler keeps** the reactor: `Run` (`sched.go`), the event dispatch (`events.go`: `applyEvent`,
   `applyStoreEvent`, `reported` and `reconcile`, which forgets an ended task's entries in every component's maps),
@@ -39,6 +39,10 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
   `Timers.rearm`, the `Reconciler` reaches `MergeQueue.ownerGo` and `GateControl.reviewFailsOf`, and `Admission`
   reaches `Reconciler.takeLease` and `Timers.runaway` as host methods, which the scheduler offers through the
   embedded component.
+- **Split on the move.** A moved function over the gocognit limit is split into helpers with the same control
+  flow (ADR-0028); the second step split eleven (`fill`, `nextTask`, `spawnRun`, `watchParked`, `laneHolders`,
+  `loadOf`, `reconcileAll`, `reconcileGaps`, `resume`, `applyStoreEvent`, `commitLoop`), and `lint.gocognit` in
+  `quality/baseline.json` drops from 110 to 99.
 - **Tests.** `merge_queue_test.go`, `gate_control_test.go`, `timers_test.go`, `reconciler_test.go` and
   `admission_test.go` test each component with a small fake host and a real SQLite store, no harness. A test that
   builds a bare `&Scheduler{...}` literal and reaches moved code wraps it in `wired(...)`, which binds the
