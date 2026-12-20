@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +24,8 @@ const (
 	aNext   = "arch-next"
 	aCancel = "arch-cancel"
 	aRun    = "arch-old-r1"
+	// foreignRun is a run id that names no run of the archived task: its event keeps it in event_run_ids.
+	foreignRun = "other-task-r9"
 )
 
 // archiveWindow is the archive window of the tests.
@@ -56,6 +59,12 @@ func archivedTask(t *testing.T, s *Store, id string) {
 		}
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: model.TaskID(id)}); err != nil {
 			return err
+		}
+		for _, r := range []model.RunID{run, foreignRun} {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: project,
+				TaskID: model.TaskID(id), RunID: r, Detail: "late"}); err != nil {
+				return err
+			}
 		}
 		if err := tx.SetTaskState(ctx, model.TaskID(id), model.TaskGating, ""); err != nil {
 			return err
@@ -147,8 +156,9 @@ func TestArchiveOB40(t *testing.T) {
 	t.Run("OB-40_a_task_past_the_window_is_archived_and_reads_the_same", func(t *testing.T) {
 		s, b := oldTask(t)
 		before := viewOf(t, s, aOld)
-		if len(before.Runs) != 1 || len(before.Questions) != 1 || len(before.Events) == 0 {
-			t.Fatalf("seed = %+v; want a run, a question and events", before)
+		if len(before.Runs) != 1 || len(before.Questions) != 1 || !slices.ContainsFunc(before.Events,
+			func(e model.Event) bool { return e.RunID == foreignRun }) {
+			t.Fatalf("seed = %+v; want a run, a question and an event of another task's run", before)
 		}
 		got := mustArchive(t, s, b)
 		if want := (Archived{Tasks: 1, Files: 1}); got != want {
@@ -173,7 +183,7 @@ func TestArchiveOB40(t *testing.T) {
 		if diff := cmp.Diff(before, viewOf(t, v.Reader(), aOld)); diff != "" {
 			t.Errorf("archived task reads differently (-before +after):\n%s", diff)
 		}
-		var ledger, facts, runs, events int
+		var ledger, facts, runs, events, runIDs int
 		for q, n := range map[string]*int{
 			`SELECT COUNT(*) FROM token_usage WHERE task_id = ?`: &ledger,
 			`SELECT COUNT(*) FROM task_facts WHERE task_id = ?`:  &facts,
@@ -184,8 +194,13 @@ func TestArchiveOB40(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if ledger != 1 || facts != 1 || runs != 0 || events != 0 {
-			t.Errorf("live rows: ledger %d, facts %d, runs %d, events %d; want 1, 1, 0, 0", ledger, facts, runs, events)
+		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM event_run_ids
+			WHERE seq NOT IN (SELECT seq FROM events)`).Scan(&runIDs); err != nil {
+			t.Fatal(err)
+		}
+		if ledger != 1 || facts != 1 || runs != 0 || events != 0 || runIDs != 0 {
+			t.Errorf("live rows: ledger %d, facts %d, runs %d, events %d, orphan run ids %d; want 1, 1, 0, 0, 0",
+				ledger, facts, runs, events, runIDs)
 		}
 		if _, err := s.RebuildStats(ctx); err != nil {
 			t.Fatal(err)
