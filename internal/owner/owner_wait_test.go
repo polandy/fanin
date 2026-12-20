@@ -177,6 +177,28 @@ func TestAnswerNeedsOwner(t *testing.T) {
 			t.Errorf("task = %s, want it left %s", got, model.TaskNeedsOwner)
 		}
 	})
+	t.Run("OA-17_a_task_PR_without_a_run_report_gets_a_retry_gate_the_answer_accepts", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskPR(ctx, taskID, 42)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		qid := e.waitOwner(t)
+		q, err := e.st.Question(context.Background(), qid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(q.Options) == 0 || q.Options[0].Label != StuckRetryGate {
+			t.Fatalf("options = %v, want %q first", q.Options, StuckRetryGate)
+		}
+		if _, err := e.svc.Answer(context.Background(), taskID, "1", Ref{QuestionID: qid}); err != nil {
+			t.Fatalf("Answer = %v, want the offered retry gate accepted", err)
+		}
+		if got := e.state(t); got != model.TaskRunning {
+			t.Errorf("task = %s, want %s", got, model.TaskRunning)
+		}
+	})
 	t.Run("OA-18_mark_done_on_a_task_that_moved_on_resolves_the_question_with_a_note", func(t *testing.T) {
 		e := newEnv(t)
 		qid := e.waitOwner(t)
