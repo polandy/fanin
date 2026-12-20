@@ -11,7 +11,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -123,9 +122,7 @@ func New(d Deps) (*Scheduler, error) {
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
-	if s.d.Notify == nil {
-		s.d.Notify = notify.NewLog(d.Log)
-	}
+	s.d.fillOptional()
 	for _, p := range d.Config.Projects {
 		if p.Loop != config.LoopFanin {
 			continue
@@ -135,6 +132,9 @@ func New(d Deps) (*Scheduler, error) {
 				"scheduled", ErrRemoteHost, p.Name, p.Host, config.LoopBash)
 		}
 		s.projects = append(s.projects, p)
+	}
+	if err := checkRequiredDeps(s.d, s.projects); err != nil {
+		return nil, err
 	}
 	return s, nil
 }

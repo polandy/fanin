@@ -301,16 +301,11 @@ func TestCommittedClaudeReview(t *testing.T) {
 		}
 	})
 
-	t.Run("OC-11_review_kind_opencode_without_the_sandbox_review_is_an_ERROR_before_the_push", func(t *testing.T) {
-		oc := &fakeOC{}
-		r := ocRig(t, oc)
-		r.ocReview = nil
-		r.start()
-		run := r.startPR("a1", kindOC)
-		r.report(run, committed)
-		r.until(r.taskIn("a1", model.TaskNeedsOwner))
-		if got := oc.calls(); len(got) != 0 {
-			t.Errorf("oc calls = %q, want none", got)
+	t.Run("OC-11_review_kind_opencode_without_the_sandbox_review_is_refused_at_New", func(t *testing.T) {
+		r := ocRig(t, &fakeOC{})
+		d := withRequired(t, Deps{Config: r.cfg, OCDeliver: &fakeOC{}})
+		if _, err := New(d); !errors.Is(err, ErrMissingDep) || !strings.Contains(err.Error(), "Deps.OCReview") {
+			t.Errorf("New = %v, want ErrMissingDep naming Deps.OCReview (FP-22)", err)
 		}
 	})
 }

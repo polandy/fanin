@@ -231,7 +231,7 @@ func (c signalClock) After(d time.Duration) <-chan time.Time {
 func TestReconfigureBusy(t *testing.T) {
 	t.Run("CR-11_a_loop_that_takes_no_config_within_the_wait_refuses_the_reload", func(t *testing.T) {
 		clk := signalClock{Manual: clock.NewManual(epoch), armed: make(chan time.Duration, 1)}
-		s, err := New(Deps{Config: testConfig(), Clock: clk, ReloadWait: time.Minute, Log: slog.New(slog.DiscardHandler)})
+		s, err := New(withRequired(t, Deps{Config: testConfig(), Clock: clk, ReloadWait: time.Minute, Log: slog.New(slog.DiscardHandler)}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +257,7 @@ func TestReconfigureBusy(t *testing.T) {
 
 	t.Run("CR-11_a_zero_wait_is_the_default", func(t *testing.T) {
 		clk := signalClock{Manual: clock.NewManual(epoch), armed: make(chan time.Duration, 1)}
-		s, err := New(Deps{Config: testConfig(), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+		s, err := New(withRequired(t, Deps{Config: testConfig(), Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 		if err != nil {
 			t.Fatal(err)
 		}
