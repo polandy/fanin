@@ -121,3 +121,23 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
   consume a pending pause, and its merge, failure or park does not lift the pause: only `resume` does.
   `fanin status` says `project paused (fix lane open)` while the lane has an open task.
 - Source: owner task fanin-1036. Test: `internal/sched/pause_lane_test.go`, `cmd/fanin/pause_note_test.go`. Mark: CHANGES (new).
+
+**FP-21**
+- Given: a config with a `loop: fanin` project and a `Deps` with one required field nil (`Store`, `Runtime`, `Picker`, `Files` or `Clock`).
+- Then: `sched.New` returns `ErrMissingDep` naming each missing field (`Deps.Store`, ...), never a scheduler that fails later. A config without a `loop: fanin` project needs none.
+- Source: arch review E30, owner task fanin-502. Test: `internal/sched/deps_check_test.go`. Mark: CHANGES (new).
+
+**FP-22**
+- Given: a `loop: fanin` project whose `worker_kind` or `fallback` is `opencode`.
+- Then: `sched.New` also requires `Deps.OCDeliver` and `Deps.OCReview` and names the missing one in `ErrMissingDep`; a Claude-only config needs neither.
+- Source: arch review E30, owner task fanin-502. Test: `internal/sched/deps_check_test.go`. Mark: CHANGES (new).
+
+**FP-23**
+- Given: an optional `Deps` field nil (`Log`, `Beat`, `Waiting`, `BeforeSpawn`, `Notify`).
+- Then: `New` assigns a no-op (discarding logger, empty callback, log notifier) so the code calls it without a nil check; a field the caller set is kept.
+- Source: arch review E30, owner task fanin-502. Test: `internal/sched/deps_check_test.go`. Mark: CHANGES (new).
+
+**FP-24**
+- Given: the `Deps` that fanind's wiring (`schedDeps`) builds for a `loop: fanin` config.
+- Then: `sched.New` accepts them: a field the wiring forgets fails this test, not production.
+- Source: arch review E30, owner task fanin-502. Test: `cmd/fanind/merge_test.go`. Mark: CHANGES (new).

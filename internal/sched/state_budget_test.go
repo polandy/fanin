@@ -46,8 +46,8 @@ func newBudgetRig(t *testing.T) *budgetRig {
 // restart builds a fresh scheduler on the same store and runs the budget's start pass, as Run does.
 func (r *budgetRig) restart() {
 	r.h.t.Helper()
-	s, err := New(Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
-		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(withRequired(r.h.t, Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
+		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		r.h.t.Fatal(err)
 	}
@@ -527,7 +527,7 @@ func TestStateBudgetUnreadableStore(t *testing.T) {
 	cfg := testConfig()
 	cfg.Projects[0].Budgets.State = testStateBudgets
 	clk := clock.NewManual(epoch)
-	s, err := New(Deps{Config: cfg, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(withRequired(t, Deps{Config: cfg, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestStateBudgetUnreadableStore(t *testing.T) {
 	})
 	t.Run("WD-28_a_project_without_budgets_reads_nothing", func(t *testing.T) {
 		bare := testConfig()
-		s2, err := New(Deps{Config: bare, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+		s2, err := New(withRequired(t, Deps{Config: bare, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 		if err != nil {
 			t.Fatal(err)
 		}
