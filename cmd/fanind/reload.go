@@ -83,6 +83,19 @@ func statsTargetsOf(src config.Source) func() model.Targets {
 	return func() model.Targets { return src.Current().StatsTargets() }
 }
 
+// statsCostOf answers the current config's prices and subscription for the stats cost answer (SCENARIOS SF-56).
+func statsCostOf(src config.Source) func() model.CostConfig {
+	return func() model.CostConfig { return src.Current().CostConfig() }
+}
+
+// usageOf is the API's usage source: the scheduler's last readings, nil without a scheduler (SCENARIOS SF-58).
+func usageOf(s *sched.Scheduler) func() []model.UsageReading {
+	if s == nil {
+		return nil
+	}
+	return s.UsageReadings
+}
+
 // prometheusOn answers whether the current config serves GET /metrics, so a live reload switches it.
 func prometheusOn(src config.Source) func() bool {
 	return func() bool { return src.Current().Metrics.Prometheus.Enabled }

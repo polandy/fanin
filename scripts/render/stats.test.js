@@ -100,7 +100,8 @@ test('UI-R20 #stats is a known route with its title, active link and the 24h def
     assert.strictEqual(await page.locator('#notice').isHidden(), true, 'no unknown-route hint');
     assert.match(await page.title(), /^(\(\d+\) )?Stats · fanin$/);
     assert.strictEqual(await page.locator('body > header nav a[data-view=stats]').getAttribute('aria-current'), 'page');
-    assert.deepStrictEqual(await page.locator('.stats-range button').allInnerTexts(), ['1h', '12h', '24h', '2d', '7d', '30d']);
+    assert.deepStrictEqual(await page.locator('.stats-range button:visible').allInnerTexts(),
+      ['Today', '24h', '7d', '30d', 'This month', 'Last month', '90d', 'All', 'Custom']);
     assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '24h');
     assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '24h' });
     assert.strictEqual(await page.locator('.tp-back').count(), 0, 'the desktop has the nav, no back link');
@@ -115,7 +116,8 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     await page.locator('.stats-range button', { hasText: '7d' }).click();
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
     await page.locator('.stats-range button[aria-pressed=true]', { hasText: '7d' }).waitFor();
-    await page.locator('.stats-projects button', { hasText: 'q' }).click();
+    await page.locator('#stats-projects-btn').click();
+    await page.locator('.stats-pop-projects input[data-project=q]').check();
     await page.waitForFunction(() => location.hash === '#stats?range=7d&project=q');
     await page.locator('.stats-tp-row[data-project=q]').waitFor();
     assert.strictEqual(await page.evaluate(() => history.length), depth, 'a filter click adds no history entry');
@@ -123,13 +125,13 @@ test('UI-R20 range and project live in the URL, replace the history entry and na
     assert.deepStrictEqual(['summary', 'health', 'breakdown'].flatMap((r) => readsOf(daemon, r)), [],
       'the full view is one view read, no summary, health or breakdown read (SF-44)');
     assert.deepStrictEqual((await rows(page)).map((r) => r.project), ['q'], 'the project filter narrows the throughput rows');
-    await page.locator('.stats-projects button', { hasText: 'All projects' }).click();
+    await page.locator('#stats-pick-all').check();
     await page.waitForFunction(() => location.hash === '#stats?range=7d');
   });
   await H.withPage(browser, daemon.base, { hash: '#stats?range=2d&project=z', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
     assert.strictEqual(await page.locator('#notice').isHidden(), true);
-    assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]').innerText(), '2d');
-    assert.strictEqual(await page.locator('.stats-projects button[aria-pressed=true]').innerText(), 'z');
+    assert.strictEqual(await page.locator('.stats-range button[aria-pressed=true]:visible').count(), 0, '2d has no chip but stays valid');
+    assert.strictEqual(await page.locator('.stats-projects-label').innerText(), 'z');
     assert.deepStrictEqual(lastRead(daemon, 'view').params, { range: '2d', project: 'z' });
   });
   await H.withPage(browser, daemon.base, { hash: '#stats?range=1y', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
@@ -260,7 +262,7 @@ test('UI-R20 phone: no Stats tab; Now has Today above Projects and a link to the
       assert.strictEqual(await page.locator('.tp-back').getAttribute('href'), '#now');
       const wide = await page.evaluate(() => ({ root: document.documentElement.scrollWidth, inner: window.innerWidth }));
       assert.ok(wide.root <= wide.inner, `the stats page scrolls sideways: ${wide.root} > ${wide.inner}`);
-      assert.strictEqual(await page.locator('.stats-range').evaluate((n) => getComputedStyle(n).overflowX), 'auto', 'the range switch scrolls itself');
+      assert.strictEqual(await page.locator('.stats-range').evaluate((n) => getComputedStyle(n).overflowX), 'visible', 'the range switch never scrolls');
     });
   }
 });

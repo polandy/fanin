@@ -273,6 +273,7 @@ func (s *Scheduler) usageOf(ctx context.Context, p config.Project, kind string, 
 		s.logFor(p.Name, "", "").WarnContext(ctx, QuotaUsageUnread, "kind", kind, "err", "fanind has no usage reader")
 		r = &usageRead{unknown: true, at: now}
 		s.quota.plan.reads[kind] = r
+		s.publishUsage(kind, r.reading, true, now)
 		return r
 	}
 	next := &usageRead{busy: true}
@@ -282,6 +283,7 @@ func (s *Scheduler) usageOf(ctx context.Context, p config.Project, kind string, 
 		reading, err := s.d.Usage.Read(ctx, kind, u)
 		s.post(ctx, func(context.Context) {
 			next.reading, next.unknown, next.at, next.busy = reading, err != nil, s.d.Clock.Now(), false
+			s.publishUsage(kind, reading, next.unknown, next.at)
 			clear(s.quota.plan.pending)
 			if err != nil {
 				log.WarnContext(ctx, QuotaUsageUnread, "kind", kind, "err", err)

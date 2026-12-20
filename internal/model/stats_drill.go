@@ -14,11 +14,11 @@ type Point struct {
 	Value
 }
 
-// Series is m in every bucket of w, oldest first (SCENARIOS SF-20).
-func Series(m Measure, d Data, w Window, unit time.Duration) []Point {
+// Series is m in every bucket of s, oldest first (SCENARIOS SF-20, SF-52).
+func Series(m Measure, d Data, s Span) []Point {
 	var out []Point
-	for _, b := range w.Buckets(unit) {
-		out = append(out, Point{Start: b, Value: Compute(m, d, w.In(b, unit))})
+	for _, b := range s.Buckets() {
+		out = append(out, Point{Start: b, Value: Compute(m, d, s.In(b))})
 	}
 	return out
 }

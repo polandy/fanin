@@ -11,10 +11,12 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// queueBoard holds the last queue view of each project; the loop writes it and the API reads it.
+// queueBoard holds the last queue view of each project and the usage board; the loop writes them and the API reads
+// them.
 type queueBoard struct {
 	mu    sync.Mutex
 	views map[string]model.ProjectQueue
+	usage usageBoard
 }
 
 // Queues returns the last published queue of each project that has one, by project name (SCENARIOS CH-47). It reads

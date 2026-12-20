@@ -45,7 +45,10 @@ models:
   aliases:                          # optional; name a worker reports -> canonical model name
     opus: claude-opus-5-5
 prices:                             # optional; dated USD per million tokens, for the USD-eq
-  - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
+  - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20,
+     checked: 2026-12-05}           # checked: optional; the day you last compared the price with the provider
+subscription:                       # optional; the monthly fee you pay, prorated per day in Stats > Cost
+  - {from: 2026-11-01, monthly_usd: 200}   # holds from its day until the next entry's; fee above 0, one per day
 stats:                              # optional; what the stats API judges against, every key optional
   targets:                          # {min, max} per measure; cycle times as durations
     cycle_time_p50: {max: 45m}

@@ -111,6 +111,10 @@ type Config struct {
 	StatsMarkers StatsMarkers
 	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
 	StatsTargets func() model.Targets
+	// StatsCost answers the live prices and subscription the cost answer reads; nil prices nothing and has no fee.
+	StatsCost func() model.CostConfig
+	// UsageReadings answers the scheduler's last usage reading of each worker kind with usage configured; nil has none.
+	UsageReadings func() []model.UsageReading
 	// Verify runs a run's verify tier; without it POST /api/v1/runs/{id}/verify answers 500 and runs nothing.
 	Verify Verifier
 	// Ask asks the owner a run's question; without it POST /api/v1/runs/{id}/ask answers 500 and asks nothing.

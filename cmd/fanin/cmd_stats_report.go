@@ -83,11 +83,15 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
+	paid, err := c.StatsCost(ctx, rng, project)
+	if err != nil {
+		return "", err
+	}
 	health, err := c.StatsHealth(ctx)
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, cost, loss, health), nil
+	return renderStatsReport(sum, merged, models, cost, loss, health) + "\n" + renderCost(paid), nil
 }
 
 func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, cost wire.StatsTokenCost, loss wire.StatsCacheLoss, health wire.StatsHealth) string {

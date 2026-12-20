@@ -97,12 +97,12 @@ type mergeEnd struct {
 	// held pauses the merge until the hold is lifted.
 	held bool
 	// red is a red re-gate: the worker gets a nudge.
-	red *gate.Result
-	// pending re-reads the gate; the merge follows its green.
-	pending bool
+	red     *gate.Result
+	pending bool   // re-reads the gate; the merge follows its green
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	carry   string // the moved head the go still covers (MG-33)
+	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).
@@ -284,7 +284,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
-		return mergeEnd{moved: true, carry: s.carriedHead(ctx, j, head)}
+		return s.movedEnd(ctx, j, head)
 	}
 	detail := mergeFailDetail(j, err)
 	switch {
@@ -356,7 +356,7 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.draft:
 		err = s.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
-		err = s.headMoved(ctx, j, end.carry)
+		err = s.headMoved(ctx, j, end.carry, end.own)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
 		delete(s.movedRounds, j.run.TaskID)

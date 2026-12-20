@@ -61,7 +61,8 @@ func TestStatsDataWindowSF18(t *testing.T) {
 	}
 	quarter := 0.25
 	want := []model.TokenRow{{TaskID: lastTask, Project: "p", Model: usageModelB, At: to,
-		Billable: model.TokenCount{Input: 100, Output: 10}.Billable(), USD: &quarter}}
+		Billable: model.TokenCount{Input: 100, Output: 10}.Billable(), Count: model.TokenCount{Input: 100, Output: 10},
+		RunID: "r1", USD: &quarter}}
 	if diff := cmp.Diff(want, d.Tokens); diff != "" {
 		t.Errorf("ledger rows (-want +got):\n%s", diff)
 	}

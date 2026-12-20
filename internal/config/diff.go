@@ -48,6 +48,7 @@ var topLevel = []struct {
 	{"self_deploy", ClassRestart, func(c Config) any { return c.SelfDeploy }},
 	{"models", ClassLive, func(c Config) any { return c.Models }},
 	{"prices", ClassLive, func(c Config) any { return c.Prices }},
+	{"subscription", ClassLive, func(c Config) any { return c.Subscription }},
 	{"stats", ClassLive, func(c Config) any { return c.Stats }},
 	{"metrics", ClassLive, func(c Config) any { return c.Metrics }},
 	{"telemetry_retention", ClassLive, func(c Config) any { return c.TelemetryRetention }},

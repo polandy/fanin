@@ -74,7 +74,7 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-health .stats-gap', ...DESKTOP }, async ({ page, errors }) => {
     const titles = await page.locator('.stats-more > section h2').allInnerTexts();
-    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Cost', 'Autonomy', 'Arbiter', 'Health']);
+    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Tokens', 'Autonomy', 'Arbiter', 'Health']);
 
     const util = page.locator('.stats-util');
     assert.match(await text(util.locator('.stats-stat[data-metric=slot_utilisation]')), /Slot utilisation 61% Target 35–80%/);

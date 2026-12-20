@@ -43,4 +43,10 @@ type StatsTokenCost struct {
 	// SonnetMaxDiffLines is the configured diff size under which an opus merge without fix rounds is flagged.
 	SonnetMaxDiffLines int64                  `json:"sonnet_max_diff_lines"`
 	Candidates         []StatsSonnetCandidate `json:"candidates"`
+	// Projects is the project set asked for; empty means all, and Project is its one member, else empty.
+	Projects []string `json:"projects"`
+	// TZ is the IANA time zone that aligns today, days, weeks and months.
+	TZ string `json:"tz"`
+	// DataFrom is the first day of the token ledger when the window starts before it (SCENARIOS SF-55).
+	DataFrom *time.Time `json:"data_from,omitempty"`
 }

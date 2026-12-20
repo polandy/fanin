@@ -31,7 +31,7 @@ func TestRedCausesRC6(t *testing.T) {
 	}{
 		{DimProject, d, map[string]string{projA: "3", projB: "1"}},
 		{DimKind, d, map[string]string{string(RedLint): "2", string(RedInfra): "1", string(RedCoverage): "1"}},
-		{DimKind, d.ForProject(projA), map[string]string{string(RedLint): "2", string(RedInfra): "1"}},
+		{DimKind, d.ForProjects([]string{projA}), map[string]string{string(RedLint): "2", string(RedInfra): "1"}},
 	} {
 		got := map[string]string{}
 		for _, g := range Breakdown(MeasureRedCauses, tc.by, tc.d, w) {
