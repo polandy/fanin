@@ -110,3 +110,9 @@ func (s *MergeQueue) logFor(project string, task model.TaskID, run model.RunID) 
 
 // goAgains is the live map of the standing goes that the next green gate merges on.
 func (s *MergeQueue) goAgains() map[model.TaskID]bool { return s.goAgain }
+
+// mergeErrs is the live map of the tasks whose last merge attempt errored.
+func (s *MergeQueue) mergeErrs() map[model.TaskID]bool { return s.mergeErr }
+
+// readyHeads is the live map of the head of each task's last green verdict (SCENARIOS MG-20).
+func (s *MergeQueue) readyHeads() map[model.TaskID]string { return s.readyHead }

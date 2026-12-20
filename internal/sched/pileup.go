@@ -14,8 +14,8 @@ import (
 
 // openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
 // its reason and unpark trigger (SCENARIOS CH-8).
-func (s *Scheduler) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
-	v, err := s.view(ctx, p)
+func (s *Admission) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return nil, err
 	}
@@ -23,7 +23,7 @@ func (s *Scheduler) openPRs(ctx context.Context, p config.Project) ([]model.Open
 }
 
 // openPRsOf is openPRs over a view read just before.
-func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error) {
+func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error) {
 	var open []model.OpenPR
 	for _, t := range v.tasks {
 		if t.State.Terminal() || t.State == model.TaskPostMerge {
@@ -45,12 +45,12 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		}
 		o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
-		if o.Class = model.ClassOf(t.State, held, s.undriven.flagged[t.ID]); o.Class == model.ClassParked {
+		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
 			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 				return nil, err
 			}
 		}
-		if err := s.reserveParked(ctx, p, t, &o); err != nil {
+		if err := s.host.reserveParked(ctx, p, t, &o); err != nil {
 			return nil, err
 		}
 		open = append(open, o)
@@ -70,11 +70,11 @@ func reportedPR(t model.Task, runs []model.Run) bool {
 
 // parkOf says why parked task t waits and what unparks it: a merge hold or a red base check until the hold is lifted,
 // a suspect test until its fix merges, anything else the owner (SCENARIOS CH-38).
-func (s *Scheduler) parkOf(ctx context.Context, t model.Task, hold model.Hold, held bool) (string, model.Unpark, error) {
+func (s *Admission) parkOf(ctx context.Context, t model.Task, hold model.Hold, held bool) (string, model.Unpark, error) {
 	if held {
 		return fmt.Sprintf("hold %s: %s", hold.ID, hold.Reason), model.UnparkHold, nil
 	}
-	if s.undriven.flagged[t.ID] {
+	if s.host.undrivenFlagged(t.ID) {
 		return UndrivenParkReason, model.UnparkOwner, nil
 	}
 	tests, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
@@ -117,7 +117,7 @@ func disjoint(p config.Project) bool {
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).
-func (s *Scheduler) admit(ctx context.Context, p config.Project, task model.Task) (model.Admission, error) {
+func (s *Admission) admit(ctx context.Context, p config.Project, task model.Task) (model.Admission, error) {
 	open, err := s.openPRs(ctx, p)
 	if err != nil {
 		return model.Admission{}, err
@@ -130,7 +130,7 @@ func (s *Scheduler) admit(ctx context.Context, p config.Project, task model.Task
 }
 
 // fixLane returns the project's unfinished tasks marked as fix lane; a ci hold marks its fix task for good.
-func (s *Scheduler) fixLane(ctx context.Context, p config.Project) (map[model.TaskID]bool, error) {
+func (s *Admission) fixLane(ctx context.Context, p config.Project) (map[model.TaskID]bool, error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
@@ -154,7 +154,7 @@ const holdFixExtraSlots = 1
 
 // fixLaneBusy is true when fix_lane_slots fix-lane tasks other than except hold a slot; the fix task of an active ci
 // hold is never refused (SCENARIOS CH-19, CH-26, CH-28).
-func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
+func (s *Admission) fixLaneBusy(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) (bool, error) {
 	busy, err := s.laneBusyCheck(ctx, p, fixes)
 	if err != nil {
@@ -165,7 +165,7 @@ func (s *Scheduler) fixLaneBusy(ctx context.Context, p config.Project, fixes map
 
 // laneBusyCheck reads the lane's holders once and answers fixLaneBusy for any task from that snapshot, so one pass
 // ranks its candidates against the same view even when a run ends meanwhile (SCENARIOS CH-22).
-func (s *Scheduler) laneBusyCheck(ctx context.Context, p config.Project,
+func (s *Admission) laneBusyCheck(ctx context.Context, p config.Project,
 	fixes map[model.TaskID]bool) (func(context.Context, model.TaskID) (bool, error), error) {
 	holders, err := s.laneHolders(ctx, p, fixes, "")
 	if err != nil {
@@ -198,7 +198,7 @@ func laneFull(holders []model.TaskID, except model.TaskID, slots int) bool {
 
 // fixDepth counts how many running lane tasks in a chain task id fixes, up to one past model.MaxFixDepth: 0 for a task
 // that fixes none, 1 for the fix of a running lane task.
-func (s *Scheduler) fixDepth(ctx context.Context, id model.TaskID, holders []model.TaskID) (int, error) {
+func (s *Admission) fixDepth(ctx context.Context, id model.TaskID, holders []model.TaskID) (int, error) {
 	depth := 0
 	for cur := id; depth <= model.MaxFixDepth; depth++ {
 		targets, err := s.d.Store.FixWaiters(ctx, cur)
@@ -215,7 +215,7 @@ func (s *Scheduler) fixDepth(ctx context.Context, id model.TaskID, holders []mod
 }
 
 // fixDepths is fixDepth of every ready lane task, for the liveness input.
-func (s *Scheduler) fixDepths(ctx context.Context, ready []model.Task, fixes map[model.TaskID]bool,
+func (s *Admission) fixDepths(ctx context.Context, ready []model.Task, fixes map[model.TaskID]bool,
 	holders []model.TaskID) (map[model.TaskID]int, error) {
 	out := map[model.TaskID]int{}
 	for _, t := range ready {
@@ -232,7 +232,7 @@ func (s *Scheduler) fixDepths(ctx context.Context, ready []model.Task, fixes map
 }
 
 // isHoldFix is true when task is the fix task of an active ci hold of the project.
-func (s *Scheduler) isHoldFix(ctx context.Context, p config.Project, task model.TaskID) (bool, error) {
+func (s *Admission) isHoldFix(ctx context.Context, p config.Project, task model.TaskID) (bool, error) {
 	holds, err := s.d.Store.Holds(ctx, p.Name)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
@@ -243,7 +243,7 @@ func (s *Scheduler) isHoldFix(ctx context.Context, p config.Project, task model.
 // laneHolders returns the fix-lane tasks other than except that hold a lane slot, in ID order. A parked one holds
 // none: paused, needs_owner, failed, or gating behind a hold that stops its merge, as the PR lane classes it
 // (SCENARIOS CH-20, CH-26).
-func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
+func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) ([]model.TaskID, error) {
 	var holders []model.TaskID
 	for id := range fixes {
@@ -254,49 +254,59 @@ func (s *Scheduler) laneHolders(ctx context.Context, p config.Project, fixes map
 			holders = append(holders, id)
 			continue
 		}
-		t, err := s.d.Store.Task(ctx, id)
+		holds, err := s.holdsLane(ctx, p, id)
 		if err != nil {
-			return nil, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
+			return nil, err
 		}
-		if t.State.Terminal() || t.State == model.TaskPostMerge {
-			continue
+		if holds {
+			holders = append(holders, id)
 		}
-		var held bool
-		if t.State == model.TaskGating {
-			pr, err := s.taskPR(ctx, t)
-			if err != nil {
-				return nil, err
-			}
-			if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
-				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
-			}
-		}
-		if model.ClassOf(t.State, held, false) == model.ClassParked {
-			continue
-		}
-		if t.State == model.TaskQueued {
-			runs, err := s.d.Store.Runs(ctx, id)
-			if err != nil {
-				return nil, fmt.Errorf("sched: read the runs of %s: %w", id, err)
-			}
-			if len(runs) == 0 {
-				continue
-			}
-		}
-		holders = append(holders, id)
 	}
 	slices.Sort(holders)
 	return holders, nil
 }
 
+// holdsLane says fix-lane task id holds a lane slot: it is not ended or post_merge, not parked, and not queued
+// without a run.
+func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
+	t, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
+	}
+	if t.State.Terminal() || t.State == model.TaskPostMerge {
+		return false, nil
+	}
+	var held bool
+	if t.State == model.TaskGating {
+		pr, err := s.host.taskPR(ctx, t)
+		if err != nil {
+			return false, err
+		}
+		if _, held, err = s.d.Store.MergeHold(ctx, p.Name, id, pr); err != nil {
+			return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
+		}
+	}
+	if model.ClassOf(t.State, held, false) == model.ClassParked {
+		return false, nil
+	}
+	if t.State != model.TaskQueued {
+		return true, nil
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	return len(runs) > 0, nil
+}
+
 // holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.
-func (s *Scheduler) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || s.quotaSkips(t.ID) {
+		if _, ok := s.picking[t.ID]; ok || s.host.quotaSkips(t.ID) {
 			continue
 		}
 		fix, err := s.isHoldFix(ctx, p, t.ID)
@@ -323,7 +333,7 @@ func laneSlots(p config.Project) int {
 
 // fixLaneTask returns the ready fix-lane task that no picker holds, no hold blocks and no other fix-lane task keeps
 // waiting.
-func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	fixes, err := s.fixLane(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
@@ -341,7 +351,7 @@ func (s *Scheduler) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.quotaSkips(t.ID) {
+		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.host.quotaSkips(t.ID) {
 			continue
 		}
 		busy, err := laneBusy(ctx, t.ID)

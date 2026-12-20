@@ -4,158 +4,16 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"log/slog"
 	"sync/atomic"
 	"time"
 
-	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
-	"github.com/polandy/fanin/internal/pick"
-	"github.com/polandy/fanin/internal/runtime"
-	"github.com/polandy/fanin/internal/runtime/quota"
 	"github.com/polandy/fanin/internal/store"
 )
-
-// The timer kinds the scheduler arms per task.
-const (
-	TimerStall   = "stall"
-	TimerTimeout = "worker_timeout"
-	// TimerAwait looks again at a worker that stopped while its background footer was live (SCENARIOS AW-11).
-	TimerAwait = "await"
-	// TimerCIHold re-reads the base branch of a ci hold; its task is the hold's fix task (SCENARIOS MG-8).
-	TimerCIHold = "ci_hold"
-	// TimerHeadRetry reads a PR head again after a transient forge error (SCENARIOS GH-28).
-	TimerHeadRetry = "head_retry"
-	// TimerBaseWatch reads the base head of a project for a red no merge has seen; it has no task (SCENARIOS MG-24).
-	TimerBaseWatch = "base_watch"
-	// TimerAutoResume queues a task whose worker could not be reached for a fresh run (SCENARIOS AW-50).
-	TimerAutoResume = "auto_resume"
-	// TimerSpawnRetry holds a queued task whose spawn met a network outage until its backoff ends (SCENARIOS SP-32).
-	TimerSpawnRetry = "spawn_retry"
-)
-
-// EventBatch is how many store events one step reads at a time.
-const EventBatch = 256
-
-// RetryAfter is how long the loop waits before it retries a step that failed on a store read or write.
-const RetryAfter = 30 * time.Second
-
-// The scheduler errors.
-var (
-	// ErrStatusUnknown is logged for a live run whose worker cannot be observed; nothing else is started for it.
-	ErrStatusUnknown = errors.New("sched: worker status unknown")
-	// ErrWorkerKind is a task whose worker kind cannot run a worker.
-	ErrWorkerKind = errors.New("sched: worker kind cannot run a worker")
-	// ErrRemoteHost is a loop: fanin project on a remote host; fanind runs workers on its own host only.
-	ErrRemoteHost = errors.New("sched: loop: fanin on a remote host")
-	// ErrNoWorktrees is a Claude run spawned without Deps.Worktrees; it fails closed (SCENARIOS SP-12).
-	ErrNoWorktrees = errors.New("sched: no worktree maker")
-)
-
-// Picker chooses a task for a non-owner task; *pick.Picker is the real one.
-type Picker interface {
-	Pick(ctx context.Context, req pick.Request) (pick.Result, error)
-}
-
-// Deps are the scheduler's collaborators.
-type Deps struct {
-	Config  config.Config
-	Store   *store.Store
-	Runtime runtime.WorkerRuntime
-	Picker  Picker
-	// Planner runs the plan run of a plan task; nil fails every plan task (SCENARIOS PL-2).
-	Planner Planner
-	Files   RunFiles
-	Clock   clock.Clock
-	Log     *slog.Logger
-	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
-	Unpushed Unpushed
-	// Busy reads the facts that show a silent worker is busy; nil reads none (SCENARIOS AW-33).
-	Busy BusyProbe
-	// Notify tells the owner about a blocked task; nil only logs the note.
-	Notify notify.Notifier
-	// Gates reads the gate of an analysis PR; nil leaves the PR unread for the owner's go.
-	Gates PRGates
-	// BeforeSpawn, when set, is called after a spawn read its task and before it writes the run: the sync point of
-	// a test that races an edit against the spawn (SCENARIOS IN-9).
-	BeforeSpawn func(id model.TaskID)
-	// Waiting, when set, is called each time the loop is about to block.
-	Waiting func()
-	// Beat, when set, is called after each completed loop iteration and feeds the service manager's watchdog (WD-12).
-	Beat func()
-	// Stats, when set, receives the loop's stall numbers for /metrics (OB-11).
-	Stats *metrics.Loop
-	// Timings, when set, receives the loop's duration histograms and store row counts (SCENARIOS OB-31 to OB-36).
-	Timings *metrics.Timings
-	// Drain is fanind's drain switch; nil never drains (SCENARIOS RP-16).
-	Drain *drain.State
-	// Reap asks for a reaper pass at once (SCENARIOS SW-16); nil has none.
-	Reap *ReapTrigger
-	// Merger merges a gating task's PR on the owner's go; nil merges nothing.
-	Merger Merger
-	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
-	Cleaner Cleaner
-	// Hook runs the post-merge hook in StateDir; both are needed with a Merger.
-	Hook     PostMerge
-	StateDir string
-	// PreGo runs a project's pre_go_check before its PR is ready for the go; nil with a pre_go_check asks the owner.
-	PreGo PreGoCheck
-	// BaseCI reads the base branch's checks before a merge; nil skips the CI hold rule (SCENARIOS MG-8).
-	BaseCI BaseCI
-	// Outages reads the forge status and reruns runs an outage kept from starting; nil is a broken gate (GH-56).
-	Outages ForgeOutages
-	// Triage triages a repeat failure; nil keeps today's path (TR-1, TR-3).
-	Triage Triager
-	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
-	CIFixes CIFixes
-	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
-	Quota *quota.Backoff
-	Usage UsageReader
-	// FailLog reads the failed CI step's log for the fix nudge; nil nudges with the check names alone (SCENARIOS GH-9).
-	FailLog FailLogs
-	// MainTests reads a suspect test's result on the base head before a fix task is queued; nil queues as before.
-	MainTests MainTests
-	// ReviewText reads the review comment for the review nudge; nil nudges with the gate's reasons (SCENARIOS GH-10).
-	ReviewText ReviewTexts
-	// Branches saves a spent run's work and reads its branch for the handover; nil leaves both undone (AW-35, AW-36).
-	Branches BranchWork
-	// Opener opens the PR of a branch a Gitea worker pushed; nil leaves such a report blocked (SCENARIOS GT-1).
-	Opener BranchOpener
-	// PRs reads the task's PR for the handover; nil leaves the PR unread (SCENARIOS AW-35).
-	PRs PRViews
-	// OCDeliver and OCReview push and review a COMMITTED opencode branch; nil asks the owner (SCENARIOS OC-1, OC-6).
-	OCDeliver OCDelivery
-	OCReview  OCReviewer
-	// Reviewer reviews a green PR head without fanin/review; nil leaves it to the worker's nudge (SCENARIOS OC-3, D5).
-	Reviewer PRReviewer
-	// Verifier runs the verify of a green-CI head without fanin/verify; nil leaves a required verify to the owner (SCENARIOS VF-10).
-	Verifier PRVerifier
-	Arbiter  Arbiter // rules on a stalled or disputed review; nil leaves it to the owner (SCENARIOS OC-31 to OC-37)
-	// Scopes posts fanin/scope on each reported PR head before its gate; nil posts none (SCENARIOS SC-2).
-	Scopes  ScopeChecks
-	Clashes ClashChecks // reads what open PRs add, posts fanin/clash; nil is off (SCENARIOS CH-30)
-	// BaseSync updates a branch whose head lacks the base instead of merging it; nil is off (SCENARIOS MG-29).
-	BaseSync BaseSync
-	// Hygiene fixes a bad PR title and merges a behind base before the scope check and gate; nil skips it (PH-1..4).
-	Hygiene PRHygiene
-	// Owner takes the workers' dialogs and pane answers; nil leaves a dialog to the timeout's spare (AW-9, WA-3).
-	Owner     Questions
-	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
-	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
-	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
-	Installer Installer    // runs verify_run.maintain.setup before a maintain run; nil with a setup pauses it (VF-59)
-	// Milestones moves the open milestones on before each dispatch; nil runs none (SCENARIOS MS-5 to MS-8).
-	Milestones Milestones
-	// ReloadWait bounds how long Reconfigure waits for the loop to take a config; zero is ReloadWait (CR-11).
-	ReloadWait time.Duration
-}
 
 // Scheduler is the reactor of store events, runtime events and due timers. Only Run's goroutine touches it.
 type Scheduler struct {
@@ -172,19 +30,16 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// saving: tasks whose paused work is saved (stuck question waits); salvaging: cancelled work pushed (SP-36).
-	saving, salvaging map[model.TaskID]bool
-	budgets           budgetPass
-	// picking holds the slot of each task whose picker or planner runs.
-	picking map[model.TaskID]reservation
+	// salvaging: cancelled work pushed (SP-36).
+	salvaging map[model.TaskID]bool
+	budgets   budgetPass
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
-	// stopped are the projects a consumed pause holds until they are resumed; gaps the reserve gap scans (CH-74).
-	stopped                map[string]bool
-	gaps                   gapState
-	retryAt, deferredSince time.Time
-	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
-	reconcileAt, retentionAt time.Time
+	// stopped are the projects a consumed pause holds until they are resumed.
+	stopped map[string]bool
+	retryAt time.Time
+	// retentionAt is when the next telemetry retention pass (OB-17) runs; zero runs it at the first step.
+	retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	// netDown tracks the spawn network outage of each task (SCENARIOS SP-32).
@@ -200,19 +55,12 @@ type Scheduler struct {
 	MergeQueue
 	// GateControl owns the gate and review state (spec: docs/dev/spec/sched.md, Components).
 	GateControl
-	// prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
-	prReading, stuckReads map[model.TaskID]bool
-	heads                 headState
-	scopeChecked          map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
-	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
-	inflight map[string]leased
-	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
-	unreported map[string]leased
-	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
-	// cutReviews: the review leases with a result file a stop left; hookResults: those of merge leases (RP-21 to RP-25).
-	cutReviews  []store.Lease
-	hookResults map[model.TaskID]string
-	descReview  map[model.TaskID]string // OC-30: description fingerprint seen
+	// stuckReads: MG-16 reads the gate.
+	stuckReads   map[model.TaskID]bool
+	heads        headState
+	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
+	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
+	descReview   map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
 	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
@@ -225,9 +73,6 @@ type Scheduler struct {
 	verifyOut   map[model.TaskID]VerifyOutcome
 	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
 	verifyWaits map[model.TaskID]string
-	// repairs counts the reconcile repairs per task and reason, quiet the last event the loop caused (WD-11).
-	repairs map[model.TaskID][]store.Repair
-	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
 	// releaseReading marks a project whose release PR read runs off the loop (MG-31).
@@ -240,15 +85,16 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	// gateSince: each gate episode's start; driverless, undriven: the pass's driverless tasks (WD-30); reapScans: SW-7.
-	gateSince             map[model.TaskID]time.Time
-	undriven              undrivenState
-	driverless, reapScans int
-	sweepErr              map[string]string
+	reapScans   int // SW-7
+	sweepErr    map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
 	Timers
+	// Reconciler owns the reconcile pass, the restart and the lease state (spec: docs/dev/spec/sched.md, Components).
+	Reconciler
+	// Admission owns the dispatch, the slots and the parked PRs (spec: docs/dev/spec/sched.md, Components).
+	Admission
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -262,19 +108,18 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
-		inflight: map[string]leased{}, unreported: map[string]leased{},
-		hookResults: map[model.TaskID]string{},
-		verified:    map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
-		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
+		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
+	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

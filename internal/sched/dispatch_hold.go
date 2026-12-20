@@ -11,7 +11,7 @@ import (
 )
 
 // consumePause clears a pending pause before the project's next worker of task and stops the project (FP-2).
-func (s *Scheduler) consumePause(ctx context.Context, p config.Project, task model.Task) (bool, error) {
+func (s *Admission) consumePause(ctx context.Context, p config.Project, task model.Task) (bool, error) {
 	paused := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		var err error
@@ -22,7 +22,7 @@ func (s *Scheduler) consumePause(ctx context.Context, p config.Project, task mod
 		return false, fmt.Errorf("sched: consume the pause of %s: %w", p.Name, err)
 	}
 	if paused {
-		s.stopped[p.Name] = true
+		s.host.stoppedProjects()[p.Name] = true
 		s.logFor(p.Name, "", "").InfoContext(ctx, "sched: paused before the next worker")
 	}
 	return paused, nil
@@ -33,7 +33,7 @@ const HoldPassedDetail = "expedited fix lane task starts past ci hold "
 
 // dispatchHold is the hold that keeps a fresh worker from task t: an expedited fix-lane task passes every ci hold, and
 // its first pass is logged and recorded (SCENARIOS MG-8). The caller names the project in an error.
-func (s *Scheduler) dispatchHold(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
+func (s *Admission) dispatchHold(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
 	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
 	if err != nil {
 		return model.Hold{}, false, err
@@ -57,7 +57,7 @@ func (s *Scheduler) dispatchHold(ctx context.Context, p config.Project, t model.
 }
 
 // notePassed appends hold_passed for task id past ci hold h and logs it, once per task.
-func (s *Scheduler) notePassed(ctx context.Context, p config.Project, id model.TaskID, h model.Hold) error {
+func (s *Admission) notePassed(ctx context.Context, p config.Project, id model.TaskID, h model.Hold) error {
 	added := false
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.LastTaskEvent(ctx, id, model.EventHoldPassed); !errors.Is(err, store.ErrNotFound) {
@@ -94,7 +94,7 @@ func hookHold(p config.Project) (model.HoldKind, string) {
 }
 
 // heldBack reports whether hold or a branch wait (SP-36, SP-37) keeps task t from a fresh worker.
-func (s *Scheduler) heldBack(ctx context.Context, p config.Project, t model.Task,
+func (s *Admission) heldBack(ctx context.Context, p config.Project, t model.Task,
 	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
 	_, held, err := hold(ctx, p, t)
 	if err != nil {
@@ -103,5 +103,5 @@ func (s *Scheduler) heldBack(ctx context.Context, p config.Project, t model.Task
 	if held {
 		return true, nil
 	}
-	return s.branchWait(ctx, p, t)
+	return s.host.branchWait(ctx, p, t)
 }

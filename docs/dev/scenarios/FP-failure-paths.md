@@ -10,7 +10,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 **FP-2**
 - The stop file ends the loop `stopped on request` before the next worker, and is consumed.
 - A consumed pause keeps the project stopped across a daemon restart until `resume`.
-- Source: `loop.sh:414`. Test: `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
+- Source: `loop.sh:414`. Test: `internal/sched/admission_test.go`, `cmd/fanin/cmd_owner_test.go`, `internal/api/owner_routes_test.go`, `internal/owner/commands_test.go`, `internal/store/pause_test.go`. Mark: CHANGES (`fanin pause`).
 
 **FP-3**
 - `ISSUE #n` from an analysis: close the pane and end `done: analysis needs-owner <url>`.
@@ -69,7 +69,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 **FP-12**
 - A step error that belongs to one project (its event, timer, slot fill, owner hand-off or merge) holds only that
   project for `RetryAfter`; the other projects keep reading events and starting workers.
-- Source: —. Test: `internal/sched/events_test.go`. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched/admission_test.go`, `internal/sched/events_test.go`. Mark: CHANGES (new).
 
 **FP-13**
 - `fanin pause <project> --for <duration>` (and `POST /api/v1/projects/{p}/pause` with `{"for": "2h"}`) stores

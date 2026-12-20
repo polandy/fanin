@@ -69,16 +69,16 @@ func leaseTerm(p config.Project, kind model.LeaseKind) time.Duration {
 
 // takeLease stores the lease of an activity of task id and returns it with the ctx the activity runs under; the
 // ctx ends when the lease ends or expires.
-func (s *Scheduler) takeLease(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
+func (s *Reconciler) takeLease(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 	subject string, expired func(context.Context) error) (store.Lease, context.Context, error) {
 	return s.takeLeaseAt(ctx, p, id, kind, subject, "", expired)
 }
 
 // takeLeaseAt is takeLease for an activity that leaves its result in the file result, read at the next start.
-func (s *Scheduler) takeLeaseAt(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
+func (s *Reconciler) takeLeaseAt(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 	subject, result string, expired func(context.Context) error) (store.Lease, context.Context, error) {
-	if !kind.GoesOnInDrain() || s.stopping() {
-		if err := s.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
+	if !kind.GoesOnInDrain() || s.host.stopping() {
+		if err := s.host.refuseInDrain(ctx, p, id, string(kind), subject); err != nil {
 			return store.Lease{}, nil, fmt.Errorf("sched: take the %s lease of task %s: %w", kind, id, err)
 		}
 	}
@@ -94,10 +94,10 @@ func (s *Scheduler) takeLeaseAt(ctx context.Context, p config.Project, id model.
 
 // endLease ends the lease of an activity that returned; false means the lease ended before, or the store cannot
 // say, and the result must not apply.
-func (s *Scheduler) endLease(ctx context.Context, l store.Lease) bool {
+func (s *Reconciler) endLease(ctx context.Context, l store.Lease) bool {
 	ended, err := s.d.Store.EndLease(ctx, l)
 	if err != nil {
-		s.fail(ctx, fmt.Errorf("sched: end the %s lease of task %s: %w", l.Kind, l.TaskID, err))
+		s.host.fail(ctx, fmt.Errorf("sched: end the %s lease of task %s: %w", l.Kind, l.TaskID, err))
 		return false
 	}
 	if a, ok := s.inflight[l.Token]; ok {
@@ -111,7 +111,7 @@ func (s *Scheduler) endLease(ctx context.Context, l store.Lease) bool {
 }
 
 // inFlight reports whether this process runs an activity of kind for task id.
-func (s *Scheduler) inFlight(id model.TaskID, kind model.LeaseKind) bool {
+func (s *Reconciler) inFlight(id model.TaskID, kind model.LeaseKind) bool {
 	for _, a := range s.inflight {
 		if a.lease.TaskID == id && a.lease.Kind == kind {
 			return true
@@ -121,7 +121,7 @@ func (s *Scheduler) inFlight(id model.TaskID, kind model.LeaseKind) bool {
 }
 
 // hasLease reports whether the store holds a lease of kind for task id; an unreadable store is an error.
-func (s *Scheduler) hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error) {
+func (s *Reconciler) hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error) {
 	held, err := s.d.Store.HasLease(ctx, id, kind)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the %s lease of task %s: %w", kind, id, err)
@@ -131,7 +131,7 @@ func (s *Scheduler) hasLease(ctx context.Context, id model.TaskID, kind model.Le
 
 // expireLeases ends every expired lease of a scheduled project, each with a reconciled event, and restarts or
 // reports the activity it covered (SCENARIOS WD-9).
-func (s *Scheduler) expireLeases(ctx context.Context, leases []store.Lease) error {
+func (s *Reconciler) expireLeases(ctx context.Context, leases []store.Lease) error {
 	for token, a := range s.unreported {
 		if err := s.reportExpired(ctx, a); err != nil {
 			return err
@@ -140,7 +140,7 @@ func (s *Scheduler) expireLeases(ctx context.Context, leases []store.Lease) erro
 	}
 	now := s.d.Clock.Now()
 	for _, l := range leases {
-		p, ok := s.project(l.Project)
+		p, ok := s.host.project(l.Project)
 		if !ok || !l.Expired(now) {
 			continue
 		}
@@ -171,7 +171,7 @@ func (s *Scheduler) expireLeases(ctx context.Context, leases []store.Lease) erro
 }
 
 // reportExpired restarts or reports the activity a whose lease expired.
-func (s *Scheduler) reportExpired(ctx context.Context, a leased) error {
+func (s *Reconciler) reportExpired(ctx context.Context, a leased) error {
 	if a.expired == nil {
 		return nil
 	}
@@ -183,13 +183,13 @@ func (s *Scheduler) reportExpired(ctx context.Context, a leased) error {
 
 // dropStaleLeases ends the leases a process before this one left: their activities died with it (SCENARIOS WD-9).
 // It keeps the review and merge leases with a result file for resume to act on (SCENARIOS RP-21 to RP-25).
-func (s *Scheduler) dropStaleLeases(ctx context.Context) error {
+func (s *Reconciler) dropStaleLeases(ctx context.Context) error {
 	ls, err := s.d.Store.Leases(ctx)
 	if err != nil {
 		return fmt.Errorf("sched: resume: read the leases of the process before: %w", err)
 	}
 	for _, l := range ls {
-		if _, ok := s.project(l.Project); !ok || l.Result == "" {
+		if _, ok := s.host.project(l.Project); !ok || l.Result == "" {
 			continue
 		}
 		switch l.Kind {
@@ -199,7 +199,7 @@ func (s *Scheduler) dropStaleLeases(ctx context.Context) error {
 			s.hookResults[l.TaskID] = l.Result
 		}
 	}
-	for _, p := range s.projects {
+	for _, p := range s.host.projectList() {
 		n, err := s.d.Store.DropLeases(ctx, p.Name)
 		if err != nil {
 			return fmt.Errorf("sched: resume: drop the leases of project %s: %w", p.Name, err)

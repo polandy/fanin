@@ -1,45 +1,39 @@
 package sched
 
 import (
-	"cmp"
 	"context"
-	"crypto/rand"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/hygiene"
-	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/prompt"
-	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
-	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
-func (s *Scheduler) dispatch(ctx context.Context) error {
-	_, limited := s.quotaUntil()
-	for _, p := range s.projects {
-		if s.errHeld(p.Name) || limited {
+func (s *Admission) dispatch(ctx context.Context) error {
+	_, limited := s.host.quotaUntil()
+	for _, p := range s.host.projectList() {
+		if s.host.errHeld(p.Name) || limited {
 			continue
 		}
-		if err := s.fillGapped(ctx, p); err != nil {
+		if err := s.host.fillGapped(ctx, p); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
-			s.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
+			s.host.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
 		}
 	}
-	return s.checkLiveness(ctx)
+	return s.host.checkLiveness(ctx)
 }
 
 // fill starts the project's start now tasks, then its ready tasks, owner tasks first, until no slot or no task is left.
-func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
-	if err := s.fillFirst(ctx, p); err != nil {
+func (s *Admission) fill(ctx context.Context, p config.Project) error {
+	if err := s.host.fillFirst(ctx, p); err != nil {
 		return err
 	}
-	for !s.stopped[p.Name] && s.gaps.scans[p.Name] == 0 {
+	for !s.host.paused(p.Name) && s.gaps.scans[p.Name] == 0 {
 		load, err := s.load(ctx, p)
 		if err != nil {
 			return err
@@ -47,43 +41,51 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 		if err := s.reserveReturns(ctx, p, &load); err != nil {
 			return err
 		}
-		slot := load.free(p.MaxParallel)
-		next := s.nextTask
+		slot, next := s.slotFor(load, p)
 		if slot == 0 {
-			next = s.fixLaneTask
-			if slot = load.free(p.MaxParallel + laneSlots(p)); slot == 0 {
-				if slot = load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots); slot == 0 {
-					return nil
-				}
-				next = s.holdFixTask
-			}
+			return nil
 		}
 		task, ok, err := next(ctx, p)
 		if err != nil || !ok {
 			return err
 		}
-		if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		if err := s.begin(ctx, p, task, slot, load.taken); err != nil {
+		if err := s.startPicked(ctx, p, task, slot, load.taken); err != nil {
 			return err
 		}
-		if task.FixLane {
-			if err := s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil); err != nil {
-				return err
-			}
-		}
 	}
-	return s.fillPausedLane(ctx, p)
+	return s.host.fillPausedLane(ctx, p)
+}
+
+// slotFor is the free slot of the next start and the pick that fills it: a ready task within max_parallel, else a
+// fix-lane task in a lane slot, else the fix task of an active ci hold; slot 0 when none is free.
+func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Context, config.Project) (model.Task, bool, error)) {
+	if slot := load.free(p.MaxParallel); slot != 0 {
+		return slot, s.nextTask
+	}
+	if slot := load.free(p.MaxParallel + laneSlots(p)); slot != 0 {
+		return slot, s.fixLaneTask
+	}
+	return load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots), s.holdFixTask
+}
+
+// startPicked begins task in slot unless the quota gate holds it, and records a fix-lane start.
+func (s *Admission) startPicked(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
+	if start, err := s.host.quotaGate(ctx, p, task); err != nil || !start {
+		return err
+	}
+	if err := s.begin(ctx, p, task, slot, taken); err != nil {
+		return err
+	}
+	if task.FixLane {
+		return s.host.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil)
+	}
+	return nil
 }
 
 // nextTask returns the first unblocked ready task: high, normal, then low, then open PR, then milestone work (MS-4),
 // then owner, then one that overlaps no active PR, then the owner's rank, then task ID (CH-6, CH-7, CH-25, CH-42). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
-func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	ready, err := s.d.Store.Ready(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
@@ -100,15 +102,15 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	backoff, err := s.backingOff(ctx, p.Name)
+	backoff, err := s.host.backingOff(ctx, p.Name)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	overlap := s.overlapping(ctx, p, ready, open, fixes)
+	overlap := s.host.overlapping(ctx, p, ready, open, fixes)
 	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.quotaSkips(t.ID) || s.fresh.hold[t.ID] {
+		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.host.quotaSkips(t.ID) || s.host.freshHeld(t.ID) {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -117,45 +119,52 @@ func (s *Scheduler) nextTask(ctx context.Context, p config.Project) (model.Task,
 			}
 			continue
 		}
-		if fixes[t.ID] {
-			busy, err := laneBusy(ctx, t.ID)
-			if err != nil {
-				return model.Task{}, false, err
-			}
-			if busy {
-				continue
-			}
-		}
-		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
-			return t, err == nil, err
+		if picked, ok, err := s.tryReady(ctx, p, t, fixes[t.ID], laneBusy); err != nil || ok {
+			return picked, ok, err
 		}
 	}
 	return model.Task{}, false, s.watchParked(ctx, p, open, ceiling, true)
 }
 
+// tryReady picks admitted task t unless its fix lane is busy or a dispatch hold keeps it back.
+func (s *Admission) tryReady(ctx context.Context, p config.Project, t model.Task, fix bool,
+	laneBusy func(context.Context, model.TaskID) (bool, error)) (model.Task, bool, error) {
+	if fix {
+		busy, err := laneBusy(ctx, t.ID)
+		if err != nil || busy {
+			return model.Task{}, false, err
+		}
+	}
+	held, err := s.heldBack(ctx, p, t, s.dispatchHold)
+	if err != nil {
+		return t, false, err
+	}
+	return t, !held, nil
+}
+
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
 // task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9).
-func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
+func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
 	if task.Shape == model.ShapePlan {
-		return s.beginPlan(ctx, p, task, slot)
+		return s.host.beginPlan(ctx, p, task, slot)
 	}
-	cont, err := s.continueFresh(ctx, p, task)
+	cont, err := s.host.continueFresh(ctx, p, task)
 	if err != nil || cont.held {
 		return err
 	}
 	if cont.ok {
-		if lead, ok, err := s.runaway(ctx, task.ID); err != nil || ok {
+		if lead, ok, err := s.host.runaway(ctx, task.ID); err != nil || ok {
 			if err != nil {
 				return err
 			}
-			return s.parkRunaway(ctx, p, cont.last, lead)
+			return s.host.parkRunaway(ctx, p, cont.last, lead)
 		}
 		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
 	}
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
-	l, actx, err := s.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
+	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
 		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
 		return nil
 	})
@@ -163,17 +172,17 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 		return err
 	}
 	if paused, err := s.consumePause(ctx, p, task); err != nil || paused {
-		s.endLease(ctx, l)
+		s.host.endLease(ctx, l)
 		return err
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
-	s.goCounted(actx, log, func(ctx context.Context) {
+	s.host.goCounted(actx, log, func(ctx context.Context) {
 		res, err := s.d.Picker.Pick(ctx, req)
-		s.post(ctx, func(ctx context.Context) {
-			if ctx.Err() != nil || !s.endLease(ctx, l) {
+		s.host.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || !s.host.endLease(ctx, l) {
 				return
 			}
 			s.picked(ctx, p, task.ID, slot, res, err)
@@ -184,7 +193,7 @@ func (s *Scheduler) begin(ctx context.Context, p config.Project, task model.Task
 
 // picked spawns the picked task, ends the task idle on NOTHING (PK-3), and spawns with no hint on a failed
 // pick, so the worker chooses its own task (PK-4).
-func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskID, slot int, res pick.Result,
+func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskID, slot int, res pick.Result,
 	perr error) {
 	delete(s.picking, id)
 	if ctx.Err() != nil {
@@ -193,33 +202,33 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 	log := s.logFor(p.Name, id, "")
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
-		s.fail(ctx, fmt.Errorf("sched: read task %s after its pick: %w", id, err))
+		s.host.fail(ctx, fmt.Errorf("sched: read task %s after its pick: %w", id, err))
 		return
 	}
 	if task.State != model.TaskQueued {
 		return
 	}
 	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {
-		s.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
+		s.host.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
 	} else if held {
 		log.InfoContext(ctx, "sched: "+heldDetail(h), "hold", h.ID, "reason", h.Reason)
 		return
 	}
 	if adm, err := s.admit(ctx, p, task); err != nil {
-		s.fail(ctx, fmt.Errorf("sched: read the open PRs of %s before a spawn: %w", p.Name, err))
+		s.host.fail(ctx, fmt.Errorf("sched: read the open PRs of %s before a spawn: %w", p.Name, err))
 		return
 	} else if !adm.Admit {
 		log.InfoContext(ctx, "sched: "+adm.Reason())
 		return
 	}
-	if err := s.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {
-		s.fail(ctx, err)
+	if err := s.host.recordUsage(ctx, p, id, model.PhasePick, pickUsageWhat, p.Roles.Picker.Model, res.Usage); err != nil {
+		s.host.fail(ctx, err)
 		return
 	}
 	if res.Fallback {
 		if err := s.recordPickFallback(ctx, p, id, perr); err != nil {
-			s.fail(ctx, err)
+			s.host.fail(ctx, err)
 			return
 		}
 	}
@@ -229,13 +238,13 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 		log.WarnContext(ctx, "sched: pick failed, the worker chooses its own task", "err", perr)
 	case res.Idle:
 		log.InfoContext(ctx, "sched: picker found nothing, no worker started", "reason", res.Reason)
-		s.end(ctx, task, IdleDetail+res.Reason, false)
+		s.host.end(ctx, task, IdleDetail+res.Reason, false)
 		return
 	default:
 		hint, mdl = res.Task, res.Model
 	}
 	if err := s.spawn(ctx, p, task, slot, hint, mdl); err != nil {
-		s.fail(ctx, err)
+		s.host.fail(ctx, err)
 	}
 }
 
@@ -243,33 +252,26 @@ func (s *Scheduler) picked(ctx context.Context, p config.Project, id model.TaskI
 const IdleDetail = "idle: "
 
 // spawn writes the run row, then starts the worker in the background; a failed spawn is a failed run (SP-8).
-func (s *Scheduler) spawn(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked string) error {
+func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked string) error {
 	return s.spawnRun(ctx, p, task, slot, hint, picked, "", prompt.Handover{})
 }
 
 // spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason.
-func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
+func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
-	var doc string
-	if ho.Reason != "" {
-		tree, ok, err := s.treeFor(ctx, p, task, hint)
-		if err != nil {
-			return err
-		}
-		if ok {
-			ho.Worktree, ho.Branch = tree.Path, cmp.Or(ho.Branch, tree.Branch)
-		}
-		doc = ho.Markdown()
+	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
+	if err != nil {
+		return err
 	}
 	spec, choice, err := s.spec(ctx, p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
-		s.end(ctx, task, err.Error(), true)
+		s.host.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
 	}
-	delete(s.quota.plan.fallback, task.ID)
-	s.beforeSpawn(task.ID)
+	s.host.dropFallback(task.ID)
+	s.host.beforeSpawn(task.ID)
 	var run model.Run
 	var superseded []model.Run
 	paused := false
@@ -283,22 +285,8 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		n, err := nextRunNumber(ctx, tx, task.ID)
-		if err != nil {
-			return err
-		}
-		run = model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
-			Token: model.Token(rand.Text()), Worker: model.Worker{Agent: AgentName(task.ID, n)}}
-		if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
-			return err
-		}
-		if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, StuckStartedAnswer); err != nil {
-			return err
-		}
-		if err := tx.SetTaskModelChoice(ctx, task.ID, choice.Model, choice.Rule); err != nil {
-			return err
-		}
-		return tx.CreateRun(ctx, run)
+		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		return err
 	})
 	if editedSinceRead(ctx, log, err) {
 		return nil
@@ -307,90 +295,13 @@ func (s *Scheduler) spawnRun(ctx context.Context, p config.Project, task model.T
 		return fmt.Errorf("sched: spawn task %s: %w", task.ID, err)
 	}
 	if paused {
-		s.stopped[p.Name] = true
+		s.host.stoppedProjects()[p.Name] = true
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
-	s.closeSuperseded(ctx, p, superseded)
-	s.launch(ctx, p, task, run, spec)
+	s.host.closeSuperseded(ctx, p, superseded)
+	s.host.launch(ctx, p, task, run, spec)
 	return nil
-}
-
-// spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends
-// with its handover.
-func (s *Scheduler) spec(ctx context.Context, p config.Project, task model.Task, hint, picked, handover string) (runtime.RunSpec,
-	config.ModelChoice, error) {
-	kind, fb := s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind))
-	if wk, ok := s.d.Config.WorkerKinds[kind]; !ok || wk.Runtime != config.RuntimeHerdr {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: worker kind %q has runtime %q; workers run on %s",
-			ErrWorkerKind, task.ID, kind, wk.Runtime, config.RuntimeHerdr)
-	}
-	forgeKind := s.d.Config.Forges[p.Forge].Kind
-	if kind == intake.KindOpencode && (forgeKind != config.ForgeGitHub || task.Shape != model.ShapePR) {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("%w: task %s: opencode runs %s tasks of GitHub projects only; project %s "+
-			"has forge kind %q and the task is %s; use a Claude worker", ErrWorkerKind, task.ID, model.ShapePR, p.Name,
-			forgeKind, task.Shape)
-	}
-	wp := p
-	wp.WorkerKind, wp.Model = kind, cmp.Or(task.ProjectModel, p.Model)
-	choice, err := s.modelFor(wp, task, picked, fb)
-	if err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
-	}
-	spec := runtime.RunSpec{TaskID: task.ID, Project: p.Name, Worktree: p.Path, Title: task.Title, Model: choice.Model,
-		Base: p.Base, Runtime: p.WorkerRuntime}
-	if kind == intake.KindOpencode {
-		spec.Kind = runtime.KindOpencode
-	}
-	tree, ok, err := s.treeFor(ctx, p, task, hint)
-	if err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, err
-	}
-	if ok {
-		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
-	}
-	rules, err := p.LoadInstructions()
-	if err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
-	}
-	vars := prompt.Vars{Repo: p.Path, Base: p.Base, Hint: hint, Worktree: spec.Worktree, Branch: spec.Branch, PR: task.PR,
-		Instructions: rules, PRRules: hygiene.Describe(p), Handover: handover, NonRoutine: faninmcp.NonRoutineText(),
-		RedCauses: s.taskRedCauses(ctx, p, task), Memory: s.taskMemory(ctx, p, task)}
-	if p.Quality != nil {
-		vars.Mirror = p.Quality.Mirror
-	}
-	if vars.OwnerAnswers, err = s.ownerAnswers(ctx, task.ID); err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
-	}
-	if err = s.promptExtras(ctx, p, &vars); err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
-	}
-	if name := promptName(kind, task.Shape, forgeKind); name == prompt.Worker {
-		spec.Prompt, err = prompt.RenderWorker(prompt.Facts{Explicit: task.OwnerTask,
-			Continue: task.Branch != "" || handover != ""}, vars)
-	} else {
-		spec.Prompt, err = prompt.Render(name, vars)
-	}
-	if err != nil {
-		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
-	}
-	return spec, choice, nil
-}
-
-// promptName picks the worker template by worker kind, task shape and forge.
-func promptName(kind string, shape model.Shape, forge string) prompt.Name {
-	gitea := forge == config.ForgeGitea
-	switch {
-	case kind == intake.KindOpencode:
-		return prompt.WorkerOC
-	case shape != model.ShapePR && gitea:
-		return prompt.WorkerGiteaAnalyze
-	case shape != model.ShapePR:
-		return prompt.WorkerAnalyze
-	case gitea:
-		return prompt.WorkerGitea
-	}
-	return prompt.Worker
 }
 
 // RunID is the ID of the task's run number n.

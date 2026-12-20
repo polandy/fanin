@@ -97,7 +97,7 @@ again, no second worker is started, no second run exists.
 - Given: a step that fails on a store write and leaves a task without its activity, e.g. a lost gate-read lease.
 - Then: the retry after `RetryAfter` also runs the reconciliation pass, which starts the lost activity again; it does
   not wait for the next `ReconcileEvery`.
-- Source: arch review E19. Test: `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
+- Source: arch review E19. Test: `internal/sched/reconciler_test.go`, `internal/sched/crash_merge_test.go`. Mark: CHANGES (new).
 
 **RP-16**
 - Given: fanind in drain (`fanin drain` or a stop).
@@ -136,7 +136,7 @@ again, no second worker is started, no second run exists.
   the verdict; the review lease names that file.
 - Then: the start applies the verdict from the file once, through the same path as a live result, and drops the
   lease: one `review_result`, no second review, no worktree cleared; the PR merges once.
-- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/store/lease_test.go`.
+- Source: arch review E02. Test: `internal/sched/reconciler_test.go`, `internal/sched/restart_results_test.go`, `internal/store/lease_test.go`.
   Mark: CHANGES (new).
 
 **RP-22**
@@ -159,7 +159,7 @@ again, no second worker is started, no second run exists.
 - Then: the start records the outcome once from the file: exit 0 is `hook_finished`, lifts the running hold and ends
   the task `merged #<n>`; any other exit is `hook_failed`, keeps the hold as `failed: <last line>` and ends the task
   `ERROR #<n>: post-merge hook failed: <last line>`. The hook does not run again.
-- Source: arch review E02. Test: `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
+- Source: arch review E02. Test: `internal/sched/reconciler_test.go`, `internal/sched/restart_results_test.go`, `internal/hook/hook_test.go`.
   Mark: CHANGES (new).
 
 **RP-25**
@@ -355,7 +355,7 @@ again, no second worker is started, no second run exists.
   timer, keep the held merge, merge again, end the merged task by its hook facts). A stored phase of another state or
   an unknown phase fails the start (`sched.ErrPhaseMismatch`, `store.ErrCorrupt`), never a guess; a task with no
   stored phase resumes by the phase `DerivePhase` gives.
-- Source: owner task fanin-493 (arch review E07). Test: `internal/sched/restart_phase_table_test.go`. Mark: NEW.
+- Source: owner task fanin-493 (arch review E07). Test: `internal/sched/reconciler_test.go`, `internal/sched/restart_phase_table_test.go`. Mark: NEW.
 
 **RP-51**
 - Given: an `owner_go` given while fanind was down and before the project's event cursor, its event pruned from the

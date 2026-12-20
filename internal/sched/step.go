@@ -9,6 +9,9 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 )
 
+// RetryAfter is how long the loop waits before it retries a step that failed on a store read or write.
+const RetryAfter = 30 * time.Second
+
 // step reads new store events, fires due timers and fills free slots; it writes nothing when nothing changed.
 func (s *Scheduler) step(ctx context.Context) {
 	for p, until := range s.errHold {
