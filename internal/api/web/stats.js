@@ -525,12 +525,15 @@ function head(c, range, project) {
     el('p', { class: 'stats-sub muted' }, when + ' · ' + (project || 'all projects')));
 }
 
+// HSCROLL_PROJECTS_REASON names why the project row may scroll sideways (the sideways-scroll check's allowlist, UI-R45).
+const HSCROLL_PROJECTS_REASON = 'redesign pending, see Statistics mockup';
+
 function toolbar(range, project) {
   const seg = (label, on, onclick, extra = null) => el('button', { type: 'button', 'aria-pressed': String(on), onclick }, extra, label);
   return el('div', { class: 'stats-tools' },
     el('div', { class: 'stats-range', role: 'group', 'aria-label': 'Range' },
       STATS_RANGES.map((r) => seg(r, r === range, () => statsGo(r, project)))),
-    el('div', { class: 'stats-projects', role: 'group', 'aria-label': 'Project' },
+    el('div', { class: 'stats-projects', role: 'group', 'aria-label': 'Project', 'data-hscroll': HSCROLL_PROJECTS_REASON },
       seg('All projects', !project, () => statsGo(range, '')),
       snap.projects.map((p) => seg(p, p === project, () => statsGo(range, p),
         el('span', { class: 'stats-dot', 'aria-hidden': 'true', style: '--pc:' + projectColor(p) })))));
