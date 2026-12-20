@@ -161,7 +161,7 @@ beside the name, and is never a text colour or a state.
 | Radius | `--r-1` 6 px (controls, chips), `--r-2` 10 px (cards, rows, nodes, tiles), `--r-3` 12 px (overlays, the pipeline frame), `--r-pill` (pills, badges, meters) |
 | Elevation | 0: border only (page, cards). 1: `--shadow-1` (a side panel that pushes content, the live view). 2: `--shadow-2` on `--overlay` (drawer, sheet, dialog, menu). A card never has a shadow. |
 | Layers | `--z-sticky` 10, `--z-header` 30, `--z-tabbar` 35, `--z-overlay` 40, `--z-menu` 45, `--z-sheet` 50, `--z-skip` 60, `--z-splash` 70 |
-| Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton |
+| Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton and the header mark while reconnecting (its wedges pulse in turn; under reduced motion they stand dimmed) |
 | Targets | `--target` 44 px, `--target-main` 52 px, `--target-gap` 8 px, `--target-fine` 32 px (mouse) |
 
 ### Platform variables
@@ -385,6 +385,7 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D32 | "Being fixed": neutral text (Projects mockup) or warn? | `--warn` text or border in every view (owner 2026-12-20). | One meaning, one colour (P3); warn is not amber, so "nothing for you to do" stays clear. |
 | D33 | The Stats range on a phone: nine chips wrapping into three rows, a select, or a fixed row? | One row of four equal buttons, 24h, 7d, 30d and More; More names the chosen preset and opens a sheet with every preset and the calendar (fanin-1052, Variant A approved 2026-12-17). | The quick filters stay one tap away and the row never wraps or scrolls. |
 | D34 | Many projects: chips with "+N", chips on the desktop and a button on the phone, or one multiselect button? | One multiselect button on every device (fanin-1052). | It never grows with the number of projects, so it cannot overflow at 360 px, and it is one pattern. |
+| D35 | The header's brand: the word "fanin" as text, or the logo? | The brand horizontal lockup in the h1 at a 28 px mark (mark and wordmark from 700 px, the mark alone below), tokens `--mark` and `--brand-amber`, an `sr-only` "fanin", no link; the first-load splash hands its logo over to it (variant C "Merge"); the wedges pulse while the stream is not live (owner 2026-12-16, [ui.md](spec/ui.md#header-logo-scenarios-ui-r50), [web-splash.md](spec/web-splash.md#handoff)). | The brand appears where the owner looks first, and the splash ends where the app begins instead of fading out; the header keeps its height, so nothing shifts. |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail
