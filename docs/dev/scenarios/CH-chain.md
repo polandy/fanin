@@ -655,3 +655,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   keeps the ui task queued as before.
 - Source: owner request 2026-12-19 (fanin-1074). Test: `internal/model/serial_lanes_test.go`,
   `internal/sched/serial_lanes_test.go`. Mark: CHANGES (new).
+
+**CH-70**
+- Given: a PR whose only red status is `fanin/clash` (`clash with #770: number 0105 of series migrations/(\d{4})_`),
+  CI and review green.
+- Then: the gate answers RED with cause `clash`, not `ci` (on GitHub, Gitea and the mirror gate; a running CI check
+  does not hold it back, and beside a failed check it rides along in `Also`). The worker gets `nudge-clash` naming
+  the other PR, the number and that its PR yields and renumbers onto the next free number after the other PR's; no
+  failed CI log is read and no fix round is counted. The push with the renumbered migration is gated as usual and
+  goes green. After `ClashNudges` (3) clash nudges a clash red goes to the owner (`ClashUnresolved`), never with
+  "the same red cause after a fix round and a diagnosis run".
+- Source: owner task fanin-1075 (a red `fanin/clash` ended in needs_owner after a fix round looked for a failed CI
+  run). Test: `internal/gate/clash_test.go`, `internal/sched/clash_red_test.go`. Mark: CHANGES (new).

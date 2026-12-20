@@ -1278,7 +1278,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53)
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53, CH-70)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -1299,6 +1299,16 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   When it is the yielding side, `fanin/clash` is posted as failure (`clash with #<n>: <slot>`), nothing merges, the
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
+
+### A red fanin/clash (CH-70)
+
+A gate red with cause `clash` (the head's `fanin/clash` failed) is no CI red: `redPR` reads no failed CI log, counts
+no fix round and runs neither triage, breaker nor diagnosis run. `clashRed` sends the worker back with `nudge-clash`;
+its note is the status description (`clash with #<n>: <slot>`, the other PR and the path or number) and the rule
+that the later PR yields and renumbers onto the next free number after the other PR's. The worker's next push is gated as usual: a renumbered head carries no `fanin/clash` failure and goes
+green. A task that got `ClashNudges` (3) clash nudges, counted over its runs as in CH-46, and is still red for a
+clash goes to the owner (`ClashUnresolved`) instead of another nudge. A clash beside failed CI checks is named in
+the fix nudge's reasons; the CI fix comes first.
 
 ### Gapless series (CH-45)
 

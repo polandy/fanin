@@ -17,8 +17,12 @@ func GitHub(pr forge.PR, t Target) Result {
 		return red(CauseClosed, fmt.Sprintf("PR is %s, not %s", pr.State, forge.StateOpen))
 	}
 	var ci []forge.Check
-	var review, verify *forge.Check
+	var review, verify, clash *forge.Check
 	for i, c := range pr.Checks {
+		if c.Name == ClashContext {
+			clash = newest(clash, &pr.Checks[i])
+			continue
+		}
 		if c.Name == VerifyContext {
 			if !c.Expected && (verify == nil || c.UpdatedAt.After(verify.UpdatedAt)) {
 				verify = &pr.Checks[i]
@@ -45,8 +49,8 @@ func GitHub(pr forge.PR, t Target) Result {
 	}
 	bad, queued, running := sortChecks(held, t.Now)
 	missing := notStarted(ci, slices.DeleteFunc(slices.Clone(t.Required), func(n string) bool { return n == VerifyContext }))
-	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, review != nil, verdict); ok {
-		return t.awaitRerun(res, pr.HeadSHA, held)
+	if res, ok := redAll(pr.Mergeable == forge.MergeableConflicted, bad, clashReason(clash), review != nil, verdict); ok {
+		return t.awaitRerun(clashHead(res, pr.HeadSHA), pr.HeadSHA, held)
 	}
 	if t.ReviewParallel && review != nil && reviewDone(review.State) && verdict != "" {
 		res := red(CauseReview, verdict)
@@ -105,9 +109,9 @@ func (t Target) awaitRerun(res Result, head string, held []forge.Check) Result {
 	return wait
 }
 
-// redAll is the one RED that names a conflict, failed checks and a review on the head that is not ready, the
-// first of them as Cause; ok is false when there is neither a conflict nor a failed check.
-func redAll(conflict bool, bad []string, reviewed bool, verdict string) (Result, bool) {
+// redAll is the one RED that names a conflict, failed checks, a red clash and a review on the head that is not
+// ready, the first of them as Cause; ok is false when there is neither a conflict, a failed check nor a clash.
+func redAll(conflict bool, bad []string, clash string, reviewed bool, verdict string) (Result, bool) {
 	var res Result
 	add := func(c Cause, reason string) {
 		if res.Verdict == "" {
@@ -122,6 +126,9 @@ func redAll(conflict bool, bad []string, reviewed bool, verdict string) (Result,
 	}
 	if len(bad) > 0 {
 		add(CauseCI, "failed: "+strings.Join(bad, ", "))
+	}
+	if clash != "" {
+		add(CauseClash, clash)
 	}
 	if res.Verdict == "" {
 		return res, false
@@ -180,10 +187,11 @@ func reviewDone(state forge.CheckState) bool {
 }
 
 // hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope and fanin/verify
-// statuses and its verify entries are none (GT-14).
+// statuses, fanin/clash and its verify entries are none (GT-14, CH-70).
 func hasCI(checks []forge.Check) bool {
 	for _, c := range checks {
-		if c.Name != scope.Context && c.Name != VerifyContext && !strings.HasPrefix(c.Name, VerifyEntryPrefix) {
+		if c.Name != scope.Context && c.Name != VerifyContext && c.Name != ClashContext &&
+			!strings.HasPrefix(c.Name, VerifyEntryPrefix) {
 			return true
 		}
 	}

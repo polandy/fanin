@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/store"
@@ -17,7 +18,7 @@ import (
 
 const (
 	// ClashContext is the commit status the merge-time backstop posts on a PR head (SCENARIOS CH-37).
-	ClashContext = "fanin/clash"
+	ClashContext = gate.ClashContext
 	// ClashDetail leads the detail of a run handed over for a clash.
 	ClashDetail = "clash "
 	// clashOK is the description of the fanin/clash status of a PR without a clash.
