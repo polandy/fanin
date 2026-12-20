@@ -98,12 +98,11 @@ type mergeEnd struct {
 	held bool
 	// red is a red re-gate: the worker gets a nudge.
 	red *gate.Result
-	// pending re-reads the gate; the merge follows its green.
-	pending bool
+	pending bool // re-reads the gate; the merge follows its green
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	carry   string // the moved head the go still covers (MG-33)
-	own     bool   // the move is only fanind's own base sync: it is not counted toward merge.moved_rounds (MG-37)
+	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
 	policy bool
 	// head is the refused head of policy, or the merged head of a record retry (RP-27).
