@@ -154,7 +154,7 @@ func TestSlotHourlySF11BackdatedAndFailures(t *testing.T) {
 	})
 	t.Run("SF-11_corrupt_capacity_event_is_an_error", func(t *testing.T) {
 		s, _ := slotRig(t)
-		if _, err := s.db.ExecContext(ctx, `UPDATE events SET attrs = '{"host":"h1","slots":"x"}' WHERE type = 'capacity_changed'`); err != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE events SET attrs = '{"host":"h1","slots":"x"}' WHERE type_id = (SELECT id FROM event_types WHERE name = 'capacity_changed')`); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.UpdateStats(ctx); err == nil {

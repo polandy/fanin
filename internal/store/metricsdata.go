@@ -80,8 +80,9 @@ func (s *Store) MetricsData(ctx context.Context) (MetricsData, error) {
 		what  string
 		query string
 	}{
-		{&d.Reviews, "reviews per verdict", `SELECT project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.verdict') END, ''), COUNT(*)
-			FROM events WHERE type = '` + string(model.EventReviewResult) + `' GROUP BY 1, 2 ORDER BY 1, 2`},
+		{&d.Reviews, "reviews per verdict", `SELECT ` + projectName + `, COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.verdict') END, ''),
+			COUNT(*) FROM events e WHERE e.type_id = (SELECT id FROM event_types WHERE name = '` +
+			string(model.EventReviewResult) + `') GROUP BY 1, 2 ORDER BY 1, 2`},
 		{&d.CIRuns, "CI runs per conclusion", `SELECT project, ` + ciConclusionLabel + `, SUM(n) FROM (` + ciCountsSQL +
 			`) GROUP BY 1, 2 ORDER BY 1, 2`},
 		{&d.CIFlakes, "CI flakes", `SELECT project, '', SUM(flakes) FROM (` + ciCountsSQL +
@@ -139,12 +140,13 @@ func (s *Store) allRunFacts(ctx context.Context) ([]model.RunFacts, error) {
 
 // questionWaits pairs the question events of each task like the facts do and returns the waits of real questions.
 func (s *Store) questionWaits(ctx context.Context) ([]float64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE type IN (?, ?) ORDER BY task_id, seq`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e
+		WHERE e.type_id IN (SELECT id FROM event_types WHERE name IN (?, ?)) ORDER BY e.task_id, e.seq`,
 		string(model.EventQuestionAsked), string(model.EventQuestionAnswered))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the question events for the metrics: %w", err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the question events for the metrics: %w", err)
 	}
@@ -163,7 +165,7 @@ func (s *Store) questionWaits(ctx context.Context) ([]float64, error) {
 }
 
 func (s *Store) slotMetrics(ctx context.Context, d *MetricsData) error {
-	changes, err := capacityChanges(ctx, s.db, 0)
+	changes, err := capacityChanges(ctx, s.evq(), 0)
 	if err != nil {
 		return err
 	}

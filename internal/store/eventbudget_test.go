@@ -189,7 +189,7 @@ func TestEventBudgetRollbackSQ23(t *testing.T) {
 	createTasks(t, s, "t1")
 	appendProgress(t, s, "t1", model.ObservationEventLimit)
 	if _, err := s.db.ExecContext(ctx, fmt.Sprintf(`CREATE TRIGGER no_suppressed BEFORE INSERT ON events
-		WHEN NEW.type = '%s' BEGIN SELECT RAISE(ABORT, 'refused'); END`, model.EventSuppressed)); err != nil {
+		WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = '%s') BEGIN SELECT RAISE(ABORT, 'refused'); END`, model.EventSuppressed)); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
 	if err := writeProgress(ctx, s, "t1", "rolled-back"); err == nil {

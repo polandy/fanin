@@ -62,12 +62,12 @@ func (s *Store) EndedTasks(ctx context.Context, q EndedTasksQuery) ([]model.Task
 
 // LastTaskEvents returns the newest limit events of task, in append order.
 func (s *Store) LastTaskEvents(ctx context.Context, task model.TaskID, limit int) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE task_id = ? ORDER BY seq DESC LIMIT ?`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? ORDER BY e.seq DESC LIMIT ?`,
 		string(task), limit)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the last %d events of task %q: %w", limit, task, err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +77,11 @@ func (s *Store) LastTaskEvents(ctx context.Context, task model.TaskID, limit int
 
 // TaskEventsOfType returns every event of type typ of task, in append order.
 func (s *Store) TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE task_id = ? AND type = ? ORDER BY seq`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+		ORDER BY e.seq`,
 		string(task), string(typ))
 	if err != nil {
 		return nil, fmt.Errorf("store: read the %s events of task %q: %w", typ, task, err)
 	}
-	return scanAll(rows, scanEvent)
+	return s.evq().all(ctx, rows)
 }
