@@ -10,8 +10,17 @@ import (
 // carriedHead returns the PR's current head when the owner's go for approved still covers it: the push only merged
 // the base. Any other new commit, or anything unreadable, returns "" and the new head asks for a go (MG-33).
 func (s *Scheduler) carriedHead(ctx context.Context, j mergeJob, approved string) string {
+	if j.goHead == "" || approved != j.goHead {
+		return ""
+	}
+	return s.baseMergedHead(ctx, j, approved)
+}
+
+// baseMergedHead returns the PR's current head when it differs from approved only by merge commits (fanind's own
+// base sync); "" for any other move or anything unreadable.
+func (s *Scheduler) baseMergedHead(ctx context.Context, j mergeJob, approved string) string {
 	bm, ok := s.d.Branches.(BaseMerges)
-	if j.goHead == "" || approved != j.goHead || !ok || s.d.Gates == nil {
+	if !ok || s.d.Gates == nil {
 		return ""
 	}
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)

@@ -448,3 +448,12 @@ These scenarios cover how merges are serialised and what happens after one.
   a head other than the gated one. The `merge.moved_rounds`-th (default 3) consecutive refusal merges nothing and asks
   the owner (needs_owner); a merge, a conflict or an owner question resets the count.
 - Source: owner task fanin-1070. Test: `internal/sched/moved_rounds_test.go`. Mark: NEW.
+
+**MG-37**
+- Given: the PR head moves only because fanind updated the branch with the base (the stale-head backstop of MG-29,
+  or a refused merge whose new head differs from the gated one by merge commits only).
+- Then: the new head is gated again and the move does not count toward `merge.moved_rounds`; a head with a worker
+  commit counts as in MG-36. Three own syncs ask no owner; two own syncs and a worker push count 1; three worker
+  pushes ask the owner. fanind always syncs a stale head: it does not skip the sync when the forge would merge
+  without it, because MG-29 gates what lands on the current base.
+- Source: owner task fanin-1080 (PR #783 parked after three own syncs). Test: `internal/sched/moved_rounds_test.go`. Mark: NEW.
