@@ -25,7 +25,7 @@ type CIFixes interface {
 
 // openCIHold opens the ci hold of a red base head: none when a lifted hold already stood for that head, else on an
 // existing fix task or a new one; lookErr is a fix PR that cannot be read, which opens no hold (SCENARIOS MG-8).
-func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.Logger, head forge.BranchHead,
+func (s *GateControl) openCIHold(ctx context.Context, p config.Project, log *slog.Logger, head forge.BranchHead,
 	red []string) (lookErr, err error) {
 	last, err := s.d.Store.LastCIBase(ctx, p.Name)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 	if fix != "" {
 		s.logFor(p.Name, fix, "").InfoContext(ctx, CIFixAdoptedLog, "sha", head.SHA)
 	}
-	_, err = s.setCIHold(ctx, p, red, head, fix)
+	_, err = s.host.setCIHold(ctx, p, red, head, fix)
 	if errors.Is(err, forge.ErrRunPending) {
 		return err, nil
 	}
@@ -57,7 +57,7 @@ func (s *Scheduler) openCIHold(ctx context.Context, p config.Project, log *slog.
 // adoptableFix returns an unfinished task of p that already fixes red: a fix task of an earlier hold, else a task
 // whose open PR has no failed or cancelled check (pending ones still gate) and touches a failing job; "" when
 // there is none (SCENARIOS MG-8).
-func (s *Scheduler) adoptableFix(ctx context.Context, p config.Project, red []string) (model.TaskID, error) {
+func (s *GateControl) adoptableFix(ctx context.Context, p config.Project, red []string) (model.TaskID, error) {
 	tasks, err := s.openFixCandidates(ctx, p.Name)
 	if err != nil {
 		return "", err
@@ -90,7 +90,7 @@ func (s *Scheduler) adoptableFix(ctx context.Context, p config.Project, red []st
 }
 
 // openFixCandidates are the unfinished tasks of project that no active ci hold names as its fix task.
-func (s *Scheduler) openFixCandidates(ctx context.Context, project string) ([]model.Task, error) {
+func (s *GateControl) openFixCandidates(ctx context.Context, project string) ([]model.Task, error) {
 	tasks, err := s.d.Store.OpenTasks(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the open tasks: %w", err)
@@ -112,7 +112,7 @@ func (s *Scheduler) openFixCandidates(ctx context.Context, project string) ([]mo
 }
 
 // taskPR returns the open PR of t: the one it was given, else the one its last run reported; 0 when none.
-func (s *Scheduler) taskPR(ctx context.Context, t model.Task) (int, error) {
+func (s *GateControl) taskPR(ctx context.Context, t model.Task) (int, error) {
 	if t.PR > 0 {
 		return t.PR, nil
 	}

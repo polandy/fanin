@@ -1,0 +1,84 @@
+package sched
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strconv"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/lesson"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// appendReviewResult appends the review_result event of res in tx, when res has a verdict; its detail is res.note,
+// else detail.
+func appendReviewResult(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, round int, detail string,
+	res reviewResult) error {
+	if res.verdict == "" {
+		return nil
+	}
+	attrs := model.Attrs{model.AttrVerdict: string(res.verdict), model.AttrRound: strconv.Itoa(round),
+		model.AttrHead: res.head}
+	if res.facts != nil {
+		attrs[model.AttrFailedFacts] = model.JoinFacts(model.FailedFacts(res.facts))
+	}
+	resultDetail := detail
+	if res.note != "" {
+		resultDetail = res.note
+	}
+	_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewResult, Project: p.Name,
+		TaskID: run.TaskID, RunID: run.ID, Detail: resultDetail, Attrs: attrs})
+	return err
+}
+
+// recordFindings records the lessons of findings, when the project has a quality ladder, and appends each as a
+// review_finding event in tx.
+func recordFindings(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, findings []model.Finding) error {
+	if p.Quality != nil {
+		hits := make([]model.LessonHit, 0, len(findings))
+		for _, f := range findings {
+			hits = append(hits, model.LessonHit{Rule: f.Rule, Text: f.Lesson, Layer: f.Layer,
+				Source: model.LessonSourceReview + string(run.TaskID)})
+		}
+		if err := lesson.Record(ctx, tx, p.Name, *p.Quality, hits); err != nil {
+			return err
+		}
+	}
+	for _, f := range findings {
+		d, err := json.Marshal(f)
+		if err != nil {
+			return fmt.Errorf("encode finding %q: %w", f.Rule, err)
+		}
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReviewFinding, Project: p.Name,
+			TaskID: run.TaskID, RunID: run.ID, Detail: string(d)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// saveReviewRound saves the blockers and the seen description of res's round in tx, or only the seen description
+// of res's PR without a round.
+func saveReviewRound(ctx context.Context, tx *store.Tx, p config.Project, run model.Run, res reviewResult) error {
+	if res.round != nil {
+		task, err := tx.Task(ctx, run.TaskID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.SaveBlockers(ctx, task, res.round.pr, res.round.out.Ledger,
+			res.round.out.FollowUps, res.round.out.Progress); err != nil {
+			return err
+		}
+		if err := tx.SaveDescriptionSeen(ctx, p.Name, res.round.pr, res.round.desc); err != nil {
+			return err
+		}
+	}
+	if res.round == nil && res.pr != 0 {
+		if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, res.desc); err != nil {
+			return err
+		}
+	}
+	return nil
+}

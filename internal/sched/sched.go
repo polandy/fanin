@@ -187,31 +187,23 @@ type Scheduler struct {
 	reconcileAt, retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
-	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
-	headReads map[model.TaskID]int
 	// netDown tracks the spawn network outage of each task (SCENARIOS SP-32).
 	netDown map[model.TaskID]netOutage
 	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
 	hygieneDown map[model.TaskID]netOutage
-	// filesReads counts the failed changed-files reads of each gating task (SCENARIOS GH-29).
-	filesReads map[model.TaskID]int
-	busy       map[model.TaskID]turnState
+	busy        map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).
 	slotWaits, drainHeld map[model.TaskID]*slotWait
-	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
-	held    map[model.TaskID]mergeJob
-	goAgain map[model.TaskID]bool
-	// readyHead is the head of a task's last green verdict, the head its merge binds to (SCENARIOS MG-20); goHead
-	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
-	readyHead map[model.TaskID]string
-	goHead    map[model.TaskID]string
-	// mergeErr: the last merge attempt errored; prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
-	mergeErr, prReading, stuckReads map[model.TaskID]bool
-	heads                           headState
-	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
-	policyRefused map[model.TaskID]string
-	movedRounds   map[model.TaskID]int  // consecutive merges the forge refused for a moved head (MG-36)
-	scopeChecked  map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
+	// held is a merge a hold paused.
+	held map[model.TaskID]mergeJob
+	// MergeQueue owns the merge state (spec: docs/dev/spec/sched.md, Components).
+	MergeQueue
+	// GateControl owns the gate and review state (spec: docs/dev/spec/sched.md, Components).
+	GateControl
+	// prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
+	prReading, stuckReads map[model.TaskID]bool
+	heads                 headState
+	scopeChecked          map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
@@ -220,18 +212,11 @@ type Scheduler struct {
 	// cutReviews: the review leases with a result file a stop left; hookResults: those of merge leases (RP-21 to RP-25).
 	cutReviews  []store.Lease
 	hookResults map[model.TaskID]string
-	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
-	reviewed             map[model.TaskID]string
-	reviewFails          map[model.TaskID]reviewFails
-	nudgedReview         map[model.RunID]reviewNudged
-	fresh                freshState              // OC-63 to OC-65: the fresh reviews of an unchanged head
-	descReview, descOnly map[model.TaskID]string // OC-30: description fingerprint seen; set in descOnly when it alone blocks
+	descReview  map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
 	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
-	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
-	reviewDrain map[model.TaskID]string
 	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).
 	deployDrainUntil time.Time
 	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
@@ -245,11 +230,8 @@ type Scheduler struct {
 	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
-	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed, releaseReading
-	// a project whose release PR read runs off the loop (MG-31).
-	ciReading, ciUnread, releaseReading map[string]bool
-	// sharedReds is the red cause each PR task was last gated red on, for the shared-red hold (SCENARIOS FX-3).
-	sharedReds map[model.TaskID]sharedSeen
+	// releaseReading marks a project whose release PR read runs off the loop (MG-31).
+	releaseReading map[string]bool
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -265,13 +247,8 @@ type Scheduler struct {
 	sweepErr              map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
-	// stalled marks each project raised as stalled until it recovers; stallWake is when the next one may be due.
-	stalled    map[string]bool
-	stallCause map[string]askedCause // newest asked stalled question and its cause, per project
-	stallWake  time.Time
-	deadlocked map[string]bool // projects whose WD-14 alarm was counted
-	// fixBlocked holds, per project, the lane tasks whose WD-27 question was raised.
-	fixBlocked map[string]map[model.TaskID]model.FixBlockReason
+	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
+	Timers
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -287,16 +264,17 @@ type Scheduler struct {
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
-		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
-		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, movedRounds: map[model.TaskID]int{}, scopeChecked: map[model.TaskID]bool{}, mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
+		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
-		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
-		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
-		reviewFails: map[model.TaskID]reviewFails{}, nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}}, descReview: map[model.TaskID]string{}, descOnly: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, reviewDrain: map[model.TaskID]string{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
-		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, stallCause: map[string]askedCause{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
+		hookResults: map[model.TaskID]string{},
+		verified:    map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
+		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
+	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

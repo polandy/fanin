@@ -98,7 +98,7 @@ func baseVerdict(checks []forge.Check) (verdict ciVerdict, red []string) {
 }
 
 // activeCIHold returns the active ci hold of project whose fix task is task; ok is false when there is none.
-func (s *Scheduler) activeCIHold(ctx context.Context, project string, task model.TaskID) (model.Hold, bool, error) {
+func (s *MergeQueue) activeCIHold(ctx context.Context, project string, task model.TaskID) (model.Hold, bool, error) {
 	holds, err := s.d.Store.Holds(ctx, project)
 	if err != nil {
 		return model.Hold{}, false, fmt.Errorf("read the holds of %s: %w", project, err)
@@ -113,22 +113,22 @@ func (s *Scheduler) activeCIHold(ctx context.Context, project string, task model
 
 // nothingReported ends a run that reported nothing; the fix task of a standing ci hold first reads the base: a fresh
 // green lifts the hold and ends the task done, else it goes to the owner and keeps the hold (SCENARIOS MG-8, MG-35).
-func (s *Scheduler) nothingReported(ctx context.Context, p config.Project, run model.Run, text string) error {
+func (s *MergeQueue) nothingReported(ctx context.Context, p config.Project, run model.Run, text string) error {
 	h, fixing, err := s.activeCIHold(ctx, p.Name, run.TaskID)
 	if err != nil {
 		return err
 	}
 	if !fixing {
-		return s.closeAnalysis(ctx, p, run, IdleDetail+text)
+		return s.host.closeAnalysis(ctx, p, run, IdleDetail+text)
 	}
 	if s.d.BaseCI == nil || h.Scope == model.HoldScopeBranches {
-		return s.askOwner(ctx, p, run, CIFixNothingDetail+text)
+		return s.host.askOwner(ctx, p, run, CIFixNothingDetail+text)
 	}
-	return s.fixNothingRead(ctx, p, run, h, text)
+	return s.host.fixNothingRead(ctx, p, run, h, text)
 }
 
 // ciHoldFixedBy returns the ci hold this task's merge lifts, or "".
-func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, error) {
+func (s *MergeQueue) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, error) {
 	h, ok, err := s.activeCIHold(ctx, j.p.Name, j.run.TaskID)
 	if err != nil || !ok {
 		return "", err
@@ -140,7 +140,7 @@ func (s *Scheduler) ciHoldFixedBy(ctx context.Context, j mergeJob) (string, erro
 // standing ci hold, a red one sets a hold with a fix task, and an unreadable read goes to the owner. A head red
 // on merge.head_only_checks alone opens no hold and lets the merge through a standing one: only a merge can turn
 // those checks green (SCENARIOS MG-8).
-func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end mergeEnd, stop, through bool) {
+func (s *MergeQueue) baseCI(ctx context.Context, j mergeJob, fixFor string) (end mergeEnd, stop, through bool) {
 	if s.d.BaseCI == nil || fixFor != "" {
 		return mergeEnd{}, false, false
 	}
@@ -167,11 +167,11 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 	}
 	switch {
 	case held && verdict == ciGreen:
-		if _, err := s.liftGreen(ctx, j.p, h, head); err != nil {
+		if _, err := s.host.liftGreen(ctx, j.p, h, head); err != nil {
 			return mergeEnd{err: err}, true, false
 		}
 	case !held && verdict == ciRed && !headOnly:
-		lookErr, err := s.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head, red)
+		lookErr, err := s.host.openCIHold(ctx, j.p, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), head, red)
 		if err != nil {
 			return mergeEnd{err: err}, true, false
 		}
@@ -185,7 +185,7 @@ func (s *Scheduler) baseCI(ctx context.Context, j mergeJob, fixFor string) (end 
 
 // healsRed reports whether a merge may heal hold h: its fix task reported nothing and the base is still on the red
 // head the hold opened for, so a merge that leaves it red keeps the hold and the next merge (SCENARIOS MG-18).
-func (s *Scheduler) healsRed(ctx context.Context, h model.Hold, sha string) (bool, error) {
+func (s *MergeQueue) healsRed(ctx context.Context, h model.Hold, sha string) (bool, error) {
 	if h.BaseSHA == "" || h.BaseSHA != sha {
 		return false, nil
 	}
@@ -206,8 +206,8 @@ func onlyHeadChecks(p config.Project, red []string) bool {
 
 // liftBecause lifts ci hold h for why, cancels its fix task and every other fix task of the project that has not
 // started (not for a branches hold, FX-2), and nudges every live worker but the fix task; lifted is false when the hold was already gone (SCENARIOS MG-8).
-func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error) {
-	dupes, err := s.openFixCandidates(ctx, p.Name)
+func (s *MergeQueue) liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error) {
+	dupes, err := s.host.openFixCandidates(ctx, p.Name)
 	if err != nil {
 		return false, err
 	}
@@ -228,32 +228,7 @@ func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.H
 			return err
 		}
 		detail := fmt.Sprintf("%s hold %s lifted: %s%s", h.Kind, h.ID, why, FixNotNeeded)
-		var ids []model.TaskID
-		if h.Scope != model.HoldScopeBranches {
-			ids = append(ids, h.FixTask)
-			for _, t := range dupes {
-				if strings.HasPrefix(t.Title, CIFixTitle) && t.ID != h.FixTask {
-					ids = append(ids, t.ID)
-				}
-			}
-		}
-		for _, id := range ids {
-			fix, err := tx.Task(ctx, id)
-			if err != nil {
-				return err
-			}
-			if fix.State != model.TaskQueued {
-				continue
-			}
-			if err := tx.SetTaskState(ctx, id, model.TaskCanceled, detail); err != nil {
-				return err
-			}
-			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: p.Name, TaskID: id,
-				Detail: detail}); err != nil {
-				return err
-			}
-		}
-		return nil
+		return cancelUnstartedFixes(ctx, tx, p.Name, liftedFixes(h, dupes), detail)
 	})
 	if err != nil {
 		return false, fmt.Errorf("lift ci hold %s of %s: %w", h.ID, p.Name, err)
@@ -273,9 +248,45 @@ func (s *Scheduler) liftBecause(ctx context.Context, p config.Project, h model.H
 	return true, nil
 }
 
+// liftedFixes are the fix tasks a lift of h cancels: its own and the project's other ci fix tasks, none for a
+// branches hold (FX-2).
+func liftedFixes(h model.Hold, dupes []model.Task) []model.TaskID {
+	if h.Scope == model.HoldScopeBranches {
+		return nil
+	}
+	ids := []model.TaskID{h.FixTask}
+	for _, t := range dupes {
+		if strings.HasPrefix(t.Title, CIFixTitle) && t.ID != h.FixTask {
+			ids = append(ids, t.ID)
+		}
+	}
+	return ids
+}
+
+// cancelUnstartedFixes cancels each of ids that is still queued, with detail, in tx.
+func cancelUnstartedFixes(ctx context.Context, tx *store.Tx, project string, ids []model.TaskID, detail string) error {
+	for _, id := range ids {
+		fix, err := tx.Task(ctx, id)
+		if err != nil {
+			return err
+		}
+		if fix.State != model.TaskQueued {
+			continue
+		}
+		if err := tx.SetTaskState(ctx, id, model.TaskCanceled, detail); err != nil {
+			return err
+		}
+		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskCancelled, Project: project, TaskID: id,
+			Detail: detail}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ciFixed nudges the project's other live workers after the fix task's merge lifted hold; the returned lift line
 // names every failed nudge (SCENARIOS MG-8).
-func (s *Scheduler) ciFixed(ctx context.Context, j mergeJob, hold string) (string, error) {
+func (s *MergeQueue) ciFixed(ctx context.Context, j mergeJob, hold string) (string, error) {
 	sent, lost, err := s.nudgeCIFixed(ctx, j.p, j.run.TaskID)
 	if err != nil {
 		return "", err
@@ -292,7 +303,7 @@ func (s *Scheduler) ciFixed(ctx context.Context, j mergeJob, hold string) (strin
 
 // nudgeCIFixed tells every live worker of p but except's that the base is fixed; it returns the agents told and a
 // line per failed nudge.
-func (s *Scheduler) nudgeCIFixed(ctx context.Context, p config.Project, except model.TaskID) (sent, lost []string,
+func (s *MergeQueue) nudgeCIFixed(ctx context.Context, p config.Project, except model.TaskID) (sent, lost []string,
 	err error) {
 	runs, err := s.liveRuns(ctx, p.Name, except)
 	if err != nil {
@@ -322,7 +333,7 @@ func (s *Scheduler) nudgeCIFixed(ctx context.Context, p config.Project, except m
 }
 
 // liveRuns are the working or stalled runs of the project's tasks but except.
-func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.TaskID) ([]model.Run, error) {
+func (s *MergeQueue) liveRuns(ctx context.Context, project string, except model.TaskID) ([]model.Run, error) {
 	tasks, err := s.d.Store.OpenTasks(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read the open tasks: %w", err)
@@ -345,13 +356,13 @@ func (s *Scheduler) liveRuns(ctx context.Context, project string, except model.T
 
 // mergeHeld records a merge a hold pauses, but for a ci hold when ciThrough; held is false when nothing holds it
 // or the holds are unreadable.
-func (s *Scheduler) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
+func (s *MergeQueue) mergeHeld(ctx context.Context, j mergeJob, ciThrough bool) (mergeEnd, bool) {
 	h, ok, err := s.d.Store.MergeHoldThrough(ctx, j.p.Name, j.run.TaskID, j.pr, ciThrough)
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("read the holds of %s: %w", j.p.Name, err)}, true
 	}
 	if ok && h.Kind == model.HoldCI {
-		admitted, end := s.admitFixLane(ctx, j, h)
+		admitted, end := s.host.admitFixLane(ctx, j, h)
 		if end.err != nil {
 			return end, true
 		}

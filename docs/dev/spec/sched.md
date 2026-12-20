@@ -7,6 +7,29 @@ LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
 
+## Components (E13)
+
+`Scheduler` is the reactor; three components hold their own code and state and are embedded in it by value
+([ADR-0028](../adr/0028-scheduler-components-embedded.md)). Each calls the rest of fanind only through its host
+interface, defined next to it and implemented by `Scheduler`; `New` binds each to the scheduler's `Deps`.
+
+| Component | Files | State it owns | Host |
+| --- | --- | --- | --- |
+| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds` | `mergeHost` |
+| `GateControl` (GH) | `gate_control.go`, `gated.go`, `gate_ungated.go`, `regate.go`, `broken_gate.go`, `review.go`, `review_record.go`, `review_blockers.go`, `review_nudge.go`, `shape_pr.go`, `shape_pr_red.go`, `shape_pr_read.go`, `head_retry.go`, `ci_hold.go`, `ci_adopt.go` | `headReads`, `filesReads`, `reviewed`, `reviewFails`, `nudgedReview`, `fresh`, `descOnly`, `reviewDrain`, `ciReading`, `ciUnread`, `sharedReds` | `gateHost` |
+| `Timers` (WD, AW) | `timers.go`, `timer.go`, `timer_fire.go`, `nudge.go`, `nudge_record.go`, `stalled.go`, `timeout.go`, `runaway.go`, `liveness.go`, `fix_waiters.go` | `stalled`, `stallCause`, `stallWake`, `deadlocked`, `fixBlocked` | `timerHost` |
+
+- **Scheduler keeps** the reactor and the reconciler (`applyStoreEvent`, `reported` and `reconcile`, still in
+  `timer.go`) and the loop state that several parts use: among it `held`, `busy`, `gates`, `heads`, `slotWaits`,
+  `stuckReads`, `descReview`, `inflight`, `watched`, `picking`, `stopped`. A component reads or writes it through a
+  host accessor (`heldMerges`, `busyTurns`, `gateStates`, `gatedHead`, `watchOf`, `paused`, ...; `host.go`) that
+  returns the live map or makes the one change, so the move changes no behaviour.
+- **Calls between components** go through the host too: `GateControl` reaches `MergeQueue.goAgains` and
+  `Timers.rearm` as `gateHost` methods, which the scheduler offers through the embedded component.
+- **Tests.** `merge_queue_test.go`, `gate_control_test.go` and `timers_test.go` test each component with a small
+  fake host and a real SQLite store, no harness. A test that builds a bare `&Scheduler{...}` literal and reaches
+  moved code wraps it in `wired(...)`, which binds the components as `New` does.
+
 ## Reactor
 
 `Scheduler.Run` reads the event cursors, resumes the live runs, then repeats one step until ctx ends. A step:

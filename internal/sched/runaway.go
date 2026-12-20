@@ -67,7 +67,7 @@ func repeatedLead(runs []model.Run, qs []model.OwnerQuestion) (string, bool) {
 }
 
 // runaway reads whether the task's runs, ending with last, repeat one lead (SCENARIOS AW-40).
-func (s *Scheduler) runaway(ctx context.Context, id model.TaskID) (string, bool, error) {
+func (s *Timers) runaway(ctx context.Context, id model.TaskID) (string, bool, error) {
 	runs, err := s.d.Store.Runs(ctx, id)
 	if err != nil {
 		return "", false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
@@ -81,7 +81,7 @@ func (s *Scheduler) runaway(ctx context.Context, id model.TaskID) (string, bool,
 }
 
 // parkRunaway pauses the task and asks the owner once, in one transaction: cancel it or redirect it with text.
-func (s *Scheduler) parkRunaway(ctx context.Context, p config.Project, run model.Run, lead string) error {
+func (s *Timers) parkRunaway(ctx context.Context, p config.Project, run model.Run, lead string) error {
 	run.Worker.Pane = "" // a run that already ended has no pane to close
 	if live, err := s.d.Store.Run(ctx, run.ID); err == nil && !live.State.Terminal() {
 		run.Worker.Pane = live.Worker.Pane

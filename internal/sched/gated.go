@@ -22,26 +22,26 @@ const (
 
 // needsGo records the green verdict of a PR whose merge needs the owner's go because its diff loosens a guarded
 // file, lands it in ready for go and asks the owner once (SCENARIOS MG-15, QL-6).
-func (s *Scheduler) needsGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
 	return s.awaitGo(ctx, p, run, v, res, res.String())
 }
 
 // awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once.
-func (s *Scheduler) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, why string) error {
-	delete(s.slotWaits, run.TaskID)
-	delete(s.goAgain, run.TaskID)
+	delete(s.host.slotWaiting(), run.TaskID)
+	delete(s.host.goAgains(), run.TaskID)
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
-	s.bindReady(run.TaskID, res.Head)
-	if err := s.ready(ctx, p, run, v); err != nil {
+	s.host.bindReady(run.TaskID, res.Head)
+	if err := s.host.ready(ctx, p, run, v); err != nil {
 		return err
 	}
 	return s.askGated(ctx, p, run.TaskID, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 }
 
 // askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34).
-func (s *Scheduler) askGated(ctx context.Context, p config.Project, id model.TaskID, head, text string) error {
+func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.TaskID, head, text string) error {
 	if s.d.Owner == nil {
 		return nil
 	}
@@ -65,7 +65,7 @@ func (s *Scheduler) askGated(ctx context.Context, p config.Project, id model.Tas
 }
 
 // closeGated closes the gated questions of a task whose PR got the go or merged.
-func (s *Scheduler) closeGated(ctx context.Context, id model.TaskID) error {
+func (s *GateControl) closeGated(ctx context.Context, id model.TaskID) error {
 	if s.d.Owner == nil {
 		return nil
 	}
@@ -77,7 +77,7 @@ func (s *Scheduler) closeGated(ctx context.Context, id model.TaskID) error {
 
 // watchGated raises each gating task of p whose latest verdict is green but not ready, with no merge, hold, timer,
 // lease or owner item to wait on, for loop_stall_after: such a task would sit forever (SCENARIOS MG-16).
-func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
+func (s *GateControl) watchGated(ctx context.Context, p config.Project) error {
 	grace := p.LoopStallAfter.Std()
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
@@ -106,7 +106,7 @@ func (s *Scheduler) watchGated(ctx context.Context, p config.Project) error {
 		}
 		due := v.At.Add(grace)
 		if now := s.d.Clock.Now(); now.Before(due) {
-			s.stallWake = earliest(s.stallWake, due)
+			s.host.wakeStallBy(due)
 			continue
 		}
 		if err := s.recheckGreen(ctx, p, t.ID, v); err != nil {
@@ -123,7 +123,7 @@ func stuckGreen(v model.GateVerdict, ok bool) bool {
 
 // recheckGreen reads the gate of the PR of stuck task id once off the loop before the owner is asked: its verdict
 // v may be for a head that moved meanwhile (SCENARIOS MG-16).
-func (s *Scheduler) recheckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict) error {
+func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict) error {
 	if s.d.Gates == nil {
 		return s.askStuckGreen(ctx, p, id, v, v.Head)
 	}
@@ -135,12 +135,12 @@ func (s *Scheduler) recheckGreen(ctx context.Context, p config.Project, id model
 	if !ok {
 		return nil
 	}
-	s.stuckReads[id] = true
+	s.host.stuckReading()[id] = true
 	log := s.logFor(p.Name, id, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		res, err := s.readStuck(ctx, p, pr)
-		s.post(ctx, func(ctx context.Context) {
-			delete(s.stuckReads, id)
+		s.host.post(ctx, func(ctx context.Context) {
+			delete(s.host.stuckReading(), id)
 			if err := s.stuckRead(ctx, p, run, pr, v, res, err); err != nil {
 				log.ErrorContext(ctx, "sched: stuck green check failed", "pr", pr, "err", err)
 			}
@@ -150,7 +150,7 @@ func (s *Scheduler) recheckGreen(ctx context.Context, p config.Project, id model
 }
 
 // readStuck reads the gate of PR pr of p once.
-func (s *Scheduler) readStuck(ctx context.Context, p config.Project, pr int) (gate.Result, error) {
+func (s *GateControl) readStuck(ctx context.Context, p config.Project, pr int) (gate.Result, error) {
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return gate.Result{}, err
@@ -160,7 +160,7 @@ func (s *Scheduler) readStuck(ctx context.Context, p config.Project, pr int) (ga
 
 // stuckRead asks the owner about the stuck task of run only when the read res, or readErr, finds the PR green on
 // the head of its verdict v and the task still waits on nothing; any other read gates the current head again.
-func (s *Scheduler) stuckRead(ctx context.Context, p config.Project, run model.Run, pr int, v model.GateVerdict,
+func (s *GateControl) stuckRead(ctx context.Context, p config.Project, run model.Run, pr int, v model.GateVerdict,
 	res gate.Result, readErr error) error {
 	id := run.TaskID
 	task, err := s.d.Store.Task(ctx, id)
@@ -187,11 +187,11 @@ func (s *Scheduler) stuckRead(ctx context.Context, p config.Project, run model.R
 	}
 	log.InfoContext(ctx, "sched: stuck green verdict is stale; the gate reads the current head again", "pr", pr,
 		"verdict_head", v.Head, "head", res.Head, "verdict", res.Verdict, "err", readErr)
-	return s.gateTurn(ctx, p, run, pr)
+	return s.host.gateTurn(ctx, p, run, pr)
 }
 
 // askStuckGreen logs stuck task id and asks the owner once about its green verdict v, the go bound to head.
-func (s *Scheduler) askStuckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict,
+func (s *GateControl) askStuckGreen(ctx context.Context, p config.Project, id model.TaskID, v model.GateVerdict,
 	head string) error {
 	s.logFor(p.Name, id, "").ErrorContext(ctx, "sched: gating task is green but neither merges nor waits for the owner",
 		"pr", v.PR, "head", head)
@@ -205,7 +205,7 @@ func (s *Scheduler) askStuckGreen(ctx context.Context, p config.Project, id mode
 }
 
 // armedTasks are the tasks with an armed timer.
-func (s *Scheduler) armedTasks(ctx context.Context) (map[model.TaskID]bool, error) {
+func (s *GateControl) armedTasks(ctx context.Context) (map[model.TaskID]bool, error) {
 	timers, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the armed timers: %w", err)
@@ -219,7 +219,7 @@ func (s *Scheduler) armedTasks(ctx context.Context) (map[model.TaskID]bool, erro
 
 // regateUnparsed reads the gate again for gating task t whose latest verdict cannot be parsed; the new verdict
 // replaces it (SCENARIOS GH-51).
-func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t model.Task) error {
+func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t model.Task) error {
 	runs, err := s.d.Store.Runs(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
@@ -229,23 +229,23 @@ func (s *Scheduler) regateUnparsed(ctx context.Context, p config.Project, t mode
 		return nil
 	}
 	s.logFor(p.Name, t.ID, run.ID).WarnContext(ctx, "sched: gate verdict unparsed, reading the gate again", "pr", pr)
-	return s.gateTurn(ctx, p, run, pr)
+	return s.host.gateTurn(ctx, p, run, pr)
 }
 
 // waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
 // move it on its own, or a stuck green check in flight.
-func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
-	if s.busy[id] != turnIdle || armed[id] || s.slotWaits[id] != nil || s.stuckReads[id] {
+func (s *GateControl) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
+	if s.host.busyTurns()[id] != turnIdle || armed[id] || s.host.slotWaiting()[id] != nil || s.host.stuckReading()[id] {
 		return true
 	}
-	if _, gating := s.gates[id]; gating {
+	if _, gating := s.host.gateStates()[id]; gating {
 		return true
 	}
-	if _, held := s.held[id]; held {
+	if _, held := s.host.heldMerges()[id]; held {
 		return true
 	}
 	for _, k := range []model.LeaseKind{model.LeaseMerge, model.LeasePreGo, model.LeaseVerify, model.LeaseReview} {
-		if has, err := s.hasLease(ctx, id, k); err != nil || has {
+		if has, err := s.host.hasLease(ctx, id, k); err != nil || has {
 			return true
 		}
 	}
@@ -254,13 +254,13 @@ func (s *Scheduler) waitsOnSomething(ctx context.Context, id model.TaskID, armed
 
 // headMovedOn says whether the PR head of task id is no longer the one v is for: v is stale and the gate of the
 // newer head, not v, decides what waits.
-func (s *Scheduler) headMovedOn(id model.TaskID, v model.GateVerdict) bool {
-	cur := s.heads.gated[id]
+func (s *GateControl) headMovedOn(id model.TaskID, v model.GateVerdict) bool {
+	cur := s.host.gatedHead(id)
 	return cur != "" && v.Head != "" && cur != v.Head
 }
 
 // latestVerdict returns the newest gate verdict of task id; ok is false when it has none.
-func (s *Scheduler) latestVerdict(ctx context.Context, id model.TaskID) (v model.GateVerdict, ok bool, err error) {
+func (s *GateControl) latestVerdict(ctx context.Context, id model.TaskID) (v model.GateVerdict, ok bool, err error) {
 	f, err := s.d.Store.DecisionFacts(ctx, id)
 	if err != nil {
 		return v, false, fmt.Errorf("sched: read the facts of %s: %w", id, err)
@@ -277,9 +277,9 @@ func (s *Scheduler) latestVerdict(ctx context.Context, id model.TaskID) (v model
 
 // retryFixHeld starts again the held merge of task id, the fix task a ci hold now names, with a re-gate: its own
 // hold no longer holds it (SCENARIOS MG-14).
-func (s *Scheduler) retryFixHeld(ctx context.Context, id model.TaskID) error {
-	if j, ok := s.held[id]; ok {
-		return s.startMerge(ctx, j.p, id, true)
+func (s *GateControl) retryFixHeld(ctx context.Context, id model.TaskID) error {
+	if j, ok := s.host.heldMerges()[id]; ok {
+		return s.host.startMerge(ctx, j.p, id, true)
 	}
 	return nil
 }

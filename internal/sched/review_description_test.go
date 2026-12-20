@@ -138,10 +138,10 @@ func (errView) PRView(context.Context, config.Project, int) (forge.PR, error) {
 func TestDescriptionChangedUnreadable(t *testing.T) {
 	t.Run("OC-30_an_unreadable_PR_is_no_description_change", func(t *testing.T) {
 		id := model.TaskID("t1")
-		s := &Scheduler{
+		s := wired(&Scheduler{
 			d:          Deps{PRs: errView{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))},
 			descReview: map[model.TaskID]string{id: "seen"},
-		}
+		})
 		if s.descriptionChanged(context.Background(), config.Project{Name: "p"}, model.Run{TaskID: id}, 1) {
 			t.Error("OC-30: an unreadable PR counted as a changed description, want no re-review")
 		}
