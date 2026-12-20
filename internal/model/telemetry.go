@@ -92,5 +92,9 @@ type TelemetryDaily struct {
 // (ADR-0025).
 const DefaultEventRetention = 90 * 24 * time.Hour
 
+// DefaultArchiveAfter is how long after a task finished it stays in the live store before the retention pass moves
+// it to the archive directory (ADR-0022).
+const DefaultArchiveAfter = 14 * 24 * time.Hour
+
 // DaemonEventRetention is how long events without a task stay; the pass uses the shorter of it and event_retention.
 const DaemonEventRetention = 30 * 24 * time.Hour

@@ -141,6 +141,7 @@ type Config struct {
 	DrainTimeout       Duration
 	TelemetryRetention Duration // how long telemetry rows stay before the daily pass sums them (OB-17)
 	EventRetention     Duration // how long a finished task's events stay before the daily pass prunes them; 0 is off (OB-38)
+	ArchiveAfter       Duration // how long a finished task stays live before the daily pass archives it; 0 is off (OB-40)
 	// EventRate is the alarm on a runaway event writer (SCENARIOS OB-25).
 	EventRate EventRate
 	// ForgeCalls limits the GitHub calls of the process (SCENARIOS GH-96 to GH-99).

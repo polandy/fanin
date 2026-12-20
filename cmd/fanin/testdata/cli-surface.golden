@@ -2,6 +2,7 @@
 
 commands:
   answer
+  archive
   backup
   config
   confirm
