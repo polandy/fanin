@@ -121,7 +121,14 @@ func fixing(r model.GateReading, head, base string) string {
 	return fmt.Sprintf("The review of %s is not ready. The worker fixes the findings.", head)
 }
 
+// BacklogClock is the clock format of a runner backlog's start in the CI sentence.
+const BacklogClock = "15:04 UTC"
+
 func ciRuns(r model.GateReading, head string) string {
+	if r.Backlog() && !r.QueuedSince.IsZero() {
+		return fmt.Sprintf("CI on %s waits for runners since %s: %s queued, %d of %d green.", head,
+			r.QueuedSince.UTC().Format(BacklogClock), names(r.Open), r.Green, r.Total)
+	}
 	if r.Total == len(r.Open) && r.Green == 0 {
 		return fmt.Sprintf("CI runs on %s: %s %s.", head, names(r.Open), plural2(len(r.Open), "is", "are")+
 			" not done yet")

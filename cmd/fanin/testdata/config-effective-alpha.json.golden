@@ -60,6 +60,7 @@
     "/settings/budgets/max_runs_per_task": "fanin.yaml:13",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
+    "/settings/budgets/state/ci_backlog": "default",
     "/settings/budgets/state/ci_pending": "default",
     "/settings/budgets/state/gate_read": "default",
     "/settings/budgets/state/owner_reminder": "default",
@@ -153,6 +154,7 @@
       "max_tokens_per_run": 3000000,
       "rollover_pct": 75,
       "state": {
+        "ci_backlog": "8h0m0s",
         "ci_pending": "2h0m0s",
         "gate_read": "2m0s",
         "owner_reminder": "24h0m0s",
