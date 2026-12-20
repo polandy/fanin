@@ -527,7 +527,7 @@ func TestStateBudgetUnreadableStore(t *testing.T) {
 	cfg := testConfig()
 	cfg.Projects[0].Budgets.State = testStateBudgets
 	clk := clock.NewManual(epoch)
-	s, err := New(Deps{Config: cfg, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+	s, err := New(withRequired(t, Deps{Config: cfg, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestStateBudgetUnreadableStore(t *testing.T) {
 	})
 	t.Run("WD-28_a_project_without_budgets_reads_nothing", func(t *testing.T) {
 		bare := testConfig()
-		s2, err := New(Deps{Config: bare, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)})
+		s2, err := New(withRequired(t, Deps{Config: bare, Store: closedStore(t, clk), Clock: clk, Log: slog.New(slog.DiscardHandler)}))
 		if err != nil {
 			t.Fatal(err)
 		}

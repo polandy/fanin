@@ -373,3 +373,12 @@ func TestDaemonMergeDeps(t *testing.T) {
 		}
 	})
 }
+
+func TestDaemonWiringDeps(t *testing.T) {
+	t.Run("FP-24_fanind_wiring_builds_deps_sched_New_accepts", func(t *testing.T) {
+		sd, _, _, _ := mergeDeps(t)
+		if _, err := sched.New(sd); err != nil {
+			t.Errorf("sched.New(real wiring) = %v, want nil: wire the missing Deps field in schedDepsForges", err)
+		}
+	})
+}

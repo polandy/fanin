@@ -282,6 +282,15 @@ func (h *harness) start() {
 	ctx, cancel := context.WithCancel(context.WithoutCancel(h.t.Context()))
 	h.cancel, h.waiting, h.done = cancel, make(chan struct{}), make(chan error, 1)
 	h.cancelOnLoop = func() { go h.s.post(ctx, func(context.Context) { cancel() }) }
+	if anyOpencode(h.cfg.Projects) {
+		fake := &fakeOC{}
+		if h.ocPush == nil {
+			h.ocPush = fake
+		}
+		if h.ocReview == nil {
+			h.ocReview = fake
+		}
+	}
 	var trees Worktrees
 	if h.wt != nil {
 		trees = h.wt
