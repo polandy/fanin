@@ -1,0 +1,172 @@
+## Remote hosts
+
+`loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). All open until the code PRs add their tests; fake `ssh`, `hc`
+and `git` on PATH in the integration tests.
+
+**RH-1**
+- Every call of the host runner runs `ssh -o BatchMode=yes -o ConnectTimeout=15 <address> -- <argv>` with each
+  argument shell-quoted, so an argument with a space or a quote reaches the remote program unchanged.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-2**
+- An ssh exit 255 is `ErrHostUnreachable` naming the host and the address; any other exit code is the remote
+  program's plain `*runtime.ExitError`, and exit 127 is `runtime.ErrProgramMissing`.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-3**
+- With `control_master: true` the argv carries `ControlMaster=auto`, `ControlPath=<state>/ssh/<host>.sock` and
+  `ControlPersist=10m`; without it none of the three.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-4**
+- `Cmd.Dir` and `Cmd.Env` reach the remote command as `cd <dir> &&` and `env K=V`, and `Cmd.Stdin` is passed
+  through.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-5**
+- A host named by a `loop: fanin` project without `fanin_path`, `workdir` or `tunnel_port` is refused at load
+  (rule `remote-host-keys`) naming the host, the project and the key; a host used only by `loop: bash` or
+  `observe: true` loads without them.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-6**
+- `mirror_dir` defaults to `mirrors/<host>` under the state dir and the mirror is `<state>/<mirror_dir>/<project>.git`;
+  an absolute `mirror_dir` or one with `..` is refused at load.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-7**
+- A remote spawn runs `git worktree list`, `git worktree add -b <branch> <path> origin/<base>` over the host runner
+  and no `git fetch` on the host.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-8**
+- Before the spawn `fanind` pushes `refs/remotes/origin/<base>` from the mirror into the remote clone; a task with
+  `branch` also gets `refs/remotes/origin/<branch>` before it is adopted.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-9**
+- The remote clone has no fetchable `origin` and no credential is written to the host: no forge token, git
+  credential or `remote.origin.url` appears in any argv or file sent to the host.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-10**
+- A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
+  without spending stuck budget; any other feed failure is `ErrGit`.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-11**
+- A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
+  that writes a tmp file with `umask 077`, `chmod 0600` and `mv -f`; no local run directory is created.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-12**
+- The remote MCP config's command is the host's `fanin_path` and its `FANIN_URL` is
+  `http://127.0.0.1:<tunnel_port>`; hooks and the status line use the same command.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-13**
+- Each worker host gets one tunnel `ssh -N ... -o ExitOnForwardFailure=yes -R 127.0.0.1:<tunnel_port>:<listen>`;
+  two projects on one host share it.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-14**
+- A tunnel that exits is started again after 5 s, then 10 s, doubling up to 5 min on the manual clock; one that
+  stayed up 5 min starts the next backoff at 5 s again.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-15**
+- A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-16**
+- A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote
+  `mcp.json` and `settings.json`.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-17**
+- A remote run never starts in herdr or headless: the scheduler refuses a remote spec of another runtime with
+  `ErrWorkerKind` before any ssh call.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-18**
+- `fanin_verify` on a remote run runs each step as `sh -c <run>` in the remote worktree over the host runner, and the
+  scope check's `git diff` runs there too.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-19**
+- Two heavy steps of two runs on one remote host never overlap; a heavy step on another host does not wait.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-20**
+- A verify step whose ssh fails is an error answer (500), never `fail` or `pass`, and the push guard denies on it.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-21**
+- A remote run's settings deny `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny
+  list; a local run's do not.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-22**
+- `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
+  nothing. A local run's `fanin_push` is 409.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-23**
+- `fanin_push` fetches the run's branch from the remote worktree into `refs/fanin/<run>/<branch>` of the mirror and
+  pushes it to `origin` without `+` or `--force`; a non-fast-forward refusal is `ErrPushRejected` and opens no PR.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-24**
+- `fanin_push` refuses, before any push, a run branch that is the base, `main`, `master` or protected on the forge.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-25**
+- A first `fanin_push` opens the PR through the forge client and answers `opened: true`; a later one reuses the open
+  PR of the branch and answers `opened: false`; a failed fetch, push or forge call answers an error naming the step.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-26**
+- A due remote worktree, branch, run directory and terminal are removed over the host runner and hc, and the
+  mirror's `refs/fanin/<run>/*` go with the merge cleanup.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-27**
+- While a host is not `up` the reaper removes nothing there, marks nothing gone, clean, dirty or pushed, writes no
+  `resource_kept`, sets `last_error` `unreachable`, spends no `ReapPerPass` try, and removes the resource at the
+  first pass after the host is `up`.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-28**
+- The probe sets a host `unreachable` on ssh failure or an unreadable answer, else `version_mismatch` on a version
+  other than fanind's, else `tunnel_down` without a tunnel answer, else `up`; each change appends one `host_state`
+  event and a host is `unreachable` until its first probe.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-29**
+- `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, version, `fanin_path`, `workdir`,
+  `hc machine ls` or the tunnel, each with its fix.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-30**
+- `GET /api/v1/fleet` and `fanin status` show each host's state and, when it is not `up`, the cause.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-31**
+- A host that is not `up` gets no spawn, handover or fix run, with the admission reason `host <name> <state>`, and its
+  live runs show status `unknown`: no run ends, stalls or idles on it.
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-32**
+- A project on a remote worker host with `worker_runtime: herdr` or no `worker_runtime` is refused at load
+  (rule `remote-runtime-hc`).
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-33**
+- A project on a remote worker host with an opencode `worker_kind` or `fallback` is refused at load
+  (rule `remote-no-opencode`).
+- Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-34**
+- A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
+- Source: —. Test: —. Mark: CHANGES (new).

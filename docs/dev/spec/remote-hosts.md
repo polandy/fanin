@@ -1,0 +1,231 @@
+# Remote worker hosts spec
+
+Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+all open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
+[Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
+
+A `loop: fanin` project whose `host` is not `local` runs its Claude workers on that host. `fanind` stays on the
+control host and is the only process that talks to the forge, holds the store and decides. The worker host runs
+the hc terminal, the worktree and the worker's own `fanin` CLI (MCP server and hooks), nothing that lives longer
+than a run. Today `loop: fanin` on a remote host is refused (`loop-fanin-local-host`, `ErrRemoteHost`,
+[sched: Limits](sched.md#limits)); the code PR that builds this spec lifts that rule for hosts that carry the keys
+below and keeps it for the rest.
+
+## Host runner (RH-1 to RH-4)
+
+`internal/runtime/ssh` gives one `runtime.Runner` per host. Every remote command of every package (worktree, run
+files, verify, guard, delivery, reaper, health) goes through it; no package builds an ssh argv of its own. It
+runs:
+
+    ssh -o BatchMode=yes -o ConnectTimeout=<s> [-o ControlMaster=auto -o ControlPath=<sock> -o ControlPersist=<d>] <address> -- <quoted argv>
+
+- `BatchMode=yes`: no password or host-key prompt ever blocks a call; an unknown host key fails the call.
+- `ConnectTimeout` is `SSHConnectTimeout` (15 s, the pre-go check's value, `hook.SSHConnectTimeoutSeconds`). The
+  call's own `Cmd.Timeout` bounds the whole command as for a local one.
+- The argv is shell-quoted element by element into one remote command line, so a path with spaces or quotes
+  reaches the remote program as one argument. A `Cmd.Dir` becomes `cd <dir> &&` in front; `Cmd.Env` becomes
+  `env K=V ...`. `Cmd.Stdin` is passed through.
+- Exit 255 is ssh's own failure (connect, auth, host key, a dropped connection): the runner returns
+  `ssh.ErrHostUnreachable` wrapping the `*runtime.ExitError`, naming the host, the address and the fix (check the
+  host's ssh access). Any other exit code is the remote program's and is returned as a plain `*runtime.ExitError`,
+  as a local run would.
+- `control_master: true` reuses one connection per host: the socket is `<state>/ssh/<host>.sock` (directory 0700),
+  `ControlPersist` is `SSHControlPersist` (10 min). A stale socket is ssh's to replace; the runner never deletes it.
+- A remote program that is missing (exit 127) is `runtime.ErrProgramMissing`, naming the host and `fanin_path`.
+
+## hosts.yaml (RH-5, RH-6)
+
+`hosts.<name>.address` stays the ssh destination (the key that fleet and the bash loop read today; it is not
+renamed). A host that takes `loop: fanin` workers adds:
+
+| Key | Type | Default | Notes |
+|---|---|---|---|
+| `fanin_path` | absolute path | required for a worker host | the `fanin` CLI on the host; the MCP server and hooks of every run there |
+| `workdir` | absolute path | required for a worker host | run directories (`<workdir>/runs/<run>/`) and the run's skills; created 0700 if missing |
+| `tunnel_port` | 1024 to 65535 | required for a worker host | the host's loopback port of the reverse tunnel to `fanind` |
+| `mirror_dir` | relative path | `mirrors/<host>` | the control-side mirrors, under `fanind`'s state dir; absolute or `..` is refused |
+| `control_master` | bool | `false` | one shared ssh connection per host (see Host runner) |
+
+- A worker host is one that a `loop: fanin` project names in `host`. Such a host without `fanin_path`, `workdir`
+  or `tunnel_port` is a load error (rule `remote-host-keys`), naming the host, the project and the missing key. A
+  host only `loop: bash` projects or `observe: true` use needs none of them.
+- Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
+  `<state>/<mirror_dir>/<project>.git` (a bare repo).
+- `fanin_path`, `workdir` and `tunnel_port` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
+  that changes them is named in the answer and kept at the old value.
+
+## Worktree on the host (RH-7 to RH-10)
+
+The project's `path` is the clone on the host; `worktree_dir` (else the clone's parent) is on the host too. The
+worktree name, branch and slug rules are those of [sched: Spawn](sched.md#spawn); only the transport changes:
+`worktree.Maker` takes the host runner instead of the local one, so `git worktree list --porcelain`,
+`git worktree add`, `remove` and `branch -D` run over ssh. The per-checkout lock stays in `fanind`'s memory,
+keyed by `<host>:<path>`.
+
+The host holds no forge credential and no git credential, and the remote clone has no fetchable `origin`
+(its `remote.origin.url` is unset). Its base refs come from the mirror:
+
+1. `fanind` keeps `<mirror>` fresh with its own `git fetch origin` (the control host's credential), on the same
+   occasions a local project fetches.
+2. Before each spawn, before each fix nudge and when it reads a new base head, `fanind` runs, on the control host,
+   `git -C <mirror> push --quiet <address>:<path> refs/remotes/origin/<base>:refs/remotes/origin/<base>` with
+   `GIT_SSH_COMMAND` set to the host runner's ssh options. A task with `branch` (SP-17) also gets
+   `refs/remotes/origin/<branch>` the same way, before `Prepare` adopts it.
+3. `Prepare` then runs `git worktree add -b <branch> <path> origin/<base>` on the host with no `git fetch`
+   (the fed ref is the fetch). A missing clone is created first with `git init -q <path>` over ssh.
+4. The remote run's prompt says that fanind feeds `origin/<base>`: `git fetch` fails there by design, and
+   `git merge origin/<base>` works on the fed ref.
+
+A feed push that fails with `ErrHostUnreachable` is a network-class failure: the run ends failed and the task
+waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other failed feed or git step is `ErrGit`.
+
+## Run files (RH-11, RH-12)
+
+`RunFiles.Prepare` for a remote run writes `mcp.json` and `settings.json` (no opencode config) into `<workdir>/runs/<run>/` on the host, never on the control host:
+
+- Each file is written remote-atomic: `umask 077`, the content on stdin into `<file>.tmp.<rand>`, `chmod 0600`,
+  then `mv -f` onto the name, in one remote `sh -c`. A reader never sees a half file; a failed write leaves at
+  most the tmp file, which the reaper removes with the run directory.
+- The MCP server's `command` is the host's `fanin_path`; `FANIN_URL` (`faninmcp.EnvURL`) is
+  `http://127.0.0.1:<tunnel_port>`. Hooks and the status line use the same command and URL.
+- `worker.closed` and `result.json` live in the same remote directory; the run-directory reaper and `Files.Live`
+  read them over the host runner. A local `runs/<run>/` directory is never created for a remote run.
+
+## Reverse tunnel (RH-13 to RH-15)
+
+`fanind` keeps one tunnel per worker host, supervised by `safego.Go`:
+
+    ssh -N -o BatchMode=yes -o ConnectTimeout=<s> -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R 127.0.0.1:<tunnel_port>:<listen> <address>
+
+- `<listen>` is `fanind`'s own listen address; the remote side binds loopback only, so nothing else on the host's
+  network reaches `fanind`. Every call over it still carries the run token.
+- `ExitOnForwardFailure=yes`: a port taken on the host ends the tunnel at once instead of a tunnel that forwards
+  nothing.
+- When the process ends for any reason, it is started again after `TunnelBackoffMin` (5 s), doubling up to
+  `TunnelBackoffMax` (5 min), on the injected `Clock`; a tunnel that stayed up for `TunnelBackoffMax` resets the
+  backoff. Each restart logs `tunnel restarted` with the host, the exit code and the next wait.
+- The tunnel never spends a worker slot and never ends a run. A stop of `fanind` stops the tunnels; a worker's
+  calls during the gap are refused connections, which the worker MCP already retries.
+
+## Runtime (RH-16, RH-17)
+
+A remote run is an hc run: `hc run ... --on <host>` as [runtime-hc: Terminals](runtime-hc.md#terminals-and-runhandle)
+states, with `--cwd` the remote worktree. hc's machine name is the hosts.yaml name. Observe, Prompt, Screen and
+Stop use the terminal's `<host>/<t>` address. The launch line's `--mcp-config` and `--settings` are the remote
+paths of Run files.
+
+Remote runs are hc-only and Claude-only: the scheduler refuses a remote spec of another runtime or kind with
+`ErrWorkerKind` before any ssh call, behind the load rules below. The headless kinds (picker, review) keep running on the control host
+against the control-side mirror, as today.
+
+## Verify and the push guard (RH-18 to RH-20)
+
+`fanin_verify` and the push guard's tier ([guard](guard.md), [worker contract: Verify](worker-contract.md#verify))
+run each `verify` step as `sh -c <run>` in the remote worktree over the host runner, with `FANIN_PROJECT` set and
+`verify_timeout` as the limit. The scope check's `git diff` runs there too.
+
+- The heavy lease (`verify.Leases`) stays keyed by the project's `host`, so two heavy steps never run on one remote
+  host at once, and a heavy step on one host never waits for another.
+- A step whose ssh fails (`ErrHostUnreachable`, a timeout of the connection, a missing `sh`) is an error (HTTP 500),
+  never `fail` or `pass`; a `timeout` is only a step that ran past `verify_timeout` and was killed on the host.
+  The kill is `kill` of the remote process group over the same runner; a kill that cannot reach the host leaves
+  the outcome an error.
+
+## Delivery: fanin_push (RH-21 to RH-25)
+
+A remote run cannot push: the host has no credential, and its settings deny `Bash(git push *)`,
+`Bash(gh *)` and `Bash(git remote *)` on top of the usual deny list. Instead the worker calls the worker MCP tool
+`fanin_push` (no arguments), and `fanind` delivers:
+
+1. Refused at once (409) for a run that is not remote, not live, or has a wrong token.
+2. The push guard's tier runs first (scope check, then `verify`, as for a local `git push`); anything but `pass`
+   answers that outcome and pushes nothing.
+3. `fanind` fetches the run's branch from the remote worktree into the mirror:
+   `git -C <mirror> fetch --quiet <address>:<worktree> +refs/heads/<branch>:refs/fanin/<run>/<branch>`
+   (over the host runner's ssh options).
+4. The rules of the deny list are applied by `fanind` itself: the branch is the run's registered branch (never
+   one the worker names), it is not the base, not `main` or `master`, and not a branch the forge reports as
+   protected.
+5. `git -C <mirror> push --quiet origin refs/fanin/<run>/<branch>:refs/heads/<branch>` with no `+` and no
+   `--force`: the forge refuses a non-fast-forward, and `fanind` answers `ErrPushRejected` telling the worker it
+   must not rewrite its branch. Then the mirror's `refs/remotes/origin/<branch>` is fed back to the host.
+6. The PR is reused if one is open for the branch (`ListOpen`), else opened with the branch's last subject and the
+   project's PR body, through the forge client ([forge](forge.md)), as `OCPush.Deliver` does today for opencode.
+7. The answer is `{pushed: <sha>, pr: <n>, opened: <bool>}`. The worker then reports `done_pr` as usual.
+
+A run's later fix pushes call `fanin_push` again; step 6 then reuses the PR. A fetch, push or forge call that
+fails is an error answer naming the step, never a reported PR.
+
+## Reaper (RH-26, RH-27)
+
+The resource reaper ([sched: Resource reaper](sched.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
+treat a remote resource the same way, with the host runner for the removal: `worktree.Maker.Remove`, branch
+delete, `rm -rf <workdir>/runs/<run>` and `Runtime.Stop` (hc `kill`/`rm` with `--on` addressing). The merge
+cleanup (MG-7) also deletes the mirror's `refs/fanin/<run>/*` refs.
+
+While the host is not `up` (see Health), nothing on it is reaped and nothing is judged: no resource counts as
+removed or gone, no worktree as clean or dirty, no branch as pushed (`Worktrees.Release` refuses with
+`ErrHostUnreachable`), and no `resource_kept` event is written. The resource keeps `last_error` `unreachable`,
+does not take a try of the `ReapPerPass` budget, and is tried again at the first pass after the host is `up`.
+
+## Health (RH-28 to RH-31)
+
+`fanind` probes every worker host every `HostProbeEvery` (30 s, on the injected clock) with one ssh call:
+`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port>`, which prints `{version, tunnel}` (`tunnel`:
+`ok` when `GET /api/v1/health` answered through the tunnel). The host state, in this order of precedence:
+
+| State | When |
+|---|---|
+| `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout) or its answer is unreadable |
+| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build matches only its own commit) |
+| `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process is in its backoff |
+| `up` | none of the above |
+
+- The state is kept in memory, set at start to `unreachable` until the first probe answers, and each change
+  appends one `host_state` event (subject the host, detail old and new state and the cause).
+- `fanin doctor` adds a `remote-host` row per worker host (subject the host): `ssh <address> true` without a
+  prompt, the version, `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
+  answers. It replaces the `skip` that a remote project's rows get today.
+- `GET /api/v1/fleet` and `fanin status` show each host's state; a host that is not `up` carries the cause.
+- Dispatch starts nothing on a host that is not `up`: no spawn, no handover's fresh run, no fix run. The reason is
+  `host <name> <state>` (the dispatcher's admission reason, WD-13). A queued task waits; no stuck budget is spent.
+- The live runs of a host that is not `up` show status `unknown` (WD-11's unknown stretch: an unknown never ends a
+  run, the stall and worker timers are spared, the owner is asked only after `unknown_status_limit`). A run's
+  status is read again when the host is `up`.
+
+## Refused at load (RH-32 to RH-34)
+
+A project whose `host` is a remote worker host is refused by the validator (`config.ErrInvalid`), naming the
+project, the host and the fix:
+
+- `worker_runtime: herdr` (or unset, since herdr is the default): rule `remote-runtime-hc`; set `worker_runtime: hc`.
+- An opencode `worker_kind` or `fallback`: rule `remote-no-opencode`; the sandbox wrapper is local only.
+- `verify_run`: rule `remote-no-verify-run`; verify runs need a local checkout (VF-6).
+
+## Unknown, never a verdict
+
+Fail closed. Each of these is an error, never an outcome, a judgement or a state change of a task:
+
+- `ErrHostUnreachable` (ssh exit 255, the connect timeout) and an unreadable remote answer, on any call.
+- A verify step or scope diff that could not run over ssh: error, never `fail` or `pass`; the push guard denies.
+- A feed push, delivery fetch, delivery push or forge call that failed: error, never a PR or `done_pr`.
+- An unreachable host for the reaper: no resource is removed, gone, clean, dirty or pushed.
+- An unreachable host or a down tunnel for observation: the run's status is `unknown`; it never ends a run and
+  never counts as stalled or idle.
+- A probe that cannot be read: the host is `unreachable`, never `up`.
+
+## Limits
+
+| Name | Value | Use |
+|---|---|---|
+| `SSHConnectTimeout` | 15 s | every ssh call and the tunnel |
+| `SSHControlPersist` | 10 min | `control_master: true` |
+| `TunnelBackoffMin` / `TunnelBackoffMax` | 5 s / 5 min | tunnel restart |
+| `HostProbeEvery` | 30 s | health probe |
+
+## Not yet
+
+- Remote headless runs (picker, review on the host) and opencode on a remote host.
+- Explore runs on a remote host keep their own spec ([explore](explore.md#where-it-runs)).
+- Moving a live run between hosts; a host change takes effect for new runs only.
