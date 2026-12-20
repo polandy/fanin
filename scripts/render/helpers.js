@@ -161,6 +161,13 @@ const question = (id, taskId, extra = {}) => ({
 // emptyQueue is a GET /api/v1/queue answer with no project (internal/api/wire QueueView).
 const emptyQueue = () => ({ projects: [] });
 
+// statsCost is a /stats/cost answer (internal/api/wire StatsCost): nothing spent and no subscription unless overridden.
+const statsCost = (over = {}) => ({
+  range: '24h', from: at(-86400), to: at(0), project: '', projects: [], tz: 'UTC', bucket: 'hour', api_usd: 0, tokens: 0,
+  unpriced_tokens: 0, rows: 0, unpriced_rows: 0, merged: 0, by_project: [], by_model: [], by_kind: [], top: [], series: [],
+  prices: [], subscription: [], every_project: [], ...over,
+});
+
 const emptyStats = (route, params) => ({
   breakdown: () => statsBreakdown({}, params.range, params.metric, params.by),
   tasks: () => statsTasks(params.metric, [], params.range),
@@ -170,6 +177,7 @@ const emptyStats = (route, params) => ({
   markers: () => ({ markers: [] }),
   learn: () => ({ tasks: [] }),
   lessons: () => ({ project: params.project || '', projects: [] }),
+  cost: () => statsCost(),
 }[route] || (() => statsSummary(params.range || '7d', {}, params.project || '')))();
 
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -181,14 +189,16 @@ const STATS_VIEW_BREAKDOWNS = [['slot_utilisation', 'host'], ['tokens', 'model']
 
 // statsView answers a /stats/view read from the stub's own summary, health and breakdown answers; the first part
 // that is not a 200 is the answer.
-async function statsView(stats, params) {
-  const parts = await Promise.all([stats('summary', params), stats('health', params),
-    ...STATS_VIEW_BREAKDOWNS.map(([metric, by]) => stats('breakdown', { metric, by, ...params }))]);
+async function statsView(stats, params, projects) {
+  const parts = await Promise.all([stats('summary', params, projects), stats('health', params, projects),
+    ...STATS_VIEW_BREAKDOWNS.map(([metric, by]) => stats('breakdown', { metric, by, ...params }, projects))]);
   const failed = parts.find((a) => a && a.status !== undefined && a.body !== undefined && a.status !== 200);
   if (failed) return failed;
   const [summary, health, ...breakdowns] = parts.map((a) => (a && a.status !== undefined && a.body !== undefined ? a.body : a));
-  const cost = await stats('token-cost', params);
-  return { summary, health, breakdowns, token_cost: cost && cost.status !== undefined && cost.body !== undefined ? cost.body : cost };
+  const body = (a) => (a && a.status !== undefined && a.body !== undefined ? a.body : a);
+  const tokenCost = body(await stats('token-cost', params, projects));
+  const cost = body(await stats('cost', params, projects));
+  return { summary, health, breakdowns, token_cost: tokenCost, cost, ...(cost && cost.data_from ? { data_from: cost.data_from } : {}) };
 }
 
 async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {
@@ -272,9 +282,9 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       else json(res, 404, apiError('not_found', `no task "${id}"; GET /api/v1/tasks lists the open ones`));
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/stats/')) {
       const u = new URL(req.url, 'http://x');
-      const entry = { route: u.pathname.slice('/api/v1/stats/'.length), params: Object.fromEntries(u.searchParams) };
+      const entry = { route: u.pathname.slice('/api/v1/stats/'.length), params: Object.fromEntries(u.searchParams), projects: u.searchParams.getAll('project') };
       statsReads.push(entry);
-      const answer = entry.route === 'view' ? statsView(state.stats, entry.params) : state.stats(entry.route, entry.params);
+      const answer = entry.route === 'view' ? statsView(state.stats, entry.params, entry.projects) : state.stats(entry.route, entry.params, entry.projects);
       Promise.resolve(answer).then((a) => {
         if (a && a.status !== undefined && a.body !== undefined) json(res, a.status, a.body);
         else json(res, 200, a);
@@ -397,5 +407,5 @@ const contrastOf = (page, sel) => page.locator(sel).first().evaluate((n) => {
 
 module.exports = {
   WEB, TYPES, T0, NEXT_ANSWER_PATH, STREAM, EVENT_TYPES_PATH, CLIENT_HEADER, CLIENT_PARAM,
-  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
+  apiError, at, task, redGateTasks, statsSummary, statsBreakdown, statsCost, statsTasks, statsHealth, emptyStats, question, emptyBoard, snapshotOf, largeSnapshot, startDaemon, openPage, withPage, openNeeds, reviewTo, fixtureBase, armNextAnswer, contrastOf,
 };

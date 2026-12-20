@@ -76,9 +76,9 @@ func outageCalls(t *testing.T, state model.TaskState, held bool) (*harness, *Sch
 		return err
 	})
 	o := &fakeOutages{statuses: []forge.Health{{Operational: true}}}
-	s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk, Outages: o, Log: slog.New(slog.DiscardHandler)},
+	s := wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk, Outages: o, Log: slog.New(slog.DiscardHandler)},
 		projects: cfg.Projects, outageReading: map[model.TaskID]bool{}, busy: map[model.TaskID]turnState{},
-		gates: map[model.TaskID]gate.State{}}
+		gates: map[model.TaskID]gate.State{}})
 	return h, s, o, tm
 }
 

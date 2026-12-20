@@ -245,7 +245,7 @@ func TestReleaseHoldFailures(t *testing.T) {
 	prTask := model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR}
 	t.Run("MG-31_an_unreadable_store_is_an_error_never_a_lift_or_a_freeze", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
-		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}}
+		s := wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}})
 		if err := h.st.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -296,7 +296,7 @@ func TestReleaseHoldFailures(t *testing.T) {
 	})
 	t.Run("MG-31_without_a_PR_reader_the_hold_stays_unread", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
-		s := &Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}}
+		s := wired(&Scheduler{d: Deps{Store: h.st, Clock: h.clk}, releaseReading: map[string]bool{}})
 		if _, err := h.withOwner().AddReleaseHold(t.Context(), projAlpha, releasePR, ""); err != nil {
 			t.Fatal(err)
 		}

@@ -41,20 +41,20 @@ type skip struct {
 
 // watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
 // ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
-func (s *Scheduler) watchStalls(ctx context.Context) error {
+func (s *Timers) watchStalls(ctx context.Context) error {
 	s.stallWake = time.Time{}
-	_, limited := s.quotaUntil()
-	for _, p := range s.projects {
-		if p.LoopStallAfter.Std() <= 0 || s.stopped[p.Name] || s.errHeld(p.Name) || limited {
+	_, limited := s.host.quotaUntil()
+	for _, p := range s.host.projectList() {
+		if p.LoopStallAfter.Std() <= 0 || s.host.paused(p.Name) || s.host.errHeld(p.Name) || limited {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if s.quotaPlanned(p.Name) {
+		if s.host.quotaPlanned(p.Name) {
 			delete(s.stalled, p.Name)
 		} else if err := s.watchStall(ctx, p); err != nil {
 			return err
 		}
-		if err := s.watchGated(ctx, p); err != nil {
+		if err := s.host.watchGated(ctx, p); err != nil {
 			return err
 		}
 	}
@@ -62,8 +62,8 @@ func (s *Scheduler) watchStalls(ctx context.Context) error {
 	return nil
 }
 
-func (s *Scheduler) watchStall(ctx context.Context, p config.Project) error {
-	load, err := s.load(ctx, p)
+func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
+	load, err := s.host.load(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -102,7 +102,7 @@ func (s *Scheduler) watchStall(ctx context.Context, p config.Project) error {
 }
 
 // stallAsked returns the project's open stalled-loop questions.
-func (s *Scheduler) stallAsked(ctx context.Context, project string) ([]model.OwnerQuestion, error) {
+func (s *Timers) stallAsked(ctx context.Context, project string) ([]model.OwnerQuestion, error) {
 	qs, err := s.d.Store.OpenQuestions(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the open questions for the stalled project %s: %w", project, err)
@@ -117,12 +117,12 @@ func (s *Scheduler) stallAsked(ctx context.Context, project string) ([]model.Own
 }
 
 // raiseStall logs the skip reason of every ready task and asks the owner what to do about the oldest one.
-func (s *Scheduler) raiseStall(ctx context.Context, p config.Project, ready []model.Task, quiet time.Duration) error {
-	open, err := s.openPRs(ctx, p)
+func (s *Timers) raiseStall(ctx context.Context, p config.Project, ready []model.Task, quiet time.Duration) error {
+	open, err := s.host.openPRs(ctx, p)
 	if err != nil {
 		return err
 	}
-	fixes, err := s.fixLane(ctx, p)
+	fixes, err := s.host.fixLane(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -173,7 +173,7 @@ type askedCause struct{ question, cause string }
 
 // stallCauseOf keys the cause of a stall by each skip's holder and the holder's open question, and returns the id of
 // that question when every skipped task waits on a holder with an open owner question (SCENARIOS WD-13).
-func (s *Scheduler) stallCauseOf(ctx context.Context, project string, skips []skip) (cause, held string, err error) {
+func (s *Timers) stallCauseOf(ctx context.Context, project string, skips []skip) (cause, held string, err error) {
 	var parts []string
 	all := true
 	for _, sk := range skips {
@@ -201,7 +201,7 @@ func (s *Scheduler) stallCauseOf(ctx context.Context, project string, skips []sk
 }
 
 // stallKept reports whether the project's newest answered stalled question was "Keep waiting" for this same cause.
-func (s *Scheduler) stallKept(ctx context.Context, project, cause string) (bool, error) {
+func (s *Timers) stallKept(ctx context.Context, project, cause string) (bool, error) {
 	qs, err := s.d.Store.ProjectQuestions(ctx, project)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the questions of the stalled project %s: %w", project, err)
@@ -227,7 +227,7 @@ func stalledQuestion(project string, task model.TaskID, text, action, keepHint s
 }
 
 // skipOf says why the dispatcher leaves ready task t alone, in the order nextTask checks.
-func (s *Scheduler) skipOf(ctx context.Context, p config.Project, t model.Task, open []model.OpenPR,
+func (s *Timers) skipOf(ctx context.Context, p config.Project, t model.Task, open []model.OpenPR,
 	fixes map[model.TaskID]bool) (skip, error) {
 	switch adm := model.Admit(t, open, limits(p), fixes[t.ID]); {
 	case adm.Ceiling:
@@ -267,7 +267,7 @@ func stalledText(project string, quiet time.Duration, skips []skip) string {
 
 // closeStalls closes the open stalled-loop questions of a project that runs again or has nothing ready; the question
 // of a lane task that is still fix-blocked stays open (SCENARIOS WD-29).
-func (s *Scheduler) closeStalls(ctx context.Context, p config.Project, open []model.OwnerQuestion) error {
+func (s *Timers) closeStalls(ctx context.Context, p config.Project, open []model.OwnerQuestion) error {
 	for _, q := range open {
 		if _, blocked := s.fixBlocked[p.Name][q.TaskID]; blocked {
 			continue

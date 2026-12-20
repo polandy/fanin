@@ -9,13 +9,13 @@ import (
 )
 
 // regate reads the gate again under the lock and returns the green head the merge binds to (MG-2, MG-6, MG-12).
-func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
+func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head string, stop bool) {
 	if s.d.Gates == nil {
 		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
 	}
-	res, err := s.readGate(ctx, j)
+	res, err := s.host.readGate(ctx, j)
 	if err == nil {
-		res, err = s.stickyRed(ctx, j.run.TaskID, res)
+		res, err = s.host.stickyRed(ctx, j.run.TaskID, res)
 	}
 	if err == nil {
 		switch {
@@ -38,7 +38,7 @@ func (s *Scheduler) regate(ctx context.Context, j mergeJob) (end mergeEnd, head 
 }
 
 // policyRefusedBefore reports whether the base branch policy already refused a merge of head for task id.
-func (s *Scheduler) policyRefusedBefore(id model.TaskID, head string) bool {
+func (s *MergeQueue) policyRefusedBefore(id model.TaskID, head string) bool {
 	h, ok := s.policyRefused[id]
 	return ok && h == head
 }

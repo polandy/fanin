@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -63,7 +62,7 @@ type progress struct {
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
 // questions no task needs, once per ReconcileEvery; it waits while store events are unread, at most
 // ReconcileMaxDefer, then drains the events read so far and runs (SCENARIOS WD-8).
-func (s *Scheduler) reconcileAll(ctx context.Context) error {
+func (s *Reconciler) reconcileAll(ctx context.Context) error {
 	now := s.d.Clock.Now()
 	if now.Before(s.reconcileAt) {
 		return nil
@@ -76,18 +75,42 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: reconcile: read the event cursor: %w", err)
 	}
-	if run := seq == s.cursor; !run {
+	if run := seq == s.host.eventCursor(); !run {
 		if run, pr, err = s.deferReconcile(ctx, now, pr); !run {
 			return err
 		}
 	}
 	s.logDeferral(ctx, now)
-	if err := s.reapWorkers(ctx); err != nil {
+	if err := s.host.reapWorkers(ctx); err != nil {
 		return err
 	}
 	if err := s.expireLeases(ctx, pr.leases); err != nil {
 		return err
 	}
+	open, err := s.reconcileTasks(ctx, pr)
+	if err != nil {
+		return err
+	}
+	if err := s.dropClosed(ctx, pr, open); err != nil {
+		return err
+	}
+	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
+		return err
+	}
+	if err := s.host.liftOrphanOutages(ctx, pr); err != nil {
+		return err
+	}
+	s.host.pollHeads(ctx, pr)
+	s.d.Stats.SetNoDriver(s.driverless)
+	s.host.reap(ctx)
+	s.host.evaluateLearn(ctx)
+	s.host.sampleRows(ctx)
+	s.reconcileAt = now.Add(ReconcileEvery)
+	return nil
+}
+
+// reconcileTasks runs the driver check on every open task of a scheduled project and returns the open tasks.
+func (s *Reconciler) reconcileTasks(ctx context.Context, pr progress) (map[model.TaskID]bool, error) {
 	s.driverless = 0
 	open := map[model.TaskID]bool{}
 	asked := map[model.TaskID]bool{}
@@ -96,62 +119,55 @@ func (s *Scheduler) reconcileAll(ctx context.Context) error {
 	}
 	for _, t := range pr.tasks {
 		open[t.ID] = true
-		p, ok := s.project(t.Project)
+		p, ok := s.host.project(t.Project)
 		if !ok {
 			continue
 		}
 		if err := s.reconcileDriven(ctx, p, t, pr, asked[t.ID]); err != nil {
-			return fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
+			return nil, fmt.Errorf("sched: reconcile task %s: %w", t.ID, err)
 		}
 	}
 	s.undriven.keep(open)
+	return open, nil
+}
+
+// dropClosed forgets the repairs and merge errors of the tasks no longer open and disarms their timers.
+func (s *Reconciler) dropClosed(ctx context.Context, pr progress, open map[model.TaskID]bool) error {
 	for id := range s.repairs {
 		if !open[id] {
 			delete(s.repairs, id)
 			delete(s.quiet, id)
 		}
 	}
-	for id := range s.mergeErr {
+	for id := range s.host.mergeErrs() {
 		if !open[id] {
-			delete(s.mergeErr, id)
+			delete(s.host.mergeErrs(), id)
 		}
 	}
 	for id, timers := range pr.timers {
 		if open[id] || len(timers) == 0 {
 			continue
 		}
-		if p, ok := s.project(timers[0].Project); ok {
+		if p, ok := s.host.project(timers[0].Project); ok {
 			if err := s.disarmStale(ctx, p, id, timers); err != nil {
 				return fmt.Errorf("sched: reconcile task %s: %w", id, err)
 			}
 		}
 	}
-	if err := s.closeUnneeded(ctx, pr.questions); err != nil {
-		return err
-	}
-	if err := s.liftOrphanOutages(ctx, pr); err != nil {
-		return err
-	}
-	s.pollHeads(ctx, pr)
-	s.d.Stats.SetNoDriver(s.driverless)
-	s.reap(ctx)
-	s.evaluateLearn(ctx)
-	s.sampleRows(ctx)
-	s.reconcileAt = now.Add(ReconcileEvery)
 	return nil
 }
 
 // observeGates dates each gate episode when it is first seen and publishes the start of the oldest one (OB-11).
-func (s *Scheduler) observeGates() {
+func (s *Reconciler) observeGates() {
 	now := s.d.Clock.Now()
-	for id := range s.gates {
+	for id := range s.host.gateStates() {
 		if _, ok := s.gateSince[id]; !ok {
 			s.gateSince[id] = now
 		}
 	}
 	var oldest time.Time
 	for id, at := range s.gateSince {
-		if _, ok := s.gates[id]; !ok {
+		if _, ok := s.host.gateStates()[id]; !ok {
 			delete(s.gateSince, id)
 			continue
 		}
@@ -163,7 +179,7 @@ func (s *Scheduler) observeGates() {
 }
 
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
-func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
+func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{},
 		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{}}
 	var err error
@@ -173,7 +189,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 	var ids []model.TaskID
 	for _, t := range pr.tasks {
 		pr.open[t.ID] = true
-		if _, ok := s.project(t.Project); ok {
+		if _, ok := s.host.project(t.Project); ok {
 			ids = append(ids, t.ID)
 		}
 	}
@@ -201,7 +217,7 @@ func (s *Scheduler) readProgress(ctx context.Context) (progress, error) {
 			pr.leased[l.TaskID] = true
 		}
 	}
-	for k := range s.retries.pending {
+	for k := range s.host.retryPending() {
 		pr.leased[k.id] = true
 	}
 	if s.d.Owner != nil {
@@ -232,7 +248,7 @@ type gaps struct {
 
 // gapsOf derives from task t's runs, its armed timers, whether it has an open question and whether a live lease
 // covers background work of it what the pass repairs.
-func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer, asked, leased bool) gaps {
+func (s *Reconciler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer, asked, leased bool) gaps {
 	var g gaps
 	live := len(runs) > 0 && !runs[len(runs)-1].State.Terminal()
 	if live {
@@ -242,33 +258,33 @@ func (s *Scheduler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer,
 	for _, tm := range timers {
 		gateKind := gateTimer(tm.Kind)
 		switch {
-		case gateKind && t.State != model.TaskGating && s.busy[t.ID] == turnIdle,
+		case gateKind && t.State != model.TaskGating && s.host.busyTurns()[t.ID] == turnIdle,
 			!gateKind && (!live || (g.run.State == model.RunReported && tm.Kind != TimerHeadRetry)):
 			g.stale = append(g.stale, tm)
 		default:
 			kept = append(kept, tm)
 		}
 	}
-	g.unwatched = live && g.run.State != model.RunStarting && g.run.Worker.Pane != "" && s.watched[g.run.ID] == nil
+	g.unwatched = live && g.run.State != model.RunStarting && g.run.Worker.Pane != "" && s.host.watchOf(g.run.ID) == nil
 	if live {
 		g.missing = missingRunTimers(t, g.run, kept)
 	}
 	g.noGate = s.gateStranded(t, kept, leased)
-	_, picking := s.picking[t.ID]
+	picking := s.host.isPicking(t.ID)
 	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
-	g.mergeErr = s.mergeErr[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
+	g.mergeErr = s.host.mergeErrs()[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))
 	return g
 }
 
 // reconcileGaps repairs the gaps of one task; a failed step leaves the repair counts as they were.
-func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
+func (s *Reconciler) reconcileGaps(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
-	if err := s.adoptLate(ctx, p, t, runs); err != nil {
+	if err := s.host.adoptLate(ctx, p, t, runs); err != nil {
 		return err
 	}
-	if err := s.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
+	if err := s.host.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)
@@ -288,35 +304,13 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 		if err := s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileUnwatched, nil); err != nil {
 			return err
 		}
-		s.watch(ctx, p.Name, g.run)
+		s.host.watch(ctx, p.Name, g.run)
 	}
 	if len(g.missing) > 0 {
-		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoTimers); err != nil || !ok {
-			return err
-		}
-		now := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
-			return armTimers(ctx, tx, p, t.ID, now, g.missing...)
-		})
+		return s.repairTimers(ctx, p, t, runs, g)
 	}
 	if g.noGate {
-		if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
-			return err
-		}
-		if run, pr, ok := gatedPR(runs); ok {
-			if err := s.gateTurn(ctx, p, run, pr); err != nil {
-				if leaseRefused(err) {
-					return errRepairRefused
-				}
-				return err
-			}
-			return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
-		}
-		due := s.d.Clock.Now()
-		return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
-			return err
-		})
+		return s.repairNoGate(ctx, p, t, runs, g)
 	}
 	switch {
 	case g.noRun:
@@ -330,7 +324,7 @@ func (s *Scheduler) reconcileGaps(ctx context.Context, p config.Project, t model
 }
 
 // disarmStale disarms timers, each with a reconciled event that names its kind.
-func (s *Scheduler) disarmStale(ctx context.Context, p config.Project, id model.TaskID, timers []store.Timer) error {
+func (s *Reconciler) disarmStale(ctx context.Context, p config.Project, id model.TaskID, timers []store.Timer) error {
 	for _, tm := range timers {
 		err := s.recordReconciled(ctx, p, id, "", ReconcileStaleTimer+tm.Kind, func(ctx context.Context, tx *store.Tx) error {
 			return tx.DisarmTimer(ctx, tm.ID)
@@ -343,10 +337,10 @@ func (s *Scheduler) disarmStale(ctx context.Context, p config.Project, id model.
 }
 
 // closeUnneeded closes the stuck questions of the scheduled tasks that no longer need them; a failure is logged.
-func (s *Scheduler) closeUnneeded(ctx context.Context, qs []model.OwnerQuestion) error {
+func (s *Reconciler) closeUnneeded(ctx context.Context, qs []model.OwnerQuestion) error {
 	seen := map[model.TaskID]bool{}
 	for _, q := range qs {
-		p, ok := s.project(q.Project)
+		p, ok := s.host.project(q.Project)
 		if !ok || seen[q.TaskID] {
 			continue
 		}
@@ -366,9 +360,9 @@ func (s *Scheduler) closeUnneeded(ctx context.Context, qs []model.OwnerQuestion)
 }
 
 // recordReconciled appends a reconciled event with reason in one transaction with repair, if set.
-func (s *Scheduler) recordReconciled(ctx context.Context, p config.Project, id model.TaskID, run model.RunID,
+func (s *Reconciler) recordReconciled(ctx context.Context, p config.Project, id model.TaskID, run model.RunID,
 	reason string, repair func(context.Context, *store.Tx) error) error {
-	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if repair != nil {
 			if err := repair(ctx, tx); err != nil {
 				return err

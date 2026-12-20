@@ -130,19 +130,19 @@ func checkMergeDeps(d Deps) error {
 
 // startMerge begins the merge of a gating task whose latest run reported a PR; a task already merging, or no
 // Merger, merges nothing. regate reads the gate again under the lock.
-func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
+func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
 	}
-	merging, err := s.hasLease(ctx, id, model.LeaseMerge)
-	if err != nil || merging || s.waiting(id, model.LeaseMerge) {
+	merging, err := s.host.hasLease(ctx, id, model.LeaseMerge)
+	if err != nil || merging || s.host.waiting(id, model.LeaseMerge) {
 		return err
 	}
-	checking, err := s.hasLease(ctx, id, model.LeasePreGo)
+	checking, err := s.host.hasLease(ctx, id, model.LeasePreGo)
 	if err != nil {
 		return err
 	}
-	if checking || s.waiting(id, model.LeasePreGo) {
+	if checking || s.host.waiting(id, model.LeasePreGo) {
 		s.goAgain[id] = true
 		return nil
 	}
@@ -166,9 +166,9 @@ func (s *Scheduler) startMerge(ctx context.Context, p config.Project, id model.T
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease
 // retries the merge (SCENARIOS WD-9, MG-22).
-func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
+func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
-	delete(s.held, id)
+	delete(s.host.heldMerges(), id)
 	delete(s.goAgain, id)
 	delete(s.mergeErr, id)
 	if j.goHead = s.goHead[id]; j.goHead != "" {
@@ -179,28 +179,28 @@ func (s *Scheduler) beginMerge(ctx context.Context, j mergeJob) error {
 			"pr", j.ref())
 		j.regate = true
 	}
-	l, actx, err := s.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
-		return s.mergeExpired(ctx, j)
+	l, actx, err := s.host.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
+		return s.host.mergeExpired(ctx, j)
 	})
 	if err != nil {
 		return err
 	}
 	j.lease = l
-	if err := s.flushLoop(ctx); err != nil {
-		s.endLease(ctx, l)
+	if err := s.host.flushLoop(ctx); err != nil {
+		s.host.endLease(ctx, l)
 		return err
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
-	s.goCounted(actx, log, func(ctx context.Context) {
+	s.host.goCounted(actx, log, func(ctx context.Context) {
 		end := s.mergeOnce(ctx, j)
-		s.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
+		s.host.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
 	return nil
 }
 
 // retryHeld starts again every merge of project a hold paused, with a re-gate (SCENARIOS MG-4, MG-8).
-func (s *Scheduler) retryHeld(ctx context.Context, project string) error {
-	for id, j := range s.held {
+func (s *MergeQueue) retryHeld(ctx context.Context, project string) error {
+	for id, j := range s.host.heldMerges() {
 		if j.p.Name != project {
 			continue
 		}
@@ -213,7 +213,7 @@ func (s *Scheduler) retryHeld(ctx context.Context, project string) error {
 
 // mergeOnce runs one merge under the project lock: holds, the base CI, the re-gate after a wait, the merge and the
 // hook. It runs off the loop and touches only the store and the collaborators.
-func (s *Scheduler) mergeOnce(ctx context.Context, j mergeJob) mergeEnd {
+func (s *MergeQueue) mergeOnce(ctx context.Context, j mergeJob) mergeEnd {
 	req := store.LockRequest{Project: j.p.Name, Holder: string(j.run.TaskID), Lease: j.p.Merge.LockLease.Std()}
 	waited := false
 	err := s.d.Store.AcquireLock(ctx, req)
@@ -242,14 +242,14 @@ func (s *Scheduler) mergeOnce(ctx context.Context, j mergeJob) mergeEnd {
 }
 
 // mergeLocked is the part of a merge that runs under the lock.
-func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) mergeEnd {
+func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) mergeEnd {
 	switch j.resume {
 	case resumeHook:
 		return s.runHook(ctx, j, "")
 	case resumeRecord:
-		return s.recordAgain(ctx, j)
+		return s.host.recordAgain(ctx, j)
 	}
-	if end, stop := s.mergeDropped(ctx, j); stop {
+	if end, stop := s.host.mergeDropped(ctx, j); stop {
 		return end
 	}
 	fixFor, err := s.ciHoldFixedBy(ctx, j)
@@ -257,7 +257,7 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 		return mergeEnd{err: err}
 	}
 	if j.resume == resumeMerge {
-		if end, done := s.mergedBefore(ctx, j, fixFor); done {
+		if end, done := s.host.mergedBefore(ctx, j, fixFor); done {
 			return end
 		}
 	}
@@ -279,12 +279,12 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	if head == "" {
 		return mergeEnd{owner: fmt.Sprintf("%s%s: %v", MergeErrorDetail, j.ref(), forge.ErrNoHead)}
 	}
-	if end, stop := s.preMerge(ctx, j, head); stop {
+	if end, stop := s.host.preMerge(ctx, j, head); stop {
 		return end
 	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
-		return s.movedEnd(ctx, j, head)
+		return s.host.movedEnd(ctx, j, head)
 	}
 	detail := mergeFailDetail(j, err)
 	switch {
@@ -295,14 +295,14 @@ func (s *Scheduler) mergeLocked(ctx context.Context, j mergeJob, regate bool) me
 	case err != nil:
 		return mergeEnd{owner: detail}
 	}
-	return s.afterMerge(ctx, s.withDiffLines(ctx, j), fixFor, head)
+	return s.afterMerge(ctx, s.host.withDiffLines(ctx, j), fixFor, head)
 }
 
 // renewLock keeps the lease alive at half its length until the returned stop is called.
-func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockRequest) (stop func()) {
+func (s *MergeQueue) renewLock(ctx context.Context, j mergeJob, req store.LockRequest) (stop func()) {
 	done := make(chan struct{})
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		for {
 			select {
 			case <-done:
@@ -320,47 +320,47 @@ func (s *Scheduler) renewLock(ctx context.Context, j mergeJob, req store.LockReq
 }
 
 // mergeEnded applies a merge attempt on the loop.
-func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
-	if ctx.Err() != nil || !s.endLease(ctx, j.lease) || end.err == nil && s.gone(ctx, j.run.TaskID) {
+func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
+	if ctx.Err() != nil || !s.host.endLease(ctx, j.lease) || end.err == nil && s.host.gone(ctx, j.run.TaskID) {
 		return
 	}
 	if end.err == nil {
-		s.retryDone(j.run.TaskID, model.LeaseMerge)
+		s.host.retryDone(j.run.TaskID, model.LeaseMerge)
 	}
 	var err error
 	switch {
 	case end.err != nil && end.retry != retryNone:
-		err = s.mergeStoreError(ctx, j, end)
+		err = s.host.mergeStoreError(ctx, j, end)
 	case end.err != nil:
 		err = end.err
 	case end.held:
-		s.held[j.run.TaskID] = j
+		s.host.heldMerges()[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
-		err = s.clashTell(ctx, j.p, end.clashed, true)
-	case end.red != nil && (s.verifiable(j.run.TaskID, *end.red) || s.reviewable(j.run.TaskID, *end.red)):
-		err = s.goBackground(ctx, j, *end.red)
+		err = s.host.clashTell(ctx, j.p, end.clashed, true)
+	case end.red != nil && (s.host.verifiable(j.run.TaskID, *end.red) || s.host.reviewable(j.run.TaskID, *end.red)):
+		err = s.host.goBackground(ctx, j, *end.red)
 	case end.red != nil && j.shape == model.ShapePR:
 		s.goAgain[j.run.TaskID] = true
-		err = s.redPR(ctx, j.p, j.run, j.pr, *end.red)
+		err = s.host.redPR(ctx, j.p, j.run, j.pr, *end.red)
 	case end.red != nil:
 		err = s.regateRed(ctx, j, *end.red)
 	case end.policy && !s.policyRefusedBefore(j.run.TaskID, end.head):
 		s.policyRefused[j.run.TaskID] = end.head
 		s.goAgain[j.run.TaskID] = true
-		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.pending:
 		s.goAgain[j.run.TaskID] = true
-		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.draft:
-		err = s.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.moved:
-		err = s.headMoved(ctx, j, end.carry, end.own)
+		err = s.host.headMoved(ctx, j, end.carry, end.own)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
 		delete(s.movedRounds, j.run.TaskID)
-		err = s.conflictRun(ctx, j, end.owner)
+		err = s.host.conflictRun(ctx, j, end.owner)
 	case end.merged != "":
 		delete(s.policyRefused, j.run.TaskID)
 		delete(s.movedRounds, j.run.TaskID)
@@ -368,16 +368,16 @@ func (s *Scheduler) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.owner != "":
 		delete(s.policyRefused, j.run.TaskID)
 		delete(s.movedRounds, j.run.TaskID)
-		err = s.askOwner(ctx, j.p, j.run, end.owner)
+		err = s.host.askOwner(ctx, j.p, j.run, end.owner)
 	}
 	if err != nil {
 		s.mergeErr[j.run.TaskID] = true
-		s.failRun(ctx, j.p.Name, j.run, fmt.Errorf("sched: merge %s of %s: %w", j.ref(), j.run.TaskID, err))
+		s.host.failRun(ctx, j.p.Name, j.run, fmt.Errorf("sched: merge %s of %s: %w", j.ref(), j.run.TaskID, err))
 	}
 }
 
 // heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
-func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
+func (s *MergeQueue) heldStill(ctx context.Context, j mergeJob) error {
 	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
 	if err != nil || held {
 		return err
@@ -386,15 +386,15 @@ func (s *Scheduler) heldStill(ctx context.Context, j mergeJob) error {
 }
 
 // regateRed sends the worker back to work with the gate's reasons; its next green merges on the standing go.
-func (s *Scheduler) regateRed(ctx context.Context, j mergeJob, res gate.Result) error {
+func (s *MergeQueue) regateRed(ctx context.Context, j mergeJob, res gate.Result) error {
 	s.goAgain[j.run.TaskID] = true
-	if waits, err := s.awaitSlot(ctx, j.p, j.run); waits || err != nil {
+	if waits, err := s.host.awaitSlot(ctx, j.p, j.run); waits || err != nil {
 		return err
 	}
-	if err := s.backToWork(ctx, j.p, j.run, RegateDetail+j.ref()+" "+res.String()); err != nil {
+	if err := s.host.backToWork(ctx, j.p, j.run, RegateDetail+j.ref()+" "+res.String()); err != nil {
 		return err
 	}
 	j.run.State = model.RunWorking
-	return s.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, prompt.Vars{Hint: j.ref() + " " + res.String()},
+	return s.host.nudgeWith(ctx, j.p, j.run, prompt.NudgeRegate, prompt.Vars{Hint: j.ref() + " " + res.String()},
 		nil, nil)
 }

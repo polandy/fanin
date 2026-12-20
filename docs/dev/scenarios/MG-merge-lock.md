@@ -13,7 +13,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - Given: the lock is taken.
 - Then: wait up to 3600 s, re-gate after the other merge's hook ended, then merge. A red re-gate gives a nudge
   instead, and the merge happens on the next green. A timeout gives `ERROR: merge lock … held for over …s by …`.
-- Source: `loop.sh:293-301,340-345,359`. Test: `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
+- Source: `loop.sh:293-301,340-345,359`. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_serial_test.go`, `internal/store/lock_test.go`. Mark: CHANGES (C-LOCK).
 
 **MG-3**
 - Given: the lock holder dies in finish.sh.
@@ -119,7 +119,7 @@ These scenarios cover how merges are serialised and what happens after one.
   - A gating task whose PR the forge shows merged (by anyone but fanind) ends `done` with `merged outside fanind:
     #<n>`, lifts the ci hold it fixed and runs no hook; a closed unmerged or unreadable PR goes to the owner.
 - Source: `loop.sh:298,319-329,415-418,457`, owner addition 2026-11-30 (a hold reflects the base as it is now).
-  Test: `internal/sched/dispatch_test.go`,
+  Test: `internal/sched/merge_queue_test.go`, `internal/sched/dispatch_test.go`,
   `internal/sched/hold_expedite_test.go`,
   `internal/sched/merge_ci_test.go`, `internal/sched/ci_adopt_test.go`, `internal/sched/ci_stop_test.go`, `cmd/fanind/cifixes_test.go`, `internal/store/hold_test.go`, `internal/owner/stuck_test.go`, `internal/owner/commands_test.go`,
   `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
@@ -174,7 +174,7 @@ These scenarios cover how merges are serialised and what happens after one.
 - The ready head and the go's head are in `task_loop`, so a go given before or during a restart merges after it;
   a go appended while fanind was down, newer than the task's last verdict, is applied at the start.
 - An unknown policy or an `auto_paths` entry outside the repo or with a bad glob is a config error naming the key.
-- Source: —. Test: `internal/sched/merge_policy_test.go`, `internal/config/config_test.go`,
+- Source: —. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_policy_test.go`, `internal/config/config_test.go`,
   `internal/store/loop_test.go`. Mark: NEW.
 
 **MG-13**
@@ -278,7 +278,7 @@ These scenarios cover how merges are serialised and what happens after one.
     while that read still finds no checks; checks that started meanwhile give a new gate turn, an unreadable head
     asks the owner.
   - `Merger.Merge` with an empty head is `forge.ErrNoHead` in every adapter and calls no forge.
-- Source: arch review E05. Test: `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
+- Source: arch review E05. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
   `internal/forge/github/write_test.go`, `internal/forge/gitea/write_test.go`, `internal/sched/shape_pr_test.go`.
   Mark: NEW.
 
@@ -301,7 +301,7 @@ These scenarios cover how merges are serialised and what happens after one.
     merges it; unreadable goes to the owner as `ERROR #<n>: merge state unreadable ...`, never a verdict.
   - A pre-go retry runs the check again; the standing go merges on its ready verdict.
   - Only the expiry after the last retry asks the owner, once, as WD-9 does.
-- Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
+- Source: arch review E04. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_retry_test.go`. Mark: NEW.
 
 **MG-23**
 - Given: a green PR whose merge the forge refuses because it no longer merges cleanly into its base (`gh pr merge`:
@@ -418,7 +418,7 @@ These scenarios cover how merges are serialised and what happens after one.
   head. A `Go` while the task's gated head or newest verdict head is another one is refused (`ErrHeadMoved`), records
   nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
   `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
-- Source: fanin-905. Test: `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.
+- Source: fanin-905. Test: `internal/sched/merge_queue_test.go`, `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.
 
 **MG-35**
 - Given: a ci hold on red base head R with its fix task, and the base turns green without the fix (another task's

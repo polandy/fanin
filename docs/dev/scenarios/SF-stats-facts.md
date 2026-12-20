@@ -199,7 +199,7 @@
   The wait ends at the task's next state change (running, a park, a cancel); its seconds add to
   `return_slot_wait_seconds` and the wait to `slot_waits`. A repeat inside an open wait (after a restart) counts once;
   a task that never waits has zero.
-- Source: —. Test: `internal/sched/slots_gating_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/admission_test.go`, `internal/sched/slots_gating_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-30**
 - The facts of a task carry its seconds in `running` (`working_seconds`) and in `gating` (`gating_seconds`), its
@@ -354,3 +354,60 @@
   section "Tokens per merged PR" with the per project and per model rows and the candidates of "Likely solvable by
   sonnet", and the Stats view's Cost card shows both.
 - Source: —. Test: `internal/sched/merge_diff_test.go`, `internal/forge/diff_test.go`, `internal/api/stats_tokencost_test.go`, `cmd/fanin/cmd_stats_report_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (token cost).
+
+**SF-51**
+- Every stats route (summary, series, breakdown, tasks, view, token-cost, cost, cache-loss) takes a named range
+  (`today`, `1h`, `12h`, `24h`, `2d`, `7d`, `30d`, `90d`) or an absolute window `from`/`to` (RFC 3339, `to` defaults
+  to now) and `tz` (IANA name, default UTC), which aligns `today` and the buckets. A 400 names the value and the fix
+  for: from not before to, to after now, an unparsable time, to without from, an unknown tz, a range together with
+  from/to, an unknown range, an unconfigured project.
+- Source: owner task fanin-1052. Test: `internal/model/stats_window_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
+
+**SF-52**
+- The series bucket follows the window's length: hours up to 2 days, days up to 62, weeks (from Monday) up to 366,
+  months above; a DST change inside a calendar range (one hour) does not move it to the next size. Day, week and month
+  buckets start at local midnight in `tz`, so a 25-hour day is one bucket and a row lands in the local day it
+  happened. A window that ends on a bucket start has no bucket for that instant; the last bucket holds it.
+- Source: owner task fanin-1052. Test: `internal/model/stats_window_test.go`. Mark: CHANGES (new).
+
+**SF-53**
+- `project` repeats (`project=a&project=b`) and is a set: counts and tokens of a set of two equal the sum of the two
+  single answers; no project is all projects. Answers carry `projects` (the set, `[]` for all) and `project` (its one
+  member, else empty).
+- Source: owner task fanin-1052. Test: `internal/model/stats_window_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
+
+**SF-54**
+- The rollups carry `tokens_kind` and `tokens_unpriced` (raw tokens by model and kind) and `usd_eq` (micro-USD of the
+  priced rows by model); migration 0108 backfills them from the ledger. Ledger rows older than 30 days
+  (`model.RawLedgerSpan`) are read from the rollup, one priced and one unpriced row per bucket at its start, and their
+  sums (tokens by kind, billable, unpriced, USD to the micro-dollar) equal a read of the rows, before and after
+  compaction into days.
+- Source: owner task fanin-1052. Test: `internal/store/statstokens_test.go`, `internal/model/stats_cost_test.go`. Mark: CHANGES (new).
+
+**SF-55**
+- `data_from` is the first UTC day of the token ledger. The view always carries it (absent on an empty ledger); the
+  other answers carry it only when their window starts before it, so the UI can say the range is clipped.
+- Source: owner task fanin-1052. Test: `internal/api/stats_cost_test.go`, `internal/store/statstokens_test.go`. Mark: CHANGES (new).
+
+**SF-56**
+- `subscription: [{from, monthly_usd}]` in fanin.yaml (live) is the dated fee; `prices[].checked` the day a price was
+  last checked. A duplicate from, a fee of 0 or less or a bad date is refused naming key, value and fix. Paid is the
+  fee prorated per calendar day of `tz` (the day's month fee over that month's days, times the share of the day in the
+  window); without a fee it is absent, never 0. `GET /api/v1/stats/cost` answers it, `stats/view` carries it as
+  `cost`, `fanin stats report` prints the section "Cost"; an unreadable store is a 500.
+- Source: owner task fanin-1052. Test: `internal/model/stats_cost_test.go`, `internal/config/subscription_test.go`, `internal/api/stats_cost_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).
+
+**SF-57**
+- The API equivalent sums `usd_eq` of the priced rows; unpriced rows count apart and stay out of it. The answer
+  splits cost and tokens by project, model and token kind (a row's USD split by the kinds' list prices of its day),
+  lists the 10 tasks with the largest API equivalent (merged or not, ties by task id) with runs and outcome, and the
+  paid figure split by API share, so the parts add up to paid; a project set gets its share of the fee. Per merged PR
+  is paid and API over the merges, absent without a merge; the factor is API over paid, absent without a fee. The
+  series has per bucket the API equivalent by model and the paid fee.
+- Source: owner task fanin-1052. Test: `internal/model/stats_cost_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
+
+**SF-58**
+- The cost answer carries `limits`: the scheduler's last 5-hour and weekly usage reading of each worker kind with
+  `usage` configured, `unknown` without windows when the command gave none, and no `limits` when no kind was read.
+  There is no history.
+- Source: owner task fanin-1052. Test: `internal/sched/usage_view_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).

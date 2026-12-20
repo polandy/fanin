@@ -1,14 +1,20 @@
 // The first-load splash P2 "Pipeline": a state machine over #splash[data-phase] that drives the drawing frame by frame
 // (docs/dev/spec/web-splash.md). The geometry and easing are the reference mockup's, docs/dev/mockups/web-splash/p2-pipeline.html.
 export const SPLASH_SHOW_MS = 120;
+export const SPLASH_FLIGHT_FROM_MS = 400;
+export const SPLASH_XFADE_MS = 200;
 export const SPLASH_OUTRO_MAX_MS = 1200;
 export const SPLASH_WAIT_MAX_MS = 3000;
 export const SPLASH_LOOP_MS = 2600;
-export const SPLASH_MORPH_MS = 700;
-export const SPLASH_OUTRO_MS = 800;
-export const SPLASH_FADE_MS = 220;
+export const SPLASH_MORPH_MS = 450;
+export const SPLASH_OUTRO_MS = 500;
+export const SPLASH_HANDOFF_MS = 600;
+export const SPLASH_FLIGHT_MS = 420;
+export const SPLASH_BG_FADE_MS = 280;
+export const SPLASH_POP_MS = 100;
+export const SPLASH_POP_SCALE = 1.3;
 export const SPLASH_EVENT = 'fanin:splash';
-const PHASE = { wait: 'wait', settle: 'settle', done: 'done' };
+const PHASE = { wait: 'wait', settle: 'settle', handoff: 'handoff', fade: 'fade', done: 'done' };
 
 // realClock is the page's clock; after and frame return a function that cancels the timer.
 export const realClock = {
@@ -18,11 +24,13 @@ export const realClock = {
 };
 
 // createSplash drives root; main gets aria-busy when a hanging snapshot hands over to the plain loading state.
-// paint(waitMs, outroMs) draws one frame: outroMs is null in wait, then the time since the snapshot up to SPLASH_OUTRO_MS.
+// paint(waitMs, outroMs[, handoffMs]) draws one frame: outroMs is null in wait, then the time since the snapshot up to
+// SPLASH_OUTRO_MS; handoffMs is the time into the flight to the header logo, up to SPLASH_HANDOFF_MS.
 export function createSplash({ root, main, clock, reducedMotion, paint = () => {} }) {
   let phase = '';
   let t0 = 0;
   let tSnap = 0;
+  let tHand = 0;
   let waited = 0;
   let timers = [];
   let cancelFrame = () => {};
@@ -31,23 +39,33 @@ export function createSplash({ root, main, clock, reducedMotion, paint = () => {
     root.dataset.phase = p;
     root.dispatchEvent(new CustomEvent(SPLASH_EVENT, { bubbles: true, detail: { phase: p } }));
   };
-  const frame = () => {
-    if (phase === PHASE.done) return;
-    const now = clock.now();
-    if (phase === PHASE.wait) paint(now - t0, null);
-    else {
-      const outro = Math.min(now - tSnap, SPLASH_OUTRO_MS);
-      paint(waited, outro);
-      if (outro >= SPLASH_OUTRO_MS) return;
-    }
-    cancelFrame = clock.frame(frame);
-  };
   const done = () => {
     if (phase === PHASE.done) return;
     cancelFrame();
     timers.forEach((cancel) => cancel());
     timers = [];
     set(PHASE.done);
+  };
+  // fly starts the flight one frame after the end frame, so the end frame stands once.
+  const fly = () => {
+    tHand = clock.now();
+    set(PHASE.handoff);
+    frame();
+  };
+  const frame = () => {
+    if (phase === PHASE.done) return;
+    const now = clock.now();
+    if (phase === PHASE.wait) paint(now - t0, null);
+    else if (phase === PHASE.settle) {
+      const outro = Math.min(now - tSnap, SPLASH_OUTRO_MS);
+      paint(waited, outro);
+      if (outro >= SPLASH_OUTRO_MS) { cancelFrame = clock.frame(fly); return; }
+    } else {
+      const h = Math.min(now - tHand, SPLASH_HANDOFF_MS);
+      paint(waited, SPLASH_OUTRO_MS, h);
+      if (h >= SPLASH_HANDOFF_MS) { cancelFrame = clock.frame(done); return; }
+    }
+    cancelFrame = clock.frame(frame);
   };
   return {
     start() {
@@ -64,11 +82,15 @@ export function createSplash({ root, main, clock, reducedMotion, paint = () => {
       if (phase !== PHASE.wait) return;
       tSnap = clock.now();
       waited = tSnap - t0;
-      if (waited < SPLASH_SHOW_MS || reducedMotion.matches) { done(); return; }
-      set(PHASE.settle);
-      root.addEventListener('animationend', (e) => { if (e.target === root) done(); });
-      timers.push(clock.after(SPLASH_OUTRO_MAX_MS, done));
+      if (waited < SPLASH_SHOW_MS) { done(); return; }
       cancelFrame();
+      if (reducedMotion.matches || waited < SPLASH_FLIGHT_FROM_MS) {
+        set(PHASE.fade);
+        timers.push(clock.after(SPLASH_XFADE_MS, done));
+        return;
+      }
+      set(PHASE.settle);
+      timers.push(clock.after(SPLASH_OUTRO_MAX_MS, done));
       frame();
     },
     error: done,
@@ -149,6 +171,11 @@ const posAt = (wp, t) => {
 };
 
 const LOOP = SPLASH_LOOP_MS / 1000;
+// settle timings (s after the snapshot): the stage comes to full, the cut-out opens, the wordmark fades in to the end frame
+const STAGE_IN = 0.12;
+const HOLE_IN = 0.3;
+const WORD_FROM = 0.25;
+const WORD_IN = (SPLASH_OUTRO_MS / 1000) - WORD_FROM;
 const RESET = 0.25;
 // loopOut fades the queue back in and the main dot out over the last RESET seconds of a loop.
 const loopOut = (t) => sm((t - (LOOP - RESET)) / RESET);
@@ -172,19 +199,107 @@ export function splashScene(waitMs, outroMs) {
     return { x, y, r, amber: t >= d.rel || u > 0.3 };
   });
   const r0 = mainR(t);
-  const word = sm((out - 0.4) / 0.4);
+  const word = sm((out - WORD_FROM) / WORD_IN);
   return {
-    stage: out < 0 ? shown : lerp(shown, 1, sm(out / 0.2)),
+    stage: out < 0 ? shown : lerp(shown, 1, sm(out / STAGE_IN)),
     labels: fade,
     rings: tracks.map((d) => Math.max(1 - sm((t - d.a) / 0.2), loopOut(t)) * fade),
     gate: 0.8 * fade,
     glow: 0.9 * glow * fade,
     bars: SY.map((y, k) => ({ d: pathOf(bar(y).map((p, i) => lp(p, wedgePoly(k)[i], u))), opacity: lerp(0.65, 1, u) })),
-    hole: out < 0 ? 0 : HOLE * sm(out / 0.5),
+    hole: out < 0 ? 0 : HOLE * sm(out / HOLE_IN),
     workers,
     dot: out < 0 ? r0 : lerp(r0, DOT_R, back(popP(u, 0.3))),
     word: { opacity: out < 0 ? 0 : word, y: SPLASH_WORDMARK.y + (1 - word) * 5 },
   };
+}
+
+// The stage's viewBox in index.html and the wordmark's svg box in the stage.
+const VIEW_X = 48;
+const VIEW_Y = 40;
+const VIEW_W = 544;
+const MARK = 64 * S;
+const WM_W = 189;
+const WM_H = 64;
+
+// endFrameBoxes are the viewport boxes of the mark square and the wordmark svg in the end frame, from the art's rect.
+export function endFrameBoxes(art) {
+  const u = art.width / VIEW_W;
+  const at = (x, y, w, h) => ({ x: art.x + (x - VIEW_X) * u, y: art.y + (y - VIEW_Y) * u, w: w * u, h: h * u });
+  return { mark: at(OX, OY, MARK, MARK), word: at(SPLASH_WORDMARK.x, SPLASH_WORDMARK.y, WM_W, WM_H) };
+}
+
+// The horizontal lockup at the header's 28 px mark: the wordmark 28.5 px right of the mark's left edge and 6.6 px
+// below its top, 44.4 × 15 px (docs/brand, fanin-lockup-horizontal).
+const HEADER_MARK_PX = 28;
+const LOCKUP = { dx: 28.5, dy: 6.6, w: 44.4, h: 15 };
+
+// headerBoxes are the landing boxes from the header logo's rects; without a wordmark (the phone) its flyer aims at the
+// lockup place beside the mark and fades out on the way.
+export function headerBoxes(mark, word) {
+  const m = { x: mark.x, y: mark.y, w: mark.width, h: mark.height };
+  const wordShown = Boolean(word && word.width > 0);
+  const k = m.w / HEADER_MARK_PX;
+  const w = wordShown ? { x: word.x, y: word.y, w: word.width, h: word.height }
+    : { x: m.x + LOCKUP.dx * k, y: m.y + LOCKUP.dy * k, w: LOCKUP.w * k, h: LOCKUP.h * k };
+  return { mark: m, word: w, wordShown };
+}
+
+// bezier is a CSS cubic-bezier timing function, solved by bisection.
+const bezier = (x1, y1, x2, y2) => {
+  const c = (a, b, s) => 3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (c(x1, x2, mid) < x) lo = mid; else hi = mid; }
+    return c(y1, y2, (lo + hi) / 2);
+  };
+};
+const emph = bezier(0.2, 0, 0, 1);
+// variant C "Merge": the wedges leave 40 ms apart on arcs, the wordmark follows, the merge dot lands last and pops
+const WEDGE_DELAY = [0, 40, 80];
+const WEDGE_ARC = [-14, 0, 14];
+const WORD_DELAY = 60;
+const DOT_DELAY = 120;
+const WORD_FADE = 0.6;
+const DOT_AT = { x: 46 / 64, y: 32 / 64 };
+const flight = (t, delay) => emph((t - delay) / SPLASH_FLIGHT_MS);
+// along is the box p of the way from a to b; its height keeps b's aspect, so it lands exactly on b.
+const along = (a, b, p) => {
+  if (p >= 1) return { ...b };
+  const w = lerp(a.w, b.w, p);
+  return { x: lerp(a.x, b.x, p), y: lerp(a.y, b.y, p), w, h: w * b.h / b.w };
+};
+const scaleNum = (x) => String(+x.toFixed(4));
+const part = (box, base, opacity) => ({
+  box, opacity, transform: `translate(${num(box.x - base.x)}px, ${num(box.y - base.y)}px) scale(${scaleNum(box.w / base.w)})`,
+});
+
+// handoffScene is the flight at t ms into the handoff from the end frame boxes (from) to the header boxes (to): per part
+// its viewport box, its opacity and the CSS transform (origin 0 0) of a flyer laid out on its landing box; bg is the
+// overlay ground. Pure, so start and landing are checked without a browser.
+export function handoffScene(t, from, to) {
+  const out = { bg: 1 - sm(t / SPLASH_BG_FADE_MS) };
+  WEDGE_DELAY.forEach((d, k) => {
+    const p = flight(t, d);
+    const box = along(from.mark, to.mark, p);
+    if (p < 1) box.y += WEDGE_ARC[k] * Math.sin(Math.PI * p);
+    out['w' + (k + 1)] = part(box, to.mark, 1);
+  });
+  const pw = flight(t, WORD_DELAY);
+  out.word = part(along(from.word, to.word, pw), to.word, to.wordShown ? 1 : 1 - sm(pw / WORD_FADE));
+  let dot = along(from.mark, to.mark, flight(t, DOT_DELAY));
+  const q = cl((t - (SPLASH_HANDOFF_MS - SPLASH_POP_MS)) / SPLASH_POP_MS, 0, 1);
+  if (q > 0 && q < 1) {
+    const k = 1 + (SPLASH_POP_SCALE - 1) * Math.sin(Math.PI * q);
+    const cx = dot.x + dot.w * DOT_AT.x;
+    const cy = dot.y + dot.h * DOT_AT.y;
+    dot = { x: cx - dot.w * k * DOT_AT.x, y: cy - dot.h * k * DOT_AT.y, w: dot.w * k, h: dot.h * k };
+  }
+  out.dot = part(dot, to.mark, 1);
+  return out;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -197,8 +312,10 @@ const svgEl = (parent, name, attrs, text) => {
 };
 
 // createPainter draws splashScene frames into the stage of root (index.html); the wait-only shapes are built on the
-// first frame, so without a frame the markup stays the static logo.
-export function createPainter(root) {
+// first frame, so without a frame the markup stays the static logo. With handoffMs it flies the end frame into the header
+// logo brand: the first flight frame lays out one flyer per part (a clone of the header's own svg) on its landing box,
+// then every frame writes only transform and opacity through the CSSOM; the landed frame shows whole clones instead.
+export function createPainter(root, brand = null) {
   const q = (sel) => root.querySelector(sel);
   const stage = q('.stage');
   const pipe = q('.pipe');
@@ -212,8 +329,49 @@ export function createPainter(root) {
   let gate = null;
   let glow = null;
   let workers = [];
+  let flyers = null;
   const op = (e, v) => e.setAttribute('opacity', num(v));
-  return (waitMs, outroMs) => {
+  const launch = () => {
+    const rect = (n) => n.getBoundingClientRect();
+    const bm = brand.querySelector('.bm');
+    const geo = { from: endFrameBoxes(rect(q('.art'))), to: headerBoxes(rect(bm), rect(brand.querySelector('.bw'))) };
+    const box = q('.flyers');
+    const fly = (src, key, keep) => {
+      const e = src.cloneNode(true);
+      e.classList.add('fly');
+      [...e.querySelectorAll('path.w, circle.d, mask')].filter((n) => !keep(n)).forEach((n) => n.remove());
+      const m = e.querySelector('mask');
+      if (m) {
+        m.id = 'fly-cut-' + key;
+        e.querySelectorAll('[mask]').forEach((n) => n.setAttribute('mask', `url(#${m.id})`));
+      }
+      const b = key === 'word' ? geo.to.word : geo.to.mark;
+      Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
+      box.appendChild(e);
+      return [e, key];
+    };
+    const parts = [1, 2, 3].map((k) => fly(bm, 'w' + k, (n) => n.tagName === 'mask' || n.classList.contains('w' + k)));
+    parts.push(fly(bm, 'dot', (n) => n.tagName === 'circle'), fly(brand.querySelector('.bw'), 'word', () => true));
+    const merged = [fly(bm, 'mark', () => true)[0]];
+    if (geo.to.wordShown) merged.push(fly(brand.querySelector('.bw'), 'word', () => true)[0]);
+    merged.forEach((e) => { e.classList.add('merged'); Object.assign(e.style, { opacity: '0', transform: 'translate(0px, 0px) scale(1)' }); });
+    return { geo, parts, merged, bg: q('.bg') };
+  };
+  const land = (h) => {
+    if (!brand) return;
+    if (!flyers) flyers = launch();
+    const f = handoffScene(h, flyers.geo.from, flyers.geo.to);
+    flyers.bg.style.opacity = num(f.bg);
+    // landed, the parts give way to whole clones on the page ground, so done swaps them for identical pixels
+    const landed = h >= SPLASH_HANDOFF_MS;
+    flyers.parts.forEach(([e, key]) => {
+      e.style.transform = f[key].transform;
+      e.style.opacity = num(landed ? 0 : f[key].opacity);
+    });
+    flyers.merged.forEach((e) => { e.style.opacity = landed ? '1' : '0'; });
+  };
+  return (waitMs, outroMs, handoffMs) => {
+    if (handoffMs !== undefined) { land(handoffMs); return; }
     if (!gate) {
       labels = LABELS.map(([s, x, y]) => svgEl(pipe, 'text', { class: 'lab', x, y, 'text-anchor': 'middle' }, s));
       rings = QY.map((y) => svgEl(pipe, 'circle', { class: 'ring', cx: QX, cy: y, r: 6 }));

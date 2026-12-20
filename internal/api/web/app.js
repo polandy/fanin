@@ -18,7 +18,7 @@ import { renderNewTask } from './newtask.js';
 import { renderVerify } from './verify.js';
 import { renderFormal } from './formal.js';
 import { renderQueue } from './queueview.js';
-import { createPainter, createSplash, realClock } from './splash.js';
+import { SPLASH_EVENT, createPainter, createSplash, realClock } from './splash.js';
 import { place } from './keyed.js';
 
 export const API = '/api/v1';
@@ -387,6 +387,7 @@ function paintFresh() {
   const live = document.getElementById('live');
   live.textContent = streamState + (lastDataAt ? ' · updated ' + agoText(now - lastDataAt) + ' ago' : '');
   live.classList.toggle('on', streamState === 'live');
+  document.querySelector('header .brand').classList.toggle('reconnect', streamState !== 'live');
   const note = document.getElementById('loadnote');
   note.textContent = loadNote;
   note.hidden = !(snap && loadNote);
@@ -686,7 +687,10 @@ themeInit();
 document.getElementById('skip').addEventListener('click', (ev) => { ev.preventDefault(); main.focus(); });
 loadWho();
 const splashRoot = document.getElementById('splash');
-const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot) });
+const brand = document.querySelector('header .brand');
+// The header logo waits under the flyers only while the splash hands its logo over (UI-R50).
+splashRoot.addEventListener(SPLASH_EVENT, (e) => brand.classList.toggle('handoff', e.detail.phase === 'handoff'));
+const splash = createSplash({ root: splashRoot, main, clock: realClock, reducedMotion: matchMedia(REDUCED_MOTION), paint: createPainter(splashRoot, brand) });
 splash.start();
 document.addEventListener('click', splash.skip);
 document.addEventListener('keydown', splash.skip);

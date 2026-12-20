@@ -255,7 +255,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   task starts on the lowest number no live run has. Once the owner resumes the task, its run counts again, even
   past `max_parallel`.
 - Source: two tasks blocked on a red CI outside their diff held both slots of `max_parallel: 2`, so the queued CI
-  fix never started. Test: `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
+  fix never started. Test: `internal/sched/admission_test.go`, `internal/sched/dispatch_test.go`. Mark: CHANGES (C-SLOTS).
 
 **AW-31**
 - Given: a worker that keeps sending `fanin_progress` heartbeats but makes no headway (the same step again and
@@ -280,7 +280,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   `stall_after` later; the worker timeout spares it too. A run whose signals are all silent is nudged as before.
   An unreadable signal is an error, never a verdict.
 - Source: issue #106; every avoided nudge saves a full-context model turn. Test:
-  `internal/sched/busy_test.go`. Mark: CHANGES (new).
+  `internal/sched/admission_test.go`, `internal/sched/busy_test.go`. Mark: CHANGES (new).
 
 **AW-34**
 - Given: a running fanind with a worker whose session has a tool call in flight or a child process using CPU.
@@ -340,7 +340,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - No new run starts. The task is paused (its live run ends canceled, its pane closes) with detail `runaway: 2 runs in a row hit "<lead>"`.
   - The owner gets one stuck question naming the repeated lead, with the options `cancel` (recommended; its description gives no count) and `redirect` (free text). `cancel` cancels the task; `redirect` needs text and queues the task with the text as its resume reason, which the next run's handover carries. `redirect` without text is refused. fanin never auto-answers it.
   - Runs up to the one the question names do not count again, so a redirected task needs two new repeats to park again.
-- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/runaway_test.go`, `internal/owner/runaway_test.go`. Mark: CHANGES (C-BUDGET)
+- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/timers_test.go`, `internal/sched/runaway_test.go`, `internal/owner/runaway_test.go`. Mark: CHANGES (C-BUDGET)
 
 **AW-41**
 - Given: consecutive runs of a task whose questions or blocked texts differ.

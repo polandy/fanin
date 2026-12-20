@@ -10,7 +10,7 @@ import (
 )
 
 // recordPickFallback counts a pick the model made because the todo file did not parse (SCENARIOS PK-11).
-func (s *Scheduler) recordPickFallback(ctx context.Context, p config.Project, id model.TaskID, perr error) error {
+func (s *Admission) recordPickFallback(ctx context.Context, p config.Project, id model.TaskID, perr error) error {
 	detail := "todo file unusable, the model picked"
 	if perr != nil {
 		detail += ": it failed"

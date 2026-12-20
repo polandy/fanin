@@ -61,7 +61,7 @@ const (
 )
 
 // stepOf decides the next step for reason on task id: repair, wait out the backoff or escalate.
-func (s *Scheduler) stepOf(id model.TaskID, reason string) repairStep {
+func (s *Reconciler) stepOf(id model.TaskID, reason string) repairStep {
 	i := slices.IndexFunc(s.repairs[id], func(r store.Repair) bool { return r.Reason == reason })
 	if i < 0 {
 		return repairNow
@@ -77,11 +77,11 @@ func (s *Scheduler) stepOf(id model.TaskID, reason string) repairStep {
 }
 
 // countRepair counts one more repair of reason on task id at the current time.
-func (s *Scheduler) countRepair(id model.TaskID, reason string) {
+func (s *Reconciler) countRepair(id model.TaskID, reason string) {
 	s.markRepair(id, reason, func(r *store.Repair) { r.N++; r.At = s.d.Clock.Now() })
 }
 
-func (s *Scheduler) markRepair(id model.TaskID, reason string, set func(*store.Repair)) {
+func (s *Reconciler) markRepair(id model.TaskID, reason string, set func(*store.Repair)) {
 	reps := slices.Clone(s.repairs[id])
 	i := slices.IndexFunc(reps, func(r store.Repair) bool { return r.Reason == reason })
 	if i < 0 {
@@ -94,7 +94,7 @@ func (s *Scheduler) markRepair(id model.TaskID, reason string, set func(*store.R
 
 // resetRepairs restarts the repair counts of the task ev belongs to when ev is a real event of it: not the pass's
 // own, and not one it caused in escalating (SCENARIOS WD-16).
-func (s *Scheduler) resetRepairs(ev model.Event) {
+func (s *Reconciler) resetRepairs(ev model.Event) {
 	if ev.TaskID == "" || ev.Type == model.EventReconciled || ev.Type == model.EventReconcileLoop ||
 		ev.Type == model.EventUndriven || ev.Type == model.EventDriven || ev.Seq <= s.quiet[ev.TaskID] {
 		return
@@ -104,7 +104,7 @@ func (s *Scheduler) resetRepairs(ev model.Event) {
 
 // gateRepair reports whether the pass repairs reason on task t now; a repeated gap waits out its backoff, and
 // after ReconcileMaxRepairs repairs asks the owner instead.
-func (s *Scheduler) gateRepair(ctx context.Context, p config.Project, t model.Task, runs []model.Run, reason string) (bool, error) {
+func (s *Reconciler) gateRepair(ctx context.Context, p config.Project, t model.Task, runs []model.Run, reason string) (bool, error) {
 	switch s.stepOf(t.ID, reason) {
 	case repairWait:
 		return false, nil
@@ -117,7 +117,7 @@ func (s *Scheduler) gateRepair(ctx context.Context, p config.Project, t model.Ta
 
 // escalateLoop records reconcile_loop and moves task t to the owner with one stuck question; with no run to
 // stand on it only logs.
-func (s *Scheduler) escalateLoop(ctx context.Context, p config.Project, t model.Task, runs []model.Run, reason string) error {
+func (s *Reconciler) escalateLoop(ctx context.Context, p config.Project, t model.Task, runs []model.Run, reason string) error {
 	code := repairCodes[reason]
 	if len(runs) == 0 {
 		s.logFor(p.Name, t.ID, "").ErrorContext(ctx, "sched: reconcile loop on a task without a run; resume it", "reason", code)
@@ -126,9 +126,9 @@ func (s *Scheduler) escalateLoop(ctx context.Context, p config.Project, t model.
 	}
 	run := runs[len(runs)-1]
 	n := s.repairs[t.ID][slices.IndexFunc(s.repairs[t.ID], func(r store.Repair) bool { return r.Reason == reason })].N
-	err := s.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	err := s.host.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 		detail := fmt.Sprintf(ReconcileLoopDetail, code, n)
-		if f := s.reviewFails[t.ID]; reason == ReconcileNoGate && f.n > 0 {
+		if f := s.host.reviewFailsOf(t.ID); reason == ReconcileNoGate && f.n > 0 {
 			detail = fmt.Sprintf(ReconcileReviewDetail, f.n, f.head, gate.ReviewContext)
 		}
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventReconcileLoop, Project: p.Name, TaskID: t.ID,
@@ -151,29 +151,29 @@ func (s *Scheduler) escalateLoop(ctx context.Context, p config.Project, t model.
 
 // gateStranded reports whether gating task t waits on a gate that nothing reads again: no turn, held merge or
 // leased work (a check, merge or review) runs and no gate timer is armed.
-func (s *Scheduler) gateStranded(t model.Task, timers []store.Timer, leased bool) bool {
-	if _, waits := s.gates[t.ID]; !waits {
+func (s *Reconciler) gateStranded(t model.Task, timers []store.Timer, leased bool) bool {
+	if _, waits := s.host.gateStates()[t.ID]; !waits {
 		return false
 	}
 	return s.idleGating(t, timers, leased)
 }
 
 // idleGating reports whether gating task t has nothing in flight: no turn, held merge, leased work or gate timer.
-func (s *Scheduler) idleGating(t model.Task, timers []store.Timer, leased bool) bool {
-	if _, held := s.held[t.ID]; held || t.State != model.TaskGating || s.busy[t.ID] != turnIdle || leased {
+func (s *Reconciler) idleGating(t model.Task, timers []store.Timer, leased bool) bool {
+	if _, held := s.host.heldMerges()[t.ID]; held || t.State != model.TaskGating || s.host.busyTurns()[t.ID] != turnIdle || leased {
 		return false
 	}
 	return !slices.ContainsFunc(timers, func(tm store.Timer) bool { return gateTimer(tm.Kind) })
 }
 
 // paneGone reports whether the observed pane of run id is gone and its stream ended.
-func (s *Scheduler) paneGone(id model.RunID) bool {
-	w := s.watched[id]
+func (s *Reconciler) paneGone(id model.RunID) bool {
+	w := s.host.watchOf(id)
 	return w != nil && !w.streaming && w.last.Type == runtime.RunEventGone
 }
 
 // driveNoRun hands a gone pane over, requeues after an ended run, or asks the owner on a spent budget (WD-25).
-func (s *Scheduler) driveNoRun(ctx context.Context, p config.Project, t model.Task, runs []model.Run, live model.Run) error {
+func (s *Reconciler) driveNoRun(ctx context.Context, p config.Project, t model.Task, runs []model.Run, live model.Run) error {
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoRun); err != nil || !ok {
 		return err
 	}
@@ -181,14 +181,14 @@ func (s *Scheduler) driveNoRun(ctx context.Context, p config.Project, t model.Ta
 		if err := s.recordReconciled(ctx, p, t.ID, live.ID, ReconcileNoRun, nil); err != nil {
 			return err
 		}
-		return s.handOver(ctx, p, live, ReconcileNoRun, model.RolloverLost, model.TaskNeedsOwner)
+		return s.host.handOver(ctx, p, live, ReconcileNoRun, model.RolloverLost, model.TaskNeedsOwner)
 	}
 	var last model.Run
 	if len(runs) > 0 {
 		last = runs[len(runs)-1]
 	}
 	if limit := p.Budgets.MaxRunsPerTask; len(runs) >= limit && last.ID != "" {
-		return s.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %s", BlockedDetail,
+		return s.host.toOwner(ctx, p, last, model.TaskNeedsOwner, fmt.Sprintf("%s%s: %s; %s", BlockedDetail,
 			last.Worker.Agent, ReconcileNoRun, runsUsed(len(runs), limit)))
 	}
 	return s.recordReconciled(ctx, p, t.ID, last.ID, ReconcileNoRun, func(ctx context.Context, tx *store.Tx) error {
@@ -202,7 +202,7 @@ func (s *Scheduler) driveNoRun(ctx context.Context, p config.Project, t model.Ta
 }
 
 // drivePostMerge reads the PR of post_merge task t off the loop; postMergeRead applies the answer.
-func (s *Scheduler) drivePostMerge(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
+func (s *Reconciler) drivePostMerge(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
 	if s.stepOf(t.ID, ReconcilePostMerge) == repairWait {
 		return nil
 	}
@@ -212,13 +212,13 @@ func (s *Scheduler) drivePostMerge(ctx context.Context, p config.Project, t mode
 	}
 	s.prReading[t.ID] = true
 	log := s.logFor(p.Name, t.ID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		r, target, err := s.d.Gates.For(ctx, p, pr)
 		var got forge.PR
 		if err == nil {
 			got, err = r.PR(ctx, target.Repo, target.Number)
 		}
-		s.post(ctx, func(ctx context.Context) {
+		s.host.post(ctx, func(ctx context.Context) {
 			delete(s.prReading, t.ID)
 			if ctx.Err() != nil {
 				return
@@ -230,7 +230,7 @@ func (s *Scheduler) drivePostMerge(ctx context.Context, p config.Project, t mode
 				} else {
 					delete(s.repairs, t.ID)
 				}
-				s.fail(ctx, fmt.Errorf("sched: reconcile task %s: %w", t.ID, err))
+				s.host.fail(ctx, fmt.Errorf("sched: reconcile task %s: %w", t.ID, err))
 			}
 		})
 	})
@@ -238,7 +238,7 @@ func (s *Scheduler) drivePostMerge(ctx context.Context, p config.Project, t mode
 }
 
 // postMergeRead finishes a merged PR's task, gates an unmerged one again and leaves an unreadable one alone.
-func (s *Scheduler) postMergeRead(ctx context.Context, p config.Project, id model.TaskID, pr forge.PR, readErr error) error {
+func (s *Reconciler) postMergeRead(ctx context.Context, p config.Project, id model.TaskID, pr forge.PR, readErr error) error {
 	t, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", id, err)
@@ -270,32 +270,32 @@ func (s *Scheduler) postMergeRead(ctx context.Context, p config.Project, id mode
 	if err != nil {
 		return err
 	}
-	return s.gateTurn(ctx, p, run, num)
+	return s.host.gateTurn(ctx, p, run, num)
 }
 
 // driveMergeError reads the gate again after a merge error; the owner's go stands, so green merges.
-func (s *Scheduler) driveMergeError(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
+func (s *Reconciler) driveMergeError(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileMergeError); err != nil || !ok {
 		return err
 	}
 	run, pr, ok := gatedPR(runs)
 	if !ok {
-		delete(s.mergeErr, t.ID)
+		delete(s.host.mergeErrs(), t.ID)
 		if err := s.recordReconciled(ctx, p, t.ID, "", ReconcileMergeError, nil); err != nil {
 			return err
 		}
-		return s.ungated(ctx, p, t, runs)
+		return s.host.ungated(ctx, p, t, runs)
 	}
 	if err := s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileMergeError, nil); err != nil {
 		return err
 	}
-	s.goAgain[t.ID] = true
-	return s.gateTurn(ctx, p, run, pr)
+	s.host.goAgains()[t.ID] = true
+	return s.host.gateTurn(ctx, p, run, pr)
 }
 
 // reconcileBy has the reconciliation pass run no later than at and returns at, so the retry of a failed step repairs
 // the gap the failure left (SCENARIOS RP-15).
-func (s *Scheduler) reconcileBy(at time.Time) time.Time {
+func (s *Reconciler) reconcileBy(at time.Time) time.Time {
 	if at.Before(s.reconcileAt) {
 		s.reconcileAt = at
 	}
@@ -314,7 +314,7 @@ func leaseRefused(err error) bool {
 }
 
 // reconcileTask closes the timers task no longer needs and gives it back the driver it lacks.
-func (s *Scheduler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
+func (s *Reconciler) reconcileTask(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	timers []store.Timer, asked, leased bool) error {
 	before, had := s.repairs[t.ID]
 	err := s.reconcileGaps(ctx, p, t, runs, timers, asked, leased)
@@ -342,4 +342,36 @@ func missingRunTimers(t model.Task, run model.Run, timers []store.Timer) []strin
 		}
 	}
 	return missing
+}
+
+// repairTimers arms the stall and timeout timers a working run lacks.
+func (s *Reconciler) repairTimers(ctx context.Context, p config.Project, t model.Task, runs []model.Run, g gaps) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoTimers); err != nil || !ok {
+		return err
+	}
+	now := s.d.Clock.Now()
+	return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoTimers, func(ctx context.Context, tx *store.Tx) error {
+		return armTimers(ctx, tx, p, t.ID, now, g.missing...)
+	})
+}
+
+// repairNoGate reads the gate of a gate wait without a gate read again, or arms its retry when no PR is named.
+func (s *Reconciler) repairNoGate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, g gaps) error {
+	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
+		return err
+	}
+	if run, pr, ok := gatedPR(runs); ok {
+		if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
+			if leaseRefused(err) {
+				return errRepairRefused
+			}
+			return err
+		}
+		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileNoGate, nil)
+	}
+	due := s.d.Clock.Now()
+	return s.recordReconciled(ctx, p, t.ID, g.run.ID, ReconcileNoGate, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: t.ID, Kind: gate.TimerRetry, DueAt: due})
+		return err
+	})
 }

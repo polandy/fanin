@@ -296,7 +296,7 @@ func TestReconcile(t *testing.T) {
 }
 
 func TestHeadRetryTimerSurvivesReconcile(t *testing.T) {
-	s := &Scheduler{}
+	s := wired(&Scheduler{})
 	task := model.Task{ID: "a1", State: model.TaskRunning}
 	reported := []model.Run{{ID: "a1-reported", State: model.RunReported}}
 	for _, tc := range []struct {

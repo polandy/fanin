@@ -52,7 +52,7 @@ func TestTaskPRFallsBackToRun(t *testing.T) {
 	t.Run("GH-79_a_task_without_a_stored_pr_reads_it_from_its_done_pr_run", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.seedOpenPR("a1", model.TaskRunning)
-		s := &Scheduler{d: Deps{Store: h.st}}
+		s := wired(&Scheduler{d: Deps{Store: h.st}})
 		got, err := s.taskPR(t.Context(), h.task("a1"))
 		if err != nil || got != heldPR {
 			t.Errorf("taskPR = %d, %v, want %d", got, err, heldPR)

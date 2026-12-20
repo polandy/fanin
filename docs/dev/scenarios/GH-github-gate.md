@@ -241,7 +241,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   while the run is alive. With no active run the wait starts at the first sight as in GH-27. An unreadable run list
   is a gate error, never "no runs".
 - Source: owner addition 2026-12-05 (#426, #434: a project stop hold on a head whose run was in progress with jobs queued).
-  Test: `internal/gate/required_test.go`, `internal/forge/github/workflows_test.go`. Mark: CHANGES.
+  Test: `internal/sched/gate_control_test.go`, `internal/gate/required_test.go`, `internal/forge/github/workflows_test.go`. Mark: CHANGES.
 
 **GH-28**
 - Given: the first read of a reported PR's head (before the gate) fails.
@@ -250,7 +250,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   then goes to `needs_owner`. A permanent error (`forge.ErrAuth`, `forge.ErrNotFound`, anything unclassified) goes to
   `needs_owner` at once. Only the forge API read is repeated, never CI checks or tests. The reconcile pass never disarms the retry timer of
   a reported run.
-- Source: owner addition 2026-12-05 (#257). Test: `internal/sched/shape_pr_test.go`,
+- Source: owner addition 2026-12-05 (#257). Test: `internal/sched/gate_control_test.go`, `internal/sched/shape_pr_test.go`,
   `internal/sched/shape_pr_gap_test.go`, `internal/forge/github/read_test.go`. Mark: CHANGES.
 
 **GH-29**
@@ -466,7 +466,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a new head is seen while the review of the older head runs.
 - Then: the older review is cancelled; no review starts until it has returned, its late result is dropped by the
   lease token mismatch (logged, no `review_posted`), and the new head is then reviewed in parallel with its CI.
-- Source: arch review E09 (#560). Test: `internal/sched/review_parallel_test.go`. Mark: CHANGES.
+- Source: arch review E09 (#560). Test: `internal/sched/gate_control_test.go`, `internal/sched/review_parallel_test.go`. Mark: CHANGES.
 
 **GH-48**
 - Given: a project sets `gate.review_parallel: false`.

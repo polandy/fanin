@@ -105,6 +105,13 @@ A rule names a token, never a literal colour, size, radius, shadow or layer. Tok
 | `--term-bg` `--term-fg` | `#111318` `#e3e6eb` | same | terminal output, dark in both themes |
 | `--mark` `--brand-amber` | `#12141a` `#e8930c` | `#eceef2` `#ffb020` | the splash and the logo only |
 
+**Charts.** `--chart-1` to `--chart-3` are the ramp for series in a chart (models in the Stats cost trend), most
+expensive first; `--kind-input`, `--kind-cache-write`, `--kind-cache-read` and `--kind-output` the four token kinds.
+`--hatch` is the stripe laid over a bar or tile that shows a hypothetical figure (the API list-price equivalent): a
+hypothetical number is hatched and dashed and carries the word "hypothetical", a real one is solid with "real spend",
+so colour never carries the meaning alone (P3). Light `#2557d6 #6b8fe6 #a9bdf0`, dark `#7aa2ff #4f73c4 #2f4778`; kinds
+light `#6d3fd6 #0b7285 #9aa7b8 #b4232a`, dark `#c2a6ff #6fd6e6 #5d6675 #ff8a8f`.
+
 **Task state.** Each state has a text colour `--s-<state>` and a tinted ground `--s-<state>-bg`; a pill uses both, a
 state word on a card uses the text colour. All pairs reach 4.5:1.
 
@@ -154,7 +161,7 @@ beside the name, and is never a text colour or a state.
 | Radius | `--r-1` 6 px (controls, chips), `--r-2` 10 px (cards, rows, nodes, tiles), `--r-3` 12 px (overlays, the pipeline frame), `--r-pill` (pills, badges, meters) |
 | Elevation | 0: border only (page, cards). 1: `--shadow-1` (a side panel that pushes content, the live view). 2: `--shadow-2` on `--overlay` (drawer, sheet, dialog, menu). A card never has a shadow. |
 | Layers | `--z-sticky` 10, `--z-header` 30, `--z-tabbar` 35, `--z-overlay` 40, `--z-menu` 45, `--z-sheet` 50, `--z-skip` 60, `--z-splash` 70 |
-| Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton |
+| Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton and the header mark while reconnecting (its wedges pulse in turn; under reduced motion they stand dimmed) |
 | Targets | `--target` 44 px, `--target-main` 52 px, `--target-gap` 8 px, `--target-fine` 32 px (mouse) |
 
 ### Platform variables
@@ -198,7 +205,9 @@ active and disabled; the table names what is specific.
 | **Dialog** | a bulk confirmation on the desktop | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
 | **Menu** | "More actions", the project "⋯", the header "⋯" | One pattern: a button with `aria-expanded`, a list on `--overlay` with `--shadow-2`, 44 px items, the dangerous one last after a rule. |
 | **Form field** | label above, control, hint below | Default, hover, focus, filled, disabled, invalid (`aria-invalid`, the message replaces the hint and is tied by `aria-describedby`). A refusal keeps every input. |
-| **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Wraps to a further row instead of scrolling sideways, so every option stays visible (D29). |
+| **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Never scrolls sideways: it wraps to a further row so every option stays visible (D29), or, where wrapping would take more than two rows on a phone, it turns into a select or a fixed row of the most used options plus "More", which opens a sheet with all of them (the Stats range, D33). |
+| **Multiselect button** | a set chosen from a list that can grow (the Stats projects) | One button on every device that names the choice ("All projects", the one name, "2 projects" with colour dots and a count badge), `aria-haspopup="dialog"` and `aria-expanded`; it opens a checklist (a popover from 700 px, a sheet below) of 44 px rows: All first, then each item with a checkbox and its figure. A tick applies at once and keeps the focus; the last ticked item cannot be cleared; All resets. Done and Escape close it and return focus to the button. It never grows with the number of items (D34). |
+| **Date range picker** | a free range of whole days | The presets beside a two-month calendar (one month in the sheet below 700 px) and typed From and To fields; weeks start on Monday, days without data and after today are disabled, the chosen days are filled in the accent, the days between tinted; the primary button names the range ("Show 3 Nov – 20 Nov 2026"). Calendar ranges are days of the browser's zone, the end day inclusive. |
 | **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). |
 | **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
 | **Gate conditions** | the four things a PR needs to merge (gate phase, [mockup](mockups/gate-phase.html)) | A four-step bar (a stage bar: past, current, failed, ahead) over a facts list whose value starts with its state as a word (`ok`, `run`, `bad`, `wait`); check names wrap (`overflow-wrap: anywhere`). The words come from the daemon; the page maps a phase to a colour only. Amber stays for undriven and the owner's go. |
@@ -206,7 +215,7 @@ active and disabled; the table names what is specific.
 | **Now box** | what the task's state means and what to do | Eyebrow "Now", the daemon's reason as a sentence, facts, then the actions. The one place for owner actions on a task. |
 | **Disclosure** | a fold | Marker, label and count ("Reviewed (14)"). Its open state survives a live update. |
 | **KPI card, stat line** | a number with its target | Value, target, status as a dot and a word (on target, target missed, worse than before, too little data); loading skeleton; read error with Retry. |
-| **Table** | rows of numbers | Header in meta size, numbers right-aligned and tabular, scrolls inside its own box. |
+| **Table** | rows of numbers | Header in meta size, numbers right-aligned and tabular. Below 700 px it becomes a list: no header row, each cell labelled with its column name; only a table marked as wide by design scrolls inside its own box. |
 | **Empty state** | nothing to show | One muted line in a section; a dashed box for a whole view. Cause and next step (section 7). |
 | **Skeleton** | a first read is running | In the shape of what comes; `aria-busy`; no shimmer under reduced motion. Never used for a refresh: old data stays. |
 | **Terminal** | captured output | `--term-bg` and `--term-fg` in both themes, mono, wraps by default. |
@@ -374,6 +383,9 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D30 | Insight strip: tone of "PR limit", and a Learning item? | "PR limit" in the warn tone; no Learning item (owner 2026-12-20). | P3: amber only means "waits for you"; nothing in Learning needs action, it is reached from Stats. |
 | D31 | Decisions: Confirm, Accept all and a count? | Read only plus Overturn (an inline form under the item with the correction; a fix task is queued); no Confirm, no Accept all, no count badge (fanin-1063, owner 2026-12-20). | The merge confirms a decision; only a wrong one needs the owner. |
 | D32 | "Being fixed": neutral text (Projects mockup) or warn? | `--warn` text or border in every view (owner 2026-12-20). | One meaning, one colour (P3); warn is not amber, so "nothing for you to do" stays clear. |
+| D33 | The Stats range on a phone: nine chips wrapping into three rows, a select, or a fixed row? | One row of four equal buttons, 24h, 7d, 30d and More; More names the chosen preset and opens a sheet with every preset and the calendar (fanin-1052, Variant A approved 2026-12-17). | The quick filters stay one tap away and the row never wraps or scrolls. |
+| D34 | Many projects: chips with "+N", chips on the desktop and a button on the phone, or one multiselect button? | One multiselect button on every device (fanin-1052). | It never grows with the number of projects, so it cannot overflow at 360 px, and it is one pattern. |
+| D35 | The header's brand: the word "fanin" as text, or the logo? | The brand horizontal lockup in the h1 at a 28 px mark (mark and wordmark from 700 px, the mark alone below), tokens `--mark` and `--brand-amber`, an `sr-only` "fanin", no link; the first-load splash hands its logo over to it (variant C "Merge"); the wedges pulse while the stream is not live (owner 2026-12-16, [ui.md](spec/ui.md#header-logo-scenarios-ui-r50), [web-splash.md](spec/web-splash.md#handoff)). | The brand appears where the owner looks first, and the splash ends where the app begins instead of fading out; the header keeps its height, so nothing shifts. |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail
@@ -386,6 +398,8 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - Reference page (`design-concept/index.html`): draws six pipeline columns and an overlay drawer instead of four columns
   and the inspector, the "← Now" back link and the "fanin" text logo; it does not draw yet the page header, the up bar,
   the confirm block, the "↗" link, the wrapping segmented control and the ready-for-go card in the lane band (D23 to D32).
+- Reference page: does not draw yet the multiselect button, the date range picker, the chart ramp and the hatch of a
+  hypothetical figure (D33, D34; fanin-1052 built them in the Stats view first).
 - Task page: the stage bar renders as a plain list (`.stages` is styled only under `.drawer`, `style.css:214`).
 - Task page, review pass, nodes: a missing state time shows as an age ("In this state since 739962d", `times.js` `stateAge`).
 - Task page: the line "⚠ needs owner: …" repeats the Now sentence and uses the state id (`pipeline-drawer.js:218`).

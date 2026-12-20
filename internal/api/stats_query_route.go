@@ -32,29 +32,35 @@ func registerStatsQueries(r *Registry) {
 	r.Add(Route{Pattern: "GET /api/v1/stats/health", Handler: statsHandler(statsHealth)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/cache-loss", Handler: statsHandler(statsCacheLoss)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/token-cost", Handler: statsHandler(statsTokenCost)})
+	r.Add(Route{Pattern: "GET /api/v1/stats/cost", Handler: statsHandler(statsCost)})
 	r.Add(Route{Pattern: "GET /api/v1/stats/view", Handler: statsHandler(statsView)})
 }
 
-// statsQuery is a parsed stats request: the range, its window ending now and the project filter.
+// statsQuery is a parsed stats request: the span (range or from/to, time zone, bucket) and the project set.
 type statsQuery struct {
-	rng     model.Range
-	window  model.Window
-	project string
-	reader  StatsReader
-	params  url.Values
-	targets model.Targets
-	markers StatsMarkers
-	now     time.Time
-	loss    CacheLossReader
+	span   model.Span
+	rng    model.Range
+	window model.Window
+	// projects is the project set, empty for all; project is its one member, else empty.
+	projects []string
+	project  string
+	reader   StatsReader
+	params   url.Values
+	targets  model.Targets
+	markers  StatsMarkers
+	now      time.Time
+	loss     CacheLossReader
+	cost     func() model.CostConfig
+	usage    func() []model.UsageReading
 }
 
-// load reads the data of (from, to], narrowed to the project when one was asked for.
+// load reads the data of (from, to], narrowed to the project set when one was asked for.
 func (q statsQuery) load(ctx context.Context, from, to time.Time) (model.Data, error) {
 	d, err := q.reader.StatsData(ctx, from, to)
-	if err != nil || q.project == "" {
+	if err != nil {
 		return d, err
 	}
-	return d.ForProject(q.project), nil
+	return d.ForProjects(q.projects), nil
 }
 
 // statsHandler parses range and project, answers 400 on a bad parameter and 500 on an unreadable store.
@@ -66,19 +72,13 @@ func statsHandler(serve func(ctx context.Context, q statsQuery) (any, error)) fu
 					"fanind runs without the stats reader; build api.Config with StatsRead")
 				return
 			}
-			rng, err := model.ParseRange(r.URL.Query().Get("range"))
-			if err != nil {
-				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, "range: "+err.Error())
+			var bad *badParam
+			q, err := parseStatsQuery(s, r.URL.Query())
+			if errors.As(err, &bad) {
+				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, bad.Error())
 				return
 			}
-			q := statsQuery{rng: rng, window: rng.Window(s.Clock().Now()), project: r.URL.Query().Get("project"),
-				reader: s.cfg.StatsRead, params: r.URL.Query(), targets: model.DefaultTargets(),
-				markers: s.cfg.StatsMarkers, now: s.Clock().Now(), loss: s.cfg.CacheLoss}
-			if s.cfg.StatsTargets != nil {
-				q.targets = s.cfg.StatsTargets()
-			}
 			body, err := serve(r.Context(), q)
-			var bad *badParam
 			var missing *notFound
 			switch {
 			case errors.As(err, &missing):
@@ -125,7 +125,7 @@ func statsSummary(ctx context.Context, q statsQuery) (any, error) {
 func (q statsQuery) summaryOf(d model.Data) wire.StatsSummary {
 	prev := q.window.Previous()
 	out := wire.StatsSummary{Range: string(q.rng), From: q.window.From, To: q.window.To, Project: q.project,
-		Metrics: []wire.StatsMetric{}}
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), Metrics: []wire.StatsMetric{}}
 	for _, m := range model.Measures {
 		cur, before := model.Compute(m, d, q.window.Whole()), model.Compute(m, d, prev.Whole())
 		a := q.targets.Assess(m, cur, before)
@@ -153,8 +153,9 @@ func statsSeries(ctx context.Context, q statsQuery) (any, error) {
 		return nil, err
 	}
 	out := wire.StatsSeries{Metric: string(m), Unit: string(m.Unit()), Range: string(q.rng), Project: q.project,
-		Bucket: q.rng.BucketName(), From: q.window.From, To: q.window.To, Points: []wire.StatsPoint{}}
-	for _, p := range model.Series(m, d, q.window, q.rng.Unit()) {
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), Bucket: string(q.span.Bucket),
+		From: q.window.From, To: q.window.To, Points: []wire.StatsPoint{}}
+	for _, p := range model.Series(m, d, q.span) {
 		out.Points = append(out.Points, wire.StatsPoint{Start: p.Start, Value: p.Value.Value, Samples: p.Samples,
 			USDEq: p.USD})
 	}
@@ -186,7 +187,8 @@ func statsBreakdown(ctx context.Context, q statsQuery) (any, error) {
 // breakdownOf splits measure m by dimension by over the window from d.
 func (q statsQuery) breakdownOf(m model.Measure, by model.Dimension, d model.Data) wire.StatsBreakdown {
 	out := wire.StatsBreakdown{Metric: string(m), Unit: string(m.Unit()), By: string(by), Range: string(q.rng),
-		Project: q.project, From: q.window.From, To: q.window.To, Groups: []wire.StatsGroup{}}
+		Project: q.project, Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), From: q.window.From,
+		To: q.window.To, Groups: []wire.StatsGroup{}}
 	for _, g := range model.Breakdown(m, by, d, q.window.Whole()) {
 		out.Groups = append(out.Groups, wire.StatsGroup{Key: g.Key, Value: g.Value.Value, Samples: g.Samples,
 			Coverage: g.Coverage, USDEq: g.USD})
@@ -199,7 +201,7 @@ func statsTasks(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	sc, err := q.window.ParseBucket(q.params.Get("bucket"), q.rng.Unit())
+	sc, err := q.span.ParseBucket(q.params.Get("bucket"))
 	if err != nil {
 		return nil, &badParam{name: "bucket", err: err}
 	}
@@ -213,7 +215,7 @@ func statsTasks(ctx context.Context, q statsQuery) (any, error) {
 	}
 	from, to := sc.Span()
 	out := wire.StatsTasks{Metric: string(m), Unit: string(m.Unit()), Range: string(q.rng), Project: q.project,
-		From: from, To: to, Tasks: []wire.StatsTask{}}
+		Projects: q.projectList(), TZ: q.tz(), DataFrom: q.dataFrom(d), From: from, To: to, Tasks: []wire.StatsTask{}}
 	for _, c := range rows {
 		t := wire.StatsTask{TaskID: string(c.TaskID), Project: c.Project, Value: c.Value.Value, Samples: c.Samples,
 			USDEq: c.USD}
@@ -286,10 +288,11 @@ func statsView(ctx context.Context, q statsQuery) (any, error) {
 	if health.From.Before(from) {
 		from = health.From
 	}
-	d, err := q.load(ctx, from, q.window.To)
+	all, err := q.reader.StatsData(ctx, from, q.window.To)
 	if err != nil {
 		return nil, err
 	}
+	d := all.ForProjects(q.projects)
 	out := wire.StatsView{Summary: q.summaryOf(d.Window(prev.From, q.window.To)),
 		Health: q.healthOf(wm, d.Window(health.From, health.To)), Breakdowns: []wire.StatsBreakdown{}}
 	cur := d.Window(q.window.From, q.window.To)
@@ -297,5 +300,10 @@ func statsView(ctx context.Context, q statsQuery) (any, error) {
 		out.Breakdowns = append(out.Breakdowns, q.breakdownOf(b.metric, b.by, cur))
 	}
 	out.TokenCost = q.tokenCostOf(cur)
+	out.Cost = q.costOf(all.Window(q.window.From, q.window.To))
+	out.DataFrom = nil
+	if !all.DataFrom.IsZero() {
+		out.DataFrom = &all.DataFrom
+	}
 	return out, nil
 }

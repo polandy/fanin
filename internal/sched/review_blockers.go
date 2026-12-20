@@ -42,7 +42,7 @@ type blockerRound struct {
 // reviewPosted records a posted review, with its ledger round when it carried blockers, then applies the ledger's
 // policy: an owner decision parks the PR, a round without progress or the round cap hands the task to the owner
 // (SCENARIOS OC-26 to OC-29).
-func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
+func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run model.Run, pr int, out ReviewOutcome) error {
 	res := reviewResult{verdict: out.Verdict, head: out.Head, pr: pr, note: reviewResultDetail(pr, nil),
 		facts: out.Facts}
 	if out.Blockers != nil {
@@ -82,22 +82,22 @@ func (s *Scheduler) reviewPosted(ctx context.Context, p config.Project, run mode
 	case len(o.Decisions) > 0:
 		return s.parkOnDecision(ctx, p, run, pr, o.Decisions)
 	case why != "" && s.d.Arbiter != nil:
-		return s.arbitrate(ctx, p, run, arbiterCall{pr: pr, why: why, escalated: true})
+		return s.host.arbitrate(ctx, p, run, arbiterCall{pr: pr, why: why, escalated: true})
 	case why != "":
-		return s.toOwner(ctx, p, run, model.TaskNeedsOwner, why)
+		return s.host.toOwner(ctx, p, run, model.TaskNeedsOwner, why)
 	}
-	if ok, err := s.disputed(ctx, run, o.Ledger); err != nil || ok {
+	if ok, err := s.host.disputed(ctx, run, o.Ledger); err != nil || ok {
 		if err != nil {
 			return err
 		}
-		return s.arbitrate(ctx, p, run, arbiterCall{pr: pr})
+		return s.host.arbitrate(ctx, p, run, arbiterCall{pr: pr})
 	}
 	return nil
 }
 
 // parkOnDecision parks the PR and asks the owner one question for the owner-decision blockers, in one transaction;
 // the task is paused with its run kept, so its worker slot is free and the project keeps running.
-func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run model.Run, pr int,
+func (s *GateControl) parkOnDecision(ctx context.Context, p config.Project, run model.Run, pr int,
 	decisions []model.Blocker) error {
 	var lines []string
 	for _, b := range decisions {
@@ -105,7 +105,7 @@ func (s *Scheduler) parkOnDecision(ctx context.Context, p config.Project, run mo
 			b.Acceptance))
 	}
 	text := fmt.Sprintf("%s: the review of PR #%d needs your decision:\n%s", p.Name, pr, strings.Join(lines, "\n"))
-	return s.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	return s.host.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionBlocker,
 			AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
 		return BlockerParkedDetail + openIDs(decisions), err
@@ -144,24 +144,24 @@ func descriptionOnly(ledger []model.Blocker) bool {
 
 // noteDescription remembers the description fingerprint a not-ready review saw and whether it alone blocks; an empty
 // fingerprint forgets both.
-func (s *Scheduler) noteDescription(id model.TaskID, fingerprint string, only bool) {
+func (s *GateControl) noteDescription(id model.TaskID, fingerprint string, only bool) {
 	delete(s.descOnly, id)
 	if fingerprint == "" {
-		delete(s.descReview, id)
+		delete(s.host.descReviews(), id)
 		return
 	}
-	s.descReview[id] = fingerprint
+	s.host.descReviews()[id] = fingerprint
 	if only {
 		s.descOnly[id] = fingerprint
 	}
 }
 
 // descriptionChanged reports whether the live PR title or body differs from the one the last not-ready review saw.
-func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, run model.Run, pr int) bool {
+func (s *GateControl) descriptionChanged(ctx context.Context, p config.Project, run model.Run, pr int) bool {
 	if s.d.PRs == nil {
 		return false
 	}
-	seen, ok := s.descReview[run.TaskID]
+	seen, ok := s.host.descReviews()[run.TaskID]
 	if !ok {
 		stored, err := s.d.Store.DescriptionSeen(ctx, p.Name, pr)
 		if err != nil {
@@ -173,7 +173,7 @@ func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, ru
 			return false
 		}
 		seen = stored
-		s.descReview[run.TaskID] = stored
+		s.host.descReviews()[run.TaskID] = stored
 	}
 	live, err := s.d.PRs.PRView(ctx, p, pr)
 	if err != nil {
@@ -185,7 +185,7 @@ func (s *Scheduler) descriptionChanged(ctx context.Context, p config.Project, ru
 }
 
 // descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
-func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
+func (s *GateControl) descriptionSuffix(id model.TaskID) string {
 	if s.descOnly[id] != "" {
 		return " " + DescriptionHint
 	}
@@ -193,11 +193,11 @@ func (s *Scheduler) descriptionSuffix(id model.TaskID) string {
 }
 
 // nudgesSpent parks the task on the owner once the review nudges are used up, naming the open blockers.
-func (s *Scheduler) nudgesSpent(ctx context.Context, p config.Project, run model.Run, pr int, paused string, spent int) error {
+func (s *GateControl) nudgesSpent(ctx context.Context, p config.Project, run model.Run, pr int, paused string, spent int) error {
 	s.d.Stats.NudgeAvoided()
 	detail := fmt.Sprintf("%s; review nudges spent: %d of %d", paused, spent, ReviewNudges)
-	if b := s.openBlockers(ctx, p, run, pr); b != "" {
+	if b := s.host.openBlockers(ctx, p, run, pr); b != "" {
 		detail += "; open blockers: " + b
 	}
-	return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+	return s.host.toOwner(ctx, p, run, model.TaskPaused, detail)
 }

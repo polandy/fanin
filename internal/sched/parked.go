@@ -22,14 +22,14 @@ const (
 var fixParks = []model.TaskState{model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed}
 
 // watchFixPark is watchParked for the fix lane alone, which the ceiling pass of nextTask leaves untouched.
-func (s *Scheduler) watchFixPark(ctx context.Context, p config.Project) error {
+func (s *Admission) watchFixPark(ctx context.Context, p config.Project) error {
 	return s.watchParked(ctx, p, nil, "", false)
 }
 
 // watchParked asks the owner when the project's parked PRs reached max_parked_prs, a ready task is refused for it
 // (ceilingTask) and a parked PR waits for the owner without its own open question, and when a fix-lane task parks,
 // naming the chain it blocks; it closes each question once its cause is gone (SCENARIOS CH-8).
-func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []model.OpenPR,
+func (s *Admission) watchParked(ctx context.Context, p config.Project, open []model.OpenPR,
 	ceilingTask model.TaskID, ceilingPass bool) error {
 	if s.d.Owner == nil {
 		return nil
@@ -43,24 +43,9 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	need := ownerParked(open, qs)
-	asked := map[model.TaskID]bool{}
-	for _, q := range qs {
-		if q.Project != p.Name || q.Kind != model.QuestionParked {
-			continue
-		}
-		asked[q.TaskID] = true
-		keep := ceilingTask != "" && len(need) > 0 || !ceilingPass
-		for _, t := range tasks {
-			if t.ID == q.TaskID && t.FixLane {
-				keep = slices.Contains(fixParks, t.State)
-			}
-		}
-		if !keep {
-			if err := s.d.Owner.ClosePark(ctx, q.TaskID); err != nil {
-				return fmt.Errorf("sched: close the parked question of %s: %w", q.TaskID, err)
-			}
-			delete(asked, q.TaskID)
-		}
+	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
+	if err != nil {
+		return err
 	}
 	if ceilingPass && ceilingTask != "" && len(need) > 0 && !s.askedCeiling(tasks, asked) &&
 		!s.keptWaiting(ctx, ceilingTask, tasks) {
@@ -78,9 +63,35 @@ func (s *Scheduler) watchParked(ctx context.Context, p config.Project, open []mo
 	return nil
 }
 
+// closeParks closes each parked question of p whose cause is gone and returns the tasks still asked about; a
+// question of a fix-lane task stays while the task parks, any other while keep holds.
+func (s *Admission) closeParks(ctx context.Context, p config.Project, qs []model.OwnerQuestion, tasks []model.Task,
+	keepCeiling bool) (map[model.TaskID]bool, error) {
+	asked := map[model.TaskID]bool{}
+	for _, q := range qs {
+		if q.Project != p.Name || q.Kind != model.QuestionParked {
+			continue
+		}
+		asked[q.TaskID] = true
+		keep := keepCeiling
+		for _, t := range tasks {
+			if t.ID == q.TaskID && t.FixLane {
+				keep = slices.Contains(fixParks, t.State)
+			}
+		}
+		if !keep {
+			if err := s.d.Owner.ClosePark(ctx, q.TaskID); err != nil {
+				return nil, fmt.Errorf("sched: close the parked question of %s: %w", q.TaskID, err)
+			}
+			delete(asked, q.TaskID)
+		}
+	}
+	return asked, nil
+}
+
 // askFixPark asks the owner about the parked fix-lane task t, read again first: a task resumed since the pass began
 // is not asked about, and a pause already asked about (same revision) is not asked twice.
-func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Task) error {
+func (s *Admission) askFixPark(ctx context.Context, p config.Project, t model.Task) error {
 	cur, err := s.d.Store.Task(ctx, t.ID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s before asking about its park: %w", t.ID, err)
@@ -107,7 +118,7 @@ func (s *Scheduler) askFixPark(ctx context.Context, p config.Project, t model.Ta
 }
 
 // hasScopeQuestion reports whether task has an open scope question, which already asks the owner about the park.
-func (s *Scheduler) hasScopeQuestion(ctx context.Context, task model.TaskID) (bool, error) {
+func (s *Admission) hasScopeQuestion(ctx context.Context, task model.TaskID) (bool, error) {
 	q, err := s.d.Store.OpenTaskQuestion(ctx, task)
 	if errors.Is(err, store.ErrNotFound) {
 		return false, nil
@@ -120,7 +131,7 @@ func (s *Scheduler) hasScopeQuestion(ctx context.Context, task model.TaskID) (bo
 
 // holdFixLive reports whether t waits only on base checks of an active ci hold whose fix task is another task that
 // is queued, running or gating: the hold lifts itself, so no question is asked (SCENARIOS GH-82).
-func (s *Scheduler) holdFixLive(ctx context.Context, t model.Task) (bool, error) {
+func (s *Admission) holdFixLive(ctx context.Context, t model.Task) (bool, error) {
 	waits, err := s.d.Store.TaskSuspectWaits(ctx, t.ID)
 	if err != nil || len(waits) == 0 {
 		return false, err
@@ -149,7 +160,7 @@ func (s *Scheduler) holdFixLive(ctx context.Context, t model.Task) (bool, error)
 
 // keptWaiting reports whether the owner's newest parked answer for task is Keep waiting and the task is unchanged
 // since it was asked, so the same question stays closed until something moves.
-func (s *Scheduler) keptWaiting(ctx context.Context, task model.TaskID, tasks []model.Task) bool {
+func (s *Admission) keptWaiting(ctx context.Context, task model.TaskID, tasks []model.Task) bool {
 	qs, err := s.d.Store.TaskQuestions(ctx, task)
 	if err != nil {
 		s.logFor("", task, "").WarnContext(ctx, "sched: read the parked answers, asking again", "err", err)
@@ -169,7 +180,7 @@ func (s *Scheduler) keptWaiting(ctx context.Context, task model.TaskID, tasks []
 }
 
 // askedAt reports whether a parked question was already asked for t at its current revision.
-func (s *Scheduler) askedAt(ctx context.Context, t model.Task) (bool, error) {
+func (s *Admission) askedAt(ctx context.Context, t model.Task) (bool, error) {
 	qs, err := s.d.Store.TaskQuestions(ctx, t.ID)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the parked questions of %s: %w", t.ID, err)
@@ -180,7 +191,7 @@ func (s *Scheduler) askedAt(ctx context.Context, t model.Task) (bool, error) {
 }
 
 // askedCeiling reports whether an open parked question belongs to no fix-lane task, so it is the ceiling's.
-func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool) bool {
+func (s *Admission) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool) bool {
 	for id := range asked {
 		if !slices.ContainsFunc(tasks, func(t model.Task) bool { return t.ID == id && t.FixLane }) {
 			return true
@@ -189,7 +200,7 @@ func (s *Scheduler) askedCeiling(tasks []model.Task, asked map[model.TaskID]bool
 	return false
 }
 
-func (s *Scheduler) askParked(ctx context.Context, p config.Project, task model.TaskID, text, act string) error {
+func (s *Admission) askParked(ctx context.Context, p config.Project, task model.TaskID, text, act string) error {
 	if _, err := s.d.Owner.AskNote(ctx, parkedQuestion(p.Name, task, text, act)); err != nil {
 		return fmt.Errorf("sched: ask the owner about the parked PRs of %s: %w", p.Name, err)
 	}
@@ -230,7 +241,7 @@ func ceilingText(p config.Project, open, need []model.OpenPR) string {
 }
 
 // fixParkText names the chain a parked fix-lane task blocks: the tasks paused until its fix merges.
-func (s *Scheduler) fixParkText(ctx context.Context, p config.Project, fix model.Task) (string, error) {
+func (s *Admission) fixParkText(ctx context.Context, p config.Project, fix model.Task) (string, error) {
 	ids, err := s.d.Store.FixWaiters(ctx, fix.ID)
 	if err != nil {
 		return "", fmt.Errorf("sched: read the tasks waiting on fix %s: %w", fix.ID, err)

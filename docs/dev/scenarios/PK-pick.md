@@ -69,4 +69,4 @@ These scenarios cover how the next task is chosen and with which model.
 - Given: a missing todo file or one that does not parse.
 - Then: the model picker (PK-1, PK-2) answers instead; the pick is logged, the task gets a `pick_fallback` event and
   `fanin_pick_fallbacks_total` counts it, also when the model's run fails.
-- Source: new (C-PICK). Test: `PK-11`. Mark: CHANGES (C-PICK).
+- Source: new (C-PICK). Test: `internal/sched/admission_test.go`, `PK-11`. Mark: CHANGES (C-PICK).

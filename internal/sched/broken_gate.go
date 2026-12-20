@@ -23,10 +23,10 @@ const (
 
 // gateBroken hands the run's task to the owner with why and, in the same transaction, sets a stop hold on p, so no
 // fresh worker starts and nothing merges until the owner lifts it; an active stop hold of p is reused.
-func (s *Scheduler) gateBroken(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
+func (s *GateControl) gateBroken(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	ref := "#" + strconv.Itoa(pr)
 	var id string
-	err := s.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	err := s.host.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
 		var err error
 		if id, err = stopHold(ctx, tx, p.Name, BrokenGateReason+ref+": "+why); err != nil {
 			return "", err
@@ -57,7 +57,7 @@ func stopHold(ctx context.Context, tx *store.Tx, project, reason string) (string
 
 // liftBrokenGate lifts the project's stop hold that a broken gate of PR pr set, once a gate of that PR is green; a
 // stop hold with any other reason, or of another PR, stays (see SCENARIOS GH-92).
-func (s *Scheduler) liftBrokenGate(ctx context.Context, p config.Project, pr int) error {
+func (s *GateControl) liftBrokenGate(ctx context.Context, p config.Project, pr int) error {
 	prefix := BrokenGateReason + "#" + strconv.Itoa(pr) + ":"
 	return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		hs, err := tx.Holds(ctx, p.Name)
@@ -74,10 +74,10 @@ func (s *Scheduler) liftBrokenGate(ctx context.Context, p config.Project, pr int
 }
 
 // greenGate drops the waits of task, binds its ready head and lifts the broken gate hold of PR pr, as a green gate does.
-func (s *Scheduler) greenGate(ctx context.Context, p config.Project, task model.TaskID, pr int, head string) error {
-	delete(s.slotWaits, task)
-	delete(s.drainHeld, task)
+func (s *GateControl) greenGate(ctx context.Context, p config.Project, task model.TaskID, pr int, head string) error {
+	delete(s.host.slotWaiting(), task)
+	delete(s.host.drainHeldWaits(), task)
 	delete(s.sharedReds, task)
-	s.bindReady(task, head)
+	s.host.bindReady(task, head)
 	return s.liftBrokenGate(ctx, p, pr)
 }

@@ -7,7 +7,7 @@ These scenarios cover how a hung loop is detected and killed.
   idle, done or gone.
 - Then: kill the loop's process subtree (found through the lock's `/proc` fd openers), write the `.watchdog`
   mark, and log `watchdog: … hung`.
-- Source: `watchdog.sh`. Test: `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
+- Source: `watchdog.sh`. Test: `internal/sched/timers_test.go`, `internal/sched/faults_test.go`, `internal/sched/timer_test.go`. Mark: CHANGES (C-LOCK).
   fanin has no loop processes. A run without a heartbeat or result for `worker_timeout` is ended by the timer.
   fanin itself is supervised by systemd.
 
@@ -68,7 +68,7 @@ These scenarios cover how a hung loop is detected and killed.
   same way at once while a failed step holds the loop or a project past the test clock's now: no step reads the
   marker until the test moves the clock. A ledger the test books into a running loop is written on the loop, so no
   step dispatches a half-booked task.
-- Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/progress_test.go`,
+- Source: —; the wake: the WD-25 hang on PR #368. Test: `internal/sched/timers_test.go`, `internal/sched/progress_test.go`,
   `internal/sched/invariant_test.go`, `internal/sched/wake_test.go`, `internal/clock/clock_test.go`. Mark: NEW.
 
 **WD-9**
@@ -79,7 +79,7 @@ These scenarios cover how a hung loop is detected and killed.
   a pick spawns without a hint, and a plan task fails. A result that returns after its lease ended is dropped. An
   unwritable lease starts nothing and is retried. An expiry the store cannot record reports nothing until it can.
   A restart drops the leases of the process before it. There is no LLM call.
-- Source: —. Test: `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
+- Source: —. Test: `internal/sched/reconciler_test.go`, `internal/sched/gate_control_test.go`, `internal/sched/merge_queue_test.go`, `internal/sched/lease_test.go`, `internal/store/lease_test.go`. Mark: NEW.
 
 **WD-10**
 - Given: a worker whose run fanind timed out or handed over reports a result with its own run token, and its task
@@ -122,7 +122,7 @@ These scenarios cover how a hung loop is detected and killed.
   owner channel it only logs and counts. When every skipped task waits behind a holder whose task has an open
   owner question, it asks nothing and logs the link to that question (the project's status line names it too);
   an answered "Keep waiting" holds back the next question while the cause is unchanged, a changed cause asks again; the key is in memory, so a restart asks once more.
-- Source: —. Test: `internal/sched/stalled_test.go`. Mark: NEW.
+- Source: —. Test: `internal/sched/timers_test.go`, `internal/sched/stalled_test.go`. Mark: NEW.
 
 **WD-14**
 - Given: a project the owner has not stopped, with ready tasks and no busy slot (no run, picker or planner works)
@@ -162,7 +162,7 @@ These scenarios cover how a hung loop is detected and killed.
   resume, mark done, cancel) and `fanin_reconcile_loops_total{reason}` counts it (`unwatched`, `no_timers`,
   `no_gate`). Any other event of the task, not the pass's own and not the ones its escalation caused, restarts
   the count. The count is part of the loop state, so a restart keeps it.
-- Source: incident (97 repairs of one gate in 97 minutes). Test: `internal/sched/reconcile_loop_test.go`.
+- Source: incident (97 repairs of one gate in 97 minutes). Test: `internal/sched/reconciler_test.go`, `internal/sched/reconcile_loop_test.go`.
   Mark: NEW.
 
 **WD-17**
@@ -238,7 +238,7 @@ These scenarios cover how a hung loop is detected and killed.
   `post_merge`, `merge_error`): after three, exactly one owner question. A task with its merge, gate read or
   another lease in flight is left alone. The test harness checks after every pass, so also in the random-order
   driver (RP-8), that no open task has one of these gaps unrepaired.
-- Source: spec sched.md "Open" (each case needed the owner). Test: `internal/sched/reconcile_driver_test.go`.
+- Source: spec sched.md "Open" (each case needed the owner). Test: `internal/sched/reconciler_test.go`, `internal/sched/reconcile_driver_test.go`.
   Mark: NEW.
 
 **WD-26**

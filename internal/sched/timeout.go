@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/polandy/fanin/internal/config"
@@ -23,12 +24,12 @@ const wallFormat = "wall time spent: running for %s, limit %s"
 // fireTimeout ends a run without a heartbeat or result for worker_timeout, unless it is spared (WD-1, WD-2): a
 // reported PR is gated (WD-6), else a fresh run takes over while runs remain (WD-7). A working run past
 // worker_max_wall is handed over (WD-5).
-func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.Timer, task model.Task, run model.Run,
+func (s *Timers) fireTimeout(ctx context.Context, p config.Project, t store.Timer, task model.Task, run model.Run,
 	act time.Time) error {
 	limit := p.WorkerTimeout.Std()
 	now := s.d.Clock.Now()
 	log := s.logFor(p.Name, task.ID, run.ID)
-	wall := run.StartedAt.Add(p.WorkerMaxWall.Std() + s.quotaWall(run.ID))
+	wall := run.StartedAt.Add(p.WorkerMaxWall.Std() + s.host.quotaWall(run.ID))
 	walled := !wall.After(now)
 	if due := act.Add(limit); due.After(now) {
 		if !walled {
@@ -59,6 +60,14 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 		}
 		return s.rearm(ctx, t, next, nil)
 	}
+	return s.timeOut(ctx, p, task, run, log)
+}
+
+// timeOut ends a run the worker timeout does not spare: a reported PR is gated (WD-6), a fresh run takes over
+// while runs remain (WD-7), else the run times out and the task fails with its pane left open.
+func (s *Timers) timeOut(ctx context.Context, p config.Project, task model.Task, run model.Run,
+	log *slog.Logger) error {
+	limit := p.WorkerTimeout.Std()
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
 		return err
@@ -78,7 +87,7 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 		return err
 	}
 	if len(runs) < p.Budgets.MaxRunsPerTask {
-		return s.handOver(ctx, p, run, detail, model.RolloverTimeout, model.TaskFailed)
+		return s.host.handOver(ctx, p, run, detail, model.RolloverTimeout, model.TaskFailed)
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunTimedOut, detail); err != nil {
@@ -99,23 +108,23 @@ func (s *Scheduler) fireTimeout(ctx context.Context, p config.Project, t store.T
 		return err
 	}
 	log.WarnContext(ctx, "sched: worker timed out; its pane stays open", "agent", run.Worker.Agent, "after", limit)
-	s.unwatch(run.ID)
+	s.host.unwatch(run.ID)
 	return nil
 }
 
 // wallOver hands run over to a fresh run because it has been running for worker_max_wall.
-func (s *Scheduler) wallOver(ctx context.Context, p config.Project, run model.Run, now time.Time) error {
+func (s *Timers) wallOver(ctx context.Context, p config.Project, run model.Run, now time.Time) error {
 	reason := fmt.Sprintf(wallFormat, now.Sub(run.StartedAt), p.WorkerMaxWall.Std())
-	return s.handOver(ctx, p, run, reason, model.RolloverWallTime, model.TaskPaused)
+	return s.host.handOver(ctx, p, run, reason, model.RolloverWallTime, model.TaskPaused)
 }
 
 // spared says why the timeout leaves the run alone and when it looks again; "" ends the run. An unknown status
 // spares it: an unreadable state never ends a run (WD-3, FP-6).
-func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Task, run model.Run) (string,
+func (s *Timers) spared(ctx context.Context, p config.Project, task model.Task, run model.Run) (string,
 	time.Time, error) {
 	now := s.d.Clock.Now()
 	next := now.Add(p.WorkerTimeout.Std())
-	w := s.watched[run.ID]
+	w := s.host.watchOf(run.ID)
 	switch {
 	case w == nil || w.unknown || !w.seen:
 		return spareUnknown, next, nil
@@ -126,7 +135,7 @@ func (s *Scheduler) spared(ctx context.Context, p config.Project, task model.Tas
 	case w.heldInBackground(now):
 		return spareBG, minTime(next, w.bgSince.Add(BGFooterMax)), nil
 	}
-	if busy, err := s.busyReason(ctx, task.ID, run); err != nil || busy != "" {
+	if busy, err := s.host.busyReason(ctx, task.ID, run); err != nil || busy != "" {
 		return busy, next, err
 	}
 	locks, err := s.d.Store.Locks(ctx)

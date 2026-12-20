@@ -25,8 +25,8 @@ type load struct {
 }
 
 // load reads the slots of the project's live runs and adds the slots its pickers hold (concept C-SLOTS).
-func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
-	v, err := s.view(ctx, p)
+func (s *Admission) load(ctx context.Context, p config.Project) (load, error) {
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return load{used: map[int]bool{}}, err
 	}
@@ -34,29 +34,11 @@ func (s *Scheduler) load(ctx context.Context, p config.Project) (load, error) {
 }
 
 // loadOf is load over a view read just before.
-func (s *Scheduler) loadOf(ctx context.Context, p config.Project, v projectView) (load, error) {
+func (s *Admission) loadOf(ctx context.Context, p config.Project, v projectView) (load, error) {
 	l := load{used: map[int]bool{}}
 	for _, t := range v.tasks {
-		if t.State.Terminal() {
-			continue // its live run's slot comes from EndedTaskSlots below
-		}
-		// a queued task's live run still holds its slot until its next spawn ends it
-		passive := t.State == model.TaskQueued
-		if !passive {
-			l.taken = append(l.taken, t.Title)
-		}
-		runs := v.runs[t.ID]
-		if n := len(runs); n > 0 && !runs[n-1].State.Terminal() {
-			l.used[runs[n-1].Slot] = true
-			if passive {
-				continue
-			}
-			if !slices.Contains(ownerWaits, t.State) {
-				l.busy++
-			}
-			if model.HoldsSlot(t, runs[n-1]) {
-				l.slots++
-			}
+		if !t.State.Terminal() { // an ended task's live run's slot comes from EndedTaskSlots below
+			l.count(t, v.runs[t.ID])
 		}
 	}
 	ended, err := s.d.Store.EndedTaskSlots(ctx, p.Name)
@@ -74,6 +56,29 @@ func (s *Scheduler) loadOf(ctx context.Context, p config.Project, v projectView)
 		}
 	}
 	return l, nil
+}
+
+// count adds the open task t and the slot of its live run, if any, to l.
+func (l *load) count(t model.Task, runs []model.Run) {
+	// a queued task's live run still holds its slot until its next spawn ends it
+	passive := t.State == model.TaskQueued
+	if !passive {
+		l.taken = append(l.taken, t.Title)
+	}
+	n := len(runs)
+	if n == 0 || runs[n-1].State.Terminal() {
+		return
+	}
+	l.used[runs[n-1].Slot] = true
+	if passive {
+		return
+	}
+	if !slices.Contains(ownerWaits, t.State) {
+		l.busy++
+	}
+	if model.HoldsSlot(t, runs[n-1]) {
+		l.slots++
+	}
 }
 
 // ownerWaits are the task states whose live run waits on the owner and counts against no slot (AW-30).

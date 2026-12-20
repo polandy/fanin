@@ -108,7 +108,7 @@ func (u *undrivenState) keep(open map[model.TaskID]bool) {
 }
 
 // loadUndriven reads the open episodes of the open tasks once, so a restart flags no task again.
-func (s *Scheduler) loadUndriven(ctx context.Context, tasks []model.Task) error {
+func (s *Reconciler) loadUndriven(ctx context.Context, tasks []model.Task) error {
 	if s.undriven.loaded {
 		return nil
 	}
@@ -135,13 +135,13 @@ func (s *Scheduler) loadUndriven(ctx context.Context, tasks []model.Task) error 
 }
 
 // driverInputOf builds the driver input of open task t from the pass's view.
-func (s *Scheduler) driverInputOf(t model.Task, pr progress, asked bool) driverInput {
+func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driverInput {
 	runs := pr.runs[t.ID]
-	_, picking := s.picking[t.ID]
-	_, held := s.held[t.ID]
-	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.readyHead[t.ID] != "",
-		leased: pr.leased[t.ID] || picking || s.busy[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
-			s.catchingUp[t.ID],
+	picking := s.host.isPicking(t.ID)
+	_, held := s.host.heldMerges()[t.ID]
+	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.host.readyHeads()[t.ID] != "",
+		leased: pr.leased[t.ID] || picking || s.host.busyTurns()[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
+			s.host.catchingUpOn(t.ID),
 		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return pr.open[id] })}
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]
@@ -161,7 +161,7 @@ func (s *Scheduler) driverInputOf(t model.Task, pr progress, asked bool) driverI
 }
 
 // reconcileDriven repairs the gaps of open task t, then checks that it has a driver.
-func (s *Scheduler) reconcileDriven(ctx context.Context, p config.Project, t model.Task, pr progress, asked bool) error {
+func (s *Reconciler) reconcileDriven(ctx context.Context, p config.Project, t model.Task, pr progress, asked bool) error {
 	counted := s.driverless
 	if err := s.reconcileTask(ctx, p, t, pr.runs[t.ID], pr.timers[t.ID], asked, pr.leased[t.ID]); err != nil {
 		return err
@@ -172,7 +172,7 @@ func (s *Scheduler) reconcileDriven(ctx context.Context, p config.Project, t mod
 // checkDriver looks for the driver of open task t after its repairs: a task without one counts as driverless
 // unless counted already, and on the second pass in a row gets its one undriven event; a flagged task that has a
 // driver again gets its driven event (SCENARIOS WD-30).
-func (s *Scheduler) checkDriver(ctx context.Context, p config.Project, t model.Task, pr progress, asked, counted bool) error {
+func (s *Reconciler) checkDriver(ctx context.Context, p config.Project, t model.Task, pr progress, asked, counted bool) error {
 	kind := driverOf(s.driverInputOf(t, pr, asked))
 	if kind != "" {
 		delete(s.undriven.passes, t.ID)
@@ -195,7 +195,7 @@ func (s *Scheduler) checkDriver(ctx context.Context, p config.Project, t model.T
 }
 
 // flagUndriven appends the undriven event of task t with the repair the owner may confirm.
-func (s *Scheduler) flagUndriven(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
+func (s *Reconciler) flagUndriven(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error {
 	var run model.Run
 	if len(runs) > 0 {
 		run = runs[len(runs)-1]
@@ -213,7 +213,7 @@ func (s *Scheduler) flagUndriven(ctx context.Context, p config.Project, t model.
 	if run.ID != "" {
 		attrs[model.AttrRunState] = string(run.State)
 	}
-	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventUndriven, Project: p.Name, TaskID: t.ID, RunID: run.ID,
 			Detail: detail, Attrs: attrs})
 		return err
@@ -228,8 +228,8 @@ func (s *Scheduler) flagUndriven(ctx context.Context, p config.Project, t model.
 }
 
 // appendDriven ends the undriven episode of task id: kind drives it again.
-func (s *Scheduler) appendDriven(ctx context.Context, p config.Project, id model.TaskID, kind model.DriverKind) error {
-	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+func (s *Reconciler) appendDriven(ctx context.Context, p config.Project, id model.TaskID, kind model.DriverKind) error {
+	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDriven, Project: p.Name, TaskID: id,
 			Detail: DrivenDetail + string(kind), Attrs: model.Attrs{model.AttrDriver: string(kind)}})
 		return err
@@ -243,12 +243,12 @@ func (s *Scheduler) appendDriven(ctx context.Context, p config.Project, id model
 
 // repairOf is the repair of undriven task t whose newest run is run: take the late done_pr of a reported run of a
 // running task, gate a reported done_pr again, else resume; late is the PR of a late done_pr.
-func (s *Scheduler) repairOf(ctx context.Context, t model.Task, run model.Run) (model.UndrivenRepair, int, error) {
+func (s *Reconciler) repairOf(ctx context.Context, t model.Task, run model.Run) (model.UndrivenRepair, int, error) {
 	if run.State != model.RunReported {
 		return model.RepairResume, 0, nil
 	}
 	if t.State == model.TaskRunning {
-		late, err := s.lateOfReport(ctx, run)
+		late, err := s.host.lateOfReport(ctx, run)
 		if err != nil {
 			return "", 0, err
 		}
