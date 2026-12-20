@@ -178,8 +178,7 @@ test('UI-R30 the Queue view', async (t) => {
       assert.ok((await box(page, '.qv-proj:last-child')).y + last.h <= bar.y + 1, 'the last project is not under the tab bar');
       assert.deepStrictEqual(errors, []);
     });
-    await phone('#projects', async ({ page }) => {
-      await page.locator('.mproj[data-project="p"] .mstub[aria-expanded]').first().tap();
+    await phone('#projects?open=p&section=waiting', async ({ page }) => {
       assert.strictEqual(await page.locator('.mproj[data-project="p"] a.qv-link').getAttribute('href'), '#queue?project=p');
     }, '.mproj');
   });

@@ -133,11 +133,11 @@
 
 **UI-16**
 - At a phone or tablet width (1099 px and below) the `#pipeline` view is one collapsed card per project instead of the graph,
-  most urgent project first (needs you, then being fixed, then moving), only the first card open. The card header is one
+  most urgent project first (needs you, then being fixed, then moving), every card closed at first (UI-R51). The card header is one
   tap target (project, hold, lock and pause marks, slots used, chevron) over a summary of the counts needing you,
-  being fixed, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), each chain
-  as a rail with the waiting task above the task it waits for, single tasks by stage, and the done tasks folded into
-  "n done · show". A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
+  being fixed, moving, queued and done. An open card shows the hold, lock and pause banners (their one button opens the item in review), the tasks that
+  need the owner or are being fixed, and the lists Running, In gate, Waiting and Done (UI-R51); a waiting chain is one
+  row with the waiting task above the task it waits for. A row carries the title, state pill and PR number; the reason and the "blocks n" count only when the task waits for the owner or is stuck.
   Its one button opens the task page (UI-R10) as route `#task/<id>`; there is no bottom sheet on a phone. A fixed tab bar with Needs you
   (its count the triage queue), Inbox, Board, Pipeline and Hosts replaces the header nav; every touch target is at
   least 44 px high. The review mode works at that width with the actions in the card's one row (UI-R13c). Widening the
@@ -960,3 +960,37 @@
 - Source: owner request 2026-12-16 (fanin-1055), mockup "fanin logo in the header" variant C. Test:
   `scripts/render/splash-controller.test.js`, `scripts/render/splash.test.js`, `scripts/render/brand.test.js`. Mark:
   CHANGES (new).
+
+**UI-R51**
+- Given: the Projects view at 390x844 (stub daemon, twelve projects with running, gating, queued and done tasks).
+- Then: every card starts closed and shows its summary line; one card is open at a time and opens on its first list
+  with entries (Running, In gate, Waiting); one list is open per card. Opening a head outside the top 40 % of the view
+  scrolls it under the sticky context bar (back, name, "<project> · <list>" as a polite live region, four list chips
+  with `aria-current`) and keeps focus on it; Back, Collapse and Esc (the list first, then the card) give back the
+  scroll saved at open and focus the head with the "you were here" ring until the next tap; a second tap closes in
+  place. Browser back closes the open card and a second back leaves the view. A live snapshot keeps the open card,
+  list, scroll and focus; a closed card whose counts changed shows the accent dot (`aria-hidden`) and "Changed: …",
+  cleared on open. Failure paths: an unreadable snapshot keeps the open card and turns its actions off (P6); an open
+  card gone from the snapshot closes and focus goes to `main`; an empty list says so in one line; a deep link to an
+  unknown list opens nothing and shows no error.
+- Source: owner task fanin-1057, canvas "Mobile panels that keep orientation" variant D (owner 2026-12-17). Test:
+  `scripts/render/disclosure.test.js`. Mark: CHANGES (new).
+
+**UI-R52**
+- Given: the task page of a running task at 390x844 and at 1280x800.
+- Then: the Now box is never folded; Activity, Checks and evidence, Task text and Details are `h3` heads, closed at
+  first, one open at a time; Esc closes the open one and focuses its head; browser back closes it and stays on the
+  task. From 1100 px the one-open rule holds without a context bar.
+- Source: owner task fanin-1057. Test: `scripts/render/disclosure.test.js`. Mark: CHANGES (new).
+
+**UI-R53**
+- Given: the anchored accordion on Projects and the task page at 320, 360, 390x844 and 1194x834 px, light and dark,
+  with and without reduced motion; the render fixture and the large fixture.
+- Then: card heads are at least 64 px, section heads 48 px, rows 58 px, chips and the back button 44 px and 8 px
+  apart; nothing scrolls sideways closed or open; under reduced motion the scroll is not smooth and the chevron has no
+  transition (smooth without it); axe-core finds no violation with a card or a section open, every head has
+  `aria-expanded` and `aria-controls` inside an `h2` (card) or `h3` (section), and the bar is a `nav` labelled "Where
+  you are" with a polite live region; the render shots show each view closed, open and after close, and the large
+  fixture's harbor card with Waiting open stays within the 2400 px phone budget.
+- Source: owner task fanin-1057. Test: `scripts/render/disclosure.test.js`, `scripts/render/a11y.test.js`,
+  `scripts/render/viewports.test.js`, `scripts/render/shoot.js`. Mark: CHANGES (new).

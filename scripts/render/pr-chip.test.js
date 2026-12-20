@@ -73,7 +73,7 @@ test('UI-30 every task shows its PR', async (t) => {
 
   for (const [name, viewport] of [['phone', PHONE], ['desktop', DESKTOP]]) {
     await t.test(name + ': the chip fits its row without wrapping or overlap', async () => {
-      const opts = { hash: '#projects', ready: viewport === PHONE ? '.mrow' : '#pipe[data-ready]', viewport, ...(viewport === PHONE ? { hasTouch: true, isMobile: true } : {}) };
+      const opts = { hash: viewport === PHONE ? '#projects?open=p' : '#projects', ready: viewport === PHONE ? '.mrow' : '#pipe[data-ready]', viewport, ...(viewport === PHONE ? { hasTouch: true, isMobile: true } : {}) };
       await H.withPage(browser, daemon.base, opts, async ({ page }) => {
         const row = viewport === PHONE ? '.mrow[data-id="withpr"]' : '.node[data-id="withpr"]';
         const g = await page.locator(row).evaluate((n, rectSrc) => {

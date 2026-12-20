@@ -90,7 +90,7 @@ test('UI-33 a gating task without a gate object says the gate state is unknown, 
 
 test('UI-34 the task page shows sentence, condition bar and rows, time split and phase changes', async (t) => {
   const events = [ev(1, ago(60), 'Being fixed #600 at aaa1111'), ev(2, ago(20), 'CI runs #600 at bb8b927'), ev(3, ago(10), 'Review runs #600 at bb8b927'), ev(4, ago(5), 'CI runs #600 at bb8b927')];
-  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci', { events });
+  const { page, context, errors } = await setup(t, DESKTOP, '#task/g-ci?section=activity', { events });
   try {
     assert.match(await page.locator('.gate-sentence').innerText(), /CI runs on bb8b927/);
     assert.deepStrictEqual(await page.locator('.gstages li').allInnerTexts(), ['up to date', 'CI', 'review', 'merge turn']);
