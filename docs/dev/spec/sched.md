@@ -1992,7 +1992,8 @@ in the end quarantined (RP-49).
 - The permission mode is not set where the spawn writes the run's settings (`internal/sched/files.go` only writes the
   deny list, the allowlist and the hooks): the herdr and hc adapters pass `--permission-mode auto` on the command
   line ([ADR-0019](../adr/0019-workers-in-permission-mode-auto.md)).
-- The MCP config path of a remote worker and a forge seam for the picker request.
+- A forge seam for the picker request. Remote workers (their MCP config, worktree and delivery) are specified in
+  [remote-hosts](remote-hosts.md), not built yet.
 - The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
   read by fanind yet.
 - opencode workers report no usage, so only `fix_rounds_per_run` limits their runs.

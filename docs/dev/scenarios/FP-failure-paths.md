@@ -22,7 +22,7 @@ These scenarios cover herdr, gh and ssh errors and the scripts' strictness.
 - Remote repos run through `ssh -o BatchMode=yes … bash -s` with the lock fds closed. A Git LFS repo without
   git-lfs runs in its `nix develop` shell.
 - Source: `lib.sh in_repo, lfs_shell`. Test: —. Mark: CHANGES.
-  The worker host becomes a result watcher; the host runner owns remote git.
+  The host runner owns remote git over plain ssh; no daemon runs on the worker host ([ADR-0027](../adr/0027-remote-hosts-over-ssh.md)).
 
 **FP-5**
 - `ORCH_DEBUG=1` names every failing command and does not stop the script.
