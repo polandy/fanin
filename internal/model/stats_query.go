@@ -148,6 +148,10 @@ type TokenRow struct {
 	Project, Model string
 	At             time.Time
 	Billable       int64
+	// Count is the row's tokens by kind.
+	Count TokenCount
+	// RunID is the run that booked the row; empty for rows without a run and rolled-up rows.
+	RunID string
 	// USD is nil when the row is unpriced.
 	USD *float64
 }
@@ -190,50 +194,26 @@ type Data struct {
 	Arbiter []ArbiterRow
 	// RedCauses are the red gate verdicts with their cause by time.
 	RedCauses []RedCauseRow
+	// DataFrom is the start of the first UTC day of the token ledger; zero when it is empty (SCENARIOS SF-55).
+	DataFrom time.Time
 }
 
-// ForProject keeps the rows of project; empty keeps all. Host slot hours belong to hosts and stay.
-func (d Data) ForProject(project string) Data {
-	if project == "" {
+// ForProjects keeps the rows of the projects in set; an empty set keeps all (SCENARIOS SF-53). Host slot hours
+// belong to hosts and stay.
+func (d Data) ForProjects(set []string) Data {
+	if len(set) == 0 {
 		return d
 	}
-	out := Data{Slots: d.Slots}
-	for _, c := range d.Classes {
-		if c.Project == project {
-			out.Classes = append(out.Classes, c)
-		}
+	in := func(p string) bool { return slices.Contains(set, p) }
+	return Data{Slots: d.Slots, DataFrom: d.DataFrom,
+		Classes:       keep(d.Classes, func(r ClassHour) bool { return in(r.Project) }),
+		Tasks:         keep(d.Tasks, func(r TaskFacts) bool { return in(r.Project) }),
+		Tokens:        keep(d.Tokens, func(r TokenRow) bool { return in(r.Project) }),
+		CI:            keep(d.CI, func(r CIRow) bool { return in(r.Project) }),
+		Interventions: keep(d.Interventions, func(r InterventionRow) bool { return in(r.Project) }),
+		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.Project) }),
+		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.Project) }),
 	}
-	for _, t := range d.Tasks {
-		if t.Project == project {
-			out.Tasks = append(out.Tasks, t)
-		}
-	}
-	for _, r := range d.Tokens {
-		if r.Project == project {
-			out.Tokens = append(out.Tokens, r)
-		}
-	}
-	for _, r := range d.CI {
-		if r.Project == project {
-			out.CI = append(out.CI, r)
-		}
-	}
-	for _, r := range d.Interventions {
-		if r.Project == project {
-			out.Interventions = append(out.Interventions, r)
-		}
-	}
-	for _, r := range d.Arbiter {
-		if r.Project == project {
-			out.Arbiter = append(out.Arbiter, r)
-		}
-	}
-	for _, r := range d.RedCauses {
-		if r.Project == project {
-			out.RedCauses = append(out.RedCauses, r)
-		}
-	}
-	return out
 }
 
 // Value is one computed figure.

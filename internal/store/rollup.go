@@ -118,7 +118,8 @@ func rollupInput(ctx context.Context, q querier, from time.Time, sp *slotPlan, w
 		return in, err
 	}
 	for _, r := range ledger {
-		in.Tokens = append(in.Tokens, model.TokenAt{Project: projects[r.id], Model: r.model, At: r.at, Billable: r.count.Billable()})
+		in.Tokens = append(in.Tokens, model.TokenAt{Project: projects[r.id], Model: r.model, At: r.at, Count: r.count,
+			USD: usdFromDB(r.usd)})
 	}
 	slotWhere, slotArgs := `hour >= ?`, []any{toDB(from)}
 	if sp != nil {

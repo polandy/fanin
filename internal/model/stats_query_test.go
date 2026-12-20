@@ -326,7 +326,7 @@ func TestDrillSF22(t *testing.T) {
 	if diff := cmp.Diff([]TaskID{"a2", "a1", "b1", ""}, ids(MeasureTokens)); diff != "" {
 		t.Errorf("tokens drill-down, biggest first, unbound rows as one (-want +got):\n%s", diff)
 	}
-	bucket, _ := Drill(MeasureMerged, d, w.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC), time.Hour))
+	bucket, _ := Drill(MeasureMerged, d, Span{Window: w, Bucket: BucketHour}.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)))
 	if len(bucket) != 2 {
 		t.Errorf("drill-down of the 09:00 bucket = %+v; want a1 and a3", bucket)
 	}

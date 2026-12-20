@@ -216,7 +216,7 @@ func TestStatsStoreFailsSF19(t *testing.T) {
 func TestStatsSeriesSF20(t *testing.T) {
 	for _, tc := range []struct {
 		rng    model.Range
-		bucket string
+		bucket model.Bucket
 		points int
 		merges float64
 	}{{model.Range1h, model.BucketHour, 2, 1}, {model.Range2d, model.BucketHour, 49, 2}, {model.Range7d, model.BucketDay, 8, 2},
@@ -228,7 +228,7 @@ func TestStatsSeriesSF20(t *testing.T) {
 			for _, p := range got.Points {
 				total += *p.Value
 			}
-			if got.Bucket != tc.bucket || len(got.Points) != tc.points || total != tc.merges {
+			if got.Bucket != string(tc.bucket) || len(got.Points) != tc.points || total != tc.merges {
 				t.Errorf("series: %s buckets, %d points, %v merges; want %s, %d, %v", got.Bucket, len(got.Points), total,
 					tc.bucket, tc.points, tc.merges)
 			}
