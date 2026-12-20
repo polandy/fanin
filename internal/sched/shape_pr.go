@@ -268,6 +268,11 @@ func (s *Scheduler) redPR(ctx context.Context, p config.Project, run model.Run, 
 	default:
 		return s.blockAnalysis(ctx, p, run, why)
 	}
+	if res.Cause == gate.CauseCI || res.Cause == gate.CauseVerify {
+		if parked, err := s.parkRedOnReserve(ctx, p, cur); parked || err != nil {
+			return err
+		}
+	}
 	if err := s.sharedRed(ctx, p, cur, pr, res); err != nil {
 		return err
 	}

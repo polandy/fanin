@@ -50,6 +50,9 @@ func (s *Scheduler) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, err
 			}
 		}
+		if err := s.reserveParked(ctx, p, t, &o); err != nil {
+			return nil, err
+		}
 		open = append(open, o)
 	}
 	return open, nil

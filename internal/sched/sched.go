@@ -179,8 +179,9 @@ type Scheduler struct {
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
-	// stopped are the projects a consumed pause holds until they are resumed.
+	// stopped are the projects a consumed pause holds until they are resumed; gaps the reserve gap scans (CH-74).
 	stopped                map[string]bool
+	gaps                   gapState
 	retryAt, deferredSince time.Time
 	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
 	reconcileAt, retentionAt time.Time
@@ -239,8 +240,7 @@ type Scheduler struct {
 	verifyOut   map[model.TaskID]VerifyOutcome
 	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
 	verifyWaits map[model.TaskID]string
-	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
-	// caused in escalating (SCENARIOS WD-11).
+	// repairs counts the reconcile repairs per task and reason, quiet the last event the loop caused (WD-11).
 	repairs map[model.TaskID][]store.Repair
 	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).

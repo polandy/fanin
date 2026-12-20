@@ -667,3 +667,54 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   "the same red cause after a fix round and a diagnosis run".
 - Source: owner task fanin-1075 (a red `fanin/clash` ended in needs_owner after a fix round looked for a failed CI
   run). Test: `internal/gate/clash_test.go`, `internal/sched/clash_red_test.go`. Mark: CHANGES (new).
+
+**CH-71**
+- Given: a project with `reserve_numbers: true`, three open tasks holding 0105, 0106 and 0107 of a gapless series
+  (`clash_gapless`, default `migrations/(\d{4})_`), and the holder of 0107 (or 0106) whose verify is red because the
+  store refuses the gap: it reports `blocked` with reason `verify_red_outside_diff` or `needs_decision`.
+- Then: the red is a wait, not a failure. fanind queues the task again with an `after` wait on every other task that
+  holds a lower number of the series, ends the run and records one `task_resumed` event (`reserve wait: <series>
+  0107 waits for 0105 of task a1, 0106 of task a2 to merge; once they merged, merge origin/<base>, run verify and
+  push`). No question, no suspect test, no fix task. The lowest holder has no lower holder and is handled as before.
+- Source: owner task fanin-1077 (workers above 0105 and 0106 paused with a resume/cancel question). Test:
+  `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
+
+**CH-72**
+- Given: the holder of 0107 of CH-71 that opened its PR, and the gate is RED with cause `ci` or `verify`.
+- Then: the task parks as in CH-71 (gating passes through running to queued); no fix nudge and no fix round.
+- Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
+
+**CH-73**
+- Given: the parked holders of 0106 and 0107 of CH-71.
+- Then: when the 0105 holder merges, the 0106 holder starts again by itself as a continuation of its last run (same
+  worktree and branch; the handover reason is the reserve wait, so the worker merges main first); the 0107 holder
+  stays queued behind it. When the 0106 holder merges, the 0107 holder starts. No question is asked on the way.
+- Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
+
+**CH-74**
+- Given: the parked holders of CH-71, and the owner cancels the 0105 holder (or it ends `done` without a merge).
+- Then: its number is released in the cancel's transaction (CH-50) and the after wait on it is dropped without a
+  question (OA-22). Before the project starts its next task, a gap scan reads the base after a fetch and, for every gapless series, gives the holders above
+  the base's highest number the next numbers in order (0106 becomes 0105, 0107 becomes 0106), in one transaction
+  that applies only while the holders are the ones it read. Each moved holder gets one `clash_detected` event
+  (`reserve renumber: <series> 0106 to 0105`, its note: merge main, rename the file, no new `fanin_reserve`); a live
+  run is told through the CH-35 and CH-36 delivery, a parked task reads the note in its next prompt. The project
+  starts no task while the scan is in flight, so the released 0106 holder starts with the note; holders that changed
+  since the read move nothing; an unreadable base is logged and moves nothing. A `failed` holder keeps
+  its number (CH-50), so the tasks above it wait and its stuck question goes to the owner.
+- Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`, `internal/store/reservation_test.go`.
+  Mark: CHANGES (new).
+
+**CH-75**
+- Given: a worker of a project with `reserve_numbers: true`.
+- Then: its prompt says that a verify or CI red only because its reserved number sits above lower reserved numbers
+  of other open tasks is a wait: commit, push, report `blocked` with reason `verify_red_outside_diff` naming the
+  red test, and never ask the owner.
+- Source: owner task fanin-1077. Test: `internal/prompt/prompt_test.go`. Mark: CHANGES (new).
+
+**CH-76**
+- Given: a parked holder of CH-71 (queued, its `after` waits on lower holders) in a project with `max_active_prs: 1`.
+- Then: it counts as a parked PR (unpark `reserve_merged`, reason naming the lower holders), not an active one, so
+  the holder it waits on still starts when its own wait ends (CH-74); the parked ceiling (`max_parked_prs`) counts
+  only PRs that wait on the owner, so it never counts there either.
+- Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
