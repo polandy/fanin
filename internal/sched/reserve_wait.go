@@ -176,8 +176,9 @@ func (s *Scheduler) fillGapped(ctx context.Context, p config.Project) error {
 }
 
 // gapHeld reports whether dispatch of p waits for a reserve gap scan: one is in flight, or a number of a gapless
-// series was given back since the last scan (or none ran yet), which starts one. Reading the holders here, not on an
-// event, keeps a waiter that a cancel released from starting before its renumber (SCENARIOS CH-74).
+// series was given back since the last scan (or none ran yet), which starts one. fill asks before it picks and each
+// continuation again after the pick, so the holders are read after the ready tasks: a waiter that a cancel released
+// never starts before its renumber (SCENARIOS CH-74).
 func (s *Scheduler) gapHeld(ctx context.Context, p config.Project) (bool, error) {
 	if !p.ReserveNumbers || s.d.Clashes == nil {
 		return false, nil
