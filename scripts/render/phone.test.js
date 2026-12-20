@@ -151,14 +151,14 @@ test('UI-16 the phone layout of the pipeline view', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('the tab bar is fixed at the bottom with Now, Projects, Queue and Decisions, the header nav is gone', async () => {
+  await t.test('the tab bar is fixed at the bottom with Now, Projects and Queue, the header nav is gone', async () => {
     const { context, page } = await open(browser, daemon);
     try {
       const bar = await box(page, '#tabbar');
       assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('tabbar')).position), 'fixed');
       assert.strictEqual(Math.round(bar.bottom), PHONE.height);
       assert.deepStrictEqual(await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.textContent.replace(/\s+/g, ' ').trim())),
-        ['Now 4 need you', 'Projects', 'Queue', 'Decisions']);
+        ['Now 4 need you', 'Projects', 'Queue']);
       assert.strictEqual(await page.locator('#tabbar a[data-view="projects"]').getAttribute('aria-current'), 'page');
       assert.ok(!(await page.locator('body > header nav').isVisible()), 'the header nav is hidden');
       await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

@@ -29,8 +29,9 @@ test('UI-R05 the body scrolling sideways is a problem, the viewport width is not
   assert.match(sidewaysScroll({ root: 320, body: 335, inner: 320 }), /body scrollWidth 335 > innerWidth 320/);
 });
 
-test('UI-R12 UI-R38 only the large and the hundreds views run at 1440', () => {
-  assert.deepStrictEqual(VIEWS.filter((v) => viewportsOf(v).includes('1440')).map((v) => v.name), ['pipeline-large', 'pipeline-hundreds']);
+test('UI-R12 UI-R38 UI-R57 only the large and the hundreds views and the decisions views run at 1440', () => {
+  const decisions = ['decisions', ...['merged', 'pr-blocked', 'void', 'overturned', 'none'].map((n) => 'task-decisions-' + n)];
+  assert.deepStrictEqual(VIEWS.filter((v) => viewportsOf(v).includes('1440')).map((v) => v.name), [...decisions, 'pipeline-large', 'pipeline-hundreds']);
 });
 
 test('UI-R38 the 400-task fixture is shot on the desktop and the phone, each with a check', () => {

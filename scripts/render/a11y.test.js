@@ -49,6 +49,44 @@ test('UI-R14a axe-core finds no violation in any view', async (t) => {
   }
 });
 
+// UI-R56: the decisions log and the task's Decisions section, with the overturn form and the confirm card open, pass axe on a
+// stub daemon at the phone and the desktop width; the section head names what it controls and the filters are labelled groups.
+test('UI-R56 axe-core finds no violation on #decisions and the Decisions section', async (t) => {
+  const dec = (id, state, extra = {}) => ({ id, task_id: 'a-run', run_id: 'r1', project: 'a', question: 'Which store for ' + id + '?', options: [{ label: 'no' }, { label: 'SQLite' }],
+    chosen: 2, why: 'simple', state, decided_at: '2026-11-28T08:10:00Z', pr: 7, ...extra });
+  const rows = [dec('d1', 'confirmed', { resolved_by: 'merge', spec_path: 'docs/dev/spec/x.md', spec_anchor: 'store' }), dec('d2', 'pending'), dec('d3', 'void'), dec('d4', 'overturned', { follow_up: 'a-q1', text: 'other' })];
+  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+  daemon.state.decisions = rows;
+  daemon.state.details['a-run'] = { task: snapshotOf().tasks[0], runs: [], events: [], decisions: rows, decisions_summary: '4 decided' };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [name, view] of [['390', PHONE], ['1440', { viewport: { width: 1440, height: 900 } }]]) {
+    await t.test(name + ': #decisions', async () => {
+      await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#dlog-body .drow', bypassCSP: true, ...view }, async ({ page, errors }) => {
+        assert.deepStrictEqual(await axe(page), []);
+        assert.deepStrictEqual(await page.locator('.dgroup').evaluateAll((g) => g.map((n) => [n.getAttribute('role'), n.getAttribute('aria-label')])), [['group', 'Project'], ['group', 'State']]);
+        assert.strictEqual(await page.locator('.dchip:not([aria-pressed])').count(), 0);
+        assert.strictEqual(await page.locator('#dlog-status').getAttribute('role'), 'status');
+        assert.deepStrictEqual(errors, []);
+      });
+    });
+    await t.test(name + ': the task page with the section open, the overturn form and the confirm card', async () => {
+      await H.withPage(browser, daemon.base, { hash: '#task/a-run?section=decisions', ready: '.tp-sec.open .dtask', bypassCSP: true, ...view }, async ({ page, errors }) => {
+        const head = page.locator('.tp-sec[data-sec="decisions"] .tp-sec-h');
+        assert.strictEqual(await head.getAttribute('aria-expanded'), 'true');
+        assert.ok(await head.getAttribute('aria-controls'));
+        assert.deepStrictEqual(await axe(page), [], 'section open');
+        await page.locator('[data-overturn]').first().click();
+        assert.deepStrictEqual(await axe(page), [], 'form');
+        await page.locator('.dov textarea').fill('use files');
+        await page.locator('.dov-next').click();
+        assert.deepStrictEqual(await axe(page), [], 'confirm card');
+        assert.deepStrictEqual(errors, []);
+      });
+    });
+  }
+});
+
 // snapshotOf has two projects with a chain, singles in several columns and three items that need the owner.
 function snapshotOf() {
   const task = (id, project, state, extra) => H.task(id, project, state, { title: 'Title of ' + id, ...extra });

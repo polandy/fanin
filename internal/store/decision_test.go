@@ -396,3 +396,78 @@ func TestDecisionSettleFaultsOA96(t *testing.T) {
 		}
 	})
 }
+
+// TestDecisionsPageAC35 covers SCENARIOS AC-35 at the store: a bad cursor is ErrInvalid, a text with LIKE wildcards
+// matches itself only, and SetDecisionSpec of an unknown decision is ErrNotFound.
+const badCursor = "not-a-cursor"
+
+func TestDecisionsPageAC35(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: cursorAlpha, Title: buildTitle, Shape: model.ShapePR}); err != nil {
+			return err
+		}
+		_, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Project: cursorAlpha, Question: "100% sure?",
+			Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 0, Why: "w"})
+		return err
+	})
+	t.Run("AC-35_a_bad_cursor_is_invalid", func(t *testing.T) {
+		if _, err := s.DecisionsPage(ctx, DecisionQuery{Before: badCursor, Limit: 5}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("DecisionsPage(before=nope) = %v, want ErrInvalid", err)
+		}
+	})
+	t.Run("AC-35_wildcards_in_the_text_match_literally", func(t *testing.T) {
+		for text, want := range map[string]int{"100%": 1, "%": 1, "_": 0, "10_%": 0} {
+			page, err := s.DecisionsPage(ctx, DecisionQuery{Text: text, Limit: 5})
+			if err != nil || len(page.Decisions) != want {
+				t.Errorf("text %q = %d decisions, %v; want %d", text, len(page.Decisions), err, want)
+			}
+		}
+	})
+	t.Run("AC-36_the_spec_of_an_unknown_decision_is_not_found", func(t *testing.T) {
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error { return tx.SetDecisionSpec(ctx, "nope", "p", "a") })
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("SetDecisionSpec = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("AC-36_the_spec_is_recorded_and_every_state_is_read_back", func(t *testing.T) {
+		var id string
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			ds, err := tx.tx.QueryContext(ctx, `SELECT id FROM decisions LIMIT 1`)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = ds.Close() }()
+			if !ds.Next() {
+				return errors.New("no decision")
+			}
+			if err := ds.Scan(&id); err != nil {
+				return err
+			}
+			if err := ds.Close(); err != nil {
+				return err
+			}
+			return tx.SetDecisionSpec(ctx, id, "docs/spec.md", "section")
+		})
+		all, err := s.AllTaskDecisions(ctx, "t1")
+		if err != nil || len(all) != 1 || all[0].SpecPath != "docs/spec.md" || all[0].SpecAnchor != "section" {
+			t.Errorf("AllTaskDecisions = %+v, %v; want the decision with its spec path and anchor", all, err)
+		}
+	})
+	t.Run("AC-35_an_unreadable_store_is_an_error", func(t *testing.T) {
+		closed, _ := newStore(t)
+		if err := closed.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := closed.DecisionsPage(ctx, DecisionQuery{Limit: 5}); err == nil {
+			t.Error("DecisionsPage on a closed store = nil, want an error")
+		}
+		if _, err := closed.AllTaskDecisions(ctx, "t1"); err == nil {
+			t.Error("AllTaskDecisions on a closed store = nil, want an error")
+		}
+		if _, err := closed.TaskDecisions(ctx, "t1"); err == nil {
+			t.Error("TaskDecisions on a closed store = nil, want an error")
+		}
+	})
+}

@@ -42,8 +42,6 @@ test('UI-R13 one function per owner action sends one request', async (t) => {
         release: () => act.actionRelease(snap.tasks[4], 'gone').click(),
         lift: () => confirmed(act.actionLift(snap.holds[0])),
         'resume project': () => confirmed(act.actionResumeProject('p')),
-        overturn: () => act.actionOverturn('d1', 'use sqlite'),
-        'confirm decision': () => act.actionConfirmDecision('d1').click(),
       }[k];
       run();
     }, key);
@@ -59,8 +57,6 @@ test('UI-R13 one function per owner action sends one request', async (t) => {
     ['release', [['/api/v1/tasks/dw/release', { drop_after: 'gone' }]]],
     ['lift', [['/api/v1/holds/h1/lift', {}]]],
     ['resume project', [['/api/v1/projects/p/resume', {}]]],
-    ['overturn', [['/api/v1/decisions/d1/overturn', { text: 'use sqlite' }]]],
-    ['confirm decision', [['/api/v1/decisions/d1/confirm', {}]]],
   ];
   for (const [name, want] of cases) {
     await t.test(name, async () => assert.deepStrictEqual(await sent(name), want));

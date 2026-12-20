@@ -37,28 +37,29 @@ func TestDecisionLineImportant(t *testing.T) {
 	}
 }
 
+const projectFlag = "--project"
+
 func TestDecisionCommand(t *testing.T) {
-	t.Run("OA-42_list_shows_the_state_and_confirm_resolves_it", func(t *testing.T) {
+	t.Run("OA-42_list_shows_the_state", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
 		code, out, errOut := ownerRun(t, url, decisionCmd, "list", "--open")
 		if code != cli.ExitOK || !strings.Contains(out, "["+string(model.DecisionPending)+"]") || !strings.Contains(out, "parse or read? -> read") {
 			t.Fatalf("list = %d, %q, %q; want the open decision with the chosen option", code, out, errOut)
 		}
-		if code, out, errOut := ownerRun(t, url, decisionCmd, "confirm", id); code != cli.ExitOK || out != id+": confirmed\n" {
-			t.Fatalf("confirm = %d, %q, %q", code, out, errOut)
-		}
-		if _, out, _ := ownerRun(t, url, decisionCmd, "list", "--open"); out != decisionListEmpty+"\n" {
-			t.Errorf("open list after confirm = %q, want none", out)
-		}
-		if _, out, _ := ownerRun(t, url, decisionCmd, "list"); !strings.Contains(out, "["+string(model.DecisionConfirmed)+"]") {
-			t.Errorf("full list = %q, want the confirmed decision", out)
+		if _, out, _ := ownerRun(t, url, decisionCmd, "list", "--open"); !strings.Contains(out, id) {
+			t.Errorf("open list = %q, want the decision still listed", out)
 		}
 	})
 	t.Run("OA-96_overturn_of_a_confirmed_decision_takes_the_follow_up_path", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
-		ownerRun(t, url, decisionCmd, "confirm", id)
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.ConfirmMergedDecisions(ctx, "a1", 5)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
 		code, _, errOut := ownerRun(t, url, decisionCmd, "overturn", id, "--text", "use read")
 		if code != cli.ExitError || !strings.Contains(errOut, "no follow-up queue") {
 			t.Errorf("overturn = %d, %q; want the follow-up path, refused without an intake", code, errOut)
@@ -86,59 +87,16 @@ func TestDecisionCommand(t *testing.T) {
 			}
 		}
 	})
-	t.Run("OA-42_unknown_decision_exits_one", func(t *testing.T) {
-		_, _, url := startOwnerDaemon(t)
-		if code, _, errOut := ownerRun(t, url, decisionCmd, "confirm", "nope"); code != cli.ExitError {
-			t.Errorf("confirm = %d, %q; want 1", code, errOut)
-		}
-	})
-}
-
-const projectFlag = "--project"
-
-func TestDecisionConfirmAll(t *testing.T) {
-	t.Run("OA-56_all_confirms_every_open_decision_and_says_how_many", func(t *testing.T) {
-		st, _, url := startOwnerDaemon(t)
-		a, b := addDecision(t, st), addDecision(t, st)
-		code, out, errOut := ownerRun(t, url, decisionCmd, decisionConfirm, "--all")
-		if code != cli.ExitOK || !strings.Contains(out, a+": confirmed") || !strings.Contains(out, b+": confirmed") ||
-			!strings.Contains(out, "2 confirmed") {
-			t.Fatalf("confirm --all = %d, %q, %q; want both confirmed and a summary", code, out, errOut)
-		}
-		if _, out, _ := ownerRun(t, url, decisionCmd, "list", "--open"); out != decisionListEmpty+"\n" {
-			t.Errorf("open list after confirm --all = %q, want none", out)
-		}
-	})
-	t.Run("OA-56_all_with_a_project_leaves_the_other_projects_open", func(t *testing.T) {
+	t.Run("OA-56_confirm_is_gone_and_names_fanin_1063", func(t *testing.T) {
 		st, _, url := startOwnerDaemon(t)
 		id := addDecision(t, st)
-		code, out, errOut := ownerRun(t, url, decisionCmd, decisionConfirm, "--all", projectFlag, "no-such-project")
-		if code != cli.ExitOK || !strings.Contains(out, "no open decisions to confirm") {
-			t.Fatalf("confirm --all --project = %d, %q, %q; want nothing to confirm", code, out, errOut)
-		}
-		d, err := st.Decision(context.Background(), id)
-		if err != nil || d.State != model.DecisionPending {
-			t.Errorf("decision = %+v, %v; want it still pending", d, err)
-		}
-		if code, out, errOut := ownerRun(t, url, decisionCmd, decisionConfirm, "--all", projectFlag, projAlpha); code != cli.ExitOK ||
-			!strings.Contains(out, id+": confirmed") {
-			t.Errorf("confirm --all --project %s = %d, %q, %q; want it confirmed", projAlpha, code, out, errOut)
-		}
-	})
-	t.Run("OA-56_all_with_nothing_open_is_not_an_error", func(t *testing.T) {
-		_, _, url := startOwnerDaemon(t)
-		if code, out, _ := ownerRun(t, url, decisionCmd, decisionConfirm, "--all"); code != cli.ExitOK || !strings.Contains(out, "no open decisions to confirm") {
-			t.Errorf("confirm --all = %d, %q; want ok and no open decisions", code, out)
-		}
-	})
-	t.Run("OA-56_all_and_an_id_or_project_without_all_is_a_usage_error", func(t *testing.T) {
-		_, _, url := startOwnerDaemon(t)
-		for _, args := range [][]string{
-			{decisionCmd, decisionConfirm, "--all", "d1"}, {decisionCmd, decisionConfirm, projectFlag, projAlpha}, {decisionCmd, decisionConfirm, "d1", projectFlag, projAlpha},
-		} {
-			if code, _, errOut := ownerRun(t, url, args...); code != cli.ExitUsage {
-				t.Errorf("%v = %d, %q; want a usage error", args, code, errOut)
+		for _, args := range [][]string{{decisionCmd, decisionConfirm, id}, {decisionCmd, decisionConfirm, "--all"}} {
+			if code, _, errOut := ownerRun(t, url, args...); code != cli.ExitError || !strings.Contains(errOut, "fanin-1063") {
+				t.Errorf("%v = %d, %q; want exit 1 naming fanin-1063", args, code, errOut)
 			}
+		}
+		if d, err := st.Decision(context.Background(), id); err != nil || d.State != model.DecisionPending {
+			t.Errorf("decision = %+v, %v; want it still pending", d, err)
 		}
 	})
 }
@@ -147,12 +105,6 @@ func TestDecisionConfirmAll(t *testing.T) {
 func TestOverviewOmitsDecisionsOA99(t *testing.T) {
 	t.Run("OA-99_overview_has_no_decision_section", func(t *testing.T) {
 		snap := overviewSnapshot()
-		snap.WorkerDecisions = []wire.Decision{
-			{ID: "d1", TaskID: "a1", Project: projAlpha, Question: "parse or read?", State: string(model.DecisionOpen), Chosen: 2,
-				Why: "matches", Options: []wire.Option{{Label: "parse"}, {Label: "read"}}},
-			{ID: "d2", TaskID: "a1", Project: projAlpha, Question: "keep or drop?", State: string(model.DecisionPending), Chosen: 1,
-				Why: "simpler", Options: []wire.Option{{Label: "keep"}, {Label: "drop"}}},
-		}
 		url := serveSnapshot(t, snap)
 		code, out, _ := runArgs(t, defaultRegistry, map[string]string{envURL: url}, "overview", projAlpha)
 		if code != 0 || !strings.Contains(out, projAlpha) {

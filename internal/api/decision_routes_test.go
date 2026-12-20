@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/polandy/fanin/internal/api/client"
@@ -68,29 +72,11 @@ func newDecisionServer(t *testing.T, d Decider) (*client.Client, string, string)
 // TestDecisionRoutes covers SCENARIOS OA-42..OA-44 over HTTP: list, confirm, overturn and their refusals.
 func TestDecisionRoutes(t *testing.T) {
 	ctx := context.Background()
-	t.Run("OA-42_list_shows_the_open_decision_and_the_snapshot_carries_it", func(t *testing.T) {
+	t.Run("OA-42_list_shows_the_open_decision", func(t *testing.T) {
 		c, _, _ := newDecisionServer(t, nil)
 		ds, err := c.Decisions(ctx, true)
 		if err != nil || len(ds.Decisions) != 1 || ds.Decisions[0].State != string(model.DecisionPending) || ds.Decisions[0].Chosen != 2 {
 			t.Fatalf("Decisions = %+v, %v; want one open decision with option 2 chosen", ds, err)
-		}
-		snap, err := c.Snapshot(ctx)
-		if err != nil || len(snap.WorkerDecisions) != 1 {
-			t.Fatalf("snapshot worker_decisions = %+v, %v; want the decision", snap.WorkerDecisions, err)
-		}
-	})
-	t.Run("OA-42_confirm_then_OA-43_a_second_resolve_is_409", func(t *testing.T) {
-		c, _, id := newDecisionServer(t, nil)
-		if _, err := c.ConfirmDecision(ctx, id); err != nil {
-			t.Fatalf("ConfirmDecision: %v", err)
-		}
-		_, err := c.ConfirmDecision(ctx, id)
-		if err == nil || !strings.Contains(err.Error(), "409") {
-			t.Fatalf("second confirm = %v, want 409", err)
-		}
-		open, err := c.Decisions(ctx, true)
-		if err != nil || len(open.Decisions) != 0 {
-			t.Errorf("open decisions = %+v, %v; want none", open.Decisions, err)
 		}
 	})
 	t.Run("OA-44_overturn_after_the_run_names_the_follow_up", func(t *testing.T) {
@@ -105,7 +91,7 @@ func TestDecisionRoutes(t *testing.T) {
 		if _, err := c.OverturnDecision(ctx, id, " "); err == nil || !strings.Contains(err.Error(), "400") {
 			t.Errorf("empty correction = %v, want 400", err)
 		}
-		if _, err := c.ConfirmDecision(ctx, "nope"); err == nil || !strings.Contains(err.Error(), "404") {
+		if _, err := c.OverturnDecision(ctx, "nope", "x"); err == nil || !strings.Contains(err.Error(), "404") {
 			t.Errorf("unknown decision = %v, want 404", err)
 		}
 	})
@@ -125,71 +111,257 @@ func TestDecisionRoutes(t *testing.T) {
 	})
 }
 
-// unknownDecision is an ID no decision has.
-const unknownDecision = "no-such-decision"
+const (
+	decisionYes  = "yes"
+	statePending = "pending"
+	openTaskID   = "open"
+	noDecisions  = "none"
+	questionN    = "question %d?"
+)
 
-// TestConfirmDecisionsRoute covers SCENARIOS OA-56: POST /api/v1/decisions/confirm with the ids the owner saw.
-func TestConfirmDecisionsRoute(t *testing.T) {
-	ctx := context.Background()
-	t.Run("OA-56_a_mixed_batch_answers_200_with_one_result_per_id", func(t *testing.T) {
-		c, _, id := newDecisionServer(t, nil)
-		if _, err := c.ConfirmDecision(ctx, unknownDecision); err == nil {
-			t.Fatal("unknown id confirmed")
+// TestConfirmRoutesGone covers SCENARIOS OA-56: both confirm routes answer 410 and name fanin-1063.
+func TestConfirmRoutesGone(t *testing.T) {
+	for _, path := range []string{"/api/v1/decisions/confirm", "/api/v1/decisions/d1/confirm"} {
+		t.Run("OA-56_"+path, func(t *testing.T) {
+			_, base, _ := newDecisionServer(t, nil)
+			req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, base+path, strings.NewReader(`{"ids":["d1"]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer "+ownerToken)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = resp.Body.Close() })
+			var body wire.ErrorBody
+			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if resp.StatusCode != http.StatusGone || body.Error.Code != wire.CodeGone || !strings.Contains(body.Error.Message, "fanin-1063") {
+				t.Errorf("%s = %d %+v, want 410 gone naming fanin-1063", path, resp.StatusCode, body)
+			}
+		})
+	}
+}
+
+// getJSON reads path from the test server with the owner token and decodes a 200 into out; other statuses return their body.
+func getJSON(t *testing.T, base, path string, out any) (int, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+ownerToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode == http.StatusOK {
+		if err := json.Unmarshal(b, out); err != nil {
+			t.Fatalf("decode %s: %v", b, err)
 		}
-		res, err := c.ConfirmDecisions(ctx, []string{id, unknownDecision, id})
-		if err != nil {
-			t.Fatalf("ConfirmDecisions: %v", err)
+	}
+	return resp.StatusCode, string(b)
+}
+
+// newLogServer serves a store with five decisions, one second apart: q0 and q1 in alpha (q1 confirmed by merge),
+// q2 and q3 in beta (q3 overturned), q4 in alpha, all on tasks t-alpha and t-beta.
+func newLogServer(t *testing.T) (string, *store.Store) {
+	t.Helper()
+	clk := clock.NewManual(t0)
+	st := storetest.Open(t, clk)
+	svc := owner.New(st, &recordingDeliverer{}, nil)
+	ids := make([]string, 5)
+	projects := []string{projAlpha, projAlpha, projBeta, projBeta, projAlpha}
+	for i := range 5 {
+		task := model.TaskID("t-" + projects[i])
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if _, err := tx.Task(ctx, task); err != nil {
+				if err := tx.CreateTask(ctx, model.Task{ID: task, Project: projects[i], Title: "x", Shape: model.ShapePR}); err != nil {
+					return err
+				}
+			}
+			id, err := tx.AddDecision(ctx, model.Decision{TaskID: task, RunID: "r1", Project: projects[i],
+				Question: fmt.Sprintf(questionN, i), Options: []model.Option{{Label: decisionYes}, {Label: fmt.Sprintf("choice%d", i)}},
+				Chosen: 1, Why: "w"})
+			ids[i] = id
+			return err
+		}); err != nil {
+			t.Fatalf("AddDecision %d: %v", i, err)
 		}
-		want := []wire.DecisionResult{
-			{ID: id, Status: wire.DecisionConfirmed},
-			{ID: unknownDecision, Status: wire.DecisionNotFound},
-			{ID: id, Status: wire.DecisionResolved},
+		clk.Advance(time.Second)
+	}
+	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if _, err := tx.ConfirmMergedDecisions(ctx, "t-"+projAlpha, 7); err != nil {
+			return err
 		}
-		if diff := cmp.Diff(want, stripDetail(res.Results)); diff != "" {
-			t.Errorf("results mismatch (-want +got):\n%s", diff)
+		if err := tx.ResolveDecision(ctx, ids[3], model.DecisionOverturned, "other", ""); err != nil {
+			return err
 		}
-		if res.Confirmed != 1 || res.Resolved != 1 || res.NotFound != 1 || res.Failed != 0 {
-			t.Errorf("counts = %+v, want 1 confirmed, 1 resolved, 1 not found, 0 failed", res)
+		return tx.SetDecisionSpec(ctx, ids[0], "docs/dev/spec/ui.md", "decisions")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry()
+	RegisterBuiltins(reg)
+	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clk, Registry: reg, Projects: fixed(configured),
+		Owner: svc, Decisions: svc})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv.URL, st
+}
+
+// TestDecisionsLog covers SCENARIOS AC-35: GET /api/v1/decisions pages the log newest first and filters it.
+func TestDecisionsLog(t *testing.T) {
+	base, _ := newLogServer(t)
+	questions := func(ds wire.Decisions) []string {
+		var out []string
+		for _, d := range ds.Decisions {
+			out = append(out, d.Question)
 		}
-		if open, err := c.Decisions(ctx, true); err != nil || len(open.Decisions) != 0 {
-			t.Errorf("open decisions = %+v, %v; want none", open.Decisions, err)
+		return out
+	}
+	t.Run("AC-35_pages_newest_first_with_next_before_and_total", func(t *testing.T) {
+		var p1, p2, p3 wire.Decisions
+		if code, body := getJSON(t, base, "/api/v1/decisions?limit=2", &p1); code != 200 {
+			t.Fatalf("page 1 = %d %s", code, body)
+		}
+		if diff := cmp.Diff([]string{fmt.Sprintf(questionN, 4), fmt.Sprintf(questionN, 3)}, questions(p1)); diff != "" || p1.Total != 5 || p1.NextBefore == "" {
+			t.Fatalf("page 1 = %v total %d next %q\n%s", questions(p1), p1.Total, p1.NextBefore, diff)
+		}
+		getJSON(t, base, "/api/v1/decisions?limit=2&before="+url.QueryEscape(p1.NextBefore), &p2)
+		getJSON(t, base, "/api/v1/decisions?limit=2&before="+url.QueryEscape(p2.NextBefore), &p3)
+		if diff := cmp.Diff([]string{fmt.Sprintf(questionN, 2), fmt.Sprintf(questionN, 1)}, questions(p2)); diff != "" {
+			t.Errorf("page 2 mismatch:\n%s", diff)
+		}
+		if diff := cmp.Diff([]string{fmt.Sprintf(questionN, 0)}, questions(p3)); diff != "" || p3.NextBefore != "" {
+			t.Errorf("page 3 = %v next %q, want the last one without a cursor\n%s", questions(p3), p3.NextBefore, diff)
 		}
 	})
-	t.Run("OA-56_an_empty_or_malformed_body_is_400", func(t *testing.T) {
-		c, base, _ := newDecisionServer(t, nil)
-		if _, err := c.ConfirmDecisions(ctx, nil); err == nil || !strings.Contains(err.Error(), "400") {
-			t.Errorf("empty ids = %v, want 400", err)
-		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/decisions/confirm", strings.NewReader("{"))
-		req.Header.Set("Authorization", "Bearer "+ownerToken)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = resp.Body.Close() })
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("malformed body status = %d, want 400", resp.StatusCode)
+	t.Run("AC-35_default_limit_is_50", func(t *testing.T) {
+		var all wire.Decisions
+		getJSON(t, base, "/api/v1/decisions", &all)
+		if len(all.Decisions) != 5 || all.Total != 5 {
+			t.Errorf("default page = %d of %d, want all five", len(all.Decisions), all.Total)
 		}
 	})
-	t.Run("OA-56_the_batch_needs_the_owner_token", func(t *testing.T) {
-		_, base, id := newDecisionServer(t, nil)
-		resp, err := http.Post(base+"/api/v1/decisions/confirm", "application/json", strings.NewReader(`{"ids":["`+id+`"]}`))
-		if err != nil {
-			t.Fatal(err)
+	t.Run("AC-35_filters_project_state_and_text", func(t *testing.T) {
+		cases := []struct {
+			query string
+			want  []string
+		}{
+			{"project=beta", []string{fmt.Sprintf(questionN, 3), fmt.Sprintf(questionN, 2)}},
+			{"state=overturned", []string{"question 3?"}},
+			{"state=pending", []string{fmt.Sprintf(questionN, 2)}},
+			{"state=confirmed", []string{"question 4?", "question 1?", "question 0?"}},
+			{"project=beta&state=confirmed", nil},
+			{"q=choice1", []string{"question 1?"}},
+			{"q=QUESTION+2", []string{"question 2?"}},
+			{"q=t-beta", []string{"question 3?", "question 2?"}},
+			{"q=%25", nil},
 		}
-		t.Cleanup(func() { _ = resp.Body.Close() })
-		if resp.StatusCode != http.StatusUnauthorized {
-			t.Errorf("status without a token = %d, want 401", resp.StatusCode)
+		for _, tc := range cases {
+			var got wire.Decisions
+			if code, body := getJSON(t, base, "/api/v1/decisions?"+tc.query, &got); code != 200 {
+				t.Fatalf("%s = %d %s", tc.query, code, body)
+			}
+			if diff := cmp.Diff(tc.want, questions(got)); diff != "" && (len(tc.want) > 0 || len(got.Decisions) > 0) {
+				t.Errorf("%s mismatch (-want +got):\n%s", tc.query, diff)
+			}
+			if got.Total != len(tc.want) {
+				t.Errorf("%s total = %d, want %d", tc.query, got.Total, len(tc.want))
+			}
+		}
+	})
+	t.Run("AC-35_bad_parameters_are_400_naming_the_value", func(t *testing.T) {
+		for query, want := range map[string][]string{
+			"state=bogus":  {`"bogus"`, statePending, "confirmed", "overturned", "void"},
+			"limit=0":      {`"0"`, "1 to 200"},
+			"limit=x":      {`"x"`},
+			"before=zzz":   {`"zzz"`, "next_before"},
+			"limit=100000": {`"100000"`},
+		} {
+			code, body := getJSON(t, base, "/api/v1/decisions?"+query, new(wire.Decisions))
+			if code != http.StatusBadRequest {
+				t.Errorf("%s = %d, want 400", query, code)
+			}
+			for _, w := range want {
+				if !strings.Contains(body, strings.Trim(w, `"`)) {
+					t.Errorf("%s body %s lacks %q", query, body, w)
+				}
+			}
 		}
 	})
 }
 
-func stripDetail(rs []wire.DecisionResult) []wire.DecisionResult {
-	out := make([]wire.DecisionResult, len(rs))
-	for i, r := range rs {
-		out[i] = wire.DecisionResult{ID: r.ID, Status: r.Status}
-	}
-	return out
+// TestTaskReadDecisions covers SCENARIOS AC-36: the task read carries decisions[] with the spec fields, the PR of a
+// pending one and spec_missing while the review blocks the PR.
+func TestTaskReadDecisions(t *testing.T) {
+	base, st := newLogServer(t)
+	t.Run("AC-36_every_state_oldest_first_with_spec_fields", func(t *testing.T) {
+		var d wire.TaskDetail
+		if code, body := getJSON(t, base, "/api/v1/tasks/t-"+projAlpha, &d); code != 200 {
+			t.Fatalf("task read = %d %s", code, body)
+		}
+		if len(d.Decisions) != 3 || d.Decisions[0].Question != "question 0?" || d.Decisions[2].Question != "question 4?" {
+			t.Fatalf("decisions = %+v, want three, oldest first", d.Decisions)
+		}
+		first := d.Decisions[0]
+		if first.State != string(model.DecisionConfirmed) || first.PR != 7 || first.ResolvedBy != model.ResolvedByMerge ||
+			first.SpecPath != "docs/dev/spec/ui.md" || first.SpecAnchor != "decisions" {
+			t.Errorf("first = %+v, want confirmed by merge #7 with its spec path", first)
+		}
+	})
+	t.Run("AC-36_a_task_without_decisions_reads_an_empty_array", func(t *testing.T) {
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: "plain", Project: projAlpha, Title: "x", Shape: model.ShapePR})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, body := getJSON(t, base, "/api/v1/tasks/plain", new(wire.TaskDetail))
+		if !strings.Contains(body, `"decisions":[]`) {
+			t.Errorf("task read %s lacks \"decisions\":[]", body)
+		}
+	})
+	t.Run("AC-36_pending_decision_carries_the_open_pr_and_spec_missing", func(t *testing.T) {
+		var d wire.TaskDetail
+		if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: openTaskID, Project: projAlpha, Title: "x", Shape: model.ShapePR}); err != nil {
+				return err
+			}
+			if err := tx.SetTaskPR(ctx, "open", 12); err != nil {
+				return err
+			}
+			if _, err := tx.AddDecision(ctx, model.Decision{TaskID: openTaskID, RunID: "r9", Project: projAlpha, Question: "p?",
+				Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 0, Why: "w"}); err != nil {
+				return err
+			}
+			parent, err := tx.Task(ctx, "open")
+			if err != nil {
+				return err
+			}
+			_, err = tx.SaveBlockers(ctx, parent, 12, []model.Blocker{{ID: model.BlockerDecisionSpec, Class: model.BlockerMustFix,
+				Summary: "s", Status: model.BlockerOpen}}, nil, model.BlockerProgress{})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if code, body := getJSON(t, base, "/api/v1/tasks/open", &d); code != 200 || len(d.Decisions) != 1 {
+			t.Fatalf("task read = %d %s", code, body)
+		}
+		if got := d.Decisions[0]; got.PR != 12 || !got.SpecMissing || got.State != string(model.DecisionPending) {
+			t.Errorf("decision = %+v, want pending, PR 12, spec_missing", got)
+		}
+	})
 }
 
 // TestDecideRoute covers SCENARIOS OA-40, OA-41: POST /api/v1/runs/{id}/decide with the run token.
@@ -242,18 +414,46 @@ func TestDecideRoute(t *testing.T) {
 	})
 }
 
-// TestWebShipsAcceptAll checks the embedded web tree carries the Accept all action (SCENARIOS OA-57); the browser
-// test is scripts/render/accept-all.test.js.
-func TestWebShipsAcceptAll(t *testing.T) {
-	t.Run("OA-57_the_embedded_actions_post_the_shown_ids_to_the_batch_route", func(t *testing.T) {
-		b, err := webFS.ReadFile("web/actions.js")
-		if err != nil {
-			t.Fatalf("read embedded web/actions.js: %v", err)
-		}
-		for _, want := range []string{"Accept all (", "'/decisions/confirm'", "{ ids }"} {
-			if !strings.Contains(string(b), want) {
-				t.Errorf("embedded web/actions.js lacks %q", want)
+// TestWebHasNoAcceptAll checks the embedded web tree no longer carries the Accept all action (SCENARIOS OA-57); the
+// browser test is scripts/render/decisions.test.js.
+func TestWebHasNoAcceptAll(t *testing.T) {
+	t.Run("OA-57_the_embedded_web_never_posts_a_decision_confirm", func(t *testing.T) {
+		for _, f := range []string{"web/actions.js", "web/app.js", "web/index.html"} {
+			b, err := webFS.ReadFile(f)
+			if err != nil {
+				t.Fatalf("read embedded %s: %v", f, err)
+			}
+			for _, bad := range []string{"Accept all", "/decisions/confirm", "actionConfirmDecision"} {
+				if strings.Contains(string(b), bad) {
+					t.Errorf("embedded %s still holds %q", f, bad)
+				}
 			}
 		}
 	})
+}
+
+// TestDecisionsSummary covers SCENARIOS AC-36: the one-line summary of the task read.
+func TestDecisionsSummary(t *testing.T) {
+	d := func(state string, pr int, missing bool) wire.Decision {
+		return wire.Decision{State: state, PR: pr, SpecMissing: missing}
+	}
+	for name, tc := range map[string]struct {
+		in   []wire.Decision
+		want string
+	}{
+		noDecisions:       {nil, ""},
+		"two confirmed":   {[]wire.Decision{d("confirmed", 812, false), d("confirmed", 812, false)}, "2 decided · in the spec · confirmed on merge #812"},
+		statePending:      {[]wire.Decision{d(statePending, 9, false)}, "1 decided · in the spec · confirmed when PR #9 merges"},
+		"pending missing": {[]wire.Decision{d("pending", 9, true)}, "1 decided · not in the spec yet · confirmed when PR #9 merges"},
+		"void":            {[]wire.Decision{d("void", 0, false)}, "1 decided · void"},
+		"mixed":           {[]wire.Decision{d("confirmed", 5, false), d("overturned", 0, false)}, "2 decided · in the spec · 1 confirmed on merge #5 · 1 overturned"},
+		"legacy open":     {[]wire.Decision{d("open", 0, false)}, "1 decided · in the spec · pending"},
+		"confirmed no PR": {[]wire.Decision{d("confirmed", 0, false)}, "1 decided · in the spec · confirmed on merge"},
+	} {
+		t.Run("AC-36_summary_"+name, func(t *testing.T) {
+			if got := decisionsSummary(tc.in); got != tc.want {
+				t.Errorf("decisionsSummary = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }
