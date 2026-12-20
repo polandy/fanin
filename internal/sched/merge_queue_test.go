@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // errUnitStore and errUnitForge are the failures the component fakes answer with.
@@ -23,27 +22,10 @@ var (
 	errUnitForge = errors.New("forge: refused")
 )
 
-// openStore returns an open store seeded from the migrated template; it closes with the test.
+// openStore returns a migrated store in a fresh temp dir; it closes with the test.
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "fanin.db")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clock.NewManual(epoch), store.WithoutSync())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return st
+	return storetest.Open(t, clock.NewManual(epoch))
 }
 
 // seedTask creates task in st.
