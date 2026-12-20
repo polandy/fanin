@@ -1,9 +1,12 @@
 package api
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -53,6 +56,47 @@ func TestWebUIIsServed(t *testing.T) {
 	}
 	if resp := e.do(t, http.MethodGet, "/ui/nope.js", "", nil); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("GET /ui/nope.js = %d, want 404", resp.StatusCode)
+	}
+}
+
+// UI-R14d: the served icons are the brand files of docs/brand/icon, byte for byte.
+func TestUIR14d_IconsAreTheBrandFiles(t *testing.T) {
+	e := newEnv(t)
+	brand := filepath.Join("..", "..", "docs", "brand", "icon")
+	for path, c := range map[string]struct{ src, typ string }{
+		"/ui/favicon.svg":          {"favicon.svg", "image/svg+xml"},
+		"/ui/favicon.ico":          {"favicon.ico", "image/"},
+		"/ui/apple-touch-icon.png": {"apple-touch-icon.png", "image/png"},
+		"/ui/icon-192.png":         {"fanin-icon-192.png", "image/png"},
+		"/ui/icon-512.png":         {"fanin-icon-512.png", "image/png"},
+	} {
+		want, err := os.ReadFile(filepath.Join(brand, c.src))
+		if err != nil {
+			t.Fatalf("read brand file %s: %v", c.src, err)
+		}
+		resp := e.do(t, http.MethodGet, path, "", nil)
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), c.typ) {
+			t.Errorf("GET %s = %d %q, want 200 %s", path, resp.StatusCode, resp.Header.Get("Content-Type"), c.typ)
+		}
+		if !bytes.Equal(resp.Body, want) {
+			t.Errorf("GET %s differs from docs/brand/icon/%s; run make sync-icons", path, c.src)
+		}
+	}
+	if resp := e.do(t, http.MethodGet, "/ui/icon-x.png", "", nil); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET /ui/icon-x.png = %d, want 404", resp.StatusCode)
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, e.srv.URL+"/favicon.ico", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := noFollow.Do(req)
+	if err != nil {
+		t.Fatalf("GET /favicon.ico: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/ui/favicon.ico" {
+		t.Errorf("GET /favicon.ico = %d %q, want a redirect to /ui/favicon.ico", resp.StatusCode, resp.Header.Get("Location"))
 	}
 }
 

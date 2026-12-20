@@ -141,7 +141,7 @@ def main():
     write(img("icon", "fanin-icon.svg"), svg_doc(64, 64, tile(15)))
     write(img("icon", "fanin-icon-small.svg"), svg_doc(64, 64, tile(15, 0.94)))
     write(img("icon", "fanin-icon-square.svg"), svg_doc(64, 64, tile(0)))
-    for px in (16, 32, 48, 64, 128, 256, 512, 1024):
+    for px in (16, 32, 48, 64, 128, 192, 256, 512, 1024):
         render(img("icon", "fanin-icon-small.svg" if px <= 32 else "fanin-icon.svg"), img("icon", f"fanin-icon-{px}.png"), px, px)
     render(img("icon", "fanin-icon-square.svg"), img("icon", "apple-touch-icon.png"), 180, 180)
     render(img("icon", "fanin-icon-small.svg"), img("icon", "favicon-48.png"), 48, 48)
