@@ -38,6 +38,12 @@ func (s *Scheduler) noteReading(ctx context.Context, p string, id model.TaskID, 
 		return nil
 	}
 	now := s.d.Clock.Now()
+	if r.Backlog() {
+		r.QueuedSince = now
+		if had && prev.Reading.Backlog() && prev.Reading.Head == r.Head && !prev.Reading.QueuedSince.IsZero() {
+			r.QueuedSince = prev.Reading.QueuedSince
+		}
+	}
 	rec := model.GateRecord{TaskID: id, Phase: gate.ReadingPhase(r), Since: now, ReadAt: now, Reading: r}
 	moved := !had || prev.Phase != rec.Phase
 	if !moved {
@@ -59,7 +65,7 @@ func (s *Scheduler) noteReading(ctx context.Context, p string, id model.TaskID, 
 	if err != nil {
 		return fmt.Errorf("sched: record the gate phase of %s: %w", id, err)
 	}
-	return nil
+	return s.budgetOnReading(ctx, p, id)
 }
 
 // errReadRetried is the cause of a gate read that failed and is read again after a backoff.

@@ -82,6 +82,7 @@ func ciOf(r *model.GateReading, checks []forge.Check, res Result) {
 		switch {
 		case c.State == forge.CheckPending:
 			r.Open = append(r.Open, c.Name)
+			countOpen(r, c)
 			if !c.UpdatedAt.IsZero() && (r.CIStarted.IsZero() || c.UpdatedAt.Before(r.CIStarted)) {
 				r.CIStarted = c.UpdatedAt
 			}
@@ -115,6 +116,17 @@ func ciOf(r *model.GateReading, checks []forge.Check, res Result) {
 		r.CI = model.GateCINone
 	default:
 		r.CI = model.GateCIGreen
+	}
+}
+
+// countOpen counts the pending check c as queued for a runner or running; an unposted required check is neither.
+func countOpen(r *model.GateReading, c forge.Check) {
+	switch {
+	case c.Expected:
+	case c.Queued:
+		r.Queued++
+	default:
+		r.Running++
 	}
 }
 

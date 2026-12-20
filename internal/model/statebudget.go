@@ -17,6 +17,8 @@ const (
 	PhaseReviewStart BudgetPhase = "review_start"
 	// PhaseCIPending is a gating task whose gate waits on pending checks.
 	PhaseCIPending BudgetPhase = "ci_pending"
+	// PhaseCIBacklog is a gating task whose head's pending check runs all wait for a runner (SCENARIOS WD-33).
+	PhaseCIBacklog BudgetPhase = "ci_backlog"
 	// PhaseQueuedBlocked is a queued task that waits on its after tasks, the active PR limit or the parked ceiling.
 	PhaseQueuedBlocked BudgetPhase = "queued_blocked"
 	// PhaseOwnerWait is a needs_owner or paused task that is not retryable; it gets a reminder, no question.
@@ -24,7 +26,7 @@ const (
 )
 
 // AllBudgetPhases lists every BudgetPhase.
-var AllBudgetPhases = []BudgetPhase{PhaseReported, PhaseGateRead, PhaseReviewStart, PhaseCIPending,
+var AllBudgetPhases = []BudgetPhase{PhaseReported, PhaseGateRead, PhaseReviewStart, PhaseCIPending, PhaseCIBacklog,
 	PhaseQueuedBlocked, PhaseOwnerWait}
 
 // The attrs of a budget_exceeded event.

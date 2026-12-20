@@ -266,7 +266,7 @@ These scenarios cover how a hung loop is detected and killed.
 
 **WD-28**
 - Given: a project whose `budgets.state` sets a budget per phase (defaults: `reported` 2m, `gate_read` 2m,
-  `review_start` 10m, `ci_pending` 2h, `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
+  `review_start` 10m, `ci_pending` 2h, `ci_backlog` 8h (WD-33), `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
   a running task whose latest run reported (`reported`); a gating task without a verdict of this gating stay and
   without a CI wait (`gate_read`; a gate that waits on pending checks between two reads counts as waiting); a gating task whose verdict misses only the review, no review run in flight
   (`review_start`); a gating task whose gate waits on pending checks (`ci_pending`); a queued task waiting on its
@@ -350,3 +350,20 @@ These scenarios cover how a hung loop is detected and killed.
   question is still a deadlock.
 - Source: owner task fanin-1043 (honeycomb-493 paused at 18:31 UTC on 2026-12-16 and the deadlock question for six
   waiting tasks came 0.5 s before its pause question). Test: `internal/model/serial_test.go`. Mark: CHANGES (new).
+
+**WD-33**
+- Given: a gating task whose stored gate reading of this gating stay shows the head's CI running, with the state
+  budgets of WD-28 and `budgets.state.ci_backlog` (default 8h).
+- Then: while every pending check run of the head is queued and none runs (a runner backlog), neither `ci_pending`
+  nor `gate_read` runs out: the reading keeps `queued_since` (kept while the backlog holds on the same head) and the
+  gate view says `CI on <head> waits for runners since HH:MM UTC`; past `ci_backlog` from `queued_since` fanind asks
+  exactly one `budget` question of phase `ci_backlog` that names a runner backlog and recommends `Wait`, with no
+  re-run anywhere in it. Queued and running checks mixed, or running checks only, are `ci_pending`, counted from the
+  last reading change, and a started run that makes no progress still asks the re-run question at 2h. A stored
+  reading with running checks is never a `gate_read` stall, even between two gate turns without a wait timer; a new
+  head whose checks restart after a base update is progress. A reading older than the task's `state_since` is left
+  out. The reading counts open checks as `queued` (check runs waiting for a runner) and `running` (the rest, commit
+  statuses included); an unposted required check is neither.
+- Source: owner task fanin-1078 (several identical "re-run the CI run" questions on one evening of saturated
+  runners; a pr task in `gate_read` for 4h23m on 2026-12-20 while its CI ran and restarted after each merge to
+  main). Test: `internal/sched/state_budget_ci_test.go`, `internal/gate/backlog_test.go`. Mark: NEW.
