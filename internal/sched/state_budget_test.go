@@ -19,7 +19,7 @@ import (
 // testStateBudgets are the schema defaults of budgets.state.
 var testStateBudgets = config.StateBudgets{Reported: config.Duration(2 * time.Minute),
 	GateRead: config.Duration(2 * time.Minute), ReviewStart: config.Duration(10 * time.Minute),
-	CIPending: config.Duration(2 * time.Hour), QueuedBlocked: config.Duration(24 * time.Hour),
+	CIPending: config.Duration(2 * time.Hour), CIBacklog: config.Duration(8 * time.Hour), QueuedBlocked: config.Duration(24 * time.Hour),
 	OwnerReminder: config.Duration(24 * time.Hour)}
 
 const budgetTask = model.TaskID("b1")

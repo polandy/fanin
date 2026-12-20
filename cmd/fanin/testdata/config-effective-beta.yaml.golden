@@ -47,6 +47,7 @@ settings:
       gate_read: 2m0s # default
       review_start: 10m0s # default
       ci_pending: 2h0m0s # default
+      ci_backlog: 8h0m0s # default
       queued_blocked: 24h0m0s # default
       owner_reminder: 24h0m0s # default
   merge:
