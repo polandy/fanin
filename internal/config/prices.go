@@ -23,6 +23,24 @@ type Price struct {
 	CacheWrite float64 `yaml:"cache_write"`
 	CacheRead  float64 `yaml:"cache_read"`
 	Output     float64 `yaml:"output"`
+	// Checked is the day the price was last checked against the provider, YYYY-MM-DD; optional.
+	Checked string `yaml:"checked"`
+}
+
+// SubscriptionFee is the monthly subscription fee in USD from a calendar day on (SCENARIOS SF-56).
+type SubscriptionFee struct {
+	From       string  `yaml:"from"`
+	MonthlyUSD float64 `yaml:"monthly_usd"`
+}
+
+// CostConfig is the prices and the subscription fee the stats cost answer reads. Load has checked every date.
+func (c Config) CostConfig() model.CostConfig {
+	out := model.CostConfig{Table: c.CostTable()}
+	for _, s := range c.Subscription {
+		from, _ := time.Parse(model.PriceDateLayout, s.From)
+		out.Subscription = append(out.Subscription, model.Subscription{From: from, MonthlyUSD: s.MonthlyUSD})
+	}
+	return out
 }
 
 // CostTable is the config's aliases and prices as the cost package reads them. Load has checked every date.
@@ -30,8 +48,9 @@ func (c Config) CostTable() model.CostTable {
 	t := model.CostTable{Aliases: c.Models.Aliases, Prices: make([]model.ListPrice, 0, len(c.Prices))}
 	for _, p := range c.Prices {
 		from, _ := time.Parse(model.PriceDateLayout, p.From)
+		checked, _ := time.Parse(model.PriceDateLayout, p.Checked)
 		t.Prices = append(t.Prices, model.ListPrice{Model: p.Model, From: from, Input: p.Input, CacheWrite: p.CacheWrite,
-			CacheRead: p.CacheRead, Output: p.Output})
+			CacheRead: p.CacheRead, Output: p.Output, Checked: checked})
 	}
 	return t
 }
@@ -64,6 +83,33 @@ func (t tree) checkCost(c Config) error {
 				"a second price of "+p.Model+" for the same day", "keep one price per model and day")
 		}
 		seen[key] = true
+		if _, err := time.Parse(model.PriceDateLayout, p.Checked); p.Checked != "" && err != nil {
+			return refErr(path, pointer("/prices", ptr, "checked"), p.Checked, rulePriceDate, "not a calendar day",
+				"write the day you last checked the price as YYYY-MM-DD, or leave checked out")
+		}
+	}
+	return t.checkSubscription(c)
+}
+
+// checkSubscription refuses a fee from that is no calendar day, a second fee for one day and a fee of 0 or less.
+func (t tree) checkSubscription(c Config) error {
+	path := t.path(fileFanin)
+	seen := map[string]bool{}
+	for i, s := range c.Subscription {
+		ptr := fmt.Sprint(i)
+		if _, err := time.Parse(model.PriceDateLayout, s.From); err != nil {
+			return refErr(path, pointer("/subscription", ptr, "from"), s.From, rulePriceDate, "not a calendar day",
+				"write the first day the fee holds as YYYY-MM-DD")
+		}
+		if seen[s.From] {
+			return refErr(path, pointer("/subscription", ptr, "from"), s.From, rulePriceDate,
+				"a second fee for the same day", "keep one fee per day")
+		}
+		seen[s.From] = true
+		if s.MonthlyUSD <= 0 {
+			return refErr(path, pointer("/subscription", ptr, "monthly_usd"), fmt.Sprint(s.MonthlyUSD), ruleFee,
+				"a fee of 0 or less", "write the monthly fee in USD above 0, or drop the entry")
+		}
 	}
 	return nil
 }

@@ -35,7 +35,7 @@ func TestStatsTokenCostSF50(t *testing.T) {
 	if r := statsGet(t, e, "token-cost", url.Values{paramRange: {"7d"}}, &got); r.StatusCode != http.StatusOK {
 		t.Fatalf("GET = %d %s", r.StatusCode, r.Body)
 	}
-	want := wire.StatsTokenCost{Range: "7d", From: got.From, To: got.To,
+	want := wire.StatsTokenCost{Range: "7d", From: got.From, To: got.To, Projects: []string{}, TZ: "UTC",
 		Overall: wire.StatsTokenStat{PRs: 2, Total: 1000, Median: 300, P90: 700}, NoTokens: 1,
 		ByProject: []wire.StatsTokenGroup{{Key: projAlpha, PRs: 2, Total: 1000, Median: 300, P90: 700}},
 		ByModel: []wire.StatsTokenGroup{{Key: costOpus, PRs: 2, Total: 900, Median: 200, P90: 700},
@@ -51,7 +51,7 @@ func TestStatsTokenCostSF50(t *testing.T) {
 		t.Errorf("the view's token cost differs from its own route (-route +view):\n%s", d)
 	}
 	var none wire.StatsTokenCost
-	statsGet(t, e, "token-cost", url.Values{paramRange: {"7d"}, paramProject: {"nobody"}}, &none)
+	statsGet(t, e, "token-cost", url.Values{paramRange: {"7d"}, paramProject: {projGamma}}, &none)
 	if none.Overall.PRs != 0 || len(none.ByProject) != 0 || none.Candidates == nil || none.ByModel == nil {
 		t.Errorf("an empty project answer = %+v; want no figures and empty lists, not null", none)
 	}

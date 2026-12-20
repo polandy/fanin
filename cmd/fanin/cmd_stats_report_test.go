@@ -44,6 +44,18 @@ const statsReportHealth = `{"last_seq":10,"event_seq":12,"behind":2,"facts_versi
 const statsReportCacheLoss = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"",
 "runs_with_waits":4,"runs_lost":3,"waits":7,"lost":4,"wait_seconds":550,"by_kind":{"owner":2,"ci":1,"backoff":1},"usd_eq":1.75,"unpriced":1}`
 
+const statsReportCost = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z","project":"",
+"projects":[],"tz":"UTC","bucket":"day","paid_usd":46.67,"api_usd":205.5,"factor":4.4,"tokens":3600000,
+"unpriced_tokens":900,"rows":40,"unpriced_rows":1,"merged":3,"paid_per_merge":15.56,"api_per_merge":68.5,
+"by_project":[{"key":"alpha","api_usd":200,"paid_usd":45.42,"tokens":3000000,"unpriced_tokens":0,"kinds":[],"merged":2}],
+"by_model":[{"key":"claude-opus","api_usd":205.5,"paid_usd":46.67,"tokens":3600000,"unpriced_tokens":900,"kinds":[],"merged":0}],
+"by_kind":[],"top":[{"task_id":"alpha-7","project":"alpha","url":"/#/task/alpha-7","api_usd":80,"paid_usd":18.17,
+"tokens":2000000,"runs":2,"outcome":"merged"},{"task_id":"beta-2","project":"beta","url":"/#/task/beta-2","api_usd":5,
+"tokens":100,"runs":1,"outcome":""}],"series":[],"prices":[],"subscription":[],
+"limits":[{"kind":"claude","at":"2026-12-02T12:00:00Z","unknown":false,"windows":[{"name":"five_hour","used_pct":40,
+"resets_at":"2026-12-02T14:00:00Z"},{"name":"weekly","used_pct":7,"resets_at":"2026-12-06T00:00:00Z"}]},
+{"kind":"codex","at":"2026-12-02T12:00:00Z","unknown":true,"windows":[]}]}`
+
 const statsReportWant = `fanin report 2026-11-25 12:00 to 2026-12-02 12:00 UTC (7d), all projects
 
 Cycle time SLE: p85 1h40m against 2h00m, met; 90% of 146 merged within the target
@@ -78,6 +90,20 @@ Prompt cache lost while waiting
   3 of 4 runs with idle waits outlived the cache TTL: 4 lost waits (backoff 1, ci 1, owner 2), about $1.75 extra, 1 unpriced
 
 Data gaps: events_behind 2 (the facts lag the event log; fanin stats rebuild re-derives them)
+
+Cost (paid subscription against the API list-price equivalent)
+  Paid (real spend)              $46.67
+  API equivalent (hypothetical)  $205.50
+  Value                          4.4x what was paid
+  Per merged PR                  paid $15.56, API $68.50 (3 merged)
+  Unpriced                       1 rows, 900 tokens left out of the API figure
+  Group              API      Paid    Tokens
+  project alpha      $200.00  $45.42  3.00M
+  model claude-opus  $205.50  $46.67  3.60M
+Top tasks by API equivalent
+  alpha  alpha-7  $80.00  2 runs  merged
+  beta   beta-2   $5.00   1 runs  open
+Limits now: claude five_hour 40%, weekly 7%; codex unknown
 `
 
 func statsReportServer(t *testing.T, seen *[]string) string {
@@ -92,6 +118,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 			_, _ = w.Write([]byte(statsReportSummary))
 		case r.URL.Path == "/api/v1/stats/cache-loss":
 			_, _ = w.Write([]byte(statsReportCacheLoss))
+		case r.URL.Path == "/api/v1/stats/cost":
+			_, _ = w.Write([]byte(statsReportCost))
 		case r.URL.Path == "/api/v1/stats/token-cost":
 			_, _ = w.Write([]byte(statsReportTokenCost))
 		case r.URL.Path == "/api/v1/stats/health":
@@ -123,6 +151,21 @@ func TestStatsReportTokenCostNoneSF50(t *testing.T) {
 		"Likely solvable by sonnet (opus, no fix round, diff of at most 100 lines)\n  none\n"
 	if got != want {
 		t.Errorf("renderTokenCost = %q; want %q", got, want)
+	}
+}
+
+// TestStatsReportCostNoneSF56: see SCENARIOS SF-56. Without a subscription the paid line says so and no figure
+// pretends a fee; without tasks the top list says none.
+func TestStatsReportCostNoneSF56(t *testing.T) {
+	got := renderCost(wire.StatsCost{})
+	for _, want := range []string{"Paid (real spend)              no subscription configured", "Value                          -",
+		"Top tasks by API equivalent\n  none\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("renderCost = %q; want it to contain %q", got, want)
+		}
+	}
+	if strings.Contains(got, "Limits now") {
+		t.Errorf("renderCost = %q; want no limits line without a reading", got)
 	}
 }
 

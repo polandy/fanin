@@ -85,6 +85,7 @@ func statsGet(t *testing.T, e *env, route string, q url.Values, into any) reply 
 
 func statsEnv(t *testing.T, f *fakeStatsReader) *env {
 	return newEnvConfig(t, func(c *Config) {
+		c.Projects = fixed([]string{projAlpha, projBeta, projGamma})
 		if f != nil {
 			c.StatsRead = f
 		}
