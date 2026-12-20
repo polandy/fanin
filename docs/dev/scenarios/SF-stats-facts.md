@@ -199,7 +199,7 @@
   The wait ends at the task's next state change (running, a park, a cancel); its seconds add to
   `return_slot_wait_seconds` and the wait to `slot_waits`. A repeat inside an open wait (after a restart) counts once;
   a task that never waits has zero.
-- Source: —. Test: `internal/sched/slots_gating_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/admission_test.go`, `internal/sched/slots_gating_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-30**
 - The facts of a task carry its seconds in `running` (`working_seconds`) and in `gating` (`gating_seconds`), its

@@ -104,7 +104,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   returning task does, and it goes `running`. A fix-lane task returns through the extra slot. The wait appends one
   `slot_wait_started` event with the reason `ready task skipped: no slot` and logs `ready task skipped` once
   (`reason_class` `self`, event `a slot frees`) for WD-13/WD-14, not once per re-poll (SF-29).
-- Source: owner decision 2026-12-03. Test: `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
+- Source: owner decision 2026-12-03. Test: `internal/sched/admission_test.go`, `internal/sched/slots_gating_test.go`. Mark: CHANGES (ADR-0004).
 
 **CH-11**
 - Given: gating tasks and running tasks of a project, then a fanind restart.
@@ -586,7 +586,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   free slot even when `max_parallel` and `fix_lane_slots` are taken, past a serial project's open task and a pause;
   without start now the same expedite waits for the full lane. A stop hold still stops it; a task waiting on `after`
   is not ready and waits. Starting clears the mark.
-- Source: owner request 2026-12-17 (fanin-1056). Test: `internal/sched/expedite_now_test.go`. Mark: CHANGES (new).
+- Source: owner request 2026-12-17 (fanin-1056). Test: `internal/sched/admission_test.go`, `internal/sched/expedite_now_test.go`. Mark: CHANGES (new).
 
 **CH-64**
 - Given: a project with `serial: true`, `serial_parallel: lanes`, `lanes` ui (`paths: [internal/api/web/**]`) and
