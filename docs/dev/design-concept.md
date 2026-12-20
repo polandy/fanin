@@ -50,9 +50,9 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
 
 | Layout | Width | Navigation | Start view | Detail |
 |---|---|---|---|---|
-| Phone | up to 699 px (works from 320) | tab bar at the bottom, "⋯" menu in the header | Now | task page, sheets |
-| Tablet | 700 to 1099 px | tab bar | Now at 360 px, task page beside it | right column, sheets |
-| Desktop | from 1100 px | links in the header | Pipeline | inspector column at the right (360 px; 400 px from 1200) |
+| Phone | up to 699 px (works from 320) | tab bar at the bottom (Now, Projects, Queue, Stats), "⋯" menu in the header for the other views, up bar | Now | task page, sheets |
+| Tablet | 700 to 1099 px | tab bar and "⋯" menu as on the phone, up bar | Now at 360 px, task page beside it | right column, sheets |
+| Desktop | from 1100 px | links in the header, breadcrumbs in the page header | Pipeline | inspector column at the right (360 px; 400 px from 1200) |
 
 - **Only these breakpoints.** 700 and 1100 for width, 480 for height (a short screen gets a 44 px header and tab bar).
   A view that must adapt in between uses fluid grids (`auto-fit`, `minmax`), not a breakpoint of its own.
@@ -62,7 +62,11 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
   45 rem, form 40 rem, data 80 rem (stats); the pipeline alone uses the full width.
 - **Grids.** Card grids are `repeat(auto-fit, minmax(…, 1fr))` with a 12 px gap; lists are one column with an 8 px gap;
   label and value pairs are `auto minmax(0, 1fr)`. Every flex or grid child that holds text can shrink (`min-width: 0`).
-- **The page never scrolls sideways.** Only a wide table and a terminal scroll inside their own box.
+- **The page never scrolls sideways.** Only a wide table and a terminal scroll inside their own box; a control row
+  (segmented control, chips) wraps instead.
+- **Every view and every object has its own URL** (`#task/<id>`, `#project/<name>`, `#queue?project=<p>`,
+  `#verify/<p>`, `#stats/<measure>`), so a link from a notification or a chat lands on the same page as a click, and
+  browser back works. Every page starts with the page header of section 4 (D24).
 - **The pipeline is never zoomed and never reflows.** It is a flow board of four columns: the Queued rail (184 px),
   Running and Gate & merge (one fraction each of the rest) and the Done rail (152 px). No column collapses to a stub; an
   empty centre column says so in one line. The owner tasks of a lane are a Needs-you band above its columns. The page
@@ -165,18 +169,22 @@ active and disabled; the table names what is specific.
 | Component | What it is | States and rules |
 |---|---|---|
 | **Button** | default, `primary` (filled accent), `danger` (bad text), `quiet` (link-like), `icon` (44 px, with `aria-label`); `main` is the 52 px size | Hover: accent border. Active: page ground. Disabled: 50 %, with the reason in text beside it. Busy: `aria-busy`, label "Sending…", same width. One primary per surface. Labels are centred. |
-| **Confirm button** | a button that sends on the second press | Armed: filled, "Confirm go · 3 s", counts down 4 s, then disarms. One armed at a time; a refresh never sends. |
-| **Answer options** | the answers to a question | Default, recommended (accent border and the word), picked (2 px ring), sending (all disabled), refused (message in place). Mouse: a click sends. Keyboard: digit picks, Enter sends. Touch: radios, the recommended one preselected, one "Send: <choice>" button. |
+| **Confirm button** | a button that sends on the second press | Armed: filled, "Confirm go · 3 s", counts down 4 s, then disarms. One armed at a time; a refresh never sends. For Go, Lift hold and Resume project only; Cancel task and every destructive answer use the confirm block (D23). |
+| **Confirm block** | the second step of a destructive choice | Takes the place of the send button inside the card: the consequence in words ("The branch and the open pull request are closed; 3 tasks that wait for it stay queued without it."), the safe button first ("Keep the task"), the acting one last in `danger` ("Yes, cancel it"). Only that one sends; the safe button and Escape close the block and return focus to the option. Never a dialog, never armed by time. |
+| **Answer options** | the answers to a question | Default, recommended (accent border and the word, preselected), picked (2 px ring), destructive picked (red outline), sending (all disabled), refused (message in place). Select, then send, on every device: the options are radios, a click, tap or digit only selects, and one send button under the options names the choice ("Send: <choice>", "Resume: start run 3 of 3"); Enter sends. A picked destructive option (`options[].destructive`) turns the button into "<action>…", unfilled, which opens the confirm block (D23). |
 | **Pill** | a task state | Lower-case word on its tinted ground. Only for a state of the daemon's state table; never a button. |
-| **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click. |
+| **Chip** | a neutral fact (host, kind, PR, slots) | Outlined. `warn`: a limit is reached. `bad`: hold, stale. `lock`: merge lock. A PR chip is a link and stays out of the row's click: "#n" opens the task of the PR in fanin, a separate "↗" chip the PR on the forge (D25). |
 | **Badge** | a count | Accent; `owner` for the Needs you counter. Absent at zero. Its text is in the accessible name of its link. |
 | **State chart** | a TLA+ state graph (Formal run view) | Inline SVG in a bordered scroll box: a state is a `--card` box with `--line` stroke and its label, a step an arrow in `--muted` with its label; at most 40 states, a cut graph says "Truncated: showing the first 40 of N states" below. The staleness of a property is a chip (`stale` on the failed tint, else `current`), not a new badge; the `formal` chip on a lane head is a plain chip link. |
 | **Card** | one thing with a border | Default, `warn`, `bad`, `sel`. No nested cards: a box inside a card is a Now box or a table. |
 | **Row** | one item of a list | Project marker and title, then the state as a coloured word and the reason. At most one button, at the right, that navigates and says where (Answer, Review, Open). Hover (if it is a link), `sel`. |
 | **Pipeline node** | a task card on the board | Default, hover, focus, `sel` (accent outline), `owner` (amber ring), `failed` (red ring), `watch` (warn border). The title wraps to three lines, never cut; the pill is the state word (a gating card's is the gate phase word), the sub line the short reason. A count badge says how many tasks it blocks. No button on it. |
 | **Rail card** | the Queued or Done counter of a lane | The count in title size, the next (Queued) or newest (Done) task title on up to four lines, the reason line, and one drill-down link ("Open in Queue →", "Merged →"). |
-| **Lane band** | the owner tasks of a lane | Amber border on the owner ground, the heading "Needs you" with the count, the owner cards side by side above the lane's columns. |
-| **Header nav, tab bar, back link** | where am I, where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. A back link names its target ("← Now"). |
+| **Lane band** | the owner tasks of a lane | Amber border on the owner ground, the heading "Needs you" with the count, the owner cards side by side above the lane's columns, a PR that waits for the go included (D28). |
+| **Header nav, tab bar** | where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. Tabs: Now, Projects, Queue, Stats; Decisions, Hosts and the other views are items of the header "⋯" menu (D27). The desktop nav lists every view. |
+| **Page header** | where am I, what is this | One per view, the same everywhere: the title (`h1`, `--fs-title`), its state pill when it has one, the actions at the right, one meta line under it. From 1100 px breadcrumbs sit above the title, by structure and not by history (`Projects / quill / quill-cdn-1`): a `nav` with an `ol`, "/" separators in `--muted`, the last item `aria-current="page"`; a top-level view has none. At 1099 px and below the up bar replaces them. There is no "← Back" link (D24). |
+| **Up bar** | the parent on phone and tablet | Sticky under the app header, 44 px: "‹ <parent>" as a link to the structural parent, the current title cut to one line, the state pill. It is also the context bar the task page's sections scroll under. A top-level view (a tab) has none. |
+| **Link** | a way to another page | Inside fanin a project name opens the project page, a task id the task page and "#n" of a PR the task that owns it, everywhere the name or id is drawn. A link that leaves fanin (repository, PR, branch, commit on the forge) carries "↗", opens a new tab (`rel="noopener"`) and its accessible name ends with "(GitHub, new tab)". One target per click (D25). |
 | **Live indicator** | the state of the event stream | Dot and words: "live · updated 4 s ago", "reconnecting…", "offline · last data 10:42". |
 | **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
 | **Inspector** | detail beside the board (desktop) | A `<dialog>` that is a column of the page grid, always open on the pipeline; empty it lists Needs you, Moving now and Merged today, selected it shows the task (head: id, close, title, chips; stage bar; Now box). Selecting swaps its content only; it never covers or resizes the board. |
@@ -184,7 +192,7 @@ active and disabled; the table names what is specific.
 | **Dialog** | a bulk confirmation on the desktop | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
 | **Menu** | "More actions", the project "⋯", the header "⋯" | One pattern: a button with `aria-expanded`, a list on `--overlay` with `--shadow-2`, 44 px items, the dangerous one last after a rule. |
 | **Form field** | label above, control, hint below | Default, hover, focus, filled, disabled, invalid (`aria-invalid`, the message replaces the hint and is tied by `aria-describedby`). A refusal keeps every input. |
-| **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Scrolls sideways instead of wrapping. |
+| **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Wraps to a further row instead of scrolling sideways, so every option stays visible (D29). |
 | **Meter, slots, progress** | a share of a whole | Always with its number or words beside it. Empty, partial, full, over (warn plus the word). |
 | **Stage bar** | where a task is in its life | Past (ticked), current, current waiting for you, failed, skipped, ahead. Six in a row; three per row where it is narrow. |
 | **Gate conditions** | the four things a PR needs to merge (gate phase, [mockup](mockups/gate-phase.html)) | A four-step bar (a stage bar: past, current, failed, ahead) over a facts list whose value starts with its state as a word (`ok`, `run`, `bad`, `wait`); check names wrap (`overflow-wrap: anywhere`). The words come from the daemon; the page maps a phase to a colour only. Amber stays for undriven and the owner's go. |
@@ -227,8 +235,9 @@ active and disabled; the table names what is specific.
 |---|---|---|
 | Navigates or shows | no confirmation | Open, Review, Live, a filter |
 | Reversible by one more press | no confirmation, a result line | Later, a fold, the theme |
-| One item, cannot be taken back | Confirm button (armed for 4 s) with the effect in its label | Go, Cancel task, Lift hold, Resume project |
-| Many items at once | Dialog (desktop) or sheet (phone) that names count and scope | Accept all decisions |
+| One item, cannot be taken back | Confirm button (armed for 4 s) with the effect in its label | Go, Lift hold, Resume project |
+| One item, destructive, with a consequence to read | Confirm block in place of the send button (D23) | Cancel task, any answer option marked `destructive` |
+| Many items at once | Dialog (desktop) or sheet (phone) that names count and scope | a batch over several tasks or projects |
 | Could be undone by the API | prefer Undo in the result line over a confirmation | moving a task in the queue |
 | Many items of one row, undoable | inline confirm bar on that row, then Undo | a queue move that takes a chain of 6 or more tasks along |
 
@@ -287,7 +296,7 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 | **asks you** (pill), **Question** (item) | a worker asked the owner a question | needs owner |
 | **ready for go** (pill), **go** | a green PR that merges when the owner says so; the owner's release | approve, your go as a state |
 | **being fixed** | stuck, and a worker or the daemon is on it; nothing for the owner to do | stuck, watch |
-| **decision** | a choice a worker made itself and recorded for review; Confirm or Overturn | question |
+| **decision** | a choice a worker made itself and recorded; read only, the owner can Overturn it, which queues a fix task (D31) | question |
 | **task**, **run** | a unit of work; one attempt of a worker on it | job, story |
 | **project**, **host**, **worker**, **slot** | a repository fanin works on; a machine; an agent session; one parallel place for a worker | lane (as a noun for capacity), agent (in the UI) |
 | **queued**, **blocked**, **running**, **verify**, **gating**, **merging**, **done** | the stages, in this order and with these words | in review, post-merge |
@@ -295,7 +304,7 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 | **gate phase**: **Nothing drives this**, **Waits for your go**, **Gate unreadable**, **Being fixed**, **Catching up with main**, **CI runs**, **Review runs**, **Held**, **Waits for merge turn**, **Merging** | what a gating PR waits on, one at a time by a fixed order; the daemon's `gate.word`, shown as it is | gating sub-state, status |
 | **up to date with main**, **CI**, **review**, **merge turn** | the four conditions a gate phase is read from; review **adopted** is a ready review no run of this head posted | mergeable, checks |
 | **gate**, **review open**, **CI red**, **gate red**, **conflict** | the checks before a merge and the four ways it is not green | failing, broken |
-| **Pipeline**, **Now**, **Projects**, **Decisions**, **Stats**, **Hosts** | the views | board, dashboard, inbox |
+| **Pipeline**, **Now**, **Projects**, **Queue**, **Decisions**, **Stats**, **Hosts** | the views; a **project page** is the view of one project | board, dashboard, inbox |
 
 ## 8. Checking a UI change
 
@@ -348,15 +357,28 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D20 | A web font or icon library? | No: system fonts, inline SVG. | No build step, no network, embedded in the binary (ADR 0009). |
 | D22 | Where does the desktop detail sit, and how wide are the pipeline columns (iPad landscape)? | A permanent inspector column beside the board; four columns, two fixed rails and two fluid centre columns, no stubs; titles wrap to three lines. | An overlay hid half the board on a 1194 px iPad and stub columns made lanes jump sideways when a column got its first task (variant B, owner 2026-12-15). |
 | D21 | How does a gating task show what it waits for (gate phase)? | The pill is the daemon's phase word in its colour; amber only for "nothing drives this" and the go; a missing gate object is "gate state unknown" in the gating colour with the warn border. | One phase at a time, from the daemon; a missing answer must not look green (P3). |
+| D23 | Task view: answer and cancel as in section 4 and 5 here, or as in ui.md TV-7, TV-10 and TV-11? | ui.md: five steps (Verify is a gate condition, not a step), select then send on every device, the confirm block for Cancel and destructive answers; Go, Lift and Resume keep the armed button (owner 2026-12-20). | One pattern for mouse, keyboard and touch; a click that sends at once is a double-tap risk on a phone; a consequence needs reading time that 4 s do not give; Verify says whether a check is green, not where the task is. |
+| D24 | How does the owner know where they are and get back? Today a "← Now" link whose target depends on the entry. | One page header on every view; breadcrumbs by structure from 1100 px, the up bar below; a URL for every view and object; browser back (owner 2026-12-20). | A hierarchy by structure is the same at every entry, also after a deep link from a notification; a loose back link looked like an afterthought. |
+| D25 | Where do project names, task ids and PR numbers lead? | Inside fanin: project page, task page, the PR's task. Out: "↗" to the repository, the PR and the branch on the forge, in a new tab (owner 2026-12-20). | One target per click, and it is visible beforehand whether a click leaves fanin. |
+| D26 | Does a project open inline in the Projects list or as its own page? | Its own page (`#project/<name>`); the list keeps compact collapsed cards (owner 2026-12-20). | Project links need a target; a page has a URL and a parent, and no open-card state has to survive live updates. |
+| D27 | Which tabs on phone and tablet? | Now, Projects, Queue, Stats; Decisions, Hosts, Learning and Settings in the header "⋯" menu (owner 2026-12-20). | Decisions is read only and has no counter any more, Hosts is rarely needed; Stats was reachable on a phone only through a link on Now. |
+| D28 | Where does a PR that waits for the go sit on the board? | In the lane's Needs-you band, with every other owner task (owner 2026-12-20). | P1: everything that waits for the owner is in one place per lane; one amber card among the gate cards is missed. |
+| D29 | Segmented controls on a narrow screen: scroll or wrap? | Wrap (owner 2026-12-20). | Hidden options are not found, and the page has no sideways scroll. |
+| D30 | Insight strip: tone of "PR limit", and a Learning item? | "PR limit" in the warn tone; no Learning item (owner 2026-12-20). | P3: amber only means "waits for you"; nothing in Learning needs action, it is reached from Stats. |
+| D31 | Decisions: Confirm, Accept all and a count? | Read only plus Overturn (an inline form under the item with the correction; a fix task is queued); no Confirm, no Accept all, no count badge (fanin-1063, owner 2026-12-20). | The merge confirms a decision; only a wrong one needs the owner. |
+| D32 | "Being fixed": neutral text (Projects mockup) or warn? | `--warn` text or border in every view (owner 2026-12-20). | One meaning, one colour (P3); warn is not amber, so "nothing for you to do" stays clear. |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
-scale and its rem switch, the 44/52 px targets, the two-press confirmation, the Now box, the tab bar, a detail
+scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail
 that never reflows the board (now as the permanent inspector column), theme by `data-theme`, and no service worker.
 
 ## 10. Follow-up items
 
 Found in today's UI while writing this concept; not fixed in the PR that adds it. One line each, by file or screen.
 
+- Reference page (`design-concept/index.html`): draws six pipeline columns and an overlay drawer instead of four columns
+  and the inspector, the "← Now" back link and the "fanin" text logo; it does not draw yet the page header, the up bar,
+  the confirm block, the "↗" link, the wrapping segmented control and the ready-for-go card in the lane band (D23 to D32).
 - Task page: the stage bar renders as a plain list (`.stages` is styled only under `.drawer`, `style.css:214`).
 - Task page, review pass, nodes: a missing state time shows as an age ("In this state since 739962d", `times.js` `stateAge`).
 - Task page: the line "⚠ needs owner: …" repeats the Now sentence and uses the state id (`pipeline-drawer.js:218`).
