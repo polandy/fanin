@@ -1278,7 +1278,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53, CH-70)
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53, CH-70 to CH-76)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -1348,6 +1348,42 @@ the fallback for projects without it and for a PR of no open task.
 - The gate (`gate.Target.Reserved`, filled by `forges.For` from `store.PRReservations`) reads the files the PR adds
   and is RED `reserve` for each file of a series whose number the PR's task did not reserve: "call fanin_reserve
   ... and rename the file". The scheduler sends the fix nudge, as for `series`.
+
+### Reserved number wait (CH-71 to CH-76)
+
+Numbers of a gapless series (`clash_gapless`) are reserved in order, so a task above lower numbers that other open
+tasks hold cannot pass its verify or CI until those merge: the store refuses the gap. That is a wait, as CH-45 is
+for a clash, never a failure and never a question.
+
+- `lowerHolders` reads, for each gapless series in which the task holds a number, the numbers other tasks hold below
+  its lowest one (`store.SeriesReservations`). A task's lowest number counts, so two tasks never wait on each other.
+- `parkOnReserve` runs first on a `blocked` result with reason `verify_red_outside_diff` or `needs_decision`, and in
+  `redPR` on a red cause `ci` or `verify` before the shared-red, hold and fix paths. With lower holders it queues the
+  task again through `parkAfter` (as BR-8 does): an `after` wait on each holder task, the run ended, one
+  `task_resumed` with `ReserveWaitDetail` naming the numbers and tasks, a gating task passing through running. The
+  `after` waits keep the series order: 0107 waits on the holders of 0105 and 0106, 0106 only on 0105. Its next run
+  is a continuation whose handover reason is that detail, so the worker merges `origin/<base>` first. A `failed`
+  holder keeps its number and the queued task waits on it, which asks the owner as for any failed predecessor.
+- The wait is read from the reservations, not from the worker's words: no blocked reason of its own, so the MCP
+  contract stays as it is and a worker that only says `verify_red_outside_diff` parks all the same.
+- A `needs_secret` or `env_broken` block is never parked: it needs the owner or the machine whatever the series.
+- A parked waiter takes no `max_active_prs` place: `openPRsOf` gives a queued task with `after` waits and lower
+  holders the class `parked` with unpark `reserve_merged` (`reserveParked`), so the holders it waits on still start
+  (CH-76).
+- `gapHeld` runs at the start of each `fill` of a project with `reserve_numbers`: it reads the holders of its gapless
+  series and, when a holder of the last read is gone (a task ended `done` or `canceled` and gave its number back) or
+  no read ran yet since the start, starts `gapScan` and starts no task of the project while it is in flight
+  (`gapState`); `fill` stops picking while one is in flight. Each continuation asks `gapHeld` again after the pick, so
+  the holders are read after the ready tasks: a waiter whose wait the cancel's transaction dropped never starts
+  before its renumber, even when the cancel commits between `fill`'s check and its pick. In the background the scan reads the base (`ClashChecks.BaseFiles`, after a fetch)
+  and the holders, and `reserveMoves` gives the holders above the base's highest number the next numbers in order; a
+  number on the base or below stays, so a merge moves nothing. `gapClose` applies the moves in one transaction only
+  while the holders are still the ones read (`errGapStale` otherwise; the next step scans again), with one
+  `clash_detected` per moved holder (`ReserveRenumberDetail`, the note in its `note` attr). A live run is told through
+  `clashNudgeText`; a queued task reads the note as an open item of its continuation (CH-46). An unreadable base is
+  logged, moves nothing and is not retried until the next given-back number.
+- The worker prompt adds `SeriesWaitInstruction` to the reserve block: commit, push, report `blocked` with reason
+  `verify_red_outside_diff`, never ask.
 
 ## Learn trigger (LR-1 to LR-6)
 

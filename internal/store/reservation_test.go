@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -228,6 +229,71 @@ func TestReservationFailures(t *testing.T) {
 		}
 		if _, _, err := s.PRReservations(ctx, project, 9); err == nil {
 			t.Error("PRReservations over a missing tasks table: no error")
+		}
+	})
+}
+
+// see SCENARIOS CH-74
+func TestSeriesReservations(t *testing.T) {
+	ctx := context.Background()
+	t.Run("CH-74_the_holders_of_a_series_are_listed_by_number_and_a_number_moves_to_a_free_one", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "a", "b", "c")
+		for _, id := range []string{"a", "b", "c"} {
+			reserve(t, s, id, 104)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "a", model.TaskCanceled, "") })
+		want := []Reservation{{Number: 106, Task: "b"}, {Number: 107, Task: "c"}}
+		got, err := s.SeriesReservations(ctx, project, seriesMig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("holders (-want +got):\n%s", diff)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			in, err := tx.SeriesReservations(ctx, project, seriesMig)
+			if err != nil {
+				return err
+			}
+			if diff := cmp.Diff(want, in); diff != "" {
+				t.Errorf("holders in the transaction (-want +got):\n%s", diff)
+			}
+			return tx.MoveReservation(ctx, project, seriesMig, 106, 105)
+		})
+		if diff := cmp.Diff(map[string][]int{seriesMig: {105}}, held(t, s, "b")); diff != "" {
+			t.Errorf("held by b (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("CH-74_a_move_onto_a_held_number_or_from_a_free_one_fails", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "a", "b")
+		reserve(t, s, "a", 104)
+		reserve(t, s, "b", 104)
+		if err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			return tx.MoveReservation(ctx, project, seriesMig, 106, 105)
+		}); err == nil {
+			t.Error("move onto a held number: no error")
+		}
+		if err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			return tx.MoveReservation(ctx, project, seriesMig, 109, 108)
+		}); !errors.Is(err, ErrNotFound) {
+			t.Errorf("move of a free number = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("CH-74_unreadable_holders_are_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		if _, err := s.db.ExecContext(ctx, `DROP TABLE number_reservations`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.SeriesReservations(ctx, project, seriesMig); err == nil {
+			t.Error("SeriesReservations over a missing table: no error")
+		}
+		if err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.SeriesReservations(ctx, project, seriesMig)
+			return err
+		}); err == nil {
+			t.Error("Tx.SeriesReservations over a missing table: no error")
 		}
 	})
 }

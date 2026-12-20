@@ -24,7 +24,7 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 		if s.errHeld(p.Name) || limited {
 			continue
 		}
-		if err := s.fill(ctx, p); err != nil {
+		if err := s.fillGapped(ctx, p); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -39,7 +39,7 @@ func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
 	if err := s.fillFirst(ctx, p); err != nil {
 		return err
 	}
-	for !s.stopped[p.Name] {
+	for !s.stopped[p.Name] && s.gaps.scans[p.Name] == 0 {
 		load, err := s.load(ctx, p)
 		if err != nil {
 			return err
