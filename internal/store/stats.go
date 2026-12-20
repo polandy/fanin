@@ -11,8 +11,6 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-const eventColumns = `seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs`
-
 // StatsResult counts the fact rows an update or rebuild wrote and how long its phases took (SCENARIOS SF-35).
 type StatsResult struct {
 	Tasks, Runs int
@@ -65,7 +63,7 @@ func usdFromDB(v sql.NullFloat64) *float64 {
 }
 
 // statsInput reads the fix-lane mark, the events up to upTo, the runs and the ledger rows of one task.
-func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (model.Input, error) {
+func statsInput(ctx context.Context, q eventQuerier, id model.TaskID, upTo int64) (model.Input, error) {
 	in := model.Input{Task: id}
 	var fixLane int64
 	err := q.QueryRowContext(ctx, `SELECT fix_lane FROM tasks WHERE id = ?`, string(id)).Scan(&fixLane)
@@ -73,12 +71,12 @@ func statsInput(ctx context.Context, q querier, id model.TaskID, upTo int64) (mo
 		return in, fmt.Errorf("store: read the fix lane of task %q: %w", id, err)
 	}
 	in.FixLane = fixLane != 0
-	rows, err := q.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE task_id = ? AND seq <= ? ORDER BY seq`,
+	rows, err := q.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND e.seq <= ? ORDER BY e.seq`,
 		string(id), upTo)
 	if err != nil {
 		return in, fmt.Errorf("store: read the events of task %q: %w", id, err)
 	}
-	if in.Events, err = scanAll(rows, scanEvent); err != nil {
+	if in.Events, err = q.all(ctx, rows); err != nil {
 		return in, fmt.Errorf("store: read the events of task %q: %w", id, err)
 	}
 	rows, err = q.QueryContext(ctx, `SELECT `+runColumns+` FROM runs WHERE task_id = ? ORDER BY number`, string(id))

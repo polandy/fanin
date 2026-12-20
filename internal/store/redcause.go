@@ -16,13 +16,13 @@ func (s *Store) RedCauses(ctx context.Context, project string, from, to time.Tim
 
 // redCausesBetween reads the red verdicts of project ("" for all) at lo < at <= hi.
 func (s *Store) redCausesBetween(ctx context.Context, project string, lo, hi int64) ([]model.RedCauseRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state,
-		actor, attrs FROM events WHERE type = ? AND at > ? AND at <= ? AND (? = '' OR project = ?) ORDER BY seq`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+` AND e.at > ? AND e.at <= ?
+		AND (? = '' OR e.project_id = `+projectID+`) ORDER BY e.seq`,
 		string(model.EventGateVerdict), lo, hi, project, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the red verdicts of %q: %w", project, err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the red verdicts of %q: %w", project, err)
 	}

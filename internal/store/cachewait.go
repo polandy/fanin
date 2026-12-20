@@ -27,7 +27,7 @@ func (s *Store) CacheWaitInputs(ctx context.Context, from, to time.Time) ([]mode
 	}
 	out := make([]model.Input, 0, len(ids))
 	for _, id := range ids {
-		in, err := statsInput(ctx, s.db, id, math.MaxInt64)
+		in, err := statsInput(ctx, s.evq(), id, math.MaxInt64)
 		if err != nil {
 			return nil, err
 		}

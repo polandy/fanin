@@ -212,7 +212,7 @@ func (w *WriteCount) eventsSince(ctx context.Context) (out map[model.EventType]i
 	w.mu.Lock()
 	seq := w.lastSeq
 	w.mu.Unlock()
-	rows, err := w.db.QueryContext(ctx, `SELECT type, COUNT(*) FROM events WHERE seq > ? GROUP BY type`, seq)
+	rows, err := w.db.QueryContext(ctx, `SELECT type, COUNT(*) FROM events_v WHERE seq > ? GROUP BY type`, seq)
 	if err != nil {
 		return nil, fmt.Errorf("count the events after seq %d: %w", seq, err)
 	}
