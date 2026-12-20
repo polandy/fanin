@@ -94,8 +94,8 @@ type CostTask struct {
 	Outcome Outcome
 }
 
-// ModelUSD is the API equivalent of one model.
-type ModelUSD struct {
+// BucketSpend is the API equivalent of one model in a series bucket.
+type BucketSpend struct {
 	Model  string
 	APIUSD float64
 }
@@ -104,7 +104,7 @@ type ModelUSD struct {
 type CostPoint struct {
 	Start   time.Time
 	APIUSD  float64
-	ByModel []ModelUSD
+	ByModel []BucketSpend
 	PaidUSD *float64
 }
 
@@ -142,94 +142,19 @@ type CostInput struct {
 func ComputeCost(in CostInput) Cost {
 	w := in.Span.Window
 	set := in.All.ForProjects(in.Projects)
-	var out Cost
-	var allAPI float64
-	for _, r := range in.All.Tokens {
-		if w.Contains(r.At) && r.USD != nil {
-			allAPI += *r.USD
-		}
-	}
-	byProject, byModel := map[string]*CostGroup{}, map[string]*CostGroup{}
-	kinds := map[TokenKind]*KindCost{}
-	tasks := map[TaskID]*CostTask{}
-	runs := map[TaskID]map[string]bool{}
-	group := func(by map[string]*CostGroup, k string) *CostGroup {
-		g := by[k]
-		if g == nil {
-			g = &CostGroup{Key: k}
-			by[k] = g
-		}
-		return g
-	}
+	acc := newCostAcc(in.Config.Table)
 	for _, r := range set.Tokens {
-		if !w.Contains(r.At) {
-			continue
-		}
-		out.Rows++
-		out.Tokens += r.Billable
-		p, m := group(byProject, r.Project), group(byModel, r.Model)
-		p.Tokens += r.Billable
-		m.Tokens += r.Billable
-		split := kindSplit(in.Config.Table, r)
-		for i, k := range TokenKinds {
-			kc := kinds[k]
-			if kc == nil {
-				kc = &KindCost{Kind: k}
-				kinds[k] = kc
-			}
-			kc.Tokens += k.Of(r.Count)
-			kc.APIUSD += split[i]
-			addKind(m, k, k.Of(r.Count), split[i])
-			addKind(p, k, k.Of(r.Count), split[i])
-		}
-		if r.USD == nil {
-			out.UnpricedRows++
-			out.UnpricedTokens += r.Billable
-			p.UnpricedTokens += r.Billable
-			m.UnpricedTokens += r.Billable
-		} else {
-			out.APIUSD += *r.USD
-			p.APIUSD += *r.USD
-			m.APIUSD += *r.USD
-		}
-		if r.TaskID != "" {
-			t := tasks[r.TaskID]
-			if t == nil {
-				t = &CostTask{TaskID: r.TaskID, Project: r.Project}
-				tasks[r.TaskID] = t
-				runs[r.TaskID] = map[string]bool{}
-			}
-			t.Tokens += r.Billable
-			if r.USD != nil {
-				t.APIUSD += *r.USD
-			}
-			if r.RunID != "" {
-				runs[r.TaskID][r.RunID] = true
-			}
+		if w.Contains(r.At) {
+			acc.addRow(r)
 		}
 	}
 	for _, f := range set.Tasks {
-		if !w.Contains(f.FinishedAt) {
-			continue
-		}
-		if f.Outcome == OutcomeMerged {
-			out.Merged++
-			group(byProject, f.Project).Merged++
-		}
-		if t := tasks[f.TaskID]; t != nil {
-			t.Outcome, t.Runs = f.Outcome, f.Runs
+		if w.Contains(f.FinishedAt) {
+			acc.addFacts(f)
 		}
 	}
-	paid := PaidUSD(in.Config.Subscription, w.From, w.To, in.Span.loc())
-	share := 1.0
-	if len(in.Projects) > 0 && paid != nil {
-		if allAPI <= 0 {
-			paid = nil
-		} else {
-			share = out.APIUSD / allAPI
-			paid = ptr(*paid * share)
-		}
-	}
+	out := acc.out
+	paid, share := paidShare(in, out.APIUSD)
 	out.PaidUSD = paid
 	part := func(api float64) *float64 {
 		if paid == nil || out.APIUSD <= 0 {
@@ -246,25 +171,132 @@ func ComputeCost(in CostInput) Cost {
 			out.PaidPerMerge = ptr(*paid / float64(out.Merged))
 		}
 	}
-	out.ByProject, out.ByModel = costGroups(byProject, part), costGroups(byModel, part)
+	out.ByProject, out.ByModel = costGroups(acc.byProject, part), costGroups(acc.byModel, part)
 	for _, k := range TokenKinds {
-		if kc := kinds[k]; kc != nil {
+		if kc := acc.kinds[k]; kc != nil {
 			out.ByKind = append(out.ByKind, *kc)
 		}
 	}
-	for id, t := range tasks {
-		if t.Runs == 0 {
-			t.Runs = len(runs[id])
-		}
-		t.PaidUSD = part(t.APIUSD)
-		out.Top = append(out.Top, *t)
-	}
-	slices.SortFunc(out.Top, func(a, b CostTask) int {
-		return cmp.Or(cmp.Compare(b.APIUSD, a.APIUSD), cmp.Compare(a.TaskID, b.TaskID))
-	})
-	out.Top = out.Top[:min(len(out.Top), CostTopTasks)]
+	out.Top = acc.top(part)
 	out.Series = costSeries(in.Span, set.Tokens, in.Config.Subscription, share)
 	return out
+}
+
+// paidShare is the prorated fee of the input's window and the share of it the project set takes: its API
+// equivalent over that of all projects. The fee is nil without a subscription, and for a set when nothing was spent.
+func paidShare(in CostInput, setAPI float64) (*float64, float64) {
+	w := in.Span.Window
+	paid := PaidUSD(in.Config.Subscription, w.From, w.To, in.Span.loc())
+	if len(in.Projects) == 0 || paid == nil {
+		return paid, 1
+	}
+	var allAPI float64
+	for _, r := range in.All.Tokens {
+		if w.Contains(r.At) && r.USD != nil {
+			allAPI += *r.USD
+		}
+	}
+	if allAPI <= 0 {
+		return nil, 0
+	}
+	share := setAPI / allAPI
+	return ptr(*paid * share), share
+}
+
+// costAcc sums the ledger rows and facts of a window into the cost answer.
+type costAcc struct {
+	table              CostTable
+	out                Cost
+	byProject, byModel map[string]*CostGroup
+	kinds              map[TokenKind]*KindCost
+	tasks              map[TaskID]*CostTask
+	runs               map[TaskID]map[string]bool
+}
+
+func newCostAcc(t CostTable) *costAcc {
+	return &costAcc{table: t, byProject: map[string]*CostGroup{}, byModel: map[string]*CostGroup{},
+		kinds: map[TokenKind]*KindCost{}, tasks: map[TaskID]*CostTask{}, runs: map[TaskID]map[string]bool{}}
+}
+
+func group(by map[string]*CostGroup, k string) *CostGroup {
+	g := by[k]
+	if g == nil {
+		g = &CostGroup{Key: k}
+		by[k] = g
+	}
+	return g
+}
+
+func (a *costAcc) addRow(r TokenRow) {
+	a.out.Rows++
+	a.out.Tokens += r.Billable
+	p, m := group(a.byProject, r.Project), group(a.byModel, r.Model)
+	p.Tokens += r.Billable
+	m.Tokens += r.Billable
+	split := kindSplit(a.table, r)
+	for i, k := range TokenKinds {
+		kc := a.kinds[k]
+		if kc == nil {
+			kc = &KindCost{Kind: k}
+			a.kinds[k] = kc
+		}
+		kc.Tokens += k.Of(r.Count)
+		kc.APIUSD += split[i]
+		addKind(m, k, k.Of(r.Count), split[i])
+		addKind(p, k, k.Of(r.Count), split[i])
+	}
+	var usd float64
+	if r.USD == nil {
+		a.out.UnpricedRows++
+		a.out.UnpricedTokens += r.Billable
+		p.UnpricedTokens += r.Billable
+		m.UnpricedTokens += r.Billable
+	} else {
+		usd = *r.USD
+		a.out.APIUSD += usd
+		p.APIUSD += usd
+		m.APIUSD += usd
+	}
+	if r.TaskID == "" {
+		return
+	}
+	t := a.tasks[r.TaskID]
+	if t == nil {
+		t = &CostTask{TaskID: r.TaskID, Project: r.Project}
+		a.tasks[r.TaskID] = t
+		a.runs[r.TaskID] = map[string]bool{}
+	}
+	t.Tokens += r.Billable
+	t.APIUSD += usd
+	if r.RunID != "" {
+		a.runs[r.TaskID][r.RunID] = true
+	}
+}
+
+func (a *costAcc) addFacts(f TaskFacts) {
+	if f.Outcome == OutcomeMerged {
+		a.out.Merged++
+		group(a.byProject, f.Project).Merged++
+	}
+	if t := a.tasks[f.TaskID]; t != nil {
+		t.Outcome, t.Runs = f.Outcome, f.Runs
+	}
+}
+
+// top is the CostTopTasks tasks by API equivalent, ties by task id, with their share of the fee.
+func (a *costAcc) top(part func(float64) *float64) []CostTask {
+	out := make([]CostTask, 0, len(a.tasks))
+	for id, t := range a.tasks {
+		if t.Runs == 0 {
+			t.Runs = len(a.runs[id])
+		}
+		t.PaidUSD = part(t.APIUSD)
+		out = append(out, *t)
+	}
+	slices.SortFunc(out, func(x, y CostTask) int {
+		return cmp.Or(cmp.Compare(y.APIUSD, x.APIUSD), cmp.Compare(x.TaskID, y.TaskID))
+	})
+	return out[:min(len(out), CostTopTasks)]
 }
 
 func addKind(g *CostGroup, k TokenKind, tokens int64, usd float64) {
@@ -336,7 +368,7 @@ func costSeries(s Span, rows []TokenRow, subs []Subscription, share float64) []C
 			}
 		}
 		for _, m := range slices.Sorted(maps.Keys(by)) {
-			pt.ByModel = append(pt.ByModel, ModelUSD{Model: m, APIUSD: by[m]})
+			pt.ByModel = append(pt.ByModel, BucketSpend{Model: m, APIUSD: by[m]})
 		}
 		from, to := sc.Span()
 		if p := PaidUSD(subs, from, to, s.loc()); p != nil {
@@ -345,21 +377,4 @@ func costSeries(s Span, rows []TokenRow, subs []Subscription, share float64) []C
 		out = append(out, pt)
 	}
 	return out
-}
-
-// UsageWindow is one window of a live usage reading: how much of it is used and when it resets.
-type UsageWindow struct {
-	Name     string
-	UsedPct  float64
-	ResetsAt time.Time
-	Model    string
-}
-
-// UsageReading is the scheduler's last usage reading of one worker kind (SCENARIOS SF-58); Unknown when the
-// command gave none, and then Windows is empty.
-type UsageReading struct {
-	Kind    string
-	At      time.Time
-	Unknown bool
-	Windows []UsageWindow
 }

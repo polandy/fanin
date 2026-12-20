@@ -87,14 +87,14 @@ func TestParseRangeSF18(t *testing.T) {
 		from time.Time
 		unit Bucket
 	}{
-		{"today", time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), BucketHour},
+		{string(RangeToday), time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC), BucketHour},
 		{"1h", ago(time.Hour), BucketHour},
 		{"12h", ago(12 * time.Hour), BucketHour},
 		{"24h", ago(24 * time.Hour), BucketHour},
 		{"2d", ago(48 * time.Hour), BucketHour},
 		{"7d", ago(7 * Day), BucketDay},
 		{"30d", ago(30 * Day), BucketDay},
-		{"90d", ago(90 * Day), BucketWeek},
+		{string(Range90d), ago(90 * Day), BucketWeek},
 		{"", ago(7 * Day), BucketDay},
 	} {
 		t.Run("SF-18_range_"+tc.in, func(t *testing.T) {
@@ -326,7 +326,10 @@ func TestDrillSF22(t *testing.T) {
 	if diff := cmp.Diff([]TaskID{"a2", "a1", "b1", ""}, ids(MeasureTokens)); diff != "" {
 		t.Errorf("tokens drill-down, biggest first, unbound rows as one (-want +got):\n%s", diff)
 	}
-	bucket, _ := Drill(MeasureMerged, d, Span{Window: w, Bucket: BucketHour}.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)))
+	bucket, err := Drill(MeasureMerged, d, Span{Window: w, Bucket: BucketHour}.In(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(bucket) != 2 {
 		t.Errorf("drill-down of the 09:00 bucket = %+v; want a1 and a3", bucket)
 	}

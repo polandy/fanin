@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const dec1 = "2026-12-01T00:00:00Z"
+
 func mustLoc(t *testing.T, name string) *time.Location {
 	t.Helper()
 	loc, err := time.LoadLocation(name)
@@ -27,13 +29,13 @@ func TestParseSpanSF51(t *testing.T) {
 		bucket   Bucket
 	}{
 		{"default", SpanParams{}, ago(7 * Day), queryNow, BucketDay},
-		{"90d", SpanParams{Range: "90d"}, ago(90 * Day), queryNow, BucketWeek},
-		{"today_in_tz", SpanParams{Range: "today", TZ: "Europe/Zurich"},
+		{string(Range90d), SpanParams{Range: string(Range90d)}, ago(90 * Day), queryNow, BucketWeek},
+		{"today_in_tz", SpanParams{Range: string(RangeToday), TZ: "Europe/Zurich"},
 			time.Date(2026, 12, 5, 0, 0, 0, 0, zurich), queryNow, BucketHour},
 		{"from_to", SpanParams{From: "2026-11-01T00:00:00+01:00", To: "2026-12-01T00:00:00+01:00", TZ: "Europe/Zurich"},
 			time.Date(2026, 11, 1, 0, 0, 0, 0, zurich), time.Date(2026, 12, 1, 0, 0, 0, 0, zurich), BucketDay},
 		{"from_only_ends_now", SpanParams{From: "2026-12-04T10:30:00Z"}, ago(Day), queryNow, BucketHour},
-		{"long_is_months", SpanParams{From: "2025-10-01T00:00:00Z", To: "2026-12-01T00:00:00Z"},
+		{"long_is_months", SpanParams{From: "2025-10-01T00:00:00Z", To: dec1},
 			time.Date(2025, 10, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), BucketMonth},
 	} {
 		t.Run("SF-51_"+tc.name, func(t *testing.T) {
@@ -55,14 +57,14 @@ func TestParseSpanRefusesSF51(t *testing.T) {
 		in   SpanParams
 		want string
 	}{
-		{"from_after_to", SpanParams{From: "2026-12-02T00:00:00Z", To: "2026-12-01T00:00:00Z"}, "2026-12-02T00:00:00Z"},
-		{"from_equals_to", SpanParams{From: "2026-12-01T00:00:00Z", To: "2026-12-01T00:00:00Z"}, "before to"},
-		{"to_after_now", SpanParams{From: "2026-12-01T00:00:00Z", To: "2026-12-06T00:00:00Z"}, "leave to out"},
+		{"from_after_to", SpanParams{From: "2026-12-02T00:00:00Z", To: dec1}, "2026-12-02T00:00:00Z"},
+		{"from_equals_to", SpanParams{From: dec1, To: dec1}, "before to"},
+		{"to_after_now", SpanParams{From: dec1, To: "2026-12-06T00:00:00Z"}, "leave to out"},
 		{"unparsable", SpanParams{From: "yesterday"}, "\"yesterday\""},
 		{"date_only", SpanParams{From: "2026-12-01"}, "RFC 3339"},
-		{"to_without_from", SpanParams{To: "2026-12-01T00:00:00Z"}, "from"},
+		{"to_without_from", SpanParams{To: dec1}, "from"},
 		{"unknown_tz", SpanParams{TZ: "Mars/Olympus"}, "\"Mars/Olympus\""},
-		{"range_and_from", SpanParams{Range: "7d", From: "2026-12-01T00:00:00Z"}, "either range or from/to"},
+		{"range_and_from", SpanParams{Range: "7d", From: dec1}, "either range or from/to"},
 	} {
 		t.Run("SF-51_"+tc.name, func(t *testing.T) {
 			_, err := ParseSpan(tc.in, queryNow)

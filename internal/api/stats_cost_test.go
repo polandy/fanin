@@ -45,7 +45,10 @@ func TestStatsWindowParamsSF51(t *testing.T) {
 				for k, v := range tc.q {
 					q[k] = v
 				}
-				ev, _ := url.ParseQuery(extra)
+				ev, err := url.ParseQuery(extra)
+				if err != nil {
+					t.Fatal(err)
+				}
 				for k, v := range ev {
 					q[k] = v
 				}
@@ -76,10 +79,23 @@ func TestStatsFromToSF51(t *testing.T) {
 		t.Errorf("series %q %v..%v tz %s bucket %s data_from %v; want the from/to day series in Zurich", got.Range,
 			got.From, got.To, got.TZ, got.Bucket, got.DataFrom)
 	}
+}
+
+// TestStatsDataFromSF55: see SCENARIOS SF-55. The view always carries data_from; a window that starts after it does
+// not.
+func TestStatsDataFromSF55(t *testing.T) {
+	f := statsFixture()
+	f.data.DataFrom = t0.Add(-2 * time.Hour).Truncate(model.Day)
+	e := statsEnv(t, f)
 	var near wire.StatsSummary
 	statsGet(t, e, routeSummary, url.Values{paramRange: {"1h"}}, &near)
 	if near.DataFrom != nil {
-		t.Errorf("summary of 1h data_from = %v; want none, the window starts after it", near.DataFrom)
+		t.Errorf("SF-55: summary of 1h data_from = %v; want none, the window starts after it", near.DataFrom)
+	}
+	var view wire.StatsView
+	statsGet(t, e, routeView, url.Values{paramRange: {"1h"}}, &view)
+	if view.DataFrom == nil || !view.DataFrom.Equal(f.data.DataFrom) {
+		t.Errorf("SF-55: view data_from = %v; want %v", view.DataFrom, f.data.DataFrom)
 	}
 }
 

@@ -37,8 +37,7 @@ type SubscriptionFee struct {
 func (c Config) CostConfig() model.CostConfig {
 	out := model.CostConfig{Table: c.CostTable()}
 	for _, s := range c.Subscription {
-		from, _ := time.Parse(model.PriceDateLayout, s.From)
-		out.Subscription = append(out.Subscription, model.Subscription{From: from, MonthlyUSD: s.MonthlyUSD})
+		out.Subscription = append(out.Subscription, model.Subscription{From: civilDay(s.From), MonthlyUSD: s.MonthlyUSD})
 	}
 	return out
 }
@@ -48,7 +47,7 @@ func (c Config) CostTable() model.CostTable {
 	t := model.CostTable{Aliases: c.Models.Aliases, Prices: make([]model.ListPrice, 0, len(c.Prices))}
 	for _, p := range c.Prices {
 		from, _ := time.Parse(model.PriceDateLayout, p.From)
-		checked, _ := time.Parse(model.PriceDateLayout, p.Checked)
+		checked := civilDay(p.Checked)
 		t.Prices = append(t.Prices, model.ListPrice{Model: p.Model, From: from, Input: p.Input, CacheWrite: p.CacheWrite,
 			CacheRead: p.CacheRead, Output: p.Output, Checked: checked})
 	}
@@ -112,4 +111,13 @@ func (t tree) checkSubscription(c Config) error {
 		}
 	}
 	return nil
+}
+
+// civilDay is the day s names, zero for an empty or bad one (Load refuses a bad one).
+func civilDay(s string) time.Time {
+	t, err := time.Parse(model.PriceDateLayout, s)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }

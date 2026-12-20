@@ -105,7 +105,8 @@ Scenarios SF-13 to SF-17. `model.Rollup` sums the facts, the ledger and `slot_ho
 project, metric, dimension, sum, count)`; the metric names are constants in `stats/rollup.go`. Task metrics
 (`finished`, `zero_touch`, `nudges`, `questions`, `red_gates`) land in the hour the task finished, `tokens` (billable,
 by model) in the hour of the ledger row's last booking (a worker's row grows in place, so it lands in the hour of its
-last report), slot metrics (by host, no project) in their hour. Percentiles are not stored; they are computed from
+last report), slot metrics (by host, no project) in their hour. `tokens_kind`, `tokens_unpriced` and `usd_eq` land in the same hour as
+`tokens` (see "Long windows"). Percentiles are not stored; they are computed from
 `task_facts` at query time.
 
 `UpdateStats` recomputes the hourly rows from the creation hour of each re-derived task and from the hour the slot
@@ -123,10 +124,52 @@ cannot prove. Days are UTC; the chosen zone is applied by the reader.
 ## Stats API (metrics M07)
 
 Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
-`health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d` and `30d` are rolling
-windows `(from, now]`; `today` starts at 00:00 UTC and an empty range is `7d`. The half-open window counts a fact at
-the boundary once: at `from` in the window before, at now in this one. Series buckets are UTC hours up to `2d` and
-`today`, UTC days above, the first one clipped to the window.
+`health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d`, `30d` and `90d` are
+rolling windows `(from, now]`; `today` starts at 00:00 in `tz` and an empty range is `7d`. The half-open window counts
+a fact at the boundary once: at `from` in the window before, at now in this one.
+
+### Windows, time zone and project sets (SF-51 to SF-53, SF-55)
+
+Every range-bound route (summary, series, breakdown, tasks, view, token-cost, cost, cache-loss) also takes an
+absolute window: `from` and `to`, RFC 3339 instants, `(from, to]`; `to` may be left out and is then now
+(`model.ParseSpan`). `tz` is an IANA name (default UTC) that aligns `today` and the buckets; it never moves the window
+itself. A 400 names the value and the fix for: `from` not before `to`, `to` after now, a time that is no RFC 3339
+instant, `to` without `from`, an unknown `tz`, a `range` together with `from`/`to`, an unknown range. The web UI sends
+whole days as instants of the browser's zone and leaves `to` out for a range that ends today, so a clock skew between
+browser and fanind never makes `to` lie after now.
+
+The series bucket follows the window's length (`model.BucketFor`): hours up to 2 days, days up to 62, weeks up to 366,
+months above, so a series has about 15 to 60 bars at any length. A calendar range crossing a DST change is an hour
+longer or shorter, which never moves it to the next size. Hours are whole hours of the absolute time line; days,
+weeks (from Monday) and months start at local midnight in `tz`, so a 25-hour day is one bucket. The first bucket may
+start before `from` and is clipped to the window; a window that ends exactly on a bucket start has no bucket for that
+instant, the last bucket holds it. `bucket` names the bucket of a series and of the tasks drill-down.
+
+`project` may repeat (`project=a&project=b`) and is a set; absent is all projects (`model.Data.ForProjects`). A name
+fanind's config does not list is a 400 naming the configured ones, so a typo is never an empty answer; the history of
+a project removed from the config stays in "all". Every answer carries `projects` (the set, `[]` for all), `tz`, and
+`project`, the set's one member or empty.
+
+`data_from` is the start of the first UTC day of the token ledger (`token_usage_daily`). The view always carries it,
+absent on an empty ledger; every other answer carries it only when its window starts before it. The UI disables the
+days before it and says a clipped range is clipped instead of drawing zeros.
+
+### Long windows (SF-54)
+
+Task facts are kept 400 days and read directly, so counts and percentiles over a long window stay exact. The ledger
+has no retention and grows with every run, so a long window reads its old part from the rollup instead: ledger rows
+older than `model.RawLedgerSpan` (30 days before now, on the hour) come from `stats_hourly` after the compaction mark
+and from `stats_daily` before it, as one priced and one unpriced row per bucket, project and model, at the bucket's
+start and without a task (`model.RolledTokens`). The rollup metrics behind them are `tokens_kind` and
+`tokens_unpriced` (raw tokens by `model/kind`, the kinds `input`, `cache_write`, `cache_read`, `output`) and `usd_eq`
+(micro-USD of the priced rows by model, each row rounded before it is summed). Like the daily CI counts, a rolled
+bucket counts in a window when its start lies in it. Their sums equal a read of the rows to the micro-dollar, before
+and after compaction; migration 0108 backfilled them from the ledger. A tasks drill-down of tokens shows the rolled
+part as the row without a task. Slot measures have no rollup read: `slot_hourly` is kept 90 days, so slot
+utilisation, occupancy and peak workers reach back that far.
+
+Latency: a read of 400 days touches at most 30 days of ledger rows plus at most 1440 hourly and 310 daily rollup
+buckets per project and model, and the task facts of the window; the read cache (below) keeps one base read.
 
 Rolling windows do not align with `stats_hourly`, so the routes compute from the rows themselves: `task_facts` by
 `finished_at`, the token ledger by booking time, PR check runs (`ci_runs` with the head's branch `pr`, by finish; before the
@@ -158,7 +201,7 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `arbiter_agreement` | ratio | `arbiter_agreed` over `arbiter_answered`; no value without an answer; read-only, nothing switches `arbiter` from it |
 | `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
 
-`project` filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
+The project set filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
 `by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
@@ -176,7 +219,9 @@ store is a 500. Change markers and the before/after compare build on these route
 breakdowns the view shows (slot utilisation by host, tokens by model, red CI, the four arbiter measures and merged by
 project), each equal to its own route's answer (SF-44). It reads the store once over the widest window its parts
 need (the previous window of the range or the 30 days of `health`, whichever starts earlier) and cuts each part's
-window from that read. The single routes stay for the drill-downs, the phone's Today section and the CLI.
+window from that read. It also carries `cost`, the answer of `GET /api/v1/stats/cost` (cut from the same read, before
+the project set narrows it), and `data_from`. The single routes stay for the drill-downs, the phone's Today section and
+the CLI.
 
 ### Latency and the read cache
 
@@ -193,8 +238,8 @@ searches the `events_type` index (SF-43).
 - A later read is cut from the kept rows (`model.Data.Window`: `(from, to]` by row time, slot hours from the hour of
   `from` up to `to`) when no write committed since and its window starts at or after the kept start. The cut equals
   a read of the tables, since the kept rows include everything after the start and nothing changed.
-- Any committed write (a transition, a stats update, a ledger or CI row), a window that starts earlier, or a failed
-  read sends the next read to the tables again; a failed read is never kept. One lock serves concurrent reads, so a
+- Any committed write (a transition, a stats update, a ledger or CI row), a window that starts earlier, a move of the
+  ledger cut (`model.RawLedgerSpan`, once an hour) or a failed read sends the next read to the tables again; a failed read is never kept. One lock serves concurrent reads, so a
   cold view costs one read of the tables.
 - The cache only sees fanind's own writes: fanind is the single writer of its store. A read-only store
   (`store.ReadOnly`, the CLI's offline commands) does not cache.
@@ -212,9 +257,9 @@ answers 201. `GET /api/v1/stats/series` carries the markers of its range in `mar
 - **Release.** fanind start records `fanind <version> (<commit>)` unless the newest release marker has the same `ref`;
   a return to an older build is a new marker.
 - **Config.** A reload that applied a behaviour key records `config: <keys>` (cut at 200 characters); a failure is
-  logged, never a failed reload. Behaviour keys are every applied key but `stats`, `metrics`, `prices`,
+  logged, never a failed reload. Behaviour keys are every applied key but `stats`, `metrics`, `prices`, `subscription`,
   `telemetry_retention` and colours.
-- **Compare.** `GET /api/v1/stats/compare?marker=<id>&window=7d[&project=]` (window 1h, 12h, 24h, 2d, 7d, 30d) takes
+- **Compare.** `GET /api/v1/stats/compare?marker=<id>&window=7d[&project=]` (window 1h, 12h, 24h, 2d, 7d, 30d, 90d) takes
   two windows of the same length that meet at the marker: `(at-span, at]` and `(at, at+span]`. A marker younger than
   the span shrinks both sides to its age; a marker at or after now is a 400, an unknown one a 404. Per measure it
   returns both values with their sample sizes, the relative `change` and `too_little_data` when either side has
@@ -279,6 +324,40 @@ model defaults, not a verdict.
 `GET /api/v1/stats/token-cost[?range=&project=]` answers it, `GET /api/v1/stats/view` carries the same answer as
 `token_cost`, `fanin stats report` prints the section "Tokens per merged PR" and the Stats view's Cost card shows the
 table and the flagged tasks.
+
+## Cost: paid subscription against the API equivalent (SF-56 to SF-58)
+
+The owner pays a subscription, not list prices. `GET /api/v1/stats/cost` sets the two side by side and never adds
+them: `paid_usd` is real spend, `api_usd` what the same tokens would have cost at API list prices (hypothetical).
+
+- **Paid.** `subscription: [{from, monthly_usd}]` in fanin.yaml (live, [config](config.md)) is the dated fee; one
+  holds from its calendar day until the next one's. `model.PaidUSD` sums over the calendar days of `tz` the fee of the
+  day's month over that month's days, times the share of the day inside the window, so a calendar month costs exactly
+  its fee and a DST day counts whole. All of the fee is fanin's: interactive use of the same account is not measured,
+  so paid is an upper bound. Without any fee in the window `paid_usd`, `factor`, `paid_per_merge` and every paid split
+  are absent, never 0.
+- **API equivalent.** The sum of `usd_eq` of the priced ledger rows, each priced at the list price of its booking day.
+  Unpriced rows count in `unpriced_rows` and `unpriced_tokens` and stay out of it: unknown is not free.
+- **Splits.** By project, by model and by token kind, each with cost and tokens: a row's USD is split over its kinds by
+  the list prices of its day, scaled to add up to the row (by the billable weights when the model has no price any
+  more). Paid is split by API share, so the parts add up to paid. A project set gets its share of the fee: paid of all
+  projects times the set's API equivalent over all projects'; nothing spent leaves the set's paid absent.
+- **Top tasks.** The 10 tasks with the largest API equivalent in the window, merged or not (ties by task id), with
+  their tokens, runs (the facts' runs for a task that finished in the window, else the distinct runs of its rows),
+  outcome (empty unless it finished in the window) and paid share.
+- **Per merged PR.** `paid_per_merge` and `api_per_merge` divide by the merges of the window, so unmerged work is part
+  of the price of a merge; absent without a merge. `factor` is `api_usd / paid_usd`.
+- **Series.** Per bucket of the span the API equivalent by model and the paid fee (times the set's share of the whole
+  window, so the series adds up to the total).
+- **Prices and limits.** The answer lists the configured prices with their `checked` day and the subscription fees.
+  `limits` carries the scheduler's last 5-hour and weekly reading of each worker kind with `usage` configured
+  (`Scheduler.UsageReadings`, read every minute for dispatch); a failed reading is `unknown` with no windows, never a
+  meter; no kind read means no `limits`. Readings are not stored, so there is no history.
+- **Known gap.** The ledger has one cache write column, so 1-hour cache writes are priced at the 5-minute rate and the
+  API equivalent of a 1h-TTL kind is a little low; the UI states it in the footnote.
+
+`fanin stats report` prints the section "Cost" from the same answer: paid, API equivalent, value factor, per merged PR,
+unpriced rows, the per project and per model split, the top tasks and the limits now.
 
 ## Targets, regression and the service level expectation (metrics M08)
 

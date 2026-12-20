@@ -47,7 +47,7 @@ func TestLoadSubscriptionRefusesSF56(t *testing.T) {
 		{"impossible_date", "subscription:\n  - {from: 2026-02-30, monthly_usd: 100}\n", "/subscription/0/from",
 			"2026-02-30"},
 		{"missing_fee", "subscription:\n  - {from: 2026-01-01}\n", "/subscription/0", ""},
-		{"unknown_key", "subscription:\n  - {from: 2026-01-01, monthly_usd: 1, " + unknownKey + ": 2}\n",
+		{"unexpected_field", "subscription:\n  - {from: 2026-01-01, monthly_usd: 1, " + unknownKey + ": 2}\n",
 			"/subscription/0", ""},
 		{"bad_checked", "prices:\n  - {model: m, from: 2026-11-01, input: 1, cache_write: 1, cache_read: 1, output: 1, " +
 			"checked: 2026-13-01}\n", "/prices/0/checked", "2026-13-01"},
