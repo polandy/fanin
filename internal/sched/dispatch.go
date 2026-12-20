@@ -24,7 +24,7 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 		if s.errHeld(p.Name) || limited {
 			continue
 		}
-		if err := s.fill(ctx, p); err != nil {
+		if err := s.fillGapped(ctx, p); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -36,9 +36,6 @@ func (s *Scheduler) dispatch(ctx context.Context) error {
 
 // fill starts the project's start now tasks, then its ready tasks, owner tasks first, until no slot or no task is left.
 func (s *Scheduler) fill(ctx context.Context, p config.Project) error {
-	if held, err := s.gapHeld(ctx, p); held || err != nil {
-		return err
-	}
 	if err := s.fillFirst(ctx, p); err != nil {
 		return err
 	}

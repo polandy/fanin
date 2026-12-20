@@ -160,6 +160,21 @@ type gapPlan struct {
 	moves   []reserveMove
 }
 
+// gapState is what the loop keeps of the reserve gap scans: the scans in flight per project, and the holders of
+// each project's gapless series at its last scan or dispatch.
+type gapState struct {
+	scans map[string]int
+	seen  map[string]map[string][]store.Reservation
+}
+
+// fillGapped is fill unless a reserve gap scan holds the project's dispatch.
+func (s *Scheduler) fillGapped(ctx context.Context, p config.Project) error {
+	if held, err := s.gapHeld(ctx, p); held || err != nil {
+		return err
+	}
+	return s.fill(ctx, p)
+}
+
 // gapHeld reports whether dispatch of p waits for a reserve gap scan: one is in flight, or a number of a gapless
 // series was given back since the last scan (or none ran yet), which starts one. Reading the holders here, not on an
 // event, keeps a waiter that a cancel released from starting before its renumber (SCENARIOS CH-74).
@@ -167,16 +182,19 @@ func (s *Scheduler) gapHeld(ctx context.Context, p config.Project) (bool, error)
 	if !p.ReserveNumbers || s.d.Clashes == nil {
 		return false, nil
 	}
-	if s.gapScans[p.Name] > 0 {
+	if s.gaps.scans == nil {
+		s.gaps = gapState{scans: map[string]int{}, seen: map[string]map[string][]store.Reservation{}}
+	}
+	if s.gaps.scans[p.Name] > 0 {
 		return true, nil
 	}
 	cur, err := s.gaplessHolders(ctx, p)
 	if err != nil {
 		return false, err
 	}
-	last, seen := s.gapSeen[p.Name]
+	last, seen := s.gaps.seen[p.Name]
 	if !gapReleased(last, cur, seen) {
-		s.gapSeen[p.Name] = cur
+		s.gaps.seen[p.Name] = cur
 		return false, nil
 	}
 	s.gapScan(ctx, p, cur)
@@ -227,16 +245,16 @@ func (s *Scheduler) gaplessHolders(ctx context.Context, p config.Project) (map[s
 // above renumber down; snap is what the holders were when it started.
 func (s *Scheduler) gapScan(ctx context.Context, p config.Project, snap map[string][]store.Reservation) {
 	log := s.logFor(p.Name, "", "")
-	s.gapScans[p.Name]++
+	s.gaps.scans[p.Name]++
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		plans, err := s.gapRead(ctx, p)
 		s.post(ctx, func(ctx context.Context) {
-			s.gapScans[p.Name]--
+			s.gaps.scans[p.Name]--
 			if ctx.Err() != nil {
 				return
 			}
 			if err != nil {
-				s.gapSeen[p.Name] = snap
+				s.gaps.seen[p.Name] = snap
 				log.WarnContext(ctx, "sched: reserve gap scan failed; the next given-back number scans again", "err", err)
 				return
 			}
@@ -254,7 +272,7 @@ func (s *Scheduler) gapScan(ctx context.Context, p config.Project, snap map[stri
 				s.fail(ctx, err)
 				return
 			}
-			s.gapSeen[p.Name] = cur
+			s.gaps.seen[p.Name] = cur
 		})
 	})
 }

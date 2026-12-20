@@ -106,7 +106,7 @@ func TestReserveWaitParks(t *testing.T) {
 	})
 	t.Run("CH-71_the_lowest_holder_is_not_parked", func(t *testing.T) {
 		r, _, runs := reserveRig(t)
-		r.report(runs[0], model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "why"})
+		r.report(runs[0], model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "0105 is the lowest"})
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
 			t.Errorf("task_resumed of a1 = %q, want none", got)

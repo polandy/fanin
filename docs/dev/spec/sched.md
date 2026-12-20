@@ -1373,7 +1373,7 @@ for a clash, never a failure and never a question.
 - `gapHeld` runs at the start of each `fill` of a project with `reserve_numbers`: it reads the holders of its gapless
   series and, when a holder of the last read is gone (a task ended `done` or `canceled` and gave its number back) or
   no read ran yet since the start, starts `gapScan` and starts no task of the project while it is in flight
-  (`gapScans`). Reading the store state, not an event, keeps a waiter whose wait the cancel's transaction dropped from
+  (`gapState`). Reading the store state, not an event, keeps a waiter whose wait the cancel's transaction dropped from
   starting before its renumber. In the background the scan reads the base (`ClashChecks.BaseFiles`, after a fetch)
   and the holders, and `reserveMoves` gives the holders above the base's highest number the next numbers in order; a
   number on the base or below stays, so a merge moves nothing. `gapClose` applies the moves in one transaction only

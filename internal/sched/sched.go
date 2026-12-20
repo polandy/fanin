@@ -179,12 +179,9 @@ type Scheduler struct {
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
-	// stopped are the projects a consumed pause holds until they are resumed.
-	stopped map[string]bool
-	// gapScans counts the reserve gap scans in flight per project; dispatch waits for them (SCENARIOS CH-74).
-	gapScans map[string]int
-	// gapSeen are the holders of each project's gapless series at its last gap scan or dispatch.
-	gapSeen                map[string]map[string][]store.Reservation
+	// stopped are the projects a consumed pause holds until they are resumed; gaps the reserve gap scans (CH-74).
+	stopped                map[string]bool
+	gaps                   gapState
 	retryAt, deferredSince time.Time
 	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
 	reconcileAt, retentionAt time.Time
@@ -243,8 +240,7 @@ type Scheduler struct {
 	verifyOut   map[model.TaskID]VerifyOutcome
 	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
 	verifyWaits map[model.TaskID]string
-	// repairs counts the reconcile repairs per task and reason, quiet is the last event of each task the loop itself
-	// caused in escalating (SCENARIOS WD-11).
+	// repairs counts the reconcile repairs per task and reason, quiet the last event the loop caused (WD-11).
 	repairs map[model.TaskID][]store.Repair
 	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
@@ -290,7 +286,7 @@ type Scheduler struct {
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
-		stopped: map[string]bool{}, gapScans: map[string]int{}, gapSeen: map[string]map[string][]store.Reservation{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
+		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
 		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, movedRounds: map[model.TaskID]int{}, scopeChecked: map[model.TaskID]bool{}, mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
