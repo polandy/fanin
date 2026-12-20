@@ -33,7 +33,7 @@ moved methods on the scheduler (`h.s.ownerGo`, `h.s.watchStalls`), read moved st
   test files needed it; no assertion changed.
 - **Touched complex functions are split.** The lint limits gocognit to lines that differ from `origin/main`, so a
   moved function over the limit counts as new; each was split into helpers with the same control flow, and
-  `lint.gocognit` in `quality/baseline.json` drops from 122 to 111.
+  `lint.gocognit` in `quality/baseline.json` drops from 121 to 110.
 
 ## Consequences
 
