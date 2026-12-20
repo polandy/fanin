@@ -32,6 +32,8 @@ const (
 	UnparkHold Unpark = "hold_lifted"
 	// UnparkCatchUp is the catch-up after the next merge, for a PR in conflict after its nudges.
 	UnparkCatchUp Unpark = "catch_up"
+	// UnparkReserve is the merge of the tasks that hold lower numbers of the PR's gapless series (SCENARIOS CH-76).
+	UnparkReserve Unpark = "reserve_merged"
 	// UnparkOwner is the owner's answer: budget, environment, decision or conflict.
 	UnparkOwner Unpark = "owner"
 )

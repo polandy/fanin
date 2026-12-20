@@ -34,6 +34,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 		}
 		return continued{}, err
 	}
+	if held, err := s.gapHeld(ctx, p); held || err != nil {
+		return continued{held: held}, err
+	}
 	evs, err := s.d.Store.Events(ctx, task.ID)
 	if err != nil {
 		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)

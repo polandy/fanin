@@ -335,6 +335,14 @@ func TestPromptReservedSeries(t *testing.T) {
 			}
 		}
 	})
+	t.Run("CH-75_the_reserve_block_names_a_wait_on_lower_numbers_a_wait_never_a_question", func(t *testing.T) {
+		v := vars
+		v.Series = series
+		out := mustRender(t, Worker, v)
+		if !strings.Contains(out, SeriesWaitInstruction) {
+			t.Errorf("prompt lacks the series wait rule:\n%s", out)
+		}
+	})
 	t.Run("CH-52_no_series_no_block", func(t *testing.T) {
 		if out := mustRender(t, Worker, vars); strings.Contains(out, SeriesHeading) {
 			t.Errorf("prompt without series has a reserve block")
