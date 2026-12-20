@@ -51,7 +51,7 @@ test('UI-R13 one owner view', async (t) => {
 
   await t.test('OA-14 a stuck question marks its recommended option and explains each option', async () => {
     const d = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: { width: 1440, height: 900 } });
-    const p = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '.mproj', ...phone });
+    const p = await H.openPage(browser, daemon.base, { hash: '#pipeline?open=p', ready: '.mproj', ...phone });
     try {
       const card = await H.reviewTo(d.page, 'ask waits on canceled up');
       const first = card.locator('button.opt').first();
@@ -119,7 +119,7 @@ test('UI-R13 a queued task with an open question is in the Needs you band', asyn
   });
 
   await t.test('phone 390x844: the task row is on the Projects tab without tapping show', async () => {
-    const p = await H.openPage(browser, daemon.base, { hash: '#pipeline', ready: '.mproj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const p = await H.openPage(browser, daemon.base, { hash: '#pipeline?open=p', ready: '.mproj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     try {
       const row = p.page.locator('.mproj [data-id="ask"]').first();
       await row.waitFor();

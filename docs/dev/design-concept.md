@@ -100,6 +100,7 @@ A rule names a token, never a literal colour, size, radius, shadow or layer. Tok
 | `--line` | `#d8d8d8` | `#333842` | separators and the outline of cards (decoration) |
 | `--line-strong` | `#868b94` | `#7a8294` | the outline of a control: buttons, fields, options (3:1) |
 | `--accent` | `#2557d6` | `#7aa2ff` | links, focus ring, primary button, the current place, selection |
+| `--accent-bg` | `#f4f6fd` | `#1a2440` | the band tone: the context bar, an open card's head, an open section's head |
 | `--ok` `--warn` `--bad` | `#15803d` `#b45309` `#b91c1c` | `#6fcf97` `#f0a04b` `#f08080` | status of a number or a connection, as text or a dot |
 | `--scrim` | `rgba(10, 12, 16, .4)` | same | behind a modal sheet or dialog |
 | `--term-bg` `--term-fg` | `#111318` `#e3e6eb` | same | terminal output, dark in both themes |
@@ -162,7 +163,7 @@ beside the name, and is never a text colour or a state.
 | Elevation | 0: border only (page, cards). 1: `--shadow-1` (a side panel that pushes content, the live view). 2: `--shadow-2` on `--overlay` (drawer, sheet, dialog, menu). A card never has a shadow. |
 | Layers | `--z-sticky` 10, `--z-header` 30, `--z-tabbar` 35, `--z-overlay` 40, `--z-menu` 45, `--z-sheet` 50, `--z-skip` 60, `--z-splash` 70 |
 | Motion | `--dur-1` 120 ms (colour, border), `--dur-2` 200 ms (position, chevron), `--ease`; nothing loops except a loading skeleton and the header mark while reconnecting (its wedges pulse in turn; under reduced motion they stand dimmed) |
-| Targets | `--target` 44 px, `--target-main` 52 px, `--target-gap` 8 px, `--target-fine` 32 px (mouse) |
+| Targets | `--target` 44 px, `--target-main` 52 px, `--target-gap` 8 px, `--target-fine` 32 px (mouse); in the anchored accordion `--target-card` 64 px, `--target-sec` 48 px, `--target-row` 58 px |
 
 ### Platform variables
 
@@ -196,7 +197,7 @@ active and disabled; the table names what is specific.
 | **Lane band** | the owner tasks of a lane | Amber border on the owner ground, the heading "Needs you" with the count, the owner cards side by side above the lane's columns, a PR that waits for the go included (D28). |
 | **Header nav, tab bar** | where can I go | Current: `aria-current="page"` plus underline (nav) or accent and bar (tab). A tab is an icon (inline SVG) and a one-line label. Tabs: Now, Projects, Queue, Stats; Decisions, Hosts and the other views are items of the header "⋯" menu (D27). The desktop nav lists every view. |
 | **Page header** | where am I, what is this | One per view, the same everywhere: the title (`h1`, `--fs-title`), its state pill when it has one, the actions at the right, one meta line under it. From 1100 px breadcrumbs sit above the title, by structure and not by history (`Projects / quill / quill-cdn-1`): a `nav` with an `ol`, "/" separators in `--muted`, the last item `aria-current="page"`; a top-level view has none. At 1099 px and below the up bar replaces them. There is no "← Back" link (D24). |
-| **Up bar** | the parent on phone and tablet | Sticky under the app header, 44 px: "‹ <parent>" as a link to the structural parent, the current title cut to one line, the state pill. It is also the context bar the task page's sections scroll under. A top-level view (a tab) has none. |
+| **Up bar** | the parent on phone and tablet | Sticky under the app header, 44 px: "‹ <parent>" as a link to the structural parent, the current title cut to one line, the state pill. Until it is built, the context bar of the anchored accordion is the bar the task page's sections scroll under. A top-level view (a tab) has none. |
 | **Link** | a way to another page | Inside fanin a project name opens the project page, a task id the task page and "#n" of a PR the task that owns it, everywhere the name or id is drawn. A link that leaves fanin (repository, PR, branch, commit on the forge) carries "↗", opens a new tab (`rel="noopener"`) and its accessible name ends with "(GitHub, new tab)". One target per click (D25). |
 | **Live indicator** | the state of the event stream | Dot and words: "live · updated 4 s ago", "reconnecting…", "offline · last data 10:42". |
 | **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
@@ -214,6 +215,8 @@ active and disabled; the table names what is specific.
 | **Time split** | where a gating task's time went | One 14 px bar of buckets (worker fixes, CI and catching up, review, other waits) with the minutes in a legend beside it; inside a disclosure on the task page. |
 | **Now box** | what the task's state means and what to do | Eyebrow "Now", the daemon's reason as a sentence, facts, then the actions. The one place for owner actions on a task. |
 | **Disclosure** | a fold | Marker, label and count ("Reviewed (14)"). Its open state survives a live update. |
+| **Anchored accordion** | cards or sections that open in place and can hold more than five rows or a screen (`disclosure.js`) | Phone and tablet (up to 1099 px): one open item per level, two levels at most (card, then section, then rows). Nothing is open at first; a closed item keeps its one summary line with the counts in fixed places. The head is a button inside an `h2` (card) or `h3` (section) with `aria-expanded` and `aria-controls`; the open card has the accent frame and its head the band tone (`--accent-bg`), the open card's head reads "Collapse" and the card ends with "Collapse <name>". Closed and "changed since you looked": the accent dot (`aria-hidden`) and the words ("Changed: 2 running · 6 queued"), cleared on open (never amber, P3). After Back, Collapse or Escape: the "you were here" ring (inset accent) on the head until the next tap. From 1100 px one open per level still holds, without the context bar. Section 5 has the rule. |
+| **Context bar** | where am I inside an open item (phone and tablet) | Sticky under the app header (`--z-sticky`; top of its column in the tablet split), on the band tone: "‹ <parent>" (closes the item the way Back does), the item's name with its colour rule, the position line "<name> · <section>" as a polite live region, and from four sections the sections as chips (44 px, 8 px apart, wrapping, never a sideways scroller) with `aria-current="true"` on the current one. A `nav` labelled "Where you are". Only while an item is open. |
 | **KPI card, stat line** | a number with its target | Value, target, status as a dot and a word (on target, target missed, worse than before, too little data); loading skeleton; read error with Retry. |
 | **Table** | rows of numbers | Header in meta size, numbers right-aligned and tabular. Below 700 px it becomes a list: no header row, each cell labelled with its column name; only a table marked as wide by design scrolls inside its own box. |
 | **Empty state** | nothing to show | One muted line in a section; a dashed box for a whole view. Cause and next step (section 7). |
@@ -238,6 +241,20 @@ active and disabled; the table names what is specific.
 - **Focus.** One ring for everything: `2px solid var(--accent)`, offset 2 px, on `:focus-visible` only. Opening an
   overlay or a routed page moves focus to its title; closing returns it to the control that opened it, or to `main`
   when that is gone. Focus never lands on something hidden.
+- **Anchored accordion (phone and tablet).** Applies to every card, section or fold that opens in place and can hold
+  more than five rows or a screen: Projects cards and the task page sections now; Now sections, Queue chains, Hosts
+  cards and Stats groups follow. Nothing is open by default on Projects; the task page's owner card or Now card is
+  never folded and its sections start closed; a link that names an item (a chip, a deep link
+  `#projects?open=<p>&section=<s>` or `#task/<id>?section=<s>`) opens that one, and one that names an unknown item
+  opens nothing. One open per level: opening another closes the first; a card opens on its first list with entries
+  (Running, else In gate, else Waiting). After open the head scrolls to the top under the context bar when it lies
+  outside the top 40 % of the view, and focus stays on it. Back, Collapse and Escape (which closes the innermost
+  item) give back the scroll saved when the first item opened and focus the head with the ring; a second tap on the
+  head closes in place. Opening a level-1 item adds one history entry, any switch replaces it, so browser back closes
+  the open item first and a second back leaves the view. Open item, section, scroll and focus live in the page session
+  and survive every live re-render (P4); an open item that vanishes from the snapshot closes and focus goes to `main`.
+  Under reduced motion the scroll jumps and the chevron turns without a transition. Targets: card heads 64 px
+  (`--target-card`), section heads 48 px (`--target-sec`), rows 58 px (`--target-row`), chips 44 px, 8 px apart.
 - **No hover-only action or information.** Hover may add emphasis. Whatever a `title` says is also reachable by touch
   and keyboard: visible text, or the detail one tap away. A `title` holds only the longer form of what is visible
   (the absolute time of "3 h", a full id).
@@ -386,6 +403,7 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D33 | The Stats range on a phone: nine chips wrapping into three rows, a select, or a fixed row? | One row of four equal buttons, 24h, 7d, 30d and More; More names the chosen preset and opens a sheet with every preset and the calendar (fanin-1052, Variant A approved 2026-12-17). | The quick filters stay one tap away and the row never wraps or scrolls. |
 | D34 | Many projects: chips with "+N", chips on the desktop and a button on the phone, or one multiselect button? | One multiselect button on every device (fanin-1052). | It never grows with the number of projects, so it cannot overflow at 360 px, and it is one pattern. |
 | D35 | The header's brand: the word "fanin" as text, or the logo? | The brand horizontal lockup in the h1 at a 28 px mark (mark and wordmark from 700 px, the mark alone below), tokens `--mark` and `--brand-amber`, an `sr-only` "fanin", no link; the first-load splash hands its logo over to it (variant C "Merge"); the wedges pulse while the stream is not live (owner 2026-12-16, [ui.md](spec/ui.md#header-logo-scenarios-ui-r50), [web-splash.md](spec/web-splash.md#handoff)). | The brand appears where the owner looks first, and the splash ends where the app begins instead of fading out; the header keeps its height, so nothing shifts. |
+| D36 | Phone panels that open in place (Projects cards, task page sections): plain accordion, progressive disclosure, a bottom sheet with snap points, or an anchored accordion? | The anchored accordion with the context bar (owner 2026-12-17, variant D of the canvas "Mobile panels that keep orientation"): one open per level, the scroll saved at open given back on close, back closes first, the changed marker in the accent. | Measured on the render fixtures: one open fold took Projects from 1 257 to 6 157 px and two cards stayed open together; closing never returned to the row the owner came from. |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail

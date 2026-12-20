@@ -501,7 +501,7 @@ const isKnownRoute = (h) => VIEWS.includes(viewPart(h)) || REDIRECTS.includes(h)
 export function route() {
   const h = location.hash.replace(/^#/, '');
   for (const prefix of TASK_ROUTES) {
-    if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length)) };
+    if (h.startsWith(prefix)) return { view: 'task', id: decodeURIComponent(h.slice(prefix.length).split('?')[0]) };
   }
   if (h.startsWith(VERIFY_ROUTE)) {
     const [project, feature] = h.slice(VERIFY_ROUTE.length).split('/').map(decodeURIComponent);

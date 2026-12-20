@@ -47,11 +47,11 @@ test('UI-R15 PR capacity and the queued reason', async (t) => {
   });
 
   await t.test('390x844: the card shows PRs and the fold reason line', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '.mproj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page }) => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline?open=full', ready: '.mproj', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page }) => {
       const card = page.locator('.mproj[data-project="full"]');
       assert.match(await card.locator('.mproj-h').innerText(), /PRs 4\/4/);
       assert.strictEqual(await page.locator('.mproj[data-project="nolimit"] .mproj-h').innerText().then((s) => /PRs/.test(s)), false);
-      assert.strictEqual(await card.locator('.mstub .fold-why').first().innerText(), '7 wait on PR limit · 2 in chains');
+      assert.strictEqual(await card.locator('.msec[data-sec="waiting"] .fold-why').first().innerText(), '7 wait on PR limit · 2 in chains');
     });
   });
 

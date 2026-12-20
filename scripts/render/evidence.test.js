@@ -29,7 +29,7 @@ test('VF-40 the task page shows the evidence panel and the verify stage', async 
   const open = (hash) => H.openPage(browser, daemon.base, { hash, ready: '#taskpage[data-ready]', clock: NOW, timezoneId: 'UTC' });
 
   await t.test('verdict, reasons, screenshot, terminal text, side effects, newest head first, stale note', async () => {
-    const { context, page } = await open('#task/ev1');
+    const { context, page } = await open('#task/ev1?section=checks');
     try {
       const panel = page.locator('.tp-evidence');
       await panel.locator('pre.ev-term').filter({ hasText: 'error: 500' }).waitFor();
@@ -49,7 +49,7 @@ test('VF-40 the task page shows the evidence panel and the verify stage', async 
   });
 
   await t.test('a task without evidence says so', async () => {
-    const { context, page } = await open('#task/none');
+    const { context, page } = await open('#task/none?section=checks');
     try {
       await page.locator('.tp-evidence', { hasText: 'No verify evidence yet.' }).waitFor();
       assert.strictEqual(await page.locator('.stages div[data-verify]').count(), 0);

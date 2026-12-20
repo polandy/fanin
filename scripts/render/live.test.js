@@ -27,7 +27,7 @@ async function stub() {
   return daemon;
 }
 
-const open = (browser, daemon, ctx) => H.openPage(browser, daemon.base, { hash: '#task/run1', ready: '#taskpage[data-ready]', clock: NOW, timezoneId: 'UTC', ...ctx });
+const open = (browser, daemon, ctx) => H.openPage(browser, daemon.base, { hash: '#task/run1?section=activity', ready: '#taskpage[data-ready]', clock: NOW, timezoneId: 'UTC', ...ctx });
 const text = (page, sel) => page.locator(sel).innerText().then((s) => s.replace(/\s+/g, ' ').trim());
 const frame = (t, viewers = 1) => ({ run_id: 'r1', text: t, at: NOW.toISOString(), viewers });
 
@@ -53,7 +53,7 @@ test('UI-R29 the live view', async (t) => {
   t.after(async () => { await browser.close(); daemon.close(); });
 
   await t.test('phone: a half-height sheet under the task header, no sideways scroll', async () => {
-    const { context, page, errors } = await open(browser, daemon, PHONE);
+    const { context, page, errors } = await open(browser, daemon, { ...PHONE, hash: '#task/run1' });
     try {
       const btn = page.locator('.tp-live');
       assert.strictEqual(await btn.count(), 1, 'a running task has the Live button');
@@ -199,8 +199,8 @@ test('UI-R29 the live view', async (t) => {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll');
         const bg = await page.locator('#live-view .live-term').evaluate((n) => getComputedStyle(n).backgroundColor);
         assert.match(bg, /rgb\((\d|[1-4]\d),/, 'the terminal is dark: ' + bg);
-        await page.locator('.tp-prompt summary').click();
-        assert.ok(await page.locator('.tp-prompt').evaluate((n) => n.open), 'the task page stays usable');
+        await page.locator('.tp-sec[data-sec="text"] .tp-sec-h').click();
+        await page.locator('.tp-sec[data-sec="text"] .tp-text').waitFor();
         assert.deepStrictEqual(errors, []);
       } finally {
         await page.locator('#live-view .live-close').click().catch(() => {});
