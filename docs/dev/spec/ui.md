@@ -649,7 +649,9 @@ walk (Needs you) does not offer it; its cards keep one row of owner actions.
   dark token set twice (`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`). `--overlay`
   is the surface of the drawer, the sheet and the ⋯ menu: the card colour in light, a lighter step than the card in dark.
 - **Install.** `manifest.webmanifest` (served as `application/manifest+json`), `icon-192.png`, `icon-512.png`,
-  `apple-touch-icon.png`, `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
+  `apple-touch-icon.png`, `favicon.svg` and `favicon.ico` (`rel=icon`) are copies of `docs/brand/icon`, the one source
+  (`make sync-icons`; a Go test fails on drift; the manifest has no maskable icon, the brand set has none with safe
+  padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
   No service worker: the UI needs the daemon, so offline has nothing to show (decision E-M6).
 
 ## Focus, dialogs and names (SCENARIOS UI-R14a)

@@ -222,3 +222,10 @@ ui-unit:
 # touches internal/api/web, run by the `render` CI job.
 ci-ui:
 	scripts/ci-ui.sh render
+
+# Refresh the web UI's icons from docs/brand/icon (the single source); TestUIR14d_IconsAreTheBrandFiles checks equality.
+.PHONY: sync-icons
+sync-icons:
+	cp docs/brand/icon/favicon.svg docs/brand/icon/favicon.ico docs/brand/icon/apple-touch-icon.png internal/api/web/
+	cp docs/brand/icon/fanin-icon-192.png internal/api/web/icon-192.png
+	cp docs/brand/icon/fanin-icon-512.png internal/api/web/icon-512.png

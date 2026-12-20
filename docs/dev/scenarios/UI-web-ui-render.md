@@ -321,6 +321,14 @@
 - Source: the owner's review of 2026-12-02 (U13, M22, D10, M25, decision E-M6) and the split of UI-R14 of 2026-12-05.
   Test: `scripts/render/install.test.js`, `attention_test.go` `TestUIR13RedGateKind`, `web_routes_test.go`. Mark: CHANGES (new).
 
+**UI-R14d**
+- Brand icons. `index.html` links `favicon.svg` and `favicon.ico` as `rel=icon`; `/ui/favicon.svg`, `/ui/favicon.ico`,
+  `/ui/apple-touch-icon.png`, `/ui/icon-192.png` and `/ui/icon-512.png` answer 200 with their type and the bytes of
+  `docs/brand/icon` (`make sync-icons` copies them); an unknown `/ui/icon-x.png` is 404; `/favicon.ico` redirects to
+  `/ui/favicon.ico`. The render check loads every icon link and manifest icon without a 404.
+- Source: the owner, 2026-12-17 (the favicon did not match the logo). Test: `web_routes_test.go`
+  `TestUIR14d_IconsAreTheBrandFiles`, `scripts/render/install.test.js`. Mark: CHANGES (new).
+
 **UI-R17**
 - The Decisions view puts the owner's work first. `#decisions` has no per-project cards: the title "Decisions" with the
   open count, then "Open (n)" with every open decision across projects, important first, then oldest first ("No open
