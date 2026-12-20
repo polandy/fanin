@@ -103,7 +103,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`RC`](scenarios/RC-red-cause-lessons.md): Red-cause lessons
 - [`FX`](scenarios/FX-fix-admission.md): Fix admission
 - [`LR`](scenarios/LR-learning-loop.md): Learning loop
-- [`RH`](scenarios/RH.md): Remote hosts
+- [`RH`](scenarios/RH-remote-hosts.md): Remote hosts
 
 ## Adding a scenario
 
