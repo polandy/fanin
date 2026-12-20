@@ -592,7 +592,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a project with `serial: true`, `serial_parallel: lanes`, `lanes` ui (`paths: [internal/api/web/**]`) and
   backend (no `paths`, the default lane), `max_parallel` 2, and holders as in CH-58 (a live run or an open PR, parked
   or not), each in its task's lane.
-- Then: a ready task starts when no holder is in its lane and fewer than `max_parallel` tasks hold the project: a
+- Then: a ready task starts when no holder is in its lane, whatever the other lane holds (CH-69): a
   backend task starts beside a ui holder and a ui task beside a backend holder, while a second ui task stays queued,
   no `run_started` event, with the queue view's `lane ui busy` and the text `waits on <holder>: lane ui busy`, and
   starts on the next step after the holder's merge or cancel. A waiting task of one lane never holds back the other
@@ -645,6 +645,18 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Mark: CHANGES (new).
 
 **CH-69**
+- Given: the project of CH-64 whose backend lane has `max_parallel` or more holders that gate (open PRs waiting on
+  CI, review or merge), say five, and a queued ui task.
+- Then: the ui task starts on the next step: the in-flight cap counts per lane, so a holder only holds back tasks of
+  its own lane and every lane with a ready task gets its slot through its merge. A queued backend task still waits
+  with `waits on <a backend holder>: lane backend busy`; neither `fanin why` nor `fanin status` show the
+  project-wide `serial project, at most <n> disjoint tasks at a time through their merge` for a lanes project, they
+  name the busy lane and its holder. The same project without lanes (plain `serial` or `serial_parallel: disjoint`)
+  keeps the ui task queued as before.
+- Source: owner request 2026-12-19 (fanin-1074). Test: `internal/model/serial_lanes_test.go`,
+  `internal/sched/serial_lanes_test.go`. Mark: CHANGES (new).
+
+**CH-70**
 - Given: a PR whose only red status is `fanin/clash` (`clash with #770: number 0105 of series migrations/(\d{4})_`),
   CI and review green.
 - Then: the gate answers RED with cause `clash`, not `ci` (on GitHub, Gitea and the mirror gate; a running CI check

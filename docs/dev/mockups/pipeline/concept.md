@@ -12,7 +12,7 @@ that drags along*. Every element earns its place by one of these questions:
 
 | Question | Element |
 |---|---|
-| What needs me right now? | Insight strip on top, ranked: questions, ready PRs, failed runs, red CI that blocks others, held merges, holds, paused projects, unreadable hosts. Each line has its action. |
+| What needs me right now? | Insight strip on top, ranked: questions, ready PRs, failed runs, red CI that blocks others, held merges, holds, paused projects, unreadable hosts. Each line has its action. "PR limit" is a warn item, not amber, and the strip has no Learning item (D30, owner 2026-12-20). |
 | Where is a task in the pipeline? | Board columns **Queued rail · Running · Gate & merge · Done rail**, left to right, and a **Needs you** band per lane above them (see "Board columns" below). A moving or owner task is a card in exactly one place; queued and done tasks are counted in the rails. |
 | What waits for what? | `after` edges between nodes, drawn from the waiting task to the task it waits for; the arrowhead sits on the dependency. Red edge: that task is stuck. Dashed: dead wait (it failed or was canceled). |
 | What does a stuck task block? | Red badge with the count of open downstream tasks; downstream nodes get a red tint; the same number is in the insight line. |
@@ -40,7 +40,9 @@ that drags along*. Every element earns its place by one of these questions:
 
    "Needs you" is one column for `needs_owner`, `paused` and `failed`: all three stop until the owner acts, and a
    single column keeps the eye on one place. A gating task that is GREEN and waits for the go stays in Gating
-   with a green `go` ring and in the insight strip; it is not stuck, the gate is done.
+   with a green `go` ring and in the insight strip; it is not stuck, the gate is done. *Changed (owner 2026-12-20,
+   design concept D28): a PR that waits for the go is an owner card in the lane's Needs-you band, because everything
+   that waits for the owner belongs in one place per lane.*
 
 Filters dim non-matching nodes instead of removing them, so the layout and the edges stay stable while the eye
 jumps between "needs you" and "moving". The project filter hides whole lanes. Focus mode is the one filter that
@@ -59,7 +61,8 @@ and lay a half-empty 360 px drawer over the board. The board is therefore a flow
 | Gate & merge | 1 fr | the gating and merging cards; the pill is the gate phase word, the sub line its short reason |
 | Done rail | 152 px | one card per lane: the done count, the newest done title, the last merge, "Merged →" (Stats merged drill-down) |
 
-The owner stage (needs you, paused, failed, a question) is a band above the lane's columns. No column collapses: a
+The owner stage (needs you, paused, failed, a question, and since 2026-12-20 a PR that waits for the go, D28) is a
+band above the lane's columns. No column collapses: a
 centre column without a task says "Nothing running." or "Nothing at the gate." Card titles wrap to three lines (rail
 titles four). The page scrolls; the column head sticks under the page header; nothing scrolls sideways.
 

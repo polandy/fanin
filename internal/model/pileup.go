@@ -148,7 +148,7 @@ type Limits struct {
 	Slots    int
 	Overlap  PathsOverlap
 	// Lanes are the lane names of serial_parallel lanes and DefaultLane the lane of a task or holder whose lane is
-	// none of them: a serial project admits one task per lane, up to Slots holders (SCENARIOS CH-64).
+	// none of them: a serial project admits one task per lane, whatever the other lanes hold (SCENARIOS CH-64, CH-69).
 	Lanes       []string
 	DefaultLane string
 }
@@ -293,18 +293,14 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 }
 
 // serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
-// is in t's lane and fewer than limits.Slots hold the project; a holder's or task's unknown lane is the default lane
-// (SCENARIOS CH-64).
+// is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
+// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69).
 func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	lane := limits.LaneOf(t.Lane)
-	holders := slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.FixLane })
-	for _, o := range holders {
-		if limits.LaneOf(o.Lane) == lane {
+	for _, o := range prs {
+		if !o.FixLane && limits.LaneOf(o.Lane) == lane {
 			return Admission{Wait: o, Serial: true, Lane: lane}
 		}
-	}
-	if len(holders) > 0 && len(holders) >= limits.Slots {
-		return Admission{Wait: holders[0], Serial: true, Holders: len(holders)}
 	}
 	return Admission{Admit: true}
 }

@@ -348,17 +348,17 @@ Every RED carries its cause (`gate.Cause`): `closed` (not open, or another base)
 checks; on Gitea any other RED), `no_verify` and `verify` (the verify stage after CI, VF-10), `no_review` (a GitHub head without any review, every other check green), `review`
 (none with a verdict, or a failed one), `timeout` (a wait or poll limit) or `unposted` (a GitHub wait limit
 reached while a required check was never posted, GH-20) or `never_started` and `behind` (a required check absent
-after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56) or `clash` (the newest `fanin/clash` status of the head failed, CH-69). A conflict wins over failed checks. The scheduler picks the nudge by it.
+after `required_wait` with nothing running, on a current head or one behind the base, GH-59) or `series` (MG-30) or `reserve` (a new numbered file whose number the PR's task did not reserve, CH-53) or `learned` (a learn task's PR whose body lacks its `## Learned` section or `Learned-Cause` trailer, [learn](learn.md), LR-8) or `timing_fix` (a diff that only loosens test timing, QL-39) or `forge_outage` (runs of the head ended in `startup_failure`, GH-56) or `clash` (the newest `fanin/clash` status of the head failed, CH-70). A conflict wins over failed checks. The scheduler picks the nudge by it.
 `Result.Also` lists the causes the reasons name besides `Cause`, in the order `conflict`, `ci`, `clash`, `review`
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
 
-`fanin/clash` (`gate.ClashContext`, posted by the merge-time backstop of [sched](sched.md#a-red-faninclash-ch-69))
+`fanin/clash` (`gate.ClashContext`, posted by the merge-time backstop of [sched](sched.md#a-red-faninclash-ch-70))
 is fanin's own status, not a CI check: GitHub, Gitea and the mirror gate read its newest status apart from the CI
 checks, it never counts as CI for `no checks`, never enters `Failed`, the red-cause key or the stored CI runs, and
 its failure is the red cause `clash` with the reason `clash: <description>` and the head, without waiting for running
 CI. Beside a conflict or failed checks it rides along in `Also`. The scheduler hands it to the worker as a clash,
-never as a CI failure (CH-69).
+never as a CI failure (CH-70).
 
 ## Pre-go check on another host (SCENARIOS GT-13)
 
@@ -485,6 +485,7 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
+| Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) resets in a row | `gate unreachable` naming the count, one question (GH-94) |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |

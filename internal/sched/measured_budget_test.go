@@ -153,7 +153,7 @@ func TestMeasuredTokenBudget(t *testing.T) {
 
 	t.Run("AW-61_a_warning_that_cannot_be_written_holds_the_check_and_is_retried", func(t *testing.T) {
 		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
-		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type = 'token_over_budget'
+		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'token_over_budget')
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		h.spend(run.ID, model.Budget{BillableTokens: 300})
 		h.until(h.logged(stepFailed))

@@ -187,7 +187,7 @@ func reviewDone(state forge.CheckState) bool {
 }
 
 // hasCI reports whether checks hold a check of the project's own CI; fanin's own fanin/scope and fanin/verify
-// statuses, fanin/clash and its verify entries are none (GT-14, CH-69).
+// statuses, fanin/clash and its verify entries are none (GT-14, CH-70).
 func hasCI(checks []forge.Check) bool {
 	for _, c := range checks {
 		if c.Name != scope.Context && c.Name != VerifyContext && c.Name != ClashContext &&

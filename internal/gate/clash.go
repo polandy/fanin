@@ -3,7 +3,7 @@ package gate
 import "github.com/polandy/fanin/internal/forge"
 
 // CauseClash is a failed ClashContext status: the PR yields a path or series number to an earlier open PR
-// (SCENARIOS CH-69).
+// (SCENARIOS CH-70).
 const CauseClash Cause = "clash"
 
 // ClashContext is the commit status the merge-time backstop posts on a PR head (SCENARIOS CH-37).
@@ -40,7 +40,7 @@ func withClash(cause Cause, reasons []string, clash *forge.Check) (Cause, []Caus
 	return cause, []Cause{CauseClash}, append(reasons, why)
 }
 
-// clashReason is the reason of a failed clash status, or "" when there is none (SCENARIOS CH-69).
+// clashReason is the reason of a failed clash status, or "" when there is none (SCENARIOS CH-70).
 func clashReason(clash *forge.Check) string {
 	if clash == nil || !failed(clash.State) {
 		return ""

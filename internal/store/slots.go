@@ -50,7 +50,7 @@ func (s *Store) RecordCapacity(ctx context.Context, hosts []model.HostCapacity) 
 
 // lastCapacity is the state each host was last recorded in.
 func lastCapacity(ctx context.Context, tx *Tx) (map[string]model.HostCapacity, error) {
-	changes, err := capacityChanges(ctx, tx.tx, 0)
+	changes, err := capacityChanges(ctx, tx.evq(), 0)
 	if err != nil {
 		return nil, err
 	}
@@ -62,16 +62,16 @@ func lastCapacity(ctx context.Context, tx *Tx) (map[string]model.HostCapacity, e
 }
 
 // capacityChanges reads the capacity_changed events up to upTo (all when 0) in log order.
-func capacityChanges(ctx context.Context, q querier, upTo int64) ([]model.CapacityChange, error) {
+func capacityChanges(ctx context.Context, q eventQuerier, upTo int64) ([]model.CapacityChange, error) {
 	if upTo == 0 {
 		upTo = 1<<63 - 1
 	}
-	rows, err := q.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE type = ? AND seq <= ? ORDER BY seq`,
+	rows, err := q.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id = `+typeID+` AND e.seq <= ? ORDER BY e.seq`,
 		string(model.EventCapacityChanged), upTo)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the capacity events: %w", err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := q.all(ctx, rows)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the capacity events: %w", err)
 	}
@@ -107,7 +107,7 @@ func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPl
 	if horizon.IsZero() {
 		return nil, nil
 	}
-	changes, err := capacityChanges(ctx, q, upTo)
+	changes, err := capacityChanges(ctx, eventQuerier{querier: q, names: p.names, fill: true}, upTo)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +121,7 @@ func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPl
 			since = prev
 		}
 		var firstNs int64
-		if err := q.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM events WHERE type = ? AND seq > ? AND seq <= ?`,
+		if err := q.QueryRowContext(ctx, `SELECT COALESCE(MIN(at), 0) FROM events WHERE type_id = `+typeID+` AND seq > ? AND seq <= ?`,
 			string(model.EventCapacityChanged), seq, upTo).Scan(&firstNs); err != nil {
 			return nil, fmt.Errorf("store: read the new capacity events: %w", err)
 		}

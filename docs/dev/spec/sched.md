@@ -115,7 +115,7 @@ owner like any other refused widening (a scope question, or the worker's questio
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
 owner's call and widens as before; a task queued meanwhile is then judged against the widened list.
 
-#### One task per lane (CH-64 to CH-68)
+#### One task per lane (CH-64 to CH-69)
 
 `serial_parallel: lanes` (read only with `serial: true`) splits a serial project into the lanes of its `lanes`
 setting, a list of `{name, paths}`: the one lane without `paths` is the default lane. One task per lane holds the
@@ -123,10 +123,14 @@ project at a time, under the same holder rule as `serial` (a live run or an open
 and a backend task go through their merge side by side while two tasks of one lane never do. `limits(p)` sets
 `model.Limits.Lanes` (the lane names) and `DefaultLane` from `config.Project.LanesOn`; `openPRsOf` gives each holder
 its task's lane and fix-lane mark (`OpenPR.Lane`, `OpenPR.FixLane`). `model.Admit` then admits a ready task when no
-holder outside the fix lane is in its lane and fewer than `max_parallel` such holders hold the project; a task or
-holder whose lane is empty or no longer configured counts as the default lane. A refusal is the serial
-`SkipActivePR` skip with `Lane` (reason and waiting text `waits on <task>: lane <name> busy`, queue view `lane
-<name> busy`). `allowed_paths` play no part in admission: files both lanes may touch (`docs/**`,
+holder outside the fix lane is in its lane; a task or holder whose lane is empty or no longer configured counts as
+the default lane. The in-flight cap counts per lane (CH-69): holders of other lanes never count against a task, so
+five gating backend PRs leave the ui lane free and every lane with a ready task gets its slot through its merge;
+`max_parallel` (the lane count) still caps the running workers, and a gating holder takes no slot (CH-9). A refusal
+is the serial `SkipActivePR` skip with `Lane` and a holder of that lane as `Wait` (reason and waiting text
+`waits on <task>: lane <name> busy`, queue view `lane <name> busy`), which `fanin why`, the snapshot's waiting line
+and `fanin status`'s lane line all show; the project-wide `serial project, at most <n> disjoint tasks at a time
+through their merge` is the disjoint rule's and never names a lanes project's wait. `allowed_paths` play no part in admission: files both lanes may touch (`docs/**`,
 `docs/dev/openapi.yaml`) are allowed in both, and a conflict there goes through the usual base merge (GD-9, MG-7),
 never a hold. The picker tries tasks in the usual order and skips a refused one, so the highest-priority ready task
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
@@ -1274,7 +1278,7 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
-## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53, CH-69)
+## Clashes (CH-30 to CH-37, CH-45, CH-46, CH-48 to CH-53, CH-70)
 
 Parallel tasks of one project must not add the same path or the same number of a numbered series (`clash_series`,
 default `adr/(\d{4})-` and `migrations/(\d{4})_`; see [config](config.md)). `internal/clash` is the pure check; `ClashChecks` (`Deps.Clashes`,
@@ -1296,7 +1300,7 @@ counts), the files of `origin/<base>`, and posts `fanin/clash`.
   worker is told as above (also when the event exists) and the standing go merges the next green head. Otherwise the
   status is posted as success.
 
-### A red fanin/clash (CH-69)
+### A red fanin/clash (CH-70)
 
 A gate red with cause `clash` (the head's `fanin/clash` failed) is no CI red: `redPR` reads no failed CI log, counts
 no fix round and runs neither triage, breaker nor diagnosis run. `clashRed` sends the worker back with `nudge-clash`;

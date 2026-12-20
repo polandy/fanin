@@ -39,9 +39,9 @@ func (r *mergeRig) lastNudge(id model.TaskID) string {
 	return got[len(got)-1]
 }
 
-// see SCENARIOS CH-69
+// see SCENARIOS CH-70
 func TestClashRedFixRound(t *testing.T) {
-	t.Run("CH-69_a_red_clash_hands_the_worker_the_clash_and_reads_no_CI_log", func(t *testing.T) {
+	t.Run("CH-70_a_red_clash_hands_the_worker_the_clash_and_reads_no_CI_log", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), clashRedPR("h1"))
 		fl := &fakeFailLog{log: "build\tgo test\tFAIL x\n"}
 		r.failLog = fl
@@ -71,7 +71,7 @@ func TestClashRedFixRound(t *testing.T) {
 		}
 	})
 
-	t.Run("CH-69_a_clash_the_worker_cannot_resolve_goes_to_the_owner", func(t *testing.T) {
+	t.Run("CH-70_a_clash_the_worker_cannot_resolve_goes_to_the_owner", func(t *testing.T) {
 		r := prRig(t, mergeConfig(), clashRedPR("h1"))
 		fl := &fakeFailLog{}
 		r.failLog = fl
@@ -95,9 +95,9 @@ func TestClashRedFixRound(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-69
+// see SCENARIOS CH-70
 func TestClashRedNote(t *testing.T) {
-	t.Run("CH-69_a_clash_red_without_its_reason_still_names_the_rule", func(t *testing.T) {
+	t.Run("CH-70_a_clash_red_without_its_reason_still_names_the_rule", func(t *testing.T) {
 		got := clashRedNote(gate.Result{Reasons: []string{"odd"}})
 		if !strings.HasPrefix(got, "odd; ") || !strings.Contains(got, "yields") {
 			t.Errorf("note = %q, want the reasons and the yield rule", got)
@@ -105,7 +105,7 @@ func TestClashRedNote(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-69
+// see SCENARIOS CH-70
 func TestClashRedReason(t *testing.T) {
 	got, err := gateReason(gate.CauseClash)
 	if err != nil || got != model.ReasonConflict {

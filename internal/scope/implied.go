@@ -54,7 +54,7 @@ var Registries = []Registry{{
 	Type: "EventType",
 	File: "internal/model/event.go",
 	Fixtures: []string{"scripts/render/stream-types.json", "internal/api/testdata/snapshot.golden.json",
-		"internal/api/openapi.yaml", "docs/dev/openapi.yaml"},
+		"docs/dev/openapi.yaml"},
 }}
 
 var (

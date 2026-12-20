@@ -262,8 +262,10 @@ func TestRestartFacts(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		leanEventsOn(t, old)
 		createTasks(t, old, holderA, holderB)
 		createFactRuns(t, old, holderA)
+		leanEventsOff(t, old)
 		for _, col := range []string{"effort", "hint_is_prompt"} {
 			if _, err := old.db.ExecContext(ctx, `ALTER TABLE runs DROP COLUMN `+col); err != nil {
 				t.Fatal(err)

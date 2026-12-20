@@ -55,7 +55,7 @@ func (s *Store) EventRates(ctx context.Context, since time.Time) ([]EventRate, e
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT type, COUNT(*) FROM events WHERE seq >= ? GROUP BY type`, from)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+typeName+`, COUNT(*) FROM events e WHERE e.seq >= ? GROUP BY +e.type_id`, from)
 	if err != nil {
 		return nil, fmt.Errorf("store: count events since %s: %w", since.Format(time.RFC3339), err)
 	}
@@ -86,8 +86,8 @@ func (s *Store) TopEventSource(ctx context.Context, typ model.EventType, since t
 	}
 	var top EventTop
 	var id string
-	err = s.db.QueryRowContext(ctx, `SELECT project, task_id, COUNT(*) AS n FROM events WHERE type = ? AND seq >= ?
-		GROUP BY project, task_id ORDER BY n DESC, project, task_id LIMIT 1`, string(typ), from).Scan(&top.Project, &id, &top.Count)
+	err = s.db.QueryRowContext(ctx, `SELECT `+projectName+` AS p, e.task_id, COUNT(*) AS n FROM events e
+		WHERE e.type_id = `+typeID+` AND e.seq >= ? GROUP BY e.project_id, e.task_id ORDER BY n DESC, p, e.task_id LIMIT 1`, string(typ), from).Scan(&top.Project, &id, &top.Count)
 	if err != nil {
 		return EventTop{}, notFound(err, "events of type", string(typ))
 	}

@@ -235,7 +235,7 @@ func TestLoad(t *testing.T) {
 			StatusURL: "https://www.githubstatus.com/api/v2/components.json", StatusComponent: "Actions",
 			StatusInterval: Duration(5 * time.Minute)}
 		gt := GiteaGate{PollInterval: Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
-		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true, NetworkOutage: Duration(2 * time.Hour)}, beta.Gate); diff != "" {
+		if diff := cmp.Diff(Gate{GitHub: gh, Gitea: gt, ReviewParallel: true, NetworkOutage: Duration(2 * time.Hour), RateLimitResets: 3}, beta.Gate); diff != "" {
 			t.Errorf("gate (-want +got):\n%s", diff)
 		}
 		if beta.ReviewKind != ReviewKindClaude {

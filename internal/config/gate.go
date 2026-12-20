@@ -53,6 +53,8 @@ type Gate struct {
 	OwnerPathsFile string `yaml:"owner_paths_file,omitempty"`
 	// NetworkOutage bounds how long the gate waits out a forge network outage before it asks the owner (GH-57).
 	NetworkOutage Duration `yaml:"network_outage"`
+	// RateLimitResets is how many forge rate-limit resets in a row the gate waits out before it asks the owner (GH-94).
+	RateLimitResets int `yaml:"rate_limit_resets"`
 }
 
 // GitHubGate are the pending-check limits of a GitHub gate (GH-7).
