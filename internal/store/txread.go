@@ -24,8 +24,8 @@ func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, er
 
 // LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.
 func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := scanEvent(t.tx.QueryRowContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor,
-		attrs FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1`, string(id), string(typ)))
+	ev, err := t.evq().one(ctx, t.tx.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ?
+		AND +e.type_id = `+typeID+` ORDER BY e.seq DESC LIMIT 1`, string(id), string(typ)))
 	if err != nil {
 		return model.Event{}, notFound(err, "event "+string(typ)+" of task", string(id))
 	}

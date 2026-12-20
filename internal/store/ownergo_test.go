@@ -47,7 +47,9 @@ func TestOwnerGoHeadFact(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
+		leanEventsOn(t, old)
 		createTasks(t, old, holderA, holderB)
+		leanEventsOff(t, old)
 		exec := func(q string, args ...any) {
 			t.Helper()
 			if _, err := old.db.ExecContext(ctx, q, args...); err != nil {

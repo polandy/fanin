@@ -2,7 +2,7 @@
 
 fanind turns a red cause that keeps coming back in one project into one ordinary PR task, the **learn task**, whose
 worker lands the smallest durable prevention: a verify step, a lint rule, a test, or, where no check can catch it, a
-clearer project instruction. Decision: [ADR-0020](../adr/0020-learning-loop.md). Scenarios: [`LR`](../scenarios/LR.md).
+clearer project instruction. Decision: [ADR-0020](../adr/0020-learning-loop.md). Scenarios: [`LR`](../scenarios/LR-learning-loop.md).
 Builds on the red causes of the [stats](stats.md) and the checklist of the [prompt](prompt.md#lessons).
 
 ## Config

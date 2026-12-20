@@ -58,7 +58,7 @@ func rollupRig(t *testing.T) (*Store, *clock.Manual) {
 	return s, clk
 }
 
-// see SCENARIOS SQ-45.
+// see SCENARIOS SQ-47.
 func TestTokenTotalsDailyRollup(t *testing.T) {
 	ctx := context.Background()
 	book := func(t *testing.T, s *Store, us ...model.TokenUsage) {
@@ -78,7 +78,7 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 	head := model.TokenUsage{Project: project, TaskID: usageTask, Model: usageModelB, Phase: model.PhaseReview,
 		Label: usageReviewLabel, TokenCount: model.TokenCount{Input: 3, CacheRead: 40, Output: 2}}
 
-	t.Run("SQ-45_totals_equal_the_full_scan_across_days_and_a_row_that_grows_over_midnight", func(t *testing.T) {
+	t.Run("SQ-47_totals_equal_the_full_scan_across_days_and_a_row_that_grows_over_midnight", func(t *testing.T) {
 		s, clk := rollupRig(t)
 		book(t, s, worker, head)
 		assertRollupEqualsScan(t, s)
@@ -97,7 +97,7 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 		assertRollupEqualsScan(t, s)
 	})
 
-	t.Run("SQ-45_a_deleted_or_rewritten_ledger_row_moves_the_rollup_with_it", func(t *testing.T) {
+	t.Run("SQ-47_a_deleted_or_rewritten_ledger_row_moves_the_rollup_with_it", func(t *testing.T) {
 		s := usageRig(t)
 		book(t, s, worker, head)
 		if _, err := s.db.ExecContext(ctx, `UPDATE token_usage SET model = 'sonnet', usd_eq = 1.5 WHERE label = ?`, usageReviewLabel); err != nil {
@@ -110,7 +110,7 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 		assertRollupEqualsScan(t, s)
 	})
 
-	t.Run("SQ-45_a_rollup_write_error_fails_the_ledger_write_and_books_nothing", func(t *testing.T) {
+	t.Run("SQ-47_a_rollup_write_error_fails_the_ledger_write_and_books_nothing", func(t *testing.T) {
 		s := usageRig(t)
 		book(t, s, worker)
 		if _, err := s.db.ExecContext(ctx, `DROP TABLE token_usage_daily`); err != nil {
@@ -130,7 +130,7 @@ func TestTokenTotalsDailyRollup(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SQ-45: migration 0106 backfills the rollup from the ledger rows already there.
+// see SCENARIOS SQ-47: migration 0106 backfills the rollup from the ledger rows already there.
 func TestTokenUsageDailyMigrationBackfills(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "fanin.db")

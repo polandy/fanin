@@ -150,7 +150,7 @@ func (t *Tx) AddWorkerTokens(ctx context.Context, id model.RunID, input, output 
 }
 
 // TokenTotals sums the ledger per project, task shape, model and phase from token_usage_daily, which the ledger's
-// triggers keep exact (SCENARIOS SQ-45), so the cost does not grow with the number of usage rows.
+// triggers keep exact (SCENARIOS SQ-47), so the cost does not grow with the number of usage rows.
 func (s *Store) TokenTotals(ctx context.Context) ([]model.TokenTotal, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT project, shape, model, phase, SUM(calls), SUM(missing),
 		SUM(model_calls), SUM(late_calls), SUM(subagent_tokens), SUM(input_tokens), SUM(cache_creation_tokens),

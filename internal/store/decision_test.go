@@ -350,7 +350,7 @@ func TestDecisionSettleFaultsOA96(t *testing.T) {
 	})
 	t.Run("OA-96_a_failed_event_is_an_error", func(t *testing.T) {
 		s, _ := decisionRig(t)
-		fault(t, s, `CREATE TRIGGER f BEFORE INSERT ON events WHEN NEW.type = 'decision_reviewed'
+		fault(t, s, `CREATE TRIGGER f BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'decision_reviewed')
 			BEGIN SELECT RAISE(ABORT, 'injected'); END`)
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
 			_, err := tx.ConfirmMergedDecisions(ctx, "t1", 1)

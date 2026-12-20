@@ -1,4 +1,4 @@
--- Daily sums of the token ledger per UTC day, project, shape, model and phase (SCENARIOS SQ-45). Triggers on
+-- Daily sums of the token ledger per UTC day, project, shape, model and phase (SCENARIOS SQ-47). Triggers on
 -- token_usage keep it exact in the ledger write's own statement, so every writer and a failed rollup write rolls back.
 
 CREATE TABLE token_usage_daily (

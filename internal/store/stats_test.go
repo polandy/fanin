@@ -142,10 +142,7 @@ func TestUpdateStats(t *testing.T) {
 	})
 	t.Run("SF-5_an_unreadable_event_is_an_error", func(t *testing.T) {
 		s := statsRig(t)
-		if _, err := s.db.ExecContext(ctx, `INSERT INTO events (type, project, task_id, run_id, at, detail, from_state,
-			to_state, actor, attrs) VALUES ('merged', ?, 't1', '', 1, '', '', '', '', '{"nope":"x"}')`, project); err != nil {
-			t.Fatal(err)
-		}
+		rawEvent(t, s, model.EventMerged, project, "t1", 1, "", "", `{"nope":"x"}`)
 		if _, err := s.UpdateStats(ctx); !errors.Is(err, ErrCorrupt) {
 			t.Errorf("UpdateStats = %v, want ErrCorrupt", err)
 		}

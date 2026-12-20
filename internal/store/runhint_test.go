@@ -166,7 +166,9 @@ func TestDedupRunHintsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	leanEventsOn(t, old)
 	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, promptTask("t1", hintPrompt)) })
+	leanEventsOff(t, old)
 	total := hintDedupBatch*2 + 5
 	for i := 1; i <= total; i++ {
 		hint := hintPrompt

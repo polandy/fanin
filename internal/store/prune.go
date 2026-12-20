@@ -70,8 +70,9 @@ func (s *Store) PruneEvents(ctx context.Context, b EventPrune) (EventsPruned, er
 		}
 		if !b.DaemonBefore.IsZero() && b.Daemon > 0 {
 			res, err := tx.ExecContext(ctx, `DELETE FROM events WHERE seq IN (SELECT seq FROM events
-				WHERE task_id = '' AND seq <= ?1 AND at < ?2 AND type != ?3
-				AND seq NOT IN (SELECT MAX(seq) FROM events WHERE task_id = '' GROUP BY project, type)
+				WHERE task_id = '' AND seq <= ?1 AND at < ?2
+				AND type_id IS NOT (SELECT id FROM event_types WHERE name = ?3)
+				AND seq NOT IN (SELECT MAX(seq) FROM events WHERE task_id = '' GROUP BY project_id, type_id)
 				ORDER BY seq LIMIT ?4)`, last, toDB(b.DaemonBefore), string(model.EventCapacityChanged), b.Daemon)
 			if err != nil {
 				return fmt.Errorf("store: prune the daemon events before %s: %w", b.DaemonBefore.Format(time.RFC3339), err)
@@ -82,7 +83,7 @@ func (s *Store) PruneEvents(ctx context.Context, b EventPrune) (EventsPruned, er
 			}
 			out.DaemonEvents = int(n)
 		}
-		return nil
+		return afterEventsDeleted(ctx, tx)
 	})
 	if err != nil {
 		return EventsPruned{}, err

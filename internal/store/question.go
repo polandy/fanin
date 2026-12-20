@@ -121,7 +121,7 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 // AskedFromArbiter reports whether the question_asked event of question id carries the arbiter attr.
 func (t *Tx) AskedFromArbiter(ctx context.Context, id string) (bool, error) {
 	var n int
-	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events WHERE type = ?
+	err := t.tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM events e WHERE e.type_id = `+typeID+`
 		AND CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.question') = ? AND json_extract(attrs, '$.arbiter') = ? END`,
 		string(model.EventQuestionAsked), id, model.AttrTrue).Scan(&n)
 	if err != nil {

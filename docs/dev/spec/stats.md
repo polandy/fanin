@@ -1,6 +1,6 @@
 # Stats facts (metrics M03)
 
-Scenarios: `docs/dev/scenarios/SF.md`. Concept: the owner-approved metrics concept; this page is the part that
+Scenarios: `docs/dev/scenarios/SF-stats-facts.md`. Concept: the owner-approved metrics concept; this page is the part that
 ships with M03: the derivation, the watermark, the rebuild and the legacy parser.
 
 ## Truth and derivation

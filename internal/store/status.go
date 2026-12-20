@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
@@ -29,10 +31,14 @@ func (s *Store) Locks(ctx context.Context) ([]model.Lock, error) {
 
 // LatestEvents returns the newest event of each project, by project.
 func (s *Store) LatestEvents(ctx context.Context) ([]model.Event, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, type, project, task_id, run_id, at, detail, from_state, to_state, actor, attrs FROM events
-		WHERE seq IN (SELECT MAX(seq) FROM events GROUP BY project) ORDER BY project`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM project_latest l JOIN events e ON e.seq = l.seq`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the latest events: %w", err)
 	}
-	return scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(evs, func(a, b model.Event) int { return strings.Compare(a.Project, b.Project) })
+	return evs, nil
 }

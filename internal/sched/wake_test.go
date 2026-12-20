@@ -66,7 +66,7 @@ func TestLoopWake(t *testing.T) {
 	})
 	t.Run("WD-8_quiet_gives_up_at_once_while_a_failed_step_holds_the_loop", func(t *testing.T) {
 		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
-		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type = 'token_over_budget'
+		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'token_over_budget')
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		h.spend(run.ID, model.Budget{BillableTokens: 300})
 		h.until(h.logged(stepFailed))

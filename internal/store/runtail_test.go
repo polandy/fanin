@@ -54,6 +54,7 @@ func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...mod
 	if err != nil {
 		t.Fatal(err)
 	}
+	leanEventsOn(t, old)
 	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
 	n := 0
 	for id, state := range states {
@@ -66,6 +67,7 @@ func newTailRig(t *testing.T, states map[model.RunID]model.RunState, dirs ...mod
 			t.Fatal(err)
 		}
 	}
+	leanEventsOff(t, old)
 	if err := old.Close(); err != nil {
 		t.Fatal(err)
 	}
