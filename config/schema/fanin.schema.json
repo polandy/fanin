@@ -193,6 +193,14 @@
       ],
       "default": "2160h"
     },
+    "archive_after": {
+      "description": "how long after a task finished it stays in the live store before the daily pass moves it to the archive directory; 0s turns archiving off",
+      "anyOf": [
+        {"$ref": "settings.schema.json#/$defs/duration"},
+        {"type": "string", "enum": ["0", "0s"]}
+      ],
+      "default": "336h"
+    },
     "event_rate": {
       "description": "the alarm on a runaway event writer: one owner notice when one event type passes max_per_type events inside window",
       "type": "object",

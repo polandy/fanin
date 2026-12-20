@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 
+	"github.com/polandy/fanin/internal/archive"
+	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -76,7 +78,33 @@ func runBackup(ctx context.Context, g Globals, out cli.Output, args []string) er
 		return fmt.Errorf("backup: %w", err)
 	}
 	out.Printf("%s\n", dest)
+	if err := backupArchive(archive.DirOf(cfg.Store), filepath.Join(*dir, archive.DirName), out); err != nil {
+		return err
+	}
 	return pruneBackups(*dir, *keep, out)
+}
+
+// backupArchive copies every archive file into dst after the store copy, so the copy is at least as new as the
+// store backups beside it; an archive file is only ever extended, so one copy serves every kept store backup.
+func backupArchive(src, dst string, out cli.Output) error {
+	files, err := archive.Dir{Path: src}.Files()
+	if err != nil || len(files) == 0 {
+		return err
+	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return fmt.Errorf("backup: create the archive backup directory %s: %w", dst, err)
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(filepath.Join(src, f.Name))
+		if err != nil {
+			return fmt.Errorf("backup: read archive file %s: %w", f.Name, err)
+		}
+		if err := atomicfile.Write(filepath.Join(dst, f.Name), data, 0o600); err != nil {
+			return fmt.Errorf("backup: copy archive file %s: %w", f.Name, err)
+		}
+	}
+	out.Printf("%s (%d archive files)\n", dst, len(files))
+	return nil
 }
 
 // pruneBackups deletes all but the newest keep backups in dir; the timestamped names sort by age.

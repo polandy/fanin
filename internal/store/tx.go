@@ -144,7 +144,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 		string(task.Priority), string(labels), boolToDB(task.Upgrade), task.ChosenModel, task.ModelRule, boolToDB(task.FixLane),
 		string(task.SupersededBy), boolToDB(task.FixLane), string(task.Milestone), string(task.Size),
 		model.RankGap, task.Project); err != nil {
-		return fmt.Errorf("store: create task %q: %w", task.ID, err)
+		return archivedIDError(ctx, t.tx, task.ID, err)
 	}
 	t.touch(task.ID)
 	if err := t.createLane(ctx, task); err != nil {
