@@ -859,6 +859,11 @@
 - Source: owner request 2026-12-17 (fanin-1056). Test: `scripts/render/fixlane.test.js`,
   `scripts/render/queueexpedite.test.js`. Mark: CHANGES (new).
 
+**UI-R45**
+- Given: every route of the web UI (`#now`, `#projects`, `#pipeline`, `#queue`, `#decisions`, `#stats`, `#stats/<measure>`, `#hosts`, `#needs`, `#new`, a task page, `#verify/<p>`, `#formal/<p>`) at 360x800, 390x844 and 1194x834, with eight projects and long names.
+- Then: `document.scrollingElement.scrollWidth <= clientWidth` and no element reaches past the viewport or scrolls sideways inside itself, except an element with `data-hscroll="<reason>"` (or an allowlist entry with a reason; an empty reason fails). The failure names the element and its width. The only allowlisted element is the Statistics project row ("redesign pending, see Statistics mockup"). A UI project's PR without this check at the phone viewport is flagged by the review (`.claude/skills/pr-review/SKILL.md` 3a) and the worker prompt requires it.
+- Source: owner rule 2026-12-16, task fanin-1047. Test: `scripts/render/overflow.test.js`, `scripts/render/overflow.lib.test.js`. Mark: CHANGES (new).
+
 **UI-R40**
 - Given: the keyed pipeline and a refresh in which a task is gone, or a task moved to another project or queue group.
 - Then: the removed task's row disappears with no stale copy; the moved task is drawn once, in its new lane or group, at
