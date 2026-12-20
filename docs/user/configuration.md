@@ -230,6 +230,30 @@ An `observe: true` host appears in the fleet view with its agents and load but n
 `host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
 orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
+Keys for a remote worker host (prepared, not yet scheduled: `loop: fanin` on a remote host is still refused with
+rule `loop-fanin-local-host` until remote hosts are scheduled; the keys are read and checked now):
+
+```yaml
+hosts:
+  host-a:
+    address: host-a.example.com
+    fanin_path: /usr/local/bin/fanin   # the fanin CLI on the host
+    workdir: /srv/fanin                # run directories on the host
+    tunnel_port: 7421                  # loopback port of the reverse tunnel, 1024 to 65535, unique per host
+    mirror_dir: mirrors/host-a         # under the state dir; default mirrors/<host>; no absolute path, no ..
+```
+
+| Key | Default | Rule |
+|---|---|---|
+| `fanin_path`, `workdir` | none | absolute paths; a host that has any of the three worker keys needs all of `fanin_path`, `workdir` and `tunnel_port` once a `loop: fanin` project names it (rule `remote-host-keys`) |
+| `tunnel_port` | none | two hosts with the same port are refused (rule `tunnel-port-unique`) |
+| `mirror_dir` | `mirrors/<host>` | an absolute path or one with `..` is refused (rule `mirror-dir`) |
+
+A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-host-runtime`), no `opencode`
+kind or fallback (rule `remote-host-kind`) and no `verify_run` (rule `remote-host-verify-run`). The four keys are
+restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
+stay live.
+
 ```yaml
 forges:
   github:

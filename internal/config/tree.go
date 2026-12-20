@@ -51,6 +51,13 @@ const (
 	ruleHostObserve = "host-observe-only"
 	// ruleLanes is a lanes setting serial_parallel lanes cannot run (SCENARIOS CH-67).
 	ruleLanes = "lanes"
+	// The remote worker host rules (RH-5, RH-6).
+	ruleRemoteHostKeys      = "remote-host-keys"
+	ruleRemoteHostRuntime   = "remote-host-runtime"
+	ruleRemoteHostKind      = "remote-host-kind"
+	ruleRemoteHostVerifyRun = "remote-host-verify-run"
+	ruleTunnelPort          = "tunnel-port-unique"
+	ruleMirrorDir           = "mirror-dir"
 	// ruleLoopRemote is a loop: fanin project on a host that is not local.
 	ruleLoopRemote = "loop-fanin-local-host"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
@@ -266,8 +273,12 @@ type faninFile struct {
 
 type hostsFile struct {
 	Hosts map[string]struct {
-		Address string `yaml:"address"`
-		Observe bool   `yaml:"observe"`
+		Address    string `yaml:"address"`
+		Observe    bool   `yaml:"observe"`
+		FaninPath  string `yaml:"fanin_path"`
+		Workdir    string `yaml:"workdir"`
+		TunnelPort int    `yaml:"tunnel_port"`
+		MirrorDir  string `yaml:"mirror_dir"`
 	} `yaml:"hosts"`
 }
 
@@ -348,7 +359,8 @@ func (t tree) build() (Config, error) {
 		}
 	}
 	for name, h := range hosts.Hosts {
-		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
+		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
+			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name)}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	for name, k := range kinds.Kinds {

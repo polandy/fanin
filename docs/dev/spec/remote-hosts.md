@@ -52,7 +52,12 @@ renamed). A host that takes `loop: fanin` workers adds:
   host only `loop: bash` projects or `observe: true` use needs none of them.
 - Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
   `<state>/<mirror_dir>/<project>.git` (a bare repo).
-- `fanin_path`, `workdir` and `tunnel_port` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
+- A worker host that has some but not all of `fanin_path`, `workdir` and `tunnel_port` is refused for a `loop: fanin`
+  project; a host with none keeps the `loop-fanin-local-host` refusal. On such a project, `worker_runtime` other than
+  `hc` (rule `remote-host-runtime`), an `opencode` kind or fallback (`remote-host-kind`) and a `verify_run`
+  (`remote-host-verify-run`) are load errors. `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute
+  `mirror_dir` or one with `..` is refused (`mirror-dir`).
+- `fanin_path`, `workdir`, `tunnel_port` and `mirror_dir` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
   that changes them is named in the answer and kept at the old value.
 
 ## Worktree on the host (RH-7 to RH-10)

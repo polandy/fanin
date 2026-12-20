@@ -54,7 +54,7 @@ var topLevel = []struct {
 	{"telemetry_retention", ClassLive, func(c Config) any { return c.TelemetryRetention }},
 	{"event_retention", ClassLive, func(c Config) any { return c.EventRetention }},
 	{"archive_after", ClassLive, func(c Config) any { return c.ArchiveAfter }},
-	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
+	{"hosts", ClassLive, func(c Config) any { return liveHosts(c.Hosts) }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
 	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},
 	{"picker", ClassRestart, func(c Config) any { return c.Picker }},
@@ -93,6 +93,7 @@ func Diff(old, next Config) []Change {
 			out = append(out, Change{Key: k.key, Class: k.class})
 		}
 	}
+	out = append(out, diffHosts(old.Hosts, next.Hosts)...)
 	for _, p := range old.Projects {
 		if _, ok := next.Project(p.Name); !ok {
 			out = append(out, Change{Key: "projects." + p.Name + " removed", Class: ClassLive})
@@ -143,6 +144,7 @@ func KeepRestartOnly(next, old Config) Config {
 	out.Notify, out.Redaction, out.Forges, out.Picker, out.Triggers = old.Notify, old.Redaction, old.Forges, old.Picker, old.Triggers
 	out.TrustedProxy, out.OIDC, out.DrainTimeout, out.SelfDeploy = old.TrustedProxy, old.OIDC, old.DrainTimeout, old.SelfDeploy
 	out.API = old.API
+	out.Hosts = keepHostKeys(next.Hosts, old.Hosts)
 	out.Projects = make([]Project, len(next.Projects))
 	typ := reflect.TypeFor[Project]()
 	for i, p := range next.Projects {

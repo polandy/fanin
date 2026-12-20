@@ -200,6 +200,11 @@ type Host struct {
 	Address string `yaml:"address,omitempty"`
 	Local   bool   `yaml:"local"`
 	Observe bool   `yaml:"observe,omitempty"`
+	// FaninPath, Workdir, TunnelPort and MirrorDir are the keys of a remote worker host (RH-5, RH-6); restart-only.
+	FaninPath  string `yaml:"fanin_path,omitempty"`
+	Workdir    string `yaml:"workdir,omitempty"`
+	TunnelPort int    `yaml:"tunnel_port,omitempty"`
+	MirrorDir  string `yaml:"mirror_dir,omitempty"`
 }
 
 // Picker is the worker kind and model of the picker run.

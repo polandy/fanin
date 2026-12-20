@@ -72,6 +72,9 @@ func (t tree) checkRefs(c Config) error {
 				c.Picker.Kind, "list it under the kind's models")
 		}
 	}
+	if err := c.checkHostKeys(t.path(fileHosts)); err != nil {
+		return err
+	}
 	for i, p := range c.Projects {
 		if err := c.checkProject(t.projects[i].path, p); err != nil {
 			return err
@@ -146,6 +149,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if c.Hosts[p.Host].Observe {
 		return refErr(path, "/host", p.Host, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
 			"use another host or drop observe from "+p.Host)
+	}
+	if err := c.checkRemoteHost(path, p); err != nil {
+		return err
 	}
 	if p.Loop == LoopFanin && p.Host != HostLocal {
 		return refErr(path, "/loop", p.Loop, ruleLoopRemote, "not scheduled for project "+projectOfPath(path)+" on remote host "+p.Host,
