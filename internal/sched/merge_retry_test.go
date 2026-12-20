@@ -278,7 +278,7 @@ func TestMergeStoreRetry(t *testing.T) {
 	t.Run("RP-27_a_failed_append_of_the_merged_event_retries_the_record", func(t *testing.T) {
 		r := newMergeRig(t, mergeRetryConfig())
 		r.start()
-		r.sql(`CREATE TRIGGER fault_merged BEFORE INSERT ON events WHEN NEW.type = 'merged'
+		r.sql(`CREATE TRIGGER fault_merged BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'merged')
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		r.ready("a1", prNumber)
 		r.goMerge("a1")

@@ -12,11 +12,7 @@ import (
 // awEvent inserts an event row with raw attrs, so a test can store one the model refuses.
 func awEvent(t *testing.T, s *Store, typ model.EventType, task string, min int, from, to model.TaskState, attrs string) {
 	t.Helper()
-	if _, err := s.db.ExecContext(context.Background(), `INSERT INTO events (type, project, task_id, run_id, at, detail,
-		from_state, to_state, actor, attrs) VALUES (?, ?, ?, '', ?, '', ?, ?, '', ?)`, string(typ), project, task,
-		toDB(t0.Add(time.Duration(min)*time.Minute)), string(from), string(to), attrs); err != nil {
-		t.Fatal(err)
-	}
+	rawEvent(t, s, typ, project, task, toDB(t0.Add(time.Duration(min)*time.Minute)), string(from), string(to), attrs)
 }
 
 func seedAfterWindow(t *testing.T, s *Store) {

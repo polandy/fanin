@@ -256,8 +256,8 @@ func TestSharedRed(t *testing.T) {
 		r := sharedRig(t, &fakeFailLog{err: errors.New("log gone")}, 4)
 		r.start()
 		run := r.startPR("a1", "")
-		r.sql(`CREATE TRIGGER fault_shared BEFORE INSERT ON events WHEN NEW.type = '` +
-			string(model.EventSharedRedUnreadable) + `' BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.sql(`CREATE TRIGGER fault_shared BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = '` +
+			string(model.EventSharedRedUnreadable) + `') BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		r.f.answerFor(holdPR(50, checkBuild))
 		r.report(run, model.Result{Kind: model.ResultDonePR, PR: 50})
 		r.until(r.logged(stepFailed))

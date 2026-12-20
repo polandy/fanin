@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -26,6 +27,8 @@ const DescriptionImplied = "implied by the task: "
 
 const (
 	scenarioDir = "docs/dev/scenarios/"
+	// scenarioSep follows the ID prefix in the name of a scenario file (`LR-learning-loop.md`).
+	scenarioSep = "-"
 	specDir     = "docs/dev/spec/"
 	goTestExt   = "_test.go"
 	jsTestExt   = ".test.js"
@@ -51,7 +54,7 @@ var Registries = []Registry{{
 	Type: "EventType",
 	File: "internal/model/event.go",
 	Fixtures: []string{"scripts/render/stream-types.json", "internal/api/testdata/snapshot.golden.json",
-		"internal/api/openapi.yaml", "docs/dev/openapi.yaml"},
+		"docs/dev/openapi.yaml"},
 }}
 
 var (
@@ -69,6 +72,8 @@ type Facts struct {
 	Guard []string
 	// Read returns a repo file of the checkout; nil means none is readable. A missing file is fs.ErrNotExist.
 	Read func(path string) ([]byte, error)
+	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.
+	List func(dir string) ([]string, error)
 }
 
 // Implied is one file outside allowed_paths that Resolve took as in scope.
@@ -134,15 +139,26 @@ func testedFile(p string) string {
 	return ""
 }
 
-// citedDocs lists the scenario files of the IDs in f.Text and the spec page each links.
+// citedDocs lists the scenario files (named `<PREFIX>-<area>.md`) of the IDs in f.Text and the spec page each links.
 func citedDocs(f Facts) ([]string, error) {
-	if f.Read == nil {
+	if f.Read == nil || f.List == nil {
 		return nil, nil
+	}
+	names, err := f.List(strings.TrimSuffix(scenarioDir, "/"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("scope: list %s for the scenario IDs of the task: %w; check the checkout", scenarioDir, err)
 	}
 	var out []string
 	seen := map[string]bool{}
 	for _, m := range scenarioID.FindAllStringSubmatch(f.Text, -1) {
-		page := scenarioDir + m[1] + ".md"
+		i := slices.IndexFunc(names, func(n string) bool { return strings.HasPrefix(n, m[1]+scenarioSep) })
+		if i < 0 {
+			continue
+		}
+		page := scenarioDir + names[i]
 		if seen[page] {
 			continue
 		}
@@ -179,4 +195,19 @@ func extendsRegistry(p string, patches []forge.FilePatch) bool {
 		}
 	}
 	return false
+}
+
+// ListDir returns the names of the files in dir, for Facts.List; a missing dir is fs.ErrNotExist.
+func ListDir(dir string) ([]string, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("scope: read dir %s: %w", dir, err)
+	}
+	var out []string
+	for _, e := range entries {
+		if !e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
 }

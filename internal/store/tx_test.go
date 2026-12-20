@@ -345,7 +345,12 @@ func TestCorruptRowsAreErrors(t *testing.T) {
 		{"task priority", `UPDATE tasks SET priority = 'urgent'`, func(s *Store) error { return second(s.Task(ctx, "t1")) }},
 		{"run state", `UPDATE runs SET state = 'nap'`, func(s *Store) error { return second(s.Run(ctx, "r1")) }},
 		{"run result", `UPDATE runs SET result = '{'`, func(s *Store) error { return second(s.Runs(ctx, "t1")) }},
-		{"event type", `UPDATE events SET type = 'nap'`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"event type", `UPDATE event_types SET name = 'nap' WHERE name = 'task_created'`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		// SQ-45: an id that its dictionary does not hold.
+		{"event type id", `UPDATE events SET type_id = 9999`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"event project id", `UPDATE events SET project_id = 9999`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"event run number", `UPDATE events SET run_no = 99`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
+		{"event kept run id", `UPDATE events SET run_no = -1`, func(s *Store) error { return second(s.Events(ctx, "t1")) }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

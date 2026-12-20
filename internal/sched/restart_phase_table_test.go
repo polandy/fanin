@@ -289,7 +289,7 @@ func TestRP51GoWhileDownWithoutTheEventLog(t *testing.T) {
 			return err
 		})
 		rawSQL(t, r.path, `UPDATE event_cursors SET seq = (SELECT MAX(seq) FROM events)`)
-		rawSQL(t, r.path, `DELETE FROM events WHERE type = 'owner_go'`)
+		rawSQL(t, r.path, `DELETE FROM events WHERE type_id = (SELECT id FROM event_types WHERE name = 'owner_go')`)
 		r.restartWith(func(*fakeRuntime) {})
 		return r
 	}

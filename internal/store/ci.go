@@ -264,8 +264,9 @@ func findRevert(ctx context.Context, q ciQuerier, obs model.CIObservation, now t
 		return revertFound{}, false, nil
 	}
 	rf := revertFound{orig: orig}
-	err := q.QueryRowContext(ctx, `SELECT task_id, at FROM events WHERE project = ? AND type = ? AND detail LIKE ?
-		AND at <= ? AND at >= ? ORDER BY seq DESC LIMIT 1`, obs.Project, string(model.EventMerged), "%#"+strconv.Itoa(orig),
+	err := q.QueryRowContext(ctx, `SELECT e.task_id, e.at FROM events e WHERE e.type_id = `+typeID+`
+		AND e.project_id = `+projectID+` AND e.detail LIKE ? AND e.at <= ? AND e.at >= ? ORDER BY e.seq DESC LIMIT 1`,
+		string(model.EventMerged), obs.Project, "%#"+strconv.Itoa(orig),
 		toDB(now), toDB(now.Add(-model.RevertWindow))).Scan(&rf.task, &rf.at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return revertFound{}, false, nil

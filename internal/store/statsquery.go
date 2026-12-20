@@ -11,10 +11,11 @@ import (
 
 // statsArbiterSQL reads the arbiter questions and their answers; the type IN term lets it search events_type
 // (SCENARIOS SF-43). Arguments: asked, answered, from, to, asked, model.AttrTrue, answered.
-const statsArbiterSQL = `SELECT task_id, project, type, CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.arbiter_agreed') END, at
-	FROM events WHERE type IN (?, ?) AND at > ? AND at <= ?
-	AND CASE WHEN json_valid(attrs) THEN (type = ? AND json_extract(attrs, '$.arbiter') = ?
-		OR type = ? AND json_extract(attrs, '$.arbiter_agreed') IS NOT NULL) ELSE 0 END ORDER BY seq`
+const statsArbiterSQL = `SELECT e.task_id, ` + projectName + `, ` + typeName + `,
+	CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.arbiter_agreed') END, e.at
+	FROM events e WHERE e.type_id IN (SELECT id FROM event_types WHERE name IN (?, ?)) AND e.at > ? AND e.at <= ?
+	AND CASE WHEN json_valid(e.attrs) THEN (e.type_id = ` + typeID + ` AND json_extract(e.attrs, '$.arbiter') = ?
+		OR e.type_id = ` + typeID + ` AND json_extract(e.attrs, '$.arbiter_agreed') IS NOT NULL) ELSE 0 END ORDER BY e.seq`
 
 // statsDataUncached reads the window (from, to] from the tables (SCENARIOS SF-18): task facts by finish, ledger rows
 // by booking, PR check runs by finish and the host and class slot hours that overlap it.
@@ -166,8 +167,10 @@ func (s *Store) Interventions(ctx context.Context, project string, from, to time
 
 // interventionsBetween reads the owner_intervened events of project ("" for all) at lo < at <= hi.
 func (s *Store) interventionsBetween(ctx context.Context, project string, lo, hi int64) ([]model.InterventionRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, COALESCE(CASE WHEN json_valid(attrs) THEN json_extract(attrs, '$.kind') END, ''), at FROM events
-		WHERE type = ? AND at > ? AND at <= ? AND (? = '' OR project = ?) ORDER BY seq`,
+	rows, err := s.db.QueryContext(ctx, `SELECT e.task_id, `+projectName+`,
+		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.kind') END, ''), e.at FROM events e
+		WHERE e.type_id = `+typeID+` AND e.at > ? AND e.at <= ? AND (? = '' OR e.project_id = `+projectID+`)
+		ORDER BY e.seq`,
 		string(model.EventOwnerIntervened), lo, hi, project, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the owner interventions: %w", err)

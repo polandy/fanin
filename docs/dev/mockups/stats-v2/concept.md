@@ -82,7 +82,7 @@ One section per question. The page reads top to bottom as: is it fine, where is 
 - **States.** Loading, empty and error as today. A section whose data needs a newer fanind than the one running
   shows its cards with "Not counted yet" and the cause, never zeros.
 - **Phone.** Tiles in two columns, cards in one, the trend at full width. The longest section is about 2000 px
-  instead of 3100. No tab for Stats (unchanged); "← Now" stays.
+  instead of 3100. No tab for Stats (unchanged); "← Now" stays. *Changed by the owner on 2026-12-20 (design concept D27, D24): Stats is a tab on phone and tablet, and the back link gives way to the page header and the up bar.*
 - **Capacity and the project filter.** Slots belong to hosts. With a project chosen the section says so in one line.
 
 ### New tokens and components

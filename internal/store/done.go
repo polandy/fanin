@@ -69,13 +69,13 @@ func (s *Store) LatestEventsOf(ctx context.Context, typ model.EventType, ids []m
 		return out, nil
 	}
 	marks, args := taskMarks(ids)
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events WHERE seq IN (
-		SELECT MAX(seq) FROM events WHERE type = ? AND task_id IN (`+marks+`) GROUP BY task_id)`,
+	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.seq IN (
+		SELECT MAX(seq) FROM events WHERE +type_id = `+typeID+` AND task_id IN (`+marks+`) GROUP BY task_id)`,
 		append([]any{string(typ)}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the %s events of %d tasks: %w", typ, len(ids), err)
 	}
-	evs, err := scanAll(rows, scanEvent)
+	evs, err := s.evq().all(ctx, rows)
 	if err != nil {
 		return nil, err
 	}

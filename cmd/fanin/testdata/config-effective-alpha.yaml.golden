@@ -86,6 +86,7 @@ settings:
       max_polls: 40 # default
     review_parallel: true # default
     network_outage: 2h0m0s # default
+    rate_limit_resets: 3 # default
   oc_merge: auto # default
   loop: bash # default
   post_merge_hook: /path/to/repo/scripts/deploy.sh # projects/alpha.yaml:10
