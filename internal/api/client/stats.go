@@ -14,7 +14,7 @@ func (c *Client) StatsBreakdown(ctx context.Context, metric, by, rng, project st
 	var b wire.StatsBreakdown
 	err := call("GET /api/v1/stats/breakdown", &b, func() (*http.Response, error) {
 		return c.gen.GetStatsBreakdown(ctx,
-			&gen.GetStatsBreakdownParams{Metric: metric, By: by, Range: strPtr(rng), Project: strPtr(project)}, omitEmptyQuery)
+			&gen.GetStatsBreakdownParams{Metric: metric, By: by, Range: strPtr(rng), Project: projectSet(project)}, omitEmptyQuery)
 	})
 	return b, err
 }
@@ -23,7 +23,7 @@ func (c *Client) StatsBreakdown(ctx context.Context, metric, by, rng, project st
 func (c *Client) StatsSummary(ctx context.Context, rng, project string) (wire.StatsSummary, error) {
 	var s wire.StatsSummary
 	err := call("GET /api/v1/stats/summary", &s, func() (*http.Response, error) {
-		return c.gen.GetStatsSummary(ctx, &gen.GetStatsSummaryParams{Range: strPtr(rng), Project: strPtr(project)})
+		return c.gen.GetStatsSummary(ctx, &gen.GetStatsSummaryParams{Range: strPtr(rng), Project: projectSet(project)})
 	})
 	return s, err
 }
@@ -66,7 +66,7 @@ func (c *Client) Queue(ctx context.Context) (wire.QueueView, error) {
 func (c *Client) StatsCacheLoss(ctx context.Context, rng, project string) (wire.StatsCacheLoss, error) {
 	var l wire.StatsCacheLoss
 	err := call("GET /api/v1/stats/cache-loss", &l, func() (*http.Response, error) {
-		return c.gen.GetStatsCacheLoss(ctx, &gen.GetStatsCacheLossParams{Range: strPtr(rng), Project: strPtr(project)})
+		return c.gen.GetStatsCacheLoss(ctx, &gen.GetStatsCacheLossParams{Range: strPtr(rng), Project: projectSet(project)})
 	})
 	return l, err
 }
@@ -76,7 +76,25 @@ func (c *Client) StatsCacheLoss(ctx context.Context, rng, project string) (wire.
 func (c *Client) StatsTokenCost(ctx context.Context, rng, project string) (wire.StatsTokenCost, error) {
 	var t wire.StatsTokenCost
 	err := call("GET /api/v1/stats/token-cost", &t, func() (*http.Response, error) {
-		return c.gen.GetStatsTokenCost(ctx, &gen.GetStatsTokenCostParams{Range: strPtr(rng), Project: strPtr(project)})
+		return c.gen.GetStatsTokenCost(ctx, &gen.GetStatsTokenCostParams{Range: strPtr(rng), Project: projectSet(project)})
 	})
 	return t, err
+}
+
+// StatsCost calls GET /api/v1/stats/cost: the paid subscription against the API list-price equivalent over the
+// range, for one project when project is set (SCENARIOS SF-56).
+func (c *Client) StatsCost(ctx context.Context, rng, project string) (wire.StatsCost, error) {
+	var out wire.StatsCost
+	err := call("GET /api/v1/stats/cost", &out, func() (*http.Response, error) {
+		return c.gen.GetStatsCost(ctx, &gen.GetStatsCostParams{Range: strPtr(rng), Project: projectSet(project)})
+	})
+	return out, err
+}
+
+// projectSet is the project parameter of one project; nil for all.
+func projectSet(project string) *[]string {
+	if project == "" {
+		return nil
+	}
+	return &[]string{project}
 }

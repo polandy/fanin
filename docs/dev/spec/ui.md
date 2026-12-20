@@ -86,32 +86,68 @@ queued (`next`), needs you (`waiting`, `decisions`), running, gating (`stage` `c
 
 The stats view (`stats.js`), built on [stats](stats.md).
 
-- **URL.** `#stats?range=<r>&project=<name>`: the range is one of 1h, 12h, 24h, 2d, 7d, 30d (default 24h; an unknown
-  one is the default), the project one of `snapshot.projects` (else all). A range or project click replaces the
-  history entry (`location.replace`) and paints at once.
-- **Reads.** One `GET /api/v1/stats/view` with the range and project ([stats](stats.md) "Stats API", SF-44): the
-  summary, the health and the breakdowns `merged`, `ci_red_ratio` and the arbiter measures by project,
-  `slot_utilisation` by host and `tokens` by model in one answer, kept for 60 s per range and project and shown
-  while a newer read runs. A failed read clears the numbers and shows
-  the cause with Retry (fail closed); a 401 asks for sign-in.
-- **Layout.** A head ("Stats", the window's from and to, the project), the range switch (a button group with
-  `aria-pressed`; it scrolls sideways on a narrow screen instead of wrapping; *target D29: it wraps*; the project row carries `data-hscroll="redesign pending, see Statistics mockup"`, the one allowlisted sideways scroll of UI-R45) and the project filter (All projects plus
-  one button per project with its colour). Then six headline cards in this order: Merged PRs, Cycle time p50 (sub line
+- **URL.** `#stats?range=<r>&project=<a>&project=<b>` or `#stats?from=YYYY-MM-DD&to=YYYY-MM-DD&project=…`
+  (`statsrange.js`, UI-R46, UI-R47). The range is a chip (today, 24h, 7d, 30d, month, lastmonth, 90d, all) or one of
+  the older 1h, 12h and 2d, which keep working without a chip; from/to are whole days of the browser's zone, `to`
+  inclusive, put in order and cut at today. `project` repeats and is a set of `snapshot.projects`, in config order;
+  an unknown name is dropped and every project ticked is the same as none (all). Anything else is the default, 24h of
+  all projects. A filter change replaces the history entry (`location.replace`) and paints at once.
+- **Reads.** One `GET /api/v1/stats/view` per filter ([stats](stats.md) "Stats API", SF-44): the summary, the health,
+  the breakdowns `merged`, `ci_red_ratio` and the arbiter measures by project, `slot_utilisation` by host, `tokens` by
+  model, `token_cost`, `cost` and `data_from`, kept for 60 s per filter and shown while a newer read runs. A rolling
+  range sends `range`; This month, Last month, All and Custom send `from` (local midnight as an RFC 3339 instant with
+  the browser's offset) and `to` unless it lies in the future (then the window ends now); `tz` is the browser's IANA
+  zone, left out when it is UTC; then each `project`. All starts at the view's `data_from` once one answer named it,
+  400 days back before that. A failed read clears the numbers and shows the cause with Retry (fail closed); a 401 asks
+  for sign-in. The compare, learn and lessons cards read their own route with the set's one project, or all for a
+  larger set; learn and lessons then keep the set's projects only.
+- **Layout.** A head ("Stats", the window's from and to, the projects), the toolbar and a clip notice, then the cards.
+- **Range control (UI-R46).** A segmented control (`aria-pressed`) that wraps: Today, 24h, 7d, 30d, This month, Last
+  month, 90d, All and Custom. Custom (`aria-haspopup="dialog"`, `aria-expanded`) opens from 700 px a popover with the
+  presets beside two months and the typed fields From and To (inclusive), below 700 px a bottom sheet with the presets
+  as a grid of four and one month. Weeks start on Monday; a day before `data_from` and after today is disabled
+  ("…, no data"); the first click picks a day, the second the other end; Show applies ("Show 20 Nov – 2 Dec 2026"),
+  Cancel, Escape and the scrim close it, and focus returns to the button that opened it. Below 700 px the chips are
+  one row of four equal buttons: 24h, 7d, 30d and More, which names the chosen preset or the days when one is chosen
+  and opens the sheet. A window that starts before `data_from` gets the notice "No tokens were recorded before <day>.
+  The range counts from there." instead of zeros; All never does.
+- **Projects (UI-R47).** One Projects button on every device: "All projects", the one name, or "N projects" with
+  their colour dots and a count badge. It opens a checklist (a popover from 700 px, a bottom sheet below): All
+  projects, then each project with its tokens in the range (`cost.every_project`), 44 px rows with checkboxes. A tick
+  applies at once and keeps the focus on it; from All a tick picks that project alone; the last ticked project cannot
+  be cleared; All resets. Done (the sheet: "Show 2 projects") and Escape close it and return focus to the button.
+- **Tables (UI-R49).** Below 700 px every table of the view and its drill-down is a list (`.stats-stack`): no header
+  row, each cell carries its column name. Nothing on the page scrolls sideways at 1440, 1194, 390 and 360 px, also
+  with a panel open; the view has no `data-hscroll` element.
+- **Cards.** Then six headline cards in this order: Merged PRs, Cycle time p50 (sub line
   p85), First review ready, Zero-touch merges, Tokens per merged PR (with the USD equivalent), Slot utilisation. Each
   card shows the value, the target ("Target ≤ 45 min", "Target ≥ 60%", "Target 35–80%"; absent without a target) and
   the status as `data-status` plus a dot and a word (on target, target missed, worse than before, too little data).
   The **Throughput** card has the total and one row per project with its colour, a bar and the count, sorted by count,
-  zero-merge projects last; a project filter keeps only that row. The **Flow** card has lead time p50, cycle time
+  zero-merge projects last; a project set keeps only its rows. The **Flow** card has lead time p50, cycle time
   p50 and p85 and the service level expectation of the summary's `sle`.
 - **Cards (UI-R21).** Below throughput and flow, five cards that show only what the stats API serves (the mockup's
   nudge, blocker, phase, comparison and heatmap cards need data the API does not have yet). Each number is a line with
   label, value, target and status. **Utilisation**: slot utilisation and one row per host (busy share, bar on a 0–100%
   scale). **Quality**: first review ready, red CI on PRs and red CI by project (a project above the target has a red
-  bar). **Cost**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD, then "Per merged PR": a table of PRs, median and p90 tokens per PR for all, each project and each model, and the merged opus tasks "likely solvable by sonnet" (SF-50); it reads `token_cost` of the same view answer.
+  bar). **Tokens**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD, then "Per merged PR": a table of PRs, median and p90 tokens per PR for all, each project and each model, and the merged opus tasks "likely solvable by sonnet" (SF-50); it reads `token_cost` of the same view answer.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+- **Cost section (UI-R48).** After the cards, from the view's `cost` ([stats](stats.md) "Cost"): three tiles, Paid
+  (solid, the green tag "real spend", "$200 / month, prorated", for a set "their share of …"), API equivalent (dashed
+  outline over the hatch, tag "hypothetical", "at list prices, not charged") and Value ("×4.0", "$450 not paid"); they
+  are never summed. Without a fee Paid and Value are "–" with "no subscription in this range" and "no fee in this
+  range", never $0. A line with merged PRs, ledger rows, tokens and per merged PR paid and API. Then the trend (hatched
+  bars of the API equivalent stacked by model in the chart ramp, the paid fee as a green line; each bar is a button,
+  Enter or a click fills the readout with its numbers and a link to the tokens drill-down, again clears it), the
+  subscription limits now (a meter per window of each worker kind; an unknown reading says so and shows no meter; the
+  note that no history exists), by project and by model (API, paid, per PR; a model's bar is its cost split by token
+  kind), tokens by kind against their cost, the 10 most expensive tasks (task link, project, runs, tokens, API, paid,
+  outcome or "not finished"), the prices used with their checked day and the subscription line, and a footnote:
+  counted since `data_from`, the unpriced rows left out, cache writes priced at the 5-minute rate, the whole fee
+  counted as fanin's. `statscost.js` and `stats.css` hold it.
 - **Compare card (UI-R24).** Card before the lessons memory: marker select (newest first), window select (default 7d), the pills "N h before"
   and "N h after", and a grid Metric | Before | After | Change from `GET /api/v1/stats/compare` with `n=` per side,
   USD for tokens, "within noise" under 5% (`COMPARE_NOISE`) and "too few runs" on `too_little_data`; a change in the
@@ -122,7 +158,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   it has (why, trigger, bad and good as preformatted text, check). It is read-only; the hint names
   `fanin lessons rm <project> <id>`. Own cache and failure like the compare card; no memory says "No lesson stored yet."
 - **Drill-down (UI-R21).** Every number of a measure (headline cards, throughput total, flow values, card lines) is a
-  link to `#stats/<measure>?range=<r>&project=<name>`. It reads `tasks?metric=<m>` with the range and project (kept
+  link to `#stats/<measure>?<filter>`. It reads `tasks?metric=<m>` with the filter's parameters (kept
   60 s) and lists the tasks behind the number, worst first: task (a link to `#task/<id>`; a ledger row without a task
   reads "No task"), project, value (USD beside tokens), samples, and a sum line ("3 tasks, 9 samples"). Slot
   utilisation has no task list: its drill-down lists the hosts (`breakdown?by=host`: busy share, slot hours). From

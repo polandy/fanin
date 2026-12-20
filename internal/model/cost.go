@@ -20,6 +20,8 @@ type ListPrice struct {
 	CacheWrite float64
 	CacheRead  float64
 	Output     float64
+	// Checked is the day the price was last checked against the provider; zero when not recorded.
+	Checked time.Time
 }
 
 // CostTable is the operator's model aliases and dated prices.

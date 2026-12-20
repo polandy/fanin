@@ -861,7 +861,7 @@
 
 **UI-R45**
 - Given: every route of the web UI (`#now`, `#projects`, `#pipeline`, `#queue`, `#decisions`, `#stats`, `#stats/<measure>`, `#hosts`, `#needs`, `#new`, a task page, `#verify/<p>`, `#formal/<p>`) at 360x800, 390x844 and 1194x834, with eight projects and long names.
-- Then: `document.scrollingElement.scrollWidth <= clientWidth` and no element reaches past the viewport or scrolls sideways inside itself, except an element with `data-hscroll="<reason>"` (or an allowlist entry with a reason; an empty reason fails). The failure names the element and its width. The only allowlisted element is the Statistics project row ("redesign pending, see Statistics mockup"). A UI project's PR without this check at the phone viewport is flagged by the review (`.claude/skills/pr-review/SKILL.md` 3a) and the worker prompt requires it.
+- Then: `document.scrollingElement.scrollWidth <= clientWidth` and no element reaches past the viewport or scrolls sideways inside itself, except an element with `data-hscroll="<reason>"` (or an allowlist entry with a reason; an empty reason fails). The failure names the element and its width. No element is allowlisted (the Statistics project row was, until the Projects multiselect of UI-R47 replaced it). A UI project's PR without this check at the phone viewport is flagged by the review (`.claude/skills/pr-review/SKILL.md` 3a) and the worker prompt requires it.
 - Source: owner rule 2026-12-16, task fanin-1047. Test: `scripts/render/overflow.test.js`, `scripts/render/overflow.lib.test.js`. Mark: CHANGES (new).
 
 **UI-R40**
@@ -902,3 +902,43 @@
   attention is `confirm` with `owner` set ("<action> waits for your confirmation <id>"), before a question or a ready
   go, and its stage is `owner`; an answered or expired confirmation is gone from the next snapshot.
 - Source: owner task fanin-656. Test: `internal/api/attention_test.go`, `internal/api/confirm_session_test.go`. Mark: CHANGES (new).
+
+**UI-R46**
+- Given: the Stats view at 1440, 1194, 390 and 360 px, browser zone Europe/Zurich, the ledger starting on 10 Nov.
+- Then: the range chips are Today, 24h, 7d, 30d, This month, Last month, 90d, All and Custom; below 700 px one row of
+  24h, 7d, 30d and More, which names the chosen preset and opens a sheet. A rolling chip reads `range`; This month,
+  Last month, All and Custom read `from` and `to` as local midnights with the offset (to left out when it is in the
+  future), `tz` unless UTC, so Last month in December reads `2026-11-01T00:00:00+01:00` to `2026-12-01T00:00:00+01:00`.
+  Custom picks two days in a two-month calendar or the typed fields (days before `data_from` and after today
+  disabled), Show applies `#stats?from=…&to=…` (inclusive), Escape closes without a change and focus returns to the
+  opener. A range that starts before `data_from` shows "No tokens were recorded before <day>"; All starts there and
+  shows none. Old ranges (1h, 12h, 2d) stay valid in the URL; anything unknown is 24h.
+- Source: owner task fanin-1052 (Variant A, 2026-12-17). Test: `scripts/render/stats-range.test.js`, `scripts/render/statsrange.test.js`, `scripts/render/stats.test.js`. Mark: CHANGES (new).
+
+**UI-R47**
+- Given: the Stats view with projects p, q, z and idle.
+- Then: one Projects button names the set ("All projects", the name, "2 projects" with a count badge) and opens a
+  checklist (popover from 700 px, sheet below) of 44 px rows: All projects, then each project with its tokens in the
+  range. A tick applies at once (`#stats?…&project=q&project=z`, the read repeats `project`) and keeps the focus; Space
+  ticks; the last ticked project cannot be cleared; All resets; Escape and Done close it and focus returns to the
+  button. An unknown project in the URL is dropped.
+- Source: owner task fanin-1052. Test: `scripts/render/stats-range.test.js`, `scripts/render/statsrange.test.js`, `scripts/render/stats.test.js`. Mark: CHANGES (new).
+
+**UI-R48**
+- Given: a cost answer with a fee, prices, two projects, two models, top tasks, a series and two usage readings (one
+  unknown); and one without a subscription.
+- Then: the Cost section shows Paid (real spend, solid), API equivalent (hypothetical, dashed and hatched) and Value
+  (×factor, "$450 not paid") never summed; per merged PR; the trend with bars as buttons whose readout names the API
+  by model and the paid fee; by project and model with paid split and per PR; tokens by kind; the top tasks with "not
+  finished" for an open one; limits as meters and "unknown; no meter" for an unknown reading; the prices with the
+  checked day and the subscription line; the footnote with the unpriced rows. Without a subscription Paid and Value
+  are "–" with the reason, never $0.
+- Source: owner task fanin-1052. Test: `scripts/render/stats-range.test.js`. Mark: CHANGES (new).
+
+**UI-R49**
+- Given: the Stats view with a project set and the cost answer at 1440x900, 1194x834, 390x844 and 360x780, dark and
+  light.
+- Then: nothing scrolls sideways (the UI-R45 check), closed, with the range panel open and with the projects panel
+  open; below 700 px the tables are lists (no header, each cell labelled); on touch every toolbar target is at least
+  44 px; the cost values, labels and the projects label reach 4.5:1.
+- Source: owner task fanin-1052, owner rule 2026-12-16. Test: `scripts/render/stats-range.test.js`. Mark: CHANGES (new).

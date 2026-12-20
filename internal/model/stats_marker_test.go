@@ -61,15 +61,15 @@ func TestParseMarkerKindSF38(t *testing.T) {
 
 // TestParseSpanSF38: see SCENARIOS SF-38. The compare window is a fixed span; today is not one.
 func TestParseSpanSF38(t *testing.T) {
-	if d, err := ParseSpan(""); err != nil || d != 7*Day {
-		t.Errorf("ParseSpan(\"\") = %v, %v; want 7d", d, err)
+	if d, err := ParseCompareSpan(""); err != nil || d != 7*Day {
+		t.Errorf("ParseCompareSpan(\"\") = %v, %v; want 7d", d, err)
 	}
-	if d, err := ParseSpan("24h"); err != nil || d != Day {
-		t.Errorf("ParseSpan(24h) = %v, %v", d, err)
+	if d, err := ParseCompareSpan("24h"); err != nil || d != Day {
+		t.Errorf("ParseCompareSpan(24h) = %v, %v", d, err)
 	}
 	for _, bad := range []string{"today", "3d", "x"} {
-		if _, err := ParseSpan(bad); !errors.Is(err, ErrUnknownRange) {
-			t.Errorf("ParseSpan(%q) err = %v; want ErrUnknownRange", bad, err)
+		if _, err := ParseCompareSpan(bad); !errors.Is(err, ErrUnknownRange) {
+			t.Errorf("ParseCompareSpan(%q) err = %v; want ErrUnknownRange", bad, err)
 		}
 	}
 }

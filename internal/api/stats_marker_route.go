@@ -100,7 +100,7 @@ func statsCompare(ctx context.Context, q statsQuery) (any, error) {
 	if err != nil {
 		return nil, &badParam{name: "marker", err: errors.New("send the numeric ID of a marker from GET /api/v1/stats/markers")}
 	}
-	span, err := model.ParseSpan(q.params.Get("window"))
+	span, err := model.ParseCompareSpan(q.params.Get("window"))
 	if err != nil {
 		return nil, &badParam{name: "window", err: err}
 	}

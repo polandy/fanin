@@ -1,13 +1,14 @@
 import { pipePhone } from './pipeline-phone.js';
 import { API, el, needSignIn, readError, render, snap } from './app.js';
+import { apiParams, clipped, filterQuery, parseFilter, rangeWords } from './statsrange.js';
+import { statsToolbar } from './statsfilter.js';
+import { costSection, stackTable } from './statscost.js';
 // The Stats view (docs/dev/spec/ui.md "Stats", SCENARIOS UI-R20, UI-R21): headline, range and project, throughput, flow,
 // utilisation, quality, cost, autonomy and health, and the drill-down behind each number, read from GET /api/v1/stats;
 // the phone's Today section on Now reads the same summary for today.
 
-export const STATS_RANGES = ['1h', '12h', '24h', '2d', '7d', '30d'];
-export const STATS_DEFAULT_RANGE = '24h';
-const STATS_TODAY = 'today';
-const STATS_EMPTY_RANGE = '30d';
+const STATS_TODAY = { range: 'today', from: null, to: null, projects: [] };
+const STATS_EMPTY = { range: '30d', from: null, to: null, projects: [] };
 // STATS_TTL_MS is how long a read answer is shown before the next render reads again.
 const STATS_TTL_MS = 60 * 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -24,7 +25,7 @@ const STATS_IGNORED_FOR_EMPTY = ['slot_utilisation'];
 
 // STATS_KPIS is the headline, in order: the measure, its label and the sub line under the value.
 const STATS_KPIS = [
-  { metric: 'merged', label: 'Merged PRs', sub: (m, s) => 'in ' + rangeWords(s.range) },
+  { metric: 'merged', label: 'Merged PRs', sub: (m, s, f) => 'in ' + rangeWords(f) },
   { metric: 'cycle_time_p50', label: 'Cycle time p50', sub: (m, s) => 'p85 ' + fmtValue(metricOf(s, 'cycle_time_p85')) },
   { metric: 'first_review_ready_ratio', label: 'First review ready', sub: (m) => samplesText(m, 'reviewed PR', 'reviewed PRs') },
   { metric: 'zero_touch_ratio', label: 'Zero-touch merges', sub: () => 'no nudge, no question, one run' },
@@ -73,7 +74,7 @@ const LESSON_FIELDS = ['why', 'trigger', 'bad', 'good', 'check'];
 const LESSON_OUTCOMES = ['added', 'strengthened', 'malformed', 'rejected', 'evicted'];
 // compareChoice is the marker and window the compare card shows; no marker means the newest.
 const compareChoice = { marker: null, window: '7d' };
-const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d'];
+const COMPARE_WINDOWS = ['1h', '12h', '24h', '2d', '7d', '30d', '90d'];
 // COMPARE_NOISE is the relative change below which a before/after difference is read as noise.
 const COMPARE_NOISE = 0.05;
 // drillFrom is the hash a link of this page opened the drill-down from; closing goes back there when it is the view.
@@ -100,7 +101,15 @@ async function statsRead(route, params) {
   return resp.json();
 }
 
-const rangeParams = (range, project) => (project ? { range, project } : { range });
+// dataFrom is the first recorded day the last view answer named: the calendar disables the days before it.
+let dataFrom = null;
+const browserTZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+// filterParams is the read parameters of a filter, as pairs (a project set repeats project).
+const filterParams = (f) => apiParams(f, new Date(), dataFrom, browserTZ());
+const paramsKey = (pairs) => new URLSearchParams(pairs).toString();
+// oneProject is the read parameter of a route that takes one project: the set's one member, else all.
+const oneProject = (f) => (f.projects.length === 1 ? { project: f.projects[0] } : {});
+const inSet = (f, project) => !f.projects.length || f.projects.includes(project);
 
 // STATS_BREAKDOWNS are the splits the full view shows beside the summary: its name for it, metric and by, as
 // GET /api/v1/stats/view answers them.
@@ -131,25 +140,26 @@ function cachedRead(cache, key, read) {
   return entry;
 }
 
-// statsLoad reads the summary of range and project; full reads the whole view (summary, health and breakdowns) in
-// one round trip instead (SCENARIOS SF-44).
-function statsLoad(range, project, full) {
-  const p = rangeParams(range, project);
-  return cachedRead(statsCache, range + '\u0000' + project + '\u0000' + full, async () => {
+// statsLoad reads the summary of a filter; full reads the whole view (summary, health, breakdowns and cost) in one
+// round trip instead (SCENARIOS SF-44).
+function statsLoad(f, full) {
+  const p = filterParams(f);
+  return cachedRead(statsCache, paramsKey(p) + '\u0000' + full, async () => {
     if (!full) return { summary: await statsRead('summary', p), health: null };
     const v = await statsRead('view', p);
+    if (v.data_from) dataFrom = new Date(v.data_from);
     const split = (metric, by) => (v.breakdowns || []).find((b) => b.metric === metric && b.by === by) || { groups: [] };
-    return { summary: v.summary, health: v.health, tokenCost: v.token_cost || null,
+    return { summary: v.summary, health: v.health, tokenCost: v.token_cost || null, cost: v.cost || null,
       ...Object.fromEntries(STATS_BREAKDOWNS.map(([name, metric, by]) => [name, split(metric, by)])) };
   });
 }
 
 // drillLoad reads what a measure was computed from: the tasks, or the hosts for slot utilisation.
-function drillLoad(metric, range, project) {
-  const p = rangeParams(range, project);
-  return cachedRead(drillCache, metric + '\u0000' + range + '\u0000' + project, () => (metric === STATS_HOST_DRILL
-    ? statsRead('breakdown', { metric, by: 'host', ...p })
-    : statsRead('tasks', { metric, ...p })));
+function drillLoad(metric, f) {
+  const p = filterParams(f);
+  return cachedRead(drillCache, metric + '\u0000' + paramsKey(p), () => (metric === STATS_HOST_DRILL
+    ? statsRead('breakdown', [['metric', metric], ['by', 'host'], ...p])
+    : statsRead('tasks', [['metric', metric], ...p])));
 }
 
 // statsRetry drops the cached reads so the next render reads again.
@@ -161,13 +171,9 @@ function statsRetry() {
   render();
 }
 
-// statsFilter is the range and project of the URL (#stats?range=7d&project=x); an unknown one is the default.
-export function statsFilter() {
-  const q = new URLSearchParams(location.hash.split('?')[1] || '');
-  const range = STATS_RANGES.includes(q.get('range')) ? q.get('range') : STATS_DEFAULT_RANGE;
-  const project = snap.projects.includes(q.get('project')) ? q.get('project') : '';
-  return { range, project };
-}
+// statsFilter is the range or days and the project set of the URL (#stats?range=7d&project=x&project=y, or
+// #stats?from=2026-11-03&to=2026-11-20); anything unknown is the default.
+export const statsFilter = () => parseFilter(new URLSearchParams(location.hash.split('?')[1] || ''), snap.projects, new Date());
 
 // statsDrill is the measure of a drill-down URL (#stats/cycle_time_p50?range=7d): '' without one, null for an unknown one.
 function statsDrill() {
@@ -177,12 +183,12 @@ function statsDrill() {
   return Object.hasOwn(STATS_LABEL, metric) ? metric : null;
 }
 
-const statsHref = (range, project) => '#stats?' + new URLSearchParams(rangeParams(range, project));
-const drillHref = (metric, range, project) => '#stats/' + metric + '?' + new URLSearchParams(rangeParams(range, project));
+const statsHref = (f) => '#stats?' + filterQuery(f);
+const drillHref = (metric, f) => '#stats/' + metric + '?' + filterQuery(f);
 
 // drillLink opens the drill-down of metric; label names it when the link has no text of its own.
 function drillLink(metric, f, label, ...children) {
-  return el('a', { class: 'stats-drill-go', href: drillHref(metric, f.range, f.project), 'data-drill': metric, 'aria-label': label,
+  return el('a', { class: 'stats-drill-go', href: drillHref(metric, f), 'data-drill': metric, 'aria-label': label,
     onclick: () => { drillFrom = location.hash; } }, ...children);
 }
 
@@ -190,16 +196,16 @@ function drillLink(metric, f, label, ...children) {
 function drillClose(ev, metric, f) {
   if (ev) ev.preventDefault();
   drillReturn = metric;
-  const to = statsHref(f.range, f.project);
+  const to = statsHref(f);
   const back = drillFrom === to;
   drillFrom = null;
   if (back) history.back();
   else location.replace(to);
 }
 
-// statsGo replaces the URL with range and project, so a filter click adds no history entry, and paints at once.
-function statsGo(range, project) {
-  location.replace(statsHref(range, project));
+// statsGo replaces the URL with the filter, so a filter click adds no history entry, and paints at once.
+function statsGo(f) {
+  location.replace(statsHref(f));
   render();
 }
 
@@ -228,7 +234,6 @@ const fmtNumber = (unit, v) => (FORMAT[unit] || fmtCount)(v);
 const fmtValue = (m) => (m.value == null ? NO_SAMPLE : fmtNumber(m.unit, m.value));
 const fmtUSD = (v) => '≈ $' + v.toFixed(2);
 
-const rangeWords = (range) => (range === STATS_TODAY ? 'today' : 'the last ' + range.replace(/(\d+)/, '$1 '));
 const samplesText = (m, one, many) => (m.samples === 1 ? '1 ' + one : m.samples + ' ' + many);
 
 // targetText is the bound of a measure, e.g. "Target ≤ 45 min" or "Target 35–80%"; '' without one.
@@ -259,7 +264,7 @@ function kpiCard(k, s, f) {
     drillLink(k.metric, f, k.label + ': ' + behindWords(k.metric), el('span', { 'aria-hidden': 'true' }, '›')),
     el('div', { class: 'stats-kpi-label' }, k.label),
     el('div', { class: 'stats-kpi-value' }, valueNodes(m)),
-    el('div', { class: 'stats-kpi-sub' }, k.sub(m, s)),
+    el('div', { class: 'stats-kpi-sub' }, k.sub(m, s, f)),
     target ? el('div', { class: 'stats-kpi-target' }, target) : null,
     el('div', { class: 'stats-kpi-state' }, statusNodes(status)));
 }
@@ -270,21 +275,20 @@ const projectColor = (project) => {
 };
 
 // throughputRows is one row per project with its merges: by count, then name, so zero-merge projects come last.
-function throughputRows(breakdown, project) {
+function throughputRows(breakdown, set) {
   const counts = new Map((breakdown.groups || []).map((g) => [g.key, g.value || 0]));
-  const names = project ? [project] : [...new Set([...snap.projects, ...counts.keys()])];
+  const names = set.length ? set : [...new Set([...snap.projects, ...counts.keys()])];
   return names.map((name) => ({ name, count: counts.get(name) || 0 }))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 function throughputCard(s, breakdown, f) {
-  const project = f.project;
-  const rows = throughputRows(breakdown, project);
+  const rows = throughputRows(breakdown, f.projects);
   const max = Math.max(1, ...rows.map((r) => r.count));
   return el('section', { class: 'card stats-card stats-throughput', 'aria-label': 'Throughput' },
     el('h2', {}, 'Throughput'),
     el('p', { class: 'stats-total-line' }, el('span', { class: 'stats-total' }, drillLink('merged', f, null, fmtValue(metricOf(s, 'merged')))), ' ',
-      el('span', { class: 'muted' }, 'merged PRs in ' + rangeWords(s.range))),
+      el('span', { class: 'muted' }, 'merged PRs in ' + rangeWords(f))),
     el('ul', { class: 'stats-tp' }, rows.map((r) => el('li', { class: 'stats-tp-row' + (r.count ? '' : ' zero'), 'data-project': r.name },
       el('span', { class: 'stats-dot', 'aria-hidden': 'true', style: '--pc:' + projectColor(r.name) }),
       el('span', { class: 'stats-tp-name' }, r.name),
@@ -406,7 +410,7 @@ function moreCards(d, f) {
     statsCard('stats-quality', 'Quality', 'Reviews that pass first time and CI runs that end red.',
       statLine('first_review_ready_ratio', s, f), statLine('ci_red_ratio', s, f), subhead('Red CI by project'),
       groupRows(d.red, { none: 'No CI run in this range.', color: projectColor, over: (g) => red.target_max != null && g.value > red.target_max })),
-    statsCard('stats-cost', 'Cost', 'Billable tokens with their USD equivalent at list price.',
+    statsCard('stats-cost', 'Tokens', 'Billable tokens with their USD equivalent at list price.',
       statLine('tokens', s, f), statLine('tokens_per_merge', s, f), subhead('By model'),
       groupRows(d.models, { none: 'No tokens booked in this range.' }),
       subhead('Per merged PR'), tokenCostTable(d.tokenCost)),
@@ -460,8 +464,9 @@ function compareCard(f) {
     markers.slice().reverse().map((m) => el('option', { value: String(m.id), selected: m.id === chosen.id }, new Date(m.at).toLocaleString() + ' · ' + m.label)));
   const win = el('select', { 'aria-label': 'Compare window', onchange: (ev) => { compareChoice.window = ev.target.value; render(); } },
     COMPARE_WINDOWS.map((w) => el('option', { value: w, selected: w === compareChoice.window }, w)));
-  const key = chosen.id + '\u0000' + compareChoice.window + '\u0000' + f.project;
-  const c = cachedRead(compareCache, key, () => statsRead('compare', { marker: chosen.id, window: compareChoice.window, ...(f.project ? { project: f.project } : {}) }));
+  const one = oneProject(f);
+  const key = chosen.id + '\u0000' + compareChoice.window + '\u0000' + (one.project || '');
+  const c = cachedRead(compareCache, key, () => statsRead('compare', { marker: chosen.id, window: compareChoice.window, ...one }));
   let result = el('p', { class: 'muted stats-none' }, 'Loading the comparison…');
   if (c.error) result = el('p', { class: 'muted stats-none', role: 'alert' }, c.error);
   else if (c.data) result = [el('div', { class: 'stats-compare-pills' }, compareHours(c.data, 'before'), compareHours(c.data, 'after')),
@@ -485,10 +490,11 @@ function learnTable(tasks) {
 function learnCard(f) {
   const title = 'Learning';
   const hint = 'Learn tasks fanin queued for a recurring red cause: its reds before the task and after its merge, per window.';
-  const c = cachedRead(learnCache, f.project, () => statsRead('learn', f.project ? { project: f.project } : {}));
+  const one = oneProject(f);
+  const c = cachedRead(learnCache, one.project || '', () => statsRead('learn', one));
   if (c.error) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
   if (!c.data) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the learn tasks…'));
-  const tasks = c.data.tasks || [];
+  const tasks = (c.data.tasks || []).filter((t) => inSet(f, t.project));
   if (!tasks.length) return statsCard('stats-learn', title, hint, el('p', { class: 'muted stats-none' }, 'No learn task yet: a red cause that reaches learn.threshold within the window queues one.'));
   return statsCard('stats-learn', title, hint, learnTable(tasks));
 }
@@ -503,10 +509,11 @@ const lessonEntry = (e) => el('li', { class: 'stats-lesson', 'data-id': String(e
 function lessonsCard(f) {
   const title = 'Lessons memory';
   const hint = 'What workers wrote down after a fix round; every new worker and fix nudge reads it. Remove an entry with fanin lessons rm <project> <id>.';
-  const c = cachedRead(lessonsCache, f.project, () => statsRead('lessons', f.project ? { project: f.project } : {}));
+  const one = oneProject(f);
+  const c = cachedRead(lessonsCache, one.project || '', () => statsRead('lessons', one));
   if (c.error) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none', role: 'alert' }, c.error));
   if (!c.data) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'Loading the lessons…'));
-  const projects = c.data.projects || [];
+  const projects = (c.data.projects || []).filter((p) => inSet(f, p.project));
   if (!projects.length) return statsCard('stats-lessons', title, hint, el('p', { class: 'muted stats-none' }, 'No lesson stored yet.'));
   return statsCard('stats-lessons', title, hint, projects.map((p) => el('div', { class: 'stats-lessons-project', 'data-project': p.project },
     subhead(p.project + ' · ' + p.chars + ' chars'),
@@ -518,26 +525,26 @@ function lessonsCard(f) {
 // statsEmpty is true when nothing finished in the range: no measure but the slot hours has a sample.
 const statsEmpty = (s) => (s.metrics || []).every((m) => STATS_IGNORED_FOR_EMPTY.includes(m.metric) || !m.samples);
 
-function head(c, range, project) {
+const setWords = (f) => (f.projects.length ? f.projects.join(', ') : 'all projects');
+
+function head(c, f) {
   const s = c.data && c.data.summary;
-  const when = s ? new Date(s.from).toLocaleString() + ' – ' + new Date(s.to).toLocaleString() : rangeWords(range);
+  const when = s ? new Date(s.from).toLocaleString() + ' – ' + new Date(s.to).toLocaleString() : rangeWords(f);
   return el('div', { class: 'stats-head' }, el('h2', { class: 'stats-title' }, 'Stats'),
-    el('p', { class: 'stats-sub muted' }, when + ' · ' + (project || 'all projects')));
+    el('p', { class: 'stats-sub muted' }, when + ' · ' + setWords(f)));
 }
 
-// HSCROLL_PROJECTS_REASON names why the project row may scroll sideways (the sideways-scroll check's allowlist, UI-R45).
-const HSCROLL_PROJECTS_REASON = 'redesign pending, see Statistics mockup';
+// tokensByProject is every project's tokens in the range from the cost answer, for the project checklist.
+const tokensByProject = (c) => (c.data && c.data.cost ? new Map((c.data.cost.every_project || []).map((p) => [p.project, p.tokens])) : null);
 
-function toolbar(range, project) {
-  const seg = (label, on, onclick, extra = null) => el('button', { type: 'button', 'aria-pressed': String(on), onclick }, extra, label);
-  return el('div', { class: 'stats-tools' },
-    el('div', { class: 'stats-range', role: 'group', 'aria-label': 'Range' },
-      STATS_RANGES.map((r) => seg(r, r === range, () => statsGo(r, project)))),
-    el('div', { class: 'stats-projects', role: 'group', 'aria-label': 'Project', 'data-hscroll': HSCROLL_PROJECTS_REASON },
-      seg('All projects', !project, () => statsGo(range, '')),
-      snap.projects.map((p) => seg(p, p === project, () => statsGo(range, p),
-        el('span', { class: 'stats-dot', 'aria-hidden': 'true', style: '--pc:' + projectColor(p) })))));
+function toolbar(c, f) {
+  return statsToolbar(f, { now: new Date(), dataFrom, tokens: tokensByProject(c), color: projectColor, go: statsGo });
 }
+
+// clipNote says the range reaches back before the first recorded token, instead of drawing zeros.
+const clipNote = (f) => (clipped(f, new Date(), dataFrom)
+  ? el('p', { class: 'card stats-notice', role: 'status' }, 'No tokens were recorded before ' + dataFrom.toLocaleDateString() + '. The range counts from there.')
+  : null);
 
 function skeleton() {
   return el('div', { class: 'stats-loading', 'aria-label': 'Loading the stats' },
@@ -551,7 +558,7 @@ const errorNote = (msg) => el('div', { class: 'card warn stats-error', role: 'al
 function emptyNote() {
   return el('div', { class: 'card stats-empty' }, el('h2', {}, 'No finished work in this range'),
     el('p', { class: 'muted' }, 'Nothing was merged, reviewed or run for this project and range. A wider range or all projects may show more.'),
-    el('button', { type: 'button', onclick: () => statsGo(STATS_EMPTY_RANGE, '') }, 'Show 30 days, all projects'));
+    el('button', { type: 'button', onclick: () => statsGo(STATS_EMPTY) }, 'Show 30 days, all projects'));
 }
 
 function body(c, f) {
@@ -563,6 +570,7 @@ function body(c, f) {
     el('div', { class: 'stats-kpis' }, STATS_KPIS.map((k) => kpiCard(k, s, f))),
     el('div', { class: 'stats-cards' }, throughputCard(s, c.data.breakdown, f), flowCard(s, f)),
     moreCards(c.data, f),
+    costSection(c.data.cost, f, { color: projectColor, drill: (metric, label, ...kids) => drillLink(metric, f, label, ...kids) }),
     compareCard(f),
     learnCard(f),
     lessonsCard(f),
@@ -610,16 +618,16 @@ function drillBody(metric, dc) {
 
 const drillHead = (metric, c, f) => [
   el('h2', { id: 'stats-drill-title', tabindex: '-1' }, drillTitle(metric, c)),
-  el('p', { class: 'stats-sub muted' }, 'Worst first · ' + rangeWords(f.range) + ' · ' + (f.project || 'all projects')),
+  el('p', { class: 'stats-sub muted' }, 'Worst first · ' + rangeWords(f) + ' · ' + setWords(f)),
 ];
 
 // drillView is the drill-down of metric: a page with a back link on the phone, a drawer over the view on the desktop.
 function drillView(metric, c, f) {
-  const dc = drillLoad(metric, f.range, f.project);
+  const dc = drillLoad(metric, f);
   const busy = String(!dc.data && !dc.error);
   if (pipePhone()) {
     return el('div', { class: 'stats stats-drill-page', 'aria-busy': busy },
-      el('a', { class: 'tp-back', href: statsHref(f.range, f.project), onclick: (ev) => drillClose(ev, metric, f) }, '← Stats'),
+      el('a', { class: 'tp-back', href: statsHref(f), onclick: (ev) => drillClose(ev, metric, f) }, '← Stats'),
       drillHead(metric, c, f), drillBody(metric, dc));
   }
   return [
@@ -650,19 +658,20 @@ function drillFocus(metric) {
 export function renderStats() {
   const f = statsFilter();
   const metric = statsDrill();
-  if (metric === null) location.replace(statsHref(f.range, f.project));
-  const c = statsLoad(f.range, f.project, true);
+  if (metric === null) location.replace(statsHref(f));
+  const c = statsLoad(f, true);
   drillFocus(metric || '');
-  if (metric && pipePhone()) return [drillView(metric, c, f)];
-  return [el('div', { class: 'stats', 'aria-busy': String(!c.data && !c.error) },
+  const out = metric && pipePhone() ? [drillView(metric, c, f)] : [el('div', { class: 'stats', 'aria-busy': String(!c.data && !c.error) },
     pipePhone() ? el('a', { class: 'tp-back', href: '#now' }, '← Now') : null,
-    head(c, f.range, f.project), toolbar(f.range, f.project), body(c, f)), metric ? drillView(metric, c, f) : null].flat().filter(Boolean);
+    head(c, f), toolbar(c, f), clipNote(f), body(c, f)), metric ? drillView(metric, c, f) : null].flat().filter(Boolean);
+  for (const n of out) for (const t of n.querySelectorAll('table:not(.stats-stack)')) stackTable(t);
+  return out;
 }
 
 // statsToday is the phone's headline for today: the median cycle time and the tokens with their USD equivalent,
 // placeholders while the read runs and the error with retry when it fails.
 export function statsToday() {
-  const c = statsLoad(STATS_TODAY, '', false);
+  const c = statsLoad(STATS_TODAY, false);
   if (c.error) return [errorNote(c.error)];
   if (!c.data) return [el('div', { class: 'now-today-wait stats-skel', 'aria-label': 'Loading today' })];
   const s = c.data.summary;

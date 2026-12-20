@@ -57,8 +57,8 @@ func ParseMarkerKind(s string) (MarkerKind, error) {
 	return "", fmt.Errorf("%w %q; use one of %s", ErrUnknownMarkerKind, s, strings.Join(names, ", "))
 }
 
-// ParseSpan reads the compare window: one of the fixed ranges but today; empty is 7d.
-func ParseSpan(s string) (time.Duration, error) {
+// ParseCompareSpan reads the compare window: one of the fixed ranges but today; empty is 7d.
+func ParseCompareSpan(s string) (time.Duration, error) {
 	r, err := ParseRange(s)
 	if err != nil || r == RangeToday {
 		return 0, fmt.Errorf("%w %q; use one of %s", ErrUnknownRange, s, joinSpans())

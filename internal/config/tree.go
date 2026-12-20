@@ -88,6 +88,8 @@ const (
 	ruleAlias = "model-alias"
 	// rulePriceDate is a price whose from is no calendar day, or a second price of a model for one day.
 	rulePriceDate = "price-date"
+	// ruleFee is a subscription fee of 0 or less.
+	ruleFee = "subscription-fee"
 	// ruleDrainTimeout is a drain_timeout not above zero or not below StopTimeout.
 	ruleDrainTimeout = "drain-timeout"
 	// ruleProjectKnown is a trigger or a self_deploy that names no configured project.
@@ -237,17 +239,18 @@ type faninFile struct {
 	OwnerTokenEnv string `yaml:"owner_token_env"`
 	QueueTokenEnv string `yaml:"queue_token_env"`
 	// OwnerConfirmTokenEnv names the variable of the token that approves a go or cancel.
-	OwnerConfirmTokenEnv string         `yaml:"owner_confirm_token_env"`
-	Notify               Notify         `yaml:"notify"`
-	Redaction            Redaction      `yaml:"redaction"`
-	Models               Models         `yaml:"models"`
-	Prices               []Price        `yaml:"prices"`
-	Stats                Stats          `yaml:"stats"`
-	Metrics              Metrics        `yaml:"metrics"`
-	Defaults             map[string]any `yaml:"defaults"`
-	TrustedProxy         *TrustedProxy  `yaml:"trusted_proxy"`
-	OIDC                 *OIDC          `yaml:"oidc"`
-	DrainTimeout         *Duration      `yaml:"drain_timeout"`
+	OwnerConfirmTokenEnv string            `yaml:"owner_confirm_token_env"`
+	Notify               Notify            `yaml:"notify"`
+	Redaction            Redaction         `yaml:"redaction"`
+	Models               Models            `yaml:"models"`
+	Prices               []Price           `yaml:"prices"`
+	Subscription         []SubscriptionFee `yaml:"subscription"`
+	Stats                Stats             `yaml:"stats"`
+	Metrics              Metrics           `yaml:"metrics"`
+	Defaults             map[string]any    `yaml:"defaults"`
+	TrustedProxy         *TrustedProxy     `yaml:"trusted_proxy"`
+	OIDC                 *OIDC             `yaml:"oidc"`
+	DrainTimeout         *Duration         `yaml:"drain_timeout"`
 	// TelemetryRetention zero means model.DefaultTelemetryRetention.
 	TelemetryRetention Duration `yaml:"telemetry_retention"`
 	// EventRetention nil means model.DefaultEventRetention; zero turns the event retention pass off.
@@ -284,7 +287,7 @@ func (t tree) build() (Config, error) {
 		return Config{}, err
 	}
 	cfg := Config{Dir: t.dir, lines: t.keyLines(), Listen: f.Listen, Store: f.Store, Log: f.Log, OwnerTokenEnv: f.OwnerTokenEnv, QueueTokenEnv: f.QueueTokenEnv, OwnerConfirmTokenEnv: f.OwnerConfirmTokenEnv, Notify: f.Notify, Redaction: f.Redaction,
-		Models: f.Models, Prices: f.Prices, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
+		Models: f.Models, Prices: f.Prices, Subscription: f.Subscription, Stats: f.Stats, Metrics: f.Metrics, TrustedProxy: f.TrustedProxy, OIDC: f.OIDC,
 		TelemetryRetention: cmp.Or(f.TelemetryRetention, Duration(model.DefaultTelemetryRetention)),
 		EventRate: EventRate{MaxPerType: cmp.Or(f.EventRate.MaxPerType, DefaultEventRateMax),
 			Window: cmp.Or(f.EventRate.Window, Duration(DefaultEventRateWindow))},
@@ -298,6 +301,10 @@ func (t tree) build() (Config, error) {
 		Hosts:      map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
+		cfg.Prices[i].Checked = strings.TrimSuffix(cfg.Prices[i].Checked, yamlMidnight)
+	}
+	for i := range cfg.Subscription {
+		cfg.Subscription[i].From = strings.TrimSuffix(cfg.Subscription[i].From, yamlMidnight)
 	}
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)

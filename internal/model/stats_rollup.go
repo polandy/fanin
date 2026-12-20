@@ -12,6 +12,8 @@ const (
 	FactsRetention = 400 * 24 * time.Hour
 	// HourlyRetention is how long stats_hourly and slot_hourly keep hours; older ones are folded into days.
 	HourlyRetention = 90 * 24 * time.Hour
+	// RawLedgerSpan is how far back the stats read ledger rows; older tokens come from the rollup (SCENARIOS SF-54).
+	RawLedgerSpan = 30 * 24 * time.Hour
 	// Day is the width of a compacted bucket; days start at midnight UTC.
 	Day = 24 * time.Hour
 )
@@ -36,7 +38,16 @@ const (
 	MetricSlotUnreachable = "slot_unreachable"
 	// MetricSlotHeld sums the slot-seconds a project's runs held, by slot class (SCENARIOS SF-33).
 	MetricSlotHeld = "slot_held"
+	// MetricTokensKind sums the raw tokens of every ledger row by model and kind (KindDimension); count is the rows.
+	MetricTokensKind = "tokens_kind"
+	// MetricTokensUnpriced sums the raw tokens of the unpriced ledger rows by model and kind.
+	MetricTokensUnpriced = "tokens_unpriced"
+	// MetricUSDEq sums the list-price equivalent of the priced ledger rows by model, in micro-USD; count is the rows.
+	MetricUSDEq = "usd_eq"
 )
+
+// MicroUSD is the rollup's unit of USD: each row's usd_eq rounds to it before it is summed.
+const MicroUSD = 1e6
 
 // Question classes as dimensions of MetricQuestions.
 const (
@@ -52,11 +63,13 @@ type RollupRow struct {
 	Sum, Count                 int64
 }
 
-// TokenAt is the billable tokens of one ledger row and the time it was last booked.
+// TokenAt is the tokens of one ledger row, its list-price equivalent (nil when unpriced) and the time it was last
+// booked.
 type TokenAt struct {
 	Project, Model string
 	At             time.Time
-	Billable       int64
+	Count          TokenCount
+	USD            *float64
 }
 
 // RollupInput is everything Rollup reads.
@@ -119,7 +132,20 @@ func Rollup(in RollupInput, from time.Time) []RollupRow {
 		}
 	}
 	for _, t := range in.Tokens {
-		add(t.At, t.Project, MetricTokens, t.Model, t.Billable, 1)
+		add(t.At, t.Project, MetricTokens, t.Model, t.Count.Billable(), 1)
+		for _, k := range TokenKinds {
+			n := k.Of(t.Count)
+			if n == 0 {
+				continue
+			}
+			add(t.At, t.Project, MetricTokensKind, KindDimension(t.Model, k), n, 1)
+			if t.USD == nil {
+				add(t.At, t.Project, MetricTokensUnpriced, KindDimension(t.Model, k), n, 1)
+			}
+		}
+		if t.USD != nil {
+			add(t.At, t.Project, MetricUSDEq, t.Model, ToMicroUSD(*t.USD), 1)
+		}
 	}
 	for _, s := range in.Slots {
 		add(s.Hour, "", MetricSlotBusy, s.Host, s.Busy, 1)
