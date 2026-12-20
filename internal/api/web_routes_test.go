@@ -66,9 +66,9 @@ func TestUIR14d_IconsAreTheBrandFiles(t *testing.T) {
 	for path, c := range map[string]struct{ src, typ string }{
 		"/ui/favicon.svg":          {"favicon.svg", "image/svg+xml"},
 		"/ui/favicon.ico":          {"favicon.ico", "image/"},
-		"/ui/apple-touch-icon.png": {"apple-touch-icon.png", "image/png"},
-		"/ui/icon-192.png":         {"fanin-icon-192.png", "image/png"},
-		"/ui/icon-512.png":         {"fanin-icon-512.png", "image/png"},
+		"/ui/apple-touch-icon.png": {"apple-touch-icon.png", attachPNGType},
+		"/ui/icon-192.png":         {"fanin-icon-192.png", attachPNGType},
+		"/ui/icon-512.png":         {"fanin-icon-512.png", attachPNGType},
 	} {
 		want, err := os.ReadFile(filepath.Join(brand, c.src))
 		if err != nil {

@@ -129,6 +129,9 @@ test('UI-R14c the install files: manifest, icons, safe areas, no service worker'
       touch: document.querySelector('link[rel=apple-touch-icon]').getAttribute('href'),
       themes: [...document.querySelectorAll('meta[name=theme-color]')].map((m) => [m.media, m.content]),
     }));
+    const icons = await page.evaluate(() => [...document.querySelectorAll('link[rel=icon]')].map((l) => l.href));
+    assert.strictEqual(icons.length, 2);
+    for (const href of icons) assert.strictEqual((await context.request.get(href)).status(), 200, href);
     assert.match(head.viewport, /viewport-fit=cover/);
     assert.deepStrictEqual(head.themes.map(([m]) => m).sort(), ['(prefers-color-scheme: dark)', '(prefers-color-scheme: light)']);
     const mf = await (await context.request.get(new URL(head.manifest, page.url()).href)).json();
