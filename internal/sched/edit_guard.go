@@ -37,7 +37,5 @@ func editedSinceRead(ctx context.Context, log *slog.Logger, err error) bool {
 
 // beforeSpawn calls the test hook Deps.BeforeSpawn, if set, right before the spawn transaction.
 func (s *Scheduler) beforeSpawn(id model.TaskID) {
-	if s.d.BeforeSpawn != nil {
-		s.d.BeforeSpawn(id)
-	}
+	s.d.BeforeSpawn(id)
 }

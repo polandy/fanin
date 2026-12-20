@@ -2,7 +2,7 @@
 
 Status: implemented in `internal/sched` and wired into `cmd/fanind` for every project with `loop: fanin`.
 Direction: [concept](../concept.md) D1, C-LOOP, C-SLOTS and C-BUDGET. Scenarios: PK-3 to PK-6, SP-8, SP-32, SP-10, SP-11,
-LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8.
+LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 to AW-13, GH-11, GH-12, GH-20, MG-1 to MG-5, MG-8, FP-21 to FP-24.
 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
@@ -47,6 +47,32 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
   `admission_test.go` test each component with a small fake host and a real SQLite store, no harness. A test that
   builds a bare `&Scheduler{...}` literal and reaches moved code wraps it in `wired(...)`, which binds the
   components as `New` does.
+
+## Required dependencies (FP-21 to FP-24)
+
+`New` validates `Deps` after it has read the projects: with no `loop: fanin` project nothing is required. Each
+required field left nil is named in one `ErrMissingDep` (`Deps.Store, Deps.Runtime ... unset`), so a forgotten wiring in
+`cmd/fanind` stops fanind at start, not in production. A nil optional logger or callback gets a no-op in `New`
+(`fillOptional`), so the code calls it without a nil check. The test `TestDaemonWiringDeps` builds fanind's real
+`Deps` and asserts `New` accepts them (FP-24).
+
+A field is **required** when nil leads to a panic, an error on every run or a stuck state; **optional** when nil is a
+defined behaviour of its own. A nil collaborator whose absence is such a behaviour (for example `Outages` nil is the broken
+gate GH-56, `OCDeliver` nil asks the owner) stays nil: replacing it by a no-op would change that behaviour. Its row says
+what nil does.
+
+| Field | Class | Nil means |
+| --- | --- | --- |
+| `Config` | value | no projects |
+| `Store`, `Runtime`, `Picker`, `Files`, `Clock` | required | panic on the first task, run or timer |
+| `OCDeliver`, `OCReview` | required with an opencode project (`worker_kind`, `fallback`, `review_kind` or a quota candidate `opencode`) | the owner is asked (OC-1, OC-6): an opencode task never delivers |
+| `Log`, `Beat`, `Waiting`, `BeforeSpawn` | optional, no-op in `New` | discarded logs, no watchdog beat, no hooks |
+| `Notify` | optional, log notifier in `New` | the note is only logged |
+| `Planner`, `Worktrees`, `Skills`, `Legacy`, `Installer` | optional, nil is the stated behaviour | plan, Claude-spawn or verify-init tasks fail closed (PL-2, SP-12, VF-24); no skill cleanup (VF-58); a setup pauses (VF-59) |
+| `Merger` with `Hook` and `StateDir` | optional; set together | merges nothing; otherwise `ErrMergeDeps` |
+| `Gates`, `Unpushed`, `Busy`, `Cleaner`, `PreGo`, `BaseCI`, `Outages`, `Triage`, `CIFixes`, `Usage`, `FailLog`, `MainTests`, `ReviewText`, `Branches`, `Opener`, `PRs`, `Reviewer`, `Verifier`, `Arbiter`, `Scopes`, `Clashes`, `BaseSync`, `Hygiene`, `Owner`, `Milestones` | optional, nil is the stated behaviour | the feature is off or left to the owner (field comments in `deps.go`) |
+| `Stats`, `Timings`, `Drain`, `Reap`, `Quota` | optional | the type's own nil-safe methods; `Quota` defaults to a fresh backoff |
+| `ReloadWait` | optional | zero is the default wait |
 
 ## Reactor
 
