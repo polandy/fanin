@@ -1,7 +1,7 @@
 # Recurring jobs
 
-Status: concept, nothing built. Updated after the owner review of PR #789 (2026-12-20): jobs are visible in the
-web UI, and the owner can create and edit them there. It builds on what already exists:
+Status: concept, nothing built. Updated after the owner reviews of PR #789 (2026-12-20): jobs are visible in the
+web UI as "Scheduled jobs", with a list and a calendar, and the owner can create and edit them there. It builds on what already exists:
 
 - `cron` entries in `triggers.yaml`: timer rows, `precheck`, `grace` ([intake](../spec/intake.md#cron), IN-4, IN-19 to IN-21).
 - The input-module design: observe, then decide in a pure function, then act through intake, the forge and notify
@@ -150,9 +150,17 @@ pauses in their own rows. The outcomes are `queued`, `acted` (cheap actions, no 
 
 ### Web UI
 
-- **Place:** on the desktop, Jobs sits in the main navigation between Queue and Stats, because jobs create queue
-  work. On the phone it is in the ⋯ menu; the four tabs stay. Deep links: `#jobs`, `#job-<name>`,
-  `#job-edit-<name>`, `#job-new`. Breadcrumbs: Jobs / name / Edit, or the up bar on the phone.
+- **Name:** the area is called **Scheduled jobs** everywhere in the UI: the navigation label, page titles,
+  breadcrumbs, links, the phone's ⋯ menu and the Settings card. "Jobs" alone does not say that they run on a plan.
+  None of today's places is too narrow for the full name, so the UI needs no short form; the phone tabs are
+  unchanged. Within the page, "job" stays the noun for one entry (New job, Edit, "a job's check is failing").
+- **Place:** on the desktop, Scheduled jobs sits in the main navigation between Queue and Stats, because jobs create
+  queue work. On the phone it is in the ⋯ menu; the four tabs stay. Breadcrumbs read Scheduled jobs / name / Edit, or
+  the up bar on the phone.
+- **Deep links** stay short and use the same noun as the API and the CLI:
+  - `#jobs` (list), `#jobs-calendar-week-<yyyymmdd>` and `#jobs-calendar-month-<yyyymmdd>`
+  - `#job-<name>`, `#job-<name>--<yyyymmddThhmm>` (a selected run), `#job-edit-<name>` and `#job-new`
+- **List and calendar** are two views of the same page, switched by List / Calendar in the page header.
 - **List:** one row per job, with its title and its state (active, paused until a date, check failing). The row shows
   the schedule with its zone and the projects. It also shows the next run (relative, with the absolute time on
   hover), the last run's outcome pill and one sentence about it. A failing check is a warn card at the top. The list
@@ -176,17 +184,70 @@ pauses in their own rows. The outcomes are `queued`, `acted` (cheap actions, no 
   - **Saving:** a review block lists the changes in words and flags "raises a limit". Confirm and save then uses
     the confirm token, like go and cancel. Delete is on the edit page under the confirm token; the mockup does not
     draw it.
-- **Links from existing pages:** a warn chip in the Pipeline insight strip when a check fails, a Jobs row on Now
-  and on Queue, a Jobs button and a menu entry on the project page, and a "Recurring jobs" card in Settings. A task
+- **Calendar:** see the next section.
+- **Links from existing pages:** a warn chip "Scheduled job failing" in the Pipeline insight strip, a Scheduled jobs row
+  on Now and on Queue, a button and a menu entry on the project page, and a "Scheduled jobs" card in Settings. A task
   started by a job carries a `from job <name>` chip that links back.
 - **Notifications:** empty runs stay silent. A daily digest via notify lists what the jobs did (merged, fixed,
   waiting for go, exhausted), and it is not sent when nothing happened.
+
+### Calendar view
+
+The calendar answers two questions: when does what run, and what happened. It has Week and Month ranges, previous,
+next and Today, and a job filter. Times are in one zone, which the header names. A job whose own zone differs shows
+its local time on hover.
+
+- **Desktop week:** seven day columns. Each holds that day's runs in time order, as an agenda, not a 24-hour grid:
+  a job runs a few times a day at most, and an hour axis would be mostly empty. Today has a "now" line. A pause is a
+  hatched bar across the days it covers, and fanind's downtime is a hatched line inside the day.
+- **Phone week:** an agenda, one section per day.
+- **Desktop month:** a grid with up to four runs per day, then "+n more", which opens that week.
+- **Phone month:** a grid with one dot per run; tapping a day lists its runs below the grid.
+- **Encoding:**
+  - A planned run has a dashed border in the job's state colour: active green, check failing red, paused orange
+    and hatched.
+  - A past run is filled in its result colour, the same as the list's pills: acted, queued, empty, skipped: still
+    open, check failed, paused.
+  - A missed date is dashed, with its time struck through. Its catch-up run carries ↻ at the time it actually ran.
+  - Amber stays reserved for "waits for you"; the calendar shows no owner items.
+- **Click:** a past run opens `#job-<name>--<stamp>`, the job page with that run as a card at the top (its
+  outcome and the per-project rows). A planned run opens the job page with its next runs. The job page links back
+  with "Show in the calendar".
+- **Data source:** planned runs come from the same next-run function that arms the timers. It applies the schedule,
+  the zone with its DST rules, pause spans and the catch-up policy, so the calendar cannot promise a run the daemon
+  will not make. Past runs come from `job_runs`. Missed dates are `missed` rows that the catch-up writes, with
+  `caught_up_at`. Downtime comes from fanind's start event and the last pass before it.
+
+```text
+GET /api/v1/jobs/calendar?from=2026-12-14T00:00:00Z&to=2026-12-21T00:00:00Z[&job=bot-prs][&project=quill]
+200 {
+  "zone": "UTC",
+  "runs": [
+    {"job": "bot-prs", "due_at": "2026-12-19T03:00:00Z", "kind": "past", "outcome": "acted",
+     "projects": [{"project": "quill", "outcome": "queued", "tasks": ["quill-deps-31"]}, ...],
+     "summary": "2 auto-merges armed · 1 rebase comment · 1 task queued"},
+    {"job": "bot-prs", "due_at": "2026-12-17T03:00:00Z", "kind": "past", "outcome": "missed",
+     "caught_up_at": "2026-12-17T08:12:00Z"},
+    {"job": "bot-prs", "due_at": "2026-12-20T03:00:00Z", "kind": "planned", "state": "active"},
+    {"job": "docs-links", "due_at": "2026-12-20T04:00:00Z", "kind": "planned", "state": "paused"}
+  ],
+  "pauses": [{"job": "docs-links", "from": "2026-12-15T09:10:00Z", "until": "2027-01-02T00:00:00Z", "projects": ["ledger"]}],
+  "downtime": [{"from": "2026-12-17T02:40:00Z", "until": "2026-12-17T08:10:00Z"}]
+}
+```
+
+- A run's `outcome` is the worst of its projects, in this order: `check_failed`, `queued`, `acted`,
+  `skipped_open`, `empty`. `projects` holds the detail.
+- The range is at most 62 days, and a longer one is 400.
+- Planned runs never reach past `to`, and a job's history before its first revision is empty.
+- An unreadable store is a 500, never an empty calendar.
+- `GET /api/v1/jobs/{name}/runs/{due_at}` returns one run for the selected-run card.
 
 ### API (spec-first in `openapi.yaml`, ADR-0012)
 
 | Call | Token | Effect |
 |---|---|---|
-| `GET /api/v1/jobs`, `GET /api/v1/jobs/{name}`, `GET /api/v1/jobs/{name}/runs` | owner, or the proxy login | read |
+| `GET /api/v1/jobs`, `GET /api/v1/jobs/{name}`, `GET /api/v1/jobs/{name}/runs[/{due_at}]`, `GET /api/v1/jobs/calendar` | owner, or the proxy login | read |
 | `POST /api/v1/jobs/validate` | owner | checks a definition and returns errors and the next runs; stores nothing |
 | `POST /api/v1/jobs`, `PUT /api/v1/jobs/{name}`, `DELETE /api/v1/jobs/{name}` | owner, then confirm | 202 with a confirmation; the write happens on approval (ADR-0023) |
 | `POST /api/v1/jobs/{name}/pause` (`for`, `project`) | owner | immediate; it only reduces work |
@@ -201,6 +262,8 @@ pauses in their own rows. The outcomes are `queued`, `acted` (cheap actions, no 
 
 - `fanin job list` prints name, schedule and zone, scope, next run, last outcome and pause state.
 - `fanin job show <name> [--project P]` prints the last runs, their items and their tasks.
+- `fanin job calendar [--week|--month] [--from DATE] [--job NAME]` prints the same data as the calendar, one line per
+  run: day, time, job and planned or outcome.
 - `fanin job add -f job.yaml` and `fanin job edit <name> -f job.yaml` send the same body as the form.
   `fanin job rm <name>` deletes a job. All three go through the confirm step (`--confirm`, as for `go`).
 - `fanin job pause|resume <name> [--project P] [--for 7d]` and `fanin job run <name> [--project P]`.
@@ -252,7 +315,13 @@ code is the deps module's slices 2 and 3. Delivery order: job core with `shell` 
 - Creating, editing and deleting a job need the owner token plus the confirm token. Pause, resume and run now need
   the owner token only. The queue token can do none of these. Ceilings in `fanin.yaml` bound every job, and the API
   never exceeds them.
-- UI: Jobs sits between Queue and Stats on the desktop and in the ⋯ menu on the phone. The list uses rows, not a
+- The UI name is "Scheduled jobs", in full everywhere, because no place forces a short form. Deep links, the API and the
+  CLI keep the short noun `job`/`jobs`, because a link is an identifier, not a label.
+- Calendar: List and Calendar are views of one page, with Week and Month ranges. Days hold an agenda rather than an
+  hour grid. A planned run is dashed in the job's state colour; a past run is filled in its result colour. Missed
+  dates are struck through and the catch-up carries ↻. Data comes from the timers' own next-run function plus
+  `job_runs`, through one `GET /api/v1/jobs/calendar` with a 62-day maximum range.
+- UI: Scheduled jobs sits between Queue and Stats on the desktop and in the ⋯ menu on the phone. The list uses rows, not a
   table. Saving goes through a review block that names the changes. A new job's first run is a dry run. Validation
   comes from one server endpoint, so the UI and the config share one parser.
 - The schedule is a 5-field cron or `every`, in an IANA zone that defaults to fanind's local time. DST: a skipped

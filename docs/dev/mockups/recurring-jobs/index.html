@@ -770,6 +770,57 @@ fieldset.jclass > legend { padding: 0 var(--sp-1); }
 .jrow .jlast { color: var(--muted); }
 .jpause { border-color: var(--accent); }
 .jpause .acts { justify-content: flex-end; }
+
+/* scheduled jobs: calendar */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.cal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.cal-nav { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.cal-nav b { min-width: 9.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+.cal-filter { margin-left: auto; min-width: 12rem; }
+@container (max-width: 699px) { .cal-filter { margin-left: 0; flex: 1 1 100%; } .cal-nav { flex: 1 1 100%; } .cal-nav b { min-width: 0; flex: 1; } }
+.cal-ev { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 var(--sp-2); align-items: baseline; padding: 3px 6px; border-radius: var(--r-1); border: 1px solid var(--sc); border-left-width: 3px; color: var(--fg); text-decoration: none; font-size: var(--fs-meta); line-height: 1.35; min-width: 0; }
+.cal-ev.past { background: var(--sbg); }
+.cal-ev.plan { border-style: dashed; border-left-style: solid; background: transparent; }
+.cal-ev.plan-paused { border-style: dashed; color: var(--muted); background: repeating-linear-gradient(135deg, transparent 0 5px, var(--s-paused-bg) 5px 10px); }
+.cal-ev.missed { border-style: dashed; } .cal-ev.missed time { text-decoration: line-through; }
+.cal-ev time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.cal-ev .cj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.cal-ev .co { grid-column: 2; color: var(--sc); font-weight: 600; }
+.cal-ev .ct { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+a.cal-ev:hover { box-shadow: 0 0 0 1px var(--sc); }
+.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); }
+.cal-col { border-left: 1px solid var(--line); min-width: 0; min-height: 18rem; } .cal-col:first-child { border-left: 0; }
+.cal-col.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.cal-dh { padding: var(--sp-2); font-size: var(--fs-sec); font-weight: 600; border-bottom: 1px solid var(--line); display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.cal-col.pastday .cal-dh { color: var(--muted); }
+.cal-evs { display: grid; gap: var(--sp-1); padding: var(--sp-2); align-content: start; }
+.cal-aday .cal-evs { padding: 0; }
+.cal-none { color: var(--muted); font-size: var(--fs-meta); }
+.cal-nowm { display: block; border-top: 2px solid var(--s-failed); color: var(--s-failed); font-size: var(--fs-meta); font-weight: 600; padding-top: 1px; }
+.cal-down { display: block; padding: 2px 6px; border-radius: var(--r-1); font-size: var(--fs-meta); color: var(--muted); background: repeating-linear-gradient(135deg, var(--line) 0 4px, transparent 4px 8px); }
+.cal-spans { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--sp-1); }
+.cal-spans.list { grid-template-columns: minmax(0, 1fr); }
+.cal-span { padding: 3px 8px; border: 1px dashed var(--s-paused); border-radius: var(--r-1); color: var(--s-paused); background: repeating-linear-gradient(135deg, transparent 0 6px, var(--s-paused-bg) 6px 12px); font-size: var(--fs-meta); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-mhead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: var(--fs-meta); color: var(--muted); text-align: center; }
+.cal-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+.cal-cell { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 7.5rem; padding: 4px; display: grid; gap: 3px; align-content: start; min-width: 0; background: var(--card); }
+.cal-cell.out { background: transparent; opacity: .6; }
+.cal-cell.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-dn { font-size: var(--fs-meta); font-weight: 600; color: inherit; text-decoration: none; }
+.cal-month .cal-ev { padding: 1px 4px; }
+.cal-more { font-size: var(--fs-meta); }
+.cal-month.mini .cal-cell { min-height: 3.2rem; font: inherit; color: var(--fg); cursor: pointer; justify-items: center; padding: 4px 2px; }
+.cal-month.mini .cal-cell[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-month.mini .cal-cell[aria-pressed="true"] .cal-dn { color: var(--accent); }
+.dots { display: flex; gap: 2px; flex-wrap: wrap; justify-content: center; min-height: 7px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--sc); }
+.dots i.plan, .dots i.plan-paused { background: transparent; box-shadow: inset 0 0 0 1.5px var(--sc); }
+.cal-agenda { display: grid; gap: var(--sp-3); }
+.cal-aday { display: grid; gap: var(--sp-1); } .cal-aday.today .sh { color: var(--accent); }
+.cal-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); font-size: var(--fs-meta); color: var(--muted); }
+.cal-legend li { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.cal-legend .cal-ev { display: inline-block; padding: 0 5px; }
+.runsel { scroll-margin-top: var(--sp-4); }
 </style>
 </head>
 <body>
@@ -789,7 +840,7 @@ fieldset.jclass > legend { padding: 0 var(--sp-1); }
   <div class="mk-ctl" role="toolbar" aria-label="Ansicht des Zielbilds">
     <span class="grp">Gerät <span class="seg" role="group" aria-label="Gerät"><button type="button" data-dev="phone" aria-pressed="false">Phone 390 px</button><button type="button" data-dev="desktop" aria-pressed="true">Desktop 1440 px</button></span></span>
     <span class="grp">Theme <span class="seg" role="group" aria-label="Theme"><button type="button" data-theme-set="light" aria-pressed="false">Hell</button><button type="button" data-theme-set="dark" aria-pressed="false">Dunkel</button></span></span>
-    <span class="grp"><label for="jump">Springen zu</label><select id="jump"><option value="">— Ansicht wählen —</option><option value="now">Now (Phone-Start)</option><option value="pipeline">Pipeline (Desktop-Start)</option><option value="needs">Needs you (Review)</option><option value="projects">Projects</option><option value="project-quill">Projekt quill</option><option value="queue">Queue</option><option value="queue-harbor">Queue von harbor (Stopplinie)</option><option value="task-quill-cdn-1">Task: Frage</option><option value="task-quill-gen-2">Task: fehlgeschlagen (Cancel-Block)</option><option value="task-harbor-status-4">Task: ready for go</option><option value="task-harbor-deploy-3">Task: running</option><option value="jobs">Jobs (neu)</option><option value="job-bot-prs">Job: bot-prs (Laufhistorie)</option><option value="job-nightly-red">Job: Check schlägt fehl</option><option value="job-go-deps">Job aus triggers.yaml</option><option value="job-edit-bot-prs">Job bearbeiten</option><option value="job-new">Job anlegen</option><option value="decisions">Decisions</option><option value="stats">Stats</option><option value="verify-quill">Verification quill</option><option value="hosts">Hosts</option><option value="settings">Settings</option><option value="learning">Learning</option></select></span>
+    <span class="grp"><label for="jump">Springen zu</label><select id="jump"><option value="">— Ansicht wählen —</option><option value="now">Now (Phone-Start)</option><option value="pipeline">Pipeline (Desktop-Start)</option><option value="needs">Needs you (Review)</option><option value="projects">Projects</option><option value="project-quill">Projekt quill</option><option value="queue">Queue</option><option value="queue-harbor">Queue von harbor (Stopplinie)</option><option value="task-quill-cdn-1">Task: Frage</option><option value="task-quill-gen-2">Task: fehlgeschlagen (Cancel-Block)</option><option value="task-harbor-status-4">Task: ready for go</option><option value="task-harbor-deploy-3">Task: running</option><option value="jobs">Scheduled jobs: Liste</option><option value="jobs-calendar-week-20261219">Scheduled jobs: Kalender Woche</option><option value="jobs-calendar-month-20261219">Scheduled jobs: Kalender Monat</option><option value="job-bot-prs--20261217T0812">Job: Lauf aus dem Kalender (Catch-up)</option><option value="job-bot-prs">Job: bot-prs (Laufhistorie)</option><option value="job-nightly-red">Job: Check schlägt fehl</option><option value="job-go-deps">Job aus triggers.yaml</option><option value="job-edit-bot-prs">Job bearbeiten</option><option value="job-new">Job anlegen</option><option value="decisions">Decisions</option><option value="stats">Stats</option><option value="verify-quill">Verification quill</option><option value="hosts">Hosts</option><option value="settings">Settings</option><option value="learning">Learning</option></select></span>
   </div>
   <div class="mk-stage" id="stage"><div class="mk-scale" id="scale"><div class="mk-frame cq" id="frame">
     <div class="app shell" id="app" lang="en">
@@ -801,7 +852,7 @@ fieldset.jclass > legend { padding: 0 var(--sp-1); }
         <a class="btn desk-only navbtn" id="needsbtn" href="#needs" aria-label="Needs you, 3 items">Needs you <span class="badge owner" aria-hidden="true">3</span></a>
         <a class="btn desk-only" href="#queue">New task</a>
         <a class="btn icon gear desk-only" href="#settings" aria-label="Settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></a>
-        <details class="menuwrap phone-only"><summary class="btn icon gear" id="more" aria-label="More views">⋯</summary><div class="menu"><a href="#decisions">Decisions</a><a href="#jobs">Jobs</a><a href="#hosts">Hosts</a><a href="#learning">Learning</a><a href="#settings">Settings</a><hr><a href="#queue">New task</a></div></details>
+        <details class="menuwrap phone-only"><summary class="btn icon gear" id="more" aria-label="More views">⋯</summary><div class="menu"><a href="#decisions">Decisions</a><a href="#jobs">Scheduled jobs</a><a href="#hosts">Hosts</a><a href="#learning">Learning</a><a href="#settings">Settings</a><hr><a href="#queue">New task</a></div></details>
       </header>
       <div class="notice ok" role="status" id="notice" hidden><b>Done</b><p id="notice-text"></p></div>
       <main id="main" tabindex="-1"></main>
@@ -809,15 +860,18 @@ fieldset.jclass > legend { padding: 0 var(--sp-1); }
     </div>
   </div></div></div>
   <p class="mk-cap">Rahmen 390 × 844 px bzw. 1440 × 900 px, bei schmalem Fenster maßstäblich verkleinert. Beispieldaten, erfunden; GitHub-Links zeigen auf eine Platzhalter-Organisation.</p>
-  <details class="mk-open" open><summary>Offene Punkte: 10 bewusste Änderungen, 4 noch offen; neu: Recurring Jobs</summary>
+  <details class="mk-open" open><summary>Offene Punkte: 10 bewusste Änderungen, 4 noch offen; neu: Scheduled jobs</summary>
     <h2>Geändert gegenüber freigegebenen Entscheidungen, mit Begründung</h2><ol><li><b>Task-Ansicht: ui.md TV-7, TV-10 und TV-11 statt design-concept.md.</b> Fünf Schritte (Queued, Running, Gate, Merge, Done); Verify ist eine Zeile der Gate-Bedingungen und kein Schritt. Auf jedem Gerät gilt „erst wählen, dann senden“. Der Senden-Knopf nennt die Wahl. Cancel und andere unumkehrbare Optionen öffnen einen Bestätigungsblock mit der Folge in Worten. Go, Lift und Resume eines Projekts behalten den scharfen Knopf. <i>Grund:</i> ein Muster für Maus, Tastatur und Touch statt zwei; der Klick, der sofort sendet, ist auf dem Phone ein Doppeltipp-Risiko; eine Folge wie „3 Tasks bleiben ohne Vorgänger“ braucht Lesezeit, die 4 Sekunden nicht geben; Verify sagt nicht, wo eine Task im Leben steht, sondern ob eine Prüfung grün ist. design-concept.md §4 (Confirm button, Answer options, neu: Confirm block) und §5 (Confirm-Regel) müssen nachziehen.</li><li><b>Navigation: Seitenkopf, Breadcrumbs, Hoch-Leiste, Deep Links.</b> Jede Ansicht beginnt mit demselben Seitenkopf: Titel, Zustand, Meta-Zeile und Aktionen rechts. Auf dem Desktop stehen darüber Breadcrumbs nach der Struktur, nicht nach dem Verlauf: Projects / quill / quill-cdn-1. Auf dem Phone ersetzt eine sticky Hoch-Leiste („‹ quill“, Titel, Zustand) die Breadcrumbs; sie ist zugleich die Kontextleiste des verankerten Akkordeons. Jede Ansicht und jedes Objekt hat einen Deep Link (#project-quill, #task-quill-cdn-1, #queue-harbor, #verify-quill), und Browser-Zurück funktioniert. <i>Grund:</i> „← Back“ zielte auf eine Ansicht, die von der Herkunft abhing, und sah aus wie ein loser Link; eine Hierarchie nach Struktur ist an jedem Einstieg dieselbe, auch nach einem Deep Link aus einer Benachrichtigung. Ersetzt die Komponente „back link“ in design-concept.md §4.</li><li><b>Interne und externe Links.</b> Ein Projektname öffnet überall die Projektseite, eine Task-Id die Task. „#112“ öffnet die Task des PR in fanin, „↗“ den PR auf GitHub. Die Projektseite, der Lane-Kopf und der Queue-Kopf haben „Repository ↗“ bzw. „↗“. Externe Ziele sind an ↗ erkennbar und öffnen in einem neuen Tab. <i>Grund:</i> Ein Ziel pro Klick, und vorher sichtbar, ob man fanin verlässt. Die Daten brauchen <code>repo_url</code> (project_info) und <code>pr_url</code> (Pipeline-Konzept, API-Lücken); GitHub-Adressen hier mit Platzhalter-Organisation.</li><li><b>Projekt als eigene Seite statt Aufklappen in der Liste.</b> Das Projects-Mockup vom 13.12. öffnet eine Karte inline mit sticky Kopf. Hier ist die Liste nur noch eine Übersicht kompakter Karten; ein Tipp öffnet #project-quill mit Needs-you-Block, Zähl-Tabs, Engpass, Liste und den Wegen zu Queue, Verification und Stats. <i>Grund:</i> Interne Projektlinks brauchen ein Ziel, eine Seite ist verlinkbar und hat ein Zurück, und es gibt keinen Akkordeon-Zustand, der bei Live-Updates erhalten bleiben muss.</li><li><b>Tab-Leiste: Now, Projects, Queue, Stats.</b> Decisions, Hosts, Learning und Settings stehen im ⋯-Menü des Kopfes. <i>Grund:</i> Decisions ist nur lesend und hat keinen Zähler mehr, Hosts braucht man selten; Stats war auf dem Phone nur über einen Link auf Now erreichbar. Ändert ui.md (fünf Tabs) und die Stats-Spezifikation („kein Tab“).</li><li><b>Ready for go im Needs-you-Band der Lane.</b> Laut Pipeline-Konzept bleibt eine Task, die auf das Go wartet, in Gate &amp; merge. <i>Grund (P1):</i> Alles, was auf den Owner wartet, steht je Lane an einer Stelle; eine einzelne amber Karte zwischen den Gate-Karten wird übersehen.</li><li><b>Segmented Controls brechen um.</b> design-concept.md §4 lässt sie seitlich scrollen. <i>Grund:</i> Verdeckte Optionen findet niemand, und die Owner-Regel lautet: kein seitliches Scrollen. Nur Tabellen und Terminals dürfen noch in ihrer Box scrollen, und dieses Zielbild braucht auch das nicht.</li><li><b>Insight-Strip.</b> „PR limit“ ist nicht mehr amber, sondern im Warn-Ton (P3: Amber heißt nur „wartet auf dich“). Der Learning-Eintrag ist entfernt, weil dort nichts zu tun ist; Learning ist über Stats erreichbar.</li><li><b>Decisions: nur lesend plus Overturn (fanin-1063).</b> Kein Confirm, kein Accept all, kein Zähler. Overturn öffnet unter der Zeile eine Inline-Bestätigung mit dem Korrekturtext und dem Hinweis, dass eine Fix-Task in die Queue kommt. Auf der Task sind Entscheidungen nur lesend, mit einem Link ins Log. design-concept.md §7 (Glossar: „Confirm or Overturn“) muss nachziehen.</li><li><b>Being fixed überall im Warn-Ton.</b> Die Projects-Spezifikation will dafür neutralen Text. <i>Grund:</i> Eine Bedeutung, eine Farbe in jeder Ansicht (P3); Warn ist nicht Amber, also bleibt „nichts für dich zu tun“ klar.</li></ol>
-    <h2>Neu: Recurring Jobs (Owner-Review zu PR #789)</h2><ol>
-<li><b>Ort in der Navigation.</b> Desktop: „Jobs“ zwischen Queue und Stats, weil Jobs Arbeit für die Queue erzeugen. Phone: im ⋯-Menü neben Decisions und Hosts; die vier Tabs bleiben. Deep Links: #jobs, #job-bot-prs, #job-edit-bot-prs, #job-new; Breadcrumbs Jobs / bot-prs / Edit, auf dem Phone die Hoch-Leiste. <i>Grund:</i> Jobs braucht man selten unterwegs; was dringend ist (ein fehlschlagender Check), erscheint als Warn-Chip im Insight-Strip und als Zeile auf Now.</li>
+    <h2>Neu: Scheduled jobs (Owner-Reviews zu PR #789)</h2><ol>
+<li><b>Name „Scheduled jobs“.</b> Navigation, Seitentitel, Breadcrumbs, Links, ⋯-Menü und Settings heißen „Scheduled jobs“ (Runde 2). Die Deep Links bleiben kurz und gleich wie API und CLI: #jobs, #job-&lt;name&gt;, /api/v1/jobs, fanin job. <i>Grund:</i> „Jobs“ allein sagt nicht, dass sie nach Plan laufen; der Link ist ein Bezeichner, kein Text.</li>
+<li><b>Kalender.</b> Umschalter List ↔ Calendar im Seitenkopf; Week und Month, Vor/Zurück, Today und ein Job-Filter. Desktop-Woche: sieben Tagesspalten mit den Läufen in Zeitfolge statt einem 24-Stunden-Raster (vier Läufe am Tag brauchen keine Stundenachse), Jetzt-Linie heute, schraffierte Pausen-Spanne über die Tage, Ausfall von fanind als schraffierte Zeile im Tag. Phone-Woche: Agenda je Tag. Desktop-Monat: Raster mit höchstens vier Läufen je Tag und „+n more“ zur Woche. Phone-Monat: Raster mit Punkten, ein Tipp zeigt die Läufe des Tags darunter.</li>
+<li><b>Farben im Kalender.</b> Geplant: gestrichelter Rahmen in der Zustandsfarbe des Jobs (aktiv grün, Check scheitert rot, pausiert orange schraffiert). Vergangen: gefüllt in der Ergebnisfarbe wie in der Liste. Verpasst: gestrichelt mit durchgestrichener Zeit; der Catch-up-Lauf trägt ↻. Ein Klick auf einen vergangenen Lauf öffnet den Job mit diesem Lauf als Karte oben (#job-bot-prs--20261217T0812), ein geplanter den Job.</li>
+<li><b>Ort in der Navigation.</b> Desktop: „Scheduled jobs“ zwischen Queue und Stats, weil Jobs Arbeit für die Queue erzeugen. Phone: im ⋯-Menü neben Decisions und Hosts; die vier Tabs bleiben. Deep Links: #jobs, #job-bot-prs, #job-edit-bot-prs, #job-new; Breadcrumbs Jobs / bot-prs / Edit, auf dem Phone die Hoch-Leiste. <i>Grund:</i> Jobs braucht man selten unterwegs; was dringend ist (ein fehlschlagender Check), erscheint als Warn-Chip im Insight-Strip und als Zeile auf Now.</li>
 <li><b>Liste.</b> Eine Zeile je Job: Titel, Zustand (active, paused until, check failing), Zeitplan mit Zone, Projekte, nächster Lauf relativ (absolut im Tooltip), letzter Lauf mit Ergebnis-Pill und einem Satz. Ein fehlschlagender Check steht als Warn-Karte oben. <i>Grund:</i> Zeilen statt Tabelle, damit Phone und Desktop ohne seitliches Scrollen dieselbe Information zeigen.</li>
 <li><b>Ergebnis-Farben.</b> acted (ohne Worker) Merging-Ton, queued grün, empty neutral, skipped: still open braun, check failed rot, paused orange. Amber bleibt „wartet auf dich“; ein Job selbst wartet nie auf den Owner, nur seine Tasks (z. B. ein Major), und die stehen in Needs you.</li>
 <li><b>Detail.</b> Seitenkopf mit Run now (scharfer Knopf, 4 s), Pause… (Inline-Block: Dauer und Projekte) und Edit. Karten: Zeitplan und Scope mit den nächsten Läufen und der Quelle (fanin mit Revision oder triggers.yaml), Tageslimits als Balken, „Was es startet“ je Item-Klasse, Laufhistorie je Projekt und Termin mit Links auf die Tasks. Ein Job aus triggers.yaml ist hier nur lesbar; Pause und Run now gehen trotzdem.</li>
 <li><b>Formular.</b> Ein Formular für Anlegen und Bearbeiten: Zeitplan als Cron oder Intervall mit Live-Prüfung und den nächsten drei Läufen, Zeitzone, Projekte, Check-Art (Shell zeigt das Precheck-Feld), je Klasse Vorlage, Modell und Priorität (high ist gesperrt), Allowed paths mit Ablehnung von Guard- und Workflow-Pfaden, Limits mit der Obergrenze aus fanin.yaml, erster Lauf als Dry run. Speichern zeigt erst die Änderungen in Worten („raises a limit“) und verlangt das Confirm-Token wie Go und Cancel.</li>
-<li><b>Links aus bestehenden Seiten.</b> Insight-Strip (Pipeline), Now (Zeile unter Today), Queue (Zeile über den Projekten), Projektseite (Knopf und Projekt-Menü), Settings (Karte „Recurring jobs“).</li></ol>
+<li><b>Links aus bestehenden Seiten.</b> Insight-Strip (Pipeline), Now (Zeile unter Today), Queue (Zeile über den Projekten), Projektseite (Knopf und Projekt-Menü), Settings (Karte „Scheduled jobs“).</li></ol>
     <h2>Noch offen</h2><ol><li><b>Referenzseite.</b> <code>design-concept/index.html</code> zeigt noch sechs Pipeline-Spalten und einen überlagernden Drawer (der Text verlangt vier Spalten und den Inspector) und dazu den alten Back-Link.</li><li><b>Neue Komponenten ohne Eintrag in §4.</b> Seitenkopf mit Breadcrumbs, Hoch-Leiste, Bestätigungsblock, Stopplinie (Queue, Variante A), Count Cells, Needs-you-Block, Mehrfachauswahl und freier Zeitraum, Sparkline, Trend, Share Bar und Heatmap (die Tokens <code>--chart-*</code> und <code>--heat-*</code> fehlen). Hier sind sie aus bestehenden Tokens gezeichnet.</li><li><b>Noch nicht freigegeben.</b> Settings/Autopilot, Learning und Stats v2 sind laut ihren concept.md noch nicht freigegeben; aus Stats gelten nur freier Zeitraum, Mehrfachauswahl und Token-Kosten als freigegeben.</li><li><b>Logo.</b> Variante C „merge“ steht im Header; die Referenzseite setzt dort noch den Text „fanin“.</li></ol>
   </details>
 </div>
@@ -863,7 +917,7 @@ function pageMain2() {
     { at: '10:20', p: 'ledger', id: 'ledger-rates-3', by: 'worker', q: 'Round rates to how many places?', a: '6 decimal places', why: 'The source delivers 6; rounding earlier changes totals in the monthly report.', st: 'decided' },
     { at: '09:05', p: 'quill', id: 'quill-gen-2', by: 'worker', q: 'Keep the old template syntax?', a: 'Convert all templates', why: 'Two syntaxes would need both parsers.', st: 'overturned', fix: 'Keep the old syntax for the archive; convert new pages only. Fix task quill-gen-3 queued.' },
   ];
-  const S = { device: 'desktop', sel: null, projList: {}, needsIdx: 0, stats: { range: '7d', custom: false, proj: new Set(PR), sec: 'overview', bucket: 5 }, qproj: 'all', decf: 'all', overturn: null, route: { v: 'pipeline' } };
+  const S = { calJob: 'all', device: 'desktop', sel: null, projList: {}, needsIdx: 0, stats: { range: '7d', custom: false, proj: new Set(PR), sec: 'overview', bucket: 5 }, qproj: 'all', decf: 'all', overturn: null, route: { v: 'pipeline' } };
 
   /* ---------- links: inside (fanin views) and outside (GitHub) ---------- */
   const pc = p => `--pc:var(--pal-${P[p] ? P[p].c : 'violet'})`;
@@ -935,9 +989,9 @@ function pageMain2() {
   }
 
   /* ---------- header and tabs ---------- */
-  const DESK = [['pipeline', 'Pipeline'], ['projects', 'Projects'], ['queue', 'Queue'], ['jobs', 'Jobs'], ['stats', 'Stats'], ['decisions', 'Decisions'], ['learning', 'Learning'], ['hosts', 'Hosts']];
+  const DESK = [['pipeline', 'Pipeline'], ['projects', 'Projects'], ['queue', 'Queue'], ['jobs', 'Scheduled jobs'], ['stats', 'Stats'], ['decisions', 'Decisions'], ['learning', 'Learning'], ['hosts', 'Hosts']];
   const TABS = [['now', 'Now', 'now'], ['projects', 'Projects', 'projects'], ['queue', 'Queue', 'queue'], ['stats', 'Stats', 'stats']];
-  const section = r => ({ task: 'projects', project: 'projects', verify: 'projects', job: 'jobs', jobform: 'jobs', needs: phone() ? 'now' : 'needs' })[r.v] || r.v;
+  const section = r => ({ task: 'projects', project: 'projects', verify: 'projects', job: 'jobs', jobform: 'jobs', jobscal: 'jobs', needs: phone() ? 'now' : 'needs' })[r.v] || r.v;
   function header() {
     const cur = section(S.route);
     $('#nav').innerHTML = DESK.map(([v, l]) => `<a href="#${v}"${cur === v ? ' aria-current="page"' : ''}>${l}</a>`).join('');
@@ -961,7 +1015,7 @@ function pageMain2() {
         <div class="cell"><div class="rail"><b class="n">${lp.done}</b><span class="muted">done · newest</span><span class="nt">${merged.find(m => m[1] === p)[0]}</span><span class="why">last merge ${lp.last}</span><a href="#stats">Merged →</a></div></div></div>`;
     }).join('');
     return `<div class="ws"><div class="boardcol">${ph({ title: 'Pipeline', sub: '4 projects · 2 idle' })}
-      <div class="insight"><a class="ins s-owner" href="#needs"><b>3</b> need you</a><button class="ins watch" type="button" data-sel="quill-focus-5"><b>1</b> being fixed</button><button class="ins s-running" type="button" data-sel="harbor-deploy-3"><b>3</b> running</button><a class="ins s-done" href="#stats"><b>7</b> merged today</a><a class="ins watch" href="#queue-quill">PR limit: quill 2/2</a><a class="ins watch" href="#job-nightly-red">Job check failing: nightly-red</a></div>
+      <div class="insight"><a class="ins s-owner" href="#needs"><b>3</b> need you</a><button class="ins watch" type="button" data-sel="quill-focus-5"><b>1</b> being fixed</button><button class="ins s-running" type="button" data-sel="harbor-deploy-3"><b>3</b> running</button><a class="ins s-done" href="#stats"><b>7</b> merged today</a><a class="ins watch" href="#queue-quill">PR limit: quill 2/2</a><a class="ins watch" href="#job-nightly-red">Scheduled job failing: nightly-red</a></div>
       <div class="board"><div class="bgrid bhead eyebrow"><div>Queued <span class="c">8</span></div><div>Running <span class="c">3</span></div><div>Gate &amp; merge <span class="c">4</span></div><div>Done <span class="c">7</span></div></div>${lanes}</div>
       <p class="idle">Idle: ${idle.map(n => `<span class="chip"><i class="dot" style="--pc:var(--pal-violet)"></i>&nbsp;${n}</span>`).join('')}</p>
       <p class="legend">Amber ring: waits for you. Red ring: failed. Warn border: being fixed. A card's title opens the task page; the card selects it here.</p>
@@ -981,7 +1035,7 @@ function pageMain2() {
       <div id="now-gate">${sec('Gate &amp; merge', ids(t => ['gating', 'merging'].includes(t.k)), 'Nothing at the gate.')}</div>
       <div id="now-fixed">${sec('Being fixed', ids(t => t.k === 'fixing'), 'Nothing is being fixed.')}</div>
       <h2 class="sh">Today</h2><a class="linkrow" href="#stats"><span><b>7</b> merged · cycle time 1 h 30 min · 41 USD</span><span>Stats →</span></a>
-      <a class="linkrow" href="#jobs"><span><b>Jobs</b> · next: bot-prs at 03:00 · 1 check failing</span><span>Jobs →</span></a>
+      <a class="linkrow" href="#jobs"><span><b>Scheduled jobs</b> · next: bot-prs at 03:00 · 1 check failing</span><span>Scheduled jobs →</span></a>
       <h2 class="sh">Done</h2><ul class="rows">${merged.slice(0, 4).map(m => `<li class="row"><span class="l1">${pm(m[1])}<span class="ti">${m[0]}</span></span><span class="l2"><span class="word" style="--sc:var(--s-done)">merged</span><time title="19 Dec ${m[2]}">${m[2]}</time>${ext(GH + m[1] + '/pull/' + m[4], `PR #${m[4]} of ${m[1]}`, '#' + m[4] + ' ↗')}</span></li>`).join('')}</ul>
     </div></div>`;
   };
@@ -1032,13 +1086,13 @@ function pageMain2() {
     const L = { run: run.map(id => [T[id].t, `Running ${T[id].since} · ${T[id].h} · ${T[id].m}`, id]), gate: gate.map(id => [T[id].t, `${T[id].w} · ${T[id].since} in the gate${T[id].pr ? ' · PR #' + T[id].pr : ''}`, id]), wait: Q[p].items.filter(x => x[0] !== 'STOP').map((x, i) => [x[1], `Place ${i + 1} in line · ${x[2]}`, null, x[0]]), done: merged.filter(m => m[1] === p).map(m => [m[0], `Merged ${m[2]} · PR #${m[4]}`, null, m[3], m[4]]) }[cur];
     const head = { run: 'Workers on a task right now', gate: 'CI and review before the merge', wait: 'In the order fanin starts them', done: 'Merged in this batch, newest first' }[cur];
     const fix = ids(t => t.p === p && t.k === 'fixing');
-    const menu = `<details class="menuwrap"><summary class="btn">Project actions</summary><div class="menu"><a href="#queue-${p}">New task</a><a href="#verify-${p}">Verification · ${lp.verify}</a><a href="#stats">Stats for ${p}</a><a href="#settings">Policy · ${lp.pol}</a><a href="#jobs">Jobs for ${p}</a><hr><button type="button" data-confirm="Confirm pause · ${p}" data-done="Paused: ${p}; nothing new starts">Pause project</button></div></details>`;
+    const menu = `<details class="menuwrap"><summary class="btn">Project actions</summary><div class="menu"><a href="#queue-${p}">New task</a><a href="#verify-${p}">Verification · ${lp.verify}</a><a href="#stats">Stats for ${p}</a><a href="#settings">Policy · ${lp.pol}</a><a href="#jobs">Scheduled jobs for ${p}</a><hr><button type="button" data-confirm="Confirm pause · ${p}" data-done="Paused: ${p}; nothing new starts">Pause project</button></div></details>`;
     return `<div class="view"><div class="wrap">${ph({ crumbs: [['Projects', '#projects']], title: `<span class="proj big" style="${pc(p)}">${p}</span>`, short: p, meta: `${repo(p)}<span class="chip">${lp.host}</span><span class="chip">${lp.used} of ${lp.max} slots</span><span class="chip${lp.prs === '2/2' ? ' warn' : ''}">PRs ${lp.prs}</span><a class="chip" href="#settings">${lp.pol}</a>`, acts: menu })}
       ${nyBlock(p, true)}${fix.length ? `<p class="fixline">Being fixed · ${fix.length} · workers handle it, no action needed: <a class="ilink" href="#task-${fix[0]}">${T[fix[0]].t}</a></p>` : ''}
       <p class="bneck"><b>${BN[p][0]}</b>${BN[p][1]}</p>
       <div class="cells" role="tablist" aria-label="${p} lists">${cellsFor(p).map(c => `<button type="button" role="tab" data-cell="${p}:${c[0]}" class="${c[2] ? '' : 'zero'}" aria-selected="${cur === c[0]}"><b>${c[2]}</b>${c[1]}</button>`).join('')}</div>
       <div role="tabpanel"><p class="muted">${head}</p>${L.length ? `<ul class="plist">${L.map(r => `<li><a href="${r[2] ? '#task-' + r[2] : '#queue-' + p}"><span class="ti">${r[0]}</span><span class="meta">${r[1]}</span><span class="chev" aria-hidden="true">›</span></a>${r[4] ? ext(GH + p + '/pull/' + r[4], `PR #${r[4]}`) : ''}</li>`).join('')}</ul>` : '<p class="empty">Nothing runs right now.</p>'}</div>
-      <div class="cluster"><a class="btn" href="#queue-${p}">Queue of ${p}</a><a class="btn" href="#verify-${p}">Verification</a><a class="btn" href="#stats">Stats</a><a class="btn" href="#jobs">Jobs · ${JK.filter(j => JOBS[j].all || JOBS[j].scope.includes(p)).length}</a></div>
+      <div class="cluster"><a class="btn" href="#queue-${p}">Queue of ${p}</a><a class="btn" href="#verify-${p}">Verification</a><a class="btn" href="#stats">Stats</a><a class="btn" href="#jobs">Scheduled jobs · ${JK.filter(j => JOBS[j].all || JOBS[j].scope.includes(p)).length}</a></div>
       <p class="muted">Workers: ${lp.used} of ${lp.max} busy · Host: ${lp.host}</p></div></div>`;
   };
 
@@ -1056,7 +1110,7 @@ function pageMain2() {
     const head = only ? ph({ crumbs: [['Queue', '#queue']], title: `Queue · ${only}`, short: only, meta: `${pm(only)}${repo(only)}` }) : ph({ title: 'Queue', sub: 'What fanin starts next, per project, in its order' });
     return `<div class="view"><div class="wrap">${head}
       ${only ? '' : `<div class="qfilters"><div class="field"><label for="qp">Project</label><select id="qp" data-qproj>${['all', ...PR].map(p => `<option value="${p}"${S.qproj === p ? ' selected' : ''}>${p === 'all' ? 'All projects' : p}</option>`).join('')}</select></div><div class="field"><label for="qs">Search</label><input type="text" id="qs" placeholder="Id or title"></div></div>`}
-      ${only ? '' : `<a class="linkrow" href="#jobs"><span><b>Recurring jobs</b> · next: bot-prs checks 4 projects for bot PRs at 03:00</span><span>Jobs →</span></a>`}${proj.map(sec).join('')}<p class="muted">Drag by the grip or use Actions; a move shows its effect and Undo. Chains travel along.</p></div></div>`;
+      ${only ? '' : `<a class="linkrow" href="#jobs"><span><b>Scheduled jobs</b> · next: bot-prs checks 4 projects for bot PRs at 03:00</span><span>Scheduled jobs →</span></a>`}${proj.map(sec).join('')}<p class="muted">Drag by the grip or use Actions; a move shows its effect and Undo. Chains travel along.</p></div></div>`;
   };
 
   V.decisions = () => {
@@ -1137,7 +1191,7 @@ function pageMain2() {
     <section class="card stack"><h2 class="sh">Projects</h2>${PR.map(p => `<div class="prow">${pm(p)}<span class="src">${p === 'ledger' ? 'set here · <a href="#settings">Reset</a>' : 'default'}</span><span class="seg" role="group" aria-label="Policy ${p}"><button type="button" aria-pressed="${p !== 'ledger'}">Autopilot</button><button type="button" aria-pressed="${p === 'ledger'}">Ask me</button></span></div>`).join('')}</section>
     <section class="card stack"><h2 class="sh">Limits</h2>${[['lim-res', 2, 'fanin resumes a task at most 2 times, then asks you.'], ['lim-gate', 2, 'Retries of an unreadable gate per task.'], ['lim-new', 10, 'New tasks per unattended run.'], ['lim-merge', 20, 'Merges per unattended run.']].map(l => `<div class="lim"><input type="number" id="${l[0]}" min="1" value="${l[1]}" aria-label="${l[2]}"><span>${l[2]}</span></div>`).join('')}</section>
     <section class="card stack"><h2 class="sh">Digest</h2><div class="field"><label for="dg">Time of day</label><input type="text" id="dg" value="07:00"></div><label class="switch" for="dg-empty"><input type="checkbox" id="dg-empty" role="switch"> Send when nothing happened</label></section>
-    <section class="card stack"><h2 class="sh">Recurring jobs</h2><p class="muted">4 jobs, 1 check failing. Each job has its own limits under the ceilings in fanin.yaml; creating or editing one needs your confirm token.</p><a class="linkrow" href="#jobs"><span><b>Jobs</b> · list, history, new job</span><span>→</span></a></section>
+    <section class="card stack"><h2 class="sh">Scheduled jobs</h2><p class="muted">4 scheduled jobs, 1 check failing. Each job has its own limits under the ceilings in fanin.yaml; creating or editing one needs your confirm token.</p><a class="linkrow" href="#jobs"><span><b>Scheduled jobs</b> · list, calendar, history, new job</span><span>→</span></a></section>
     <details class="fold card"><summary>What always waits for you</summary><p class="muted">Releases, deploys, deletions, secrets, changes to a quality guard, rework, new projects and approvals of a plan or mockup. No setting changes this.</p></details></div></div>`;
 
   V.learning = () => `<div class="view"><div class="wrap">${ph({ title: 'Learning', sub: 'What fanin changed by itself, why, and whether it helped' })}
@@ -1151,14 +1205,14 @@ function pageMain2() {
     'bot-prs': { t: 'Daily bot-PR sweep', cron: '0 3 * * *', zone: 'UTC', when: 'daily at 03:00', all: true, scope: ['harbor', 'quill', 'orchard', 'ledger'], check: 'bot_prs', st: 'active', src: 'fanin', rev: 4, edited: '18 Dec 16:20 by you', next: 'Sun 20 Dec 03:00', nextRel: 'in 14 h', last: ['acted', '19 Dec 03:00', '2 auto-merges armed · 1 rebase comment · 1 task queued'], use: [['Tasks today', 1, 3], ['Open tasks', 1, 1], ['Tokens today', 96000, 450000]], cls: [['code_red', 'A bump breaks code', 'deps-fix', 'haiku', 'normal'], ['major', 'A major version', 'deps-major', 'opus', 'normal']], lim: [3, 1, 450000], budget: [1, 1, 150000],
       runs: [['19 Dec 03:00', 'quill', 'queued', '3 bot PRs: 2 green, 1 breaks the build', 'quill-deps-31'], ['19 Dec 03:00', 'harbor', 'acted', '2 green: auto-merge armed'], ['19 Dec 03:00', 'orchard', 'acted', '1 behind main: one rebase comment'], ['19 Dec 03:00', 'ledger', 'empty', 'no bot PR · 0 tokens'], ['18 Dec 03:00', 'quill', 'skipped_open', '#30 still has an open task', 'quill-deps-30'], ['18 Dec 03:00', '3 projects', 'empty', 'no bot PR · 0 tokens'], ['17 Dec 08:12', 'all 4', 'caught_up', 'fanind was down 02:40–08:10; one catch-up run, not one per missed date']] },
     'nightly-red': { t: 'Red nightlies on main', cron: '0 6 * * 1-5', zone: 'UTC', when: 'weekdays at 06:00', all: false, scope: ['harbor', 'quill'], check: 'red_base_runs', st: 'failed', src: 'fanin', rev: 2, edited: '12 Dec 09:02 by you', next: 'Mon 21 Dec 06:00', nextRel: 'Mon 06:00', last: ['check_failed', '18 Dec 06:00', 'quill: forge answer unreadable, 2 of 3 before fanin pauses quill'], use: [['Tasks today', 0, 2], ['Open tasks', 0, 1], ['Tokens today', 0, 200000]], cls: [['red_run', 'A red run on main', 'nightly-red', 'sonnet', 'normal']], lim: [2, 1, 200000], budget: [1, 2, 200000], shape: 'analysis',
-      runs: [['18 Dec 06:00', 'quill', 'check_failed', 'forge answer unreadable; retried 06:01, 06:02; nothing queued'], ['18 Dec 06:00', 'harbor', 'empty', 'nightly green · 0 tokens'], ['17 Dec 06:00', 'quill', 'check_failed', 'forge answer unreadable; nothing queued'], ['17 Dec 06:00', 'harbor', 'queued', 'e2e red on 4d2c9e0', 'harbor-nightly-11']] },
+      runs: [['18 Dec 06:00', 'quill', 'check_failed', 'forge answer unreadable; retried 06:01, 06:02; nothing queued'], ['18 Dec 06:00', 'harbor', 'empty', 'nightly green · 0 tokens'], ['17 Dec 08:12', 'quill', 'check_failed', 'catch-up for 06:00 (fanind was down): forge answer unreadable'], ['17 Dec 08:12', 'harbor', 'empty', 'catch-up for 06:00 · 0 tokens'], ['16 Dec 06:00', 'harbor', 'queued', 'e2e red on 4d2c9e0', 'harbor-nightly-11']] },
     'go-deps': { t: 'Go dependency update', every: '168h', zone: '', when: 'every 7 days', all: false, scope: ['orchard'], check: 'shell', st: 'active', src: 'file', next: 'Wed 23 Dec 10:00', nextRel: 'in 4 days', last: ['empty', '16 Dec 10:00', 'precheck exit 1: no commit in 7 days · 0 tokens'], use: [['Tasks today', 0, 1], ['Open tasks', 0, 1], ['Tokens today', 0, 300000]], cls: [['run', 'The precheck exits 0', 'text', 'sonnet', 'normal']], lim: [1, 1, 300000], budget: [2, 3, 300000],
       runs: [['16 Dec 10:00', 'orchard', 'empty', 'precheck exit 1 · 0 tokens'], ['9 Dec 10:00', 'orchard', 'queued', 'precheck exit 0', 'orchard-cron-go-deps-1765274400']] },
     'docs-links': { t: 'Broken links in the docs', cron: '0 4 * * 0', zone: 'UTC', when: 'Sundays at 04:00', all: false, scope: ['ledger'], check: 'shell', st: 'paused', until: '2 Jan', src: 'fanin', rev: 1, edited: '2 Dec 11:00 by you', next: 'Sun 3 Jan 04:00', nextRel: 'paused until 2 Jan', last: ['skipped_open', '13 Dec 04:00', 'ledger-links-9 from the last run is still open'], use: [['Tasks today', 0, 1], ['Open tasks', 1, 1], ['Tokens today', 0, 100000]], cls: [['run', 'The precheck exits 0', 'text', 'haiku', 'low']], lim: [1, 1, 100000], budget: [1, 2, 100000],
       runs: [['13 Dec 04:00', 'ledger', 'skipped_open', 'ledger-links-9 is still open'], ['6 Dec 04:00', 'ledger', 'queued', '3 dead links', 'ledger-links-9']] },
   };
   const JK = Object.keys(JOBS);
-  const OUT = { acted: ['s-merging', 'acted, no worker'], queued: ['s-ready', 'queued'], empty: ['s-queued', 'empty'], skipped_open: ['s-blocked', 'skipped: still open'], check_failed: ['s-failed', 'check failed'], caught_up: ['s-queued', 'caught up'], paused: ['s-paused', 'paused'] };
+  const OUT = { acted: ['s-merging', 'acted, no worker'], queued: ['s-ready', 'queued'], empty: ['s-queued', 'empty'], skipped_open: ['s-blocked', 'skipped: still open'], check_failed: ['s-failed', 'check failed'], caught_up: ['s-queued', 'caught up'], paused: ['s-paused', 'paused'], missed: ['s-blocked', 'missed'] };
   const outPill = o => `<span class="pill ${OUT[o][0]}">${OUT[o][1]}</span>`;
   const jstate = x => x.st === 'paused' ? `<span class="pill s-paused">paused until ${x.until}</span>` : x.st === 'failed' ? '<span class="pill s-failed">check failing</span>' : '<span class="pill s-ready">active</span>';
   const jsched = x => x.cron ? `<code class="mono">${x.cron}</code> · ${x.when} ${x.zone}` : `<code class="mono">every ${x.every}</code> · ${x.when}`;
@@ -1167,7 +1221,7 @@ function pageMain2() {
   const jrow = j => { const x = JOBS[j]; return `<li class="row jrow${x.st === 'failed' ? ' jfail' : ''}"><span class="l1"><a class="ti ilink" href="#job-${j}">${x.t}</a>${jstate(x)}</span>
     <span class="l2"><span class="mono">${j}</span><span>${jsched(x)}</span><span>${jscope(x)}</span>${x.src === 'file' ? '<span class="chip">triggers.yaml</span>' : ''}</span>
     <span class="l2"><span>Next: <time title="${x.next}">${x.st === 'paused' ? x.next : x.nextRel}</time></span><span>Last: <time>${x.last[1]}</time></span>${outPill(x.last[0])}<span class="jlast">${x.last[2]}</span></span><a class="btn" href="#job-${j}">Open</a></li>`; };
-  V.jobs = () => `<div class="view"><div class="wrap">${ph({ title: 'Jobs', sub: `${JK.length} recurring · next ${JOBS['bot-prs'].next}`, acts: '<a class="btn primary" href="#job-new">New job</a>' })}
+  V.jobs = () => `<div class="view"><div class="wrap">${ph({ title: 'Scheduled jobs', sub: `${JK.length} jobs · next ${JOBS['bot-prs'].next}`, acts: viewToggle('list') + '<a class="btn primary" href="#job-new">New job</a>' })}
     <div class="card warn stack"><b>A job's check is failing: nightly-red</b><p class="muted">It could not read quill's forge on 2 dates and queued nothing. A third failure pauses it for quill and notifies you once.</p><a href="#job-nightly-red">Open nightly-red →</a></div>
     <p class="muted">A job checks cheaply on its schedule and starts tasks only for what it finds; an empty check costs no tokens. Its tasks wait in the queue like yours and pass the same gate.</p>
     <ul class="rows">${JK.map(jrow).join('')}</ul>
@@ -1179,15 +1233,15 @@ function pageMain2() {
     const sentence = x.st === 'paused' ? `Paused until ${x.until} · the last run was ${x.last[1]}` : x.st === 'failed' ? `Check failing · next run <time>${x.next} ${x.zone}</time> · nothing queued since 17 Dec` : `Active · next run <time title="${x.next} ${x.zone}">${x.next} ${x.zone}</time> (${x.nextRel}) · last run ${x.last[1]}`;
     const use = x.use.map(u => `<div class="brow"><span>${u[0]}</span><span class="bar"><i style="width:${Math.round(u[1] / u[2] * 100)}%"></i></span><span class="v">${num(u[1])} of ${num(u[2])}</span></div>`).join('');
     const runs = `<ol class="jruns">${x.runs.map(r => `<li><time>${r[0]}</time><span class="jp">${P[r[1]] ? pm(r[1]) : r[1]}</span>${outPill(r[2])}<span class="jw">${r[3]}${r[4] ? ` · ${tl(r[4], 'mono')}` : ''}</span></li>`).join('')}</ol>`;
-    return `<div class="view"><div class="wrap data">${ph({ crumbs: [['Jobs', '#jobs']], title: x.t, short: j, pillHtml: jstate(x), meta: `<span class="chip mono">${j}</span><span class="chip">${x.check}</span><span class="chip">${x.cron || 'every ' + x.every}${x.zone ? ' · ' + x.zone : ''}</span>${file ? '<span class="chip">triggers.yaml</span>' : `<span class="chip">revision ${x.rev}</span>`}`, acts })}
-      <p class="statesent">${sentence}</p>${pauseForm}
+    return `<div class="view"><div class="wrap data">${ph({ crumbs: [['Scheduled jobs', '#jobs']], title: x.t, short: j, pillHtml: jstate(x), meta: `<span class="chip mono">${j}</span><span class="chip">${x.check}</span><span class="chip">${x.cron || 'every ' + x.every}${x.zone ? ' · ' + x.zone : ''}</span>${file ? '<span class="chip">triggers.yaml</span>' : `<span class="chip">revision ${x.rev}</span>`}`, acts })}
+      <p class="statesent">${sentence}</p>${S.route.run ? runCard(j, S.route.run) : ''}${pauseForm}
       ${file ? '<p class="notice-inline muted">Defined in <code>triggers.yaml</code>: edit the file and reload. Pause and Run now work here; they change runtime state, not the definition.</p>' : ''}
       ${x.st === 'failed' ? '<div class="card warn stack"><b>quill: forge answer unreadable</b><p class="muted">fanin never reads an unreadable answer as “nothing found”, so it queued nothing. Usually the forge limit or token; harbor ran normally.</p><div class="cluster"><a class="btn" href="#hosts">Hosts</a><button class="btn" type="button" data-confirm="Run now · quill" data-done="Running nightly-red for quill now">Retry quill now</button></div></div>' : ''}
       <div class="cards2">
         <section class="card stack"><h2 class="sh">Schedule and scope</h2><dl class="facts"><dt>Schedule</dt><dd>${jsched(x)}</dd><dt>Next runs</dt><dd>${x.st === 'paused' ? x.next : x.next + ', then ' + (x.cron === '0 3 * * *' ? 'Mon 21 Dec 03:00' : x.cron ? 'Tue 22 Dec 06:00' : 'Wed 30 Dec 10:00')}</dd><dt>Projects</dt><dd>${jscope(x)}</dd><dt>Check</dt><dd><code class="mono">${x.check}</code>${x.check === 'bot_prs' ? ' · Dependabot and Renovate PRs' : x.check === 'shell' ? ' · a precheck command on the control host' : ' · failed workflow runs on main'}</dd><dt>Missed dates</dt><dd>one catch-up run after downtime</dd><dt>Source</dt><dd>${file ? 'triggers.yaml (read only here)' : `fanin · revision ${x.rev} · edited ${x.edited}`}</dd></dl></section>
         <section class="card stack"><h2 class="sh">Limits today</h2>${use}<p class="muted">Per project. At a limit the job records it and waits for the next date; the scheduler's own limits apply first.</p></section></div>
       <section class="card stack"><h2 class="sh">What it starts</h2><ul class="jcls">${x.cls.map(c => `<li><b>${c[1]}</b><span class="muted">${c[2] === 'text' ? 'task from its text' : 'template ' + c[2]} · ${x.shape || 'pr'} · <span class="chip">${c[3]}</span> · priority ${c[4]}</span></li>`).join('')}${x.check === 'bot_prs' ? '<li><b>Green patch or minor PR</b><span class="muted">no task: auto-merge on the normal green gate, no tokens</span></li><li><b>Behind main</b><span class="muted">no task: one rebase comment per head</span></li>' : ''}</ul><p class="muted">Budget per task: ${x.budget[0]} run, ${x.budget[1]} fix round${x.budget[1] > 1 ? 's' : ''}, ${num(x.budget[2])} tokens. One task per item at a time.</p></section>
-      <section class="card stack"><div class="sechead"><h2 class="sh">Runs</h2><span class="muted">one row per project and due date, newest first</span></div>${runs}<button class="btn quiet" type="button">Show 20 earlier</button></section>
+      <section class="card stack"><div class="sechead"><h2 class="sh">Runs</h2><a class="btn quiet" href="#jobs-calendar-week-20261219" data-calj-set="${j}">Show in the calendar</a></div><p class="muted">One row per project and due date, newest first.</p>${runs}<button class="btn quiet" type="button">Show 20 earlier</button></section>
       <details class="fold card"><summary>Gates that stay with you</summary><p class="muted">The job's tasks pass the project's gate like any task. Releases, deploys, majors and changes that loosen a guard wait for your go; a job has no setting that changes this.</p></details></div></div>`;
   };
   const ZONES = ['UTC', 'fanind local time (host-a)', 'Europe/London', 'America/New_York', 'Asia/Tokyo'];
@@ -1203,8 +1257,8 @@ function pageMain2() {
       <div class="field"><label for="jt-${i}">${c[2] === 'text' ? 'Task text' : 'Template'}</label>${c[2] === 'text' ? `<textarea id="jt-${i}">Find the dead links the precheck lists and fix them; keep anchors stable. Docs only.</textarea>` : `<select id="jt-${i}"><option selected>${c[2]}</option><option>custom text…</option></select>`}</div>
       <div class="field"><label for="jm-${i}">Model</label><select id="jm-${i}">${MODELS.map(m => `<option${m === c[3] ? ' selected' : ''}>${m}</option>`).join('')}</select><span class="hint">from the project's worker kind</span></div>
       <div class="field"><span class="flabel" id="jpl-${i}">Priority</span><span class="seg" role="group" aria-labelledby="jpl-${i}"><button type="button" aria-pressed="${c[4] === 'normal'}">normal</button><button type="button" aria-pressed="${c[4] === 'low'}">low</button><button type="button" disabled title="Jobs never jump your own work">high</button></span><span class="hint">high is for your own tasks</span></div></div></fieldset>`;
-    const title = j ? `Edit ${j}` : 'New job';
-    return `<div class="view"><div class="wrap form">${ph({ crumbs: j ? [['Jobs', '#jobs'], [j, '#job-' + j]] : [['Jobs', '#jobs']], title, short: j ? 'Edit' : 'New job', meta: j ? `<span class="chip">revision ${x.rev} → ${x.rev + 1}</span>` : '' })}
+    const title = j ? `Edit ${j}` : 'New scheduled job';
+    return `<div class="view"><div class="wrap form">${ph({ crumbs: j ? [['Scheduled jobs', '#jobs'], [j, '#job-' + j]] : [['Scheduled jobs', '#jobs']], title, short: j ? 'Edit' : 'New job', meta: j ? `<span class="chip">revision ${x.rev} → ${x.rev + 1}</span>` : '' })}
       <form class="stack jform" novalidate onsubmit="return false">
       <section class="card stack"><h2 class="sh">Job</h2>
         <div class="field"><label for="jn">Name</label>${j ? `<input type="text" id="jn" value="${j}" disabled><span class="hint">The name is the job's id in task ids and links; it cannot change.</span>` : '<input type="text" id="jn" value="docs-links-quill" autocomplete="off"><span class="hint">Lower case, digits and dashes; becomes part of task ids.</span>'}</div>
@@ -1262,15 +1316,116 @@ function pageMain2() {
     return out.length ? { ok: true, msg: `Valid. Next runs: ${out.join(' · ')}` } : { ok: false, msg: 'No date matches within a year; check day and month.' };
   }
 
+
+  /* ---------- scheduled jobs calendar: planned runs from the schedule, past runs from job_runs (concept §7) ---------- */
+  const NOW = Date.UTC(2026, 11, 19, 12, 46);
+  const DAY = 864e5, WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const pad = n => String(n).padStart(2, '0');
+  const hm = t => { const d = new Date(t); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+  const dlabel = t => { const d = new Date(t); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
+  const dshort = t => { const d = new Date(t); return `${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
+  const stamp = t => { const d = new Date(t); return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}`; };
+  const ymd = t => stamp(t).slice(0, 8);
+  const fromYmd = s => Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8));
+  const dayStart = t => t - (t % DAY);
+  const monday = t => { const d = dayStart(t); return d - ((new Date(d).getUTCDay() + 6) % 7) * DAY; };
+  const PAUSED = [['docs-links', Date.UTC(2026, 11, 15, 9, 10), Date.UTC(2027, 0, 2), 'paused until 2 Jan by you']];
+  const DOWN = [[Date.UTC(2026, 11, 17, 2, 40), Date.UTC(2026, 11, 17, 8, 10)]];
+  const CALFIX = {
+    'bot-prs': { '20261219T0300': ['acted', '2 auto-merges armed · 1 rebase comment · 1 task queued in quill'], '20261218T0300': ['skipped_open', 'quill #30 still has an open task; 3 projects empty'], '20261217T0300': ['missed', 'fanind was down 02:40–08:10; caught up at 08:12'], '20261216T0300': ['queued', 'harbor: a bump breaks the build'], '20261215T0300': ['acted', 'ledger: auto-merge armed'] },
+    'nightly-red': { '20261218T0600': ['check_failed', 'quill: forge answer unreadable; harbor empty'], '20261217T0600': ['missed', 'fanind was down 02:40–08:10; caught up at 08:12'], '20261216T0600': ['queued', 'harbor: e2e red on 4d2c9e0'] },
+    'go-deps': { '20261216T1000': ['empty', 'precheck exit 1 · 0 tokens'], '20261209T1000': ['queued', 'precheck exit 0'] },
+    'docs-links': { '20261213T0400': ['skipped_open', 'ledger-links-9 is still open'], '20261206T0400': ['queued', '3 dead links'] },
+  };
+  const CALX = [['bot-prs', Date.UTC(2026, 11, 17, 8, 12), 'caught_up', 'catch-up for 03:00: 2 auto-merges armed'], ['nightly-red', Date.UTC(2026, 11, 17, 8, 12), 'check_failed', 'catch-up for 06:00: quill unreadable']];
+  const OUTC = OUT;
+  const STC = { active: 's-ready', failed: 's-failed', paused: 's-paused' };
+  function occ(j, from, to) {
+    const x = JOBS[j], out = [];
+    if (x.every) { const step = parseInt(x.every, 10) * 36e5; for (let t = Date.UTC(2026, 11, 16, 10, 0) - 8 * step; t < to; t += step) if (t >= from) out.push(t); return out; }
+    const sets = x.cron.trim().split(/\s+/).map((p, i) => cronField(p, CF[i]));
+    for (let d = dayStart(from); d < to; d += DAY) { const dd = new Date(d); if (!sets[2].has(dd.getUTCDate()) || !sets[3].has(dd.getUTCMonth() + 1) || !sets[4].has(dd.getUTCDay())) continue; for (const h of [...sets[1]].sort((a, b) => a - b)) for (const mi of [...sets[0]].sort((a, b) => a - b)) { const t = d + h * 36e5 + mi * 6e4; if (t >= from && t < to) out.push(t); } }
+    return out;
+  }
+  const pausedAt = (j, t) => PAUSED.find(p => p[0] === j && t >= p[1] && t < p[2]);
+  function calItems(from, to) {
+    const items = [];
+    for (const j of JK) {
+      if (S.calJob !== 'all' && S.calJob !== j) continue;
+      for (const t of occ(j, from, to)) {
+        const k = stamp(t), pz = pausedAt(j, t);
+        if (t < NOW) { const f = (CALFIX[j] || {})[k]; items.push({ j, t, kind: 'past', out: pz ? 'paused' : f ? f[0] : 'empty', txt: pz ? pz[3] : f ? f[1] : 'nothing found · 0 tokens' }); }
+        else items.push({ j, t, kind: pz ? 'plan-paused' : 'plan', txt: pz ? pz[3] : 'planned' });
+      }
+    }
+    for (const e of CALX) if (e[1] >= from && e[1] < to && (S.calJob === 'all' || S.calJob === e[0])) items.push({ j: e[0], t: e[1], kind: 'past', out: e[2], txt: e[3], catchup: 1 });
+    return items.sort((a, b) => a.t - b.t || a.j.localeCompare(b.j));
+  }
+  const evLabel = it => it.kind === 'past' ? OUTC[it.out][1] : it.kind === 'plan-paused' ? 'paused' : 'planned';
+  const evStyle = it => { const c = it.kind === 'past' ? OUTC[it.out][0] : it.kind === 'plan-paused' ? 's-paused' : STC[JOBS[it.j].st]; return `--sc:var(--${c});--sbg:var(--${c}-bg)`; };
+  const evHref = it => it.kind === 'past' ? `#job-${it.j}--${stamp(it.t)}` : `#job-${it.j}`;
+  const ev = (it, mode) => `<a class="cal-ev ${it.kind}${it.out === 'missed' ? ' missed' : ''}${it.catchup ? ' catchup' : ''}" style="${evStyle(it)}" href="${evHref(it)}" aria-label="${it.j}, ${dlabel(it.t)} ${hm(it.t)}, ${evLabel(it)}${it.kind === 'past' ? ': ' + it.txt : ''}"><time>${hm(it.t)}</time><span class="cj">${it.j}</span>${mode === 'dot' ? '' : `<span class="co">${it.catchup ? '↻ ' : ''}${evLabel(it)}</span>`}${mode === 'full' ? `<span class="ct">${it.txt}</span>` : ''}</a>`;
+  const downIn = (d0, d1) => DOWN.filter(w => w[0] < d1 && w[1] > d0);
+  const calHash = (mode, t) => `#jobs-calendar-${mode}-${ymd(t)}`;
+  V.jobscal = () => {
+    const r = S.route, mode = r.mode || 'week', anchor = r.anchor ? fromYmd(r.anchor) : dayStart(NOW);
+    let from, to, title, prev, next;
+    if (mode === 'week') { from = monday(anchor); to = from + 7 * DAY; title = `${dshort(from)} – ${dshort(to - DAY)} 2026`; prev = from - 7 * DAY; next = to; }
+    else { const a = new Date(anchor), y = a.getUTCFullYear(), mo = a.getUTCMonth(); const m0 = Date.UTC(y, mo, 1), m1 = Date.UTC(y, mo + 1, 1); from = monday(m0); to = monday(m1 - DAY) + 7 * DAY; title = `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][mo]} ${y}`; prev = Date.UTC(y, mo - 1, 1); next = m1; S.calMonth = [m0, m1]; }
+    const items = calItems(from, to), days = [];
+    for (let d = from; d < to; d += DAY) days.push(d);
+    const byDay = d => items.filter(it => it.t >= d && it.t < d + DAY);
+    const today = dayStart(NOW);
+    const spans = PAUSED.filter(p => (S.calJob === 'all' || S.calJob === p[0]) && p[1] < to && p[2] > from);
+    const spanBars = spans.map(p => { const s = Math.max(0, Math.floor((dayStart(p[1]) - from) / DAY)), e = Math.min(days.length, Math.ceil((p[2] - from) / DAY)); return mode === 'week' && !phone() ? `<a class="cal-span" href="#job-${p[0]}" style="grid-column:${s + 1} / ${e + 1}"><b>${p[0]}</b> ${p[3]}</a>` : `<a class="cal-span" href="#job-${p[0]}"><b>${p[0]}</b> paused ${dshort(p[1])} until ${dshort(p[2])}</a>`; }).join('');
+    const downNote = d => downIn(d, d + DAY).map(w => `<span class="cal-down">fanind down ${hm(w[0])}–${hm(w[1])}</span>`).join('');
+    const nowMark = `<span class="cal-nowm" aria-label="now, 12:46">now ${hm(NOW)}</span>`;
+    const dayList = (d, mode_) => { const its = byDay(d); const parts = its.map(it => ev(it, mode_)); if (d === today) { const i = its.findIndex(it => it.t > NOW); parts.splice(i < 0 ? parts.length : i, 0, nowMark); } const dn = downNote(d); return dn + parts.join(''); };
+    const toolbar = `<div class="cal-bar"><span class="seg" role="group" aria-label="Range"><button type="button" data-go="${calHash('week', anchor)}" aria-pressed="${mode === 'week'}">Week</button><button type="button" data-go="${calHash('month', anchor)}" aria-pressed="${mode === 'month'}">Month</button></span>
+      <span class="cal-nav"><button class="btn icon" type="button" data-go="${calHash(mode, prev)}" aria-label="Previous ${mode}">‹</button><b aria-live="polite">${title}</b><button class="btn icon" type="button" data-go="${calHash(mode, next)}" aria-label="Next ${mode}">›</button><button class="btn quiet" type="button" data-go="${calHash(mode, NOW)}">Today</button></span>
+      <span class="field cal-filter"><label for="calj" class="sr">Job</label><select id="calj" data-calj><option value="all">All scheduled jobs</option>${JK.map(j => `<option value="${j}"${S.calJob === j ? ' selected' : ''}>${j}</option>`).join('')}</select></span></div>`;
+    let body;
+    if (mode === 'week' && !phone()) {
+      body = `<div class="cal-week" role="grid" aria-label="Week ${title}">${days.map(d => `<div class="cal-col${d === today ? ' today' : ''}${d < today ? ' pastday' : ''}" role="gridcell"><div class="cal-dh">${dlabel(d)}${d === today ? ' <span class="chip">today</span>' : ''}</div><div class="cal-evs">${dayList(d, 'week') || '<span class="cal-none">no run</span>'}</div></div>`).join('')}</div>`;
+      if (spanBars) body = `<div class="cal-spans">${spanBars}</div>` + body;
+    } else if (mode === 'week') {
+      body = (spanBars ? `<div class="cal-spans list">${spanBars}</div>` : '') + `<div class="cal-agenda">${days.map(d => `<section class="cal-aday${d === today ? ' today' : ''}"><h2 class="sh">${dlabel(d)}${d === today ? ' · today' : ''}</h2><div class="cal-evs">${dayList(d, 'full') || '<span class="cal-none">no run</span>'}</div></section>`).join('')}</div>`;
+    } else {
+      const [m0, m1] = S.calMonth, sel = S.calDay != null && S.calDay >= m0 && S.calDay < m1 ? S.calDay : (today >= m0 && today < m1 ? today : m0);
+      const head = `<div class="cal-mhead" aria-hidden="true">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(w => `<span>${w}</span>`).join('')}</div>`;
+      if (!phone()) {
+        body = (spanBars ? `<div class="cal-spans list">${spanBars}</div>` : '') + head + `<div class="cal-month">${days.map(d => { const its = byDay(d), out = d < m0 || d >= m1; const max = 4; return `<div class="cal-cell${out ? ' out' : ''}${d === today ? ' today' : ''}"><a class="cal-dn" href="${calHash('week', d)}" aria-label="${dlabel(d)}, open the week">${new Date(d).getUTCDate()}</a>${downNote(d)}${its.slice(0, max).map(it => ev(it, 'dot')).join('')}${its.length > max ? `<a class="cal-more" href="${calHash('week', d)}">+${its.length - max} more</a>` : ''}</div>`; }).join('')}</div>`;
+      } else {
+        body = (spanBars ? `<div class="cal-spans list">${spanBars}</div>` : '') + head + `<div class="cal-month mini">${days.map(d => { const its = byDay(d), out = d < m0 || d >= m1; return `<button type="button" class="cal-cell${out ? ' out' : ''}${d === today ? ' today' : ''}" data-calday="${d}" aria-pressed="${d === sel}" aria-label="${dlabel(d)}: ${its.length} run${its.length === 1 ? '' : 's'}"><span class="cal-dn">${new Date(d).getUTCDate()}</span><span class="dots">${its.slice(0, 4).map(it => `<i style="${evStyle(it)}" class="${it.kind}"></i>`).join('')}</span></button>`; }).join('')}</div>
+          <section class="cal-aday"><h2 class="sh">${dlabel(sel)}${sel === today ? ' · today' : ''}</h2><div class="cal-evs">${dayList(sel, 'full') || '<span class="cal-none">no run</span>'}</div></section>`;
+      }
+    }
+    const legend = `<ul class="cal-legend" aria-label="Legend"><li><span class="cal-ev plan" style="--sc:var(--s-ready)"><time>03:00</time></span>planned (border: the job's state)</li><li><span class="cal-ev past" style="--sc:var(--s-merging);--sbg:var(--s-merging-bg)"><time>03:00</time></span>past run (colour: its result)</li><li><span class="cal-ev plan-paused" style="--sc:var(--s-paused)"><time>04:00</time></span>paused</li><li><span class="cal-ev past missed" style="--sc:var(--s-blocked);--sbg:var(--s-blocked-bg)"><time>03:00</time></span>missed, ↻ caught up</li><li><span class="cal-down">fanind down</span></li></ul>`;
+    return `<div class="view"><div class="wrap data">${ph({ title: 'Scheduled jobs', sub: 'Calendar · times in UTC', acts: viewToggle('calendar') + '<a class="btn primary" href="#job-new">New job</a>' })}${toolbar}${body}${legend}<p class="muted">Planned runs come from each job's schedule, past runs from its run history. A run opens its job with that run selected.</p></div></div>`;
+  };
+  const viewToggle = cur => `<span class="seg" role="group" aria-label="View"><button type="button" data-go="#jobs" aria-pressed="${cur === 'list'}">List</button><button type="button" data-go="#jobs-calendar-week-${ymd(NOW)}" aria-pressed="${cur === 'calendar'}">Calendar</button></span>`;
+  /* a run opened from the calendar: its card at the top of the job page */
+  const runCard = (j, st) => {
+    const t = Date.UTC(+st.slice(0, 4), +st.slice(4, 6) - 1, +st.slice(6, 8), +st.slice(9, 11), +st.slice(11, 13));
+    const it = calItems(t, t + 6e4).find(i => i.j === j) || { out: 'empty', txt: 'nothing found · 0 tokens' };
+    const key = `${new Date(t).getUTCDate()} ${MO[new Date(t).getUTCMonth()]} ${hm(t)}`;
+    const rows = JOBS[j].runs.filter(r => r[0] === key);
+    return `<section class="card stack sel runsel" id="runsel" tabindex="-1" aria-label="Selected run"><div class="sechead"><h2 class="sh">Run of ${dlabel(t)} ${hm(t)}</h2><a class="btn quiet" href="${calHash('week', t)}">Back to the calendar</a></div><p>${outPill(it.out)} ${it.txt}</p>${rows.length ? `<ol class="jruns">${rows.map(r => `<li><time>${r[0]}</time><span class="jp">${P[r[1]] ? pm(r[1]) : r[1]}</span>${outPill(r[2])}<span class="jw">${r[3]}${r[4] ? ` · ${tl(r[4], 'mono')}` : ''}</span></li>`).join('')}</ol>` : '<p class="muted">Per project: nothing found in any project. No task, no tokens.</p>'}</section>`;
+  };
+
   /* ---------- router: every view and every object has a deep link (#view, #task-<id>, #project-<p>, #queue-<p>, #verify-<p>) ---------- */
   function parse(h) {
     const m = /^(task|project|queue|verify)-(.+)$/.exec(h);
     if (m) { if (m[1] === 'task' && T[m[2]]) return { v: 'task', a: m[2] }; if (P[m[2]]) return { v: m[1], a: m[2] }; }
     if (/^now-/.test(h)) return { v: 'now', anchor: h };
     if (h === 'job-new') return { v: 'jobform', h };
+    const jc = /^jobs-calendar(?:-(week|month))?(?:-(\d{8}))?$/.exec(h);
+    if (jc) return { v: 'jobscal', mode: jc[1] || 'week', anchor: jc[2], h };
+    const jr = /^job-(.+?)--(\d{8}T\d{4})$/.exec(h);
+    if (jr && JOBS[jr[1]]) return { v: 'job', a: jr[1], run: jr[2], h };
     const jm = /^job-(edit-)?(.+)$/.exec(h);
     if (jm && JOBS[jm[2]] && !(jm[1] && JOBS[jm[2]].src === 'file')) return jm[1] ? { v: 'jobform', a: jm[2], h } : { v: 'job', a: jm[2], h };
-    return V[h] && !['task', 'project', 'verify', 'job', 'jobform'].includes(h) ? { v: h } : null;
+    return V[h] && !['task', 'project', 'verify', 'job', 'jobform', 'jobscal'].includes(h) ? { v: h } : null;
   }
   function render(focus) {
     let r = parse(location.hash.slice(1)) || { v: phone() ? 'now' : 'pipeline' };
@@ -1288,12 +1443,15 @@ function pageMain2() {
     const j = $('#jump'); j.value = [...j.options].some(o => o.value === h) ? h : '';
     if (focus && t) t.focus({ preventScroll: true });
   }
-  addEventListener('hashchange', () => { S.jmode = S.jkind = S.jcron = S.jpause = null; S.jreview = S.jbadpath = false; render(true); });
+  addEventListener('hashchange', () => { S.jmode = S.jkind = S.jcron = S.jpause = null; S.jreview = S.jbadpath = false; S.calDay = null; render(true); const rs = $('#runsel'); if (rs) { rs.scrollIntoView({ block: 'start' }); rs.focus({ preventScroll: true }); } });
   /* jobs: schedule form, live cron check, kind, pause block, review before save */
   document.addEventListener('click', e => {
-    const el = e.target.closest('#app [data-jmode],#app [data-jpause],#app [data-jreview],#app [data-jbadpath],#app .jreview [data-done]');
+    const el = e.target.closest('#app [data-jmode],#app [data-jpause],#app [data-jreview],#app [data-jbadpath],#app .jreview [data-done],#app [data-go],#app [data-calday],#app [data-calj-set]');
     if (!el) return;
     const d = el.dataset;
+    if (d.caljSet) { S.calJob = d.caljSet; return; }
+    if (d.go) { location.hash = d.go; return; }
+    if (d.calday) { S.calDay = Number(d.calday); render(false); return; }
     if (d.jmode) { S.jmode = d.jmode; render(false); return; }
     if (d.jpause !== undefined) { S.jpause = d.jpause || null; render(false); return; }
     if (d.jreview !== undefined) { S.jreview = d.jreview === '1'; render(false); const r = $('.jreview .btn.primary') || $('[data-jreview="1"]'); if (r) r.focus(); return; }
@@ -1306,7 +1464,7 @@ function pageMain2() {
     e.target.setAttribute('aria-invalid', String(!v.ok)); msg.className = v.ok ? 'hint' : 'field-err'; msg.textContent = v.msg;
     const b = $('[data-jreview="1"]'); if (b) b.disabled = !v.ok || S.jbadpath;
   });
-  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.jkind !== undefined) { S.jkind = e.target.value; render(false); } });
+  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.jkind !== undefined) { S.jkind = e.target.value; render(false); } if (e.target.dataset && e.target.dataset.calj !== undefined) { S.calJob = e.target.value; render(false); } });
   const pick = id => { S.sel = id; const i = $('#insp'); if (!i) return; i.innerHTML = inspTask(id); $$('#main .node').forEach(n => n.classList.toggle('sel', n.dataset.sel === id)); $('#insp-title').focus({ preventScroll: true }); };
   let noticeT;
   function notice(text) { const n = $('#notice'); $('#notice-text').textContent = text; n.hidden = false; clearTimeout(noticeT); noticeT = setTimeout(() => { n.hidden = true; }, 4000); }
