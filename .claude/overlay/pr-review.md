@@ -30,7 +30,7 @@ Read only the sections of the concept that match the change (`grep -n '^#'`, the
 - States: loading, empty and error of each touched view, with cause and next step; hover, focus, disabled and busy of each new control; an error never drawn as empty.
 - Wording and tone: sentence case, glossary terms, verb-first buttons, the one time format, no daemon jargon.
 - Accessibility: contrast in light and dark, state as word plus colour, names and roles, reduced motion, the view covered by `scripts/render/a11y.test.js`.
-- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop.
+- Responsive: phone (390 px, no overflow at 320 px), tablet and desktop. A UI project's e2e suite must assert no sideways scroll (`scrollingElement.scrollWidth <= clientWidth`, no element past the viewport) for every route it touches at 360x800, 390x844 and 1194x834, with a named reason for each allowlisted element (fanin: `scripts/render/overflow.test.js`, `data-hscroll`). A UI PR without that check at the phone viewport, or with an allowlist entry that has no reason, is a blocker.
 
 A deviation that neither the concept, an ADR nor an approved mockup covers is a blocker. A deliberate new pattern or a changed rule updates `docs/dev/design-concept.md` in the same PR; a PR that fixes an entry of the concept's follow-up list removes that entry. The verdict names the concept sections checked. If a needed section does not exist, say so, check consistency against the existing UI and the secondary sources, and do not block on it.
 

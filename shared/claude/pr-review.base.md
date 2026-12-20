@@ -47,6 +47,7 @@ Flag new violations of the rules in `CLAUDE.md`.
 - Trigger: the diff touches UI (templates, components, styles, tokens, icons, copy on screen, layout). Else the verdict says "UI: not touched".
 - Read only the relevant section of the project's design concept, never the whole doc. Check tokens, reuse of existing components, interaction rules, wording and responsive behaviour (from the PR's screenshots).
 - A deviation that no ADR or approved mockup covers is a blocker; a deliberate new pattern updates the concept in the same PR.
+- No page scrolls sideways unless the design says so: the UI project's e2e suite asserts `scrollingElement.scrollWidth <= clientWidth` and no element past the viewport for each touched route at 360x800, 390x844 and 1194x834, with a named reason per allowlisted element. A UI PR without that check at the phone viewport is a blocker.
 - The verdict names the concept sections checked. Without a concept, say so, check consistency against the existing UI and do not block on it.
 <!-- /slot -->
 
