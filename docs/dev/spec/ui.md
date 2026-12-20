@@ -609,7 +609,8 @@ walk (Needs you) does not offer it; its cards keep one row of owner actions.
 - **Times.** `timeEl` (`times.js`) is a `<time>` with `Pipeline.agoLabel` as text and the local absolute time as title.
 - **Unknown route.** `render` shows the hint in the notice line and replaces the hash with the start view; retired
   views redirect without a hint.
-- **Theme.** `theme.js` cycles system, dark, light. The choice is `data-theme` on the root and `fanin.theme` in
+- **Theme.** The theme button ships its default label "Theme: system" in `index.html`, so the header does not move
+  when `app.js` paints the stored choice. `theme.js` cycles system, dark, light. The choice is `data-theme` on the root and `fanin.theme` in
   `localStorage`; `theme-init.js` is the one classic script and applies it before the first paint. `style.css` holds each
   dark token set twice (`prefers-color-scheme: dark` unless `data-theme="light"`, and `data-theme="dark"`). `--overlay`
   is the surface of the drawer, the sheet and the ⋯ menu: the card colour in light, a lighter step than the card in dark.
@@ -968,6 +969,29 @@ variant A (fanin-782); these are its UX decisions:
 - **Theme:** the panel uses the page's palette (`--overlay`, `--line`, `--fg`) and follows light and dark; only the
   terminal keeps its own dark colours.
 
+## Header logo (SCENARIOS UI-R50)
+
+The header's `h1.brand` holds the brand mark and wordmark of `docs/brand` (owner request 2026-12-16, design concept
+D35), not a link:
+
+- **Markup.** An inline svg `.bm` (viewBox 64 × 64 in a 28 × 28 px box): the cut-out mask `#brand-cut` (the one mask
+  id of the header, distinct from the splash's `#mkcut` and the flyers' `#fly-cut-*`), three wedge paths `.w1`
+  `.w2` `.w3`, each masked, and the amber dot `.d`; then the outlined wordmark `.bw` (viewBox `80 10 142 48`,
+  44.4 × 15 px, the horizontal lockup's proportions: 0.5 px after the mark box, its top 6.6 px below the mark's) and an
+  `sr-only` "fanin", so the heading's name stays "fanin". Both svgs are `aria-hidden`.
+- **Size.** `.brand` is a flex row one line of the title type high (`1.45em`), the mark centred in it, so the header
+  keeps the height it had with the text "fanin" at 1440, 1194, 700, 699, 390 and 360 px; at 320 px the text wrapped the
+  header to a second row and the narrower mark keeps it on one (never taller).
+- **Phone.** Below 700 px (the D1 breakpoint) the wordmark is `display: none`: the mark alone.
+- **Colours.** Tokens only: `--mark` for the wedges and the wordmark, `--brand-amber` for the dot, light and dark.
+- **Reconnect pulse.** While the header word is not `live` (`offline`, `reconnecting`), `paintFresh` sets
+  `.brand.reconnect` and the three wedges pulse in turn (`brand-pulse`: opacity 1 to 0.35 and back, 1.2 s, infinite,
+  delays 0, 150 and 300 ms); the dot stays still. Under `prefers-reduced-motion: reduce` nothing loops: the wedges
+  stand at 0.45. On `live` the class goes.
+- **Splash handoff.** On the first load the splash flies its end frame into this logo
+  ([web-splash](web-splash.md#handoff)); the logo is hidden (`.brand.handoff`, opacity 0, never `display: none`) only
+  while the flight runs.
+
 ## Live updates
 
 After the first snapshot the page opens `GET /api/v1/events?after=<last_seq>` and re-reads the snapshot (debounced)
@@ -1071,8 +1095,9 @@ by searching the source.
 `scripts/render/stats.test.js` (UI-R20): the nav, the route and title, range and project in the URL, the headline, throughput and flow, loading, empty and error states, the phone Today section at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/stats-drill.test.js` (UI-R21): the five cards and their breakdowns, the health lines, every number a drill link, the drawer (rows, sum, focus, Escape, close), host and empty, loading and error states, an unknown measure, the drill page at 390x844 and 820x1180, contrast in light and dark.
 `scripts/render/hosts.test.js` (UI-23): two hosts, an unreachable one, capacity 0, no workers, no hosts (tab hidden, empty state).
-`scripts/render/splash-controller.test.js` (UI-R25, `make ui-unit`): the splash state machine and its frames with a manual clock; the P2 scene's end frame against the brand mark, the wait loop, the outro under the cap.
-`scripts/render/splash.test.js` (UI-R25): the wait frame, the end frame equal to the static logo pixel for pixel in light and dark, the phone, reduced motion, the outro under 1200 ms, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
+`scripts/render/splash-controller.test.js` (UI-R25, UI-R50, `make ui-unit`): the fast paths, the handoff and `handoffScene` (start on the end frame, landing on the header boxes, one-way motion, the stagger); the splash state machine and its frames with a manual clock; the P2 scene's end frame against the brand mark, the wait loop, the outro under the cap.
+`scripts/render/brand.test.js` (UI-R50): the header logo at 1440, 1194, 700, 699, 390, 360 and 320 px (the header height against the text "fanin", the 28 px mark, the wordmark from 700 px at the lockup spacing, the heading named "fanin", no link, no sideways scroll), the reconnect pulse on a dropped stream and its end on `live`, with and without reduced motion.
+`scripts/render/splash.test.js` (UI-R25, UI-R50): the handoff at three viewports in light and dark (CLS 0 from load, the header in place, the landed frame equal to the header logo pixel for pixel), the 120 to 400 ms cross-fade, a key in the handoff; the wait frame, the end frame equal to the static logo pixel for pixel in light and dark, the phone, reduced motion, the outro under 1200 ms, held and failed snapshot, skip, CLS 0, the real CSP, the fuse.
 `scripts/render/helpers.js`: the shared snapshot builders, stub daemon and fixture helpers of the browser tests.
 `scripts/render/app-errors.test.js`: a refused command (stale, 409, 503 through the fixture switch; a network error),
 a first load that fails, a notice, a read error and a draft that survive a refresh, and a dropped event stream (UI-R05).

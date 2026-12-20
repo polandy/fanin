@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 )
 
 // The git program and the refs the pre-go check works on.
@@ -34,10 +35,10 @@ const PreGoTimeout = 30 * time.Minute
 // The remote pre-go check: the ssh program and options, the exit code ssh itself uses for a connection error, and the
 // stdout line the check prints to name the head it checked.
 const (
-	sshProgram = "ssh"
+	sshProgram = sshexec.Program
 	// SSHConnectTimeoutSeconds is ssh's ConnectTimeout in seconds.
-	SSHConnectTimeoutSeconds = "15"
-	sshExitConnect           = 255
+	SSHConnectTimeoutSeconds = sshexec.ConnectTimeoutSeconds
+	sshExitConnect           = sshexec.ExitConnect
 	// HeadSeenPrefix leads the stdout line "FANIN_HEAD=<sha>" a remote check prints with the commit it checked.
 	HeadSeenPrefix = "FANIN_HEAD="
 	// tailLines is how many trailing output lines a failed check puts in its error.

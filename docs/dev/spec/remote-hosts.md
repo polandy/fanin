@@ -14,7 +14,7 @@ below and keeps it for the rest.
 
 ## Host runner (RH-1 to RH-4)
 
-`internal/runtime/ssh` gives one `runtime.Runner` per host. Every remote command of every package (worktree, run
+`internal/runtime/sshexec` gives one `runtime.Runner` per host. Every remote command of every package (worktree, run
 files, verify, guard, delivery, reaper, health) goes through it; no package builds an ssh argv of its own. It
 runs:
 
@@ -27,7 +27,7 @@ runs:
   reaches the remote program as one argument. A `Cmd.Dir` becomes `cd <dir> &&` in front; `Cmd.Env` becomes
   `env K=V ...`. `Cmd.Stdin` is passed through.
 - Exit 255 is ssh's own failure (connect, auth, host key, a dropped connection): the runner returns
-  `ssh.ErrHostUnreachable` wrapping the `*runtime.ExitError`, naming the host, the address and the fix (check the
+  `sshexec.ErrHostUnreachable` wrapping the `*runtime.ExitError`, naming the host, the address and the fix (check the
   host's ssh access). Any other exit code is the remote program's and is returned as a plain `*runtime.ExitError`,
   as a local run would.
 - `control_master: true` reuses one connection per host: the socket is `<state>/ssh/<host>.sock` (directory 0700),

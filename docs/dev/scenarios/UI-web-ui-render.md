@@ -609,15 +609,15 @@
 
 **UI-R25**
 - The web UI opens with the splash P2 "Pipeline" of [web-splash](../spec/web-splash.md): a `position: fixed` overlay
-  (`#splash`, states only through `data-phase` wait, settle, done) over the app, which renders below it into its final
+  (`#splash`, states only through `data-phase` wait, settle, handoff, fade, done) over the app, which renders below it into its final
   layout. In wait, queue rings feed workers through three slot bars to the gate and into the amber main dot, with the
   labels QUEUE, SLOTS, GATE, MAIN and the caption "Loading the snapshot…"; it loops until the snapshot. A snapshot
   within 120 ms shows no splash; later the snapshot starts the morph: the slot bars widen into the wedges, the gate
-  becomes the cut-out, the workers pop into the dot, then the wordmark fades in. The end frame is the static logo; the
-  outro (800 ms plus the 220 ms fade) ends after 1200 ms at the latest even without `animationend`. A snapshot that hangs
+  becomes the cut-out, the workers pop into the dot, then the wordmark fades in. The end frame is the static logo, which
+  then flies into the header logo (UI-R50); settle and handoff end after 1200 ms at the latest. A snapshot that hangs
   3000 ms hands over to `main[aria-busy]` with "Loading the snapshot…"; a snapshot error ends the splash at once, so the
   first-load notice shows; a click, tap or key ends it in the same tick. Under `prefers-reduced-motion` the splash is
-  the static logo with the dot and the caption, no animation and no outro. The overlay uses the tokens `--bg`,
+  the static logo with the dot and the caption, no pipeline and no outro; the snapshot only cross-fades it out. The overlay uses the tokens `--bg`,
   `--muted`, `--mark` and `--brand-amber` in light and dark, makes no request of its own, breaks no content security
   policy, and shifts no layout (CLS 0 from the snapshot to done). Without `app.js` a CSS fuse hides it after 4 s. It
   exists once per page load.
@@ -942,3 +942,21 @@
   open; below 700 px the tables are lists (no header, each cell labelled); on touch every toolbar target is at least
   44 px; the cost values, labels and the projects label reach 4.5:1.
 - Source: owner task fanin-1052, owner rule 2026-12-16. Test: `scripts/render/stats-range.test.js`. Mark: CHANGES (new).
+
+**UI-R50**
+- Given: the web UI at 1440x900, 1194x834, 700, 699, 390x844 and 320 px, light and dark; the first-load splash with the
+  snapshot held for 119, 121, 250, 399, 401 and 500 ms; a dropped event stream; with and without reduced motion.
+- Then: the header h1 is the brand logo (28 px mark with three masked wedges, the cut-out and the amber dot; the
+  wordmark from 700 px at the lockup spacing; named "fanin"; no link; a unique mask id) and the header keeps the
+  height it had with the text "fanin" (at 320 px it is never taller); nothing scrolls sideways. A snapshot under 120 ms
+  shows no splash; 120 to 400 ms only cross-fades the overlay in 200 ms over the header logo (no morph, no flight);
+  from 400 ms the 500 ms settle ends on the static logo, which stands one frame and then flies part by part into the
+  header logo in 600 ms (wedges 0/40/80 ms, wordmark 60 ms, dot 120 ms and last, pop 1.3 over the last 100 ms, the
+  ground faded in 280 ms), starting exactly on the end frame boxes and landing exactly on the header boxes; the landed
+  frame equals the static header logo pixel for pixel; CLS is 0 from load to done; the header does not move; settle
+  and handoff end within 1200 ms; a key or click during the handoff ends it in the same tick with the header logo
+  shown; reduced motion only cross-fades. While the header word is not "live" the wedges pulse in turn (1.2 s, 150 ms
+  apart), the dot still; under reduced motion no loop, the wedges at 0.45; on "live" the pulse stops.
+- Source: owner request 2026-12-16 (fanin-1055), mockup "fanin logo in the header" variant C. Test:
+  `scripts/render/splash-controller.test.js`, `scripts/render/splash.test.js`, `scripts/render/brand.test.js`. Mark:
+  CHANGES (new).

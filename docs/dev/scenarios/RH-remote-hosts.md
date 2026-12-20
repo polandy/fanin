@@ -1,18 +1,18 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). All open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
 - Every call of the host runner runs `ssh -o BatchMode=yes -o ConnectTimeout=15 <address> -- <argv>` with each
   argument shell-quoted, so an argument with a space or a quote reaches the remote program unchanged.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH1QuotesEveryArgument`. Mark: CHANGES (new).
 
 **RH-2**
 - An ssh exit 255 is `ErrHostUnreachable` naming the host and the address; any other exit code is the remote
   program's plain `*runtime.ExitError`, and exit 127 is `runtime.ErrProgramMissing`.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH2ExitCodes`. Mark: CHANGES (new).
 
 **RH-3**
 - With `control_master: true` the argv carries `ControlMaster=auto`, `ControlPath=<state>/ssh/<host>.sock` and
@@ -22,7 +22,7 @@ and `git` on PATH in the integration tests.
 **RH-4**
 - `Cmd.Dir` and `Cmd.Env` reach the remote command as `cd <dir> &&` and `env K=V`, and `Cmd.Stdin` is passed
   through.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH4DirEnvStdin`. Mark: CHANGES (new).
 
 **RH-5**
 - A host named by a `loop: fanin` project without `fanin_path`, `workdir` or `tunnel_port` is refused at load
@@ -58,7 +58,7 @@ and `git` on PATH in the integration tests.
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
   that writes a tmp file with `umask 077`, `chmod 0600` and `mv -f`; no local run directory is created.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH11WriteFileWritesTmpThenMoves`. Mark: CHANGES (new).
 
 **RH-12**
 - The remote MCP config's command is the host's `fanin_path` and its `FANIN_URL` is
