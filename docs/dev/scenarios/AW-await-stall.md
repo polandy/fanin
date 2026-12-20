@@ -340,7 +340,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   - No new run starts. The task is paused (its live run ends canceled, its pane closes) with detail `runaway: 2 runs in a row hit "<lead>"`.
   - The owner gets one stuck question naming the repeated lead, with the options `cancel` (recommended; its description gives no count) and `redirect` (free text). `cancel` cancels the task; `redirect` needs text and queues the task with the text as its resume reason, which the next run's handover carries. `redirect` without text is refused. fanin never auto-answers it.
   - Runs up to the one the question names do not count again, so a redirected task needs two new repeats to park again.
-- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/runaway_test.go`, `internal/owner/runaway_test.go`. Mark: CHANGES (C-BUDGET)
+- Source: owner addition 2026-12-05 (fanin-418). Test: `internal/sched/timers_test.go`, `internal/sched/runaway_test.go`, `internal/owner/runaway_test.go`. Mark: CHANGES (C-BUDGET)
 
 **AW-41**
 - Given: consecutive runs of a task whose questions or blocked texts differ.
