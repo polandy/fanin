@@ -15,7 +15,7 @@ const reconcileDeferredRan = "sched: reconcile ran after deferral"
 // deferReconcile counts a pass that found unread events. Within ReconcileMaxDefer it says to wait; after that it
 // reads the rows again, after the step's own event read, so the pass never acts on a state older than the events
 // handled.
-func (s *Scheduler) deferReconcile(ctx context.Context, now time.Time, pr progress) (bool, progress, error) {
+func (s *Reconciler) deferReconcile(ctx context.Context, now time.Time, pr progress) (bool, progress, error) {
 	if s.deferredSince.IsZero() {
 		s.deferredSince = now
 	}
@@ -28,7 +28,7 @@ func (s *Scheduler) deferReconcile(ctx context.Context, now time.Time, pr progre
 }
 
 // logDeferral logs a pass that ran after a deferral and ends the deferral.
-func (s *Scheduler) logDeferral(ctx context.Context, now time.Time) {
+func (s *Reconciler) logDeferral(ctx context.Context, now time.Time) {
 	if s.deferredSince.IsZero() {
 		return
 	}

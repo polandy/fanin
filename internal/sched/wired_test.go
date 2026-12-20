@@ -9,5 +9,7 @@ func wired(s *Scheduler) *Scheduler {
 	gc.d, gc.host = &s.d, s
 	tm := &s.Timers
 	tm.d, tm.host = &s.d, s
+	rc := &s.Reconciler
+	rc.d, rc.host = &s.d, s
 	return s
 }

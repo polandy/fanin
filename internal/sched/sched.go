@@ -172,19 +172,19 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// saving: tasks whose paused work is saved (stuck question waits); salvaging: cancelled work pushed (SP-36).
-	saving, salvaging map[model.TaskID]bool
-	budgets           budgetPass
+	// salvaging: cancelled work pushed (SP-36).
+	salvaging map[model.TaskID]bool
+	budgets   budgetPass
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
 	// stopped are the projects a consumed pause holds until they are resumed; gaps the reserve gap scans (CH-74).
-	stopped                map[string]bool
-	gaps                   gapState
-	retryAt, deferredSince time.Time
-	// reconcileAt and retentionAt are when the next reconciliation (WD-8) and telemetry retention (OB-17) pass run; zero runs it at the first step.
-	reconcileAt, retentionAt time.Time
+	stopped map[string]bool
+	gaps    gapState
+	retryAt time.Time
+	// retentionAt is when the next telemetry retention pass (OB-17) runs; zero runs it at the first step.
+	retentionAt time.Time
 	// gates is the gate episode of each gating analysis task; busy marks a turn in flight.
 	gates map[model.TaskID]gate.State
 	// netDown tracks the spawn network outage of each task (SCENARIOS SP-32).
@@ -200,19 +200,12 @@ type Scheduler struct {
 	MergeQueue
 	// GateControl owns the gate and review state (spec: docs/dev/spec/sched.md, Components).
 	GateControl
-	// prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
-	prReading, stuckReads map[model.TaskID]bool
-	heads                 headState
-	scopeChecked          map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
-	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
-	inflight map[string]leased
-	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
-	unreported map[string]leased
-	retries    retryState // pre-go and merge retries and their backoffs (MG-22, RP-27)
-	// cutReviews: the review leases with a result file a stop left; hookResults: those of merge leases (RP-21 to RP-25).
-	cutReviews  []store.Lease
-	hookResults map[model.TaskID]string
-	descReview  map[model.TaskID]string // OC-30: description fingerprint seen
+	// stuckReads: MG-16 reads the gate.
+	stuckReads   map[model.TaskID]bool
+	heads        headState
+	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
+	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
+	descReview   map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
 	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
@@ -225,9 +218,6 @@ type Scheduler struct {
 	verifyOut   map[model.TaskID]VerifyOutcome
 	// verifyWaits is the project of each task whose verify found the project's verify lock held (SCENARIOS VF-51).
 	verifyWaits map[model.TaskID]string
-	// repairs counts the reconcile repairs per task and reason, quiet the last event the loop caused (WD-11).
-	repairs map[model.TaskID][]store.Repair
-	quiet   map[model.TaskID]int64
 	// saved is the loop state of each task as last written to the store (SCENARIOS SP-18).
 	saved map[model.TaskID]store.LoopState
 	// releaseReading marks a project whose release PR read runs off the loop (MG-31).
@@ -240,15 +230,14 @@ type Scheduler struct {
 	// autoRefused marks a question fanin must not answer on its own; it is not offered again (OA-25).
 	autoRefused map[string]bool
 	done        chan func(context.Context)
-	// gateSince: each gate episode's start; driverless, undriven: the pass's driverless tasks (WD-30); reapScans: SW-7.
-	gateSince             map[model.TaskID]time.Time
-	undriven              undrivenState
-	driverless, reapScans int
-	sweepErr              map[string]string
+	reapScans   int // SW-7
+	sweepErr    map[string]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
 	Timers
+	// Reconciler owns the reconcile pass, the restart and the lease state (spec: docs/dev/spec/sched.md, Components).
+	Reconciler
 	// applied counts the runtime events and stream ends the loop handled; background the goroutines goCounted runs.
 	applied, background atomic.Int64
 	// refused counts the leases refused in drain; drainStart and drainStop are nil once seen (SCENARIOS RP-16).
@@ -262,19 +251,18 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
-		inflight: map[string]leased{}, unreported: map[string]leased{},
-		hookResults: map[model.TaskID]string{},
-		verified:    map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
-		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{}, repairs: map[model.TaskID][]store.Repair{}, quiet: map[model.TaskID]int64{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
+		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, gateSince: map[model.TaskID]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
+	s.Reconciler = newReconciler(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

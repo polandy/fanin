@@ -175,3 +175,6 @@ func newGateControl(d *Deps, host gateHost) GateControl {
 func (s *GateControl) logFor(project string, task model.TaskID, run model.RunID) *slog.Logger {
 	return s.host.logFor(project, task, run)
 }
+
+// reviewFailsOf is the failed review runs on the task's reviewed head.
+func (s *GateControl) reviewFailsOf(id model.TaskID) reviewFails { return s.reviewFails[id] }

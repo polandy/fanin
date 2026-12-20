@@ -4,6 +4,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // gatedHead is the head the task's last gate turn ran on, "" before one.
@@ -36,9 +37,6 @@ func (s *Scheduler) gateStates() map[model.TaskID]gate.State { return s.gates }
 // hygieneOutages is the live map of the forge outages each task's PR hygiene met (SCENARIOS PH-14).
 func (s *Scheduler) hygieneOutages() map[model.TaskID]netOutage { return s.hygieneDown }
 
-// inflightLeases is the live map of the activities this process runs under a store lease (SCENARIOS WD-9).
-func (s *Scheduler) inflightLeases() map[string]leased { return s.inflight }
-
 // slotWaiting is the live map of the gate returns waiting for a slot (SCENARIOS CH-10).
 func (s *Scheduler) slotWaiting() map[model.TaskID]*slotWait { return s.slotWaits }
 
@@ -59,3 +57,21 @@ func (s *Scheduler) isPicking(id model.TaskID) bool {
 	_, ok := s.picking[id]
 	return ok
 }
+
+// watchedRuns is the live map of the runs the loop watches.
+func (s *Scheduler) watchedRuns() map[model.RunID]*watch { return s.watched }
+
+// catchingUpOn says the task's branch is being caught up with the base before its review (SCENARIOS OC-21).
+func (s *Scheduler) catchingUpOn(id model.TaskID) bool { return s.catchingUp[id] }
+
+// cursorOf is the project's last applied store event (SCENARIOS FP-10).
+func (s *Scheduler) cursorOf(project string) int64 { return s.cursors[project] }
+
+// eventCursor is the lowest of the project cursors (SCENARIOS FP-10).
+func (s *Scheduler) eventCursor() int64 { return s.cursor }
+
+// savedLoops is the live map of each task's loop state as last written to the store (SCENARIOS SP-18).
+func (s *Scheduler) savedLoops() map[model.TaskID]store.LoopState { return s.saved }
+
+// retryPending is the live map of the backoff sequence each pending retry waits out (SCENARIOS MG-22).
+func (s *Scheduler) retryPending() map[retryKey]uint64 { return s.retries.pending }
