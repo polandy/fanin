@@ -59,6 +59,7 @@ stats:                              # optional; what the stats API judges agains
   sonnet_candidate: {max_diff_lines: 100}
 telemetry_retention: 336h           # optional; how long heartbeats and headless token readings stay (default 14 days)
 event_retention: 2160h              # optional; how long a finished task's events stay (default 90 days, 0s = keep all)
+archive_after: 336h                 # optional; how long a finished task stays in the live store (default 14 days, 0s = off)
 event_rate:                         # optional; the alarm on a runaway event writer
   max_per_type: 1000                # events of one type per window that raise one owner notice (default 1000)
   window: 10m                       # the sliding window (default 10m)
@@ -101,6 +102,13 @@ are deleted, a whole task at a time. The task, its runs, its questions and its s
 `fanin task events` and the API say "older events pruned" where the history begins. Events without a task (config
 reloads, deploys) go after the shorter of this and 30 days; the newest of each kind and the host capacity changes
 stay. Unset is 90 days, `0s` keeps every event; the key is live.
+
+`archive_after` is how long a done or canceled task stays in the live store after it finished. Once a day older
+ones move, a whole task at a time, into `archive/` beside the store file: one compressed file per project and month.
+A task stays while it belongs to a milestone or something live still names it. Its statistics, its token costs and
+its verify runs stay in the store, its id stays taken, and `fanin task show`, the API and the task page read it from
+the archive by id; lists show only the live store. Unset is 14 days, `0s` turns archiving off; the key is live. See
+[Backup and restore](operation.md#backup-and-restore) for the archive files.
 
 `forge_calls` keeps fanind's GitHub calls below the account's rate limits. At most `max_concurrent` `gh` calls run at
 once, across all GitHub forges, and two starts lie at least `min_spacing` apart. A secondary (burst) rate limit is

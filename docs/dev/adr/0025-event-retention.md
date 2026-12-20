@@ -24,7 +24,8 @@ What the log is still for once a task's facts are final:
 ## Decision
 
 A daily pass prunes the events of finished tasks and old daemon events. `Store.PruneEvents` stays the only path that
-deletes events (SF-17).
+deletes events (SF-17), besides the later archive pass of [ADR-0022](0022-archive-finished-tasks.md), which deletes
+a whole task's rows only after a verified archive write.
 
 - **Window.** A `done` or `canceled` task loses its events once it finished more than `event_retention` ago
   (config, default 90 days, `model.DefaultEventRetention`; `0s` turns the pass off). Events without a task go after
@@ -59,5 +60,5 @@ deletes events (SF-17).
   steers a decision.
 - A task requeued after pruning is not possible, since only terminal tasks are pruned. If a row is still edited back
   by hand, its old facts stay and its new events show after the notice.
-- [ADR-0022](0022-archive-finished-tasks.md) (archive file) stays a separate decision: it moves whole tasks out of
+- [ADR-0022](0022-archive-finished-tasks.md) (archive) is a separate decision: it moves whole tasks out of
   the live file. This ADR only thins the event log.

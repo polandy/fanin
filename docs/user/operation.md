@@ -1338,6 +1338,13 @@ fanin --config /etc/fanin backup --dir /srv/b --keep 30
   (`runs/<run id>/` next to the store), not a database row, so tails are not part of a backup; a restored store
   shows a run without its file as an empty tail. fanind reads these files itself for the task view and the
   handover, so the API and the run directories must be on the same host.
+- Finished tasks older than `archive_after` (default 14 days) live in `archive/` next to the store file
+  (`<project>-<YYYY-MM>.jsonl.gz`, see [Configuration](configuration.md)), not in the database. After the store copy
+  `fanin backup` copies every archive file into `archive/` of the backup directory; an archive file only ever grows,
+  so that one copy serves every kept store backup. `fanin archive verify` re-reads every archive file, prints its
+  size, tasks and rows per table and fails on an unreadable file or an archived task its file lacks; `fanin doctor`
+  shows the archive in its `store-archive` row. A task page that answers "the store could not be read" naming an
+  archive file means that file is damaged: restore it from `archive/` of a backup.
 - `fanin-backup.timer` runs it daily, and after a missed run at the next boot (`Persistent=true`); see
   [Install](install.md#enable-the-unit). Copy the backups off the host yourself if you need that.
 - Before `fanind` applies pending migrations it writes `<store>.pre-<from>-to-<to>.bak` next to the store (for
@@ -1362,6 +1369,10 @@ sudo systemctl start fanind
 Remove the `-wal` and `-shm` files: they belong to the replaced database, and SQLite would apply the old WAL to the
 restored file. Everything written after the backup's time is lost. A `.pre-*.bak` holds the older schema, so restore it only together with the `fanind` build that
 matches it.
+
+To restore the archive, copy the files from `archive/` of the backup directory back into `archive/` next to the
+store, then run `fanin archive verify`. A store older than the archive is fine: its tasks are live again and the
+next archive pass writes their lines again.
 
 ## What an ended run keeps of its pane
 

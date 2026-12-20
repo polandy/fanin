@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/polandy/fanin/internal/archive"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -21,6 +22,8 @@ const (
 	ciRetentionFailed        = "sched: CI retention failed"
 	eventsPruned             = "sched: events pruned"
 	eventRetentionFailed     = "sched: event retention failed"
+	tasksArchived            = "sched: tasks archived"
+	archiveFailed            = "sched: archive failed"
 	storageMaintained        = "sched: storage maintained"
 	walCheckpointBusy        = "sched: wal checkpoint busy, retrying"
 	storageMaintenanceFailed = "sched: storage maintenance failed"
@@ -54,7 +57,7 @@ func (s *Scheduler) pruneTelemetry(ctx context.Context) {
 		s.retentionAt = now.Add(RetentionRetry)
 		return
 	}
-	if !s.pruneEvents(ctx, now) {
+	if !s.pruneEvents(ctx, now) || !s.archiveTasks(ctx, now) {
 		s.retentionAt = now.Add(RetentionRetry)
 		return
 	}
@@ -101,6 +104,50 @@ func (s *Scheduler) pruneEvents(ctx context.Context, now time.Time) bool {
 	s.d.Log.InfoContext(ctx, eventsPruned, "before", b.Before, "daemon_before", b.DaemonBefore, "tasks", total.Tasks,
 		"task_events", total.TaskEvents, "daemon_events", total.DaemonEvents, "batches", batches)
 	return true
+}
+
+// archiveTasks moves the tasks that finished more than archive_after ago to the archive directory beside the store,
+// in batches of store.ArchiveBatchTasks until one is not full (SCENARIOS OB-40, ADR-0022); zero or a config without
+// a store path turns it off. It reports false on a failed batch, which deleted nothing.
+func (s *Scheduler) archiveTasks(ctx context.Context, now time.Time) bool {
+	keep := s.d.Config.ArchiveAfter.Std()
+	if keep <= 0 || s.d.Config.Store == "" {
+		return true
+	}
+	b := store.ArchiveBatch{Before: now.Add(-keep), Limit: store.ArchiveBatchTasks,
+		Files: archive.Dir{Path: archive.DirOf(s.d.Config.Store)}}
+	total, batches, err := archiveBatches(ctx, b, s.d.Store.ArchiveTasks)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.d.Log.ErrorContext(ctx, archiveFailed, "before", b.Before, "batch", batches, "tasks", total.Tasks, "err", err)
+		}
+		return false
+	}
+	s.d.Log.InfoContext(ctx, tasksArchived, "before", b.Before, "tasks", total.Tasks, "files", total.Files,
+		"changed", total.Changed, "batches", batches)
+	return true
+}
+
+// archiveBatches calls archive until a batch is not full or moved nothing and sums the batches; a failed batch or a
+// canceled ctx stops it with what the earlier batches moved.
+func archiveBatches(ctx context.Context, b store.ArchiveBatch,
+	archive func(context.Context, store.ArchiveBatch) (store.Archived, error)) (store.Archived, int, error) {
+	var total store.Archived
+	for batches := 1; ; batches++ {
+		a, err := archive(ctx, b)
+		if err != nil {
+			return total, batches, fmt.Errorf("sched: archive batch %d: %w", batches, err)
+		}
+		total.Tasks += a.Tasks
+		total.Files += a.Files
+		total.Changed += a.Changed
+		if !a.Full(b) || a.Tasks == 0 {
+			return total, batches, nil
+		}
+		if err := ctx.Err(); err != nil {
+			return total, batches, fmt.Errorf("sched: archive stopped after batch %d: %w", batches, err)
+		}
+	}
 }
 
 // pruneBatches calls prune until a batch is not full and sums what the batches deleted; a failed batch or a

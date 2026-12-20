@@ -52,6 +52,7 @@ var topLevel = []struct {
 	{"metrics", ClassLive, func(c Config) any { return c.Metrics }},
 	{"telemetry_retention", ClassLive, func(c Config) any { return c.TelemetryRetention }},
 	{"event_retention", ClassLive, func(c Config) any { return c.EventRetention }},
+	{"archive_after", ClassLive, func(c Config) any { return c.ArchiveAfter }},
 	{"hosts", ClassLive, func(c Config) any { return c.Hosts }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
 	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},
