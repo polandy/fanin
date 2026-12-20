@@ -1087,7 +1087,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
   refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
   with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
   mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
