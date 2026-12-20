@@ -63,7 +63,13 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
 - **Grids.** Card grids are `repeat(auto-fit, minmax(…, 1fr))` with a 12 px gap; lists are one column with an 8 px gap;
   label and value pairs are `auto minmax(0, 1fr)`. Every flex or grid child that holds text can shrink (`min-width: 0`).
 - **The page never scrolls sideways.** Only a wide table and a terminal scroll inside their own box; a control row
-  (segmented control, chips) wraps instead.
+  (segmented control, chips) wraps instead. Owner rule 2026-12-16, binding for every UI project fanin builds: no page
+  scrolls sideways unless the design says so (a filmstrip, a wide table marked as such). The e2e suite proves it
+  (`scripts/render/overflow.lib.test.js`): at 360x800, 390x844 and 1194x834 every route asserts `scrollWidth <= clientWidth`
+  and that no element reaches past the viewport or scrolls sideways inside itself. An element designed to scroll
+  carries `data-hscroll="<reason>"` (or a `{selector, reason}` entry of the test's allowlist); an entry without a
+  reason fails. The failure names the element and its width. A UI PR without the check at the phone viewport is
+  flagged by the reviewer.
 - **Every view and every object has its own URL** (`#task/<id>`, `#project/<name>`, `#queue?project=<p>`,
   `#verify/<p>`, `#stats/<measure>`), so a link from a notification or a chat lands on the same page as a click, and
   browser back works. Every page starts with the page header of section 4 (D24).
@@ -316,7 +322,8 @@ For a reviewer, in minutes. Open the render shots of the PR (or the page at 390 
 3. **States.** Each touched view has its loading, empty and error state, and each new control its hover, focus,
    disabled and busy state; an error is never drawn as empty.
 4. **Layout.** Phone (390, also 320), tablet (820) and desktop (1280): no sideways scroll, nothing clipped, no breakpoint
-   other than 700 and 1100.
+   other than 700 and 1100. The sideways-scroll check (`scripts/render/overflow.test.js`) covers the route at 360, 390
+   and 1194 px; a new route is added to it, a new `data-hscroll` names its reason.
 5. **No shift.** A live update, a selection or a busy button moves nothing; an overlay lies over the page.
 6. **Interaction.** Targets 44 px on touch, 8 px apart; everything reachable by keyboard in reading order; one focus ring;
    focus goes into an overlay and back; nothing only on hover.

@@ -95,7 +95,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   while a newer read runs. A failed read clears the numbers and shows
   the cause with Retry (fail closed); a 401 asks for sign-in.
 - **Layout.** A head ("Stats", the window's from and to, the project), the range switch (a button group with
-  `aria-pressed`; it scrolls sideways on a narrow screen instead of wrapping; *target D29: it wraps*) and the project filter (All projects plus
+  `aria-pressed`; it scrolls sideways on a narrow screen instead of wrapping; *target D29: it wraps*; the project row carries `data-hscroll="redesign pending, see Statistics mockup"`, the one allowlisted sideways scroll of UI-R45) and the project filter (All projects plus
   one button per project with its colour). Then six headline cards in this order: Merged PRs, Cycle time p50 (sub line
   p85), First review ready, Zero-touch merges, Tokens per merged PR (with the USD equivalent), Slot utilisation. Each
   card shows the value, the target ("Target ≤ 45 min", "Target ≥ 60%", "Target 35–80%"; absent without a target) and
