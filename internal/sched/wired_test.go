@@ -1,0 +1,9 @@
+package sched
+
+// wired binds the components of a Scheduler built as a literal to it, as New does; their maps stay nil like the
+// literal's own.
+func wired(s *Scheduler) *Scheduler {
+	mq := &s.MergeQueue
+	mq.d, mq.host = &s.d, s
+	return s
+}

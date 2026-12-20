@@ -254,8 +254,8 @@ func TestHeadReaderPatches(t *testing.T) {
 func TestWaitsOnSomething(t *testing.T) {
 	const id model.TaskID = "a1"
 	h := newHarness(t, mergeConfig())
-	s := &Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
-		slotWaits: map[model.TaskID]*slotWait{}}
+	s := wired(&Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
+		slotWaits: map[model.TaskID]*slotWait{}})
 	tests := []struct {
 		name  string
 		setup func()

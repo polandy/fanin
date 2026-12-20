@@ -198,20 +198,14 @@ type Scheduler struct {
 	busy       map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).
 	slotWaits, drainHeld map[model.TaskID]*slotWait
-	// held is a merge a hold paused and goAgain a standing go that the next green gate merges on.
-	held    map[model.TaskID]mergeJob
-	goAgain map[model.TaskID]bool
-	// readyHead is the head of a task's last green verdict, the head its merge binds to (SCENARIOS MG-20); goHead
-	// the head the owner's go was given for: only that head merges on the go (SCENARIOS MG-12).
-	readyHead map[model.TaskID]string
-	goHead    map[model.TaskID]string
-	// mergeErr: the last merge attempt errored; prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
-	mergeErr, prReading, stuckReads map[model.TaskID]bool
-	heads                           headState
-	// policyRefused is the head whose merge the base branch policy refused once; a second refusal of it asks the owner.
-	policyRefused map[model.TaskID]string
-	movedRounds   map[model.TaskID]int  // consecutive merges the forge refused for a moved head (MG-36)
-	scopeChecked  map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
+	// held is a merge a hold paused.
+	held map[model.TaskID]mergeJob
+	// MergeQueue owns the merge state (spec: docs/dev/spec/sched.md, Components).
+	MergeQueue
+	// prReading: the pass reads the PR; stuckReads: MG-16 reads the gate.
+	prReading, stuckReads map[model.TaskID]bool
+	heads                 headState
+	scopeChecked          map[model.TaskID]bool // tasks whose token scope was checked at gate start (MG-28)
 	// inflight is each background activity this process runs under a store lease, by lease token (SCENARIOS WD-9).
 	inflight map[string]leased
 	// unreported is each activity whose lease expired but whose restart or report failed; the next pass retries it.
@@ -288,8 +282,8 @@ func New(d Deps) (*Scheduler, error) {
 	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, saving: map[model.TaskID]bool{}, salvaging: map[model.TaskID]bool{}, picking: map[model.TaskID]reservation{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, headReads: map[model.TaskID]int{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, filesReads: map[model.TaskID]int{}, busy: map[model.TaskID]turnState{},
-		held: map[model.TaskID]mergeJob{}, goAgain: map[model.TaskID]bool{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		readyHead: map[model.TaskID]string{}, goHead: map[model.TaskID]string{}, heads: newHeadState(), policyRefused: map[model.TaskID]string{}, movedRounds: map[model.TaskID]int{}, scopeChecked: map[model.TaskID]bool{}, mergeErr: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, prReading: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		inflight: map[string]leased{}, unreported: map[string]leased{},
 		hookResults: map[model.TaskID]string{}, reviewed: map[model.TaskID]string{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
@@ -297,6 +291,7 @@ func New(d Deps) (*Scheduler, error) {
 		ciReading: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, ciUnread: map[string]bool{}, releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, stalled: map[string]bool{}, stallCause: map[string]askedCause{}, deadlocked: map[string]bool{}, fixBlocked: map[string]map[model.TaskID]model.FixBlockReason{}, gateSince: map[model.TaskID]time.Time{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
+	s.MergeQueue = newMergeQueue(&s.d, s)
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}

@@ -16,7 +16,7 @@ import (
 
 // afterMerge records the merge of head, lifts the ci hold the task fixed and runs the hook; the PR counts as merged
 // whatever the hook does (SCENARIOS MG-4).
-func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
+func (s *MergeQueue) afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd {
 	detail := j.mergedDetail()
 	j.mergedHead = head
 	attrs := model.Attrs{}
@@ -50,8 +50,8 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 	if err != nil {
 		return mergeEnd{err: fmt.Errorf("record the merge of %s: %w", j.run.TaskID, err), retry: retryRecord, head: head}
 	}
-	s.observeMerge(ctx, j.p.Name, j.run)
-	s.learnFrom(ctx, j)
+	s.host.observeMerge(ctx, j.p.Name, j.run)
+	s.host.learnFrom(ctx, j)
 	var lift string
 	if fixFor != "" {
 		if lift, err = s.ciFixed(ctx, j, fixFor); err != nil {
@@ -62,7 +62,7 @@ func (s *Scheduler) afterMerge(ctx context.Context, j mergeJob, fixFor, head str
 }
 
 // runHook runs the post-merge hook of a recorded merge; lift names the ci hold the merge lifted.
-func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeEnd {
+func (s *MergeQueue) runHook(ctx context.Context, j mergeJob, lift string) mergeEnd {
 	detail := j.mergedDetail()
 	kind, stopped := hookHold(j.p)
 	err := s.d.Hook.Run(ctx, hook.Request{Project: j.p.Name, Task: j.run.TaskID, PR: j.pr, Command: j.p.PostMergeHook,
@@ -73,7 +73,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 	case errors.As(err, &failed):
 		detail = hookFailedDetail(j, "post-merge hook failed: "+failed.LastLine, stopped, failed.HoldID)
 		note := notify.Note{Project: j.p.Name, TaskID: j.run.TaskID, Text: detail}
-		s.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
+		s.host.note(ctx, s.logFor(j.p.Name, j.run.TaskID, j.run.ID), j.run, note)
 	case err != nil:
 		return mergeEnd{err: fmt.Errorf("post-merge hook of %s: %w", j.run.TaskID, err), retry: retryNone}
 	}
@@ -81,7 +81,7 @@ func (s *Scheduler) runHook(ctx context.Context, j mergeJob, lift string) mergeE
 }
 
 // hookResultPath is the result file of the post-merge hook of j's merge (SCENARIOS RP-24); "" without run files.
-func (s *Scheduler) hookResultPath(j mergeJob) string {
+func (s *MergeQueue) hookResultPath(j mergeJob) string {
 	if s.d.Files == nil {
 		return ""
 	}
@@ -90,8 +90,8 @@ func (s *Scheduler) hookResultPath(j mergeJob) string {
 
 // mergeDone ends the merged run and task with detail, closes the pane and cleans up after the merge (SCENARIOS
 // MG-7); neither step can undo the record.
-func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) error {
-	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) error {
+	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, j.run.ID, model.RunSucceeded, detail); err != nil {
 			return err
 		}
@@ -100,26 +100,26 @@ func (s *Scheduler) mergeDone(ctx context.Context, j mergeJob, detail string) er
 	if err != nil {
 		return fmt.Errorf("end merged task %s: %w", j.run.TaskID, err)
 	}
-	if err := s.closeGated(ctx, j.run.TaskID); err != nil {
+	if err := s.host.closeGated(ctx, j.run.TaskID); err != nil {
 		return err
 	}
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	log.InfoContext(ctx, "sched: "+detail)
-	s.unwatch(j.run.ID)
+	s.host.unwatch(j.run.ID)
 	h := handle(j.p.Name, j.run)
-	s.closing[j.run.ID] = true
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.host.setClosing(j.run.ID, true)
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
 			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.run.TaskID, j.pr)
 		}
-		s.post(ctx, func(ctx context.Context) {
-			delete(s.closing, j.run.ID)
+		s.host.post(ctx, func(ctx context.Context) {
+			s.host.setClosing(j.run.ID, false)
 			if ctx.Err() != nil {
 				return
 			}
-			if err := s.markClosed(ctx, j.run, err); err != nil {
+			if err := s.host.markClosed(ctx, j.run, err); err != nil {
 				log.ErrorContext(ctx, closeByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
 			}
 			if cleanErr != nil {
@@ -139,30 +139,30 @@ func hookFailedDetail(j mergeJob, why, stopped, hold string) string {
 // closedPR settles a PR that is not open: one merged outside fanind ends the task merged, any other goes to the
 // owner. The merge state is read off the loop, and so is the lift of the ci hold the task fixed; an unreadable
 // state is no verdict (SCENARIOS MG-8).
-func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
+func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	if s.d.CIFixes == nil {
-		return s.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, why)
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
 		if err == nil && merged {
 			err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
 		}
-		s.post(ctx, func(ctx context.Context) {
-			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
+		s.host.post(ctx, func(ctx context.Context) {
+			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
 				return
 			}
 			switch {
 			case err != nil:
-				err = s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+				err = s.host.blockAnalysis(ctx, p, run, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
 			case merged:
 				err = s.mergedOutside(ctx, p, run, pr)
 			default:
-				err = s.blockAnalysis(ctx, p, run, why)
+				err = s.host.blockAnalysis(ctx, p, run, why)
 			}
 			if err != nil {
-				s.fail(ctx, fmt.Errorf("sched: settle closed #%d of %s: %w", pr, run.TaskID, err))
+				s.host.fail(ctx, fmt.Errorf("sched: settle closed #%d of %s: %w", pr, run.TaskID, err))
 			}
 		})
 	})
@@ -170,7 +170,7 @@ func (s *Scheduler) closedPR(ctx context.Context, p config.Project, run model.Ru
 }
 
 // liftFixed lifts the ci hold whose fix task is task, if one stands, like a fix PR merged elsewhere.
-func (s *Scheduler) liftFixed(ctx context.Context, p config.Project, task model.TaskID, why string) error {
+func (s *MergeQueue) liftFixed(ctx context.Context, p config.Project, task model.TaskID, why string) error {
 	h, ok, err := s.activeCIHold(ctx, p.Name, task)
 	if err != nil || !ok {
 		return err
@@ -181,7 +181,7 @@ func (s *Scheduler) liftFixed(ctx context.Context, p config.Project, task model.
 
 // mergedOutside records the merge of the run's PR that somebody else made and ends the task merged; the post-merge
 // hook does not run.
-func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run model.Run, pr int) error {
+func (s *MergeQueue) mergedOutside(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	j := mergeJob{p: p, run: run, pr: pr}
 	detail := MergedOutsideDetail + strconv.Itoa(pr)
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -198,6 +198,6 @@ func (s *Scheduler) mergedOutside(ctx context.Context, p config.Project, run mod
 	if err != nil {
 		return fmt.Errorf("record the outside merge of %s: %w", run.TaskID, err)
 	}
-	s.observeMerge(ctx, p.Name, run)
+	s.host.observeMerge(ctx, p.Name, run)
 	return s.mergeDone(ctx, j, detail)
 }

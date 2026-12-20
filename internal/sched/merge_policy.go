@@ -38,7 +38,7 @@ func goRule(p config.Project, auto bool, note string, files []string) (bool, str
 }
 
 // bindReady marks head as the one the green verdict of task id is for; a standing go for another head is dropped.
-func (s *Scheduler) bindReady(id model.TaskID, head string) {
+func (s *MergeQueue) bindReady(id model.TaskID, head string) {
 	if g := s.goHead[id]; g != "" && g != head {
 		delete(s.goAgain, id)
 		delete(s.goHead, id)
@@ -52,14 +52,14 @@ func (s *Scheduler) bindReady(id model.TaskID, head string) {
 
 // ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
 // Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
-func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
+func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s for its go: %w", id, err)
 	}
 	h := s.readyHead[id]
 	if head != "" {
-		if cur := cmp.Or(s.heads.gated[id], h); cur != "" && cur != head {
+		if cur := cmp.Or(s.host.gatedHead(id), h); cur != "" && cur != head {
 			s.logFor(p.Name, id, "").WarnContext(ctx, "sched: go refused: it was given for an older PR head; the gate of "+
 				"the new head asks again", "go_head", head, "head", cur)
 			return nil
@@ -69,10 +69,10 @@ func (s *Scheduler) ownerGo(ctx context.Context, p config.Project, id model.Task
 	if h != "" && task.Shape != model.ShapeAnalysis {
 		s.goHead[id] = h
 	}
-	if err := s.closeGated(ctx, id); err != nil {
+	if err := s.host.closeGated(ctx, id); err != nil {
 		return err
 	}
-	if err := s.freezeOnGo(ctx, p, task); err != nil {
+	if err := s.host.freezeOnGo(ctx, p, task); err != nil {
 		return err
 	}
 	return s.startMerge(ctx, p, id, false)
