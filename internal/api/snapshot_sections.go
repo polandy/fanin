@@ -15,12 +15,10 @@ import (
 	"github.com/polandy/fanin/internal/version"
 )
 
-// Snapshot bounds: done tasks finished within DefaultDoneSince (overridden by ?done_since=), at most DoneLimit of them,
-// and the newest DecisionLimit worker decisions plus every open one.
+// Snapshot bounds: done tasks finished within DefaultDoneSince (overridden by ?done_since=), at most DoneLimit of them.
 const (
 	DefaultDoneSince = 7 * 24 * time.Hour
 	DoneLimit        = 200
-	DecisionLimit    = 50
 )
 
 // doneWindow reads ?done_since= as a positive duration; absent it is DefaultDoneSince.
@@ -90,10 +88,10 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Commit:  version.CommitID(),
-		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Confirmations: []wire.Confirmation{}, Holds: []wire.Hold{},
+		Tasks:   []wire.Task{}, Runs: []wire.Run{}, Questions: []wire.Question{}, Confirmations: []wire.Confirmation{}, Holds: []wire.Hold{}, WorkerDecisions: []wire.Decision{},
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
-		Leases: []wire.Lease{}, Milestones: []wire.Milestone{}, WorkerDecisions: []wire.Decision{},
+		Leases: []wire.Lease{}, Milestones: []wire.Milestone{},
 		Drain:  wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
 		Stream: streamInfo(),
 	}
@@ -305,8 +303,7 @@ func (s *Server) recordSection(ctx context.Context, snap *wire.Snapshot, f snapF
 	if snap.TaskTokens, err = taskTokens(ctx, src); err != nil {
 		return err
 	}
-	snap.WorkerDecisions, snap.WorkerDecisionsTotal, err = workerDecisions(ctx, s)
-	return err
+	return nil
 }
 
 // projectSection derives the per-project info, the waiting reasons, the board, the stages and merged_today.

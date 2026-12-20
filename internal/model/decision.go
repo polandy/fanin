@@ -69,9 +69,13 @@ type Decision struct {
 	// ResolvedBy is what resolved it: ResolvedByMerge, ResolvedByEnd, ResolvedByMigration, or empty for the owner.
 	ResolvedBy string
 	// PR is the merged PR that confirmed it; 0 for none.
-	PR         int
-	DecidedAt  time.Time
-	ResolvedAt time.Time
+	PR int
+	// SpecPath and SpecAnchor name the spec file and section that state the decision; empty when not recorded.
+	SpecPath, SpecAnchor string
+	// SpecMissing is derived on read, never stored: the review blocks the task's PR until the decision is in the spec.
+	SpecMissing bool
+	DecidedAt   time.Time
+	ResolvedAt  time.Time
 }
 
 // Validate checks the question, 2..MaxOptions distinct options, the chosen index and the reason.

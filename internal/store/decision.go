@@ -11,7 +11,7 @@ import (
 )
 
 const decisionColumns = `id, task_id, run_id, project, question, options, chosen, why, state, text, follow_up,
-	decided_at, resolved_at, important, decided_by, resolved_by, pr`
+	decided_at, resolved_at, important, decided_by, resolved_by, pr, spec_path, spec_anchor`
 
 // AddDecision stores a validated worker decision as pending, with a new ID when d.ID is empty, and appends
 // worker_decided. The task and its questions stay as they are (see SCENARIOS OA-40).
@@ -31,7 +31,7 @@ func (t *Tx) AddDecision(ctx context.Context, d model.Decision) (string, error) 
 		return "", fmt.Errorf("store: encode options of decision %q: %w", d.ID, err)
 	}
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO decisions (`+decisionColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?, ?, '', 0)`, d.ID, string(d.TaskID), string(d.RunID),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?, 0, ?, ?, '', 0, '', '')`, d.ID, string(d.TaskID), string(d.RunID),
 		task.Project, d.Question, string(opts), d.Chosen, d.Why, string(model.DecisionPending), toDB(t.now), d.Important,
 		d.DecidedBy); err != nil {
 		return "", fmt.Errorf("store: add decision %q of task %q: %w", d.ID, d.TaskID, err)
@@ -225,6 +225,32 @@ func (s *Store) Decisions(ctx context.Context, openOnly bool) ([]model.Decision,
 	return scanAll(rows, scanDecision)
 }
 
+// SetDecisionSpec records where decision id stands in the spec; a missing decision is ErrNotFound.
+func (t *Tx) SetDecisionSpec(ctx context.Context, id, path, anchor string) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE decisions SET spec_path = ?, spec_anchor = ? WHERE id = ?`, path, anchor, id)
+	if err != nil {
+		return fmt.Errorf("store: record the spec of decision %q: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("store: record the spec of decision %q: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("%w: decision %q", ErrNotFound, id)
+	}
+	return nil
+}
+
+// AllTaskDecisions returns every decision of task in any state, oldest first.
+func (s *Store) AllTaskDecisions(ctx context.Context, task model.TaskID) ([]model.Decision, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE task_id = ?
+		ORDER BY decided_at, rowid`, string(task))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the decisions of task %q: %w", task, err)
+	}
+	return scanAll(rows, scanDecision)
+}
+
 // TaskDecisions returns the decisions of task that are not overturned or void, oldest first (SCENARIOS OC-68).
 func (s *Store) TaskDecisions(ctx context.Context, task model.TaskID) ([]model.Decision, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE task_id = ? AND state NOT IN
@@ -235,26 +261,6 @@ func (s *Store) TaskDecisions(ctx context.Context, task model.TaskID) ([]model.D
 	return scanAll(rows, scanDecision)
 }
 
-// RecentDecisions returns the newest limit decisions and every unsettled one, in Decisions order, with the count of
-// all.
-func (s *Store) RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+decisionColumns+` FROM decisions WHERE `+unsettled+` OR rowid IN (
-		SELECT rowid FROM decisions ORDER BY decided_at DESC, rowid DESC LIMIT ?) ORDER BY important DESC, decided_at, rowid`,
-		limit)
-	if err != nil {
-		return nil, 0, fmt.Errorf("store: read recent decisions: %w", err)
-	}
-	ds, err := scanAll(rows, scanDecision)
-	if err != nil {
-		return nil, 0, err
-	}
-	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM decisions`).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("store: count decisions: %w", err)
-	}
-	return ds, total, nil
-}
-
 func scanDecision(sc scanner) (model.Decision, error) {
 	var (
 		d                               model.Decision
@@ -263,7 +269,7 @@ func scanDecision(sc scanner) (model.Decision, error) {
 		important                       int64
 	)
 	if err := sc.Scan(&d.ID, &task, &run, &d.Project, &d.Question, &opt, &d.Chosen, &d.Why, &state, &d.Text,
-		&followUp, &decided, &resolved, &important, &d.DecidedBy, &d.ResolvedBy, &d.PR); err != nil {
+		&followUp, &decided, &resolved, &important, &d.DecidedBy, &d.ResolvedBy, &d.PR, &d.SpecPath, &d.SpecAnchor); err != nil {
 		return model.Decision{}, err
 	}
 	var err error

@@ -32,7 +32,7 @@ export function confirmSentence(c) {
 
 // unlockDialog asks for the confirm token once and trades it for the confirm cookie; it resolves true when unlocked.
 // The token lives only in the input until the one request and is never stored.
-function unlockDialog() {
+export function unlockDialog() {
   return new Promise((resolve) => {
     const input = el('input', { type: 'password', name: 'confirm-token', autocomplete: 'off', class: 'unlock-token', 'aria-describedby': 'unlock-note' });
     const msg = el('p', { class: 'unlock-err qerr', role: 'alert', hidden: true });

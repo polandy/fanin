@@ -43,9 +43,37 @@ func (s *Service) Decisions(ctx context.Context, openOnly bool) ([]model.Decisio
 	return s.store.Decisions(ctx, openOnly)
 }
 
-// RecentDecisions returns the newest limit decisions and every open one, with the count of all.
-func (s *Service) RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error) {
-	return s.store.RecentDecisions(ctx, limit)
+// DecisionsPage reads one page of the decisions log, newest first.
+func (s *Service) DecisionsPage(ctx context.Context, q store.DecisionQuery) (store.DecisionPage, error) {
+	return s.store.DecisionsPage(ctx, q)
+}
+
+// TaskDecisions lists every decision of task, oldest first. A pending one carries the task's PR, and SpecMissing
+// is set while the review holds the PR for a decision the spec lacks.
+func (s *Service) TaskDecisions(ctx context.Context, task model.TaskID) ([]model.Decision, error) {
+	ds, err := s.store.AllTaskDecisions(ctx, task)
+	if err != nil || len(ds) == 0 {
+		return ds, err
+	}
+	t, err := s.store.Task(ctx, task)
+	if err != nil {
+		return nil, fmt.Errorf("owner: read task %q of its decisions: %w", task, err)
+	}
+	missing := false
+	if t.PR > 0 {
+		ledger, _, err := s.store.BlockerLedger(ctx, t.Project, t.PR)
+		if err != nil {
+			return nil, fmt.Errorf("owner: read the blockers of task %q: %w", task, err)
+		}
+		missing = slices.ContainsFunc(ledger, func(b model.Blocker) bool { return b.ID == model.BlockerDecisionSpec && b.Open() })
+	}
+	for i := range ds {
+		if ds[i].State != model.DecisionPending {
+			continue
+		}
+		ds[i].PR, ds[i].SpecMissing = t.PR, missing
+	}
+	return ds, nil
 }
 
 // ConfirmDecision marks the pending decision id confirmed before its merge; a resolved one is ErrDecisionResolved

@@ -49,12 +49,6 @@ func TestBatchedReadsAC7(t *testing.T) {
 			t.Errorf("LatestVerdictsOf(nil) = %v, %v; want empty", got, err)
 		}
 	})
-	t.Run("AC-9_recent_decisions_count_all", func(t *testing.T) {
-		ds, total, err := s.RecentDecisions(ctx, 5)
-		if err != nil || len(ds) != 1 || total != 1 {
-			t.Errorf("RecentDecisions = %d decisions, total %d, %v; want 1, 1", len(ds), total, err)
-		}
-	})
 	t.Run("AC-8_a_closed_store_is_an_error", func(t *testing.T) {
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
@@ -65,8 +59,8 @@ func TestBatchedReadsAC7(t *testing.T) {
 		if _, err := s.LatestVerdictsOf(ctx, []model.TaskID{"a"}); err == nil {
 			t.Error("LatestVerdictsOf on a closed store: nil error")
 		}
-		if _, _, err := s.RecentDecisions(ctx, 5); err == nil {
-			t.Error("RecentDecisions on a closed store: nil error")
+		if _, err := s.DecisionsPage(ctx, DecisionQuery{Limit: 5}); err == nil {
+			t.Error("DecisionsPage on a closed store: nil error")
 		}
 	})
 }

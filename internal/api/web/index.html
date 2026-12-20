@@ -38,7 +38,6 @@
   <nav>
     <a href="#pipeline" data-view="pipeline">Pipeline</a>
     <a href="#queue" data-view="queue">Queue</a>
-    <a id="nav-decisions" href="#decisions" data-view="decisions"><span class="dlabel">Decisions</span></a>
     <a href="#stats" data-view="stats">Stats</a>
     <a id="nav-hosts" href="#hosts" data-view="hosts" hidden>Hosts</a>
     <a id="needs-btn" class="needs" href="#needs" data-view="needs">Needs you <span class="badge count">0</span></a>
@@ -47,7 +46,7 @@
   <span id="live" class="live" title="event stream">offline</span>
   <div class="more">
     <button id="more" class="more-btn" type="button" aria-label="More" aria-haspopup="true" aria-expanded="false" aria-controls="more-menu">⋯</button>
-    <div id="more-menu" class="more-menu"><a id="new-link" class="menu-link" href="#new">New task</a><button id="theme" type="button" aria-label="Theme: system. Change">Theme: system</button></div>
+    <div id="more-menu" class="more-menu"><a id="new-link" class="menu-link" href="#new">New task</a><a id="decisions-link" class="menu-link" href="#decisions" data-view="decisions">Decisions log</a><button id="theme" type="button" aria-label="Theme: system. Change">Theme: system</button></div>
   </div>
   <span id="who" class="who" hidden></span>
   <button id="signout" class="signout" type="button" hidden>Sign out</button>
@@ -66,7 +65,6 @@
   <a id="needs-tab" class="tab needs" href="#now" data-view="now"><span class="tab-icon" aria-hidden="true" data-icon="◉"></span><span class="tab-label">Now <span class="badge count">0</span><span class="sr-only count-sr"> need you</span></span></a>
   <a class="tab" href="#projects" data-view="projects"><span class="tab-icon" aria-hidden="true" data-icon="▦"></span><span class="tab-label">Projects</span></a>
   <a class="tab" href="#queue" data-view="queue"><span class="tab-icon" aria-hidden="true" data-icon="☰"></span><span class="tab-label">Queue</span></a>
-  <a id="tab-decisions" class="tab" href="#decisions" data-view="decisions"><span class="tab-icon" aria-hidden="true" data-icon="✎"></span><span class="tab-label dlabel">Decisions</span></a>
   <a id="tab-hosts" class="tab" href="#hosts" data-view="hosts" hidden><span class="tab-icon" aria-hidden="true" data-icon="▤"></span><span class="tab-label">Hosts</span></a>
 </nav>
 <script type="module" src="app.js"></script>

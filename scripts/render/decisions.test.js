@@ -1,222 +1,378 @@
 'use strict';
-// SCENARIOS UI-R17: the Decisions view puts the open decisions first, as structured cards, against a stub daemon
-// (2 open, one important; 2 confirmed, 1 overturned; projects fanin and Stella).
+// SCENARIOS UI-R17, UI-R19, UI-R54..UI-R57: worker decisions are read-only. The log at #decisions has no nav link, tab or
+// badge; the task page holds a Decisions section; the owner's one action is Overturn, on the task only.
 const test = require('node:test');
 const assert = require('node:assert');
 const { chromium } = require('playwright');
 const H = require('./helpers.js');
 
-const decision = (id, taskId, project, question, options, why, extra) => ({ id, task_id: taskId, run_id: 'r-' + taskId, project, question,
-  options: options.map(([label, description]) => ({ label, description })), chosen: 1, why, state: 'open', ...extra });
-const DECISIONS = [
-  decision('d-relay-1', 'fanin-relay-7', 'fanin', 'Where does the relay keep its retry state between restarts?',
-    [['SQLite table next to the events', ''], ['A JSON file per relay', 'Simpler, but no transactions.']],
-    'The store already owns every other durable state, and a table gets the atomic writes for free.', { decided_at: '2026-11-28T08:10:00Z' }),
-  decision('d-cdn-2', 'stella-cdn-1', 'Stella', 'Should the image pipeline drop the legacy srcset sizes that no template uses any more?',
-    [['Drop them now', 'Changes the public image URLs of old posts.'], ['Keep them for one release', '']],
-    'No template references them, but old posts link the URLs, so the owner should confirm the break.', { important: true, decided_at: '2026-11-28T10:40:00Z' }),
-  decision('d-cutover-1', 'fanin-cutover-2', 'fanin', 'Which name does the cutover flag get in the config?', [['cutover.enabled', ''], ['orchestrator.legacy', '']],
-    'Matches the other feature switches.', { state: 'confirmed', decided_at: '2026-11-27T15:00:00Z', resolved_at: '2026-11-27T18:00:00Z' }),
-  decision('d-a11y-1', 'stella-a11y-4', 'Stella', 'Which contrast ratio does the a11y check enforce for body text?',
-    [['4.5:1 (WCAG AA)', 'The common baseline.'], ['7:1 (WCAG AAA)', '']],
-    'AA is what the audit asked for.', { state: 'confirmed', decided_at: '2026-11-26T09:00:00Z', resolved_at: '2026-11-26T20:00:00Z' }),
-  decision('d-cutover-2', 'fanin-cutover-3', 'fanin', "Does the cutover keep the bash orchestrator's log format?", [['Keep the old format', ''], ['Switch to slog JSON', '']],
-    'The existing dashboards parse it.', { state: 'overturned', text: 'Switch to slog JSON; the dashboards move with it.',
-      decided_at: '2026-11-27T11:00:00Z', resolved_at: '2026-11-27T13:00:00Z' }),
-];
-const snapshotOf = () => H.snapshotOf({ projects: ['fanin', 'Stella'], worker_decisions: DECISIONS });
 const DESKTOP = { viewport: { width: 1440, height: 900 } };
 const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true };
-const READY = '#main .dcard';
-const open = (viewport) => ({ hash: '#decisions', ready: READY, ...viewport });
+const PR_URL = 'https://forge.test/fanin/pulls/812';
+const LINKS = { pr: 'https://forge.test/fanin/pulls/', commit: 'https://forge.test/fanin/commit/', branch: 'https://forge.test/fanin/tree/', run: '' };
 
-test('UI-R17 the Decisions view shows open decisions first, as structured cards', async (t) => {
-  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+const decision = (id, task, project, question, choice, state, extra = {}) => ({ id, task_id: task, run_id: 'r-' + task, project, question,
+  options: [{ label: 'other', description: '' }, { label: choice, description: '' }], chosen: 2, why: 'because ' + id, state,
+  decided_at: '2026-11-28T08:10:00Z', ...extra });
+const DECISIONS = [
+  decision('d-open', 'fanin-relay-7', 'fanin', 'Where does the relay keep its retry state?', 'SQLite table', 'pending', { pr: 813, decided_at: '2026-11-28T09:00:00Z' }),
+  decision('d-merged', 'fanin-relay-7', 'fanin', 'Which name does the cutover flag get?', 'cutover.enabled', 'confirmed',
+    { pr: 812, resolved_by: 'merge', spec_path: 'docs/dev/spec/ui.md', spec_anchor: 'decisions', decided_at: '2026-11-28T08:00:00Z' }),
+  decision('d-void', 'fanin-gone-1', 'fanin', 'Keep the legacy sizes?', 'Keep them', 'void', { resolved_by: 'task_end', decided_at: '2026-11-27T10:00:00Z' }),
+  decision('d-over', 'stella-cdn-1', 'Stella', 'Drop the srcset sizes?', 'Drop now', 'overturned',
+    { text: 'Keep them one release', follow_up: 'stella-cdn-2', decided_at: '2026-11-26T10:00:00Z' }),
+  decision('d-missing', 'fanin-blocked-3', 'fanin', 'Which retry limit?', 'five', 'pending', { pr: 820, spec_missing: true, decided_at: '2026-11-25T10:00:00Z' }),
+];
+const MANY = Array.from({ length: 60 }, (_, i) => decision('m' + i, 'many-' + i, 'fanin', 'Question ' + i + '?', 'choice ' + i, 'confirmed',
+  { pr: 100 + i, decided_at: new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString() }));
+
+function snapshotOf(over = {}) {
+  const tasks = [H.task('fanin-relay-7', 'fanin', 'gating', { title: 'relay', pr: 813, pr_url: PR_URL, forge_links: LINKS }),
+    H.task('fanin-blocked-3', 'fanin', 'gating', { title: 'blocked on spec', pr: 820, gate_verdict: { gate: 'github', state: 'red', ready: false, pr: 820, head: 'abc1234def5678', summary: 'RED: review: not ready' } })];
+  return H.snapshotOf({ projects: ['fanin', 'Stella'], tasks, hosts: [{ name: 'local', reachable: true, capacity: 2, used: 0 }], ...over });
+}
+const detailOf = (id, decisions, over = {}) => ({ task: { ...snapshotOf().tasks.find((t) => t.id === id) || H.task(id, 'fanin', 'done'), forge_links: LINKS },
+  runs: [], events: [], decisions, ...over });
+
+async function daemonWith(decisions, details = {}) {
+  const daemon = await H.startDaemon({ snapshot: () => snapshotOf() });
+  daemon.state.decisions = decisions;
+  Object.assign(daemon.state.details, details);
+  return daemon;
+}
+// dotsOf reads the state mark of every row on screen: its word, the dot colour and the colour the state is meant to have.
+const dotsOf = (page) => page.evaluate(() => {
+  const color = (v) => { const e = document.createElement('i'); e.style.color = 'var(' + v + ')'; document.body.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+  return [...document.querySelectorAll('.drow')].map((r) => ({ id: r.dataset.id, word: r.querySelector('.dstate').textContent, dot: getComputedStyle(r.querySelector('.dstate i')).backgroundColor,
+    want: { 'd-open': color('--s-queued'), 'd-merged': color('--s-done'), 'd-missing': color('--warn') }[r.dataset.id] }));
+});
+const merged = (d) => d.filter((x) => x.task_id === 'fanin-relay-7');
+const relayDetail = (over) => detailOf('fanin-relay-7', merged(DECISIONS), { decisions_summary: '2 decided · in the spec · 1 confirmed on merge #812 · 1 confirmed when PR #813 merges', ...over });
+
+test('UI-R19 no Decisions nav link, tab or badge; the log hangs off the ⋯ menu', async (t) => {
+  const daemon = await daemonWith(DECISIONS);
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
-
-  await t.test('1440x900: Open (2) first with the important one on top, Reviewed (3) is a closed details', async () => {
-    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
-      const heads = await page.locator('#main .dsec > h3, #main .dsec > summary').allInnerTexts();
-      assert.deepStrictEqual(heads.map((s) => s.trim()), ['Open (2)', 'Reviewed (3)']);
-      assert.deepStrictEqual(await page.locator('#main .dsec.open .dcard').evaluateAll((cs) => cs.map((c) => c.dataset.id)), ['d-cdn-2', 'd-relay-1']);
-      assert.match(await page.locator('#main .dtitle').innerText(), /^Decisions\s*2$/);
-      const details = page.locator('#main details.dsec.reviewed');
-      assert.strictEqual(await details.evaluate((d) => d.open), false);
-      assert.deepStrictEqual(await details.locator('.dcard').evaluateAll((cs) => cs.map((c) => c.dataset.id)), ['d-cutover-1', 'd-cutover-2', 'd-a11y-1']);
-      await details.locator('summary').click();
-      const cards = await page.locator('#main .dcard').evaluateAll((cs) => cs.map((c) => ({
-        mono: [c, ...c.querySelectorAll('*')].filter((e) => /mono/i.test(getComputedStyle(e).fontFamily)).map((e) => e.outerHTML.slice(0, 60)),
-        text: c.innerText,
-      })));
-      assert.strictEqual(cards.length, 5);
-      for (const c of cards) {
-        assert.deepStrictEqual(c.mono, [], 'no monospace text in a card');
-        assert.doesNotMatch(c.text, / -> /);
-      }
+  await t.test('1440x900: the nav has no Decisions link or badge, the menu link opens the log', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#pipe[data-ready]', ...DESKTOP }, async ({ page }) => {
+      assert.strictEqual(await page.locator('#nav-decisions, #tab-decisions').count(), 0);
+      assert.deepStrictEqual((await page.locator('header nav a').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ')), ['Pipeline', 'Queue', 'Stats', 'Hosts', 'Needs you 0']);
+      assert.strictEqual(await page.locator('[aria-label^="Decisions,"]').count(), 0);
+      await page.locator('#decisions-link').click();
+      await page.waitForSelector('#dlog-body .drow');
+      assert.strictEqual(new URL(page.url()).hash, '#decisions');
     });
   });
-
-  await t.test('1440x900: each card shows its state as a word in a pill and a relative time with the absolute one as title', async () => {
-    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
-      const cards = await page.locator('#main .dcard').evaluateAll((cs) => cs.map((c) => ({
-        id: c.dataset.id,
-        pills: [...c.querySelectorAll('.dmeta .pill')].map((p) => p.textContent.trim()),
-        time: (({ textContent, title }) => ({ text: textContent.trim(), title }))(c.querySelector('.dmeta time')),
-        question: getComputedStyle(c.querySelector('.dq')).fontWeight,
-        chose: c.querySelector('.dchose').textContent,
-        size: getComputedStyle(c).fontSize,
-        meta: getComputedStyle(c.querySelector('.dmeta')).fontSize,
-        link: c.querySelector('.dmeta a').getAttribute('href'),
-      })));
-      const state = Object.fromEntries(cards.map((c) => [c.id, c.pills]));
-      assert.deepStrictEqual(state, {
-        'd-cdn-2': ['open', 'important'], 'd-relay-1': ['open'], 'd-cutover-1': ['confirmed'], 'd-cutover-2': ['overturned'], 'd-a11y-1': ['confirmed'],
-      });
-      for (const c of cards) {
-        assert.match(c.time.text, /ago$|just now/, c.id);
-        assert.ok(c.time.title, `${c.id}: the absolute time is the title`);
-        assert.strictEqual(c.question, '600');
-        assert.match(c.chose, /^Chose: /);
-        assert.strictEqual(c.size, '15px');
-        assert.strictEqual(c.meta, '13px');
-        assert.match(c.link, /^#task\//);
-      }
-      const cdn = cards.find((c) => c.id === 'd-cdn-2');
-      assert.match(cdn.chose, /Chose: Drop them now\s+Changes the public image URLs of old posts\./);
-      assert.match(await page.locator('.dcard[data-id="d-cdn-2"] .dwhy').innerText(), /^Why: No template references them/);
+  await t.test('390x844: the tab bar has Now, Projects, Queue, Hosts; the ⋯ menu holds Decisions log', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#now', ready: '.now', ...PHONE }, async ({ page }) => {
+      assert.deepStrictEqual((await page.locator('.tabbar a').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim()), ['Now 0 need you', 'Projects', 'Queue', 'Hosts']);
+      assert.strictEqual(await page.locator('.badge[aria-hidden="true"]').count(), 0);
+      await page.locator('#more').click();
+      await page.locator('#decisions-link').click();
+      await page.waitForSelector('#dlog-body .drow');
+      assert.match(await page.locator('#main h2').innerText(), /^Decisions log$/);
     });
   });
+});
 
-  await t.test('390x844: every link and button in the open section is at least 44 px high, nothing scrolls sideways', async () => {
-    await H.withPage(browser, daemon.base, open(PHONE), async ({ page }) => {
-      const low = await page.locator('#main .dsec.open').evaluate((s) => [...s.querySelectorAll('a, button')]
-        .map((e) => [e.textContent.trim(), Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44));
+test('UI-R17 the Decisions log is read-only: filters, search, status line, rows, Show more', async (t) => {
+  const daemon = await daemonWith([...DECISIONS, ...MANY]);
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const ready = { hash: '#decisions', ready: '#dlog-body .drow' };
+  await t.test('1440x900: title, line, groups, status and one row per decision with its state word and Open', async () => {
+    await H.withPage(browser, daemon.base, { ...ready, ...DESKTOP }, async ({ page }) => {
+      assert.strictEqual((await page.locator('#main h2').innerText()).trim(), 'Decisions log');
+      assert.match(await page.locator('#main > p.muted').first().innerText(), /^What workers decided, as written into the specs\. Read-only: to overturn one, open its task\.$/);
+      assert.deepStrictEqual(await page.locator('.dgroup[aria-label="Project"] .dchip').allInnerTexts(), ['All', 'fanin', 'Stella']);
+      assert.deepStrictEqual(await page.locator('.dgroup[aria-label="State"] .dchip').allInnerTexts(), ['All', 'confirmed', 'pending', 'void', 'overturned']);
+      assert.strictEqual(await page.locator('.dgroup[aria-label="State"] .dchip[aria-pressed="true"]').innerText(), 'All');
+      assert.strictEqual(await page.locator('#dlog-status').getAttribute('role'), 'status');
+      assert.strictEqual((await page.locator('#dlog-status').innerText()).trim(), '50 of 65 decisions · newest first');
+      assert.strictEqual(await page.locator('#dlog-body .drow').count(), 50);
+      assert.strictEqual(await page.locator('#main .drow button').count(), 0);
+      const row = page.locator('.drow[data-id="d-open"]');
+      assert.match(await row.innerText(), /fanin-relay-7[\s\S]*Where does the relay keep its retry state\?[\s\S]*→ SQLite table[\s\S]*goes in with PR #813 · confirmed when it merges/);
+      assert.strictEqual(await row.locator('.dopen').getAttribute('href'), '#task/fanin-relay-7?section=decisions');
+    });
+  });
+  await t.test('1440x900: each state word has its colour, and no amber but the warn one', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#decisions?project=Stella', ready: '#dlog-body .drow', ...DESKTOP }, async ({ page }) => {
+      assert.strictEqual(await page.locator('.dgroup[aria-label="Project"] .dchip[aria-pressed="true"]').innerText(), 'Stella');
+      await page.locator('.dgroup[aria-label="Project"] .dchip', { hasText: 'All' }).click();
+      await page.locator('#dlog-search').fill('fanin-relay-7');
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 2);
+      const first = await dotsOf(page);
+      await page.locator('#dlog-search').fill('fanin-blocked-3');
+      await page.waitForFunction(() => document.querySelector('#dlog-body .drow')?.dataset.id === 'd-missing');
+      const dots = [...first, ...await dotsOf(page)];
+      assert.deepStrictEqual(dots.map((d) => d.dot === d.want), [true, true, true], JSON.stringify(dots));
+      assert.deepStrictEqual(dots.map((d) => d.word).sort(), ['Not in the spec yet: the review blocks PR #820 until it is', 'confirmed on merge', 'goes in with PR #813 · confirmed when it merges']);
+    });
+  });
+  await t.test('filters narrow the rows and the status line, Clear filters returns', async () => {
+    await H.withPage(browser, daemon.base, { ...ready, ...DESKTOP }, async ({ page }) => {
+      await page.locator('.dgroup[aria-label="State"] .dchip', { hasText: 'void' }).click();
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 1);
+      assert.strictEqual((await page.locator('#dlog-status').innerText()).trim(), '1 of 1 decisions · newest first');
+      assert.strictEqual(await page.locator('.dgroup[aria-label="State"] .dchip[aria-pressed="true"]').innerText(), 'void');
+      await page.locator('.dgroup[aria-label="Project"] .dchip', { hasText: 'Stella' }).click();
+      await page.waitForSelector('#dlog-body .dclear');
+      assert.match(await page.locator('#dlog-body').innerText(), /^No decisions match project Stella, state void\./);
+      await page.locator('.dclear').click();
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 50);
+    });
+  });
+  await t.test('search finds a choice and a task id; Show more adds the next page', async () => {
+    await H.withPage(browser, daemon.base, { ...ready, ...DESKTOP }, async ({ page }) => {
+      await page.locator('#dlog-search').fill('cutover.enabled');
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 1);
+      await page.locator('#dlog-search').fill('stella-cdn');
+      await page.waitForFunction(() => document.querySelector('#dlog-body .drow')?.dataset.id === 'd-over');
+      await page.locator('#dlog-search').fill('');
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 50);
+      await page.locator('.dmore').click();
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 65);
+      assert.strictEqual((await page.locator('#dlog-status').innerText()).trim(), '65 of 65 decisions · newest first');
+      assert.strictEqual(await page.locator('.dmore').count(), 0);
+    });
+  });
+  await t.test('Open lands on the task with the Decisions section open', async () => {
+    daemon.state.details['fanin-relay-7'] = relayDetail();
+    await H.withPage(browser, daemon.base, { hash: '#decisions?project=fanin&x', ready: '#dlog-body .drow', ...DESKTOP }, async ({ page }) => {
+      await page.locator('#dlog-search').fill('retry state');
+      await page.waitForFunction(() => document.querySelectorAll('#dlog-body .drow').length === 1);
+      await page.locator('.drow .dopen').click();
+      await page.waitForSelector('#taskpage .tp-sec[data-sec="decisions"].open');
+      assert.strictEqual(await page.locator('#dh-task_fanin-relay-7-decisions').getAttribute('aria-expanded'), 'true');
+    });
+  });
+  await t.test('390x844 and 1440: every control is 44 px on a phone, nothing scrolls sideways at 320, 390, 1194 and 1440', async () => {
+    await H.withPage(browser, daemon.base, { ...ready, ...PHONE }, async ({ page }) => {
+      const low = await page.locator('#main').evaluate((m) => [...m.querySelectorAll('a, button, input')]
+        .map((e) => [e.textContent.trim() || e.name, Math.round(e.getBoundingClientRect().height)]).filter(([, h]) => h < 44));
       assert.deepStrictEqual(low, []);
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      assert.ok(wide <= 0, `the page scrolls ${wide} px sideways`);
     });
-  });
-
-  await t.test('Confirm and Overturn send the same requests as before', async () => {
-    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
-      const card = page.locator('.dcard[data-id="d-cdn-2"]');
-      const send = async (act) => {
-        const [req] = await Promise.all([page.waitForRequest((r) => r.method() === 'POST'), act()]);
-        return [new URL(req.url()).pathname, req.postDataJSON()];
-      };
-      assert.deepStrictEqual(await send(() => card.locator('button', { hasText: 'Confirm' }).click()), ['/api/v1/decisions/d-cdn-2/confirm', {}]);
-      await card.locator('textarea[name=text]').fill('keep them one more release');
-      assert.deepStrictEqual(await send(() => card.locator('button', { hasText: 'Overturn' }).click()),
-        ['/api/v1/decisions/d-cdn-2/overturn', { text: 'keep them one more release' }]);
-    });
-  });
-});
-
-test('UI-R17 without worker decisions the view says so and has no Reviewed section', async (t) => {
-  const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ worker_decisions: [] }) });
-  const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); daemon.close(); });
-  await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#main .dsec', ...DESKTOP }, async ({ page }) => {
-    assert.strictEqual((await page.locator('#main .dsec.open .muted').innerText()).trim(), 'No open decisions. A worker records one here when it decides a question itself.');
-    assert.strictEqual(await page.locator('#main details').count(), 0);
-  });
-});
-
-// SCENARIOS UI-R19: the open-decision count in the nav, the phone tab bar and the heading.
-const ALL_REVIEWED = () => DECISIONS.map((d) => ({ ...d, state: 'confirmed', resolved_at: '2026-11-29T10:00:00Z' }));
-const WITH_HOST = { name: 'h1', reachable: true, capacity: 2, used: 0, projects: ['fanin'], workers: [] };
-const BADGE_MIN_CONTRAST = 4.5;
-const TAB_MIN_HEIGHT = 44;
-const TAB_MIN_WIDTH = 64;
-const TAB_MIN_FONT = 12;
-
-test('UI-R19 the desktop nav counts the open decisions', async (t) => {
-  let snap = snapshotOf;
-  const daemon = await H.startDaemon({ snapshot: () => snap() });
-  const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); daemon.close(); });
-
-  await t.test('1440x900: the link shows the badge 2 and its aria-label says so', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#pipeline', ...DESKTOP }, async ({ page }) => {
-      const link = page.locator('body > header nav a[data-view="decisions"]');
-      assert.strictEqual(await link.getAttribute('aria-label'), 'Decisions, 2 open');
-      assert.strictEqual((await link.locator('.badge').innerText()).trim(), '2');
-      assert.strictEqual(await link.locator('.badge').getAttribute('aria-hidden'), 'true');
-    });
-  });
-
-  await t.test('1440x900: no badge when every decision is reviewed; a live snapshot updates it without a nav rebuild', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#pipeline', ...DESKTOP }, async ({ page }) => {
-      const link = page.locator('body > header nav a[data-view="decisions"]');
-      await link.focus();
-      await link.evaluate((a) => { a.dataset.mark = 'same'; });
-      snap = () => H.snapshotOf({ projects: ['fanin', 'Stella'], worker_decisions: ALL_REVIEWED() });
-      await page.evaluate(() => window.dispatchEvent(new Event('online')));
-      await page.waitForFunction(() => !document.querySelector('nav a[data-view="decisions"] .badge'));
-      assert.strictEqual(await link.getAttribute('aria-label'), null);
-      assert.strictEqual(await link.getAttribute('data-mark'), 'same', 'the link node is the same one');
-      assert.ok(await link.evaluate((a) => a === document.activeElement), 'the nav keeps its focus');
-      snap = snapshotOf;
-      await page.evaluate(() => window.dispatchEvent(new Event('online')));
-      await page.waitForFunction(() => document.querySelector('nav a[data-view="decisions"] .badge'));
-      assert.strictEqual((await link.locator('.badge').innerText()).trim(), '2');
-    });
-  });
-
-  await t.test('the badge text has at least 4.5:1 contrast in the light and the dark scheme', async () => {
-    for (const colorScheme of ['light', 'dark']) {
-      await H.withPage(browser, daemon.base, { hash: '#pipeline', colorScheme, ...DESKTOP }, async ({ page }) => {
-        const ratio = await H.contrastOf(page, 'body > header nav a[data-view="decisions"] .badge');
-        assert.ok(ratio >= BADGE_MIN_CONTRAST, `${colorScheme}: badge contrast ${ratio.toFixed(2)}`);
+    for (const width of [320, 390, 1194, 1440]) {
+      await H.withPage(browser, daemon.base, { ...ready, viewport: { width, height: 800 } }, async ({ page }) => {
+        const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        assert.ok(wide <= 0, `scrolls ${wide} px sideways at ${width}`);
       });
     }
   });
 });
 
-for (const [name, viewport] of [['390x844', PHONE], ['820x1180', { viewport: { width: 820, height: 1180 }, hasTouch: true }]]) {
-  test(`UI-R19 ${name}: the phone tab bar has a Decisions tab with the count`, async (t) => {
-    const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf({ projects: ['fanin', 'Stella'], worker_decisions: DECISIONS, hosts: [WITH_HOST] }) });
-    const browser = await chromium.launch();
-    t.after(async () => { await browser.close(); daemon.close(); });
+test('UI-R17 an unreadable log is an error with Retry and stale rows, never "No decisions"', async (t) => {
+  const daemon = await daemonWith(DECISIONS);
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '#dlog-body .drow', ...DESKTOP }, async ({ page }) => {
+    daemon.state.decisionsAnswer = () => ({ status: 500, body: H.apiError('internal', 'store unreadable') });
+    await page.locator('.dgroup[aria-label="State"] .dchip', { hasText: 'confirmed' }).click();
+    await page.waitForSelector('#dlog-body [role="alert"]');
+    assert.match(await page.locator('#dlog-body [role="alert"]').innerText(), /The decisions could not be read: 500/);
+    assert.strictEqual(await page.locator('#dlog-body .dlist.stale').count(), 1);
+    assert.doesNotMatch(await page.locator('#dlog-body').innerText(), /No decisions/);
+    daemon.state.decisionsAnswer = null;
+    await page.locator('.dretry').click();
+    await page.waitForFunction(() => !document.querySelector('#dlog-body [role="alert"]'));
+    assert.strictEqual(await page.locator('#dlog-body .dlist.stale').count(), 0);
+  });
+});
 
-    await t.test('the tab sits after Projects and Queue, shows 2 and opens the Open (2) section', async () => {
-      await H.withPage(browser, daemon.base, { hash: '#projects', ...viewport }, async ({ page }) => {
-        const tabs = await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => n.dataset.view));
-        assert.deepStrictEqual(tabs, ['now', 'projects', 'queue', 'decisions', 'hosts']);
-        const tab = page.locator('#tabbar a[data-view="decisions"]');
-        assert.strictEqual((await tab.locator('.badge').innerText()).trim(), '2');
-        assert.strictEqual(await tab.getAttribute('aria-label'), 'Decisions, 2 open');
-        assert.strictEqual(await page.locator('#main .dcard').count(), 0, 'Projects holds no decision cards');
-        await tab.tap();
-        await page.waitForFunction(() => location.hash === '#decisions');
-        await page.waitForSelector('#main .dsec.open');
-        assert.strictEqual((await page.locator('#main .dsec.open h3').innerText()).trim(), 'Open (2)');
-        assert.strictEqual(await tab.getAttribute('aria-current'), 'page');
+test('UI-R54 the task page holds a Decisions section: closed with its summary, opens, state words, spec link', async (t) => {
+  const daemon = await daemonWith(DECISIONS, {
+    'fanin-relay-7': relayDetail(),
+    'fanin-gone-1': detailOf('fanin-gone-1', [DECISIONS[2]], { decisions_summary: '1 decided · void' }),
+    'stella-cdn-1': detailOf('stella-cdn-1', [DECISIONS[3]], { decisions_summary: '1 decided · overturned' }),
+    plain: detailOf('plain', undefined),
+    'fanin-blocked-3': detailOf('fanin-blocked-3', [DECISIONS[4]], { decisions_summary: '1 decided · not in the spec yet' }),
+  });
+  delete daemon.state.details.plain.decisions;
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [name, view] of [['1440', DESKTOP], ['390', PHONE]]) {
+    await t.test(`${name}: first after the Now box, closed with the API's summary, opens with aria-expanded and aria-controls`, async () => {
+      await H.withPage(browser, daemon.base, { hash: '#task/fanin-relay-7', ready: '#taskpage[data-ready]', ...view }, async ({ page }) => {
+        const head = page.locator('#taskpage .tp-sec[data-sec="decisions"] .tp-sec-h');
+        assert.strictEqual(await page.locator('#taskpage .tp-sec').first().getAttribute('data-sec'), 'decisions');
+        assert.match(await head.innerText(), /^Decisions \(2\)\s*2 decided · in the spec · 1 confirmed on merge #812/);
+        assert.strictEqual(await head.getAttribute('aria-expanded'), 'false');
+        const body = await head.getAttribute('aria-controls');
+        await head.click();
+        assert.strictEqual(await head.getAttribute('aria-expanded'), 'true');
+        assert.strictEqual(await page.locator('#' + body).isVisible(), true);
+        const text = await page.locator('#' + body).innerText();
+        assert.match(text, /Which name does the cutover flag get\?[\s\S]*Decided: cutover\.enabled[\s\S]*Why: because d-merged[\s\S]*confirmed on merge[\s\S]*In spec: docs\/dev\/spec\/ui\.md · decisions/);
+        assert.match(text, /goes in with PR #813 · confirmed when it merges[\s\S]*In spec · PR #813/);
+        assert.strictEqual(await page.locator('#' + body + ' a:has-text("docs/dev/spec/ui.md")').getAttribute('href'), 'https://forge.test/fanin/tree/HEAD/docs/dev/spec/ui.md#decisions');
+        assert.strictEqual(await page.locator('#' + body + ' a:has-text("PR #813")').getAttribute('href'), PR_URL + '/files');
+        assert.strictEqual(await page.locator('#' + body + ' .dall').getAttribute('href'), '#decisions?project=fanin');
+        assert.strictEqual(await page.locator('#' + body + ' .dall').innerText(), 'All decisions in fanin →');
+        assert.strictEqual(await page.locator('#' + body + ' .dq').first().evaluate((n) => getComputedStyle(n).fontWeight), '600');
       });
     });
-
-    await t.test('every tab is at least 44 px high and 64 px wide, one line of at least 12 px, and nothing overflows', async () => {
-      await H.withPage(browser, daemon.base, { hash: '#projects', ...viewport }, async ({ page }) => {
-        const tabs = await page.locator('#tabbar > *').evaluateAll((ns) => ns.filter((n) => n.getClientRects().length).map((n) => {
-          const r = n.getBoundingClientRect();
-          const label = n.querySelector('.tab-label');
-          const lh = parseFloat(getComputedStyle(label).lineHeight) || parseFloat(getComputedStyle(label).fontSize) * 1.2;
-          return { view: n.dataset.view, h: r.height, w: r.width, font: parseFloat(getComputedStyle(label).fontSize), lines: Math.round(label.getBoundingClientRect().height / lh) };
-        }));
-        assert.strictEqual(tabs.length, 5);
-        for (const x of tabs) assert.ok(x.h >= TAB_MIN_HEIGHT && x.w >= TAB_MIN_WIDTH && x.font >= TAB_MIN_FONT && x.lines === 1, JSON.stringify(x));
-        assert.ok(await page.locator('#tabbar').evaluate((b) => b.scrollWidth <= b.clientWidth), 'the tab bar does not overflow');
+  }
+  await t.test('void, overturned and not-in-spec words; no Overturn on void or overturned', async () => {
+    for (const [id, want, over] of [['fanin-gone-1', 'void · the task ended without a merge', 0], ['stella-cdn-1', 'overturned · follow-up stella-cdn-2', 0],
+      ['fanin-blocked-3', 'Not in the spec yet: the review blocks PR #820 until it is', 1]]) {
+      await H.withPage(browser, daemon.base, { hash: '#task/' + id + '?section=decisions', ready: '#taskpage .tp-sec.open', ...DESKTOP }, async ({ page }) => {
+        const body = page.locator('#taskpage .tp-sec.open .tp-sec-b');
+        assert.match(await body.innerText(), new RegExp(want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+        assert.strictEqual(await body.locator('[data-overturn]').count(), over);
       });
-    });
-
-    await t.test('the badge text has at least 4.5:1 contrast in both schemes', async () => {
-      for (const colorScheme of ['light', 'dark']) {
-        await H.withPage(browser, daemon.base, { hash: '#projects', colorScheme, ...viewport }, async ({ page }) => {
-          const ratio = await H.contrastOf(page, '#tabbar a[data-view="decisions"] .badge');
-          assert.ok(ratio >= BADGE_MIN_CONTRAST, `${colorScheme}: ${ratio.toFixed(2)}`);
-        });
-      }
+    }
+    await H.withPage(browser, daemon.base, { hash: '#task/stella-cdn-1?section=decisions', ready: '#taskpage .tp-sec.open', ...DESKTOP }, async ({ page }) => {
+      assert.match(await page.locator('.dcorr').innerText(), /^Your correction: Keep them one release/);
+      assert.strictEqual(await page.locator('.dtask a:has-text("stella-cdn-2")').getAttribute('href'), '#task/stella-cdn-2');
     });
   });
-}
+  await t.test('a task read without decisions[] has no section and Details says "Decisions: none"', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#task/plain', ready: '#taskpage[data-ready]', ...DESKTOP }, async ({ page }) => {
+      assert.strictEqual(await page.locator('#taskpage .tp-sec[data-sec="decisions"]').count(), 0);
+      assert.strictEqual(await page.locator('#taskpage .qerr').count(), 0);
+      await page.locator('#taskpage .tp-sec[data-sec="details"] .tp-sec-h').click();
+      assert.match(await page.locator('#taskpage .tp-sec.open').innerText(), /Decisions: none/);
+    });
+  });
+  await t.test('a gating task the review holds for the spec shows its attention in Now and stays out of Needs you', async () => {
+    await H.withPage(browser, daemon.base, { hash: '#task/fanin-blocked-3', ready: '#taskpage[data-ready]', ...DESKTOP }, async ({ page }) => {
+      assert.match(await page.locator('#taskpage .now').innerText(), /Review not ready|review/i);
+      assert.strictEqual(await page.locator('#needs-btn .badge').innerText(), '0');
+    });
+  });
+});
+
+test('UI-R55 Overturn on the task: form, confirm card, the request, the notice and the failure paths', async (t) => {
+  const daemon = await daemonWith(DECISIONS, { 'fanin-relay-7': relayDetail() });
+  daemon.state.command = (e) => {
+    if (e.url === '/api/v1/decisions/d-merged/overturn') return { status: 200, body: { status: 'ok', detail: 'overturned: follow-up task fanin-relay-9' } };
+    if (e.url === '/api/v1/decisions/d-open/overturn') return { status: 200, body: { status: 'ok', detail: 'overturned: correction sent to the running worker' } };
+    return null;
+  };
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  const open = (view) => { daemon.state.details['fanin-relay-7'] = relayDetail(); return { hash: '#task/fanin-relay-7?section=decisions', ready: '#taskpage .tp-sec.open .dtask', ...view }; };
+  const card = (page, id) => page.locator('.dtask[data-decision="' + id + '"]');
+  await t.test('merged: form, disabled Next with its reason, confirm card, POST body, notice, correction and follow-up link', async () => {
+    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
+      const c = card(page, 'd-merged');
+      assert.strictEqual(await c.locator('[data-overturn]').innerText(), 'Overturn…');
+      await c.locator('[data-overturn]').click();
+      assert.strictEqual(await page.evaluate(() => document.activeElement.name), 'text');
+      assert.match(await c.innerText(), /What should it be instead\?[\s\S]*Queues a follow-up task in fanin that changes this decision\./);
+      assert.strictEqual(await c.locator('.dov-next').isDisabled(), true);
+      assert.match(await c.locator('.dov-need').innerText(), /^Write the correction first\.$/);
+      await c.locator('.dov-cancel').click();
+      assert.strictEqual(await page.evaluate(() => document.activeElement.dataset.overturn), 'd-merged');
+      await c.locator('[data-overturn]').click();
+      await c.locator('textarea').fill('use cutover.on');
+      assert.strictEqual(await c.locator('.dov-next').isDisabled(), false);
+      await c.locator('.dov-next').click();
+      assert.match(await c.locator('.dov-card').innerText(), /^confirm[\s\S]*Overturn this decision and queue a follow-up task in fanin\?[\s\S]*Follow-up task[\s\S]*Correction: use cutover\.on/i);
+      assert.strictEqual(Math.round((await c.locator('.dov-go').boundingBox()).height) >= 52, true);
+      await c.locator('.dov-back').click();
+      assert.strictEqual(await c.locator('textarea').inputValue(), 'use cutover.on');
+      await c.locator('.dov-next').click();
+      daemon.state.details['fanin-relay-7'] = relayDetail({ decisions: merged(DECISIONS).map((d) => (d.id === 'd-merged'
+        ? { ...d, state: 'overturned', text: 'use cutover.on', follow_up: 'fanin-relay-9' } : d)) });
+      assert.strictEqual(await c.locator('.dov-go').innerText(), 'Overturn and queue task');
+      await c.locator('.dov-go').click();
+      await page.waitForSelector('#done:not([hidden])');
+      assert.strictEqual((await page.locator('#done').innerText()).trim(), 'Overturned: follow-up fanin-relay-9 queued in fanin.');
+      assert.deepStrictEqual(daemon.posts.filter((p) => p.url.endsWith('/overturn')).map((p) => [p.url, p.body]), [['/api/v1/decisions/d-merged/overturn', { text: 'use cutover.on' }]]);
+      await page.waitForFunction(() => document.querySelector('.dcorr'));
+      assert.match(await card(page, 'd-merged').innerText(), /Your correction: use cutover\.on/);
+      assert.strictEqual(await card(page, 'd-merged').locator('[data-overturn]').count(), 0);
+      assert.strictEqual(await card(page, 'd-merged').locator('a:has-text("fanin-relay-9")').getAttribute('href'), '#task/fanin-relay-9');
+    });
+  });
+  await t.test('pending: the card tells the worker, notice names the PR', async () => {
+    daemon.posts.length = 0;
+    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
+      const c = card(page, 'd-open');
+      await c.locator('[data-overturn]').click();
+      await c.locator('textarea').fill('a json file');
+      assert.match(await c.innerText(), /Tells the worker to change it on PR #813 before it merges\./);
+      await c.locator('.dov-next').click();
+      assert.match(await c.locator('.dov-card').innerText(), /tell the worker on PR #813\?[\s\S]*Message to the worker/);
+      await c.locator('.dov-go').click();
+      await page.waitForSelector('#done:not([hidden])');
+      assert.strictEqual((await page.locator('#done').innerText()).trim(), 'Overturned: the correction went to the worker on PR #813.');
+    });
+  });
+  await t.test('a 409 shows the API message as "Not done: …" and keeps the text', async () => {
+    const was = daemon.state.command;
+    daemon.state.command = () => ({ status: 409, body: H.apiError('conflict', 'decision "d-merged" is overturned already') });
+    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
+      const c = card(page, 'd-merged');
+      await c.locator('[data-overturn]').click();
+      await c.locator('textarea').fill('keep my words');
+      await c.locator('.dov-next').click();
+      await c.locator('.dov-go').click();
+      await page.waitForSelector('.dov-card [role="alert"]');
+      assert.match(await c.locator('.dov-card [role="alert"]').innerText(), /^Not done: decision "d-merged" is overturned already/);
+      assert.strictEqual(await c.locator('.dov-go').isDisabled(), false);
+      await c.locator('.dov-back').click();
+      assert.strictEqual(await c.locator('textarea').inputValue(), 'keep my words');
+    });
+    daemon.state.command = was;
+  });
+  await t.test('a 401 opens the Unlock dialog and sends again after unlock', async () => {
+    let locked = true;
+    const was = daemon.state.command;
+    daemon.state.command = (e) => {
+      if (e.url === '/api/v1/confirmations/session') { locked = false; return { status: 200, body: { status: 'ok' } }; }
+      if (locked) return { status: 401, body: H.apiError('unauthorized', 'unlock') };
+      return was(e);
+    };
+    daemon.posts.length = 0;
+    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
+      const c = card(page, 'd-merged');
+      await c.locator('[data-overturn]').click();
+      await c.locator('textarea').fill('later');
+      await c.locator('.dov-next').click();
+      await c.locator('.dov-go').click();
+      await page.waitForSelector('dialog.unlock[open]');
+      await page.locator('dialog.unlock input').fill('tok');
+      await page.locator('.unlock-go').click();
+      await page.waitForSelector('#done:not([hidden])');
+      assert.deepStrictEqual(daemon.posts.map((p) => p.url), ['/api/v1/decisions/d-merged/overturn', '/api/v1/confirmations/session', '/api/v1/decisions/d-merged/overturn']);
+    });
+    daemon.state.command = was;
+  });
+  await t.test('a network error keeps the draft and turns the button back on; the draft survives a live update', async () => {
+    await H.withPage(browser, daemon.base, open(DESKTOP), async ({ page }) => {
+      const c = card(page, 'd-merged');
+      await c.locator('[data-overturn]').click();
+      await c.locator('textarea').fill('half typed');
+      daemon.state.snapshot = () => snapshotOf({ version: 'newer' });
+      const read = page.waitForResponse((r) => r.url().endsWith('/api/v1/snapshot'));
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await read;
+      assert.strictEqual(await c.locator('textarea').inputValue(), 'half typed');
+      await c.locator('.dov-next').click();
+      await page.route('**/api/v1/decisions/d-merged/overturn', (r) => r.abort());
+      await c.locator('.dov-go').click();
+      await page.waitForSelector('.dov-card [role="alert"]');
+      assert.match(await c.locator('.dov-card [role="alert"]').innerText(), /unreachable/);
+      assert.strictEqual(await c.locator('.dov-go').isDisabled(), false);
+      await c.locator('.dov-back').click();
+      assert.strictEqual(await c.locator('textarea').inputValue(), 'half typed');
+      daemon.state.snapshot = () => snapshotOf();
+    });
+  });
+  await t.test('390x844: Overturn, Next, Back, Cancel and the send are at least 44 px; nothing scrolls sideways', async () => {
+    await H.withPage(browser, daemon.base, open(PHONE), async ({ page }) => {
+      const c = card(page, 'd-merged');
+      const tall = (sel) => c.locator(sel).evaluate((n) => Math.round(n.getBoundingClientRect().height));
+      assert.ok(await tall('[data-overturn]') >= 44);
+      await c.locator('[data-overturn]').click();
+      assert.ok(await tall('.dov-cancel') >= 44 && await tall('.dov-next') >= 44);
+      await c.locator('textarea').fill('x');
+      await c.locator('.dov-next').click();
+      assert.ok(await tall('.dov-back') >= 44 && await tall('.dov-go') >= 52);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0);
+    });
+  });
+});

@@ -12,9 +12,6 @@ const EPS = 0.5;
 const PR_URL = 'https://forge.test/p/pulls/7';
 const HEAD = '0123abc4567def89';
 
-const decision = { id: 'd1', task_id: 'withpr', run_id: 'r-withpr', project: 'p', question: 'Which?', options: [{ label: 'a', description: '' }],
-  chosen: 1, why: 'because', state: 'open', decided_at: '2026-11-28T08:10:00Z' };
-
 function snapshotOf() {
   const tasks = [
     H.task('withpr', 'p', 'running', { title: 'has a pr', pr: 7, pr_url: PR_URL, created_at: at(1) }),
@@ -23,7 +20,7 @@ function snapshotOf() {
     H.task('qno', 'p', 'queued', { title: 'queued without', created_at: at(4) }),
     ...[5, 6, 7, 8].map((i) => H.task('qf' + i, 'p', 'queued', { created_at: at(i) })),
   ];
-  return H.snapshotOf({ projects: ['p'], tasks, worker_decisions: [decision], hosts: [{ name: 'local', reachable: true, capacity: 2, used: 0 }] });
+  return H.snapshotOf({ projects: ['p'], tasks, hosts: [{ name: 'local', reachable: true, capacity: 2, used: 0 }] });
 }
 
 const detail = (id, over) => ({ task: H.task(id, 'p', 'done', { title: 'detail ' + id, prompt: 'x', ...over }), runs: [], events: [] });
@@ -62,12 +59,6 @@ test('UI-30 every task shows its PR', async (t) => {
     await H.withPage(browser, daemon.base, { hash: '#task/fixr', ready: '#taskpage[data-ready]', viewport: DESKTOP }, async ({ page }) => {
       assert.strictEqual(await page.locator('.tp-head .fix-origin').innerText(), 'fixes red main after #41');
       assert.strictEqual(await page.locator('.tp-head .fix-origin a').getAttribute('href'), 'https://forge.test/p/pulls/41');
-    });
-  });
-
-  await t.test('decision item links the PR of its task', async () => {
-    await H.withPage(browser, daemon.base, { hash: '#decisions', ready: '.dcard', viewport: DESKTOP }, async ({ page }) => {
-      assert.deepStrictEqual((await chip(page, '.dcard')).map((c) => c.text), ['#7']);
     });
   });
 

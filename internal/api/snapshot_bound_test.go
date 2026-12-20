@@ -12,7 +12,6 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -186,22 +185,12 @@ func (f sectionFailSource) TokenTotals(ctx context.Context) ([]model.TokenTotal,
 	return f.Source.TokenTotals(ctx)
 }
 
-// sectionFailDecisions fails the bounded decision read.
-type sectionFailDecisions struct{ DecisionReview }
-
-func (sectionFailDecisions) RecentDecisions(context.Context, int) ([]model.Decision, int, error) {
-	return nil, 0, errors.New(errSection)
-}
-
 // AC-8: a store error in any section fails the whole snapshot; there is no partial 200.
 func TestAC8SnapshotFailsWhole(t *testing.T) {
-	for _, name := range []string{"DoneSince", "RunsOf", "LatestVerdictsOf", "TokenTotals", "RecentDecisions"} {
+	for _, name := range []string{"DoneSince", "RunsOf", "LatestVerdictsOf", "TokenTotals"} {
 		t.Run("AC-8_"+name, func(t *testing.T) {
 			e := newEnvConfig(t, func(c *Config) {
 				c.Source = sectionFailSource{Source: c.Source, fail: name}
-				if name == "RecentDecisions" {
-					c.Decisions = sectionFailDecisions{}
-				}
 			})
 			seedTasks(t, e, "t1")
 			resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
@@ -215,43 +204,18 @@ func TestAC8SnapshotFailsWhole(t *testing.T) {
 	}
 }
 
-// AC-9: the snapshot lists the newest DecisionLimit decisions and every open one, with the total count.
-func TestAC9SnapshotDecisionCap(t *testing.T) {
-	t.Run("AC-9_newest_decisions_plus_every_open_one", func(t *testing.T) {
-		var svc *owner.Service
-		e := newEnvConfig(t, func(c *Config) {
-			svc = owner.New(c.Source.(*store.Store), &recordingDeliverer{}, nil)
-			c.Decisions = svc
-		})
-		total := DecisionLimit + 10
-		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t1", Shape: model.ShapePR}); err != nil {
-				return err
-			}
-			for i := range total {
-				id, err := tx.AddDecision(ctx, model.Decision{TaskID: "t1", RunID: "r1", Project: projAlpha, Question: fmt.Sprintf("q%d", i),
-					Options: []model.Option{{Label: "a"}, {Label: "b"}}, Chosen: 1, Why: "w"})
-				if err != nil {
-					return err
-				}
-				if i > 0 {
-					// the oldest stays open; the others are confirmed
-					if err := tx.ResolveDecision(ctx, id, model.DecisionConfirmed, "", ""); err != nil {
-						return err
-					}
-				}
-			}
-			return nil
-		})
-		snap := snapshot(t, e)
-		if snap.WorkerDecisionsTotal != total {
-			t.Errorf("worker_decisions_total = %d, want %d", snap.WorkerDecisionsTotal, total)
+// AC-9: the snapshot carries no worker decisions (the deprecated key stays empty); the log and the task read do.
+func TestAC9SnapshotHasNoDecisions(t *testing.T) {
+	t.Run("AC-9_no_worker_decisions_key", func(t *testing.T) {
+		e := newEnv(t)
+		seedTasks(t, e, "t1")
+		resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
+		var snap wire.Snapshot
+		if err := json.Unmarshal(resp.Body, &snap); err != nil {
+			t.Fatal(err)
 		}
-		if len(snap.WorkerDecisions) != DecisionLimit+1 {
-			t.Errorf("worker_decisions = %d, want %d: the newest %d plus the one old open decision", len(snap.WorkerDecisions), DecisionLimit+1, DecisionLimit)
-		}
-		if len(snap.WorkerDecisions) == 0 || snap.WorkerDecisions[0].Question != "q0" || snap.WorkerDecisions[0].State != string(model.DecisionPending) {
-			t.Errorf("first decision = %+v, want the open q0", snap.WorkerDecisions)
+		if len(snap.WorkerDecisions) != 0 || snap.WorkerDecisionsTotal != 0 || !strings.Contains(string(resp.Body), `"worker_decisions":[]`) {
+			t.Errorf("snapshot %s, want the deprecated worker_decisions empty and worker_decisions_total 0", resp.Body)
 		}
 	})
 }

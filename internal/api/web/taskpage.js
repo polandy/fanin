@@ -4,7 +4,7 @@ import { pipeNow, pipeStages, pipeTasks, setPipeTasks } from './pipeline-drawer.
 import { renderNeeds } from './pipeline-review.js';
 import { evidencePanel, evidenceRead, verifyStageState } from './evidence.js';
 import { verifyBlock, verifyRead } from './verifytask.js';
-import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, snap, snapIndex, streamStatus, taskLink } from './app.js';
+import { API, RETRY_MS, defaultView, el, needSignIn, newestQuestion, route, snap, snapIndex, streamStatus, taskLink } from './app.js';
 import { captureState, restoreState } from './shell.js';
 import { editHistory, editPanel } from './taskedit.js';
 import { fixOrigin, prChip, prState } from './prchip.js';
@@ -13,6 +13,7 @@ import { closeLive, liveButton, liveRefresh, liveTaskId } from './live.js';
 import { queueHref, queuePick } from './queueview.js';
 import { confirmCard, confirmationOf } from './confirmcard.js';
 import { deepOf, discBar, discBody, discHead, discOpen, discSync } from './disclosure.js';
+import { decisionsBody, decisionsPrune } from './decisions.js';
 // The task page (docs/dev/spec/ui.md "Task page"): one task from GET /api/v1/tasks/{id}, open or done. On a phone a row
 // opens it as the route #task/<id>; the desktop keeps the side panel.
 
@@ -207,6 +208,7 @@ function tpActivity(d) {
 function tpDetails(d) {
   const t = d.task;
   return [el('p', { class: 'tp-facts muted' }, tpJoin([t.id, t.revision ? 'rev ' + t.revision : '', t.shape, t.model, tpBranchLink(t, t.branch)])),
+    d.decisions && d.decisions.length ? null : el('p', { class: 'tp-facts muted' }, 'Decisions: none'),
     d.runs.length ? el('ul', { class: 'plain' }, d.runs.map((x) => el('li', { class: 'row' },
       ...tpJoin(['run ' + x.number, x.state, tpBranchLink(d.task, x.branch), x.result && x.result.pr ? tpPRLink(d.task, x.result.pr) : null]))))
       : el('p', { class: 'muted' }, 'No run yet.')];
@@ -216,12 +218,15 @@ function tpDetails(d) {
 // Now card above them is never folded.
 const TP_SECTIONS = [{ key: 'activity', label: 'Activity' }, { key: 'checks', label: 'Checks and evidence' },
   { key: 'text', label: 'Task text' }, { key: 'details', label: 'Details' }];
+// tpSecs adds Decisions (n) first when the task has decisions.
+const tpSecs = (d) => (d.decisions && d.decisions.length ? [{ key: 'decisions', label: 'Decisions (' + d.decisions.length + ')', chip: 'Decisions' }, ...TP_SECTIONS] : TP_SECTIONS);
 const tpScope = (id) => 'task/' + id;
 
 // tpHints are the summary lines of the closed sections.
 function tpHints(d, ev) {
   const reports = d.events.filter((e) => TP_REPORT_TYPES.includes(e.type)).length;
   return {
+    decisions: d.decisions_summary || '',
     activity: plural(d.events.length - reports, 'event') + (reports ? TP_SEP + plural(reports, 'report') : ''),
     checks: ev && ev.list && ev.list.runs ? plural(ev.list.runs.length, 'verify run') : 'Verify and evidence',
     text: tpFirstLine(d.task.prompt),
@@ -239,11 +244,13 @@ const plural = (n, one) => n + ' ' + one + (n === 1 ? '' : 's');
 // tpSections are the four sections as one anchored accordion (disclosure.js): one open at a time, all closed at first.
 function tpSections(d, ev, vf) {
   const name = tpScope(d.task.id);
-  const kids = { activity: () => tpActivity(d), checks: () => [verifyBlock(vf), evidencePanel(ev)].filter(Boolean),
+  const secs = tpSecs(d);
+  decisionsPrune(new Set((d.decisions || []).map((x) => x.id)));
+  const kids = { decisions: () => decisionsBody(d, () => tpLoad(document.getElementById('taskpage'), d.task.id)), activity: () => tpActivity(d), checks: () => [verifyBlock(vf), evidencePanel(ev)].filter(Boolean),
     text: () => [el('div', { class: 'tp-text' }, d.task.prompt), editHistory(d)].filter(Boolean), details: () => tpDetails(d) };
-  discSync(name, { keys: TP_SECTIONS.map((x) => x.key), deep: deepOf('section') });
+  discSync(name, { keys: secs.map((x) => x.key), deep: deepOf('section') });
   const hints = tpHints(d, ev);
-  return el('div', { class: 'tp-secs' }, TP_SECTIONS.map((x) => {
+  return el('div', { class: 'tp-secs' }, secs.map((x) => {
     const open = discOpen(name) === x.key;
     return el('section', { class: 'tp-sec' + (open ? ' open' : ''), 'data-sec': x.key },
       el('h3', { class: 'tp-sec-t' }, discHead(name, x.key, null, 'tp-sec-h',
@@ -256,7 +263,7 @@ function tpSections(d, ev, vf) {
 // tpBar is the context bar of an open section on phone and tablet.
 function tpBar(d) {
   const info = snap.project_info.find((p) => p.name === d.task.project) || {};
-  return discBar(tpScope(d.task.id), { back: 'Sections', title: d.task.id, color: 'var(--pal-' + (info.color || 'blue') + ')', level: 1, sections: TP_SECTIONS });
+  return discBar(tpScope(d.task.id), { back: 'Sections', title: d.task.id, color: 'var(--pal-' + (info.color || 'blue') + ')', level: 1, sections: tpSecs(d) });
 }
 
 // tpBack goes back to the list the task was opened from, else to the start view.
@@ -344,12 +351,14 @@ async function tpLoad(root, id) {
   } catch (e) {
     entry = { id, error: e.message };
   }
-  if (mine !== tpReads || !root.isConnected) return;
+  // A repaint while the read was out made a new page root; the read goes to the one on screen.
+  const live = root.isConnected ? root : document.getElementById('taskpage');
+  if (mine !== tpReads || !live || (!root.isConnected && route().id !== id)) return;
   tpEntry = entry;
-  tpRepaint(root, id);
+  tpRepaint(live, id);
   liveRefresh(id, () => tpLiveInfo(id));
   if (entry.detail) tpOpenStream(id);
-  tpPollNotes(root, id);
+  tpPollNotes(live, id);
 }
 
 // tpPollNotes schedules the next read of a task whose newest run still lives; each read replaces the last schedule.
@@ -393,7 +402,7 @@ export function tpScroll(r) {
 }
 
 // Events that change a run or a question: the task is read again, others are appended.
-const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state', 'task_edited'];
+const TP_RELOAD_TYPES = ['run_started', 'run_state', 'result_reported', 'question_asked', 'question_answered', 'task_state', 'task_edited', 'worker_decided', 'decision_reviewed'];
 let tpStream = null;
 let tpStreamId = '';
 let tpStreamFailures = 0;

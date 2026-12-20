@@ -3637,5 +3637,173 @@
     ]
    }
   }
+ ],
+ "decisions": [
+  {
+   "ID": "dec-1",
+   "TaskID": "fanin-relay-6",
+   "RunID": "r-fanin-relay-6",
+   "Project": "fanin",
+   "Question": "Where does the per-task file scope live?",
+   "Options": [
+    {
+     "Label": "In the task row",
+     "Description": ""
+    },
+    {
+     "Label": "In its own table",
+     "Description": ""
+    }
+   ],
+   "Chosen": 0,
+   "Why": "The scope is read with the task on every hook call; a join would add a read to each.",
+   "State": "confirmed",
+   "DecidedAt": "2026-11-26T09:10:00Z",
+   "ResolvedBy": "merge",
+   "PR": 61,
+   "SpecPath": "docs/dev/spec/scope.md",
+   "SpecAnchor": "allowed-paths",
+   "ResolvedAt": "2026-11-26T15:00:00Z"
+  },
+  {
+   "ID": "dec-2",
+   "TaskID": "fanin-relay-6",
+   "RunID": "r-fanin-relay-6",
+   "Project": "fanin",
+   "Question": "Which glob dialect does allowed_paths use?",
+   "Options": [
+    {
+     "Label": "doublestar",
+     "Description": ""
+    },
+    {
+     "Label": "path.Match",
+     "Description": ""
+    }
+   ],
+   "Chosen": 0,
+   "Why": "Workers write recursive globs; path.Match has no ** form.",
+   "State": "confirmed",
+   "DecidedAt": "2026-11-26T09:40:00Z",
+   "ResolvedBy": "merge",
+   "PR": 61,
+   "SpecPath": "docs/dev/spec/scope.md",
+   "SpecAnchor": "globs",
+   "ResolvedAt": "2026-11-26T15:00:00Z"
+  },
+  {
+   "ID": "dec-3",
+   "TaskID": "fanin-relay-7",
+   "RunID": "r-fanin-relay-7",
+   "Project": "fanin",
+   "Question": "Does a plan-shaped task get a branch?",
+   "Options": [
+    {
+     "Label": "No branch, read-only",
+     "Description": ""
+    },
+    {
+     "Label": "A scratch branch",
+     "Description": ""
+    }
+   ],
+   "Chosen": 0,
+   "Why": "A plan never changes files, so a branch only leaves a stale ref behind.",
+   "State": "pending",
+   "DecidedAt": "2026-11-28T10:20:00Z",
+   "PR": 65
+  },
+  {
+   "ID": "dec-4",
+   "TaskID": "stella-review-5",
+   "RunID": "r-stella-review-5",
+   "Project": "Stella",
+   "Question": "Which wording does the nav use for the journal section?",
+   "Options": [
+    {
+     "Label": "Journal",
+     "Description": ""
+    },
+    {
+     "Label": "Notes",
+     "Description": ""
+    }
+   ],
+   "Chosen": 0,
+   "Why": "The site copy already says Journal in the footer.",
+   "State": "pending",
+   "DecidedAt": "2026-11-28T09:30:00Z",
+   "PR": 32,
+   "SpecMissing": true
+  },
+  {
+   "ID": "dec-5",
+   "TaskID": "stella-astro5-1",
+   "RunID": "r-stella-astro5-1",
+   "Project": "Stella",
+   "Question": "Keep the legacy srcset sizes during the migration?",
+   "Options": [
+    {
+     "Label": "Drop them",
+     "Description": ""
+    },
+    {
+     "Label": "Keep them one release",
+     "Description": ""
+    }
+   ],
+   "Chosen": 1,
+   "Why": "Old posts still link the URLs.",
+   "State": "void",
+   "DecidedAt": "2026-11-24T11:00:00Z",
+   "ResolvedBy": "task_end",
+   "ResolvedAt": "2026-11-25T08:00:00Z"
+  },
+  {
+   "ID": "dec-6",
+   "TaskID": "fanin-cutover-3",
+   "RunID": "r-fanin-cutover-3",
+   "Project": "fanin",
+   "Question": "Does the cutover keep the bash orchestrator's log format?",
+   "Options": [
+    {
+     "Label": "Keep the old format",
+     "Description": ""
+    },
+    {
+     "Label": "Switch to slog JSON",
+     "Description": ""
+    }
+   ],
+   "Chosen": 0,
+   "Why": "The existing dashboards parse it.",
+   "State": "overturned",
+   "DecidedAt": "2026-11-27T11:00:00Z",
+   "Text": "Switch to slog JSON; the dashboards move with it.",
+   "FollowUp": "fanin-cutover-4",
+   "ResolvedAt": "2026-11-27T13:00:00Z"
+  },
+  {
+   "ID": "dec-7",
+   "TaskID": "jitpack-checksum-2",
+   "RunID": "r-jitpack-checksum-2",
+   "Project": "JIT-Pack",
+   "Question": "Which checksum covers the pack index?",
+   "Options": [
+    {
+     "Label": "xxh3",
+     "Description": ""
+    },
+    {
+     "Label": "sha256",
+     "Description": ""
+    }
+   ],
+   "Chosen": 1,
+   "Why": "The index is small and a cryptographic hash costs nothing next to the mmap.",
+   "State": "pending",
+   "DecidedAt": "2026-11-28T11:10:00Z",
+   "PR": 47
+  }
  ]
 }

@@ -60,7 +60,9 @@ type Fixture struct {
 	Lessons []model.LearnEntry `json:"lessons"`
 	// GateRecords are the stored gate readings of the gating tasks (Go field names, SCENARIOS GH-84).
 	GateRecords []model.GateRecord `json:"gate_records"`
-	clock       *clock.Manual
+	// Decisions are the worker decisions the decisions log and the task read show (Go field names).
+	Decisions []model.Decision `json:"decisions"`
+	clock     *clock.Manual
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
@@ -205,7 +207,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	}
 	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
-		Placement: f.placement, Queue: f.queue, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, Learn: learnReader{f}, Lessons: lessonsReader{f}, VerifyViews: verifyViews{}})
+		Placement: f.placement, Queue: f.queue, Decisions: decisionReader{f}, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, Learn: learnReader{f}, Lessons: lessonsReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
