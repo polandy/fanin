@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/polandy/fanin/internal/clock"
+	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -169,6 +171,91 @@ func TestReplacementInheritsTheFix(t *testing.T) {
 		}
 		if repl := e.task(t, replID); repl.FixLane {
 			t.Errorf("replacement fix_lane = true, want the rollback")
+		}
+	})
+}
+
+// see SCENARIOS OA-100
+func TestReplacementInheritsTheExpedite(t *testing.T) {
+	ctx := context.Background()
+	const why = "base is red"
+	expedite := func(t *testing.T, e *env) {
+		t.Helper()
+		e.laneFix(t, model.PriorityHigh)
+		if err := e.svc.ExpediteWith(ctx, taskID, why, model.ExpediteOpts{Now: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Run("OA-100_the_replacement_takes_the_expedite_and_the_event_detail_names_both_tasks", func(t *testing.T) {
+		e := newEnv(t)
+		expedite(t, e)
+		e.setState(t, taskID, model.TaskFailed)
+		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err != nil {
+			t.Fatal(err)
+		}
+		ev, err := e.st.LastTaskEvent(ctx, replID, model.EventTaskExpedited)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := model.ExpediteDetail + why + " from t1"; ev.Detail != want {
+			t.Errorf("task_expedited detail = %q, want %q", ev.Detail, want)
+		}
+		if d := cmp.Diff(model.Attrs{model.AttrInheritedFrom: string(taskID)}, ev.Attrs); d != "" {
+			t.Errorf("task_expedited attrs (-want +got):\n%s", d)
+		}
+		got := e.events(t, model.EventTaskSuperseded)
+		if len(got) != 1 || !strings.Contains(got[0], "; t5 inherited the expedite of t1") {
+			t.Errorf("task_superseded details = %q, want the inherited expedite of t1 by t5", got)
+		}
+	})
+	t.Run("OA-100_a_done_replacement_inherits_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		expedite(t, e)
+		e.setState(t, replID, model.TaskRunning)
+		e.finish(t, replID)
+		e.setState(t, taskID, model.TaskFailed)
+		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.st.LastTaskEvent(ctx, replID, model.EventTaskExpedited); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("task_expedited of the done replacement: %v, want none", err)
+		}
+		got := e.events(t, model.EventTaskSuperseded)
+		if len(got) != 1 || strings.Contains(got[0], "expedite") {
+			t.Errorf("task_superseded details = %q, want one without an expedite note", got)
+		}
+	})
+	t.Run("OA-100_a_store_failure_rolls_the_supersede_back", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = st.Close() })
+		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
+		expedite(t, e)
+		e.setState(t, taskID, model.TaskFailed)
+		db, err := sql.Open("sqlite", "file:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		if _, err := db.ExecContext(ctx, `CREATE TRIGGER fault_expedite BEFORE INSERT ON events WHEN NEW.type_id = `+
+			`(SELECT id FROM event_types WHERE name = 'task_expedited') `+
+			`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err == nil {
+			t.Fatal("supersede = nil, want the injected fault")
+		}
+		if got := e.task(t, taskID).SupersededBy; got != "" {
+			t.Errorf("t1 superseded by %q, want the rollback", got)
+		}
+		if repl := e.task(t, replID); repl.FixLane {
+			t.Errorf("replacement fix_lane = true, want the rollback")
+		}
+		if got := e.events(t, model.EventTaskSuperseded); len(got) != 0 {
+			t.Errorf("task_superseded events = %q, want none", got)
 		}
 	})
 }
