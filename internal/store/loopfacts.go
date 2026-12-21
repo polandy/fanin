@@ -197,8 +197,8 @@ func encodeFact(v any, err error) (string, error) {
 
 // factColumns are the task_loop columns that hold facts, kept when the loop state is dropped.
 var factColumns = []string{"verdict_seq", "verdict_detail", "verdict_at", "verdict_attrs", "review_rounds", "nudges",
-	"reported_runs", "asked_seq", "go_seq", "owner_go_head", "merged_head", "hook_starts", "hook_status", "hook_detail", "verify_step", "failed_step",
-	"failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
+	"reported_runs", "asked_seq", "go_seq", "owner_go_head", "merged_head", "hook_starts", "hook_status", "hook_detail",
+	"verify_step", "failed_step", "failed_outcome", "run_errors", "auto_answers", "arbiter_rulings"}
 
 // PRHeads returns the PR heads the scheduler last knew for task id: the head of its last gate turn and the head of
 // its newest gate verdict, each empty when unknown (SCENARIOS MG-34).
