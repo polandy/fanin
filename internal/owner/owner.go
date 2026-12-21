@@ -358,41 +358,6 @@ func (s *Service) AnswerNote(ctx context.Context, task model.TaskID, raw, text s
 	return d, nil
 }
 
-// recordAnswer records answer d of q in tx, widens the scope on its request and queues the task once no question is
-// open; a note then goes to its next run, and a note with questions left open is refused.
-func (s *Service) recordAnswer(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, rev int64, hand string) error {
-	task := q.TaskID
-	if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
-		return err
-	}
-	if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
-		var err error
-		if rev, err = s.widenAt(ctx, tx, task, q, rev); err != nil {
-			return err
-		}
-	}
-	open, err := tx.OpenTaskQuestions(ctx, task)
-	if err != nil {
-		return err
-	}
-	if len(open) > 0 {
-		if hand != "" {
-			return fmt.Errorf("%w: task %q has %d more open questions; answer them first", ErrNoNextRun, task, len(open))
-		}
-		return nil
-	}
-	err = resumeTaskAt(ctx, tx, q, rev)
-	if err == nil && hand != "" {
-		err = appendNote(ctx, tx, task, hand)
-	}
-	if errors.Is(err, store.ErrStaleRevision) {
-		s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
-			"run_id", q.RunID, "project", q.Project, "err", err)
-		return nil
-	}
-	return err
-}
-
 // answerKind applies an answer that its question's kind handles itself: a stuck, parked or milestone question, a
 // gated question's Go (MG-34) or a mockup's approve or reject. done is false for any other answer.
 func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Delivery, hand string) (note string, done bool, err error) {
@@ -418,19 +383,6 @@ func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Deliv
 		return "", false, nil
 	}
 	return note, true, err
-}
-
-// ownKind reports whether answerKind handles answer d of q itself rather than the generic path.
-func (s *Service) ownKind(q model.OwnerQuestion, d Delivery) bool {
-	switch q.Kind {
-	case model.QuestionParked, model.QuestionMilestone:
-		return true
-	case model.QuestionGated:
-		return d.Text == model.GatedGo
-	case model.QuestionMockup:
-		return d.Text == MockupApprove || d.Text == MockupReject
-	}
-	return false
 }
 
 // resumeTask moves a needs_owner task on once its question is answered: back to its run, else to the queue.
