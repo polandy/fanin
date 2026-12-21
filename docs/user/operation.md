@@ -1286,6 +1286,11 @@ workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks the owner never touched (an answer, go, resume, retry, release,
 mark-done, scope widening, edit or workaround; events within 15 s are one touch, steering is not a touch) and
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
+and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
+Routing card). Tokens count for the model of the run that used them, review and
+arbiter tokens of that run included (they count for the worker's model, not the reviewer's); first review and runs count for the model the task
+started on.
 How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric

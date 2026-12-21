@@ -185,7 +185,8 @@ const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQ
 // STATS_VIEW_BREAKDOWNS are the splits GET /api/v1/stats/view answers (internal/api statsViewBreakdowns), in order.
 const STATS_VIEW_BREAKDOWNS = [['slot_utilisation', 'host'], ['tokens', 'model'], ['ci_red_ratio', 'project'],
   ['arbiter_rulings', 'project'], ['arbiter_answered', 'project'], ['arbiter_agreed', 'project'],
-  ['arbiter_agreement', 'project'], ['merged', 'project']];
+  ['arbiter_agreement', 'project'], ['merged', 'project'],
+  ...['model', 'size'].flatMap((by) => ['first_review_ready_ratio', 'runs_per_merge', 'tokens_per_merge'].map((m) => [m, by]))];
 
 // statsView answers a /stats/view read from the stub's own summary, health and breakdown answers; the first part
 // that is not a 200 is the answer.
