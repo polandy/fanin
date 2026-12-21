@@ -311,7 +311,8 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   PR, its run kept) and asks one `blocker` question with the options `Fix it in this PR` and `Accept as it is` (a
   follow-up is a free-text answer to queue by hand); the project keeps running. The answer ends the park
   (`sched.blockerAnswered`, OC-50): `Accept as it is` marks the parked blockers `accepted` (sticky; `ledger.Apply`
-  never reopens one and the delta review's ledger leaves them out), and any answer gates the same PR again. On an
+  never reopens one and the delta review's ledger leaves them out), and any answer gates the same PR again; with the worker gone, an accept that leaves no blocker but follow-up ones open
+  gates the kept run instead of queueing a new worker (OC-69). On an
   unchanged head fanind posts `fanin/review` success through `PRReviewer.Accept` instead of a second review; a new
   head is reviewed with the answer as a waiver. A failed post goes to `needs_owner` as a gate error. An
   escalation moves the task to `needs_owner`. Pausing wins when both apply.

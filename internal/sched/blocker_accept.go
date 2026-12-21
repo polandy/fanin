@@ -41,16 +41,19 @@ func (s *Scheduler) blockerAnswered(ctx context.Context, p config.Project, ev mo
 		hasRun := err == nil
 		reported := hasRun && last.State == model.RunReported && last.Result != nil &&
 			last.Result.Kind == model.ResultDonePR
+		settled := false
 		if reported && q.Answer == model.BlockerAccept {
 			arbiter, err := tx.AskedFromArbiter(ctx, q.ID)
 			if err != nil {
 				return err
 			}
-			if err := acceptBlockers(ctx, tx, task, last.Result.PR, arbiter); err != nil {
+			if settled, err = acceptBlockers(ctx, tx, task, last.Result.PR, arbiter); err != nil {
 				return err
 			}
 		}
-		if reported && s.watched[last.ID] != nil && !s.paneGone(last.ID) {
+		// A gone worker is queued again only when something else is open; an accept that settles the ledger gates
+		// the kept run, so the same head goes on to merge-readiness (OC-69).
+		if reported && (settled || (s.watched[last.ID] != nil && !s.paneGone(last.ID))) {
 			detail := fmt.Sprintf(BlockerRegateDetail, q.Answer)
 			if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, detail); err != nil {
 				return err
@@ -76,20 +79,24 @@ func (s *Scheduler) blockerAnswered(ctx context.Context, p config.Project, ev mo
 }
 
 // acceptBlockers marks the parked blockers of PR pr accepted: every open one after an arbiter's park, else the open
-// owner-decision ones; the stall count starts over.
-func acceptBlockers(ctx context.Context, tx *store.Tx, task model.Task, pr int, arbiter bool) error {
+// owner-decision ones; the stall count starts over. It reports whether no blocker but a follow-up one stands after.
+func acceptBlockers(ctx context.Context, tx *store.Tx, task model.Task, pr int, arbiter bool) (bool, error) {
 	l, prog, err := tx.BlockerLedger(ctx, task.Project, pr)
 	if err != nil {
-		return err
+		return false, err
 	}
+	settled := true
 	for i, b := range l {
 		if b.Open() && (arbiter || b.Class == model.BlockerOwnerDecision) {
 			l[i].Status = model.BlockerAccepted
 		}
+		if l[i].Open() && l[i].Class != model.BlockerFollowUp {
+			settled = false
+		}
 	}
 	prog.Stalled = 0
 	_, err = tx.SaveBlockers(ctx, task, pr, l, nil, prog)
-	return err
+	return settled, err
 }
 
 // answeredOf is the newest answered question of the run of ev; ok is false for none.
