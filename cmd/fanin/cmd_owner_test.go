@@ -115,6 +115,12 @@ func ownerRun(t *testing.T, url string, args ...string) (int, string, string) {
 const fixCITitle = "fix CI"
 
 func TestAnswerCommand(t *testing.T) {
+	t.Run("OA-101_an_empty_note_is_a_usage_error", func(t *testing.T) {
+		_, del, url := startOwnerDaemon(t)
+		if code, _, _ := ownerRun(t, url, "answer", "a1", "1", "--note", " "); code != cli.ExitUsage || len(del.got) != 0 {
+			t.Errorf("exit %d, sent %v, want %d and nothing sent", code, del.got, cli.ExitUsage)
+		}
+	})
 	t.Run("OA-1_option_number_is_delivered", func(t *testing.T) {
 		_, del, url := startOwnerDaemon(t)
 		code, out, errOut := ownerRun(t, url, "answer", "a1", "2")
@@ -471,6 +477,20 @@ func TestTaskResumeCommand(t *testing.T) {
 		task, err := st.Task(context.Background(), "a1")
 		if err != nil || task.State != model.TaskQueued {
 			t.Errorf("task = %v %v, want %s", task.State, err, model.TaskQueued)
+		}
+	})
+	t.Run("OA-100_resume_with_a_note_stores_it_and_an_empty_note_is_refused", func(t *testing.T) {
+		st, _, url := startOwnerDaemon(t)
+		if code, _, _ := ownerRun(t, url, argTask, taskResume, "a1", "--note", " "); code != cli.ExitUsage {
+			t.Errorf("empty note: exit %d, want %d", code, cli.ExitUsage)
+		}
+		code, _, errOut := ownerRun(t, url, argTask, taskResume, "a1", "--note", "the stub is wrong")
+		if code != cli.ExitOK {
+			t.Fatalf("exit %d, stderr %q", code, errOut)
+		}
+		evs, err := st.TaskEventsOfType(context.Background(), "a1", model.EventOwnerNote)
+		if err != nil || len(evs) != 1 || evs[0].Detail != "the stub is wrong" {
+			t.Errorf("owner_note events = %+v %v, want one with the note", evs, err)
 		}
 	})
 	t.Run("OA-11_resume_of_an_unknown_task_fails", func(t *testing.T) {

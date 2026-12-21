@@ -41,6 +41,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts 
 | `#formal-run/<run>` | One run's formal results from `GET /api/v1/runs/{id}/formal` (FV-15, FV-16): per area the outcome, tool, bounds, sync and head, the counterexample as a numbered step list and, when a state graph is stored, a state chart as inline SVG (`formalgraph.js` lays it out in columns by distance from the first state, no library). A graph above `FORMAL_NODE_CAP` = 40 states is cut to the first 40 and the edges between them, with the note "Truncated: showing the first 40 of N states". Every text is set as text. `formal.js`, `formalgraph.js` and `formal.css` hold it; `scripts/render/formal.test.js` checks it in a browser. |
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
 | `#hosts` | One card per host (ST-3), see below. |
+| `#deploy` | The read-only [Deploy status](#deploy-status-scenario-ui-r59) view; a link "Deploy status" in the ⋯ menu, no nav entry and no tab. |
 | `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), then the sections as one [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R52), all closed at first and one open at a time, each head with its summary line: **Activity** (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), **Checks and evidence** (verify block and evidence panel), **Task text** (the prompt and "Edits (n)"), **Details** (id, revision, shape, model, branch, runs; "Decisions: none" without decisions); with decisions the section **Decisions (n)** comes first (UI-R54). `#task/<id>?section=<decisions|activity|checks|text|details>` opens that section; an unknown one opens nothing. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
@@ -48,6 +49,10 @@ specified, not built: [agent-ui](agent-ui.md).
 
 The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
 specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
+
+The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
+group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
+[concept](../mockups/operator-run/concept.md#what-the-owner-sees).
 
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
@@ -182,6 +187,18 @@ The stats view (`stats.js`), built on [stats](stats.md).
   motion). Nothing finished in the range (every measure but slot utilisation without samples): "No finished work in
   this range" with "Show 30 days, all projects". Six cards in a row on a wide screen, fewer as it narrows (no breakpoint of its own), 2 on the phone; no sideways
   scroll at 390 px. All styles go through classes and the CSSOM (CSP: no inline style).
+
+### Deploy status (scenario UI-R59)
+
+Mockup: [deploy-status](../mockups/deploy-status/index.html). The view `#deploy` (`deploy.js`) is read-only: it has no button, because a deploy stays with the owner and the self-deploy command. One `.card.deploy-view` lists rows (`.deploy-row[data-row]`):
+
+- **Running fanind** and **Deployed**: the running build commit and `snapshot.deploy.deployed`, 12 characters.
+- **Main head**: `head` and `title` of `GET /api/v1/deploy/main` ([api](api.md)) with a chip: *up to date* (`data-state=current`) or *n merges behind* (`behind`, n = `snapshot.deploy.pending`).
+- **CI of main**: the chip `green`, `red`, `running` (pending) or `unknown`; a red head names its failing checks. An unreadable forge (502) shows `unknown` with the API's message, never a verdict.
+- **Last deploy**: `snapshot.deploy.deployed_at` as local time and "n h ago"; "not recorded" before the first deploy that stamped it.
+- **Self-deploy**: from `snapshot.drain`: *Not draining*; *Draining* with "waiting on n in flight" (the verifying runs and the activity leases) and the drain's `until`; *Ready* when it drains and nothing is in flight, the state `fanin deploy ready` answers ready for.
+
+A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its merge commit and its live runs; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
 
 ### Hosts (`snapshot.hosts`)
 
@@ -619,6 +636,35 @@ walk (Needs you) does not offer it; its cards keep one row of owner actions.
   to the row's Actions button, and selecting another row closes the confirm.
 - **Size.** In the Now box the action button, the bar's buttons, field and checkbox label are at least 44 px at every
   width; in the Queue view they are on a phone. The bar wraps; nothing scrolls sideways at 1440, 1194 and 390 px.
+
+### Queue commands (SCENARIOS UI-R58)
+
+The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.md)) in the web UI, one task at a time,
+`queuecmd.js` (the fix lane of the section above keeps its own confirm). Mockup:
+[queue-commands](../mockups/queue-commands/index.html).
+
+- **Where.** A task in state `queued` (a blocked or parked one is queued too) shows **Queue…** after **Fix lane…** in the Now box of the task page
+  and the pipeline inspector, and in the action bar of a ready or waiting Queue view row; a running, gated, paused or
+  finished task shows none (the API refuses those with 409). The review walk does not offer it. The one-click Top, Up,
+  Down and High/Normal of the Queue view stay; they have their Undo.
+- **The one confirmation.** The button opens an inline bar under the action row (never a sheet or dialog) with the command
+  buttons Priority, Move and Lane (`aria-pressed`; Lane only when `project_info[].lanes` is not empty), the command's
+  field, one sentence naming what changes and **Apply** and Cancel. Priority: a select of high, normal and low, "Set q1
+  from normal to low? It is picked after every high and normal task of p."; Move: Place (Top, Bottom, Before…, After…) and,
+  for the last two, the other ready tasks of the project from `GET /api/v1/queue` as "id · #pick", "Move q1 after q3 of its
+  priority lane in p? It never passes the fix lane or a higher priority."; Lane: a select of the project's lanes, "Move q3
+  to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
+  current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
+- **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While
+  it is in flight the bar is disabled. A refusal (409 not queued, 400 invalid lane or place, 403 owner only, an unreachable
+  daemon) stays in the bar as "<id> was not changed: <API message>" and Apply can be pressed again; a 401 opens the
+  sign-in as for every owner action.
+- **Done.** The page reads the snapshot again. The task page and inspector show the status line "<id> changed: <ack>.";
+  the Queue view reads the queue again, shows it in the effect line and returns focus to the row's Actions button. There
+  is no Undo for these commands: the owner asked for a confirmation, and a reorder through a select is easy to get wrong
+  (the Queue view's one-click moves keep their Undo).
+- **Size.** Buttons, selects and the Queue… button are at least 44 px at every width; the bar wraps and nothing scrolls
+  sideways at 1400, 1194 and 390 px.
 
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
@@ -1170,6 +1216,7 @@ and tile, the review order (question, go, Confirm, hold), the sentence, Approve 
 touch, the "asks you" pill in the band, the card first in the drawer and on the task page, Approve without an
 Authorization header, the unlock dialog after a 401 (token once to the session route, nothing stored), a 409 in the
 notice, and Go and Cancel task answering with the card.
+`scripts/render/queuecmd.test.js` (UI-R58, also 360x800): Priority (high, normal, low), Move (top, bottom, before, after) and Lane from the task page and the Queue view behind one confirm, the refused cases (owner only, invalid lane, not queued), no request before Apply, 44 px targets and no sideways scroll at 1400, 1194 and 390 px.
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the inspector in a real browser against a stub daemon: scroll into view and exact restore on close, the empty state after Escape, the request of each action, the confirm click for go and lift (UI-14); the head layout, focus to the title and back on Escape, focus and scroll across a live re-render, width and node clearance (UI-R04b).
 `scripts/render/queueview.test.js`: the Queue view at 1400 px and on a 390 px phone: nav and tab, order, positions and reasons, folds, open and fold all, URL filters, search with dimmed context, the entry links from the Pipeline, the phone card and the task page, 44 px targets, no sideways scroll, the read error with Retry (UI-R30).

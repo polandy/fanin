@@ -126,6 +126,21 @@ func TestPlanAsked(t *testing.T) {
 	})
 }
 
+func TestPlanRepaired(t *testing.T) {
+	t.Run("PL-8_a_repaired_scope_path_is_an_event_on_the_plan_task", func(t *testing.T) {
+		res := plan.Result{Plan: testPlan(""), Repairs: []plan.Repair{{Task: "schema", From: "docs/a.md", To: "docs/a-b.md"}}}
+		h, _ := planHarness(t, &fakePlanner{res: []plan.Result{res}})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskNeedsOwner))
+
+		evs := h.events("p1", model.EventPlanPathRepaired)
+		if len(evs) != 1 || !strings.Contains(evs[0], "docs/a.md") || !strings.Contains(evs[0], "docs/a-b.md") ||
+			!strings.Contains(evs[0], "schema") {
+			t.Errorf("plan_path_repaired events = %q, want one naming task, old and new path", evs)
+		}
+	})
+}
+
 func TestPlanApproved(t *testing.T) {
 	t.Run("PL-4_approve_queues_the_revisions_tasks_with_scope_checks_and_order", func(t *testing.T) {
 		h, svc := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan(modelOpus)}}})

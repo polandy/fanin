@@ -52,8 +52,9 @@ type WaitInput struct {
 	Skips map[TaskID]Skip
 	// Asked holds the tasks with an open owner question.
 	Asked map[TaskID]bool
-	// Started holds the queued tasks that already have a run.
-	Started map[TaskID]bool
+	// LaneHolders are the fix-lane tasks that hold a recorded lane slot and LaneSlots is fix_lane_slots (FX-4).
+	LaneHolders []TaskID
+	LaneSlots   int
 	// Paused is true while the project is paused; Slots of MaxParallel are used.
 	Paused      bool
 	Slots       int
@@ -100,13 +101,21 @@ func ownWaiting(t Task, in WaitInput) (Waiting, bool) {
 	}
 	if id, busy := fixLaneHolder(t, in); busy {
 		return Waiting{Kind: WaitFixLane, Short: "after fix task " + string(id),
-			Text: fmt.Sprintf("waits for fix task %s: the fix lane runs one at a time", id)}, true
+			Text: laneWaitText(id, in.LaneSlots)}, true
 	}
 	if !t.FixLane && in.MaxParallel > 0 && in.Slots >= in.MaxParallel {
 		return Waiting{Kind: WaitSlotsBusy, Short: fmt.Sprintf("all %d slots busy", in.MaxParallel),
 			Text: fmt.Sprintf("all %d slots busy: starts when a worker finishes", in.MaxParallel)}, true
 	}
 	return Waiting{}, false
+}
+
+// laneWaitText is the waiting line of a lane task whose lane slots are all taken, first by holder.
+func laneWaitText(holder TaskID, slots int) string {
+	if slots <= 1 {
+		return fmt.Sprintf("waits for fix task %s: the fix lane runs one at a time", holder)
+	}
+	return fmt.Sprintf("waits for fix task %s: all %d fix lane slots are taken", holder, slots)
 }
 
 // holderAsked names the open owner question of the task a skipped task waits behind; empty without one.
@@ -235,24 +244,22 @@ func stateWord(s TaskState) string {
 	return "is " + string(s)
 }
 
-// fixLaneHolder is the fix-lane task that keeps fix task t waiting: the lane holds one started task at a time (CH-8).
+// fixLaneHolder is the first recorded lane holder that keeps fix task t waiting once the holders fill fix_lane_slots
+// (CH-8, FX-4).
 func fixLaneHolder(t Task, in WaitInput) (TaskID, bool) {
-	if !t.FixLane {
+	if !t.FixLane || slices.Contains(in.LaneHolders, t.ID) {
 		return "", false
 	}
 	var ids []TaskID
-	for id, o := range in.Open {
-		if !o.FixLane || id == t.ID || o.Project != t.Project || o.State.Terminal() || o.State == TaskPostMerge {
-			continue
-		}
-		if o.State != TaskQueued || in.Started[id] {
+	for _, id := range in.LaneHolders {
+		if o, ok := in.Open[id]; ok && o.Project == t.Project {
 			ids = append(ids, id)
 		}
 	}
-	if len(ids) == 0 {
+	if len(ids) == 0 || len(ids) < max(in.LaneSlots, 1) {
 		return "", false
 	}
-	return slices.MinFunc(ids, cmp.Compare[TaskID]), true
+	return slices.Min(ids), true
 }
 
 // WhyNothingStarts is the one line of a project whose ready tasks all wait while no worker runs; empty when a worker

@@ -44,6 +44,11 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}
+	if task.FixLane {
+		if err := tx.TakeLaneSlot(ctx, task.Project, model.LaneFix, task.ID); err != nil {
+			return model.Run{}, err
+		}
+	}
 	if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, StuckStartedAnswer); err != nil {
 		return model.Run{}, err
 	}
@@ -98,6 +103,9 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	}
 	if vars.OwnerAnswers, err = s.host.ownerAnswers(ctx, task.ID); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
+	}
+	if vars.OwnerNotes, err = s.host.ownerNotes(ctx, task.ID); err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: read the owner's notes: %w", task.ID, err)
 	}
 	if err = s.host.promptExtras(ctx, p, &vars); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)

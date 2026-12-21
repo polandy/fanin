@@ -59,6 +59,30 @@ func (e DecisionResultStatus) Valid() bool {
 	}
 }
 
+// Defines values for DeployMainCi.
+const (
+	DeployMainCiGreen   DeployMainCi = "green"
+	DeployMainCiPending DeployMainCi = "pending"
+	DeployMainCiRed     DeployMainCi = "red"
+	DeployMainCiUnknown DeployMainCi = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the DeployMainCi enum.
+func (e DeployMainCi) Valid() bool {
+	switch e {
+	case DeployMainCiGreen:
+		return true
+	case DeployMainCiPending:
+		return true
+	case DeployMainCiRed:
+		return true
+	case DeployMainCiUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FixLaneBlockedReason.
 const (
 	FixLaneBlockedReasonNoSlot          FixLaneBlockedReason = "no_slot"
@@ -433,7 +457,10 @@ type Ack struct {
 
 // AnswerRequest AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
 type AnswerRequest struct {
-	Answer     *string `json:"answer,omitempty"`
+	Answer *string `json:"answer,omitempty"`
+
+	// Note Note, when set, goes into the prompt of the task's next run once; it must not be blank (SCENARIOS OA-101).
+	Note       *string `json:"note,omitempty"`
 	QuestionId *string `json:"question_id,omitempty"`
 	Revision   *int    `json:"revision,omitempty"`
 
@@ -760,7 +787,10 @@ type Deploy struct {
 	// Behind Behind is true when the running commit is not the newest merged one.
 	Behind   bool    `json:"behind"`
 	Deployed *string `json:"deployed,omitempty"`
-	Merged   *string `json:"merged,omitempty"`
+
+	// DeployedAt DeployedAt is when the last deploy finished; absent before the first recorded deploy (SCENARIOS DP-20).
+	DeployedAt *time.Time `json:"deployed_at,omitempty"`
+	Merged     *string    `json:"merged,omitempty"`
 
 	// Pending Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).
 	Pending []PendingTask `json:"pending"`
@@ -777,6 +807,22 @@ type DeployDrain struct {
 type DeployDrainRequest struct {
 	For string `json:"for"`
 }
+
+// DeployMain DeployMain is the head of the self-deploy project's main branch next to the deployed commit (SCENARIOS DP-20).
+type DeployMain struct {
+	Behind   bool         `json:"behind"`
+	Ci       DeployMainCi `json:"ci"`
+	Deployed *string      `json:"deployed,omitempty"`
+	Failing  []string     `json:"failing"`
+
+	// Head The main head commit.
+	Head    string  `json:"head"`
+	Project string  `json:"project"`
+	Title   *string `json:"title,omitempty"`
+}
+
+// DeployMainCi defines model for DeployMain.Ci.
+type DeployMainCi string
 
 // Drain Drain is fanind's drain state.
 type Drain struct {
@@ -1372,8 +1418,11 @@ type ProjectInfo struct {
 
 	// FixLane FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).
 	FixLane *FixLane `json:"fix_lane,omitempty"`
-	Forge   *string  `json:"forge,omitempty"`
-	Host    *string  `json:"host,omitempty"`
+
+	// FixLaneSlots FixLaneSlots is fix_lane_slots, the fix-lane tasks that run at once (SCENARIOS CH-19, FX-4); 0 reads as the default.
+	FixLaneSlots *int    `json:"fix_lane_slots,omitempty"`
+	Forge        *string `json:"forge,omitempty"`
+	Host         *string `json:"host,omitempty"`
 
 	// Lanes Lanes are the lane names of a serial_parallel lanes project in config order (SCENARIOS CH-64).
 	Lanes *[]string `json:"lanes,omitempty"`
@@ -1537,6 +1586,9 @@ type QueueWait struct {
 type ReasonRequest struct {
 	// Force Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force *bool `json:"force,omitempty"`
+
+	// Note Note, when set, goes into the prompt of the resumed task's next run once; it must not be blank (SCENARIOS OA-100).
+	Note *string `json:"note,omitempty"`
 
 	// Now Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).
 	Now    *bool   `json:"now,omitempty"`
@@ -3543,6 +3595,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
 	PostDeployDrain(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetDeployMain Main head of the self-deploy project and its CI state
+	//
+	// The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+	//
+	// Corresponds with GET /api/v1/deploy/main (the `GetDeployMain` operationId).
+	GetDeployMain(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostDrain Drain fanind without stopping it
 	//
 	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -4672,6 +4731,23 @@ func (c *Client) PostDeployDrainWithBody(ctx context.Context, contentType string
 // Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
 func (c *Client) PostDeployDrain(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDeployDrainRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDeployMain Main head of the self-deploy project and its CI state
+//
+// The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+//
+// Corresponds with GET /api/v1/deploy/main (the `GetDeployMain` operationId).
+func (c *Client) GetDeployMain(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDeployMainRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -7212,6 +7288,33 @@ func NewPostDeployDrainRequestWithBody(server string, contentType string, body i
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetDeployMainRequest constructs an http.Request for the GetDeployMain method
+func NewGetDeployMainRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/deploy/main"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -11879,6 +11982,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/deploy/drain (the `PostDeployDrain` operationId).
 	PostDeployDrainWithResponse(ctx context.Context, body PostDeployDrainJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDeployDrainResponse, error)
 
+	// GetDeployMainWithResponse Main head of the self-deploy project and its CI state
+	//
+	// The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/deploy/main (the `GetDeployMain` operationId).
+	GetDeployMainWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDeployMainResponse, error)
+
 	// PostDrainWithResponse Drain fanind without stopping it
 	//
 	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -13469,6 +13581,68 @@ func (r PostDeployDrainResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostDeployDrainResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDeployMainResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DeployMain
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON502 the response for an HTTP 502 `application/json` response
+	JSON502 *Error502
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDeployMainResponse) GetJSON200() *DeployMain {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetDeployMainResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetDeployMainResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON502 returns the response for an HTTP 502 `application/json` response
+func (r GetDeployMainResponse) GetJSON502() *Error502 {
+	return r.JSON502
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDeployMainResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDeployMainResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDeployMainResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDeployMainResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19163,6 +19337,21 @@ func (c *ClientWithResponses) PostDeployDrainWithResponse(ctx context.Context, b
 	return ParsePostDeployDrainResponse(rsp)
 }
 
+// GetDeployMainWithResponse Main head of the self-deploy project and its CI state
+//
+// The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/deploy/main (the `GetDeployMain` operationId).
+func (c *ClientWithResponses) GetDeployMainWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetDeployMainResponse, error) {
+	rsp, err := c.GetDeployMain(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDeployMainResponse(rsp)
+}
+
 // PostDrainWithResponse Drain fanind without stopping it
 //
 // No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
@@ -21328,6 +21517,53 @@ func ParsePostDeployDrainResponse(rsp *http.Response) (*PostDeployDrainResponse,
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDeployMainResponse parses an HTTP response from a GetDeployMainWithResponse call
+func ParseGetDeployMainResponse(rsp *http.Response) (*GetDeployMainResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDeployMainResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DeployMain
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Error502
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON502 = &dest
 
 	}
 

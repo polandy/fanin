@@ -1032,3 +1032,21 @@
 - Then: `#decisions` and `#task/<id>` (merged, PR blocked, void, overturned, none) render in the light and the dark scheme
   at 390x844, 1194x834 and 1440x900 without sideways scroll, and the phone tab bar has four tabs.
 - Source: owner task fanin-1064. Test: `scripts/render/shoot.js`, `scripts/render/decisions.test.js`. Mark: CHANGES (new).
+
+**UI-R58**
+- Given: a queued task of a project with lanes, on the task page and in the Queue view, at 1400x900, 1194x834 and 390x844.
+- When: the owner opens **Queue…**, picks Priority (high, normal, low), Move (top, bottom, before, after) or Lane and applies it.
+- Then: the bar names what changes and sends nothing until **Apply**; each command posts `/tasks/{id}/priority|move|lane`
+  with its body; the Queue view reads the queue again and shows the effect line; a refusal (owner only, invalid lane, not
+  queued) stays in the bar with the API's message and the order is kept; a running task has no button; targets are 44 px
+  and nothing scrolls sideways.
+- Source: owner task fanin-1138. Test: `scripts/render/queuecmd.test.js`. Mark: CHANGES (new).
+
+**UI-R59**
+- Given: a snapshot with a deploy record (deployed equal to main, or behind it with merged-not-deployed tasks), a drain, and
+  `GET /api/v1/deploy/main` green, red or failing.
+- Then: `#deploy` shows the running and deployed commit, the main head with *up to date* or *n merges behind*, the CI chip
+  (red names the failing checks, a forge error shows `unknown` with its message), the last deploy time, the drain state
+  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links; it has no button;
+  without self-deploy it says so; nothing scrolls sideways at 360x800, 390x844 and 1194x834.
+- Source: owner task fanin-1140. Test: `scripts/render/deploy.test.js`, `scripts/render/overflow.test.js`. Mark: CHANGES (new).

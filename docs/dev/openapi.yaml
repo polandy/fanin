@@ -2840,6 +2840,25 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/deploy/main:
+    get:
+      summary: Main head of the self-deploy project and its CI state
+      description: The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+      operationId: get_deploy_main
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployMain'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '502':
+          $ref: '#/components/responses/Error502'
   /api/v1/deploy/drain:
     post:
       summary: Start a deploy drain
@@ -3653,6 +3672,9 @@ components:
           type: string
         revision:
           type: integer
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the task''s next run once; it must not be blank (SCENARIOS OA-101).'
     BoardDone:
       type: object
       description: >-
@@ -4222,6 +4244,10 @@ components:
           type: string
         deployed:
           type: string
+        deployed_at:
+          type: string
+          format: date-time
+          description: 'DeployedAt is when the last deploy finished; absent before the first recorded deploy (SCENARIOS DP-20).'
         behind:
           type: boolean
           description: 'Behind is true when the running commit is not the newest merged one.'
@@ -4230,6 +4256,30 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+    DeployMain:
+      type: object
+      description: >-
+        DeployMain is the head of the self-deploy project's main branch next to the deployed commit (SCENARIOS DP-20).
+      required: [project, head, ci, failing, behind]
+      properties:
+        project:
+          type: string
+        head:
+          type: string
+          description: 'The main head commit.'
+        title:
+          type: string
+        ci:
+          type: string
+          enum: [green, red, pending, unknown]
+        failing:
+          type: array
+          items:
+            type: string
+        deployed:
+          type: string
+        behind:
+          type: boolean
     PendingTask:
       type: object
       description: >-
@@ -4852,6 +4902,9 @@ components:
         return_slots:
           type: integer
           description: 'ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).'
+        fix_lane_slots:
+          type: integer
+          description: 'FixLaneSlots is fix_lane_slots, the fix-lane tasks that run at once (SCENARIOS CH-19, FX-4); 0 reads as the default.'
         serial:
           type: boolean
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
@@ -5127,6 +5180,9 @@ components:
         now:
           type: boolean
           description: 'Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).'
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the resumed task''s next run once; it must not be blank (SCENARIOS OA-100).'
     ReleaseRequest:
       type: object
       description: >-

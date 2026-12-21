@@ -5,6 +5,7 @@ import { stateColor, stateLabel } from './pipeline.js';
 import { API, el, needSignIn, post, readError, render, route, snap } from './app.js';
 import { grabFrom } from './queuedrag.js';
 import { fixLaneBar, fixLaneButton, fixLaneClose, fixLaneIsOpen, fixLaneOpen } from './fixlane.js';
+import { qcmdBar, qcmdButton, qcmdClose, qcmdIsOpen } from './queuecmd.js';
 import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, planDrop, planKidDrop } from './queueplan.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
@@ -152,6 +153,7 @@ function run(e, project, cmd, top) {
     confirming = { id: e.id, e, project, cmd };
     selected = e.id;
     fixLaneClose();
+    qcmdClose();
     effect = null;
     refused = null;
     render();
@@ -301,6 +303,22 @@ function laneHooks(e, project) {
   };
 }
 
+// cmdHooks make an accepted queue command read the queue again and say what changed in the effect line.
+function cmdHooks(e) {
+  return {
+    onSend: () => { refused = null; effect = null; },
+    onDone: async (_, { detail }) => {
+      toast = null;
+      await reloadNow();
+      effect = { id: e.id, text: detail };
+      reveal = true;
+      render();
+      focusActions(e.id);
+    },
+    onClose: focusActions,
+  };
+}
+
 // focusActions returns focus to the row's Actions button once the confirm is gone.
 function focusActions(id) {
   const b = document.querySelector('.qv-row[data-id="' + CSS.escape(id) + '"] .qv-act');
@@ -355,7 +373,10 @@ function bar(r, project) {
           ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
   if (r.kind === ROW_READY || r.kind === ROW_WAITING) {
-    kids.push(fixLaneButton(rowTask(r), 'qv-btn', () => { confirming = null; effect = null; refused = null; }));
+    kids.push(fixLaneButton(rowTask(r), 'qv-btn', () => { confirming = null; effect = null; refused = null; qcmdClose(); }));
+  }
+  if (r.kind === ROW_READY || r.kind === ROW_WAITING) {
+    kids.push(qcmdButton(rowTask(r), 'qv-btn', () => { confirming = null; effect = null; refused = null; fixLaneClose(); }));
   }
   kids.push(el('button', { class: 'qv-btn qa-details', type: 'button', onclick: () => { sheetOpen = true; render(); } }, 'Details'));
   return el('div', { class: 'qv-acts', role: 'group', 'aria-label': 'Actions for ' + r.id, 'data-for': r.id }, kids);
@@ -397,6 +418,7 @@ function toastEl() {
 function choose(id) {
   selected = selected === id ? '' : id;
   fixLaneClose();
+  qcmdClose();
   confirming = null;
   effect = null;
   refused = null;
@@ -505,6 +527,7 @@ function rowWith(r, opts, project) {
   const out = [row(r, opts)];
   if (selected === r.id && r.kind !== 'behind') out.push(bar(r, project));
   if (fixLaneIsOpen(r.id) && selected === r.id) out.push(fixLaneBar(rowTask(r), laneHooks(r, project)));
+  if (qcmdIsOpen(r.id) && selected === r.id) out.push(qcmdBar(rowTask(r), cmdHooks(r)));
   if (confirming && confirming.id === r.id) out.push(chainConfirm(r));
   if (refused && refused.id === r.id) out.push(el('p', { class: 'qv-refused', role: 'alert' }, refused.text));
   else if (effect && effect.id === r.id) out.push(el('p', { class: 'qv-effect', role: 'status' }, effect.text));

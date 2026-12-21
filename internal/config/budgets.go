@@ -6,6 +6,9 @@ type Budgets struct {
 	RolloverPct     int   `yaml:"rollover_pct"`
 	MaxTokensPerRun int64 `yaml:"max_tokens_per_run"`
 	MaxRunsPerTask  int   `yaml:"max_runs_per_task"`
+	// ColdHandoverTokens is the smallest last context that a gate red after a wait past the cache TTL hands over to a
+	// fresh run instead of nudging the cold session; 0 turns it off (SCENARIOS AW-64).
+	ColdHandoverTokens int64 `yaml:"cold_handover_tokens"`
 	// State bounds how long a task may sit in one phase of its state without progress (SCENARIOS WD-28).
 	State StateBudgets `yaml:"state"`
 }

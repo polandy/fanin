@@ -634,6 +634,7 @@
       "hold_passed",
       "merge_admitted",
       "plan_requeued",
+      "plan_path_repaired",
       "owner_intervened",
       "nothing_off_topic",
       "drain_ended",
@@ -647,6 +648,7 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
+      "sched_invariant_violated",
       "token_over_budget",
       "budget_exceeded",
       "shared_red_opened",
@@ -659,7 +661,8 @@
       "confirmation_requested",
       "confirmation_closed",
       "skipped_precheck",
-      "cron_missed"
+      "cron_missed",
+      "owner_note"
     ],
     "refresh_types": [
       "task_created",
@@ -746,6 +749,7 @@
       "hold_passed",
       "merge_admitted",
       "plan_requeued",
+      "plan_path_repaired",
       "owner_intervened",
       "nothing_off_topic",
       "drain_ended",
@@ -759,6 +763,7 @@
       "fix_queued",
       "fix_admitted",
       "fix_blocked",
+      "sched_invariant_violated",
       "token_over_budget",
       "budget_exceeded",
       "shared_red_opened",
@@ -771,7 +776,8 @@
       "confirmation_requested",
       "confirmation_closed",
       "skipped_precheck",
-      "cron_missed"
+      "cron_missed",
+      "owner_note"
     ]
   },
   "last_seq": 13

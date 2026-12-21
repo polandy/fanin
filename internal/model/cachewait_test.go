@@ -132,3 +132,30 @@ func TestSumCacheLossesSF45(t *testing.T) {
 		t.Errorf("sum of nothing = %+v; want zero", got)
 	}
 }
+
+// TestCacheLossesWakeSF45: see SCENARIOS SF-45. A gating stretch counts only when it wakes the same session: one that
+// ends in a merge or in a handover to a fresh run calls no idle session and counts nothing.
+func TestCacheLossesWakeSF45(t *testing.T) {
+	tests := []struct {
+		name     string
+		end      []Event
+		wantRows int
+	}{
+		{"back to work on the same run", []Event{state(30, TaskGating, TaskRunning)}, 1},
+		{"merged", []Event{merged(30), state(30, TaskGating, TaskDone)}, 0},
+		{"handed over to a fresh run", []Event{runState(30, run1, RunReported, RunRolledOver),
+			state(30, TaskGating, TaskRunning), started(31, run2)}, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := waitInput(append([]Event{state(10, TaskRunning, TaskGating)}, tt.end...)...)
+			got := CacheLosses(in, 5*time.Minute, bigPrices())
+			if len(got) != tt.wantRows {
+				t.Fatalf("CacheLosses = %+v; want %d rows", got, tt.wantRows)
+			}
+			if tt.wantRows == 1 && (got[0].Lost != 1 || got[0].LostKinds[0] != WaitCI) {
+				t.Errorf("row = %+v; want one lost ci wait", got[0])
+			}
+		})
+	}
+}

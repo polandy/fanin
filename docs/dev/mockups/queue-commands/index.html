@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: queue commands in the task view and the Queue view</title>
+<style>
+:root{--bg:#fff;--fg:#1b1f24;--mut:#5b6573;--line:#d0d7de;--accent:#0b5fd4;--warn:#9a5b00;--sp:8px}
+@media(prefers-color-scheme:dark){:root{--bg:#14181d;--fg:#e6eaee;--mut:#9aa5b1;--line:#2d343c;--accent:#6aa5ff;--warn:#e0a24a}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif;max-width:640px}
+h1{font-size:18px}h2{font-size:15px;margin:24px 0 8px;color:var(--mut)}
+.now{border:1px solid var(--line);border-radius:10px;padding:12px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,select,input{min-height:44px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 12px}
+button.go{border-color:var(--accent);color:var(--accent);font-weight:600}
+.bar{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar p{flex:1 1 100%;margin:0;font-weight:600}.bar .changes{font-weight:400;color:var(--mut)}
+.err{color:var(--warn);font-weight:600}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}.tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}
+</style></head><body>
+<h1>Queue commands (task view, 390 px)</h1>
+<h2>1. Task page, Now box: a "Queue…" button next to "Fix lane…"</h2>
+<div class="now"><b>Queued.</b> Starts when a worker slot is free.
+<div class="acts"><button>Queue…</button><button>Fix lane…</button></div></div>
+
+<h2>2. Open: one inline confirm, never a dialog. Pick the command, see what changes, apply.</h2>
+<div class="now"><b>Queued.</b>
+<div class="bar" role="group" aria-label="Queue command for q3">
+<div class="tabs" role="group" aria-label="Command"><button aria-pressed="false">Priority</button><button aria-pressed="true">Move</button><button aria-pressed="false">Lane</button></div>
+<label>Place <select><option>Top</option><option>Bottom</option><option selected>Before…</option><option>After…</option></select></label>
+<label>Task <select><option>q1 · #1</option><option selected>q2 · #2</option></select></label>
+<p>Move q3 before q2? <span class="changes">Pick #3 becomes #2. Chained tasks stay where they are.</span></p>
+<button class="go">Move q3</button><button>Cancel</button></div></div>
+
+<h2>3. Priority and lane (same bar)</h2>
+<div class="now"><div class="bar"><div class="tabs"><button aria-pressed="true">Priority</button><button aria-pressed="false">Move</button><button aria-pressed="false">Lane</button></div>
+<label>Priority <select><option>High</option><option>Normal</option><option selected>Low</option></select></label>
+<p>Set q3 to low? <span class="changes">It is picked after every normal and high task of p (now normal).</span></p>
+<button class="go">Set low</button><button>Cancel</button></div></div>
+
+<h2>4. Refusal stays in the bar (owner-only, invalid lane, not queued)</h2>
+<div class="now"><div class="bar"><p>Move q3 to lane web? <span class="changes">Only one task per lane runs at once.</span></p>
+<button class="go">Change lane</button><button>Cancel</button>
+<p class="err" role="alert">q3 was not changed: task q3 is not queued; the lane can only change while it waits.</p></div></div>
+
+<h2>5. Queue view: the row's action bar gets the same "Queue…" button; effect line says the result</h2>
+<div class="now"><div class="acts"><button>Top</button><button>Up</button><button>Down</button><button>High</button><button>Queue…</button><button>Fix lane…</button><button>Details</button></div>
+<p role="status" style="margin:8px 0 0">q3 moved to the bottom: pick #5 (was #3).</p></div>
+</body></html>

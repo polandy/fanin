@@ -191,11 +191,14 @@ const (
 	RolloverLost RolloverReason = "lost"
 	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-36).
 	RolloverClash RolloverReason = "clash"
+	// RolloverCacheCold is a gate red after a wait past the prompt cache TTL, continued in a fresh run (AW-64).
+	RolloverCacheCold RolloverReason = "cache_cold"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash,
+	RolloverCacheCold}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string
@@ -295,11 +298,12 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventTriaged:   {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
-	EventLateResult:      {AttrPR: {integer: true}},
-	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
-	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
-	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventLateResult:             {AttrPR: {integer: true}},
+	EventFixQueued:              {AttrSource: valueSet(AllFixSources)},
+	EventFixBlocked:             {AttrReason: valueSet(AllFixBlockReasons)},
+	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)},
+	EventTokenOverBudget:        {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventMerged:                 {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
