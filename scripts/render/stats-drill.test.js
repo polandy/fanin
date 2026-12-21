@@ -49,6 +49,12 @@ const stats = (route, params) => {
     'slot_utilisation/host': { nuc: { value: 0.75, samples: 12 }, mini: { value: 0.47, samples: 12 } },
     'tokens/model': { opus: { value: 9000000, usd_eq: 25 }, sonnet: { value: 3360000, usd_eq: 5.88 } },
     'ci_red_ratio/project': { p: { value: 0.3, samples: 6 }, q: { value: 0.05, samples: 4 } },
+    'first_review_ready_ratio/model': { opus: { value: 0.8, samples: 5 }, sonnet: { value: 0.5, samples: 4 } },
+    'runs_per_merge/model': { opus: { value: 1.2, samples: 5 }, sonnet: { value: 2, samples: 3 } },
+    'tokens_per_merge/model': { opus: { value: 2000000, samples: 5 }, sonnet: { value: 900000, samples: 3 } },
+    'first_review_ready_ratio/size': { S: { value: 1, samples: 2 } },
+    'runs_per_merge/size': { L: { value: 3, samples: 1 }, S: { value: 1, samples: 2 } },
+    'tokens_per_merge/size': { L: { value: 4000000, samples: 1 }, S: { value: 500000, samples: 2 } },
   }[params.metric + '/' + params.by];
   return by ? H.statsBreakdown(by, params.range, params.metric, params.by) : H.emptyStats(route, params);
 };
@@ -74,7 +80,7 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-health .stats-gap', ...DESKTOP }, async ({ page, errors }) => {
     const titles = await page.locator('.stats-more > section h2').allInnerTexts();
-    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Tokens', 'Autonomy', 'Arbiter', 'Health']);
+    assert.deepStrictEqual(titles, ['Utilisation', 'Quality', 'Tokens', 'Routing', 'Autonomy', 'Arbiter', 'Health']);
 
     const util = page.locator('.stats-util');
     assert.match(await text(util.locator('.stats-stat[data-metric=slot_utilisation]')), /Slot utilisation 61% Target 35–80%/);
@@ -93,6 +99,11 @@ test('UI-R21 the five cards: utilisation, quality, cost, autonomy and health fro
     assert.match(await text(cost.locator('.stats-stat[data-metric=tokens_per_merge]')), /Tokens per merged PR 1\.5M ≈ \$3\.86 Target ≤ 1\.5M/);
     assert.deepStrictEqual(await cost.locator('.stats-row').evaluateAll((rs) => rs.map((r) => [r.dataset.key, r.querySelector('.stats-row-value').textContent.replace(/\s+/g, ' ')])),
       [['opus', '9M ≈ $25.00'], ['sonnet', '3.4M ≈ $5.88']], 'tokens by model, largest first');
+
+    const routing = (name) => page.locator('.stats-routing table[data-by=' + name + '] tbody tr')
+      .evaluateAll((rs) => rs.map((r) => [...r.children].map((c) => c.textContent)));
+    assert.deepStrictEqual(await routing('model'), [['opus', '80%', '1.2', '2M'], ['sonnet', '50%', '2', '900k']], 'SF-62 by worker model');
+    assert.deepStrictEqual(await routing('size'), [['S', '100%', '1', '500k'], ['L', '–', '3', '4M']], 'SF-62 by size class, small first');
 
     const autonomy = page.locator('.stats-autonomy');
     assert.deepStrictEqual(await autonomy.locator('.stats-stat').evaluateAll((s) => s.map((x) => x.dataset.metric)),
@@ -215,7 +226,7 @@ test('UI-R21 an unknown card falls back to the view without a drawer', async (t)
 
 test('UI-R21 phone: the drill-down is a page with a back link, the cards stack without sideways scroll', async (t) => {
   const { daemon, browser } = await setup(t);
-  for (const ctx of [PHONE, TABLET]) {
+  for (const ctx of [PHONE, TABLET, { ...PHONE, viewport: { width: 360, height: 800 } }]) {
     await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-health .stats-gap', ...ctx }, async ({ page }) => {
       const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       assert.ok(await wide() <= 0, `the stats page scrolls sideways at ${ctx.viewport.width}`);
@@ -230,6 +241,32 @@ test('UI-R21 phone: the drill-down is a page with a back link, the cards stack w
       await page.locator('.stats-drill-page .tp-back').click();
       await page.waitForFunction(() => location.hash === '#stats?range=7d');
       await page.locator('.stats-kpi').first().waitFor();
+    });
+  }
+});
+
+test('SF-62 the Routing card fits a 360, 390 and 1194 px viewport', async (t) => {
+  const { daemon, browser } = await setup(t);
+  for (const viewport of [{ width: 360, height: 800 }, PHONE.viewport, { width: 1194, height: 834 }]) {
+    await H.withPage(browser, daemon.base, { hash: '#stats?range=7d', ready: '.stats-routing table', ...TABLET, viewport }, async ({ page }) => {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth) <= 0,
+        `the stats page scrolls sideways at ${viewport.width}`);
+      const past = await page.locator('.stats-routing, .stats-routing *').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().right > window.innerWidth).length);
+      assert.strictEqual(past, 0, `the Routing card reaches past the viewport at ${viewport.width}`);
+      const clipped = await page.locator('.stats-routing table').evaluateAll((ts) => ts.filter((t) => t.clientHeight < t.scrollHeight || t.offsetHeight < 40).length);
+      assert.strictEqual(clipped, 0, `a Routing table is clipped at ${viewport.width}`);
+      const cells = await page.locator('.stats-routing table[data-by=model]').evaluate((t) => ({
+        header: getComputedStyle(t.tHead).display !== 'none',
+        labels: [...t.tBodies[0].rows[0].cells].map((c) => getComputedStyle(c, '::before').content),
+        widths: [...t.tBodies[0].rows[0].cells].map((c) => c.offsetWidth / t.offsetWidth),
+      }));
+      if (viewport.width < 700) {
+        assert.strictEqual(cells.header, false, `header row at ${viewport.width}`);
+        assert.deepStrictEqual(cells.labels, ['"Model"', '"First ready"', '"Runs"', '"Tokens"'], `cell labels at ${viewport.width}`);
+        assert.ok(cells.widths.every((w) => w > 0.95), `cells stack at ${viewport.width}: ${cells.widths}`);
+      } else {
+        assert.strictEqual(cells.header, true, `header row at ${viewport.width}`);
+      }
     });
   }
 });
