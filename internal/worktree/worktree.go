@@ -32,6 +32,8 @@ const (
 	notAncestor = 1
 	// lsRemoteMissing is the exit code of `git ls-remote --exit-code` for a ref that does not exist.
 	lsRemoteMissing = 2
+	// testFailed is the exit code of `test` for a false expression.
+	testFailed = 1
 )
 
 // The branch types a hint may lead with; any other text makes a TypeDefault branch.
@@ -66,6 +68,8 @@ var (
 	ErrLeftover = errors.New("worktree: leftover directory")
 	// ErrGit is a git command that failed or could not run.
 	ErrGit = errors.New("worktree: git failed")
+	// ErrBaseMissing is a base ref a remote host's clone lacks; fanind feeds it from the mirror (RH-7).
+	ErrBaseMissing = errors.New("worktree: base ref missing on host")
 )
 
 // HeldError is ErrInUse for a branch checked out in the worktree Holder; Release can free it.
@@ -146,9 +150,14 @@ func cut(words []string) string {
 	return out
 }
 
-// Maker creates worktrees through a runner, one project at a time.
+// HostRunners returns the runner that runs commands on the named remote host; an unknown host is an error.
+type HostRunners func(host string) (runtime.Runner, error)
+
+// Maker creates worktrees through a runner, one checkout at a time. A project on a remote host runs through the
+// host's runner (RH-7 to RH-10).
 type Maker struct {
 	r     runtime.Runner
+	hosts HostRunners
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
 	// removeAll deletes a leftover directory; tests replace it.
@@ -157,7 +166,31 @@ type Maker struct {
 
 // New returns a Maker that runs git through r.
 func New(r runtime.Runner) *Maker {
-	return &Maker{r: r, locks: map[string]*sync.Mutex{}, removeAll: os.RemoveAll}
+	return NewHosted(r, nil)
+}
+
+// NewHosted returns a Maker that runs git for local projects through local and for projects on another host through
+// the runner hosts returns for that host. A nil hosts refuses every remote project.
+func NewHosted(local runtime.Runner, hosts HostRunners) *Maker {
+	return &Maker{r: local, hosts: hosts, locks: map[string]*sync.Mutex{}, removeAll: os.RemoveAll}
+}
+
+// isRemote reports whether p's checkout is on a host other than the control host.
+func isRemote(p config.Project) bool { return p.Host != "" && p.Host != config.HostLocal }
+
+// runner is the runner of p's host.
+func (m *Maker) runner(p config.Project) (runtime.Runner, error) {
+	if !isRemote(p) {
+		return m.r, nil
+	}
+	if m.hosts == nil {
+		return nil, fmt.Errorf("%w: project %s: no runner for host %s; set the host's keys in hosts.yaml", ErrGit, p.Name, p.Host)
+	}
+	r, err := m.hosts(p.Host)
+	if err != nil {
+		return nil, fmt.Errorf("%w: project %s: host %s: %w", ErrGit, p.Name, p.Host, err)
+	}
+	return r, nil
 }
 
 // Prepare makes t ready in p's checkout: a worktree that already has t.Branch at t.Path is reused (a follow-up
@@ -165,7 +198,7 @@ func New(r runtime.Runner) *Maker {
 // worktree is ErrInUse, a local branch without a worktree ErrBranchExists, any git failure ErrGit. With t.Adopt the
 // new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
-	lock := m.lock(p.Path)
+	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
 	res, err := m.git(ctx, p, "worktree", "list", "--porcelain")
@@ -175,6 +208,9 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	at, of := lookup(string(res.Stdout), t)
 	switch {
 	case at == t.Branch:
+		if isRemote(p) {
+			return nil
+		}
 		if _, err := RepairLinks(t.Path); err != nil {
 			return err
 		}
@@ -206,7 +242,11 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 			return err
 		}
 	}
-	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, from); err != nil {
+	if isRemote(p) {
+		if err := m.fed(ctx, p, from); err != nil {
+			return err
+		}
+	} else if _, err := m.git(ctx, p, "fetch", "--quiet", remote, from); err != nil {
 		return err
 	}
 	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
@@ -218,8 +258,10 @@ func (m *Maker) adoptLocal(ctx context.Context, p config.Project, t Tree) error 
 	if err := m.onRemote(ctx, p, t.Branch); err != nil {
 		return err
 	}
-	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, t.Branch); err != nil {
-		return err
+	if !isRemote(p) {
+		if _, err := m.git(ctx, p, "fetch", "--quiet", remote, t.Branch); err != nil {
+			return err
+		}
 	}
 	local, err := m.git(ctx, p, "rev-parse", "--verify", headsRef+t.Branch)
 	if err != nil {
@@ -241,14 +283,16 @@ func (m *Maker) adoptLocal(ctx context.Context, p config.Project, t Tree) error 
 // with uncommitted files is ErrDirty, one whose HEAD origin's branch lacks ErrUnpushed, any git failure ErrGit; each
 // leaves worktree and branch as they were (SP-19).
 func (m *Maker) Release(ctx context.Context, p config.Project, path, branch string) error {
-	lock := m.lock(p.Path)
+	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
 	if err := m.Adoptable(ctx, p, path); err != nil {
 		return err
 	}
-	if _, err := m.git(ctx, p, "fetch", "--quiet", remote, branch); err != nil {
-		return err
+	if !isRemote(p) {
+		if _, err := m.git(ctx, p, "fetch", "--quiet", remote, branch); err != nil {
+			return err
+		}
 	}
 	_, err := m.gitIn(ctx, p, path, "merge-base", "--is-ancestor", "HEAD", remoteRef+branch)
 	var exit *runtime.ExitError
@@ -280,24 +324,52 @@ func (m *Maker) Adoptable(ctx context.Context, p config.Project, path string) er
 	return nil
 }
 
-// onRemote is nil when origin has branch, ErrBranchMissing when it has not.
-func (m *Maker) onRemote(ctx context.Context, p config.Project, branch string) error {
-	_, err := m.git(ctx, p, "ls-remote", "--exit-code", remote, "refs/heads/"+branch)
+// fed is nil when a remote host's clone has refs/remotes/origin/<ref>, which fanind feeds from the mirror; else
+// ErrBaseMissing (RH-7).
+func (m *Maker) fed(ctx context.Context, p config.Project, ref string) error {
+	_, err := m.git(ctx, p, "show-ref", "--verify", "--quiet", remoteRef+ref)
 	var exit *runtime.ExitError
-	if errors.As(err, &exit) && exit.Code == lsRemoteMissing {
+	if errors.As(err, &exit) && exit.Code == showRefMissing {
+		return fmt.Errorf("%w: project %s: host %s has no %s%s in %s; fanind feeds it from the mirror before a spawn: "+
+			"check the mirror of project %s and the host's ssh access", ErrBaseMissing, p.Name, p.Host, remoteRef, ref, p.Path,
+			p.Name)
+	}
+	return err
+}
+
+// onRemote is nil when origin has branch, ErrBranchMissing when it has not. A remote host has no fetchable origin:
+// it asks for the ref fanind fed.
+func (m *Maker) onRemote(ctx context.Context, p config.Project, branch string) error {
+	var err error
+	if isRemote(p) {
+		_, err = m.git(ctx, p, "show-ref", "--verify", "--quiet", remoteRef+branch)
+	} else {
+		_, err = m.git(ctx, p, "ls-remote", "--exit-code", remote, "refs/heads/"+branch)
+	}
+	var exit *runtime.ExitError
+	missing := lsRemoteMissing
+	if isRemote(p) {
+		missing = showRefMissing
+	}
+	if errors.As(err, &exit) && exit.Code == missing {
 		return fmt.Errorf("%w: project %s: %s has no branch %s; push it or name another branch", ErrBranchMissing,
 			p.Name, remote, branch)
 	}
 	return err
 }
 
-func (m *Maker) lock(path string) *sync.Mutex {
+// lock is the mutex of p's checkout; a remote one is keyed <host>:<path> (RH-7).
+func (m *Maker) lock(p config.Project) *sync.Mutex {
+	key := p.Path
+	if isRemote(p) {
+		key = p.Host + ":" + p.Path
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	l, ok := m.locks[path]
+	l, ok := m.locks[key]
 	if !ok {
 		l = &sync.Mutex{}
-		m.locks[path] = l
+		m.locks[key] = l
 	}
 	return l
 }
@@ -309,8 +381,12 @@ func (m *Maker) git(ctx context.Context, p config.Project, args ...string) (runt
 
 // gitIn runs git in dir, a worktree of p.
 func (m *Maker) gitIn(ctx context.Context, p config.Project, dir string, args ...string) (runtime.Result, error) {
+	r, err := m.runner(p)
+	if err != nil {
+		return runtime.Result{}, err
+	}
 	argv := append([]string{gitProgram, "-C", dir}, args...)
-	res, err := m.r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
+	res, err := r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return res, fmt.Errorf("%w: project %s: git %s: %w", ErrGit, p.Name, strings.Join(args, " "), err)
 	}

@@ -77,6 +77,19 @@ The host holds no forge credential and no git credential, and the remote clone h
 4. The remote run's prompt says that fanind feeds `origin/<base>`: `git fetch` fails there by design, and
    `git merge origin/<base>` works on the fed ref.
 
+`worktree.NewHosted(local, hosts)` is that Maker: a project whose `host` is not `local` runs every git argv of
+`Prepare`, `Release`, `Remove`, `RemoveDetached` and `DeleteBranch` through `hosts(host)`, never the local runner. On a remote
+host:
+
+- `Prepare`, `Release` and the adopt check run no `git fetch` and no `git ls-remote`; they read the fed
+  `refs/remotes/origin/<ref>` with `git show-ref`. A missing base is `worktree.ErrBaseMissing`, a missing adopted
+  branch `ErrBranchMissing`; both name the mirror feed as the fix.
+- A reused worktree keeps its dependency links (SP-33's `RepairLinks` is a local-filesystem step and is not run).
+- A leftover directory is deleted with `rm -rf` and checked with `test ! -e`, both on the host.
+- An `ErrHostUnreachable` from any step stays in the error chain (`errors.Is`); a host that cannot be reached is
+  never read as "not listed", "branch missing" or "removed".
+- A host with no runner (an unknown name) is `ErrGit` naming the host.
+
 A feed push that fails with `ErrHostUnreachable` is a network-class failure: the run ends failed and the task
 waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other failed feed or git step is `ErrGit`.
 
