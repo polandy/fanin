@@ -61,15 +61,7 @@ const (
 // ResumeTask queues a paused, needs_owner or failed task, or a running one whose run never started, for a fresh run: its open run ends canceled, its
 // questions close and task_resumed is appended (see SCENARIOS OA-11).
 func (s *Service) ResumeTask(ctx context.Context, id model.TaskID, reason string) error {
-	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := resumeTx(ctx, tx, id, reason); err != nil {
-			return err
-		}
-		return interveneTask(ctx, tx, id, model.InterventionTaskResume)
-	}); err != nil {
-		return fmt.Errorf("owner: resume task %q: %w", id, err)
-	}
-	return nil
+	return s.ResumeTaskNote(ctx, id, reason, nil)
 }
 
 // ReleaseTask drops the waits of a queued task on failed or canceled tasks and appends task_released; a
@@ -119,7 +111,7 @@ func (s *Service) AskStuckWith(ctx context.Context, id model.TaskID, before func
 // answerStuck closes the stuck question q and runs the command its answer d names, in one transaction.
 // An answer to a question whose task no longer is stuck closes it with a note and runs no command (OA-18). An
 // auto answer is fanin's own: it records fanin as the answerer and logs auto_answered (OA-23).
-func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery, auto bool) (note string, err error) {
+func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Delivery, auto bool, hand string) (note string, err error) {
 	reason, by := StuckAnswerReason+q.ID, model.AnsweredByOwner
 	if auto {
 		reason, by = AutoAnswerReason+q.ID, model.AnsweredByFanin
@@ -133,18 +125,14 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		}
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
 			if err == nil {
-				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
-				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
-			}
-			if err == nil && auto {
-				err = fmt.Errorf("%w: question %q of task %q is stale: %s", ErrAutoRefused, q.ID, q.TaskID, note)
+				note, err = closeStale(ctx, tx, q, task, auto, hand)
 			}
 			return err
 		}
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, by); err != nil {
 			return err
 		}
-		if asked, err = runStuckCommand(ctx, tx, q, d, reason); err != nil {
+		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand); err != nil {
 			return err
 		}
 		if !auto {

@@ -8,6 +8,8 @@ type AnswerRequest struct {
 	Text       string `json:"text,omitempty"`
 	QuestionID string `json:"question_id,omitempty"`
 	Revision   int64  `json:"revision,omitempty"`
+	// Note, when set, goes into the prompt of the task's next run once; it must not be blank (SCENARIOS OA-101).
+	Note *string `json:"note,omitempty"`
 }
 
 // CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A
@@ -34,6 +36,8 @@ type ReasonRequest struct {
 	Force bool `json:"force,omitempty"`
 	// Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).
 	Now bool `json:"now,omitempty"`
+	// Note, when set, goes into the prompt of the resumed task's next run once; it must not be blank (SCENARIOS OA-100).
+	Note *string `json:"note,omitempty"`
 }
 
 // ReleaseRequest is the optional body of POST /api/v1/tasks/{id}/release; DropAfter names the one dead wait to

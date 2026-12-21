@@ -117,6 +117,8 @@ type Vars struct {
 	Memory string
 	// OwnerAnswers, when set, are the owner's recorded scope answers, one "question → answer" line each, appended as a binding block (SCENARIOS SC-28).
 	OwnerAnswers []string
+	// OwnerNotes are the owner's notes for this run, oldest first, put into the prompt once (SCENARIOS OA-100).
+	OwnerNotes []string
 	// NonRoutine is the text for {{NON_ROUTINE}}: the question classes a worker asks the owner; a template that uses it needs it set.
 	NonRoutine string
 }
@@ -163,6 +165,12 @@ const OwnerAnswersHeading = "Owner answers (binding):"
 // OwnerAnswersInstruction follows the recorded owner answers.
 const OwnerAnswersInstruction = "These answers outrank the task text above: do not ask these questions again and do " +
 	"not do what an answer dropped."
+
+// OwnerNoteHeading leads the owner's notes for the run in a worker prompt.
+const OwnerNoteHeading = "Note from the owner:"
+
+// OwnerNoteInstruction follows the owner's notes.
+const OwnerNoteInstruction = "The owner wrote this for this run after seeing the last one; act on it first."
 
 // InstructionsHeading leads the standing-rules block of a worker prompt.
 const InstructionsHeading = "Standing rules of this project:"
@@ -264,6 +272,13 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 			out += "- " + a + "\n"
 		}
 		out += OwnerAnswersInstruction + "\n"
+	}
+	if len(v.OwnerNotes) > 0 {
+		out += "\n" + OwnerNoteHeading + "\n"
+		for _, n := range v.OwnerNotes {
+			out += fenced(n)
+		}
+		out += OwnerNoteInstruction + "\n"
 	}
 	if v.Lessons != "" {
 		out += "\n" + strings.TrimRight(v.Lessons, "\n") + "\n"

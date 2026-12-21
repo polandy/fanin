@@ -471,6 +471,21 @@ func TestResumeTaskRoute(t *testing.T) {
 			t.Errorf("task_resumed events %+v, want one for t1 with the reason", evs)
 		}
 	})
+	t.Run("OA-100_resume_stores_the_note_and_refuses_an_empty_one", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		paused(t, e)
+		empty := " "
+		_, err := e.c.ResumeTaskNote(ctx, "t1", "", &empty)
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		note := "the stub is wrong"
+		if _, err := e.c.ResumeTaskNote(ctx, "t1", "", &note); err != nil {
+			t.Fatal(err)
+		}
+		evs := e.events(t, model.EventOwnerNote)
+		if len(evs) != 1 || evs[0].TaskID != "t1" || evs[0].Detail != note {
+			t.Errorf("owner_note events %+v, want one for t1 with the note", evs)
+		}
+	})
 	t.Run("OA-11_resume_of_a_running_task_is_a_conflict", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
