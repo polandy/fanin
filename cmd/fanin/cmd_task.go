@@ -260,6 +260,10 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 // printWarnings prints each intake warning of task id; the task is queued anyway (SCENARIOS IN-14).
 func printWarnings(out cli.Output, id string, ws []wire.IntakeWarning) {
 	for _, w := range ws {
+		if w.Code == intake.WarnDefaultScope {
+			out.Errorf("%s: note: %s (%s)", id, w.Message, w.Code)
+			continue
+		}
 		out.Errorf("%s: warning: %s (%s)", id, w.Message, w.Code)
 	}
 }

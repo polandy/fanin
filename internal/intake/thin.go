@@ -17,6 +17,8 @@ const (
 	WarnNoTests   = "no_tests"
 	WarnNoDocs    = "no_docs"
 	WarnNoModel   = "no_recommended_model"
+	// WarnDefaultScope is the notice, no finding, that the project's default_allowed_paths scoped the task (IN-22).
+	WarnDefaultScope = "default_allowed_paths"
 )
 
 var (

@@ -17,7 +17,9 @@ function snapshotOf() {
   const tasks = [
     H.task('run1', 'p', 'running', { title: LONG_TITLE, prompt: 'First line of the text\nsecond line', branch: 'feat/page', pr: 7, pr_url: 'https://forge.test/p/pulls/7', created_at: H.at(0) }),
     H.task('wait1', 'p', 'queued', { after: ['run1'], created_at: H.at(1) }),
-    H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }), ...H.redGateTasks('p'),
+    H.task('ask', 'p', 'needs_owner', { created_at: H.at(2) }),
+    H.task('note1', 'p', 'queued', { created_at: H.at(3), warnings: [{ code: 'default_allowed_paths', message: 'default scope applied' }, { code: 'no_tests', message: 'no tests line' }] }),
+    H.task('note2', 'p', 'queued', { created_at: H.at(4), warnings: [{ code: 'default_allowed_paths', message: 'default scope applied' }] }), ...H.redGateTasks('p'),
     ...Array.from({ length: 40 }, (_, i) => H.task('bulk' + i, 'p', 'running', { created_at: H.at(10 + i) })),
   ];
   return H.snapshotOf({
@@ -114,6 +116,21 @@ test('UI-R10 the task page', async (t) => {
       assert.strictEqual(await page.locator('.tp-meta a[href="https://forge.test/p/pulls/7"]').count(), 1, 'the PR is a link');
       assert.deepStrictEqual(errors, []);
     } finally { await context.close(); }
+  });
+
+  await t.test('IN-22 the default-scope notice is a note, apart from the intake warnings', async () => {
+    const { context, page, errors } = await open(browser, daemon, '#task/note1?section=activity');
+    try {
+      assert.deepStrictEqual(await page.locator('.tp-intake li').allInnerTexts(), ['no tests line']);
+      assert.strictEqual(await page.locator('.tp-note li').innerText(), 'default scope applied');
+      assert.strictEqual(await page.locator('.tp-note.warn-text').count(), 0, 'a note is not warning-styled');
+      assert.deepStrictEqual(errors, []);
+    } finally { await context.close(); }
+    const only = await open(browser, daemon, '#task/note2?section=activity');
+    try {
+      assert.strictEqual(await only.page.locator('.tp-intake').count(), 0, 'a notice alone draws no warning card');
+      assert.strictEqual(await only.page.locator('.tp-note li').count(), 1);
+    } finally { await only.context.close(); }
   });
 
   await t.test('UI-29 the PR, head SHA and branch link to the forge; a SHA of the task in an event is linked, other hex is not', async () => {

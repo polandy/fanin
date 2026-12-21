@@ -15,9 +15,12 @@ var ErrSharedPath = errors.New("config: invalid scope_shared_paths entry")
 // sharedGlobChars mark an entry as a glob, which scope_shared_paths refuses.
 const sharedGlobChars = "*?[{"
 
-// validateShared refuses a scope_shared_paths entry that is no exact file or lies under a workflow directory, a CI
+// validateShared refuses a default_allowed_paths entry that is no scope path and a scope_shared_paths entry that is no exact file or lies under a workflow directory, a CI
 // guard path or secrets/ (SCENARIOS SC-34).
-func validateShared(file string, paths []string) error {
+func validateShared(file string, paths, defaultScope []string) error {
+	if err := pathglob.Validate(defaultScope); err != nil {
+		return fmt.Errorf("%s: default_allowed_paths: %w", file, err)
+	}
 	if err := pathglob.Validate(paths); err != nil {
 		return fmt.Errorf("%s: scope_shared_paths: %w", file, err)
 	}

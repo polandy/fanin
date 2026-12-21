@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/api"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -219,5 +221,16 @@ func TestTaskAddPrintsTheIntakeWarningsIN14(t *testing.T) {
 	}
 	if len(ts[0].Warnings) != 4 {
 		t.Errorf("stored warnings = %+v; want four", ts[0].Warnings)
+	}
+}
+
+func TestTaskAddPrintsTheDefaultScopeNoteIN22(t *testing.T) {
+	var w wire.IntakeWarning
+	w.Code = intake.WarnDefaultScope
+	var buf bytes.Buffer
+	printWarnings(cli.Output{Err: &buf}, "alpha-1", []wire.IntakeWarning{w, {Code: intake.WarnNoTests, Message: "m"}})
+	got := buf.String()
+	if !strings.Contains(got, "alpha-1: note: ") || !strings.Contains(got, "alpha-1: warning: m (no_tests)") {
+		t.Errorf("stderr %q; want a note for the default scope and a warning for the finding", got)
 	}
 }

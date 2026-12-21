@@ -382,7 +382,7 @@ func (t tree) build() (Config, error) {
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {
 			return Config{}, err
 		}
-		if err := validateShared(d.path, p.ScopeSharedPaths); err != nil {
+		if err := validateShared(d.path, p.ScopeSharedPaths, p.DefaultAllowedPaths); err != nil {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)

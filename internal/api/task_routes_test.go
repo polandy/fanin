@@ -174,11 +174,14 @@ func TestStoredWarningsReachTheTaskViewAndTheBoard(t *testing.T) {
 		st, c := startTaskAPI(t, &fakeIntake{})
 		ctx := context.Background()
 		err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			for _, id := range []model.TaskID{"w1", "w2"} {
+			for _, id := range []model.TaskID{"w1", "w2", "w3"} {
 				task := model.Task{ID: id, Project: projAlpha, Title: string(id), Prompt: "p", Shape: model.ShapePR,
 					State: model.TaskQueued, OwnerTask: true}
 				if id == "w1" {
 					task.Warnings = []model.IntakeWarning{{Code: intake.WarnNoTests, Message: "no tests line"}}
+				}
+				if id == "w3" {
+					task.Warnings = []model.IntakeWarning{{Code: intake.WarnDefaultScope, Message: "default scope"}}
 				}
 				if err := tx.CreateTask(ctx, task); err != nil {
 					return err

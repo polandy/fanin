@@ -236,15 +236,23 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 			return "", invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
 		}
 	}
+	var notice []model.IntakeWarning
+	if r.Check && strings.TrimSpace(r.Task) != "" && len(r.AllowedPaths) == 0 && len(p.DefaultAllowedPaths) > 0 {
+		r.AllowedPaths = slices.Clone(p.DefaultAllowedPaths)
+		notice = []model.IntakeWarning{{Code: WarnDefaultScope, Message: fmt.Sprintf(
+			"no --allow; allowed_paths is the project's default_allowed_paths: %s", strings.Join(r.AllowedPaths, ", "))}}
+	}
 	task := r.task()
+	task.Warnings = notice
 	if task.Lane, err = laneOf(p, r); err != nil {
 		return "", err
 	}
 	if r.Check {
-		task.Warnings = r.findings(p.Intake)
-		if p.Intake.Strict && len(task.Warnings) > 0 {
-			return "", refuseThin(task.Warnings)
+		found := r.findings(p.Intake)
+		if p.Intake.Strict && len(found) > 0 {
+			return "", refuseThin(found)
 		}
+		task.Warnings = append(task.Warnings, found...)
 	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
 		return "", err
