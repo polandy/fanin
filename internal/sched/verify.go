@@ -30,6 +30,9 @@ const (
 	VerifyBusy = "sched: fanin verify found the project's verify lock held, it runs once the lock is free"
 	// VerifyStale is logged when a verify run found its evidence directory used: a fanin fault, counted nowhere.
 	VerifyStale = "sched: fanin verify found a used evidence directory, a fanin fault; the next gate tick runs it again"
+	// VerifyAwaitsStatus is logged when the gate reads no verify status for a head fanin verified: the status is on
+	// its way, the gate reads again (SCENARIOS VF-60).
+	VerifyAwaitsStatus = "sched: fanin verify ended, its status is not on the head yet; the gate reads again"
 	// VerifyAttempts caps the failed verify runs on one head; the last one hands the task to the owner.
 	VerifyAttempts = 3
 	// verifyMaintainTitle is the title of the task that repairs a verify skill; the skill and the feature follow.
@@ -68,6 +71,20 @@ type verifyFails struct {
 func (s *Scheduler) verifiable(id model.TaskID, res gate.Result) bool {
 	return s.d.Verifier != nil && res.Verdict == gate.Red && res.Cause == gate.CauseNoVerify &&
 		s.verified[id] != res.Head
+}
+
+// verifySettling reports whether res is a head fanin's verify ended on whose status the forge does not show yet: a
+// wait, not a refusal (SCENARIOS VF-60).
+func (s *Scheduler) verifySettling(id model.TaskID, res gate.Result) bool {
+	return res.Verdict == gate.Red && res.Cause == gate.CauseNoVerify && res.Head != "" && s.verified[id] == res.Head
+}
+
+// awaitVerifyStatus parks the gate until the verify status of res's head is readable: it reads again after
+// gate.RetryInterval, and the owner is asked nothing (SCENARIOS VF-60).
+func (s *Scheduler) awaitVerifyStatus(ctx context.Context, p config.Project, run model.Run, pr int,
+	res gate.Result) error {
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyAwaitsStatus, "pr", pr, "head", res.Head)
+	return s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now().Add(gate.RetryInterval))
 }
 
 // verify runs fanin's verify of head in the background under a lease, outside the worker slots, one per task at a
