@@ -2,6 +2,7 @@ package owner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -53,6 +54,9 @@ func moveTx(ctx context.Context, tx *store.Tx, id model.TaskID, place model.Plac
 		}
 	}
 	if err := tx.MoveTask(ctx, id, place, ref); err != nil {
+		if errors.Is(err, store.ErrMixedLane) {
+			return fmt.Errorf("%w: %w", ErrMixedLane, err)
+		}
 		return err
 	}
 	detail := string(place)

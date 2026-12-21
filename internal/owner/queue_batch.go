@@ -58,6 +58,10 @@ func (s *Service) batchTx(ctx context.Context, tx *store.Tx, project string, b m
 	if err != nil {
 		return model.QueueBatchResult{}, err
 	}
+	lane, err := tx.LaneOrder(ctx, project)
+	if err != nil {
+		return model.QueueBatchResult{}, err
+	}
 	var undoPrio []model.QueueOp
 	moved := map[model.TaskID]bool{}
 	for i, op := range b.Ops {
@@ -92,7 +96,13 @@ func (s *Service) batchTx(ctx context.Context, tx *store.Tx, project string, b m
 		return model.QueueBatchResult{}, err
 	}
 	return model.QueueBatchResult{Revision: rev,
-		Undo: model.QueueBatch{Revision: rev, Ops: append(undoPrio, undoMoves(was, moved)...)}}, nil
+		Undo: model.QueueBatch{Revision: rev, Ops: append(undoPrio, undoQueue(was, lane, moved)...)}}, nil
+}
+
+// undoQueue undoes the moves of the normal queue and of the fix lane apart, since no move crosses them (OA-55).
+func undoQueue(was, lane []model.TaskID, moved map[model.TaskID]bool) []model.QueueOp {
+	normal := slices.DeleteFunc(slices.Clone(was), func(id model.TaskID) bool { return slices.Contains(lane, id) })
+	return append(undoMoves(normal, moved), undoMoves(lane, moved)...)
 }
 
 // undoMoves puts each moved task back behind its old predecessor, in the old order, so the queue the batch left

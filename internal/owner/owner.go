@@ -62,6 +62,8 @@ var (
 	ErrNotMovable = errors.New("owner: task is not in the queue")
 	// ErrCrossProject is a queue move onto a task of another project (OA-55).
 	ErrCrossProject = errors.New("owner: tasks of two projects")
+	// ErrMixedLane is a queue move between a fix-lane task and a task outside the lane (OA-55).
+	ErrMixedLane = errors.New("owner: move across the fix lane")
 	// ErrInvalidPlacement is a queue move with an unknown placement or the wrong reference (OA-55).
 	ErrInvalidPlacement = errors.New("owner: invalid placement")
 	// ErrInvalidBatch is a queue batch with no ops, too many, or an op that neither sets a priority nor moves (OA-61).
