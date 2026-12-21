@@ -9,6 +9,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const idAA1 = "AA-1"
+
 // see SCENARIOS SC-36: the union merge of two tightenings brings back lines whose ID now has a test; Prune drops
 // them and recounts the baseline.
 func TestPruneSC36(t *testing.T) {
@@ -22,7 +24,7 @@ func TestPruneSC36(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Prune = %v", err)
 		}
-		if diff := cmp.Diff([]string{"AA-1", idAA2}, got); diff != "" {
+		if diff := cmp.Diff([]string{idAA1, idAA2}, got); diff != "" {
 			t.Errorf("dropped (-want +got):\n%s", diff)
 		}
 		if diff := cmp.Diff("# header\nAA-2\tstill open\n", read(t, open)); diff != "" {
