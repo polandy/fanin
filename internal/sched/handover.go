@@ -331,6 +331,9 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec *run
 		return fmt.Errorf("%w: %s on %s for project %s; wire Deps.Worktrees", ErrNoWorktrees, spec.Worktree,
 			spec.Branch, p.Name)
 	}
+	if err := s.feedBase(ctx, p, *spec); err != nil {
+		return err
+	}
 	tree := worktree.Tree{Path: spec.Worktree, Branch: spec.Branch, Adopt: spec.Adopt}
 	err := s.d.Worktrees.Prepare(ctx, p, tree)
 	var held *worktree.HeldError

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -46,7 +47,12 @@ type forges struct {
 	book         *verify.Book
 	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
 	learns       prLearnCause   // the cause of a PR's learn task; nil checks none (LR-8)
+	// mirrorDir is the control-side mirror of a remote project; its origin is the repo (RH-8). Nil refuses remote projects.
+	mirrorDir func(config.Project) string
 }
+
+// errNoMirror is a remote project the forges have no mirror for.
+var errNoMirror = errors.New("forge: no mirror for the remote project")
 
 var (
 	_ sched.PRGates      = (*forges)(nil)
@@ -377,17 +383,25 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 	return client.DeleteBranch(ctx, repo, branch)
 }
 
-// repo reads owner/name from the origin remote of p's checkout.
+// repo reads owner/name from the origin remote of p's checkout; a remote project's checkout has no origin, so it
+// reads the control-side mirror's (RH-8).
 func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", p.Path, "remote", "get-url", "origin"},
+	dir := p.Path
+	if p.Host != "" && p.Host != config.HostLocal {
+		if f.mirrorDir == nil {
+			return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
+		}
+		dir = f.mirrorDir(p)
+	}
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", dir, "remote", "get-url", "origin"},
 		Timeout: runtime.GitTimeout})
 	if err != nil {
 		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL of the repo", p.Name,
-			p.Path, err)
+			dir, err)
 	}
 	repo, err := doctor.ParseRepo(strings.TrimSpace(string(res.Stdout)))
 	if err != nil {
-		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, p.Path, err)
+		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, dir, err)
 	}
 	return repo, nil
 }
