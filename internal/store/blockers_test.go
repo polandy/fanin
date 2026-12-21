@@ -156,6 +156,18 @@ func TestDescriptionSeen(t *testing.T) {
 			t.Fatalf("DescriptionSeen = %q, %v; want empty after a clear", got, err)
 		}
 	})
+	t.Run("OC-30_the_fingerprint_is_stored_without_a_ledger_row", func(t *testing.T) {
+		s, _ := newStore(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "fp")
+		})
+		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "fp" {
+			t.Fatalf("DescriptionSeen = %q, %v; want fp", got, err)
+		}
+	})
 	t.Run("OC-30_a_PR_without_a_ledger_has_no_fingerprint", func(t *testing.T) {
 		s, _ := newStore(t)
 		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "" {
