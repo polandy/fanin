@@ -241,6 +241,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens ([handover](handover.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | |
+| `budgets.cold_handover_tokens` | integer ≥ 0 | `60000` | smallest last context that a gate red after a wait past the cache TTL hands over to a fresh run instead of nudging the cold session; `0` turns it off ([worker lifecycle](worker-lifecycle.md#cold-gate-wake-aw-64), AW-64) |
 | `budgets.state.reported` | duration | `2m` | a reported run whose task does not reach the gate (WD-28) |
 | `budgets.state.gate_read` | duration | `2m` | a gating task without a verdict or a CI wait (WD-28) |
 | `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |

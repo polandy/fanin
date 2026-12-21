@@ -79,20 +79,22 @@ func TestColdGateWait(t *testing.T) {
 	keep := []struct {
 		name    string
 		cfg     func(*config.Config)
+		kind    string
 		context int64
 		wait    time.Duration
 	}{
-		{"AW-64_a_red_within_the_cache_ttl_nudges_the_warm_session", nil, bigContext, withinTTL},
-		{"AW-64_a_small_context_is_nudged_after_a_long_wait", nil, smallContext, pastTTL},
+		{"AW-64_a_red_within_the_cache_ttl_nudges_the_warm_session", nil, "", bigContext, withinTTL},
+		{"AW-64_a_small_context_is_nudged_after_a_long_wait", nil, "", smallContext, pastTTL},
 		{"AW-64_cold_handover_tokens_0_turns_it_off", func(c *config.Config) { c.Projects[0].Budgets.ColdHandoverTokens = 0 },
-			bigContext, pastTTL},
+			"", bigContext, pastTTL},
 		{"AW-64_a_task_at_max_runs_per_task_is_nudged", func(c *config.Config) { c.Projects[0].Budgets.MaxRunsPerTask = 1 },
-			bigContext, pastTTL},
+			"", bigContext, pastTTL},
 		{"AW-64_a_1h_cache_ttl_keeps_a_six_minute_wait_warm", func(c *config.Config) {
 			k := c.WorkerKinds[kindCC]
 			k.CacheTTL = model.CacheTTLLongName
 			c.WorkerKinds[kindCC] = k
-		}, bigContext, pastTTL},
+		}, "", bigContext, pastTTL},
+		{"AW-64_an_opencode_run_is_nudged", nil, kindOC, bigContext, pastTTL},
 	}
 	for _, tt := range keep {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,7 +104,7 @@ func TestColdGateWait(t *testing.T) {
 			}
 			r := prRig(t, cfg, pendingPR())
 			r.start()
-			run := r.startPR("a1", "")
+			run := r.startPR("a1", tt.kind)
 			r.withContext(run.ID, tt.context)
 			r.redAfter(run, tt.wait)
 			if got := r.nudgedWith(run, 1); !strings.Contains(got, fixLead) {
@@ -132,4 +134,3 @@ func (r *mergeRig) rolloverReasons(id model.TaskID) []string {
 	}
 	return out
 }
-

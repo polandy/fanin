@@ -550,3 +550,14 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Source: owner task fanin-873 (Orca's paste check). Test: `internal/runtime/screen/unsent_test.go`,
   `internal/runtime/herdr/submit_test.go`, `internal/runtime/hc/input_test.go`, `internal/runtime/herdr/ack_test.go`,
   `internal/runtime/hc/ack_test.go`, `internal/sched/unacked_test.go`. Mark: NEW.
+
+**AW-64**
+- Given: a PR task's gate answers red (fix, conflict, verify, review, clash or hygiene nudge) after the task gated
+  longer than the cache TTL of its worker kind (`cache_ttl`), and the run's last context (`seen_input`) is at least
+  `budgets.cold_handover_tokens` (default 60000, `0` turns it off).
+- Then: the cold session is not nudged. The nudge is counted on the run as before, the run ends `rolled_over` with
+  reason `cache_cold`, and the next run starts on the same branch with the handover whose first open item is the
+  nudge text after `ColdFirstInstruction`, plus the failed CI log digest when the nudge had one. The next run starts
+  with the old run's fix rounds and review nudges, so every gate budget is reached at the same red. A wait within the
+  TTL, a smaller context, an opencode run and a task that used `max_runs_per_task` runs get the warm nudge as before.
+- Source: owner task fanin-1136. Test: `internal/sched/cold_wait_test.go`, `internal/config/config_test.go`. Mark: NEW.

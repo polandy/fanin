@@ -191,11 +191,14 @@ const (
 	RolloverLost RolloverReason = "lost"
 	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-36).
 	RolloverClash RolloverReason = "clash"
+	// RolloverCacheCold is a gate red after a wait past the prompt cache TTL, continued in a fresh run (AW-64).
+	RolloverCacheCold RolloverReason = "cache_cold"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash,
+	RolloverCacheCold}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string

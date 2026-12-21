@@ -260,9 +260,19 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 	return s.fixRed(ctx, p, run, cur, pr, res, redWhy{why: why, paused: paused})
 }
 
-// nudgeRed sends the run back to work and nudges it with the gate's reasons in v.Hint.
+// nudgeRed sends the run back to work and nudges it with the gate's reasons in v.Hint; after a cold wait it hands
+// the run over with the nudge instead (SCENARIOS AW-64).
 func (s *GateControl) nudgeRed(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
 	failLog logReader, count func(*model.Budget), opts ...nudgeOpt) error {
+	if cold, err := s.host.coldWake(ctx, p, run); err != nil || cold {
+		if err != nil {
+			return err
+		}
+		if err := s.endReviews(ctx, p, run.TaskID, ""); err != nil {
+			return err
+		}
+		return s.host.coldHandover(ctx, p, run, name, v, failLog != nil, count)
+	}
 	if err := s.backToWork(ctx, p, run, v.Hint); err != nil {
 		return err
 	}

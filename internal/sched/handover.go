@@ -132,7 +132,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		return err
 	}
 	next := model.Run{TaskID: task.ID, Slot: run.Slot, Branch: run.Branch, Hint: run.Hint,
-		Token: model.Token(rand.Text())}
+		Token: model.Token(rand.Text()), Budget: o.counts}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunRolledOver, RolledOverDetail+reason,
 			model.Attrs{model.AttrReason: string(why)}); err != nil {
