@@ -65,11 +65,26 @@ func anyLine(text string, re *regexp.Regexp) bool {
 	return false
 }
 
-// refuseThin is the strict check: any finding refuses the task and names each one.
-func refuseThin(ws []model.IntakeWarning) error {
-	parts := make([]string, len(ws))
-	for i, w := range ws {
+// ThinError is the strict refusal of a thin task: it wraps ErrInvalid and carries the findings and the task's lane.
+type ThinError struct {
+	Warnings []model.IntakeWarning
+	Lane     string
+}
+
+// Error names every finding.
+func (e *ThinError) Error() string {
+	parts := make([]string, len(e.Warnings))
+	for i, w := range e.Warnings {
 		parts[i] = w.Code + ": " + w.Message
 	}
-	return invalidf("intake.strict refuses a thin task: %s; fix them or set intake.strict to false", strings.Join(parts, "; "))
+	return fmt.Sprintf("%v: intake.strict refuses a thin task: %s; fix them or set intake.strict to false", ErrInvalid,
+		strings.Join(parts, "; "))
+}
+
+// Unwrap makes a ThinError match ErrInvalid.
+func (e *ThinError) Unwrap() error { return ErrInvalid }
+
+// refuseThin is the strict check: any finding refuses the task and names each one.
+func refuseThin(ws []model.IntakeWarning, lane string) error {
+	return &ThinError{Warnings: ws, Lane: lane}
 }

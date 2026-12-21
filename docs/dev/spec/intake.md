@@ -1,9 +1,10 @@
 # Intake
 
-Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/webhook_routes.go`,
+Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/task_check_routes.go`,
+`internal/api/webhook_routes.go`,
 `cmd/fanin/cmd_task.go` and `cmd/fanind/intake.go`. Direction: [concept](../concept.md), Intake. Every source
 produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and release deploys
-(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-13, DR-1, DR-2, PL-1.
+(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-25, DR-1, DR-2, PL-1.
 
 ## TaskRequest
 
@@ -52,8 +53,8 @@ The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usag
 
 ## Thin-task check (SCENARIOS IN-14 to IN-18)
 
-`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks`, so `fanin task add`,
-`fanin task import` and the web form take it. Webhooks, cron, release deploys, plans and follow-ups do not. `Queue`
+`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks` and its dry run
+`POST /api/v1/tasks/check`, so `fanin task add`, `fanin task import` and the web form take it. Webhooks, cron, release deploys, plans and follow-ups do not. `Queue`
 runs it on an owner task text (an analysis or a plan has none) after `Validate`, with the project's `intake` block
 (`min_text_chars`, default 600, 0 turns the length check off; `strict`, default false). The findings, each a
 `model.IntakeWarning{Code, Message}` with the code a constant of the package:
@@ -82,6 +83,28 @@ reload changes the default for later tasks only (IN-22, IN-23).
 - A `--fix-for` task takes the same rules (IN-17). The task read and the web task view show the stored
   `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
   them (IN-18; a `default_allowed_paths` notice counts there as none and the web task page shows it as a note apart from the warnings, IN-22). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
+
+## Dry run and repo tree (SCENARIOS IN-24, IN-25)
+
+The web form's live check and path picker ([ui](ui.md#new-task-scenarios-ui-r23-ui-r59)) read intake itself, so the
+browser carries no copy of a rule.
+
+- **Dry run.** `Service.Check(ctx, r)` runs the bracket check and `Queue` with the thin-task check on in one
+  transaction and always rolls it back: nothing is queued, no ID is taken, no event is written. It answers
+  `Checked{Warnings, Lane, Strict}`: the findings and the `default_allowed_paths` notice `Queue` would store and the
+  lane it would set. Under `intake.strict` the findings are no error here but the answer with `Strict` set (the
+  strict refusal is a `ThinError`, which wraps `ErrInvalid` and carries them); every other refusal is the error
+  `Enqueue` would return. `POST /api/v1/tasks/check` takes the body of `POST /api/v1/tasks`, maps refusals the same
+  way (400, 404, 409) and answers `wire.TaskCheck` (`warnings`, always a list; `lane`; `strict`) with 200. The form
+  makes the owner confirm findings before it queues; the API itself is unchanged, so `fanin task add` still queues a
+  thin task with its warnings (IN-14).
+- **Repo tree.** `Service.Paths(ctx, project, prefix)` lists the directory of `prefix` up to its last `/`: the
+  entries whose name starts with the rest, directories (ending in `/`, with the count of tracked files below) first,
+  then files, each sorted, at most `MaxPathEntries` (50) with `Truncated` set past it. The files are the
+  `TrackedFiles` lister's (`git ls-files` of the project's clone, the one behind the bracket check, SC-13). An unknown
+  project is `ErrUnknownProject`; a project on another host, or a service without a lister, is `ErrNoTree` naming the
+  host; a failed listing is the lister's error. `GET /api/v1/projects/{p}/paths?prefix=` maps them to 404, 409 and
+  500 and answers `wire.PathList` (`prefix`, `entries`, `truncated`).
 
 ## Edit a queued task (SCENARIOS IN-7..IN-13)
 

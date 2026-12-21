@@ -24,6 +24,20 @@ type fakeIntake struct {
 	got      []intake.TaskRequest
 	err      error
 	warnings []model.IntakeWarning
+	checks   []intake.TaskRequest
+	checked  intake.Checked
+	listed   []string
+	paths    intake.PathList
+}
+
+func (f *fakeIntake) Check(_ context.Context, r intake.TaskRequest) (intake.Checked, error) {
+	f.checks = append(f.checks, r)
+	return f.checked, f.err
+}
+
+func (f *fakeIntake) Paths(_ context.Context, project, prefix string) (intake.PathList, error) {
+	f.listed = append(f.listed, project+" "+prefix)
+	return f.paths, f.err
 }
 
 func (f *fakeIntake) Enqueue(_ context.Context, r intake.TaskRequest) (model.Task, error) {
