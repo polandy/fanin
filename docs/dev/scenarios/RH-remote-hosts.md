@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, RH-16 in `internal/runtime/hc`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -84,7 +84,11 @@ and `git` on PATH in the integration tests.
 **RH-16**
 - A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote
   `mcp.json` and `settings.json`.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Every later hc call of the run (read, send, keys, get, kill, rm, events) addresses `<host>/<terminal>`.
+- An hc answer that the machine is offline is `runtime.ErrStatusUnknown` on a status read, never a finished or gone
+  run. A remote `RunSpec` with a path under the control host's run directory is `ErrInvalidSpec`, before any hc call.
+- Source: —. Test: `internal/runtime/hc` `TestRH16RemoteArgv`, `TestRH16RemoteOffline`, `TestRH16RemoteSpecValidation`
+  (against `testdata/remote-0.1.22.json`). Mark: CHANGES (new).
 
 **RH-17**
 - A remote run never starts in herdr or headless: the scheduler refuses a remote spec of another runtime with

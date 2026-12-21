@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-16 in `internal/runtime/hc`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -126,7 +126,9 @@ has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
 
 A remote run is an hc run: `hc run ... --on <host>` as [runtime-hc: Terminals](runtime-hc.md#terminals-and-runhandle)
 states, with `--cwd` the remote worktree. hc's machine name is the hosts.yaml name. Observe, Prompt, Screen and
-Stop use the terminal's `<host>/<t>` address. The launch line's `--mcp-config` and `--settings` are the remote
+Stop use the terminal's `<host>/<t>` address. hc names a machine that is down `unreachable` or `machine_offline`:
+a status read then is `runtime.ErrStatusUnknown`, never a finished or gone run, and a remote `RunSpec` with a path under
+the control host's run directory is `ErrInvalidSpec` ([runtime-hc: Terminals](runtime-hc.md#terminals-and-runhandle)). The launch line's `--mcp-config` and `--settings` are the remote
 paths of Run files.
 
 Remote runs are hc-only and Claude-only: the scheduler refuses a remote spec of another runtime or kind with

@@ -55,6 +55,10 @@ const (
 	kindInvalidTemplate = "invalid_template"
 	kindConfig          = "config"
 	kindMachineUnknown  = "machine_unknown"
+	// kindMachineOffline is a machine hc cannot reach now; its terminals' state is unknown, not finished.
+	kindMachineOffline = "machine_offline"
+	// kindUnreachable is hc's machine line state of the same name.
+	kindUnreachable = "unreachable"
 )
 
 // The limits of SCENARIOS SP-2, SP-6, AW-3 to AW-8 and HC-3 to HC-15.
@@ -100,6 +104,8 @@ type Config struct {
 	// Acks reads the run's beats; nil checks no acknowledgement. AckWait is the window per paste and re-send (AW-62).
 	Acks    runtime.Acks
 	AckWait time.Duration
+	// LocalRunDir is the control host's run directory root; a remote RunSpec naming a path under it is refused (RH-16).
+	LocalRunDir string
 }
 
 // DefaultConfig returns the limits of docs/dev/spec/runtime-hc.md, Limits.
@@ -157,6 +163,21 @@ func (r *Runtime) hc(ctx context.Context, args ...string) ([]byte, error) {
 		return nil, fmt.Errorf("hc %s: %w", args[0], err)
 	}
 	return res.Stdout, nil
+}
+
+// machineOffline reports whether err is hc saying the terminal's machine cannot be reached.
+func machineOffline(err error) bool {
+	k := hcKind(err)
+	return k == kindMachineOffline || k == kindUnreachable
+}
+
+// qualify gives a remote run's address its machine: hc answers `<host>/t7`, and a bare `t7` would name a terminal
+// of the control host.
+func qualify(host, addr string) string {
+	if remote(host) && addr != "" && !strings.Contains(addr, "/") {
+		return host + "/" + addr
+	}
+	return addr
 }
 
 // hcKind returns the kind of hc's error answer in err; empty when err carries none.

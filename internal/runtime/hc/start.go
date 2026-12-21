@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -30,7 +31,7 @@ type runAnswer struct {
 
 // Start runs claude in a new hc terminal with the prompt as its first argument and returns once it works (HC-1..HC-6).
 func (r *Runtime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunHandle, error) {
-	if err := validate(spec); err != nil {
+	if err := r.validate(spec); err != nil {
 		return runtime.RunHandle{}, err
 	}
 	h := runtime.RunHandle{TaskID: spec.TaskID, RunID: spec.RunID, Project: spec.Project, Host: spec.Host,
@@ -39,14 +40,14 @@ func (r *Runtime) Start(ctx context.Context, spec runtime.RunSpec) (runtime.RunH
 	if err != nil {
 		return h, err
 	}
-	h.Pane = a.Address
+	h.Pane = qualify(spec.Host, a.Address)
 	if err := r.ready(ctx, spec, h, a); err != nil {
 		return h, r.closeFailed(ctx, h, err)
 	}
 	return h, nil
 }
 
-func validate(s runtime.RunSpec) error {
+func (r *Runtime) validate(s runtime.RunSpec) error {
 	if s.Kind != "" && s.Kind != runtime.KindClaude {
 		return fmt.Errorf("%w: RunSpec.Kind %q for agent %q; hc runs %s only, use worker_runtime herdr", runtime.ErrInvalidSpec,
 			s.Kind, s.Agent, runtime.KindClaude)
@@ -61,6 +62,27 @@ func validate(s runtime.RunSpec) error {
 	if !AgentNamePattern.MatchString(s.Agent) {
 		return fmt.Errorf("%w: RunSpec.Agent %q is no hc terminal name (%s); derive it with sched.AgentName",
 			runtime.ErrInvalidSpec, s.Agent, AgentNamePattern)
+	}
+	return r.validateRemote(s)
+}
+
+// validateRemote refuses a remote spec whose paths lie under the control host's run directory (RH-16).
+func (r *Runtime) validateRemote(s runtime.RunSpec) error {
+	if !remote(s.Host) || r.cfg.LocalRunDir == "" {
+		return nil
+	}
+	root := filepath.Clean(r.cfg.LocalRunDir)
+	for _, f := range []struct{ key, value string }{
+		{"Worktree", s.Worktree}, {"MCPConfig", s.MCPConfig}, {"Settings", s.Settings}, {"SkillDir", s.SkillDir},
+		{"PathDir", s.PathDir},
+	} {
+		if f.value == "" {
+			continue
+		}
+		if p := filepath.Clean(f.value); p == root || strings.HasPrefix(p, root+string(filepath.Separator)) {
+			return fmt.Errorf("%w: RunSpec.%s %q of agent %q on host %q is under the control host's run directory %q; "+
+				"pass the path on the host", runtime.ErrInvalidSpec, f.key, f.value, s.Agent, s.Host, root)
+		}
 	}
 	return nil
 }
