@@ -20,8 +20,14 @@ var ErrNoHostRunner = errors.New("verify: no runner for the project's host")
 // HostRunners returns the runner that runs commands on the named remote host; an unknown host is an error.
 type HostRunners func(host string) (runtime.Runner, error)
 
-// listScript prints the names of the plain files in the directory $1; exit 1 when it is missing.
-const listScript = `[ -d "$1" ] || exit 1; for f in "$1"/*; do [ -f "$f" ] && echo "${f##*/}"; done; exit 0`
+// missingExit is the exit code of the remote read scripts for a path that does not exist; any other code is a failure.
+const missingExit = 44
+
+// readScript prints the file $1; exit missingExit when it is missing.
+const readScript = `[ -e "$1" ] || exit 44; cat -- "$1"`
+
+// listScript prints the names of the plain files in the directory $1; exit missingExit when it is missing.
+const listScript = `[ -d "$1" ] || exit 44; for f in "$1"/*; do [ -f "$f" ] && echo "${f##*/}"; done; exit 0`
 
 func isRemote(p config.Project) bool { return p.Host != "" && p.Host != config.HostLocal }
 
@@ -46,7 +52,7 @@ func (s *Service) readFile(ctx context.Context, r runtime.Runner, p config.Proje
 		return func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(tree, rel)) }
 	}
 	return func(rel string) ([]byte, error) {
-		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{"cat", "--", rel}, Dir: tree, Timeout: scopeDiffTimeout})
+		res, err := r.Run(ctx, runtime.Cmd{Argv: []string{"sh", "-c", readScript, "sh", rel}, Dir: tree, Timeout: scopeDiffTimeout})
 		return remoteRead(res, err, rel)
 	}
 }
@@ -72,13 +78,13 @@ func (s *Service) listDir(ctx context.Context, r runtime.Runner, p config.Projec
 	}
 }
 
-// remoteRead is the stdout of a remote read; a program exit is a missing path, any other failure stays an error.
+// remoteRead is the stdout of a remote read; only the missingExit code is a missing path, any other failure stays an error.
 func remoteRead(res runtime.Result, err error, path string) ([]byte, error) {
 	var exit *runtime.ExitError
 	switch {
 	case err == nil:
 		return res.Stdout, nil
-	case errors.As(err, &exit):
+	case errors.As(err, &exit) && exit.Code == missingExit:
 		return nil, fmt.Errorf("verify: read %s on the host: %w", path, fs.ErrNotExist)
 	}
 	return nil, fmt.Errorf("verify: read %s on the host: %w", path, err)

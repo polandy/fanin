@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
 	"testing"
 	"time"
@@ -185,4 +186,62 @@ func TestRemoteVerifyFailuresRH20(t *testing.T) {
 			t.Errorf("Run = %+v, %v, want fail", got, err)
 		}
 	})
+}
+
+// TestRemoteReadRH18 covers RH-18: the scope check's file reads and listings run on the host; only a missing path
+// is fs.ErrNotExist, every other failure stays an error.
+func TestRemoteReadRH18(t *testing.T) {
+	ctx := context.Background()
+	p := project(projAlpha, builderHost, lint)
+	unreach := fmt.Errorf("%w: host builder", sshexec.ErrHostUnreachable)
+	cases := []struct {
+		name    string
+		reply   testutil.Reply
+		list    bool
+		want    string
+		wantErr error
+	}{
+		{name: "RH-18_file_present", reply: testutil.Reply{Stdout: "body"}, want: "body"},
+		{name: "RH-18_file_missing", reply: testutil.Reply{ExitCode: missingExit}, wantErr: fs.ErrNotExist},
+		{name: "RH-18_file_unreadable_is_an_error", reply: testutil.Reply{ExitCode: 1, Stderr: "Permission denied"}},
+		{name: "RH-18_file_host_unreachable", reply: testutil.Reply{Err: unreach}, wantErr: sshexec.ErrHostUnreachable},
+		{name: "RH-18_dir_listed", reply: testutil.Reply{Stdout: "a.md\nb.md\n"}, list: true, want: "a.md,b.md"},
+		{name: "RH-18_dir_missing", reply: testutil.Reply{ExitCode: missingExit}, list: true, wantErr: fs.ErrNotExist},
+		{name: "RH-18_dir_unreadable_is_an_error", reply: testutil.Reply{ExitCode: 2}, list: true},
+		{name: "RH-18_dir_host_unreachable", reply: testutil.Reply{Err: unreach}, list: true,
+			wantErr: sshexec.ErrHostUnreachable},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			host := testutil.NewRecordingRunner(t)
+			s := &Service{}
+			var got string
+			var err error
+			if tc.list {
+				host.Expect([]string{"sh", "-c", listScript, "sh", "docs"}, tc.reply)
+				var names []string
+				names, err = s.listDir(ctx, host, p, testTree)("docs")
+				got = strings.Join(names, ",")
+			} else {
+				host.Expect([]string{"sh", "-c", readScript, "sh", "docs/a.md"}, tc.reply)
+				var b []byte
+				b, err = s.readFile(ctx, host, p, testTree)("docs/a.md")
+				got = string(b)
+			}
+			wantFail := tc.wantErr != nil || strings.Contains(tc.name, "error")
+			if (err != nil) != wantFail || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
+				t.Fatalf("err = %v, want %v (fail %v)", err, tc.wantErr, wantFail)
+			}
+			if tc.wantErr == nil && !wantFail && got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+			if wantFail && tc.wantErr == nil && errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("err = %v, an unreadable path must not read as missing", err)
+			}
+			if c := host.Calls()[0]; c.Dir != testTree {
+				t.Errorf("ran in %q, want %s", c.Dir, testTree)
+			}
+			host.Done()
+		})
+	}
 }
