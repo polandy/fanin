@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-all open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -82,15 +82,29 @@ waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other f
 
 ## Run files (RH-11, RH-12)
 
-`RunFiles.Prepare` for a remote run writes `mcp.json` and `settings.json` (no opencode config) into `<workdir>/runs/<run>/` on the host, never on the control host:
+`RunFiles.Prepare` for a remote run writes `mcp.json` and `settings.json` into `<workdir>/runs/<run>/` on the host
+(`sched.Files.Remotes` holds each worker host's runner, `fanin_path`, `workdir` and `tunnel_port`). A project whose host
+has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
 
-- Each file is written remote-atomic: `umask 077`, the content on stdin into `<file>.tmp.<rand>`, `chmod 0600`,
-  then `mv -f` onto the name, in one remote `sh -c`. A reader never sees a half file; a failed write leaves at
-  most the tmp file, which the reaper removes with the run directory.
+- The run directory is created first by one remote `sh -c 'umask 077; mkdir -p'`. Each file is written remote-atomic
+  (`sshexec.WriteFile`): `umask 077`, the content on stdin into `<file>.tmp.<rand>`, `chmod 0600`, then `mv -f` onto the
+  name, in one remote `sh -c`. A reader never sees a half file; a failed write leaves at most the tmp file, which the
+  reaper removes with the run directory. A failed ssh call fails `Prepare` and leaves no local run directory.
+- A remote run is Claude-only (RH-17), so no opencode config is written; `RunPaths.OpencodeConfig` is empty.
 - The MCP server's `command` is the host's `fanin_path`; `FANIN_URL` (`faninmcp.EnvURL`) is
-  `http://127.0.0.1:<tunnel_port>`. Hooks and the status line use the same command and URL.
-- `worker.closed` and `result.json` live in the same remote directory; the run-directory reaper and `Files.Live`
-  read them over the host runner. A local `runs/<run>/` directory is never created for a remote run.
+  `http://127.0.0.1:<tunnel_port>`. Hooks and the status line use the same command and the remote `mcp.json` path, so
+  no command line carries the run token.
+- The settings' deny list is the usual one plus `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` (RH-21); a
+  local run's list is unchanged. The remote prompt gets a note (`sched.RemotePromptNote`) that `git push` and `gh` are
+  denied, `git fetch` fails by design and the worker calls `fanin_push` (`sched.PushToolName`) when its branch is ready.
+- The control host keeps a local `runs/<run>/` directory holding a 0600 copy of `mcp.json`, written after the host
+  accepted the files: `Files.Live` and the `worker.closed` marker (`Files.Closed`) work on it as for a local run.
+  `result.json` lives in the remote directory; `resultwatch` reads it through a `ReadFunc` (`sshexec.Runner.ReadFile`),
+  and a read that fails, such as `ErrHostUnreachable`, is `resultwatch.ErrUnreadable`, never a missing or finished
+  result. The run-directory reaper's remote reads and the removal of a reported remote `result.json` come with the
+  runtime wiring.
+- `Files.CopySkills` copies a provisioned skills directory to `<worktree>-skills` on the host as a tar stream on the host
+  runner's stdin (`mkdir -p` and `tar -x` in one remote `sh -c`) and returns the remote directory.
 
 ## Reverse tunnel (RH-13 to RH-15)
 

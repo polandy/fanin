@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -92,6 +93,8 @@ type Files struct {
 	Command string
 	// Kinds are the worker kinds by name; a kind with a 1h cache_ttl switches the 1h prompt cache on (SCENARIOS SF-46).
 	Kinds map[string]config.WorkerKind
+	// Remotes are the worker hosts by hosts.yaml name; a project on another host than local needs its entry (RH-11).
+	Remotes map[string]RemoteHost
 }
 
 // EnvPromptCache1H is the Claude Code switch for the 1h prompt cache.
@@ -168,31 +171,38 @@ type opencodeConfig struct {
 
 // Prepare writes the run's MCP config, readable only by its owner since it holds the run token, and the settings,
 // whose status line and hooks read the token from that file so that no command line carries it; env goes into the
-// settings' env.
-func (f Files) Prepare(_ context.Context, p config.Project, run model.Run, env map[string]string) (RunPaths, error) {
-	dir := f.RunDir(run.ID)
-	if err := os.MkdirAll(dir, dirPerm); err != nil {
-		return RunPaths{}, fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run.ID, err,
-			f.Dir)
+// settings' env. A remote run's files go to the host (RH-11, RH-12); the local run directory keeps a copy of the MCP
+// config, so Live and Closed work on this host.
+func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env map[string]string) (RunPaths, error) {
+	t, err := f.target(ctx, p, run)
+	if err != nil {
+		return RunPaths{}, err
 	}
-	cmd := f.Command
+	dir, cmd, url, deny, remote := t.dir, t.cmd, t.url, t.deny, t.remote
 	if cmd == "" {
 		cmd = DefaultCommand
 	}
-	mcpEnv := map[string]string{faninmcp.EnvURL: f.DaemonURL, faninmcp.EnvRunID: string(run.ID),
+	put := func(name, what string, v any) error {
+		return f.put(ctx, p, remote, dir, name, what, run.ID, v)
+	}
+	mcpEnv := map[string]string{faninmcp.EnvURL: url, faninmcp.EnvRunID: string(run.ID),
 		faninmcp.EnvRunToken: string(run.Token)}
 	if p.Budgets.RolloverPct > 0 {
 		mcpEnv[faninmcp.EnvRolloverPct] = strconv.Itoa(p.Budgets.RolloverPct)
 	}
-	paths := RunPaths{MCPConfig: filepath.Join(dir, MCPConfigName), Settings: filepath.Join(dir, SettingsName)}
+	join := filepath.Join
+	if isRemote(p) {
+		join = path.Join
+	}
+	paths := RunPaths{MCPConfig: join(dir, MCPConfigName), Settings: join(dir, SettingsName)}
 	mcp := faninmcp.MCPConfig{Servers: map[string]faninmcp.MCPServer{MCPServerName: {Command: cmd, Args: []string{WorkerMCPArg},
 		Env: mcpEnv}}}
-	if err := writeJSON(paths.MCPConfig, "MCP config", run.ID, mcp); err != nil {
+	if err := put(MCPConfigName, "MCP config", mcp); err != nil {
 		return RunPaths{}, err
 	}
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
-		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deniedClaude}}
+		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deny}}
 	sessionEnv := maps.Clone(env)
 	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
 		sessionEnv = map[string]string{EnvPromptCache1H: "1"}
@@ -213,8 +223,11 @@ func (f Files) Prepare(_ context.Context, p config.Project, run model.Run, env m
 		settings.Hooks[h.event] = append(settings.Hooks[h.event], hookGroup{Matcher: h.matcher,
 			Hooks: []hookCommand{{Type: HookType, Command: hook, Timeout: timeout}}})
 	}
-	if err := writeJSON(paths.Settings, "settings", run.ID, settings); err != nil {
+	if err := put(SettingsName, "settings", settings); err != nil {
 		return RunPaths{}, err
+	}
+	if isRemote(p) {
+		return paths, nil
 	}
 	bash := map[string]string{}
 	for _, pattern := range deniedOpencode {
@@ -233,6 +246,10 @@ func writeJSON(path, what string, run model.RunID, v any) error {
 	if err != nil {
 		return fmt.Errorf("sched: encode the %s of %s: %w", what, run, err)
 	}
+	return writeData(path, what, run, data)
+}
+
+func writeData(path, what string, run model.RunID, data []byte) error {
 	if err := atomicfile.Write(path, data, filePerm); err != nil {
 		return fmt.Errorf("sched: write the %s of %s: %w", what, run, err)
 	}

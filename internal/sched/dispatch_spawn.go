@@ -111,6 +111,7 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
+	spec.Prompt = withRemoteNote(p, spec.Prompt)
 	return spec, choice, nil
 }
 
