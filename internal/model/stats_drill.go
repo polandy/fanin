@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -73,7 +74,18 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).RedCauses = append(part(r.Project).RedCauses, r)
 			}
 		}
+	case DimSize:
+		for _, t := range d.Tasks {
+			if !t.FinishedAt.IsZero() && sc.has(t.FinishedAt) {
+				k := cmp.Or(string(t.Size), sizeUnknown)
+				part(k).Tasks = append(part(k).Tasks, t)
+			}
+		}
 	case DimModel:
+		if m.splits() {
+			byModelTasks(m, d.Tasks, sc, part)
+			break
+		}
 		for _, r := range d.Tokens {
 			if sc.has(r.At) {
 				part(r.Model).Tokens = append(part(r.Model).Tokens, r)
