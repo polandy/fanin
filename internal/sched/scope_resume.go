@@ -161,8 +161,8 @@ func (s *Scheduler) ownerAnswers(ctx context.Context, id model.TaskID) ([]string
 	return out, nil
 }
 
-// ownerNotes lists the notes the owner left the task since its latest run started, oldest first: the next run's
-// prompt carries them, and the run's run_started ends them (SCENARIOS OA-100).
+// ownerNotes lists the notes the owner left the task since a worker last started, oldest first: the next run's
+// prompt carries them, and the run_started of a run whose worker has a pane ends them (SCENARIOS OA-100).
 func (s *Scheduler) ownerNotes(ctx context.Context, id model.TaskID) ([]string, error) {
 	notes, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventOwnerNote)
 	if err != nil || len(notes) == 0 {
@@ -173,8 +173,14 @@ func (s *Scheduler) ownerNotes(ctx context.Context, id model.TaskID) ([]string, 
 		return nil, err
 	}
 	var since int64
-	if len(started) > 0 {
-		since = started[len(started)-1].Seq
+	for i := len(started) - 1; i >= 0 && since == 0; i-- {
+		run, err := s.d.Store.Run(ctx, started[i].RunID)
+		if err != nil {
+			return nil, fmt.Errorf("read run %s: %w", started[i].RunID, err)
+		}
+		if run.Worker.Pane != "" {
+			since = started[i].Seq
+		}
 	}
 	var out []string
 	for _, n := range notes {

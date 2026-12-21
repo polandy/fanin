@@ -846,7 +846,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 
 **OA-102**
 - Given: a note on a resume of a task that cannot resume, or on an answer after which the task is not queued (cancel,
-  release dependents, a question of a live run, a parked, milestone, gated or mockup answer).
+  release dependents, a question of a live run, a parked, milestone, gated or mockup answer, a plan task, a stuck question or revision that went stale). A run whose spawn failed does not consume the note: the retried run carries it.
 - Then: the command is refused with `no next run` (HTTP 409; a task that cannot resume keeps its `not resumable`
   error), the answer is not recorded, the question stays open and no `owner_note` is stored.
 - Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`. Mark: CHANGES (new).

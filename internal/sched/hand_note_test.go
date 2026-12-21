@@ -50,7 +50,8 @@ func TestOwnerNotePrompt(t *testing.T) {
 			t.Errorf("next prompt lacks the note:\n%s", got)
 		}
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: 2})
+			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: 2,
+				Worker: model.Worker{Pane: "p1"}})
 		})
 		if got := h.promptOf(); strings.Contains(got, "screenshots hint") {
 			t.Errorf("the run after the note's run repeats it:\n%s", got)
@@ -59,6 +60,18 @@ func TestOwnerNotePrompt(t *testing.T) {
 		got := h.promptOf()
 		if !strings.Contains(got, "a test stub is wrong") || strings.Contains(got, "screenshots hint") {
 			t.Errorf("third prompt = %s\nwant only the newer note", got)
+		}
+	})
+	t.Run("OA-100_a_run_whose_spawn_failed_does_not_consume_the_note", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.addTask(ownerTask("a1"))
+		h.start()
+		h.handNote("the root cause is the screenshots hint")
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: 2})
+		})
+		if got := h.promptOf(); !strings.Contains(got, "screenshots hint") {
+			t.Errorf("prompt after a run that never got a worker lacks the note:\n%s", got)
 		}
 	})
 }

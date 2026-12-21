@@ -124,6 +124,9 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			return err
 		}
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
+			if err == nil && hand != "" {
+				return fmt.Errorf("%w: task %q is %s, not stuck any more; the note was not stored", ErrNoNextRun, task.ID, task.State)
+			}
 			if err == nil {
 				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
 				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)

@@ -39,6 +39,9 @@ func appendNote(ctx context.Context, tx *store.Tx, id model.TaskID, note string)
 	if err != nil {
 		return err
 	}
+	if task.Shape == model.ShapePlan {
+		return fmt.Errorf("%w: task %q is a plan task and its planner takes no note; give plan feedback in the answer text", ErrNoNextRun, id)
+	}
 	if task.State != model.TaskQueued {
 		return fmt.Errorf("%w: task %q is %s after this command; a note goes to the next run, so use it on an answer or resume that queues the task",
 			ErrNoNextRun, id, task.State)
@@ -97,6 +100,9 @@ func (s *Service) recordAnswer(ctx context.Context, tx *store.Tx, q model.OwnerQ
 		err = appendNote(ctx, tx, task, hand)
 	}
 	if errors.Is(err, store.ErrStaleRevision) {
+		if hand != "" {
+			return fmt.Errorf("%w: task %q moved on during the answer; the note was not stored, try again", ErrNoNextRun, task)
+		}
 		s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
 			"run_id", q.RunID, "project", q.Project, "err", err)
 		return nil

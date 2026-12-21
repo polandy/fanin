@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const handNote = "the screenshots hint is the root cause"
@@ -115,6 +116,53 @@ func TestAnswerNote(t *testing.T) {
 		_, err := e.svc.AnswerNote(context.Background(), taskID, "1", "", strp(handNote), Ref{})
 		if !errors.Is(err, ErrNoNextRun) {
 			t.Fatalf("AnswerNote = %v, want ErrNoNextRun", err)
+		}
+		if got := e.events(t, model.EventOwnerNote); len(got) != 0 {
+			t.Errorf("owner_note events = %q, want none", got)
+		}
+	})
+}
+
+func TestNoteRefusals(t *testing.T) {
+	t.Run("OA-102_a_stale_stuck_question_refuses_the_note_and_records_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		q1, _ := e.askStuck(t)
+		e.to(t, "", model.TaskQueued)
+		_, err := e.svc.AnswerNote(context.Background(), taskID, "1", "", strp(handNote), Ref{QuestionID: q1})
+		if !errors.Is(err, ErrNoNextRun) {
+			t.Fatalf("AnswerNote = %v, want ErrNoNextRun", err)
+		}
+		if got := e.events(t, model.EventOwnerNote); len(got) != 0 {
+			t.Errorf("owner_note events = %q, want none", got)
+		}
+		if qs := e.openOf(t, taskID); len(qs) != 1 {
+			t.Errorf("open questions = %d, want the question still open", len(qs))
+		}
+	})
+	t.Run("OA-102_a_plan_task_refuses_the_note_since_its_planner_takes_none", func(t *testing.T) {
+		e := newEnv(t)
+		const plan = model.TaskID("pl1")
+		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateTask(ctx, model.Task{ID: plan, Project: proj, Title: "plan", Shape: model.ShapePlan}); err != nil {
+				return err
+			}
+			return appendNote(ctx, tx, plan, handNote)
+		}); !errors.Is(err, ErrNoNextRun) {
+			t.Fatalf("appendNote on a plan task = %v, want ErrNoNextRun", err)
+		}
+		if got := e.events(t, model.EventOwnerNote); len(got) != 0 {
+			t.Errorf("owner_note events = %q, want none", got)
+		}
+	})
+	t.Run("OA-102_a_stale_revision_refuses_the_note_and_records_nothing", func(t *testing.T) {
+		e := newEnv(t)
+		e.askStuck(t)
+		q := e.openOf(t, taskID)[0]
+		err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+			return e.svc.recordAnswer(ctx, tx, q, Delivery{Text: "1"}, 0, handNote)
+		})
+		if !errors.Is(err, ErrNoNextRun) {
+			t.Fatalf("recordAnswer = %v, want ErrNoNextRun", err)
 		}
 		if got := e.events(t, model.EventOwnerNote); len(got) != 0 {
 			t.Errorf("owner_note events = %q, want none", got)
