@@ -185,6 +185,12 @@ type Forge interface {
 	DeleteBranch(ctx context.Context, repo, branch string) error
 }
 
+// PRCloser closes an open pull request with a comment and keeps its branch (see SCENARIOS PC-1).
+type PRCloser interface {
+	// ClosePR posts comment on the PR and closes it without merging; a PR that is already closed is not an error.
+	ClosePR(ctx context.Context, repo string, number int, comment string) error
+}
+
 // Workflows reads a repo's CI workflow runs (see SCENARIOS DR-1).
 type Workflows interface {
 	// LatestRun returns the newest run of the workflow file on sha; ErrNotFound when it has none yet.

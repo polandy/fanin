@@ -467,6 +467,24 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   fix the cause, then `fanin task resume <task>`.
 - `canceled`: you ended the task with `fanin task cancel`. This is terminal.
 
+## PRs of ended tasks
+
+fanind closes the open PR of a task that ends without a merge, so no stale PR stays behind. It does so:
+
+- right after a cancel (`fanin task cancel`, with or without a replacement), for the task's project;
+- at start and every 10 minutes for every `loop: fanin` project, which also closes the PRs of tasks that ended
+  before, or that fanind superseded itself.
+
+A PR counts as the PR of a task when its number is the task's PR, or its head branch is the task's branch or the
+branch of one of its runs. It is closed when every task that owns it is `canceled`, superseded (`failed` or
+`canceled` with a replacement) or `done` (a done task whose PR is still open was not merged). A `failed` task without
+replacement keeps its PR, because it can still be retried. A PR stays open while any live task owns it: a
+replacement that adopts the same PR number or branch keeps it.
+
+The comment reads `Closed by fanin: task <id> ended as <state> (<reason>). Replaced by task <id>. The branch <branch>
+is kept.`; the reason and the replacement are left out when there are none. The branch is never deleted. A close the
+forge refuses is logged (`prclose: sweep failed`) and tried again at the next sweep.
+
 ## Claude usage limit
 
 When the Claude subscription's usage limit is reached, the workers stop with the limit notice (`5-hour limit reached

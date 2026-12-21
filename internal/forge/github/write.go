@@ -64,6 +64,16 @@ func (c *Client) PostComment(ctx context.Context, repo string, number int, body 
 	return url, nil
 }
 
+// ClosePR comments on PR number and closes it; gh keeps the branch without --delete-branch.
+func (c *Client) ClosePR(ctx context.Context, repo string, number int, comment string) error {
+	if repo == "" || number <= 0 || strings.TrimSpace(comment) == "" {
+		return fmt.Errorf("%w: close repo %q PR %d with a %d-byte comment; set all three", forge.ErrInvalidRequest,
+			repo, number, len(comment))
+	}
+	_, err := c.ghWrite(ctx, nil, "pr", "close", strconv.Itoa(number), "--repo", repo, "--comment", c.scrub.Scrub(comment))
+	return err
+}
+
 // EnableAutoMerge sets auto-merge with the squash message; GitHub merges once branch protection is green.
 func (c *Client) EnableAutoMerge(ctx context.Context, req forge.MergeRequest) error {
 	if err := validMerge(req); err != nil {

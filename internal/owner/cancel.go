@@ -56,7 +56,26 @@ func (s *Service) CancelWith(ctx context.Context, id, replacement model.TaskID, 
 		return fmt.Errorf("owner: cancel task %q: %w", id, err)
 	}
 	s.notifyAll(ctx, asked)
+	s.ended(ctx, id)
 	return nil
+}
+
+// SetEnded sets the call that follows a cancel with the project of the cancelled task, to close its PR (SCENARIOS
+// PC-1); call it before serving. Without one a cancel closes nothing and the periodic sweep does (PC-4).
+func (s *Service) SetEnded(f func(ctx context.Context, project string)) { s.onEnded = f }
+
+// ended calls the ended hook for the project of task id; an unreadable task is left to the periodic sweep.
+func (s *Service) ended(ctx context.Context, id model.TaskID) {
+	if s.onEnded == nil {
+		return
+	}
+	t, err := s.store.Task(ctx, id)
+	if err != nil {
+		s.log.WarnContext(ctx, "owner: task read after cancel failed; the periodic sweep closes its PR", "task_id", id,
+			"err", err)
+		return
+	}
+	s.onEnded(ctx, t.Project)
 }
 
 // cancelWithTx is CancelWith inside tx; reason is already trimmed and not empty.

@@ -78,6 +78,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`SQ`](scenarios/SQ-store.md): Store
 - [`MC`](scenarios/MC-model-choice.md): Model choice per task
 - [`GD`](scenarios/GD-worker-hooks.md): Worker hooks
+- [`PC`](scenarios/PC-pr-close.md): PR close of ended tasks
 - [`SW`](scenarios/SW-sweep.md): Worktree and log sweep
 - [`VF`](scenarios/VF-verify-run.md): Verify run
 - [`QL`](scenarios/QL-quality-ladder.md): Quality ladder
