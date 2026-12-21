@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deploy status (mockup)</title>
+<style>
+:root{color-scheme:light dark;--bg:#fafafa;--fg:#1c1c1e;--mut:#6b6b70;--card:#fff;--line:#dcdce0;--ok:#1a7f37;--bad:#c62828;--warn:#9a6700}
+@media(prefers-color-scheme:dark){:root{--bg:#141416;--fg:#ececf0;--mut:#9a9aa2;--card:#1d1d21;--line:#34343a;--ok:#4cc26b;--bad:#ff6b63;--warn:#e3b341}}
+body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:46rem;margin:0 auto;padding:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:1rem;margin:0 0 1rem}
+h1{font-size:1.3rem;margin:.2rem 0 1rem}h2{font-size:1rem;margin:0 0 .6rem}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem;margin:0}dt{color:var(--mut)}dd{margin:0;overflow-wrap:anywhere}
+code{font:.9em ui-monospace,monospace}.chip{display:inline-block;padding:.05rem .6rem;border-radius:99px;border:1px solid currentColor;font-size:.85rem}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.mut{color:var(--mut)}
+ul{list-style:none;margin:0;padding:0}li{padding:.5rem 0;border-top:1px solid var(--line);display:flex;gap:.8rem;flex-wrap:wrap}li:first-child{border:0}
+.note{font-size:.85rem;color:var(--mut)}
+</style></head><body><main>
+<h1>Deploy status <span class="chip bad">main is red</span></h1>
+<p class="note">Read-only. Deploy stays with the owner and the self-deploy command: no button here.</p>
+<section class="card"><h2>Deployed vs main</h2>
+<dl><dt>Running fanind</dt><dd><code>3f9a1c2d04b7</code></dd>
+<dt>Main head</dt><dd><code>a81c05e9d312</code> <span class="chip warn">3 commits behind</span></dd>
+<dt>CI of main head</dt><dd><span class="chip bad">red</span> 2 failing: <code>go test</code>, <code>render</code></dd>
+<dt>Last deploy</dt><dd>2026-12-21 08:14 <span class="mut">(5 h ago)</span></dd>
+<dt>Self-deploy</dt><dd><span class="chip warn">draining</span> until 2026-12-21 14:00; waiting on 1 run in flight</dd></dl></section>
+<section class="card"><h2>Merged, not deployed (3)</h2><ul>
+<li><a href="#">fanin-1138</a><code>a81c05e9d312</code><span class="mut">1 live run</span></li>
+<li><a href="#">fanin-1131</a><code>7be2f0a91c44</code></li>
+<li><a href="#">fanin-1127</a><code>1d0e66b8a2f0</code></li></ul></section>
+<p class="note">States: deployed == main shows "up to date" and an empty list; CI pending shows "running"; CI unreadable shows "unknown" with the reason; no self-deploy configured shows "self-deploy is off".</p>
+</main></body></html>
