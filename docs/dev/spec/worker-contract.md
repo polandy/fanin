@@ -2,7 +2,7 @@
 
 Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd_workermcp.go` (stdio server),
 `internal/api/report_routes.go`, `internal/api/verify_route.go` and `internal/api/ask_route.go` (routes),
-`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`), `internal/primages` and `internal/api/primages_route.go` (`fanin_pr_images`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
+`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`), `internal/primages` and `internal/api/primages_route.go` (`fanin_pr_images`), `internal/sched/deliver.go` and `internal/api/push_route.go` (`fanin_push`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
 
 ## Design
 
@@ -15,6 +15,9 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   dialogs the agent raises by itself.
 - A worker hosts the images of its PR body with `fanin_pr_images` (see [PR images](#pr-images)): fanind pushes them
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
+- A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
+  checks that it is the run's own branch and pushes it without force (see [remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37)).
+  A local run may use it too.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -100,6 +103,7 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 {"name": "fanin_verify", "arguments": {}}
 {"name": "fanin_reserve", "arguments": {"series": "migrations/(\\d{4})_"}}
 {"name": "fanin_pr_images", "arguments": {"pr": 42, "files": ["shots/board.png", "shots/board-dark.png"]}}
+{"name": "fanin_push", "arguments": {"branch": "feat/42-cache", "title": "feat(cache): add the cache", "body": "..."}}
 {"name": "fanin_ask", "arguments": {"question": "Which database should the cache use?", "options": [{"label": "redis", "description": "new service"}, {"label": "sqlite"}], "recommended": 2, "allow_text": true}}
 ```
 
@@ -119,6 +123,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 | `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
+| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route, except the report route (`api.MaxReportBodyBytes`)
@@ -140,6 +145,8 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | pr-images: an image refused by [PR images](#pr-images), no `pr`, or a project whose forge hosts no images | 400 `bad_request` |
 | pr-images: a PR whose head is not the run's branch | 409 `conflict` |
 | pr-images: the PR's head could not be read, or the forge refused the push (the message carries its cause) | 503 `busy` |
+| push: a branch that is not the run's own, or the run's own when it is the base, `main` or `master` | 403 `forbidden` |
+| push: the delivery failed or answered no PR (the message carries its cause) | 502 `delivery_failed` |
 | an unreadable store, a verify step that cannot be started, fanind stopping while a question waits, or no report, verify or ask service configured | 500 `internal` |
 
 A refused token or stale run is logged at Warn with `task_id`, `run_id` and `project`, never with a token.

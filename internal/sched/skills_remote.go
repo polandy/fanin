@@ -19,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/skills"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // Remote run files and skills on a worker host (spec: docs/dev/spec/remote-hosts.md, "Run files").
@@ -46,11 +47,12 @@ const (
 	// RemoteRunsDir is the directory of a host's workdir that holds one run directory per run.
 	RemoteRunsDir = "runs"
 	// PushToolName is the worker MCP tool a remote run delivers its branch with (RH-21).
-	PushToolName = "fanin_push"
+	PushToolName = faninmcp.ToolPush
 	// RemotePromptNote is appended to a remote run's prompt: the host holds no credential and cannot push.
 	RemotePromptNote = "This run is on a remote host with no forge or git credential: `git push` and `gh` are denied " +
 		"and `git fetch` fails by design (fanind feeds `origin/<base>`). When your branch is ready, call the " +
-		PushToolName + " tool (no arguments); fanind pushes it and opens or reuses the PR."
+		PushToolName + " tool with your branch name (and the PR title and body on the first push); fanind pushes it " +
+		"without force and opens or reuses the PR."
 	loopbackHost = "http://127.0.0.1:"
 	dirModeArg   = "umask 077; mkdir -p -- \"$1\""
 	untarArg     = "mkdir -p -- \"$1\" && tar -xf - -C \"$1\""
