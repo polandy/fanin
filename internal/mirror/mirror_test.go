@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,7 +30,7 @@ func (f *fakeRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, er
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, cmd)
-	if f.failOn != "" && strings.Contains(strings.Join(cmd.Argv, " "), f.failOn) {
+	if f.failOn != "" && slices.Contains(cmd.Argv, f.failOn) {
 		return runtime.Result{}, f.err
 	}
 	return runtime.Result{}, nil
@@ -198,12 +199,12 @@ func TestFeedFailuresBlockTheStartRH10(t *testing.T) {
 		err    error
 		is     error
 	}{
-		"host unreachable":  {true, "init", unreachable, sshexec.ErrHostUnreachable},
-		"host git failed":   {true, "init", gitFail, mirror.ErrFeed},
-		"fetch failed":      {false, "fetch", gitFail, mirror.ErrFeed},
-		"push failed":       {false, "push", gitFail, mirror.ErrFeed},
-		"clone failed":      {false, "clone", gitFail, mirror.ErrFeed},
-		"push unreachable":  {false, "push", unreachable, sshexec.ErrHostUnreachable},
+		"host unreachable": {true, "init", unreachable, sshexec.ErrHostUnreachable},
+		"host git failed":  {true, "init", gitFail, mirror.ErrFeed},
+		"fetch failed":     {false, "fetch", gitFail, mirror.ErrFeed},
+		"push failed":      {false, "push", gitFail, mirror.ErrFeed},
+		"clone failed":     {false, "clone", gitFail, mirror.ErrFeed},
+		"push unreachable": {false, "push", unreachable, sshexec.ErrHostUnreachable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, local, host, dir := setup(t, "git@forge.example:acme/alpha.git")
