@@ -9,6 +9,12 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// NoteOwner is an Owner that hands a note to a task's next run (SCENARIOS OA-100, OA-101).
+type NoteOwner interface {
+	AnswerNote(ctx context.Context, task model.TaskID, raw, text string, note *string, ref owner.Ref) (owner.Delivery, error)
+	ResumeTaskNote(ctx context.Context, task model.TaskID, reason string, note *string) error
+}
+
 // Owner is the owner channel the command endpoints call (internal/owner).
 type Owner interface {
 	AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref owner.Ref) (owner.Delivery, error)

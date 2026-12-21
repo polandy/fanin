@@ -286,7 +286,7 @@ var (
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
-// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-100).
+// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
 const AttrInheritedFrom = "inherited_from"
 
 // attrSchema lists the attrs keys of every event type that carries any.

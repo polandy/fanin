@@ -175,7 +175,7 @@ func TestReplacementInheritsTheFix(t *testing.T) {
 	})
 }
 
-// see SCENARIOS OA-100
+// see SCENARIOS OA-103
 func TestReplacementInheritsTheExpedite(t *testing.T) {
 	ctx := context.Background()
 	const why = "base is red"
@@ -192,7 +192,7 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 		e.setState(t, taskID, model.TaskRunning)
 		e.setState(t, taskID, model.TaskFailed)
 	}
-	t.Run("OA-100_the_replacement_takes_the_expedite_and_the_event_detail_names_both_tasks", func(t *testing.T) {
+	t.Run("OA-103_the_replacement_takes_the_expedite_and_the_event_detail_names_both_tasks", func(t *testing.T) {
 		e := newEnv(t)
 		failExpedited(t, e)
 		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err != nil {
@@ -213,7 +213,7 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 			t.Errorf("task_superseded details = %q, want the inherited expedite of t1 by t5", got)
 		}
 	})
-	t.Run("OA-100_a_done_replacement_inherits_nothing", func(t *testing.T) {
+	t.Run("OA-103_a_done_replacement_inherits_nothing", func(t *testing.T) {
 		e := newEnv(t)
 		failExpedited(t, e)
 		e.setState(t, replID, model.TaskRunning)
@@ -229,7 +229,7 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 			t.Errorf("task_superseded details = %q, want one without an expedite note", got)
 		}
 	})
-	t.Run("OA-100_a_store_failure_rolls_the_supersede_back", func(t *testing.T) {
+	t.Run("OA-103_a_store_failure_rolls_the_supersede_back", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "fanin.db")
 		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
 		if err != nil {

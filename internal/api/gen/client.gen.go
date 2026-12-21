@@ -457,7 +457,10 @@ type Ack struct {
 
 // AnswerRequest AnswerRequest is the body of POST /api/v1/tasks/{id}/answer: an option number 1-9, or free text when the question allows it, or Text for a free-text dialog option. QuestionID and Revision bind it to the question the owner read; empty ones are not checked.
 type AnswerRequest struct {
-	Answer     *string `json:"answer,omitempty"`
+	Answer *string `json:"answer,omitempty"`
+
+	// Note Note, when set, goes into the prompt of the task's next run once; it must not be blank (SCENARIOS OA-101).
+	Note       *string `json:"note,omitempty"`
 	QuestionId *string `json:"question_id,omitempty"`
 	Revision   *int    `json:"revision,omitempty"`
 
@@ -1583,6 +1586,9 @@ type QueueWait struct {
 type ReasonRequest struct {
 	// Force Force makes /expedite enter the fix lane although an open lane task fixes the same cause (SCENARIOS CH-39).
 	Force *bool `json:"force,omitempty"`
+
+	// Note Note, when set, goes into the prompt of the resumed task's next run once; it must not be blank (SCENARIOS OA-100).
+	Note *string `json:"note,omitempty"`
 
 	// Now Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).
 	Now    *bool   `json:"now,omitempty"`

@@ -23,7 +23,7 @@ const (
 	RankKeptDetail = "; replaced task has no rank, replacement keeps its own place"
 )
 
-// The expedite a replacement takes over (SCENARIOS OA-100).
+// The expedite a replacement takes over (SCENARIOS OA-103).
 const (
 	// ExpediteFromDetail ends the copied task_expedited detail; the replaced task follows.
 	ExpediteFromDetail = " from "
@@ -86,7 +86,7 @@ func inheritFixTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) error
 }
 
 // inheritExpediteTx copies the task_expedited of old to by while by is open and in the fix lane, without start_now
-// (OA-100). It returns the detail note.
+// (OA-103). It returns the detail note.
 func inheritExpediteTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) (string, error) {
 	repl, err := tx.Task(ctx, by)
 	if err != nil {

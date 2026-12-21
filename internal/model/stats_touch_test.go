@@ -80,7 +80,7 @@ func TestOwnerTouchesSF59(t *testing.T) {
 		{name: "steering is counted apart", events: []Event{
 			ownerEv(10, EventTaskPrioritized, nil), ownerEv(11, EventTaskMoved, nil), ownerEv(12, EventTaskExpedited, nil)},
 			steers: 3},
-		{name: "OA-100 an inherited expedite is no steering", events: []Event{
+		{name: "OA-103 an inherited expedite is no steering", events: []Event{
 			ownerEv(10, EventTaskExpedited, func(e *Event) { e.Attrs = Attrs{AttrInheritedFrom: "t1"} })}},
 	}
 	for _, tc := range tests {
