@@ -96,14 +96,6 @@ func (c *Client) Supersede(ctx context.Context, task, by, reason string) (wire.A
 		})
 }
 
-// ResumeTask calls POST /api/v1/tasks/{id}/resume with the owner's reason.
-func (c *Client) ResumeTask(ctx context.Context, task, reason string) (wire.Ack, error) {
-	return ack("POST /api/v1/tasks/{id}/resume", wire.ReasonRequest{Reason: reason},
-		func(ct string, b io.Reader) (*http.Response, error) {
-			return c.gen.PostTasksIdResumeWithBody(ctx, task, ct, b)
-		})
-}
-
 // ReleaseTask calls POST /api/v1/tasks/{id}/release with the owner's reason; dropAfter names the one dead wait
 // to drop, empty drops them all.
 func (c *Client) ReleaseTask(ctx context.Context, task, dropAfter, reason string) (wire.Ack, error) {

@@ -308,6 +308,16 @@ func (s *Service) Answer(ctx context.Context, task model.TaskID, raw string, ref
 // AnswerText is Answer with text for a dialog's free-text option: raw picks the option (empty: the first free-text
 // one) and text is typed into it (see SCENARIOS OA-21).
 func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text string, ref Ref) (Delivery, error) {
+	return s.AnswerNote(ctx, task, raw, text, nil, ref)
+}
+
+// AnswerNote is AnswerText that also hands note, if set, to the task's next run; it is refused where the answer
+// leaves no next run, and then records nothing (SCENARIOS OA-101, OA-102).
+func (s *Service) AnswerNote(ctx context.Context, task model.TaskID, raw, text string, note *string, ref Ref) (Delivery, error) {
+	hand, err := cleanNote(note)
+	if err != nil {
+		return Delivery{}, err
+	}
 	s.answering.Lock()
 	defer s.answering.Unlock()
 	if err := s.checkRef(ctx, task, ref); err != nil {
@@ -325,34 +335,20 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 	if err != nil {
 		return Delivery{}, err
 	}
-	if note, done, err := s.answerKind(ctx, q, d); done {
+	if note, done, err := s.answerKind(ctx, q, d, hand); done {
 		d.Note = note
 		return d, err
+	}
+	if hand != "" && q.RunID != "" {
+		return Delivery{}, fmt.Errorf("%w: question %q of task %q belongs to a live run, which an answer does not replace; nothing was recorded",
+			ErrNoNextRun, q.ID, task)
 	}
 	if err := s.deliver.Deliver(ctx, d); err != nil {
 		return Delivery{}, fmt.Errorf("%w: question %q of task %q: %w; nothing was recorded, answer again",
 			ErrDelivery, q.ID, task, err)
 	}
 	err = s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.AnswerQuestion(ctx, q.ID, d.Recorded(), model.AnsweredByOwner); err != nil {
-			return err
-		}
-		rev := seen.Revision
-		if q.Kind == model.QuestionScope && d.Text == model.ScopeWiden {
-			if rev, err = s.widenAt(ctx, tx, task, q, rev); err != nil {
-				return err
-			}
-		}
-		if open, err := tx.OpenTaskQuestions(ctx, task); err != nil || len(open) > 0 {
-			return err
-		}
-		err := resumeTaskAt(ctx, tx, q, rev)
-		if errors.Is(err, store.ErrStaleRevision) {
-			s.log.WarnContext(ctx, "owner: task moved on during the answer; left as it is", "task_id", task,
-				"run_id", q.RunID, "project", q.Project, "err", err)
-			return nil
-		}
-		return err
+		return s.recordAnswer(ctx, tx, q, d, seen.Revision, hand)
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "owner: answer delivered but not recorded", "task_id", task, "run_id", q.RunID,
@@ -364,10 +360,14 @@ func (s *Service) AnswerText(ctx context.Context, task model.TaskID, raw, text s
 
 // answerKind applies an answer that its question's kind handles itself: a stuck, parked or milestone question, a
 // gated question's Go (MG-34) or a mockup's approve or reject. done is false for any other answer.
-func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Delivery) (note string, done bool, err error) {
+func (s *Service) answerKind(ctx context.Context, q model.OwnerQuestion, d Delivery, hand string) (note string, done bool, err error) {
+	if q.Kind != model.QuestionStuck && hand != "" && s.ownKind(q, d) {
+		return "", true, fmt.Errorf("%w: a %s question of task %q does not queue it for a fresh run; nothing was recorded",
+			ErrNoNextRun, q.Kind, q.TaskID)
+	}
 	switch {
 	case q.Kind == model.QuestionStuck:
-		note, err = s.answerStuck(ctx, q, d, false)
+		note, err = s.answerStuck(ctx, q, d, false, hand)
 	case q.Kind == model.QuestionParked:
 		note, err = s.answerParked(ctx, q, d)
 	case q.Kind == model.QuestionMilestone && s.milestones == nil:

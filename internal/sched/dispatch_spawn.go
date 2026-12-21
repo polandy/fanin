@@ -104,6 +104,9 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if vars.OwnerAnswers, err = s.host.ownerAnswers(ctx, task.ID); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}
+	if vars.OwnerNotes, err = s.host.ownerNotes(ctx, task.ID); err != nil {
+		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: read the owner's notes: %w", task.ID, err)
+	}
 	if err = s.host.promptExtras(ctx, p, &vars); err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}

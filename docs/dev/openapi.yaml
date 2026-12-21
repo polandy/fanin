@@ -3672,6 +3672,9 @@ components:
           type: string
         revision:
           type: integer
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the task''s next run once; it must not be blank (SCENARIOS OA-101).'
     BoardDone:
       type: object
       description: >-
@@ -5177,6 +5180,9 @@ components:
         now:
           type: boolean
           description: 'Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).'
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the resumed task''s next run once; it must not be blank (SCENARIOS OA-100).'
     ReleaseRequest:
       type: object
       description: >-
