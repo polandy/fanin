@@ -179,17 +179,22 @@ func TestReplacementInheritsTheFix(t *testing.T) {
 func TestReplacementInheritsTheExpedite(t *testing.T) {
 	ctx := context.Background()
 	const why = "base is red"
-	expedite := func(t *testing.T, e *env) {
+	// failExpedited leaves t1 failed after an expedite with start now.
+	failExpedited := func(t *testing.T, e *env) {
 		t.Helper()
 		e.laneFix(t, model.PriorityHigh)
-		if err := e.svc.ExpediteWith(ctx, taskID, why, model.ExpediteOpts{Now: true}); err != nil {
+		if e.task(t, taskID).State == model.TaskRunning {
+			e.setState(t, taskID, model.TaskPaused)
+		}
+		if _, err := e.svc.ExpediteMatched(ctx, taskID, why, model.ExpediteOpts{Now: true}); err != nil {
 			t.Fatal(err)
 		}
+		e.setState(t, taskID, model.TaskRunning)
+		e.setState(t, taskID, model.TaskFailed)
 	}
 	t.Run("OA-100_the_replacement_takes_the_expedite_and_the_event_detail_names_both_tasks", func(t *testing.T) {
 		e := newEnv(t)
-		expedite(t, e)
-		e.setState(t, taskID, model.TaskFailed)
+		failExpedited(t, e)
 		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err != nil {
 			t.Fatal(err)
 		}
@@ -210,10 +215,9 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 	})
 	t.Run("OA-100_a_done_replacement_inherits_nothing", func(t *testing.T) {
 		e := newEnv(t)
-		expedite(t, e)
+		failExpedited(t, e)
 		e.setState(t, replID, model.TaskRunning)
 		e.finish(t, replID)
-		e.setState(t, taskID, model.TaskFailed)
 		if err := e.svc.Supersede(ctx, taskID, replID, supersedeWhy); err != nil {
 			t.Fatal(err)
 		}
@@ -233,8 +237,7 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = st.Close() })
 		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
-		expedite(t, e)
-		e.setState(t, taskID, model.TaskFailed)
+		failExpedited(t, e)
 		db, err := sql.Open("sqlite", "file:"+path)
 		if err != nil {
 			t.Fatal(err)
