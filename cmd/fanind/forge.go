@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/forge/github"
@@ -44,14 +44,10 @@ type forges struct {
 	mirrors *mirrorRuns
 	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
 	book         *verify.Book
-	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
-	learns       prLearnCause   // the cause of a PR's learn task; nil checks none (LR-8)
-	// mirrorDir is the control-side mirror of a remote project; its origin is the repo (RH-8). Nil refuses remote projects.
-	mirrorDir func(config.Project) string
+	reservations prReservations              // the numbers a PR's task reserved; nil checks none (CH-53)
+	learns       prLearnCause                // the cause of a PR's learn task; nil checks none (LR-8)
+	mirrorDir    func(config.Project) string // control-side mirror of a remote project; nil refuses them (RH-8)
 }
-
-// errNoMirror is a remote project the forges have no mirror for.
-var errNoMirror = errors.New("forge: no mirror for the remote project")
 
 var (
 	_ sched.PRGates      = (*forges)(nil)
@@ -380,4 +376,25 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 		return err
 	}
 	return client.DeleteBranch(ctx, repo, branch)
+}
+
+// repo reads owner/name from the origin of p's checkout, or of its mirror for a remote project (RH-8).
+func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
+	dir := p.Path
+	if p.Host != "" && p.Host != config.HostLocal {
+		if f.mirrorDir == nil {
+			return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
+		}
+		dir = f.mirrorDir(p)
+	}
+	argv := []string{gitProgram, "-C", dir, "remote", "get-url", "origin"}
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
+	if err != nil {
+		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL", p.Name, dir, err)
+	}
+	repo, err := doctor.ParseRepo(strings.TrimSpace(string(res.Stdout)))
+	if err != nil {
+		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, dir, err)
+	}
+	return repo, nil
 }

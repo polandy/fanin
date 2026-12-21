@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -31,6 +32,9 @@ import (
 	"github.com/polandy/fanin/internal/triage"
 	"github.com/polandy/fanin/internal/worktree"
 )
+
+// errNoMirror is a remote project the forges have no mirror for.
+var errNoMirror = errors.New("forge: no mirror for the remote project")
 
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 // The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
