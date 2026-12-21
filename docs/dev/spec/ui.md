@@ -109,7 +109,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   all projects. A filter change replaces the history entry (`location.replace`) and paints at once.
 - **Reads.** One `GET /api/v1/stats/view` per filter ([stats](stats.md) "Stats API", SF-44): the summary, the health,
   the breakdowns `merged`, `ci_red_ratio` and the arbiter measures by project, `slot_utilisation` by host, `tokens` by
-  model, `token_cost`, `cost` and `data_from`, kept for 60 s per filter and shown while a newer read runs. A rolling
+  model, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` by model and by size, `token_cost`, `cost` and `data_from`, kept for 60 s per filter and shown while a newer read runs. A rolling
   range sends `range`; This month, Last month, All and Custom send `from` (local midnight as an RFC 3339 instant with
   the browser's offset) and `to` unless it lies in the future (then the window ends now); `tz` is the browser's IANA
   zone, left out when it is UTC; then each `project`. All starts at the view's `data_from` once one answer named it,
@@ -146,6 +146,9 @@ The stats view (`stats.js`), built on [stats](stats.md).
   label, value, target and status. **Utilisation**: slot utilisation and one row per host (busy share, bar on a 0–100%
   scale). **Quality**: first review ready, red CI on PRs and red CI by project (a project above the target has a red
   bar). **Tokens**: tokens and tokens per merged PR with the USD equivalent at list price, and tokens by model with USD, then "Per merged PR": a table of PRs, median and p90 tokens per PR for all, each project and each model, and the merged opus tasks "likely solvable by sonnet" (SF-50); it reads `token_cost` of the same view answer.
+  **Routing** (SF-62): a table by worker model and one by task size class (S, M, L first), each with first review
+  ready, runs and tokens per merged PR; a missing figure is "–". Below 700 px each row is a list of labelled cells
+  without a header row.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
   `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
