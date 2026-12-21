@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -72,17 +72,22 @@ and `git` on PATH in the integration tests.
 
 **RH-13**
 - Each worker host gets one tunnel `ssh -N ... -o ExitOnForwardFailure=yes -R 127.0.0.1:<tunnel_port>:<listen>`;
-  two projects on one host share it.
-- Source: —. Test: —. Mark: CHANGES (new).
+  two projects on one host share it; drain stops every tunnel and waits until its process has ended.
+- Source: —. Test: `internal/hosttunnel` `TestRH13ArgvBindsLoopbackOnly`, `TestRH13ForwardTarget`,
+  `TestRH13OneTunnelPerHost`, `TestRH13DrainStopsEveryTunnelAndWaits`; `cmd/fanind`
+  `TestRH13TunnelHostsOnePerWorkerHost`, `TestRH13StartTunnelsWithoutWorkerHostsStops`. Mark: CHANGES (new).
 
 **RH-14**
 - A tunnel that exits is started again after 5 s, then 10 s, doubling up to 5 min on the manual clock; one that
   stayed up 5 min starts the next backoff at 5 s again.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosttunnel` `TestRH14RestartAfterBackoffDownMeanwhile`, `TestRH14BackoffDoublesToCap`,
+  `TestRH14BackoffResetsAfterLongUptime`, `TestRH14StartFailureBacksOff`. Mark: CHANGES (new).
 
 **RH-15**
-- A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again.
-- Source: —. Test: —. Mark: CHANGES (new).
+- A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again. The tunnel's own
+  state is `down` until a probe of the health route through it answers, then `up`; a failed probe or an exit sets
+  it `down` with the cause.
+- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`. Mark: CHANGES (new).
 
 **RH-16**
 - A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote

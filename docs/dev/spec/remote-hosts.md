@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -132,19 +132,35 @@ has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
 
 ## Reverse tunnel (RH-13 to RH-15)
 
-`fanind` keeps one tunnel per worker host, supervised by `safego.Go`:
+`internal/hosttunnel` keeps one tunnel per worker host (a host that a `loop: fanin` project names and that has a
+`tunnel_port`; two projects on one host share it), each on its own `safego.Go` goroutine:
 
     ssh -N -o BatchMode=yes -o ConnectTimeout=<s> -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R 127.0.0.1:<tunnel_port>:<listen> <address>
 
-- `<listen>` is `fanind`'s own listen address; the remote side binds loopback only, so nothing else on the host's
-  network reaches `fanind`. Every call over it still carries the run token.
+- `<listen>` is the address `fanind` is bound to; an unspecified address (`:7420`, `0.0.0.0`) becomes `127.0.0.1`
+  (`::` becomes `::1`). The remote side binds loopback only, so nothing else on the host's network reaches
+  `fanind`. Every call over it still carries the run token.
+- The process runs through `runtime.Streamer`, as the hc event streams do: a long-lived process without a timeout,
+  killed with its process group when the supervisor stops. The streamer reports no exit code, so the restart log
+  names the end, not the code.
 - `ExitOnForwardFailure=yes`: a port taken on the host ends the tunnel at once instead of a tunnel that forwards
   nothing.
-- When the process ends for any reason, it is started again after `TunnelBackoffMin` (5 s), doubling up to
-  `TunnelBackoffMax` (5 min), on the injected `Clock`; a tunnel that stayed up for `TunnelBackoffMax` resets the
-  backoff. Each restart logs `tunnel restarted` with the host, the exit code and the next wait.
-- The tunnel never spends a worker slot and never ends a run. A stop of `fanind` stops the tunnels; a worker's
-  calls during the gap are refused connections, which the worker MCP already retries.
+- When the process ends for any reason (or cannot start), it is started again after `TunnelBackoffMin` (5 s),
+  doubling up to `TunnelBackoffMax` (5 min), on the injected `Clock`; a tunnel that stayed up for
+  `TunnelBackoffMax` resets the backoff. Each restart logs `tunnel restarted` with the host, the cause and the next
+  wait.
+- `State(host)` is `up` or `down`, with the cause and the time of the last change. A tunnel is `down` from the start
+  until its first probe answers, during its backoff and after a probe that failed; it is `up` once a probe answered.
+  A failed probe leaves the process running. Each change logs `hosttunnel: tunnel state` with the host and the
+  state; no token is logged.
+- The probe confirms the tunnel end to end: one ssh call through the host runner runs
+  `curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:<tunnel_port>/api/v1/health` on the host, `fanind`'s
+  unauthenticated health route. It runs `TunnelProbeFirst` (5 s) after each start, then every `HostProbeEvery`.
+  The health state of Health (`host-probe`, `tunnel_down`) builds on it.
+- The tunnel never spends a worker slot and never ends a run. A stop of `fanind` stops the tunnels after the drain
+  (remote workers call `fanin_verify` and report through the tunnel while `fanind` drains), before the API shuts
+  down, and waits until every ssh process has ended; a worker's calls during the gap are refused connections,
+  which the worker MCP already retries.
 
 ## Runtime (RH-16, RH-17)
 
@@ -262,6 +278,7 @@ Fail closed. Each of these is an error, never an outcome, a judgement or a state
 | `SSHConnectTimeout` | 15 s | every ssh call and the tunnel |
 | `SSHControlPersist` | 10 min | `control_master: true` |
 | `TunnelBackoffMin` / `TunnelBackoffMax` | 5 s / 5 min | tunnel restart |
+| `TunnelProbeFirst` | 5 s | first tunnel probe after a start |
 | `HostProbeEvery` | 30 s | health probe |
 
 ## Not yet

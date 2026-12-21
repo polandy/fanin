@@ -3,7 +3,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -295,30 +294,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("%w: listen %q: %w; set listen in fanin.yaml of %s to a free host:port", errListen, cfg.Listen, err, *cfgPath)
 	}
-	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d) })
-}
-
-// drainDaemon drains fanind once it is told to stop: the scheduler takes no new lease and ends once its activities
-// have, then the verify runs in flight finish; drain_timeout bounds the whole wait (SCENARIOS RP-17, RP-18).
-func drainDaemon(live *config.Live, loopDone <-chan struct{}, log *slog.Logger, d deps) {
-	timeout := cmp.Or(live.Current().DrainTimeout.Std(), config.DefaultDrainTimeout)
-	log.Info("fanind: draining before the stop", "drain_timeout", timeout)
-	d.drain.Stop()
-	deadline := d.clock.After(timeout)
-	if loopDone != nil {
-		select {
-		case <-loopDone:
-		case <-deadline:
-			log.Warn("fanind: drain_timeout passed before the scheduler ended; stopping it")
-			return
-		}
-	}
-	select {
-	case <-d.drain.VerifyIdle():
-		log.Info("fanind: drained")
-	case <-deadline:
-		log.Warn("fanind: drain_timeout passed with verify runs in flight; cutting them", "runs", d.drain.Verifying())
-	}
+	tunnels := startTunnels(ctx, cfg, ln.Addr().String(), log, d)
+	defer tunnels.Stop()
+	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); tunnels.Stop() })
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
