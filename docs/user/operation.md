@@ -219,6 +219,7 @@ and answer 410.
   question naming the chain it blocks. If main's CI goes red on its own, fanind opens the ci hold itself within 5
   minutes (see Holds and pauses); `fanin hold add ci --project <p> --fix <task>` opens one by hand at once.
 - A ready lane task that has a lane slot but cannot start (a stop hold, no free physical slot, an unreadable store) is reported at once: one `fix_blocked` event with the reason and one owner question naming the cause and the command that clears it (for a stop hold, `fanin hold lift`). A `no_slot` question stays open while no slot is free and closes when the task starts, which happens on its own as soon as a running task frees a slot; you need not answer it. A lane task that waits for a lane slot behind running lane tasks is not reported. The snapshot's per-project `fix_lane` shows the oldest lane task with its `blocked_reason`.
+- A lane task you resume after it parked does not keep its old slot: it waits in lane order and takes the next free lane slot, so two tasks resumed at once never wait on each other. On every pass fanind checks that no lane slot is held by a task that has no active run while other lane tasks wait, and that no tasks wait on each other in a circle (through `after`, the lane or a hold). A stale slot is freed at once and the oldest waiting lane task starts; a circle of `after` edges or holds is left for you to break. Either way you get one note starting `scheduler invariant violated` and the task carries a `sched_invariant_violated` event.
 - `go` and `task cancel` act in two steps (ADR-0023). With the owner token (`$FANIN_TOKEN`) they only ask: the
   command checks the task as before (a refusal still exits 1) and prints `<task>: <go|cancel> waits for the owner's
   confirmation <id> until <time>; approve: fanin confirm <id>, deny: fanin deny <id>`. Nothing changes until you run
@@ -307,6 +308,11 @@ and answer 410.
   pipeline inspector, the phone's task page) and in its Queue view action bar; a task that already waits in the lane
   has **Start now…**. The inline confirm needs a reason, has **Start now** checked by default and shows a refusal or a
   duplicate match (with **Fix lane anyway**, the `--force`) in place; Cancel sends nothing.
+- The other queue commands (`task priority`, `task move`, `task lane`) are in the web UI too: a queued task has
+  **Queue…** next to **Fix lane…** (task page, pipeline inspector, Queue view action bar). One inline confirm offers
+  Priority (high, normal, low), Move (top, bottom, before or after another ready task) and Lane (only in a project with
+  lanes), says in a sentence what changes, and sends only on **Apply**; a refusal (not queued, owner token missing,
+  unknown lane) shows in the bar and Cancel sends nothing.
 - One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)
   and the fix tasks it would create itself (suspect fix, ci-hold fix) with the project's open lane tasks. A match is
   the same CI cause (check, kind and failing tests), a shared test name (`TestFoo`) or a shared repository file path
@@ -1085,8 +1091,10 @@ for each run; without them the command refuses to start and names the missing va
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. A remote worker must use it; a local one may. Until the remote delivery
-  ships, fanind refuses every call with a `delivery_failed` error.
+  failed delivery is an error, never a PR. A remote worker must use it; a local one may. For a remote run fanind
+  fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
+  control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
+  a `delivery_failed` error and is never forced; a second call reuses the open PR.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

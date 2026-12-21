@@ -65,6 +65,9 @@ func (f *fakeAdmissionHost) holdProject(_ context.Context, project string, _ *sl
 }
 
 func (f *fakeAdmissionHost) checkLiveness(context.Context) error { f.live++; return nil }
+func (f *fakeAdmissionHost) checkInvariants(context.Context, config.Project) (bool, error) {
+	return false, nil
+}
 func (f *fakeAdmissionHost) fillFirst(context.Context, config.Project) error {
 	return nil
 }

@@ -159,9 +159,10 @@ exemption. An unreadable task, run, hold or suspect row fails the step and spawn
 
 The fix lane (`fixLane`) is the fix task of a ci hold plus every open task with `tasks.fix_lane` set: the suspect
 fix of `queueSuspectFix` and a task added with `--fix-for`. It takes the extra slots (`fix_lane_slots` past
-`max_parallel`), and `fixLaneBusy` holds a task back once that many other lane tasks run, are gating or are being
-picked; a parked one holds no slot: paused, `needs_owner`, failed, or gating behind a hold that stops its merge,
-classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The fix task of an active ci hold is never
+`max_parallel`), and `fixLaneBusy` holds a task back once that many other lane tasks hold a recorded slot or are
+being picked; a parked one holds no slot: paused, `needs_owner`, failed, or gating behind a hold that stops its merge,
+classed by `model.ClassOf` as the PR lane does (CH-19, CH-20, CH-26). The slots are recorded, never derived (FX-4,
+[Lane slots and the waits-for invariant](#lane-slots-and-the-waits-for-invariant-fx-4-to-fx-6)). The fix task of an active ci hold is never
 refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parallel + fix_lane_slots`
 (`holdFixExtraSlots`), given to no other lane task (CH-28). A ready lane task that waits for a slot gets the skip
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
@@ -169,6 +170,34 @@ hold answer fails the step and starts nothing (CH-29). A lane task that fixes a 
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
+
+### Lane slots and the waits-for invariant (FX-4 to FX-6)
+
+Who occupies the fix lane is the table `lane_slots` (one row per occupant: task, project, lane `fix`, since), read by
+`laneHolders` through `Store.LaneOccupants` and by the snapshot's waiting lines through `LaneOccupantsByProject` with the slot count `project_info.fix_lane_slots`.
+`writeRun` takes the slot of a lane task in the transaction that sets it running and writes its run
+(`Tx.TakeLaneSlot`, idempotent); `Tx.setTaskState` releases it in the transaction of every move to a state
+`model.LeavesLane` names (`needs_owner`, `paused`, `failed`, `post_merge`, done, canceled). A resumed lane task is
+queued without a slot and competes for one in lane order like any waiting lane task, in the lane's own slots past
+`max_parallel`, so it starts ahead of ordinary tasks without re-claiming a slot it gave up. The fill re-reads the
+slots before each pick, so two resumes in the same tick start at most as many runs as free slots; a queued task with
+an old run is never a holder by itself, which made two resumed lane tasks wait on each other before (seen
+2026-12-21). The serial `lanes` of `serial_parallel` stay derived from the open PRs (`model.Admit`): a holder there is
+always admitted to continue its own PR, so it cannot wait on itself, and the invariant check below watches the fix
+lane, where it could.
+
+After each project's fill, `fillChecked` runs `checkInvariants` (`internal/sched/lane_invariant.go`). It builds the
+waits-for graph (`model.WaitsFor`): a ready lane task the full lane keeps back waits on each holder, a queued task on
+each open task of its `after`, and a ready task a dispatch hold keeps back on the hold's open fix task (read only
+while a hold names a fix task). Two violations count. A **stale occupant** is a holder that is queued with no live run
+and no picker while a lane task waits: one transaction frees its slot and appends `sched_invariant_violated`
+(`kind=stale_occupant`), and the project is filled again, which starts the oldest waiting lane task (FX-5). A **wait
+cycle** (`WaitsFor.Cycle`, the first in ID order, starting at its smallest ID) appends `sched_invariant_violated`
+(`kind=wait_cycle`) on that task (FX-6); a cycle of `after` edges or holds alone is not changed, since only the owner
+drops a dependency or lifts a hold. Each new violation sends one owner note (`InvariantNotePrefix`, notify key per
+violation); the scheduler keeps the standing violations' keys per project and forgets those that cleared, so a
+violation that comes back is reported again. An unreadable read, or a failed release or event write, fails the
+project's step like a failed fill (FP-12).
 
 Start now (CH-63): `fill` first runs `fillStartNow`, before the ordinary pass and also for a paused project. It
 takes the ready tasks with `tasks.start_now` (`Store.StartNowTasks`; set by the owner's expedite with `now`, OA-95) in

@@ -624,6 +624,35 @@ walk (Needs you) does not offer it; its cards keep one row of owner actions.
 - **Size.** In the Now box the action button, the bar's buttons, field and checkbox label are at least 44 px at every
   width; in the Queue view they are on a phone. The bar wraps; nothing scrolls sideways at 1440, 1194 and 390 px.
 
+### Queue commands (SCENARIOS UI-R58)
+
+The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.md)) in the web UI, one task at a time,
+`queuecmd.js` (the fix lane of the section above keeps its own confirm). Mockup:
+[queue-commands](../mockups/queue-commands/index.html).
+
+- **Where.** A task in state `queued` (a blocked or parked one is queued too) shows **Queue…** after **Fix lane…** in the Now box of the task page
+  and the pipeline inspector, and in the action bar of a ready or waiting Queue view row; a running, gated, paused or
+  finished task shows none (the API refuses those with 409). The review walk does not offer it. The one-click Top, Up,
+  Down and High/Normal of the Queue view stay; they have their Undo.
+- **The one confirmation.** The button opens an inline bar under the action row (never a sheet or dialog) with the command
+  buttons Priority, Move and Lane (`aria-pressed`; Lane only when `project_info[].lanes` is not empty), the command's
+  field, one sentence naming what changes and **Apply** and Cancel. Priority: a select of high, normal and low, "Set q1
+  from normal to low? It is picked after every high and normal task of p."; Move: Place (Top, Bottom, Before…, After…) and,
+  for the last two, the other ready tasks of the project from `GET /api/v1/queue` as "id · #pick", "Move q1 after q3 of its
+  priority lane in p? It never passes the fix lane or a higher priority."; Lane: a select of the project's lanes, "Move q3
+  to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
+  current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
+- **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While
+  it is in flight the bar is disabled. A refusal (409 not queued, 400 invalid lane or place, 403 owner only, an unreachable
+  daemon) stays in the bar as "<id> was not changed: <API message>" and Apply can be pressed again; a 401 opens the
+  sign-in as for every owner action.
+- **Done.** The page reads the snapshot again. The task page and inspector show the status line "<id> changed: <ack>.";
+  the Queue view reads the queue again, shows it in the effect line and returns focus to the row's Actions button. There
+  is no Undo for these commands: the owner asked for a confirmation, and a reorder through a select is easy to get wrong
+  (the Queue view's one-click moves keep their Undo).
+- **Size.** Buttons, selects and the Queue… button are at least 44 px at every width; the bar wraps and nothing scrolls
+  sideways at 1400, 1194 and 390 px.
+
 ## Type scale and target sizes (SCENARIOS UI-R14b)
 
 - **Scale.** `style.css` defines the scale as custom properties next to the color tokens: `--fs-meta/-sec/-body/-title`
@@ -1174,6 +1203,7 @@ and tile, the review order (question, go, Confirm, hold), the sentence, Approve 
 touch, the "asks you" pill in the band, the card first in the drawer and on the task page, Approve without an
 Authorization header, the unlock dialog after a 401 (token once to the session route, nothing stored), a 409 in the
 notice, and Go and Cancel task answering with the card.
+`scripts/render/queuecmd.test.js` (UI-R58, also 360x800): Priority (high, normal, low), Move (top, bottom, before, after) and Lane from the task page and the Queue view behind one confirm, the refused cases (owner only, invalid lane, not queued), no request before Apply, 44 px targets and no sideways scroll at 1400, 1194 and 390 px.
 `scripts/render/confirm.test.js`: arm, countdown, disarm after 4 s on the injected clock, confirm, a digit alone sends nothing, a touch tap sends nothing until Send, one-button rows and the review footer, per view (UI-R07).
 `scripts/render/drawer.test.js`: the inspector in a real browser against a stub daemon: scroll into view and exact restore on close, the empty state after Escape, the request of each action, the confirm click for go and lift (UI-14); the head layout, focus to the title and back on Escape, focus and scroll across a live re-render, width and node clearance (UI-R04b).
 `scripts/render/queueview.test.js`: the Queue view at 1400 px and on a 390 px phone: nav and tab, order, positions and reasons, folds, open and fold all, URL filters, search with dimmed context, the entry links from the Pipeline, the phone card and the task page, 44 px targets, no sideways scroll, the read error with Retry (UI-R30).

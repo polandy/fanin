@@ -124,3 +124,12 @@
 .now .qa-expedite, .now .fl-bar button, .now .fl-bar input:not([type=checkbox]), .now .fl-now { min-height: var(--target); }
 .now .fl-now input { width: 20px; height: 20px; }
 @media (max-width: 1099px) { .fl-now { min-height: var(--target); flex: 1 1 100%; } .qv-confirm .qa-exp-force { min-height: var(--target); } }
+/* The shared queue command confirm (docs/dev/spec/ui.md "Queue commands", SCENARIOS UI-R58). */
+.qc-cmds { display: flex; flex-wrap: wrap; gap: var(--sp-2); flex: 1 1 100%; }
+.qc-cmd[aria-pressed=true] { border-color: var(--accent, currentColor); font-weight: 700; text-decoration: underline; }
+.qc-field { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-meta); }
+.qc-field select { min-width: 0; max-width: 100%; }
+.qc-done { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); }
+.now .qc-bar { padding: var(--sp-2) 0 0; }
+.qc-bar button, .qc-bar select, .now .qa-queue { min-height: var(--target); }
+@media (max-width: 1099px) { .qc-field { flex: 1 1 100%; } .qc-field select { flex: 1; } }

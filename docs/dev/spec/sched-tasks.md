@@ -91,7 +91,7 @@ The verdict lines in this spec are `GateVerdict.Line()`: the event detail is the
 A plan task (`fanin task add --plan`) runs no worker. `begin` runs `Deps.Planner` in the background on the task's
 slot. A valid plan is stored and asked as an owner question of kind `plan`, and the task waits in `needs_owner`. Once
 answered it is queued again: `approve` queues the revision's tasks and ends it done, `drop` ends it done, and any
-other text runs the planner for the next revision. A bad plan, a refused plan task, or a nil `Deps.Planner` or
+other text runs the planner for the next revision. A bad plan (a scope path missing on the base branch is sent back to the planner once, PL-8), a refused plan task, or a nil `Deps.Planner` or
 `Deps.Owner` ends it failed with `plan failed: …` and a note. A plan run that ends in error once a stop is seen is no plan failure: the drain waits for the run within `drain_timeout`, and the task stays queued with a `plan_requeued` event, so the next start runs the same revision again (PL-6); a refused event write fails the task as above. Details in the [plan spec](plan.md).
 
 ## Opencode delivery (OC-1, OC-2, OC-6, OC-18, OC-19, CF-4)
