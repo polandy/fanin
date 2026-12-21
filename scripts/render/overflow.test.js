@@ -7,7 +7,7 @@ const H = require('./helpers.js');
 const O = require('./overflow.lib.test.js');
 
 const PROJECTS = ['alpha', 'beta-service', 'gamma-long-project-name', 'delta', 'epsilon-web', 'zeta-ops', 'eta-infra', 'theta-data'];
-const ROUTES = ['#now', '#projects', '#pipeline', '#queue', '#decisions', '#stats', '#stats/merged', '#hosts', '#needs', '#new', '#task/run1', '#verify/alpha', '#formal/alpha', '#task/nope',
+const ROUTES = ['#now', '#projects', '#pipeline', '#queue', '#decisions', '#stats', '#stats/merged', '#hosts', '#deploy', '#needs', '#new', '#task/run1', '#verify/alpha', '#formal/alpha', '#task/nope',
   // the anchored accordion open (UI-R53): a card with its longest list, task page sections
   '#projects?open=harbor&section=waiting', '#task/run1?section=activity', '#task/run1?section=checks', '#task/run1?section=details'];
 

@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/drain"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -61,6 +62,9 @@ type ProjectPlacement struct {
 // KindResolver returns the effective worker kind and its runtime for a task of project; both are empty when the
 // project or the kind is unknown.
 type KindResolver func(project, taskKind string) (kind, runtime string)
+
+// MainChecker returns the self-deploy project's name and the head of its base branch with the checks on it.
+type MainChecker func(ctx context.Context) (project string, head forge.BranchHead, err error)
 
 // ProjectResolver returns the config part of a project's info: host, forge, worker kind, runtime, slots and
 // colour. An error means the project's config cannot be read or the project left the config.
@@ -157,6 +161,8 @@ type Config struct {
 	StateDir string
 	// PRLinks links a gate verdict's PR on its forge; without it every pr_url stays empty.
 	PRLinks PRLinker
+	// MainChecks reads the self-deploy project's main head and its checks; nil when self-deploy is off (SCENARIOS DP-20).
+	MainChecks MainChecker
 	// ForgeLinks gives the forge links of project's repo (the verdict's, else the project's own when repo is empty);
 	// without it the task read carries none.
 	ForgeLinks ForgeLinker

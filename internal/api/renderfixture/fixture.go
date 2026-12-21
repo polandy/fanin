@@ -5,6 +5,7 @@ package renderfixture
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,8 @@ import (
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/deploy"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -205,13 +208,50 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: runs directory: %w", err)
 	}
-	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, OwnerToken: token, Clock: f.clock, Registry: reg,
+	stateDir, err := f.deployState()
+	if err != nil {
+		return nil, err
+	}
+	h, err := api.New(api.Config{Source: f.Source(), RunsDir: runsDir, StateDir: stateDir, MainChecks: fixtureMain, OwnerToken: token, Clock: f.clock, Registry: reg,
 		Projects: func() []string { return f.Projects }, Kinds: f.Kind, ProjectInfo: f.Project, Fleet: fleet(f.Hosts),
 		Placement: f.placement, Queue: f.queue, Decisions: decisionReader{f}, StatsRead: statsReader{f}, StatsMarkers: markerReader{f}, Learn: learnReader{f}, Lessons: lessonsReader{f}, VerifyViews: verifyViews{}})
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
 	return &errorSwitch{next: asOwner(token, h)}, nil
+}
+
+// The fixture's deploy: the commit built, the newer merged head and its tasks.
+const (
+	fixtureDeployed = "3f9a1c2d04b7"
+	fixtureHead     = "a81c05e9d3120b77"
+	fixtureTitle    = "feat(ui): owner queue commands in the web UI"
+	fixtureProject  = "fanin"
+	deployAge       = 5 * time.Hour
+)
+
+// deployState writes the deploy record of the fixture: deployed five hours ago, two merges behind main.
+func (f *Fixture) deployState() (string, error) {
+	dir, err := os.MkdirTemp("", "fanin-render-state-")
+	if err != nil {
+		return "", fmt.Errorf("renderfixture: state directory: %w", err)
+	}
+	steps := []error{
+		deploy.Mark(dir, fixtureDeployed, true, f.clock.Now().Add(-deployAge)),
+		deploy.MarkMerged(dir, "7be2f0a91c44", "fixture-task-1"),
+		deploy.MarkMerged(dir, fixtureHead, "fixture-task-2"),
+	}
+	if err := errors.Join(steps...); err != nil {
+		return "", fmt.Errorf("renderfixture: deploy record: %w", err)
+	}
+	return dir, nil
+}
+
+// fixtureMain is a red main head: one check failed.
+func fixtureMain(context.Context) (string, forge.BranchHead, error) {
+	at := time.Time{}
+	return fixtureProject, forge.BranchHead{SHA: fixtureHead, Title: fixtureTitle, Checks: []forge.Check{
+		{Name: "lint", State: forge.CheckSuccess, UpdatedAt: at}, {Name: "render", State: forge.CheckFailure, UpdatedAt: at}}}, nil
 }
 
 // asOwner sends every request that carries no credential as the owner: the fixture serves fake data to a browser

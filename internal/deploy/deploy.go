@@ -26,12 +26,13 @@ const fileMode = 0o644
 // ErrBadCommit is a commit that is empty or not a hex string.
 var ErrBadCommit = errors.New("deploy: bad commit")
 
-// State is the record: Merged is the newest merged commit, Deployed the one the last successful deploy built,
-// Pending the merged tasks whose fix no deploy has built yet.
+// State is the record: Merged is the newest merged commit, Deployed the one the last successful deploy built and
+// DeployedAt when it did, Pending the merged tasks whose fix no deploy has built yet.
 type State struct {
-	Merged   string    `json:"merged,omitempty"`
-	Deployed string    `json:"deployed,omitempty"`
-	Pending  []Pending `json:"pending,omitempty"`
+	Merged     string    `json:"merged,omitempty"`
+	Deployed   string    `json:"deployed,omitempty"`
+	DeployedAt time.Time `json:"deployed_at,omitzero"`
+	Pending    []Pending `json:"pending,omitempty"`
 }
 
 // Pending is a merged task that is not deployed yet and the commit of its newest merge (SCENARIOS DP-16).
@@ -74,9 +75,9 @@ func Write(stateDir string, s State) error {
 	return nil
 }
 
-// Mark records commit as the merged head (deployed false) or as deployed (true); the other field stays. A deploy
-// clears only the pending entries at commit itself; MarkDeployed clears those the commit covers.
-func Mark(stateDir, commit string, deployed bool) error {
+// Mark records commit as the merged head (deployed false) or as deployed at at (true); the other fields stay. A
+// deploy clears only the pending entries at commit itself; MarkDeployed clears those the commit covers.
+func Mark(stateDir, commit string, deployed bool, at time.Time) error {
 	if err := CheckCommit(commit); err != nil {
 		return err
 	}
@@ -86,6 +87,7 @@ func Mark(stateDir, commit string, deployed bool) error {
 	}
 	if deployed {
 		s.Deployed = commit
+		s.DeployedAt = at
 		s.Pending = slices.DeleteFunc(s.Pending, func(p Pending) bool { return Same(p.Commit, commit) })
 	} else {
 		s.Merged = commit
@@ -93,9 +95,9 @@ func Mark(stateDir, commit string, deployed bool) error {
 	return Write(stateDir, s)
 }
 
-// MarkDeployed records commit as deployed and clears the pending entries covered reports as built into it; a task
+// MarkDeployed records commit as deployed at at and clears the pending entries covered reports as built into it; a task
 // merged after commit stays pending. An error from covered leaves the record unchanged.
-func MarkDeployed(stateDir, commit string, covered func(merge string) (bool, error)) error {
+func MarkDeployed(stateDir, commit string, at time.Time, covered func(merge string) (bool, error)) error {
 	if err := CheckCommit(commit); err != nil {
 		return err
 	}
@@ -114,6 +116,7 @@ func MarkDeployed(stateDir, commit string, covered func(merge string) (bool, err
 		}
 	}
 	s.Deployed = commit
+	s.DeployedAt = at
 	s.Pending = keep
 	return Write(stateDir, s)
 }

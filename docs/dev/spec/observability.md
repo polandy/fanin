@@ -73,6 +73,10 @@ ticker (`Feeder.Run`, every quarter of the interval) feeds instead, so the unit'
 `go build`, else `unknown`. `GET /api/v1/health` and the snapshot carry `commit` next to `version`, the metric
 `fanin_build_info` has the `commit` label, and `fanin status` leads with `fanind <version> (<commit>)`.
 
+### Deploy status (scenario DP-20)
+
+What an operator reads to answer "is main deployed, and is main healthy": `snapshot.deploy` (`running`, `merged`, `deployed`, `deployed_at`, `behind`, `pending`) and `snapshot.drain.deploy`, plus `GET /api/v1/deploy/main` for the CI state of the self-deploy project's main head. The web view [Deploy status](ui.md#deploy-status-scenario-ui-r59) shows them together. `deployed_at` is the time `fanin deploy deployed` recorded; the record file keeps it as `deployed_at`.
+
 ## Token accounting (scenario OB-6)
 
 The `token_usage` table is the ledger; `run_phase` holds the phase each run is in. Headless calls (pick, plan,

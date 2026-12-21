@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/reload"
 	"github.com/polandy/fanin/internal/sched"
@@ -112,4 +114,21 @@ func queuesOf(s *sched.Scheduler) func() []model.ProjectQueue {
 		return nil
 	}
 	return s.Queues
+}
+
+// mainChecksOf reads the main head and checks of the current config's self-deploy project; without one it
+// answers api.ErrSelfDeployOff (SCENARIOS DP-20).
+func mainChecksOf(src config.Source, f *forges) api.MainChecker {
+	return func(ctx context.Context) (string, forge.BranchHead, error) {
+		sd := src.Current().SelfDeploy
+		if sd == nil {
+			return "", forge.BranchHead{}, api.ErrSelfDeployOff
+		}
+		p, ok := src.Current().Project(sd.Project)
+		if !ok {
+			return sd.Project, forge.BranchHead{}, fmt.Errorf("self_deploy.project %q is not a configured project; fix fanin.yaml", sd.Project)
+		}
+		head, err := f.BaseChecks(ctx, p)
+		return sd.Project, head, err
+	}
 }

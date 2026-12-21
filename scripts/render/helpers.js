@@ -201,12 +201,12 @@ async function statsView(stats, params, projects) {
   return { summary, health, breakdowns, token_cost: tokenCost, cost, ...(cost && cost.data_from ? { data_from: cost.data_from } : {}) };
 }
 
-async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue } = {}) {
+async function startDaemon({ snapshot = snapshotOf, command = null, whoami = null, stats = emptyStats, queue = emptyQueue, deployMain = null } = {}) {
   const posts = [];
   const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, decisions: [], decisionsAnswer: null, decisionReads: [], details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, deployMain, deployMainReads: 0, whoamiCalls: 0, decisions: [], decisionsAnswer: null, decisionReads: [], details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const liveViews = new Set();
   // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
@@ -272,6 +272,11 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       liveViews.add(res);
       liveChanged();
       res.on('close', () => { if (liveViews.delete(res)) state.liveCloses++; liveChanged(); });
+    } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/deploy/main') {
+      // state.deployMain() answers {status, body}; none is the daemon without self_deploy, a 404.
+      state.deployMainReads++;
+      const a = state.deployMain && state.deployMain();
+      if (a) json(res, a.status, a.body); else json(res, 404, apiError('not_found', 'self-deploy is off: set self_deploy in fanin.yaml'));
     } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/decisions') {
       // state.decisions are the log's rows (any order); GET filters them like the daemon and pages them newest first. A
       // state.decisionsAnswer() that returns {status, body} replaces the answer.

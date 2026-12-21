@@ -41,6 +41,7 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts 
 | `#formal-run/<run>` | One run's formal results from `GET /api/v1/runs/{id}/formal` (FV-15, FV-16): per area the outcome, tool, bounds, sync and head, the counterexample as a numbered step list and, when a state graph is stored, a state chart as inline SVG (`formalgraph.js` lays it out in columns by distance from the first state, no library). A graph above `FORMAL_NODE_CAP` = 40 states is cut to the first 40 and the edges between them, with the note "Truncated: showing the first 40 of N states". Every text is set as text. `formal.js`, `formalgraph.js` and `formal.css` hold it; `scripts/render/formal.test.js` checks it in a browser. |
 | `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
 | `#hosts` | One card per host (ST-3), see below. |
+| `#deploy` | The read-only [Deploy status](#deploy-status-scenario-ui-r59) view; a link "Deploy status" in the ⋯ menu, no nav entry and no tab. |
 | `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), then the sections as one [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R52), all closed at first and one open at a time, each head with its summary line: **Activity** (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), **Checks and evidence** (verify block and evidence panel), **Task text** (the prompt and "Edits (n)"), **Details** (id, revision, shape, model, branch, runs; "Decisions: none" without decisions); with decisions the section **Decisions (n)** comes first (UI-R54). `#task/<id>?section=<decisions|activity|checks|text|details>` opens that section; an unknown one opens nothing. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
@@ -48,6 +49,10 @@ specified, not built: [agent-ui](agent-ui.md).
 
 The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
 specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
+
+The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
+group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
+[concept](../mockups/operator-run/concept.md#what-the-owner-sees).
 
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
@@ -182,6 +187,18 @@ The stats view (`stats.js`), built on [stats](stats.md).
   motion). Nothing finished in the range (every measure but slot utilisation without samples): "No finished work in
   this range" with "Show 30 days, all projects". Six cards in a row on a wide screen, fewer as it narrows (no breakpoint of its own), 2 on the phone; no sideways
   scroll at 390 px. All styles go through classes and the CSSOM (CSP: no inline style).
+
+### Deploy status (scenario UI-R59)
+
+Mockup: [deploy-status](../mockups/deploy-status/index.html). The view `#deploy` (`deploy.js`) is read-only: it has no button, because a deploy stays with the owner and the self-deploy command. One `.card.deploy-view` lists rows (`.deploy-row[data-row]`):
+
+- **Running fanind** and **Deployed**: the running build commit and `snapshot.deploy.deployed`, 12 characters.
+- **Main head**: `head` and `title` of `GET /api/v1/deploy/main` ([api](api.md)) with a chip: *up to date* (`data-state=current`) or *n merges behind* (`behind`, n = `snapshot.deploy.pending`).
+- **CI of main**: the chip `green`, `red`, `running` (pending) or `unknown`; a red head names its failing checks. An unreadable forge (502) shows `unknown` with the API's message, never a verdict.
+- **Last deploy**: `snapshot.deploy.deployed_at` as local time and "n h ago"; "not recorded" before the first deploy that stamped it.
+- **Self-deploy**: from `snapshot.drain`: *Not draining*; *Draining* with "waiting on n in flight" (the verifying runs and the activity leases) and the drain's `until`; *Ready* when it drains and nothing is in flight, the state `fanin deploy ready` answers ready for.
+
+A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its merge commit and its live runs; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
 
 ### Hosts (`snapshot.hosts`)
 
