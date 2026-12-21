@@ -1,11 +1,13 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // lanesHarness is a serial_parallel lanes project with a ui lane and the default lane backend, two slots and room
@@ -70,9 +72,9 @@ func TestSerialLanesAdmit(t *testing.T) {
 		h.assertQueued("a2")
 	})
 
-	t.Run("CH-64_a_parked_pr_holder_keeps_its_lane", func(t *testing.T) {
+	t.Run("CH-64_a_paused_pr_holder_keeps_its_lane", func(t *testing.T) {
 		h := lanesHarness(t)
-		h.seedOpenPR("a1", model.TaskNeedsOwner)
+		h.seedOpenPR("a1", model.TaskPaused)
 		h.sql(`UPDATE tasks SET lane = 'ui' WHERE id = 'a1'`)
 		h.start()
 		h.addTask(inLane("a2", "ui"))
@@ -81,6 +83,90 @@ func TestSerialLanesAdmit(t *testing.T) {
 		}
 		h.addTask(inLane("a3", "backend"))
 		h.until(h.runIn(RunID("a3", 1), model.RunWorking))
+		h.assertQueued("a2")
+	})
+}
+
+// ownerIn seeds id as a needs_owner holder with an open PR in lane.
+func (h *harness) ownerIn(id model.TaskID, lane string) {
+	h.t.Helper()
+	h.seedOpenPR(id, model.TaskNeedsOwner)
+	h.sql(fmt.Sprintf(`UPDATE tasks SET lane = '%s' WHERE id = '%s'`, lane, id))
+}
+
+// greenVerdict stores a green gate verdict of id.
+func (h *harness) greenVerdict(id model.TaskID) {
+	h.t.Helper()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: id,
+			Detail: "green", Attrs: model.Attrs{model.AttrVerdict: string(model.VerdictGreen)}})
+		return err
+	})
+}
+
+// see SCENARIOS CH-77
+func TestSerialLanesParkOwnerWait(t *testing.T) {
+	t.Run("CH-77_the_next_task_of_the_lane_starts_while_the_holder_waits_on_the_owner", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.ownerIn("a1", "ui")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+	})
+
+	t.Run("CH-77_the_parked_holder_resumes_ahead_of_new_starts_after_the_answer", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.ownerIn("a1", "ui")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
+		h.addTask(inLane("a3", "ui"))
+		h.assertQueued("a3")
+		h.sql(`UPDATE tasks SET state = 'queued' WHERE id = 'a1'`)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: projAlpha, TaskID: "a1"})
+			return err
+		})
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.assertQueued("a3")
+		if got, want := h.queueWait("a3"), "lane ui busy"; got != want {
+			t.Errorf("a3 queue wait = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("CH-77_at_max_parked_prs_the_holder_keeps_the_slot", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.ownerIn("a1", "ui")
+		h.ownerIn("b1", "backend")
+		h.ownerIn("b2", "backend")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
+			t.Errorf("a2 queue wait = %q, want %q", got, want)
+		}
+		h.assertQueued("a2")
+	})
+
+	t.Run("CH-77_a_strictly_serial_project_keeps_the_holder_and_queues_everything", func(t *testing.T) {
+		h := newHarness(t, serialTwoSlots())
+		h.ownerIn("a1", "ui")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		if got := h.queueWait("a2"); got == "" {
+			t.Errorf("a2 queue wait is empty, want the serial wait")
+		}
+		h.assertQueued("a2")
+	})
+
+	t.Run("CH-77_a_holder_whose_gate_is_green_keeps_the_slot", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.ownerIn("a1", "ui")
+		h.greenVerdict("a1")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		if got, want := h.queueWait("a2"), "lane ui busy"; got != want {
+			t.Errorf("a2 queue wait = %q, want %q", got, want)
+		}
 		h.assertQueued("a2")
 	})
 }
