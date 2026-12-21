@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -43,20 +44,48 @@ func TestAC17TaskHistoryCommands(t *testing.T) {
 			}
 		}
 	})
-	t.Run("AC-17_task_events_pages_oldest_first", func(t *testing.T) {
+	t.Run("AC-17_task_events_newest_limit_oldest_first", func(t *testing.T) {
 		all, err := st.Events(ctx, "d3")
 		if err != nil || len(all) < 2 {
 			t.Fatalf("events of d3: %d, %v", len(all), err)
 		}
-		code, out, errOut := taskRun(t, url, argTask, taskEvents, "d3", "--limit", "1")
-		lines := strings.Split(strings.TrimSpace(out), "\n")
-		if code != cli.ExitOK || len(lines) != len(all) {
-			t.Fatalf("exit %d, out %q, stderr %q; want %d lines", code, out, errOut, len(all))
-		}
-		for i, ev := range all {
-			if want := fmt.Sprintf("%d\t", ev.Seq); !strings.HasPrefix(lines[i], want) || !strings.Contains(lines[i], string(ev.Type)) {
-				t.Errorf("line %d = %q, want seq %d and type %s", i, lines[i], ev.Seq, ev.Type)
+		for _, limit := range []int{1, len(all) - 1, len(all), len(all) + 5} {
+			code, out, errOut := taskRun(t, url, argTask, taskEvents, "d3", "--limit", fmt.Sprint(limit))
+			want := all[max(0, len(all)-limit):]
+			lines := strings.Split(strings.TrimSpace(out), "\n")
+			if code != cli.ExitOK || len(lines) != len(want) {
+				t.Fatalf("limit %d: exit %d, out %q, stderr %q; want %d lines", limit, code, out, errOut, len(want))
 			}
+			for i, ev := range want {
+				if w := fmt.Sprintf("%d\t", ev.Seq); !strings.HasPrefix(lines[i], w) || !strings.Contains(lines[i], string(ev.Type)) {
+					t.Errorf("limit %d line %d = %q, want seq %d and type %s", limit, i, lines[i], ev.Seq, ev.Type)
+				}
+			}
+		}
+	})
+	t.Run("AC-17_task_events_default_limit", func(t *testing.T) {
+		const extra = wire.ListPageSize + 20
+		if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			for range extra {
+				if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventUndriven, Project: projAlpha, TaskID: "d3", Detail: "x"}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		all, err := st.Events(ctx, "d3")
+		if err != nil || len(all) <= wire.ListPageSize {
+			t.Fatalf("events of d3: %d, %v", len(all), err)
+		}
+		code, out, errOut := taskRun(t, url, argTask, taskEvents, "d3")
+		lines := strings.Split(strings.TrimSpace(out), "\n")
+		if code != cli.ExitOK || len(lines) != wire.ListPageSize {
+			t.Fatalf("exit %d, %d lines, stderr %q; want %d", code, len(lines), errOut, wire.ListPageSize)
+		}
+		if w := fmt.Sprintf("%d\t", all[len(all)-1].Seq); !strings.HasPrefix(lines[len(lines)-1], w) {
+			t.Errorf("last line = %q, want the newest event %s", lines[len(lines)-1], w)
 		}
 	})
 	t.Run("AC-17_usage_errors", func(t *testing.T) {
