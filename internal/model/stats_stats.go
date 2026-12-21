@@ -7,7 +7,7 @@ import (
 )
 
 // FactsVersion is the version of the derivation; a stored version below it makes the facts be rebuilt at start.
-const FactsVersion = 6
+const FactsVersion = 7
 
 // KindUnknown is the nudge kind of a legacy event whose detail the parser does not know.
 const KindUnknown = "unknown"
@@ -128,6 +128,9 @@ type TaskFacts struct {
 	// Legacy is set when a row of the facts was read from free text.
 	Legacy  bool
 	Version int
+	// RunShares (in start order) and Size are filled by the stats read, not stored; Size is empty without a task row.
+	RunShares []RunShare
+	Size      Size
 }
 
 // RunFacts is the derived row of one run.
