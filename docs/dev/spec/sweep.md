@@ -44,13 +44,23 @@ another project (`alpha-web-` against `alpha-`) is never swept as `alpha`'s.
 
 ## The wip branch on the forge
 
-A canceled task's unpushed work goes to `wip/<task>` (SP-36). CI scans the history of every remote branch, so a stale
-one can turn every PR red. After `sweepTrees`, each reaper pass (`sched.sweepWip`, SW-21) deletes `wip/<task>` on the
-forge for each task that is `done`, `canceled` or superseded, through `WipForge` (nil leaves them). The branch stays
-while a run of the task is live, the branch has an open PR, an open task continues it, or its salvage push is still
-running. A deletion is one `wip_branch_deleted` event; a branch already gone is nothing; a failed delete is one
-`resource_kept` event per distinct error and the next pass tries again. A task is tried at most once per start after
-it succeeded, and at most `ReapPerPass` branches per pass.
+A canceled task's unpushed work goes to `wip/<task>` (SP-36). Such a branch is a snapshot of the tree at save time, so
+taking it up later reverts what merged since, and CI scans the history of every remote branch. Each reaper pass
+(`sched.sweepWip`, SW-21) therefore lists the `wip/` branches on the project's origin through `WipForge` (nil leaves
+them), so it also covers branches left from before the rule. It deletes `wip/<task>` when the task is `done`,
+`canceled`, superseded, or `failed` with no automatic resume armed. The branch stays while a run of the task is live,
+its salvage push is running, an open PR has it as head, or an open task continues it (`branch: wip/<task>`); a
+`paused` or `needs_owner` task is open. A branch of no known task stays and is logged once per start.
+
+The rule covers a task canceled without a replacement too: the work SP-36 pushed for it is deleted on the next pass. A
+replacement that continues the branch keeps it.
+
+Every forge call runs off the scheduler loop and posts its answer back; a project has one pass in flight. A branch list
+or PR list that cannot be read, or may be cut off, deletes nothing, and the next pass reads again. A deletion is one
+`wip_branch_deleted` event; a branch already gone is nothing; a failed delete is logged with `task_id`, is one
+`resource_kept` event per distinct error and is tried again. A pass deletes at most `ReapPerPass` branches per project,
+those that never failed first. The calls go to the forge and origin from the control host, for a remote-host project
+through its mirror; nothing runs on the worker host.
 
 ## `fanin sweep`
 

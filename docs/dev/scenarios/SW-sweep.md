@@ -138,11 +138,12 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/sched/runtail_test.go`. Mark: NEW.
 
 **SW-21**
-- Given: a task that ended `done`, `canceled` or superseded, with no live run, whose branch `wip/<task>` is on the
-  forge.
-- Then: the reaper pass deletes the branch through `WipForge.DeleteBranch` and appends one `wip_branch_deleted` event
-  (a branch the forge no longer has records nothing). A live run, an open PR on the branch, or an open task that
-  continues it (`branch: wip/<task>`) keeps it. A failed delete appends one `resource_kept` event per distinct error
-  and the next pass tries again. At most `ReapPerPass` branches are tried per pass.
-- Source: owner task fanin-1117 (2026-12-21): a canceled task's wip branch turned every PR red on the history scan of
-  `check-private-data`. Test: `internal/sched/sweep_wip_test.go`, `cmd/fanind/wipheads_test.go`. Mark: NEW.
+- Given: a branch `wip/<task>` on the project's origin whose task is `done`, `canceled`, superseded, or `failed` with no
+  automatic resume armed, with no live run.
+- Then: the reaper pass deletes the branch and appends one `wip_branch_deleted` event (a branch already gone records
+  nothing). An open PR on the branch, an open task that continues it (`branch: wip/<task>`), a `paused` or `needs_owner`
+  task, or a branch of no known task (logged once) keeps it. An unreadable branch or PR list deletes nothing; a failed
+  delete is logged and appends one `resource_kept` event per distinct error; the next pass tries again. No forge call
+  runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project.
+- Source: owner task fanin-1127 (2026-12-21): a replaced task's wip branch stayed on the forge. Test:
+  `internal/sched/sweep_wip_test.go`, `cmd/fanind/wipheads_test.go`. Mark: NEW.

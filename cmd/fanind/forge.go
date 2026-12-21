@@ -378,14 +378,22 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 	return client.DeleteBranch(ctx, repo, branch)
 }
 
+// originDir is the checkout whose origin is p's forge: its mirror for a remote project (RH-8).
+func (f *forges) originDir(p config.Project) (string, error) {
+	if p.Host == "" || p.Host == config.HostLocal {
+		return p.Path, nil
+	}
+	if f.mirrorDir == nil {
+		return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
+	}
+	return f.mirrorDir(p), nil
+}
+
 // repo reads owner/name from the origin of p's checkout, or of its mirror for a remote project (RH-8).
 func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	dir := p.Path
-	if p.Host != "" && p.Host != config.HostLocal {
-		if f.mirrorDir == nil {
-			return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
-		}
-		dir = f.mirrorDir(p)
+	dir, err := f.originDir(p)
+	if err != nil {
+		return "", err
 	}
 	argv := []string{gitProgram, "-C", dir, "remote", "get-url", "origin"}
 	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
