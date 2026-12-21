@@ -70,6 +70,8 @@ func TestReviewWaivers(t *testing.T) {
 	})
 }
 
+const keptQ, twiceQ, widenQ = "kept?", "twice?", "widen?"
+
 // TestReviewTaskDecisionsOC68 covers SCENARIOS OC-68: the review reads the decisions the worker took, each once,
 // never an overturned one or one of fanind, and an unreadable store is an error.
 func TestReviewTaskDecisionsOC68(t *testing.T) {
@@ -93,11 +95,11 @@ func TestReviewTaskDecisionsOC68(t *testing.T) {
 			chosen int
 			by     string
 		}{
-			{"r1", "kept?", 0, ""},
-			{"r2", "kept?", 0, ""},
-			{"r2", "twice?", 0, ""},
-			{"r2", "twice?", 1, ""},
-			{"r1", "widen?", 0, model.ActorFanind},
+			{"r1", keptQ, 0, ""},
+			{"r2", keptQ, 0, ""},
+			{"r2", twiceQ, 0, ""},
+			{"r2", twiceQ, 1, ""},
+			{"r1", widenQ, 0, model.ActorFanind},
 		} {
 			if _, err := add(d.run, d.q, d.chosen, d.by); err != nil {
 				return err
@@ -131,22 +133,22 @@ func TestReviewTaskDecisionsOC68(t *testing.T) {
 	}
 	t.Run("OC-68_a_widening_fanind_recorded_is_not_a_worker_decision", func(t *testing.T) {
 		got := read(t)
-		if count(got, "widen?") != 0 || count(got, "kept?") == 0 {
+		if count(got, widenQ) != 0 || count(got, keptQ) == 0 {
 			t.Errorf("taskDecisions = %v, want the worker's and not fanind's widening", got)
 		}
 	})
 	t.Run("OC-68_identical_records_count_once", func(t *testing.T) {
-		if got := read(t); count(got, "kept?") != 1 {
+		if got := read(t); count(got, keptQ) != 1 {
 			t.Errorf("taskDecisions = %v, want kept? once", got)
 		}
 	})
 	t.Run("OC-68_one_question_with_two_choices_counts_twice", func(t *testing.T) {
-		if got := read(t); count(got, "twice?") != 2 {
+		if got := read(t); count(got, twiceQ) != 2 {
 			t.Errorf("taskDecisions = %v, want twice? twice", got)
 		}
 	})
 	t.Run("OC-68_the_live_decisions_of_the_task", func(t *testing.T) {
-		if d := cmp.Diff([]string{"kept?", "twice?", "twice?"}, read(t)); d != "" {
+		if d := cmp.Diff([]string{keptQ, twiceQ, twiceQ}, read(t)); d != "" {
 			t.Errorf("taskDecisions (-want +got):\n%s", d)
 		}
 		if got, err := taskDecisions(t.Context(), nil, "t1"); err != nil || got != nil {
