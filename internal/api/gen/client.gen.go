@@ -3044,7 +3044,7 @@ type GetStatsBreakdownParams struct {
 	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -4041,7 +4041,7 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
 	GetStatsAfterWindows(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetStatsBreakdown One stats metric per project, host or model
+	// GetStatsBreakdown One stats metric per project, host, model or size class
 	//
 	// The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
 	//
@@ -5787,7 +5787,7 @@ func (c *Client) GetStatsAfterWindows(ctx context.Context, params *GetStatsAfter
 	return c.Client.Do(req)
 }
 
-// GetStatsBreakdown One stats metric per project, host or model
+// GetStatsBreakdown One stats metric per project, host, model or size class
 //
 // The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
 //
@@ -12472,7 +12472,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/stats/after-windows (the `GetStatsAfterWindows` operationId).
 	GetStatsAfterWindowsWithResponse(ctx context.Context, params *GetStatsAfterWindowsParams, reqEditors ...RequestEditorFn) (*GetStatsAfterWindowsResponse, error)
 
-	// GetStatsBreakdownWithResponse One stats metric per project, host or model
+	// GetStatsBreakdownWithResponse One stats metric per project, host, model or size class
 	//
 	// The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
 	//
@@ -20187,7 +20187,7 @@ func (c *ClientWithResponses) GetStatsAfterWindowsWithResponse(ctx context.Conte
 	return ParseGetStatsAfterWindowsResponse(rsp)
 }
 
-// GetStatsBreakdownWithResponse One stats metric per project, host or model
+// GetStatsBreakdownWithResponse One stats metric per project, host, model or size class
 //
 // The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
 //

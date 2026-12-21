@@ -118,6 +118,9 @@ const STATS_BREAKDOWNS = [
   ['arbiterRulings', 'arbiter_rulings', 'project'], ['arbiterAnswered', 'arbiter_answered', 'project'],
   ['arbiterAgreed', 'arbiter_agreed', 'project'], ['arbiterAgreement', 'arbiter_agreement', 'project'],
   ['breakdown', 'merged', 'project'],
+  ['readyByModel', 'first_review_ready_ratio', 'model'], ['runsByModel', 'runs_per_merge', 'model'],
+  ['tokensByModel', 'tokens_per_merge', 'model'], ['readyBySize', 'first_review_ready_ratio', 'size'],
+  ['runsBySize', 'runs_per_merge', 'size'], ['tokensBySize', 'tokens_per_merge', 'size'],
 ];
 
 // cachedRead answers the cached read of key from cache and starts read() when there is none or it is old; the old
@@ -377,6 +380,23 @@ function arbiterRows(d) {
       cell(cols[3].get(k), fmtPercent)))));
 }
 
+// SIZE_ORDER lists the size classes smallest first; other keys follow.
+const SIZE_ORDER = ['S', 'M', 'L'];
+
+// splitTable is one row per group of by with first-review ready, runs and tokens per merged PR (SCENARIOS SF-62).
+function splitTable(by, label, splits) {
+  const values = splits.map((b) => new Map(((b && b.groups) || []).map((g) => [g.key, g.value])));
+  const rank = (k) => (SIZE_ORDER.includes(k) ? SIZE_ORDER.indexOf(k) : SIZE_ORDER.length);
+  const keys = [...new Set(values.flatMap((v) => [...v].filter(([, x]) => x != null).map(([k]) => k)))]
+    .sort((x, y) => rank(x) - rank(y) || x.localeCompare(y));
+  if (!keys.length) return el('p', { class: 'muted stats-none' }, 'No finished task in this range.');
+  const cell = (v, fmt) => el('td', {}, v == null ? NO_SAMPLE : fmt(v));
+  return stackTable(el('table', { class: 'stats-routing-table', 'data-by': by },
+    el('thead', {}, el('tr', {}, [label, 'First ready', 'Runs', 'Tokens'].map((h) => el('th', {}, h)))),
+    el('tbody', {}, keys.map((k) => el('tr', { 'data-key': k }, el('th', { scope: 'row' }, k),
+      cell(values[0].get(k), fmtPercent), cell(values[1].get(k), fmtCount), cell(values[2].get(k), fmtTokens))))));
+}
+
 // tokenCostTable is the tokens per merged PR (median and p90 over each PR's runs) by project and model, then the opus
 // merges likely solvable by sonnet (SCENARIOS SF-50).
 function tokenCostTable(c) {
@@ -414,6 +434,9 @@ function moreCards(d, f) {
       statLine('tokens', s, f), statLine('tokens_per_merge', s, f), subhead('By model'),
       groupRows(d.models, { none: 'No tokens booked in this range.' }),
       subhead('Per merged PR'), tokenCostTable(d.tokenCost)),
+    statsCard('stats-routing', 'Routing', 'First review ready, runs and tokens per merged PR, to tune model choice.',
+      subhead('By worker model'), splitTable('model', 'Model', [d.readyByModel, d.runsByModel, d.tokensByModel]),
+      subhead('By size class'), splitTable('size', 'Size', [d.readyBySize, d.runsBySize, d.tokensBySize])),
     statsCard('stats-autonomy', 'Autonomy', 'Work that merged without the owner.',
       statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
     statsCard('stats-arbiter-card', 'Arbiter', 'How often the owner follows the arbiter: answers that matched its recommendation.',
