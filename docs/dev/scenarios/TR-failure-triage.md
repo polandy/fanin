@@ -1,7 +1,7 @@
 ## Failure triage
 
 A run that fails its fix rounds gets one short read-only triage run before fanind rolls it over or asks the owner, so a
-wrong brief or a broken environment is not paid for with fresh runs ([spec](spec/sched.md#failure-triage)). Idea
+wrong brief or a broken environment is not paid for with fresh runs ([spec](../spec/sched-gate.md#failure-triage)). Idea
 adopted from the triage skill of herdr-spec-kit.
 
 **TR-1**

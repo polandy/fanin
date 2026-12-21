@@ -1,0 +1,222 @@
+# Scheduler: timers and nudges
+
+The watchdog timers, owner dialogs and the nudge ladder (component `Timers`). Index and shared context: [sched](sched.md).
+
+## Timers (WD-1, WD-2, WD-3, WD-5, WD-10, WD-11, FP-6)
+
+The timers are store rows armed on the injected clock, so they survive a restart. The newest sign of work is the
+run's start, a `progress` event, an owner answer (`question_answered`), or a runtime `working` event.
+
+- **`stall`**: once `stall_after` has passed without a sign of work, a working run becomes stalled and climbs the
+  stall ladder (below). A runtime `stalled` event with reason `quiet` does the same. A `progress` event or a
+  `working` event moves it back. A `bg-shell` stall only marks the run. A run that waits on the owner is spared
+  (`stall spared: waits on the owner`) and looked at again one `stall_after` later: its last runtime event is a
+  dialog with no sign of work after it, or its task has an open question of this run. The answer restarts the
+  stall clock (AW-10). A run whose last runtime event is `background` or a `bg-shell` stall waits on its own
+  background work. Output that grows is progress: a `background` event with `Grew` (the pane fingerprint changed
+  since the last look) is a sign of work like a `working` event. Output that stays silent for `stall_after` climbs
+  the ladder as usual, and the stall detail names what was seen (`no heartbeat for <stall_after>; background work
+  held it, its pane output did not change for <d>`). A project that waits on a long silent command raises
+  its own `stall_after` (AW-29).
+  A run is also spared (`stall spared: <signal>`, looked at again one `stall_after` later) while its task holds an
+  unexpired lease, or `Deps.Busy` reports `tool call in flight` or `child process using cpu` (AW-33). The
+  worker timeout spares it for the same signals. Only the lease signal is live: nothing wires `Busy` yet, so it
+  reads none (AW-34); a failed read is an error. Each such spare, and each look that finds a background hold
+  still alive, appends one `progress` event (`stall spared: bg`, `stall spared: <signal>`), so the stuck budget,
+  WD-13 and the harness progress invariant count it as progress (AW-29).
+- **`worker_timeout`**: once `worker_timeout` has passed without a sign of work:
+  - a run that has a `done_pr` result (it reported and a nudge sent it back to working) is gated again: the loop
+    appends `result_reported` for it, so its PR goes through the gate, never to failed (WD-6);
+  - else, while the task has used fewer than `max_runs_per_task` runs, the run is handed over with
+    `worker timeout: no heartbeat or result for <d>` (WD-7);
+  - else the run ends `timed_out` with that detail and the task fails (then OA-13).
+- **When the timeout spares a run**: it logs `worker timeout spared` and looks again one timeout later. It spares
+  a run when:
+  - the worker is working;
+  - the worker is blocked on a dialog;
+  - the run or its task holds the project lock;
+  - the worker has waited on its own background work (a `background` event or a `bg-shell` stall) for less than
+    `BGFooterMax` (180 min), or its output grew inside that time;
+  - the worker's status is unknown: no event yet, the runtime is unreachable, or the stream ended without the
+    agent being gone. An unknown state never ends a run.
+- **Unknown status (WD-11)**: a lost observation (it cannot start, its stream ends with the agent not gone, or the
+  runtime is unreachable) is started again after `ObserveBackoffMin` (10 s), doubling up to `ObserveBackoffMax`
+  (5 min), for as long as the status is unknown; any runtime event ends the unknown stretch. A status unknown for
+  `unknown_status_limit` asks the owner once per stretch (a `tool` question on the run naming the task, the agent
+  and the slot, the task `needs_owner`). No run ends on an unreadable status.
+- **Stalled loop (WD-13)**: after each dispatch pass, a project that has a ready task, no
+  busy slot (runs, pickers and planners count) and no event for that long is raised once: `ready task skipped` is
+  logged per task with the dispatcher's reason (`model.Admit`'s `Admission.Reason`, a dispatch hold, else
+  "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
+  on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
+  question dedupes; it closes when a worker runs or nothing is ready. When every skipped task waits behind a holder
+  PR whose task has an open owner question (`needs_owner`, stuck, paused), no `stalled` question is asked: the
+  loop logs `stall waits on an open owner question` with that question's id, and the project's status line
+  (`WhyNothing`) says the holder has an open owner question. An answered "Keep waiting" holds back the next
+  `stalled` question while the cause (each skipped task's holder, the holder's open question id and the skip
+  reason) is unchanged; a changed cause asks again. The cause key of each project's newest asked question is kept in memory only, so a
+  restart forgets it and asks once more. Metrics: `fanin_stalled_projects`, `fanin_stall_alarms_total`.
+- **Liveness invariant (WD-14)**: right after dispatch, `model.Evaluate` (a pure function of the project's ready
+  tasks, busy count, open PRs, holds, tasks, armed ci-hold timers and whether an owner question is open) gives each
+  skipped ready task a `model.Skip`: kind (`active_pr`, `parked_ceiling`, `hold`), class (`self` or `owner`), the
+  event that clears it and whether it is live. Ready tasks, nothing busy, no startable task and no live reason is a
+  deadlock; `checkLiveness` then logs the skips and raises the `stalled` question at once, without waiting for
+  `loop_stall_after`. The vocabulary (`self`/`owner`, the event text) is the one the UI shows as a waiting reason;
+  the board puts the class in `reason_class`. A serial wait (CH-58) on a holder that is `paused`, `needs_owner` or
+  `failed` is a live owner reason even before the holder's stuck question is asked, since that question is owed
+  (OA-51) and its answer clears the wait; the pause and the asynchronous stuck question otherwise leave a window in
+  which one paused task raised a deadlock question for every task behind it (WD-32).
+- **Blocked lane tasks (WD-27)**: `model.Evaluate` also returns `FixBlocked`, the ready lane tasks that have a lane
+  slot and are kept from starting by a stop hold, a full physical slot count (`NoSlot`) or an unreadable holds read
+  (`LaneUnreadable`). `liveness` appends `fix_blocked{reason}` and opens one `stalled` question per task and reason
+  (deduped in memory per project until the block clears: one project's pass never forgets another's blocked task,
+  WD-29) and raises no project deadlock question on top. While the task stays blocked, `closeStalls` (the
+  `liveness` and `loop_stall_after` passes, which close a busy project's `stalled` questions with "the project moved
+  on") leaves its question open; a `no_slot` task starts on the pass that a freed slot's event wakes, with no retry. `fix_queued{source}` is
+  appended once for each task that joins the lane and `fix_admitted` when a lane task starts. An active PR with a red
+  gate, no working run and no driven lane task is not a live reason.
+- **`worker_max_wall` (WD-5)**: the `worker_timeout` timer looks again at `worker_max_wall` after the run's start
+  at the latest. A run past it whose worker is working, or that shows a sign of work while no other spare holds,
+  is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
+  paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
+  status still spares it; a run without a sign of work for `worker_timeout` still times out.
+- **When a result arrives**: on `result_reported` the run moves to reported and both timers are disarmed. The
+  slot stays held until the task leaves running.
+- **`state_budget` (WD-28)**: one timer per open task bounds how long it sits in one phase of its state without
+  progress, per the project's `budgets.state`. `phaseOf` (`internal/sched/state_budget.go`, a pure function of the
+  stored facts) decides the phase and since when it ran without progress:
+
+  | Phase | Task | Since (the newest of) | Budget key, default |
+  |---|---|---|---|
+  | `reported` | running, latest run `reported` | `state_since`, `result_reported` | `reported`, 2m |
+  | `gate_read` | gating, no verdict at or after `since`, no CI wait timer, no kept pending gate state and no stored reading with running checks | `state_since`, `gate_retried`, the stored reading's change | `gate_read`, 2m |
+  | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
+  | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
+  | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
+  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
+  | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+
+  The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
+  `state_since`; an older one belongs to an earlier gating stay and is left out, as is an unreadable one. Its
+  `read_at` moves only when the reading says something new, so a check that starts, finishes or restarts on a new
+  head (a base update pulled into the branch) is progress for `gate_read` and `ci_pending`, and a read that says the
+  same is none. A stored reading with running checks is a CI wait even between two gate turns with no wait timer and
+  no kept gate state, so it never counts as a `gate_read` stall (WD-33). The reading counts the open checks by phase:
+  `queued` the check runs that wait for a runner (forge `Queued`), `running` the others, a commit status included; an
+  unposted required check is neither. `queued > 0` with `running == 0` is a runner backlog: `noteReading` sets
+  `queued_since` to its first read and keeps it while the backlog holds on the same head, the `ci_backlog` phase
+  counts from it and `ci_pending` does not run out meanwhile. The gate view then reads `CI on <head> waits for
+  runners since HH:MM UTC: <checks> queued, <green> of <total> green.`; status, overview and the web UI show that
+  sentence, and the API's `gate.ci` object gains no field for it. A reading change appends no event of its own,
+  so `noteReading` arms the task's budget again after each write. The `ci_backlog` question words the phase as a
+  runner backlog and recommends `Wait` (the run is queued, not stuck; a re-run only adds to the queue) with `Act`
+  (add runners or cancel other queued runs) second; every other phase keeps `Act` then `Acknowledged`.
+
+  A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
+  review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
+  none either.
+
+  A queued task whose first `after` task that is not done is live (queued, running, gating, post_merge,
+  needs_owner or paused) waits as planned and has no budget: that task carries its own budget or owner question,
+  so a chain of waiters behind a running task asks nothing, and a chain whose head stalls asks once, for the head
+  (fanin-1008). An `after` task that is backlog, failed, canceled or unknown drives nothing: the first waiter behind
+  it is the head of the stuck chain and its `queued_blocked` counts from that task's `state_since`; the waiters
+  behind the head wait on a queued task and ask nothing. A `task_state` event therefore also arms the budget of
+  every queued task of the project that names the task in `after`, since its wait kind stays `predecessor`. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
+  `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
+  the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
+  event (a gate wait armed after a pending read) is found when the timer fires: the loop decides the phase again
+  and, not yet due, arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded`
+  (`phase`, `budget_s`, `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with
+  the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
+  counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
+  owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
+  budget off, so neither a later firing nor a restart asks again; a `queued_blocked` one keeps it off for the whole
+  queued stay, so a new wait kind (`queue_waiting`) neither re-asks an acknowledged question nor closes an open one;
+  only a new `state_since`, `task_released` or `task_edited` starts a new stay that may ask again; once the task makes progress, the open budget
+  question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
+  stands and the next timer pass arms it; failing there holds the project like any timer error.
+
+## Owner dialogs (AW-9, WA-3, OA-1 to OA-3)
+
+`Deps.Owner` is the owner channel (`sched.Questions`; fanind passes its `*owner.Service`). Without it a dialog is
+only watched, and the timeout spares it.
+
+- **Dialog (AW-9).** A runtime `dialog` event with options becomes `Owner.AskDialog`: an owner question of kind
+  `dialog` on the run, the task in `needs_owner`, and one note. The same dialog again (a re-read, a restart) asks
+  nothing new. A dialog without options (`unreadable`) or one the question model refuses gets no question: the owner
+  gets the note `<agent> shows a dialog fanin cannot answer (dialog: …); answer it in the pane` and the task stays
+  running.
+- **Pane answer (WA-3).** An `answered_in_pane` event moves a stalled run back like `working` and calls
+  `Owner.AnsweredInPane`, which closes the run's open questions. A `result_reported` does the same before the
+  result is read: the worker got past its dialog before the observer saw the answer.
+- **Retry.** A failed hand-off to the owner channel stays owed on the watch and the step fails; the next step after
+  `RetryAfter` hands it over again.
+- **Delivery (OA-1 to OA-3).** `sched.OwnerDelivery` is the `owner.Deliverer`: a dialog option is pressed as its
+  number with `WorkerRuntime.Press`, a free-text answer goes in with `WorkerRuntime.Prompt`. A free-text dialog
+  option (OA-21) is pressed, then its text goes in with `WorkerRuntime.Type`, because the worker is still blocked
+  in the dialog and refuses a prompt. A question without a run, an ended run or a run without an agent is
+  `sched.ErrNoWorker`; a refused key, text or prompt is the runtime's error. Either way the owner channel records nothing.
+
+## Nudge ladder (AW-10, AW-11, AW-13)
+
+The ladder counts its steps on the run (`Budget.Stalls`, `FooterWaits`, `ContinueNudges`, `SecureNudges`, through
+`Tx.SetRunCounts`, which writes only those counts and leaves the token columns to the usage reports), so a
+restart keeps them. Every nudge is an embedded template (`nudge-stall`, `nudge-continue`,
+`nudge-secure`). It is recorded as `worker_nudged` with the template name, then sent with
+`WorkerRuntime.Prompt`. A nudge that cannot be delivered ends the run and the task `failed` with
+`nudge to <agent> failed: <cause>`, and nothing is awaited after it (AW-13). When the cause is
+`ErrTerminalGone` the task is queued again with a `task_resumed` event instead, and a new run continues it (HC-21).
+When the cause is `ErrUnreachable` or `ErrPromptRefused` (not a gone terminal) the failed task also arms an
+`auto_resume` timer 30 minutes out, stored so a restart keeps it. It queues the task again, still `failed`, with an
+`auto_resumed` event naming the cause, once per task: a second such failure asks the owner as before. Other causes
+(a spent budget, a spawn failure, an identity block) arm none (AW-50).
+Any message the runtime reports unsent (`ErrNotSubmitted`) gets one more Enter, never a second send (AW-45).
+An idle or stalled worker whose tail shows fanin's text left in the input box gets one Enter per watch and keeps
+its run before any ladder step; a failed Enter or text still there takes the ladder (AW-44). The runtime's
+`Unsent` flag or a paste placeholder in the tail says so (AW-48). A worker that stopped without a result and is
+blocked anyway with unsent input (`message not submitted`) records `resume` on its `task_state`, so the owner
+question recommends resume, never cancel (AW-48).
+
+- **Stall (AW-10).** The first stall of a run gets one `nudge-stall` (`StallNudges`). The next stall hands the run
+  over to a fresh run ([handover](handover.md)), or moves the task to `needs_owner` once it has used
+  `max_runs_per_task` runs. A runtime stall of reason `unacknowledged` (the worker sent no beat after a message
+  and its re-send, AW-62) climbs the same ladder; its run attr is `unacknowledged` and the handover reason starts
+  `message not acknowledged`. A stall of reason `paste-broken` (fanin's text only partly in the box, AW-63), and a
+  nudge whose `Prompt` answers `ErrPasteBroken`, mark the run stalled (`paste_broken`) and hand it over at once,
+  with no `nudge-stall` and no Enter: more text pasted onto half a paste only adds to it. That reason starts
+  `paste not collapsed`.
+- **Silent stop (AW-11).** A runtime `idle` event on a live, unreported run climbs this ladder:
+  1. The idle carries `BGFooter`, so a background footer outlasted the adapter's hold: wait again, up to
+     `MaxFooterWaits` (3) times. Each wait arms an `await` timer `FooterWait` later: `stall_after / 4`, so every
+     wait fits into one `stall_after`. When it fires and the worker is still idle, the ladder climbs again.
+  2. One `nudge-continue`.
+  3. A scan of the run's unpushed commits (`Deps.Unpushed`, AW-12). Commits found, or a scan that fails or
+     lacks the branch (fail closed), get one `nudge-secure` (`nudge-secure-pr` on a PR task: push and carry on, GH-19). A `pushed` report
+     after it sends a PR task one `nudge-secured` and keeps it working, without using `nudge-pushed`.
+  4. The task moves to `needs_owner` with `blocked <agent>: no status; unpushed: <commits|none|unknown>; tail:
+     <last words>`. Its timers are disarmed, and the pane stays open.
+     The question recommends `resume` when the task has a PR, commits are unpushed or unknown, or the tail shows unsent
+     input, else `cancel` (AW-49).
+  5. Stall auto-resume (AW-60). Before step 4 asks, a block that would recommend `resume` for `no status` (not
+     unsent input) is resumed by fanind once instead: the run ends canceled, its pane closes, the task is queued with
+     `auto-resumed after a stall: <the step 4 detail>` and `auto_resumed` (`kind=stall`), and the next run continues
+     the branch like an owner's resume. It needs an intact run: a pane, an unpushed scan that read the branch, and a
+     worktree whose `HEAD` is the run's branch (`TreeHeads`, an optional part of `Deps.Branches`; none, or an error,
+     fails closed). Step 4 asks as before on a second stall auto-resume of the task, after any rolled-over run, at
+     `max_runs_per_task` runs, and while a Claude usage-limit backoff is active.
+
+  A run that ends without `fanin_report` or `result.json` takes the same path: its worker goes idle unreported.
+- **Stored result (AW-57).** A live run can hold a result no `result_reported` event delivered: a fix round keeps
+  the first `done_pr`, and the worker's repeat is `unchanged` (WD-18). Before step 1 the idle path re-reads the run; a `working` or `stalled` run with a stored `done_pr` is taken as reported
+  (`reported`, then the PR gate) and gets no nudge. On start, a `needs_owner` task blocked as `no status` whose live
+  latest run holds a `done_pr` goes back to `running` (`result stored, gated: #<pr>`), its stuck question is closed
+  and the result is gated.
+- **Tail (AW-12, SQ-41).** Each `idle` or quiet `stalled` event, and a quota hold, writes its `Tail` to `tail.txt`
+  in the run directory (`keepTail` over `runtail.Write`), never to the store; a failed write logs
+  `sched: cannot keep the pane tail` and the step goes on (SQ-42). Every decision on a live event reads the event's
+  own `Tail` (the unsent-input check, the quota notice); only the restart recovery of GH-70, which has no event, and
+  the last words of a handover reason read the file. The last words are logged. `GitUnpushed` runs `git -C <path> log refs/heads/<branch> --not --remotes` through the
+  runner, so the scan covers only this run's branch. The branch is stored from the run's first report that names
+  one (`Tx.SetRunBranch`).

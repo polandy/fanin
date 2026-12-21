@@ -1,6 +1,6 @@
 ## Restart safety
 
-fanind may be restarted at any time (spec/sched.md "Restart at any time"). The test restarts the daemon mid-run in
+fanind may be restarted at any time (spec/sched-restart.md "Restart at any time"). The test restarts the daemon mid-run in
 each phase, with a fake hc and the manual clock, and checks that the run is adopted: its own terminal is observed
 again, no second worker is started, no second run exists.
 
@@ -311,7 +311,7 @@ again, no second worker is started, no second run exists.
 - Source: owner task fanin-492 (arch review E07). Test: `internal/model/phase_test.go`. Mark: NEW.
 
 **RP-46**
-- Given: a task row from before migration 0098 (`tasks.phase` empty), in any case of sched.md's restart analysis.
+- Given: a task row from before migration 0098 (`tasks.phase` empty), in any case of the restart analysis in sched-phases.md.
 - Then: `sched.DerivePhase(task, loop, leases)` maps each case to one phase (a merge in flight `merging`, a held
   merge `merge_locked`, phase `reading` or a gate state `gate_wait_ci`, phase `checking` `gate_ready`, a review
   in flight `gate_review`, nothing in flight `pr_open`, a running hook `merge_hook`, a running task `working` or

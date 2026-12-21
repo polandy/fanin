@@ -69,11 +69,11 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 - A `fanin_report` with the token of a run that fanind timed out or handed over (`timed_out`, `rolled_over`) is not
   refused: the result is stored on that run and appended as `late_result` (detail: the kind), never as
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
-  [reconciliation pass](sched.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
+  [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
 - A different report of a `reported` run is kept as `late_result` too (WD-15), its PR as the event's `pr` attr,
   and the run's result stands. It is never dropped: when the run is sent back to work (a scope widening, SC-19) a
-  late `done_pr` becomes its result, and the [reconciliation pass](sched.md#reconciliation-wd-8) adopts it or
+  late `done_pr` becomes its result, and the [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) adopts it or
   asks the owner once when nothing else moves the task (SC-20).
 - A report is normalised (kind as a trimmed lower-case word, text fields cut to one line, the PR as its number) and
   compared with the run's last recorded result. While the result is held (the run is `reported` or its task is
@@ -210,7 +210,7 @@ A worker of a project with `reserve_numbers: true` takes every number of the pro
 (migrations, ADRs) from `fanin_reserve`, never from its checkout (SCENARIOS CH-48, CH-52). The argument `series` is
 the pattern the prompt lists or a path of a file of the series; the answer names the number, zero-padded like the
 series on the base. Each call reserves one more number. The gate checks that every new numbered file of the PR uses
-a number its task reserved (CH-53); see [sched](sched.md#reserved-numbers-ch-48-to-ch-53).
+a number its task reserved (CH-53); see [sched](sched-dispatch.md#reserved-numbers-ch-48-to-ch-53).
 
 ## PR images
 
