@@ -203,5 +203,5 @@ the same PR or branch is live, so the PR stays open. The comment reads `Closed b
 
 The owner service runs the sweep for the task's project right after a cancel; fanind also sweeps every
 `loop: fanin` project at start and every 10 minutes, which closes the PRs of tasks that ended before, or that fanind
-superseded itself. A failed close is logged and retried at the next sweep. Decision: the sweep closes by default;
+superseded itself. A sweep of a project without an ended task reads nothing from the forge. A failed close is logged and retried at the next sweep. Decision: the sweep closes by default;
 `Sweep` with `closeThem` false only reports.

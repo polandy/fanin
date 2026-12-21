@@ -64,20 +64,20 @@ func New(tasks Tasks, f Forge, log *slog.Logger) *Closer {
 	return &Closer{tasks: tasks, f: f, log: log}
 }
 
-// Sweep lists the open PRs of p whose head branch or number belongs to a task that ended without a merge and that
+// Sweep lists the open PRs of p (only when a task of p ended) whose head branch or number belongs to a task that ended without a merge and that
 // no live task, such as an adopting replacement, still owns. With closeThem it closes each with a comment naming the
 // reason and the replacement and keeps the branch; a PR that fails to close is in the joined error and the rest go on.
 func (c *Closer) Sweep(ctx context.Context, p config.Project, closeThem bool) ([]Finding, error) {
-	open, err := c.f.ListOpen(ctx, p)
-	if err != nil {
-		return nil, fmt.Errorf("prclose: list the open PRs of project %s: %w", p.Name, err)
-	}
-	if len(open) == 0 {
-		return nil, nil
-	}
 	snap, err := c.load(ctx, p.Name)
 	if err != nil {
 		return nil, err
+	}
+	if !snap.anyEnded() {
+		return nil, nil
+	}
+	open, err := c.f.ListOpen(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("prclose: list the open PRs of project %s: %w", p.Name, err)
 	}
 	var out []Finding
 	var errs []error
@@ -128,6 +128,9 @@ func (c *Closer) load(ctx context.Context, project string) (snapshot, error) {
 	}
 	return snap, nil
 }
+
+// anyEnded reports whether a task ended without a merge; without one the sweep reads nothing from the forge.
+func (s snapshot) anyEnded() bool { return slices.ContainsFunc(s.tasks, endedWithoutMerge) }
 
 // owns reports whether pr is the PR of t: by number, by the task's branch or by the branch of one of its runs.
 func (s snapshot) owns(t model.Task, pr forge.PR) bool {

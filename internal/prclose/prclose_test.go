@@ -35,9 +35,11 @@ type fakeForge struct {
 	closed   []closeCall
 	closeErr error
 	listErr  error
+	lists    int
 }
 
 func (f *fakeForge) ListOpen(context.Context, config.Project) ([]forge.PR, error) {
+	f.lists++
 	return f.open, f.listErr
 }
 
@@ -210,8 +212,22 @@ func TestSweep(t *testing.T) {
 		<-finished
 		e.wantClosed(t, 10)
 	})
+	t.Run("PC-4_no_ended_task_means_no_forge_call", func(t *testing.T) {
+		e := newEnv(t, pr(10, "fix/a"))
+		e.create(t, model.Task{ID: "t1", Title: "a", PR: 10})
+		fs, err := e.c.Sweep(t.Context(), proj, true)
+		if err != nil || len(fs) != 0 || e.f.lists != 0 {
+			t.Errorf("Sweep = %+v, %v with %d list calls; want none: no task ended", fs, err, e.f.lists)
+		}
+		e.wantClosed(t)
+	})
 	t.Run("PC-4_an_unreadable_forge_is_an_error_not_a_verdict", func(t *testing.T) {
 		e := newEnv(t)
+		e.create(t, model.Task{ID: "t1", Title: "a", PR: 3})
+		e.svc.SetEnded(nil)
+		if err := e.svc.Cancel(t.Context(), "t1", "", "old"); err != nil {
+			t.Fatal(err)
+		}
 		e.f.listErr = forge.ErrUnreadable
 		if _, err := e.c.Sweep(t.Context(), proj, true); !errors.Is(err, forge.ErrUnreadable) {
 			t.Errorf("Sweep = %v, want ErrUnreadable", err)

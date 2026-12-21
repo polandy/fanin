@@ -22,7 +22,7 @@ A task that ends without a merge leaves no open PR behind ([spec](../spec/forge.
 **PC-4**
 - Given: open PRs whose tasks ended before this change, a live task's PR and a PR no task owns.
 - Then: the periodic sweep (at start and every 10 minutes) closes only the PRs of ended tasks. A report-only sweep
-  lists them and closes none. An unreadable forge is an error, never a verdict.
+  lists them and closes none. A project without an ended task makes no forge call. An unreadable forge is an error, never a verdict.
 - Source: owner addition 2026-12-13. Test: `internal/prclose/prclose_test.go`. Mark: CHANGES (new).
 
 **PC-5**
