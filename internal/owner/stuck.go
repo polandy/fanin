@@ -124,15 +124,8 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 			return err
 		}
 		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
-			if err == nil && hand != "" {
-				return fmt.Errorf("%w: task %q is %s, not stuck any more; the note was not stored", ErrNoNextRun, task.ID, task.State)
-			}
 			if err == nil {
-				note = fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
-				err = tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin)
-			}
-			if err == nil && auto {
-				err = fmt.Errorf("%w: question %q of task %q is stale: %s", ErrAutoRefused, q.ID, q.TaskID, note)
+				note, err = closeStale(ctx, tx, q, task, auto, hand)
 			}
 			return err
 		}
@@ -153,6 +146,22 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		return "", fmt.Errorf("owner: answer stuck question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
 	s.notifyAll(ctx, asked)
+	return note, nil
+}
+
+// closeStale closes the stale stuck question q of task with a note and runs no command; an auto answer or a note for
+// the next run is refused instead, nothing recorded.
+func closeStale(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, task model.Task, auto bool, hand string) (string, error) {
+	if hand != "" {
+		return "", fmt.Errorf("%w: task %q is %s, not stuck any more; the note was not stored", ErrNoNextRun, task.ID, task.State)
+	}
+	note := fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
+	if err := tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin); err != nil {
+		return "", err
+	}
+	if auto {
+		return note, fmt.Errorf("%w: question %q of task %q is stale: %s", ErrAutoRefused, q.ID, q.TaskID, note)
+	}
 	return note, nil
 }
 
