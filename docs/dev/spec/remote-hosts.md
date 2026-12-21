@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -209,24 +209,35 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    run without a branch or of an unconfigured project. The Deliverer only ever gets the registered branch (RH-36).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
    A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
-   (502 `delivery_failed`) with its cause, never a success (RH-37). Until the delivery below is built, `fanind`
-   wires `sched.NoDeliverer`, which refuses every push with that error.
+   (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`
+   (`cmd/fanind/push.go`); `sched.NoDeliverer`, which refuses every push with that error, is the fail-closed stand-in
+   for a fanind that runs without forges.
 
-The Deliverer then:
+The Deliverer then (steps 4, 6 and the feed back in step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8
+and 9):
 
 4. Runs the push guard's tier first (scope check, then `verify`, as for a local `git push`); anything but `pass`
    answers that outcome and pushes nothing.
 5. Fetches the run's branch from the remote worktree into the mirror:
-   `git -C <mirror> fetch --quiet <address>:<worktree> +refs/heads/<branch>:refs/fanin/<run>/<branch>`
-   (over the host runner's ssh options); a local run's branch is already in the project checkout.
+   `git -C <mirror> fetch -q <address>:<worktree> +refs/heads/<branch>:refs/fanin/remote/<branch>`
+   through the local runner, with `GIT_SSH_COMMAND` set to the host runner's ssh options (`BatchMode=yes` and
+   sshexec's `ConnectTimeout`). The ref is keyed by branch, not by run: a task's later runs keep its branch, and
+   the `+` lets the fetched ref follow the worktree. `<worktree>` is the task's registered worktree
+   (`sched.WorktreeOf`), `<address>` the host's in hosts.yaml. git reads the worktree over ssh; no command runs on
+   the host runner and nothing (no credential, token or key) is written to the host. A local run's branch is already
+   in the project checkout: its `refs/heads/<branch>` is pushed from `<path>`. The pushed head is
+   `git rev-parse --verify <ref>^{commit}`; a host that is not an ssh host in hosts.yaml, a task without a worktree,
+   a remote project without a mirror, a failed fetch or a ref without a commit is `sched.ErrPushFetch`.
 6. Refuses a branch the forge reports as protected.
-7. `git -C <mirror> push --quiet origin refs/fanin/<run>/<branch>:refs/heads/<branch>` with no `+` and no
-   `--force`: the forge refuses a non-fast-forward, and `fanind` answers `ErrPushRejected` telling the worker it
-   must not rewrite its branch. Then the mirror's `refs/remotes/origin/<branch>` is fed back to the host.
+7. `git -C <mirror> push -q origin refs/fanin/remote/<branch>:refs/heads/<branch>` with no `+` and no
+   `--force`, with the control host's git credential: the forge refuses a non-fast-forward, and `fanind` answers
+   `sched.ErrPushRejected` telling the worker it must not rewrite its branch; it pushes once, never retries or
+   forces, and opens no PR. Then the mirror's `refs/remotes/origin/<branch>` is fed back to the host.
 8. Reuses the PR if one is open for the branch (`ListOpen`), else opens it with the worker's `title` and `body`, or
-   the branch's last subject and the project's PR body where they are empty, through the forge client
-   ([forge](forge.md)), as `OCPush.Deliver` does today for opencode.
-9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>}`. The worker then reports `done_pr` as usual.
+   the branch's last subject and `sched.PushPRBody` (naming the task, the run and `fanin_push`) where they are empty,
+   through the forge client ([forge](forge.md)). The push of step 7 and this step are one shared step with
+   `OCPush.Deliver` (`prStep` in `internal/sched/deliver_branch.go`), which runs it with the opencode subject and body.
+9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>}`; the URL is the forge's PR link (`forge.PRURL`). The worker then reports `done_pr` as usual.
 
 A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.
@@ -236,7 +247,7 @@ fails is an error answer naming the step, never a reported PR.
 The resource reaper ([sched: Resource reaper](sched-reconcile.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
 treat a remote resource the same way, with the host runner for the removal: `worktree.Maker.Remove`, branch
 delete, `rm -rf <workdir>/runs/<run>` and `Runtime.Stop` (hc `kill`/`rm` with `--on` addressing). The merge
-cleanup (MG-7) also deletes the mirror's `refs/fanin/<run>/*` refs.
+cleanup (MG-7) also deletes the mirror's `refs/fanin/remote/<branch>` ref of the merged branch.
 
 While the host is not `up` (see Health), nothing on it is reaped and nothing is judged: no resource counts as
 removed or gone, no worktree as clean or dirty, no branch as pushed (`Worktrees.Release` refuses with
