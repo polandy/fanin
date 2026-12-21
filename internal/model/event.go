@@ -293,8 +293,7 @@ var AllEventTypes = []EventType{
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded,
-	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
-	EventUndriven, EventDriven, EventGatePhase, EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase, EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

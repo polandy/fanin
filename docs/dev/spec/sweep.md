@@ -53,7 +53,8 @@ its salvage push is running, an open PR has it as head, or an open task continue
 `paused` or `needs_owner` task is open. A branch of no known task stays and is logged once per start.
 
 The rule covers a task canceled without a replacement too: the work SP-36 pushed for it is deleted on the next pass. A
-replacement that continues the branch keeps it.
+replacement that continues the branch keeps it. The worker prompt tells every worker never to push to a `wip/<task>` branch it did not
+create in this run, unless it is the run's own branch.
 
 Every forge call runs off the scheduler loop and posts its answer back; a project has one pass in flight. A branch list
 or PR list that cannot be read, or may be cut off, deletes nothing, and the next pass reads again. A deletion is one

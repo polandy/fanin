@@ -17,13 +17,24 @@ var _ sched.WipForge = (*forges)(nil)
 // errWipList is a branch or PR list that cannot be trusted to be whole.
 var errWipList = errors.New("fanind: unreadable branch or PR list")
 
+// originDir is the checkout whose origin is p's forge: its mirror for a remote project (RH-8).
+func (f *forges) originDir(p config.Project) (string, error) {
+	if p.Host == "" || p.Host == config.HostLocal {
+		return p.Path, nil
+	}
+	if f.mirrorDir == nil {
+		return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
+	}
+	return f.mirrorDir(p), nil
+}
+
 // WipHeads lists the wip/ branches on p's origin.
 func (f *forges) WipHeads(ctx context.Context, p config.Project) ([]string, error) {
 	dir, err := f.originDir(p)
 	if err != nil {
 		return nil, err
 	}
-	argv := []string{gitProgram, "-C", dir, "ls-remote", "--heads", "origin", headsPrefix + sched.WipBranchPrefix + "*"}
+	argv := []string{gitProgram, "-C", dir, "ls-remote", "--heads", mirrorRemote, headsPrefix + sched.WipBranchPrefix + "*"}
 	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.ForgeTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("list the wip branches of %s at %s: %w; check the origin remote", p.Name, dir, err)

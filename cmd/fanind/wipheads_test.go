@@ -13,10 +13,12 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+const wipA1 = "wip/a1"
+
 // see SCENARIOS SW-21
 func TestWipHeads(t *testing.T) {
 	p := config.Project{Name: project, Path: readsDir}
-	argv := []string{"git", "-C", readsDir, "ls-remote", "--heads", gitOrigin, "refs/heads/wip/*"}
+	argv := []string{gitProgram, "-C", readsDir, "ls-remote", "--heads", gitOrigin, "refs/heads/wip/*"}
 	read := func(t *testing.T, reply testutil.Reply) ([]string, error) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(argv, reply)
@@ -29,7 +31,7 @@ func TestWipHeads(t *testing.T) {
 		if err != nil {
 			t.Fatalf("WipHeads: %v", err)
 		}
-		if diff := cmp.Diff([]string{"wip/a1", "wip/a2"}, got); diff != "" {
+		if diff := cmp.Diff([]string{wipA1, "wip/a2"}, got); diff != "" {
 			t.Errorf("heads (-want +got):\n%s", diff)
 		}
 	})
@@ -50,12 +52,12 @@ func TestWipHeads(t *testing.T) {
 func TestWipOpenHeads(t *testing.T) {
 	p := config.Project{Name: project, Path: readsDir}
 	t.Run("SW-21_the_open_heads_are_the_branches_of_the_open_PRs", func(t *testing.T) {
-		rd, r := readsFor(t, forge.KindGitHub, listForge{prs: []forge.PR{{HeadBranch: "wip/a1"}, {HeadBranch: ghHeadBranch}}})
+		rd, r := readsFor(t, forge.KindGitHub, listForge{prs: []forge.PR{{HeadBranch: wipA1}, {HeadBranch: ghHeadBranch}}})
 		got, err := rd.forges.OpenHeads(context.Background(), p)
 		if err != nil {
 			t.Fatalf("OpenHeads: %v", err)
 		}
-		if diff := cmp.Diff([]string{"wip/a1", ghHeadBranch}, got); diff != "" {
+		if diff := cmp.Diff([]string{wipA1, ghHeadBranch}, got); diff != "" {
 			t.Errorf("heads (-want +got):\n%s", diff)
 		}
 		r.Done()
