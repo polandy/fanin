@@ -235,14 +235,22 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = st.Close() })
+		t.Cleanup(func() {
+			if err := st.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
 		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
 		failExpedited(t, e)
 		db, err := sql.Open("sqlite", "file:"+path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = db.Close() })
+		t.Cleanup(func() {
+			if err := db.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
 		if _, err := db.ExecContext(ctx, `CREATE TRIGGER fault_expedite BEFORE INSERT ON events WHEN NEW.type_id = `+
 			`(SELECT id FROM event_types WHERE name = 'task_expedited') `+
 			`BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
