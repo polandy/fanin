@@ -209,9 +209,12 @@
 
 **SF-31**
 - The scheduler appends `queue_waiting` (attr `kind`, a wait kind) when the dominant reason a queued task waits
-  changes, paused projects included; the same kind again appends nothing. The derivation sums each queued stretch into
+  changes, paused projects included; the same kind again appends nothing. A kind this task had recorded within the last
+  minute is not recorded again (neither row nor event); it is recorded at the first pass after the minute if it still
+  holds, and a kind it did not have is recorded at once. A restart writes no duplicate, a failed write records neither
+  row nor event. Time within the minute counts under the last recorded kind. The derivation sums each queued stretch into
   `queued_by_kind` under the kind last named; a repeat of the same kind changes nothing.
-- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/store/queue_wait_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-32**
 - A run holds a slot exactly as `model.HoldsSlot` says, from the task and run states of the log (run states from the

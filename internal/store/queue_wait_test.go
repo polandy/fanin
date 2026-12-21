@@ -52,7 +52,7 @@ func TestQueueWait(t *testing.T) {
 			t.Errorf("queue_waiting events = %d, want 3", n)
 		}
 	})
-	for _, table := range []string{"queue_wait", "queue_wait_at", "events"} {
+	for _, table := range []string{"queue_wait", "queue_wait_at", tableEvents} {
 		t.Run("SF-31_a_failed_write_of_"+table+"_records_neither_row_nor_event", func(t *testing.T) {
 			s, _ := newStore(t)
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
@@ -80,6 +80,37 @@ func TestQueueWait(t *testing.T) {
 			}
 		})
 	}
+	t.Run("SF-31_unreadable_wait_times_are_an_error", func(t *testing.T) {
+		s, _ := newStore(t)
+		if _, err := s.db.Exec(`DROP TABLE queue_wait_at`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.RecentQueueWaits(ctx, "alpha", t0); err == nil {
+			t.Error("RecentQueueWaits = nil, want the read error")
+		}
+	})
+	t.Run("SF-31_a_failed_prune_keeps_row_and_time", func(t *testing.T) {
+		s, _ := newStore(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
+		record(t, s, model.WaitHold)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, "t1", model.TaskCanceled, "dropped")
+		})
+		if _, err := s.db.Exec(`CREATE TRIGGER fault BEFORE DELETE ON queue_wait
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.PruneQueueWaits(ctx, "alpha"); err == nil {
+			t.Fatal("PruneQueueWaits = nil, want the delete error")
+		}
+		recent, err := s.RecentQueueWaits(ctx, "alpha", t0.Add(-time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !recent["t1"][model.WaitHold] {
+			t.Errorf("wait times after the failed prune = %v, want hold of t1", recent)
+		}
+	})
 	t.Run("SF-31_prune_drops_the_kinds_of_tasks_that_left_the_queue_of_that_project_only", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
