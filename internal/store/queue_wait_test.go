@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -51,6 +52,34 @@ func TestQueueWait(t *testing.T) {
 			t.Errorf("queue_waiting events = %d, want 3", n)
 		}
 	})
+	for _, table := range []string{"queue_wait", "queue_wait_at", "events"} {
+		t.Run("SF-31_a_failed_write_of_"+table+"_records_neither_row_nor_event", func(t *testing.T) {
+			s, _ := newStore(t)
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
+			if _, err := s.db.Exec(`CREATE TRIGGER fault BEFORE INSERT ON ` + table +
+				` BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+				t.Fatal(err)
+			}
+			err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+				_, err := tx.RecordQueueWait(ctx, "alpha", "t1", model.WaitHold, "waits")
+				return err
+			})
+			if err == nil {
+				t.Fatal("RecordQueueWait = nil, want the write error")
+			}
+			kinds, err := s.QueueWaits(ctx, "alpha")
+			if err != nil {
+				t.Fatal(err)
+			}
+			recent, err := s.RecentQueueWaits(ctx, "alpha", t0.Add(-time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(kinds) != 0 || len(recent) != 0 || events(t, s) != 0 {
+				t.Errorf("after the failed write: rows %v, times %v, events %d, want none", kinds, recent, events(t, s))
+			}
+		})
+	}
 	t.Run("SF-31_prune_drops_the_kinds_of_tasks_that_left_the_queue_of_that_project_only", func(t *testing.T) {
 		s, _ := newStore(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, task("t1")) })
