@@ -2,7 +2,7 @@
 
 Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd_workermcp.go` (stdio server),
 `internal/api/report_routes.go`, `internal/api/verify_route.go` and `internal/api/ask_route.go` (routes),
-`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`), `internal/primages` and `internal/api/primages_route.go` (`fanin_pr_images`), `internal/sched/push.go` and `internal/api/push_route.go` (`fanin_push`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
+`internal/report` (token check, store writes), `internal/verify` (`fanin_verify`), `internal/ask` (`fanin_ask`), `internal/primages` and `internal/api/primages_route.go` (`fanin_pr_images`), `internal/sched/deliver.go` and `internal/api/push_route.go` (`fanin_push`) and `internal/resultwatch` (the `result.json` fallback). Direction: [concept](../concept.md), D2 and C-REPORT.
 
 ## Design
 
