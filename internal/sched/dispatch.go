@@ -11,14 +11,15 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// dispatch fills the free slots of every project a failed step does not hold (SCENARIOS FP-12).
+// dispatch fills the free slots of every project a failed step does not hold, then checks its waits-for invariants
+// (SCENARIOS FP-12, FX-5, FX-6).
 func (s *Admission) dispatch(ctx context.Context) error {
 	_, limited := s.host.quotaUntil()
 	for _, p := range s.host.projectList() {
 		if s.host.errHeld(p.Name) || limited {
 			continue
 		}
-		if err := s.host.fillGapped(ctx, p); err != nil {
+		if err := s.fillChecked(ctx, p); err != nil {
 			if ctx.Err() != nil {
 				return err
 			}
@@ -26,6 +27,18 @@ func (s *Admission) dispatch(ctx context.Context) error {
 		}
 	}
 	return s.host.checkLiveness(ctx)
+}
+
+// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot.
+func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
+	if err := s.host.fillGapped(ctx, p); err != nil {
+		return err
+	}
+	healed, err := s.host.checkInvariants(ctx, p)
+	if err != nil || !healed {
+		return err
+	}
+	return s.host.fillGapped(ctx, p)
 }
 
 // fill starts the project's start now tasks, then its ready tasks, owner tasks first, until no slot or no task is left.

@@ -13,6 +13,8 @@ const ReadPoolConns = 4
 // Reader holds the reads the API serves; Store.Reader answers one on the read-only pool (SCENARIOS SQ-37).
 type Reader interface {
 	OpenTasks(ctx context.Context) ([]model.Task, error)
+	// LaneOccupantsByProject returns the recorded occupants of lane, by project (SCENARIOS FX-4).
+	LaneOccupantsByProject(ctx context.Context, lane string) (map[string][]model.TaskID, error)
 	// StartNowTasks returns the tasks of project ("" for all) the owner starts now (SCENARIOS CH-63).
 	StartNowTasks(ctx context.Context, project string) (map[model.TaskID]bool, error)
 	// EndedTasks returns a page of the tasks in an ended state, newest first (SCENARIOS AC-13).

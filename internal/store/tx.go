@@ -197,6 +197,11 @@ func (t *Tx) setTaskState(ctx context.Context, task model.Task, rev int64, to mo
 	if err := t.stageLeft(ctx, task); err != nil {
 		return err
 	}
+	if model.LeavesLane(to) {
+		if _, err := t.ReleaseLaneSlot(ctx, id); err != nil {
+			return err
+		}
+	}
 	if to == model.TaskDone || to == model.TaskCanceled {
 		if err := t.endOpenRuns(ctx, id, to); err != nil {
 			return err
