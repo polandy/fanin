@@ -13,7 +13,7 @@ type CacheWaitKind string
 const (
 	// WaitOwner is a real question open until its answer.
 	WaitOwner CacheWaitKind = "owner"
-	// WaitCI is a gating stretch, the run waiting on the gate and CI.
+	// WaitCI is a gating stretch that ends with the same run back at work: the idle session is woken.
 	WaitCI CacheWaitKind = "ci"
 	// WaitBackoff is a requeue gap between a running stretch and the next one.
 	WaitBackoff CacheWaitKind = "backoff"
@@ -51,7 +51,8 @@ type idleWait struct {
 	dur  time.Duration
 }
 
-// idleWaits lists the closed idle waits of a task, each attributed to the run that was latest when it began.
+// idleWaits lists the closed idle waits of a task, each attributed to the run that was latest when it began. A
+// gating stretch counts only when it wakes that run's session: one ending in a merge or a handover calls none.
 func idleWaits(events []Event) []idleWait {
 	var (
 		out    []idleWait
@@ -59,11 +60,16 @@ func idleWaits(events []Event) []idleWait {
 		latest RunID
 		state  TaskState
 		since  time.Time
+		ended  = map[RunID]bool{}
 	)
 	for _, ev := range events {
 		switch ev.Type {
 		case EventRunStarted:
 			latest = ev.RunID
+		case EventRunState:
+			if ev.Attrs[AttrRunState] == string(RunRolledOver) {
+				ended[ev.RunID] = true
+			}
 		case EventQuestionAsked:
 			class := QuestionClass(ev.Attrs[AttrKind])
 			if class == "" {
@@ -86,7 +92,7 @@ func idleWaits(events []Event) []idleWait {
 		case EventTaskState:
 			if latest != "" && !since.IsZero() {
 				switch {
-				case state == TaskGating:
+				case state == TaskGating && ev.To == TaskRunning && !ended[latest]:
 					out = append(out, idleWait{WaitCI, latest, since, ev.At.Sub(since)})
 				case state == TaskQueued && ev.To == TaskRunning:
 					out = append(out, idleWait{WaitBackoff, latest, since, ev.At.Sub(since)})

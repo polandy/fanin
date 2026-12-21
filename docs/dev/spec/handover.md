@@ -1,7 +1,7 @@
 # Handover spec
 
 Status: implemented in `internal/prompt` (`Handover.Markdown`) and `internal/sched` (`handOver`).
-Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, the C-BUDGET row.
+Direction: [concept](../concept.md) C-BUDGET. Scenarios: AW-10, WD-5, AW-35 to AW-38, AW-64, the C-BUDGET row.
 
 A run that has spent a budget is not nudged on and on. The scheduler ends it `rolled_over` and starts a fresh run
 of the same task. The fresh run's prompt is the task's worker prompt with the same hint, followed by the handover
@@ -16,6 +16,7 @@ document below.
 | `fix_rounds > fix_rounds_per_run` | `fix budget spent: fix round <n> of <limit>` | `paused` |
 | a working run past `worker_max_wall` (WD-5) | `wall time spent: running for <d>, limit <max>` | `paused` |
 | a second stall after the stall nudge (AW-10) | `no progress for <stall_after> after the stall nudge; tail: <last words>` | `needs_owner` |
+| a gate red after a gating wait past the cache TTL on a large context ([cold gate wake](worker-lifecycle.md#cold-gate-wake-aw-64), AW-64) | `gate red after <wait> idle, past the <ttl> prompt cache`; the nudge is the first open item | none: with no run left the session is nudged |
 
 The budgets are checked from the run's running total: `Tx.SetRunBudget` stores it when a Claude worker's status line
 sends its usage and queues one budget check per run (no event, UI-R09); the scheduler works the queue on each pass

@@ -307,8 +307,9 @@
 
 **SF-45**
 - A run's idle waits are derived from its task's events: a real owner question from `question_asked` to its answer, a
-  gating stretch (the CI wait) and a requeue gap between running stretches (backoff); an artefact question and a wait
-  still open count nothing. A wait longer than the prompt cache TTL (strictly) loses the cache, one at the TTL or below
+  gating stretch (the CI wait) that ends with the task back in `running` on a run that was not rolled over, and a
+  requeue gap between running stretches (backoff); an artefact question, a wait still open and a gating stretch that
+  ends in a merge, a handover or a move to the owner count nothing. A wait longer than the prompt cache TTL (strictly) loses the cache, one at the TTL or below
   keeps it. The estimate per lost wait is the run's mean context per transcript call (cache creation plus cache read
   tokens over model calls) times the cache write price minus the cache read price of the run's model on the day the
   wait began; a model without a price or a run without a call count has no estimate and is counted unpriced. A run
