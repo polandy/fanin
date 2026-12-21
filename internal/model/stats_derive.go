@@ -26,11 +26,13 @@ func Derive(in Input) (TaskFacts, []RunFacts) {
 		hasResult bool
 		legacyRev []ReviewVerdict
 		tl        = newTimeline(in.FixLane)
+		owner     touches
 	)
 	for _, ev := range in.Events {
 		if f.Project == "" {
 			f.Project = ev.Project
 		}
+		owner.note(&f, ev)
 		switch ev.Type {
 		case EventTaskCreated:
 			if f.CreatedAt.IsZero() {

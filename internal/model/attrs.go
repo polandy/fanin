@@ -324,6 +324,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
 		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
+		AttrCause:         {},
 	},
 }
 

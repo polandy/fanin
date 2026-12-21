@@ -216,6 +216,14 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 	if err != nil {
 		return fmt.Errorf("store: encode the queued seconds by kind of task %q: %w", id, err)
 	}
+	causes, err := json.Marshal(tf.TouchCauses)
+	if err != nil {
+		return fmt.Errorf("store: encode the owner touch causes of task %q: %w", id, err)
+	}
+	kinds, err := json.Marshal(tf.TouchKinds)
+	if err != nil {
+		return fmt.Errorf("store: encode the owner touch kinds of task %q: %w", id, err)
+	}
 	for _, table := range []string{"run_facts", "slot_spans"} {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE task_id = ?`, string(id)); err != nil {
 			return fmt.Errorf("store: clear the %s of task %q: %w", table, id, err)
@@ -225,14 +233,16 @@ func writeTaskFacts(ctx context.Context, tx *sql.Tx, d derivedTask) error {
 		first_gating_at, finished_at, outcome, runs, nudges, reviews, first_review, real_questions, artefact_questions,
 		owner_wait_seconds, red_gates, billable_tokens, nudge_tokens, usd_eq, zero_touch, legacy, facts_version,
 		working_seconds, gating_seconds, return_slot_wait_seconds, slot_waits, queued_seconds, queued_by_kind,
-		pr_opened_at, pr_open_seconds, model_tokens, fix_rounds, diff_lines)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		pr_opened_at, pr_open_seconds, model_tokens, fix_rounds, diff_lines, owner_touches, owner_steers, touch_causes,
+		touch_kinds)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(id), tf.Project, toDB(tf.CreatedAt), toDB(tf.FirstStartedAt), toDB(tf.FirstGatingAt), toDB(tf.FinishedAt),
 		string(tf.Outcome), tf.Runs, string(nudges), tf.Reviews, string(tf.FirstReview), tf.RealQuestions,
 		tf.ArtefactQuestions, tf.OwnerWaitSeconds, tf.RedGates, tf.BillableTokens, tf.NudgeTokens, usdToDB(tf.USDEq),
 		boolToDB(tf.ZeroTouch), boolToDB(tf.Legacy), tf.Version, tf.WorkingSeconds, tf.GatingSeconds,
 		tf.ReturnSlotWaitSeconds, tf.SlotWaits, tf.QueuedSeconds, string(byKind), toDB(tf.PROpenedAt),
-		tf.PROpenSeconds, string(modelTokens), tf.FixRounds, tf.DiffLines); err != nil {
+		tf.PROpenSeconds, string(modelTokens), tf.FixRounds, tf.DiffLines, tf.OwnerTouches, tf.OwnerSteers, string(causes),
+		string(kinds)); err != nil {
 		return fmt.Errorf("store: write the facts of task %q: %w", id, err)
 	}
 	for _, r := range d.runs {

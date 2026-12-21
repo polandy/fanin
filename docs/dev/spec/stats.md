@@ -56,6 +56,28 @@ question (real), and reads the verdict out of `review_posted`, `review_failed` a
 not know becomes the kind `unknown`, never an error. Any fact read this way sets `legacy`. Typed attributes always
 win; legacy review events are used only when the task has no `review_result`.
 
+## Owner touches (SF-59 to SF-61)
+
+`zero_touch_ratio` counts nudges and runs, not the owner. `Derive` also counts what the owner did to each task, from
+its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`, `touch_kinds`; migration
+0110, `FactsVersion` 6, so the first start rebuilds).
+
+- A **touch** is an event whose actor is `owner`: a `question_answered` not closed by fanin itself (`answered_by`
+  other than `auto`), `owner_go`, `task_resumed`, `gate_retried`, `task_released`, `task_marked_done`,
+  `scope_widened`, `task_edited` or `owner_intervened`. Events of fanin's own (no owner actor) never count.
+- Owner events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
+  resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
+- **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by the owner) is counted apart in `owner_steers`
+  and is no touch.
+- Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
+  `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
+  `question_answered`), else the touch kind.
+- A task is **touch-free** when it merged with zero touches. `touch_free_ratio` is the touch-free share of the merged
+  tasks; `owner_touches` sums the touches of the tasks finished in the window. Both read the facts, so they reach back
+  as far as the facts do (400 days), not into the rollups. `breakdown` takes `by=project`, `by=kind` (touch kind) or
+  `by=cause` for `owner_touches`. The gate is not changed: the numbers only measure.
+- `fanin stats report` prints one line: the touches, the touch-free share and the touches by cause.
+
 ## Slot occupancy (metrics M04)
 
 Scenarios SF-9 to SF-12. `capacity_changed` (attrs `host`, `slots`, `reachable`) is a daemon event: fanind records
@@ -186,6 +208,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `lead_time_p50` | seconds | merged: creation to finish |
 | `first_review_ready_ratio` | ratio | finished with a first review verdict |
 | `zero_touch_ratio`, `runs_per_merge`, `tokens_per_merge` | ratio, count, tokens | merged |
+| `touch_free_ratio` | ratio | merged: share with zero owner touches ([Owner touches](#owner-touches-sf-59-to-sf-61)) |
+| `owner_touches` | count | finished tasks with a touch: sum of their touches; lower is better, no target |
 | `tokens` | tokens | ledger rows; USD equivalent beside it |
 | `real_questions` | count | finished tasks with a real owner question |
 | `ci_red_ratio` | ratio | PR check runs, red = failure |

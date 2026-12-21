@@ -87,14 +87,18 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
+	causes, err := c.StatsBreakdown(ctx, string(model.MeasureOwnerTouches), string(model.DimCause), rng, project)
+	if err != nil {
+		return "", err
+	}
 	health, err := c.StatsHealth(ctx)
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, cost, loss, health) + "\n" + renderCost(paid), nil
+	return renderStatsReport(sum, merged, models, causes, cost, loss, health) + "\n" + renderCost(paid), nil
 }
 
-func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown, cost wire.StatsTokenCost, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
+func renderStatsReport(sum wire.StatsSummary, merged, models, causes wire.StatsBreakdown, cost wire.StatsTokenCost, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
 	var b strings.Builder
 	scope := reportAllProject
 	if sum.Project != "" {
@@ -115,6 +119,7 @@ func renderStatsReport(sum wire.StatsSummary, merged, models wire.StatsBreakdown
 	}
 	b.WriteString("\nTokens per model\n")
 	writeGroups(&b, models)
+	b.WriteString("\n" + touchLine(sum, causes) + "\n")
 	b.WriteString("\n" + renderTokenCost(cost))
 	b.WriteString("\n" + renderCacheLoss(loss))
 	b.WriteString("\n" + gapsLine(health.Gaps) + "\n")
@@ -221,6 +226,30 @@ func sleLine(s wire.StatsSLE) string {
 		fmtValue(string(model.UnitSeconds), s.TargetSeconds, nil), verdict)
 	if s.WithinTarget != nil {
 		line += fmt.Sprintf("; %s of %d merged within the target", fmtValue(string(model.UnitRatio), s.WithinTarget, nil), s.Samples)
+	}
+	return line
+}
+
+// touchLine is the report line of the owner touches: their count, the touch-free share of the merges and the causes
+// (SCENARIOS SF-61).
+func touchLine(sum wire.StatsSummary, causes wire.StatsBreakdown) string {
+	var free, touches wire.StatsMetric
+	for _, m := range sum.Metrics {
+		switch model.Measure(m.Metric) {
+		case model.MeasureTouchFree:
+			free = m
+		case model.MeasureOwnerTouches:
+			touches = m
+		}
+	}
+	line := fmt.Sprintf("Owner touches: %s, touch-free merges %s", fmtValue(touches.Unit, touches.Value, nil),
+		fmtValue(free.Unit, free.Value, nil))
+	parts := make([]string, 0, len(causes.Groups))
+	for _, g := range causes.Groups {
+		parts = append(parts, g.Key+" "+fmtValue(causes.Unit, g.Value, nil))
+	}
+	if len(parts) > 0 {
+		line += "; by cause: " + strings.Join(parts, ", ")
 	}
 	return line
 }

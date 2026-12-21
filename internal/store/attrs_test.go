@@ -113,7 +113,8 @@ func TestQuestionEventAttrs(t *testing.T) {
 			}
 			wantAsked := model.Attrs{model.AttrKind: string(tc.class), model.AttrQuestion: qid,
 				model.AttrTaskRevision: "1"}
-			wantAnswered := model.Attrs{model.AttrKind: string(tc.class), model.AttrAnsweredBy: string(tc.answerer)}
+			wantAnswered := model.Attrs{model.AttrKind: string(tc.class), model.AttrAnsweredBy: string(tc.answerer),
+				model.AttrCause: string(tc.kind)}
 			if diff := cmp.Diff(wantAsked, got[model.EventQuestionAsked]); diff != "" {
 				t.Errorf("question_asked attrs (-want +got):\n%s", diff)
 			}
