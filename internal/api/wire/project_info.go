@@ -16,6 +16,8 @@ type ProjectInfo struct {
 	MaxParkedPRs int `json:"max_parked_prs,omitempty"`
 	// ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).
 	ReturnSlots int `json:"return_slots,omitempty"`
+	// FixLaneSlots is fix_lane_slots, the fix-lane tasks that run at once (SCENARIOS CH-19, FX-4); 0 reads as the default.
+	FixLaneSlots int `json:"fix_lane_slots,omitempty"`
 	// Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial bool `json:"serial,omitempty"`
 	// SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).

@@ -26,6 +26,7 @@ The planner's answer is the last fenced ` ```json ` block of its output. It is v
 | `tasks[].key` | `^[a-z0-9][a-z0-9-]{0,31}$`, unique in the plan |
 | `tasks[].title`, `prompt` | the queued task's first line and body |
 | `tasks[].allowed_paths` | at most 20, each passing `scope.Validate` (SC-1); empty means no scope |
+| `tasks[].creates` | optional; entries of `allowed_paths` the task creates, so they need not exist on the base branch (PL-8) |
 | `tasks[].checks` | 1 to 10 commands or acceptance points |
 | `tasks[].model` | optional; checked against the worker kind's models |
 | `tasks[].after` | keys of earlier tasks of the plan, or IDs of existing open tasks of the project (PL-7) |
@@ -34,6 +35,24 @@ Unknown keys, no block, junk, a broken rule, a failed run or a timeout are `plan
 plan task ends `failed` with `plan failed: <cause>` and the owner gets a note. The same happens when a plan task
 breaks the config (an unknown model, say) or when `Deps.Planner` or `Deps.Owner` is nil (`sched.ErrNoPlanner`):
 fanind fails closed.
+
+## Scope paths (PL-8)
+
+A planner that runs with a repo (`Planner.WithRepo`, always in fanind) checks each task's `allowed_paths` against the
+files of the base branch (`git ls-tree`) before the answer counts as a plan:
+
+- A literal path (no `*?[{`, no trailing `/`) must exist, as a file or a directory, or be listed in the task's
+  `creates`. A glob is never checked.
+- A missing literal path whose basename, up to its extension, prefixes exactly one file of the same directory with
+  the same extension, followed by `-`, `_` or `.` (`docs/dev/scenarios/RH.md` and `RH-remote-hosts.md`), is repaired
+  to that file. Each repair is a `plan_path_repaired` event on the plan task, written with the plan question.
+- Any other missing path (no match or several) sends the plan back to the planner once with the list of paths; a
+  second answer that still has one is a bad plan (PL-2) naming them.
+- A task whose scope names code under `internal/<pkg>/`, `cmd/<name>/` or `pkg/<name>/` gets the scenario files that
+  cite that directory most (at most two areas, most citations first) and the spec each of them links in its header,
+  so the repo rule "specs ship with their code" needs no widening. A doc the scope already covers is not added; a
+  task without code gets none.
+- A base branch that cannot be read is a bad plan, never a pass.
 
 ## Soft size cap (PL-5)
 

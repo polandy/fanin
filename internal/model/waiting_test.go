@@ -8,7 +8,7 @@ import (
 // waitIn builds the input of WaitingOf over tasks; every task is open unless its ID is in done.
 func waitIn(tasks ...Task) WaitInput {
 	in := WaitInput{Open: map[TaskID]Task{}, Done: map[TaskID]bool{}, Skips: map[TaskID]Skip{},
-		Asked: map[TaskID]bool{}, Started: map[TaskID]bool{}, Slots: 0, MaxParallel: 2, ActiveLimit: 1}
+		Asked: map[TaskID]bool{}, Slots: 0, MaxParallel: 2, ActiveLimit: 1}
 	for _, t := range tasks {
 		in.Open[t.ID] = t
 	}
@@ -67,9 +67,18 @@ func TestWaitingOfKinds(t *testing.T) {
 			return in
 		}, WaitOwnerQuestion, waitsForAnswer},
 		{"UI-R15_fix_lane", Task{ID: "f2", Project: "p", State: TaskQueued, FixLane: true}, func() WaitInput {
-			return waitIn(Task{ID: "f1", Project: "p", State: TaskRunning, FixLane: true},
+			in := waitIn(Task{ID: "f1", Project: "p", State: TaskRunning, FixLane: true},
 				Task{ID: "f2", Project: "p", State: TaskQueued, FixLane: true})
+			in.LaneHolders, in.LaneSlots = []TaskID{"f1"}, 1
+			return in
 		}, WaitFixLane, "waits for fix task f1: the fix lane runs one at a time"},
+		{"FX-4_fix_lane_of_two_slots", Task{ID: "f3", Project: "p", State: TaskQueued, FixLane: true}, func() WaitInput {
+			in := waitIn(Task{ID: "f2", Project: "p", State: TaskRunning, FixLane: true},
+				Task{ID: "f1", Project: "p", State: TaskGating, FixLane: true},
+				Task{ID: "f3", Project: "p", State: TaskQueued, FixLane: true})
+			in.LaneHolders, in.LaneSlots = []TaskID{"f2", "f1"}, 2
+			return in
+		}, WaitFixLane, "waits for fix task f1: all 2 fix lane slots are taken"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -87,6 +96,20 @@ func TestWaitingOfNoReason(t *testing.T) {
 	}
 	if w, ok := WaitingOf(Task{ID: "a2", State: TaskRunning}, waitIn()); ok {
 		t.Errorf("UI-R15_a_started_task_has_no_reason: WaitingOf = %+v", w)
+	}
+	// FX-4: two resumed lane tasks hold no slot, so neither names the other as its holder.
+	f1 := Task{ID: "f1", Project: "p", State: TaskQueued, FixLane: true}
+	f2 := Task{ID: "f2", Project: "p", State: TaskQueued, FixLane: true}
+	in := waitIn(f1, f2)
+	in.LaneSlots = 1
+	for _, f := range []Task{f1, f2} {
+		if w, ok := WaitingOf(f, in); ok {
+			t.Errorf("FX-4_a_resumed_lane_task_without_a_slot_waits_on_no_one: WaitingOf(%s) = %+v", f.ID, w)
+		}
+	}
+	in.LaneHolders = []TaskID{"f1"}
+	if w, ok := WaitingOf(f1, in); ok {
+		t.Errorf("FX-4_a_holder_does_not_wait_on_its_own_slot: WaitingOf = %+v", w)
 	}
 }
 

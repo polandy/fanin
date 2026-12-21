@@ -27,6 +27,11 @@ func (s *source) StartNowTasks(context.Context, string) (map[model.TaskID]bool, 
 	return map[model.TaskID]bool{}, nil
 }
 
+// LaneOccupantsByProject reports no recorded lane occupants: the fixture has no lane slots.
+func (s *source) LaneOccupantsByProject(context.Context, string) (map[string][]model.TaskID, error) {
+	return map[string][]model.TaskID{}, nil
+}
+
 // Task finds an open or a done task of the fixture.
 func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {

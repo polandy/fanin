@@ -44,6 +44,11 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}
+	if task.FixLane {
+		if err := tx.TakeLaneSlot(ctx, task.Project, model.LaneFix, task.ID); err != nil {
+			return model.Run{}, err
+		}
+	}
 	if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, StuckStartedAnswer); err != nil {
 		return model.Run{}, err
 	}
