@@ -93,7 +93,7 @@ func registerOwner(r *Registry) {
 	}
 	cmd("POST /api/v1/tasks/{id}/answer", answer)
 	cmd("POST /api/v1/tasks/{id}/supersede", supersede)
-	startCmd("POST /api/v1/tasks/{id}/resume", withReason(detailTaskResumed, Owner.ResumeTask))
+	startCmd("POST /api/v1/tasks/{id}/resume", resumeTask)
 	cmd("POST /api/v1/tasks/{id}/release", release)
 	startCmd("POST /api/v1/tasks/{id}/repair", func(s *Server, r *http.Request) (wire.Ack, error) {
 		rp, ok := s.cfg.Owner.(UndrivenRepairer)
@@ -158,25 +158,6 @@ func (s *Server) project(r *http.Request) (string, error) {
 		return "", fmt.Errorf("%w: %q; configured: %s", errUnknownProject, p, strings.Join(s.Projects(), ", "))
 	}
 	return p, nil
-}
-
-func answer(s *Server, r *http.Request) (wire.Ack, error) {
-	var req wire.AnswerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		return wire.Ack{}, &bodyError{shape: shapeAnswer, err: err}
-	}
-	d, err := s.cfg.Owner.AnswerText(r.Context(), model.TaskID(r.PathValue("id")), req.Answer, req.Text,
-		owner.Ref{QuestionID: req.QuestionID, Revision: req.Revision})
-	if err != nil {
-		return wire.Ack{}, err
-	}
-	if d.Note != "" {
-		return wire.Ack{Detail: d.Note}, nil
-	}
-	if d.Option > 0 {
-		return wire.Ack{Detail: fmt.Sprintf("option %d: %s", d.Option, d.Recorded())}, nil
-	}
-	return wire.Ack{Detail: d.Text}, nil
 }
 
 // errNoReplacement is a supersede body without the replacing task.
@@ -374,12 +355,12 @@ func writeOwnerError(s *Server, w http.ResponseWriter, r *http.Request, err erro
 			fmt.Sprintf("the body is over %d bytes; send a shorter body", MaxBodyBytes))
 	case errors.As(err, &badBody), errors.Is(err, owner.ErrInvalidAnswer), errors.Is(err, store.ErrInvalid),
 		errors.Is(err, model.ErrInvalidQuestion), errors.Is(err, owner.ErrInvalidPriority), errors.Is(err, owner.ErrInvalidLane), errors.Is(err, owner.ErrInvalidPlacement), errors.Is(err, owner.ErrInvalidBatch), errors.Is(err, owner.ErrReasonRequired), errors.Is(err, owner.ErrBadFixTask), errors.Is(err, owner.ErrBadReleasePR), errors.Is(err, model.ErrUnknownValue),
-		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs):
+		errors.Is(err, scope.ErrInvalid), errors.Is(err, owner.ErrNoGlobs), errors.Is(err, owner.ErrEmptyNote):
 		WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, errUnknownProject):
 		WriteError(w, http.StatusNotFound, wire.CodeNotFound, err.Error())
 	case errors.Is(err, owner.ErrNotReady), errors.Is(err, owner.ErrConfirmClosed), errors.Is(err, owner.ErrConfirmExpired), errors.Is(err, owner.ErrNotCancellable), errors.Is(err, owner.ErrBadReplacement),
-		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded),
+		errors.Is(err, owner.ErrNotResumable), errors.Is(err, owner.ErrNotStranded), errors.Is(err, owner.ErrNoNextRun),
 		errors.Is(err, owner.ErrNotWaiting), errors.Is(err, owner.ErrAmbiguousAnswer), errors.Is(err, owner.ErrDecisionResolved), errors.Is(err, owner.ErrNoFollowUps), errors.Is(err, owner.ErrNotQueued), errors.Is(err, owner.ErrNotMovable), errors.Is(err, owner.ErrCrossProject), errors.Is(err, owner.ErrNotExpeditable), errors.Is(err, owner.ErrNotBacklog), errors.Is(err, owner.ErrScopeClosed),
 		errors.Is(err, model.ErrTransition), errors.Is(err, owner.ErrHasDriver):
 		WriteError(w, http.StatusConflict, wire.CodeConflict, err.Error())

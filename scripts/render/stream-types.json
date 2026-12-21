@@ -112,7 +112,8 @@
     "confirmation_requested",
     "confirmation_closed",
     "skipped_precheck",
-    "cron_missed"
+    "cron_missed",
+    "owner_note"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -227,6 +228,7 @@
     "confirmation_requested",
     "confirmation_closed",
     "skipped_precheck",
-    "cron_missed"
+    "cron_missed",
+    "owner_note"
   ]
 }

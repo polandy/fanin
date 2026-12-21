@@ -4,24 +4,28 @@ import (
 	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
 
+// deployedAt is the time the tests stamp a deploy with.
+var deployedAt = time.Date(2026, 12, 21, 8, 14, 0, 0, time.UTC)
+
 // see SCENARIOS DP-1: the merged and deployed commits are recorded, each leaving the other.
 func TestMarkKeepsTheOtherField(t *testing.T) {
 	dir := t.TempDir()
-	if err := Mark(dir, "abc123", false); err != nil {
+	if err := Mark(dir, "abc123", false, deployedAt); err != nil {
 		t.Fatal(err)
 	}
-	if err := Mark(dir, "abc1", true); err != nil {
+	if err := Mark(dir, "abc1", true, deployedAt); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if diff := cmp.Diff(State{Merged: "abc123", Deployed: "abc1"}, got); diff != "" {
+	if diff := cmp.Diff(State{Merged: "abc123", Deployed: "abc1", DeployedAt: deployedAt}, got); diff != "" {
 		t.Fatalf("state (-want +got):\n%s", diff)
 	}
 }
@@ -38,7 +42,7 @@ func TestReadFailures(t *testing.T) {
 	if _, err := Read(dir); err == nil {
 		t.Fatal("corrupt record read without error")
 	}
-	if err := Mark(t.TempDir(), "main", false); !errors.Is(err, ErrBadCommit) {
+	if err := Mark(t.TempDir(), "main", false, deployedAt); !errors.Is(err, ErrBadCommit) {
 		t.Fatalf("Mark(main) = %v, want ErrBadCommit", err)
 	}
 }
@@ -87,10 +91,12 @@ func TestDP16PendingMergedTasks(t *testing.T) {
 			State{Merged: c3, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
 		{"no task", func() error { return MarkMerged(dir, c4, "") },
 			State{Merged: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
-		{"deployed", func() error { return Mark(dir, c4, true) },
-			State{Merged: c4, Deployed: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
-		{"deployed covering", func() error { return MarkDeployed(dir, c4, func(string) (bool, error) { return true, nil }) },
-			State{Merged: c4, Deployed: c4}},
+		{"deployed", func() error { return Mark(dir, c4, true, deployedAt) },
+			State{Merged: c4, Deployed: c4, DeployedAt: deployedAt, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
+		{"deployed covering", func() error {
+			return MarkDeployed(dir, c4, deployedAt, func(string) (bool, error) { return true, nil })
+		},
+			State{Merged: c4, Deployed: c4, DeployedAt: deployedAt}},
 	}
 	for _, c := range steps {
 		t.Run(c.name, func(t *testing.T) {
@@ -127,26 +133,26 @@ func TestDP16DeployedKeepsLaterMerges(t *testing.T) {
 		}
 	}
 	covered := func(commit string) (bool, error) { return commit != c3, nil }
-	if err := MarkDeployed(dir, c2, covered); err != nil {
+	if err := MarkDeployed(dir, c2, deployedAt, covered); err != nil {
 		t.Fatal(err)
 	}
 	got, err := Read(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := State{Merged: c3, Deployed: c2, Pending: []Pending{{Task: "t3", Commit: c3}}}
+	want := State{Merged: c3, Deployed: c2, DeployedAt: deployedAt, Pending: []Pending{{Task: "t3", Commit: c3}}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("state (-want +got):\n%s", diff)
 	}
 	boom := errors.New("git failed")
 	failing := func(string) (bool, error) { return false, boom }
-	if err := MarkDeployed(dir, c3, failing); !errors.Is(err, boom) {
+	if err := MarkDeployed(dir, c3, deployedAt, failing); !errors.Is(err, boom) {
 		t.Fatalf("MarkDeployed with a failing check = %v, want %v", err, boom)
 	}
 	if after, _ := Read(dir); !cmp.Equal(want, after) {
 		t.Errorf("a failed check changed the record: %+v", after)
 	}
-	if err := MarkDeployed(dir, "main", covered); !errors.Is(err, ErrBadCommit) {
+	if err := MarkDeployed(dir, "main", deployedAt, covered); !errors.Is(err, ErrBadCommit) {
 		t.Errorf("MarkDeployed(main) = %v, want ErrBadCommit", err)
 	}
 }
@@ -159,12 +165,36 @@ func TestDP16DeployedWithoutCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := Mark(dir, c1, true); err != nil {
+	if err := Mark(dir, c1, true, deployedAt); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := Read(dir)
-	want := State{Merged: c2, Deployed: c1, Pending: []Pending{{Task: "t2", Commit: c2}}}
+	want := State{Merged: c2, Deployed: c1, DeployedAt: deployedAt, Pending: []Pending{{Task: "t2", Commit: c2}}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("state (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS DP-20: a merge mark leaves the time of the last deploy, a deploy replaces it.
+func TestDeployedAtSurvivesAMergeAndMovesWithADeploy(t *testing.T) {
+	dir := t.TempDir()
+	later := deployedAt.Add(time.Hour)
+	for _, step := range []func() error{
+		func() error { return Mark(dir, "abc1", true, deployedAt) },
+		func() error { return MarkMerged(dir, "abc2", "t1") },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Read(dir)
+	if err != nil || !got.DeployedAt.Equal(deployedAt) {
+		t.Fatalf("after a merge DeployedAt = %v, %v, want %v", got.DeployedAt, err, deployedAt)
+	}
+	if err := MarkDeployed(dir, "abc2", later, func(string) (bool, error) { return true, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = Read(dir); err != nil || !got.DeployedAt.Equal(later) {
+		t.Fatalf("after a deploy DeployedAt = %v, %v, want %v", got.DeployedAt, err, later)
 	}
 }
