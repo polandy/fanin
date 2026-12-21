@@ -12,12 +12,14 @@ type Measure string
 
 // The measures, in the order of the summary.
 const (
-	MeasureMerged          Measure = "merged"
-	MeasureCycleP50        Measure = "cycle_time_p50"
-	MeasureCycleP85        Measure = "cycle_time_p85"
-	MeasureLeadP50         Measure = "lead_time_p50"
-	MeasureFirstReview     Measure = "first_review_ready_ratio"
-	MeasureZeroTouch       Measure = "zero_touch_ratio"
+	MeasureMerged      Measure = "merged"
+	MeasureCycleP50    Measure = "cycle_time_p50"
+	MeasureCycleP85    Measure = "cycle_time_p85"
+	MeasureLeadP50     Measure = "lead_time_p50"
+	MeasureFirstReview Measure = "first_review_ready_ratio"
+	MeasureZeroTouch   Measure = "zero_touch_ratio"
+	// MeasureTouchFree is the share of merged tasks without any owner touch (SCENARIOS SF-59).
+	MeasureTouchFree       Measure = "touch_free_ratio"
 	MeasureRunsPerMerge    Measure = "runs_per_merge"
 	MeasureTokensPerMerge  Measure = "tokens_per_merge"
 	MeasureTokens          Measure = "tokens"
@@ -34,6 +36,8 @@ const (
 	MeasurePeakWorkers     Measure = "peak_workers"
 	// MeasureOwnerInterventions counts the owner workarounds logged as owner_intervened (SCENARIOS OA-52).
 	MeasureOwnerInterventions Measure = "owner_interventions"
+	// MeasureOwnerTouches counts the owner touches of the tasks finished in the scope (SCENARIOS SF-59).
+	MeasureOwnerTouches Measure = "owner_touches"
 	// MeasureArbiterRulings counts the questions raised from an arbiter ruling (SCENARIOS OC-43).
 	MeasureArbiterRulings Measure = "arbiter_rulings"
 	// MeasureArbiterAnswered counts the owner answers to those questions.
@@ -47,10 +51,10 @@ const (
 
 // Measures lists every measure in summary order.
 var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureFirstReview,
-	MeasureZeroTouch, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
+	MeasureZeroTouch, MeasureTouchFree, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
 	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers, MeasureOwnerInterventions,
-	MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses}
+	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -84,7 +88,7 @@ func (m Measure) Unit() Unit {
 		return UnitSeconds
 	case MeasureSlotOccupancy:
 		return UnitSlots
-	case MeasureFirstReview, MeasureZeroTouch, MeasureCIRed, MeasureSlotUtilisation, MeasureArbiterAgreement:
+	case MeasureFirstReview, MeasureZeroTouch, MeasureTouchFree, MeasureCIRed, MeasureSlotUtilisation, MeasureArbiterAgreement:
 		return UnitRatio
 	case MeasureTokensPerMerge, MeasureTokens:
 		return UnitTokens
@@ -97,7 +101,7 @@ func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureRedCauses:
+		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses:
 		return true
 	}
 	return false
@@ -113,6 +117,7 @@ const (
 	DimModel   Dimension = "model"
 	DimClass   Dimension = "class"
 	DimKind    Dimension = "kind"
+	DimCause   Dimension = "cause"
 )
 
 // perHost marks the measures over the host slot hours, which belong to no project.
@@ -133,11 +138,13 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 	case DimClass:
 		ok = m == MeasureSlotOccupancy
 	case DimKind:
-		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureRedCauses
+		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses
+	case DimCause:
+		ok = m == MeasureOwnerTouches
 	}
 	if !ok {
 		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
-			"for tokens, class for slot_occupancy, kind for queued_wait, owner_interventions and red_causes)", ErrUnknownDimension, s, m)
+			"for tokens, class for slot_occupancy, kind for queued_wait, owner_interventions, owner_touches and red_causes, cause for owner_touches)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }
@@ -289,6 +296,10 @@ var taskDefs = map[Measure]taskDef{
 		sample: func(f TaskFacts) (float64, bool) { return flag(f.FirstReview == ReviewReady), true }, agg: aggMean},
 	MeasureZeroTouch: {include: isMerged, sample: func(f TaskFacts) (float64, bool) { return flag(f.ZeroTouch), true },
 		agg: aggMean},
+	MeasureTouchFree: {include: isMerged, sample: func(f TaskFacts) (float64, bool) { return flag(f.TouchFree()), true },
+		agg: aggMean},
+	MeasureOwnerTouches: {include: func(f TaskFacts) bool { return f.OwnerTouches > 0 },
+		sample: func(f TaskFacts) (float64, bool) { return float64(f.OwnerTouches), true }, agg: aggSum},
 	MeasureRunsPerMerge: {include: isMerged, sample: func(f TaskFacts) (float64, bool) { return float64(f.Runs), true },
 		agg: aggMean},
 	MeasureTokensPerMerge: {include: isMerged,

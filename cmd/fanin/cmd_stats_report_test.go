@@ -20,12 +20,17 @@ const statsReportSummary = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"20
 {"metric":"cycle_time_p50","unit":"seconds","value":2520,"previous":2400,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":2700,"status":"ok","regressed":false,"change":0.05},
 {"metric":"first_review_ready_ratio","unit":"ratio","value":0.42,"previous":0.5,"samples":43,"coverage":0.9,"usd_eq":null,"lower_is_better":false,"target_min":0.6,"target_max":null,"status":"regressed","regressed":true,"change":-0.16},
 {"metric":"tokens_per_merge","unit":"tokens","value":1840000,"previous":null,"samples":146,"coverage":1,"usd_eq":9.5,"lower_is_better":true,"target_min":null,"target_max":1500000,"status":"missed","regressed":false,"change":null},
+{"metric":"touch_free_ratio","unit":"ratio","value":0.5,"previous":null,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
+{"metric":"owner_touches","unit":"count","value":7,"previous":null,"samples":5,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
 {"metric":"slot_utilisation","unit":"ratio","value":null,"previous":null,"samples":0,"coverage":null,"usd_eq":null,"lower_is_better":false,"target_min":0.35,"target_max":0.8,"status":"too_little_data","regressed":false,"change":null}
 ],
 "sle":{"percentile":0.85,"target_seconds":7200,"observed_seconds":6000,"within_target":0.9,"samples":146,"met":true}}`
 
 const statsReportMerged = `{"metric":"merged","unit":"count","by":"project","range":"7d","project":"","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "groups":[{"key":"alpha","value":100,"samples":100,"coverage":1,"usd_eq":null},{"key":"beta","value":46,"samples":46,"coverage":1,"usd_eq":null}]}`
+
+const statsReportCauses = `{"metric":"owner_touches","unit":"count","by":"cause","range":"7d","project":"","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z",
+"groups":[{"key":"go","value":2,"samples":2,"coverage":1,"usd_eq":null},{"key":"needs_decision","value":5,"samples":5,"coverage":1,"usd_eq":null}]}`
 
 const statsReportModels = `{"metric":"tokens","unit":"tokens","by":"model","range":"7d","project":"","from":"2026-11-25T12:00:00Z","to":"2026-12-02T12:00:00Z",
 "groups":[{"key":"claude-opus","value":2500000,"samples":10,"coverage":1,"usd_eq":40},{"key":"claude-sonnet","value":900,"samples":2,"coverage":1,"usd_eq":null}]}`
@@ -65,6 +70,8 @@ merged                    146            120       +22%    -         ok         
 cycle_time_p50            42m            40m       +5%     <= 45m    ok               146
 first_review_ready_ratio  42%            50%       -16%    >= 60%    regressed        43
 tokens_per_merge          $9.50 (1.84M)  -         -       <= 1.50M  missed           146
+touch_free_ratio          50%            -         -       -         ok               146
+owner_touches             7              -         -       -         ok               5
 slot_utilisation          -              -         -       35%-80%   too_little_data  0
 
 Merged per project
@@ -74,6 +81,8 @@ Merged per project
 Tokens per model
   claude-opus    $40.00 (2.50M)
   claude-sonnet  900
+
+Owner touches: 7, touch-free merges 50%; by cause: go 2, needs_decision 5
 
 Tokens per merged PR (all runs of the task)
   Group                PRs  Total   Median  P90
@@ -126,6 +135,8 @@ func statsReportServer(t *testing.T, seen *[]string) string {
 			_, _ = w.Write([]byte(statsReportHealth))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "merged":
 			_, _ = w.Write([]byte(statsReportMerged))
+		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "owner_touches" && r.URL.Query().Get("by") == "cause":
+			_, _ = w.Write([]byte(statsReportCauses))
 		case r.URL.Path == statsBreakdownPath && r.URL.Query().Get("metric") == "tokens":
 			_, _ = w.Write([]byte(statsReportModels))
 		default:

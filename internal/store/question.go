@@ -95,7 +95,8 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 		to = string(q.TaskID)
 	}
 	agrees := answersRecommendation(q, answer)
-	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer())}
+	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer()),
+		model.AttrCause: string(q.Kind)}
 	if by == model.AnsweredByOwner {
 		arbiter, err := t.AskedFromArbiter(ctx, id)
 		if err != nil {

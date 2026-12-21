@@ -93,7 +93,12 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(string(c.Class)).Classes = append(part(string(c.Class)).Classes, c)
 			}
 		}
+	case DimCause:
+		return byTouch(d.Tasks, sc, by)
 	case DimKind:
+		if m == MeasureOwnerTouches {
+			return byTouch(d.Tasks, sc, by)
+		}
 		if m == MeasureRedCauses {
 			for _, r := range d.RedCauses {
 				if sc.has(r.At) {
