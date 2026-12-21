@@ -361,7 +361,9 @@ test('UI-R59 Queue chips a typed path that was not added and checks again before
 
 test('UI-R59 typing and a settled check keep the same textarea with its scroll and resized height', async (t) => {
   const long = FULL + '\n' + Array.from({ length: 40 }, (_, i) => 'line ' + i).join('\n');
-  const { page } = await setup(t, answer());
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const { page } = await setup(t, answer({ check: (b) => (b.task === long + ' more' ? held.then(() => thinOf(b)) : thinOf(b)) }));
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill(long);
   await checked(page, 'warn');
@@ -370,6 +372,7 @@ test('UI-R59 typing and a settled check keep the same textarea with its scroll a
   await page.locator('#nt-check[data-pending="true"]').waitFor();
   const before = await page.evaluate(() => window.ntArea.scrollTop);
   assert.ok(before > 0, 'the long text is scrolled to the caret');
+  release();
   await page.locator('#nt-check[data-state="warn"][data-pending="false"]').waitFor();
   const after = await page.locator('#newtask [name=text]').evaluate((a) => ({ same: a === window.ntArea, top: a.scrollTop, height: a.style.height, value: a.value }));
   assert.deepStrictEqual(after, { same: true, top: before, height: '300px', value: long + ' more' });
