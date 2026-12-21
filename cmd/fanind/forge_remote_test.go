@@ -20,7 +20,7 @@ func remoteProject() config.Project {
 // A remote project's repo comes from the mirror's origin, never from the host's clone (RH-8).
 func TestForgeRepoOfRemoteProjectReadsTheMirrorRH8(t *testing.T) {
 	r := testutil.NewRecordingRunner(t)
-	r.Expect([]string{gitProgram, "-C", remoteMirror, "remote", gitGetURL, "origin"}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
+	r.Expect([]string{gitProgram, "-C", remoteMirror, "remote", gitGetURL, "origin"}, testutil.Reply{Stdout: originURL})
 	f := &forges{runner: r, mirrorDir: func(config.Project) string { return remoteMirror }}
 	got, err := f.repo(context.Background(), remoteProject())
 	if err != nil || got != prRepo {
@@ -31,7 +31,7 @@ func TestForgeRepoOfRemoteProjectReadsTheMirrorRH8(t *testing.T) {
 
 func TestForgeRepoOfLocalProjectKeepsItsCheckoutRH8(t *testing.T) {
 	r := testutil.NewRecordingRunner(t)
-	r.Expect([]string{"git", "-C", "/work/alpha", "remote", gitGetURL, "origin"}, testutil.Reply{Stdout: "git@github.com:o/r.git\n"})
+	r.Expect([]string{gitProgram, "-C", "/work/alpha", "remote", gitGetURL, "origin"}, testutil.Reply{Stdout: originURL})
 	f := &forges{runner: r, mirrorDir: func(config.Project) string { t.Error("local project asked for a mirror"); return "" }}
 	p := config.Project{Name: project, Path: "/work/alpha", Host: config.HostLocal}
 	if got, err := f.repo(context.Background(), p); err != nil || got != prRepo {
