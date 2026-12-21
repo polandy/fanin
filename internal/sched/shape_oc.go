@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -154,39 +153,11 @@ func (o OCPush) Deliver(ctx context.Context, p config.Project, branch string) (O
 		return OCPR{}, fmt.Errorf("%w: cannot fetch %s from the sandbox clone; check the worker's branch name: %w",
 			ErrOCFetch, branch, err)
 	}
-	if _, err := o.git(ctx, p, "push", "-q", "origin", ref+":refs/heads/"+branch); err != nil {
-		return OCPR{}, fmt.Errorf("%w: push of %s refused (it is never forced); the worker must not rewrite its "+
-			"branch: %w", ErrOCPush, branch, err)
-	}
-	repo, err := o.Repo(ctx, p)
-	if err != nil {
-		return OCPR{}, fmt.Errorf("sched: repo of project %s: %w", p.Name, err)
-	}
-	open, err := o.Forge.ListOpen(ctx, repo)
-	if err != nil {
-		return OCPR{}, fmt.Errorf("sched: list the open PRs of %s: %w", repo, err)
-	}
-	for _, pr := range open {
-		if pr.HeadBranch == branch {
-			return OCPR{Repo: repo, Number: pr.Number}, nil
-		}
-	}
-	subject, err := o.git(ctx, p, "log", "-1", "--format=%s", ref)
-	if err != nil {
-		return OCPR{}, fmt.Errorf("sched: subject of %s: %w", branch, err)
-	}
-	n, err := o.Forge.Open(ctx, forge.OpenRequest{Repo: repo, Head: branch, Base: p.Base,
-		Title: strings.TrimSpace(subject), Body: OCPRBody(p)})
-	if err != nil {
-		return OCPR{}, fmt.Errorf("sched: open the PR of %s on %s: %w", branch, repo, err)
-	}
-	return OCPR{Repo: repo, Number: n}, nil
+	pr, _, err := prStep{git: func(ctx context.Context, args ...string) (string, error) { return o.git(ctx, p, args...) },
+		forge: o.Forge, repo: o.Repo, rejected: ErrOCPush}.deliver(ctx, p, ref, branch, "", OCPRBody(p))
+	return pr, err
 }
 
 func (o OCPush) git(ctx context.Context, p config.Project, args ...string) (string, error) {
-	res, err := o.Runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitBin, "-C", p.Path}, args...), Timeout: runtime.GitLimit(args...)})
-	if err != nil {
-		return "", err
-	}
-	return string(res.Stdout), nil
+	return gitAt(ctx, o.Runner, p.Path, args...)
 }
