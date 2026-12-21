@@ -19,6 +19,11 @@ const (
 	rhScenario = "docs/dev/scenarios/RH-remote-hosts.md"
 	rhSpec     = "docs/dev/spec/remote-hosts.md"
 	rhCode     = "internal/hosttunnel/**"
+	makeCI     = "make ci"
+	rhShort    = "docs/dev/scenarios/RH.md"
+	projName   = "fanin"
+	baseName   = "main"
+	ownerText  = "split the store"
 )
 
 // fakeRepo is the base branch as a map of path to content.
@@ -49,12 +54,12 @@ func baseRepo() fakeRepo {
 
 func onePlan(paths []string, creates ...string) plan.Plan {
 	return plan.Plan{Mode: plan.ModeReview, Summary: "s", Tasks: []plan.Task{{Key: "a", Title: "a", Prompt: "p",
-		AllowedPaths: paths, Creates: creates, Checks: []string{"make ci"}}}}
+		AllowedPaths: paths, Creates: creates, Checks: []string{makeCI}}}}
 }
 
 func refine(t *testing.T, repo fakeRepo, p plan.Plan) plan.Refined {
 	t.Helper()
-	got, err := plan.Refine(t.Context(), repo, repoDir, "main", p)
+	got, err := plan.Refine(t.Context(), repo, repoDir, baseName, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,12 +68,12 @@ func refine(t *testing.T, repo fakeRepo, p plan.Plan) plan.Refined {
 
 func TestRefine(t *testing.T) {
 	t.Run("PL-8_a_missing_path_with_one_prefix_match_is_repaired_to_that_file", func(t *testing.T) {
-		got := refine(t, baseRepo(), onePlan([]string{rhCode, "docs/dev/scenarios/RH.md"}))
+		got := refine(t, baseRepo(), onePlan([]string{rhCode, rhShort}))
 		want := []string{rhCode, rhScenario, rhSpec}
 		if diff := cmp.Diff(want, got.Plan.Tasks[0].AllowedPaths); diff != "" {
 			t.Errorf("allowed_paths (-want +got):\n%s", diff)
 		}
-		wantFix := []plan.Repair{{Task: "a", From: "docs/dev/scenarios/RH.md", To: rhScenario}}
+		wantFix := []plan.Repair{{Task: "a", From: rhShort, To: rhScenario}}
 		if diff := cmp.Diff(wantFix, got.Repairs); diff != "" || len(got.Missing) != 0 {
 			t.Errorf("repairs (-want +got):\n%s\nmissing = %v, want none", diff, got.Missing)
 		}
@@ -77,10 +82,10 @@ func TestRefine(t *testing.T) {
 	t.Run("PL-8_a_missing_path_with_no_match_or_two_matches_is_listed_not_guessed", func(t *testing.T) {
 		repo := baseRepo()
 		repo.files["docs/dev/scenarios/RH-extra.md"] = "x"
-		p := onePlan([]string{"docs/dev/scenarios/RH.md", "docs/dev/scenarios/ZZ.md", "docs/dev/spec/none.md"})
+		p := onePlan([]string{rhShort, "docs/dev/scenarios/ZZ.md", "docs/dev/spec/none.md"})
 		repo.files["docs/dev/spec/none-a.md"], repo.files["docs/dev/spec/none-b.md"] = "x", "x"
 		got := refine(t, repo, p)
-		want := []plan.Missing{{Task: "a", Path: "docs/dev/scenarios/RH.md"}, {Task: "a", Path: "docs/dev/scenarios/ZZ.md"},
+		want := []plan.Missing{{Task: "a", Path: rhShort}, {Task: "a", Path: "docs/dev/scenarios/ZZ.md"},
 			{Task: "a", Path: "docs/dev/spec/none.md"}}
 		if diff := cmp.Diff(want, got.Missing); diff != "" || len(got.Repairs) != 0 {
 			t.Errorf("missing (-want +got):\n%s\nrepairs = %v, want none", diff, got.Repairs)
@@ -157,7 +162,7 @@ func planWithPath(path string) string {
 }
 
 func TestPlannerSendsMissingPathsBack(t *testing.T) {
-	req := plan.Request{Project: "fanin", Dir: repoDir, Base: "main", Model: modelID, Text: "split the store"}
+	req := plan.Request{Project: projName, Dir: repoDir, Base: baseName, Model: modelID, Text: ownerText}
 
 	t.Run("PL-8_a_plan_with_a_missing_path_goes_back_to_the_planner_once", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
