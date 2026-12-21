@@ -43,7 +43,7 @@ patterns=(
 )
 regex=$(IFS='|'; echo "${patterns[*]}")
 # Allowed: the GitHub-hosted runner work path, @2x image names, example and GitHub noreply addresses, scp-style git remotes (the host is still checked). Replaced by a space before matching.
-allow='/home/runner/work/|@[0-9]+x\.(png|svg|jpg|webp)|[A-Za-z0-9._%+-]*@(example\.(com|org|net)|users\.noreply\.github\.com)|git@|noreply@github\.com'
+allow='/home/runner/work/|@[0-9]+x\.(png|svg|jpg|webp)|[A-Za-z0-9._%+-]*@(example\.(com|org|net)|users\.noreply\.github\.com)|(^|[^A-Za-z0-9._%+-])git@|noreply@github\.com'
 
 # Terms that must not be published themselves: one per line in .private-terms (gitignored) or in
 # FANIN_PRIVATE_TERMS (newline or comma separated).
