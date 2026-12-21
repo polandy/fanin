@@ -72,10 +72,11 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   Mark: CHANGES (new).
 
 **AC-9**
-- Given: more than `DecisionLimit` = 50 recorded worker decisions, the oldest still open.
-- Then: `worker_decisions` holds the newest 50 and every open decision, and `worker_decisions_total` counts all.
-- Source: owner's task fanin-651. Test: `internal/api/snapshot_bound_test.go` (`TestAC9SnapshotDecisionCap`).
-  Mark: CHANGES (new).
+- Given: recorded worker decisions of any number and state.
+- Then: the snapshot has an empty deprecated `worker_decisions` (kept for older clients, ADR-0012) and `worker_decisions_total` 0; decisions are read with `GET /api/v1/decisions`
+  and the task read.
+- Source: owner's task fanin-651, rewritten by fanin-1064. Test: `internal/api/snapshot_bound_test.go`
+  (`TestAC9SnapshotHasNoDecisions`). Mark: CHANGES (rewritten).
 
 **AC-10**
 - Given: `api.max_streams` (default 32) SSE streams and long-poll waits open at once.
@@ -267,3 +268,18 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   SQ-45), and none sorts in a temp B-tree.
 - Source: owner's task fanin-653. Test: `internal/store/events_filter_test.go` (`TestAC34EventsFiltered`,
   `TestAC34EventsFilteredUsesIndexes`). Mark: CHANGES (new).
+
+**AC-35**
+- Given: more than 50 decisions of several projects and states.
+- Then: `GET /api/v1/decisions` returns the newest 50 with `total` of the matches and `next_before`; following it returns the
+  rest without a repeat; `project`, `state` and `q` (question, choice, task id, wildcards literal) narrow the matches; a
+  bad `state`, `limit` or `before` is a 400 naming the value and what is allowed; `open=true` returns the unsettled ones.
+- Source: owner task fanin-1064. Test: `internal/api/decision_routes_test.go` (`TestDecisionsLog`),
+  `internal/store/decision_test.go` (`TestDecisionsPageAC35`). Mark: CHANGES (new).
+
+**AC-36**
+- Given: a task with decisions in several states, one pending with the review's `fanind-decision-spec` blocker open.
+- Then: `GET /api/v1/tasks/{id}` carries `decisions[]` (empty array when none) with `spec_path`, `spec_anchor`, `pr`,
+  `resolved_by`, `spec_missing`, and the one-line `decisions_summary`.
+- Source: owner task fanin-1064. Test: `internal/api/decision_routes_test.go` (`TestTaskReadDecisions`,
+  `TestDecisionsSummary`). Mark: CHANGES (new).

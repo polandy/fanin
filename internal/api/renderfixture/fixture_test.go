@@ -718,3 +718,53 @@ func TestUIR42_FixtureConfirmationsByStatus(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS UI-R17, AC-35, AC-36: the fixture serves its decisions as the log and on the task read, and keeps them read-only.
+func TestUIR17_FixtureServesDecisions(t *testing.T) {
+	fx := loadTestFixture(t)
+	h, err := fx.Handler(Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	var page wire.Decisions
+	if code := get(t, srv, "/api/v1/decisions?limit=3", &page); code != http.StatusOK || len(page.Decisions) != 3 || page.Total != len(fx.Decisions) || page.NextBefore == "" {
+		t.Fatalf("log page = %d, %d rows, total %d, next %q; want 3 rows and a next page", code, len(page.Decisions), page.Total, page.NextBefore)
+	}
+	var rest wire.Decisions
+	get(t, srv, "/api/v1/decisions?limit=50&before="+page.NextBefore, &rest)
+	if len(page.Decisions)+len(rest.Decisions) != len(fx.Decisions) {
+		t.Errorf("two pages hold %d decisions, want %d", len(page.Decisions)+len(rest.Decisions), len(fx.Decisions))
+	}
+	var stella wire.Decisions
+	get(t, srv, "/api/v1/decisions?project=Stella&state=void&q=SRCSET", &stella)
+	if len(stella.Decisions) != 1 || stella.Decisions[0].State != string(model.DecisionVoid) {
+		t.Errorf("filtered log = %+v, want the one void Stella decision", stella.Decisions)
+	}
+	var open wire.Decisions
+	get(t, srv, "/api/v1/decisions?open=true", &open)
+	if len(open.Decisions) == 0 || slices.ContainsFunc(open.Decisions, func(d wire.Decision) bool { return d.State != string(model.DecisionPending) }) {
+		t.Errorf("open=true = %+v, want only pending decisions", open.Decisions)
+	}
+	if code := get(t, srv, "/api/v1/decisions?before=zzz", nil); code != http.StatusBadRequest {
+		t.Errorf("bad cursor = %d, want 400", code)
+	}
+	var detail wire.TaskDetail
+	get(t, srv, "/api/v1/tasks/fanin-relay-6", &detail)
+	if len(detail.Decisions) != 2 || detail.Decisions[0].SpecPath == "" || detail.DecisionsSummary == "" {
+		t.Errorf("task read decisions = %+v, summary %q; want two with their spec paths", detail.Decisions, detail.DecisionsSummary)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/v1/decisions/dec-1/overturn", strings.NewReader(`{"text":"x"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode == http.StatusOK {
+		t.Error("overturn on the fixture answered 200; it keeps its decisions as they are")
+	}
+}

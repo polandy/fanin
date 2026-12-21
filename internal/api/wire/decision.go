@@ -19,17 +19,26 @@ type Decision struct {
 	State     string `json:"state"`
 	Text      string `json:"text,omitempty"`
 	FollowUp  string `json:"follow_up,omitempty"`
-	// ResolvedBy is merge, task_end or migration; empty while pending or for the owner.
+	// ResolvedBy is merge, task_end or migration; empty while pending or for the owner. The UI words it merge or owner.
 	ResolvedBy string `json:"resolved_by,omitempty"`
-	// PR is the merged PR that confirmed the decision; 0 for none.
-	PR         int       `json:"pr,omitempty"`
-	DecidedAt  time.Time `json:"decided_at"`
-	ResolvedAt time.Time `json:"resolved_at,omitzero"`
+	// PR is the merged PR that confirmed the decision, or the open PR a pending decision goes in with; 0 for none.
+	PR int `json:"pr,omitempty"`
+	// SpecPath and SpecAnchor name the spec file and section that state the decision; empty when not recorded.
+	SpecPath   string `json:"spec_path,omitempty"`
+	SpecAnchor string `json:"spec_anchor,omitempty"`
+	// SpecMissing is set on a task read while the review blocks the PR for a decision the spec lacks.
+	SpecMissing bool      `json:"spec_missing,omitempty"`
+	DecidedAt   time.Time `json:"decided_at"`
+	ResolvedAt  time.Time `json:"resolved_at,omitzero"`
 }
 
-// Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
+// Decisions is the body of GET /api/v1/decisions: one page of the log, newest first.
 type Decisions struct {
 	Decisions []Decision `json:"decisions"`
+	// Total counts the decisions that match the filters, over every page.
+	Total int `json:"total"`
+	// NextBefore is the before value of the next page; empty on the last one.
+	NextBefore string `json:"next_before,omitempty"`
 }
 
 // OverturnRequest is the body of POST /api/v1/decisions/{id}/overturn: the owner's correction.

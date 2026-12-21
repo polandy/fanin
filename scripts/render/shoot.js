@@ -25,6 +25,7 @@ const DEVICE_VIEWPORTS = [
 // The anchored accordion's real-render check (UI-R53): phone, small phone and iPad, light and dark.
 const DISC_VIEWPORTS = ['390x844', '360x780', '1194x834'];
 const DISC_PHONE_VIEWPORTS = ['390x844', '360x780'];
+const DEC_VIEWPORTS = ['390x844', '1194x834', '1440'];
 const PHONE_VIEWPORTS = ['390', '360', '320', '844x390'];
 // Only these get the dark shot and the mock-up beside them.
 const COMPARE_VIEWPORTS = ['1280', '390'];
@@ -32,7 +33,10 @@ const EVENTS_PATH = '/api/v1/events';
 const READY_TIMEOUT_MS = 15000;
 const VIEWS = [
   { name: 'now', hash: '#now', ready: '.now', viewports: PHONE_VIEWPORTS },
-  { name: 'decisions', hash: '#decisions' },
+  // Worker decisions (UI-R17, UI-R54): the log, and the task page with the Decisions section open in each state.
+  { name: 'decisions', hash: '#decisions', ready: '#dlog-body .drow', viewports: DEC_VIEWPORTS, schemes: true },
+  ...[['merged', 'fanin-relay-6'], ['pr-blocked', 'stella-review-5'], ['void', 'stella-astro5-1'], ['overturned', 'fanin-cutover-3'], ['none', 'hc-seed-1']]
+    .map(([name, id]) => ({ name: 'task-decisions-' + name, hash: '#task/' + id + (name === 'none' ? '' : '?section=decisions'), ready: name === 'none' ? '.tp-sec' : '.tp-sec.open .dtask', viewports: DEC_VIEWPORTS, schemes: true })),
   { name: 'task', hash: '#task/fanin-cutover-2' },
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
   { name: 'task-edit', hash: '#task/fanin-cutover-3?section=text', ready: '.tp-edits' },
@@ -99,8 +103,8 @@ const LARGE_LANES = 8;
 // The generated fixture (renderfixture.GenerateJSON): 400 tasks in 6 projects, every one with open work (UI-R38).
 const HUNDREDS_LANES = 6;
 
-// PHONE_TABS are Now, Projects, Queue, Decisions and Hosts.
-const PHONE_TABS = 5;
+// PHONE_TABS are Now, Projects, Queue and Hosts.
+const PHONE_TABS = 4;
 const PIPELINE_COLUMNS = ['Queued', 'Running', 'Gate & merge', 'Done'];
 
 // checkPipeline reads the rendered pipeline board (UI-R41) and returns what is missing: the four columns in order, a
@@ -294,7 +298,7 @@ async function main(argv) {
     console.log(`${file}${problems.length ? ' FAILED' : ''}`);
   };
   try {
-    for (const v of VIEWS) {
+    for (const v of VIEWS.filter((x) => !args.only || x.name.startsWith(args.only))) {
       for (const vp of [...VIEWPORTS, ...DEVICE_VIEWPORTS].filter((x) => viewportsOf(v).includes(x.name))) {
         const url = `${bases[v.fixture] || base}/ui/${v.hash}`;
         const { width, height } = vp;

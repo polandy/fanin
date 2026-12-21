@@ -20,6 +20,8 @@ const (
 	CodeTooLarge     = "too_large"
 	CodeInternal     = "internal"
 	CodeConflict     = "conflict"
+	// CodeGone is a route that was removed for good.
+	CodeGone = "gone"
 	// CodeBusy is a queue that is full; the caller retries later.
 	CodeBusy = "busy"
 	// CodeDraining is a command that would start work while fanind drains for a restart (SCENARIOS RP-20).
@@ -281,9 +283,9 @@ type Snapshot struct {
 	Latest    []Event    `json:"latest"`
 	// Confirmations are the pending go and cancel confirmations, newest first (SCENARIOS UI-37).
 	Confirmations []Confirmation `json:"confirmations"`
-	// WorkerDecisions are the routine decisions workers took, in any state, oldest first (SCENARIOS OA-42).
+	// WorkerDecisions is deprecated and always empty: read GET /api/v1/decisions (SCENARIOS AC-9). It stays in the schema so older clients validate.
 	WorkerDecisions []Decision `json:"worker_decisions"`
-	// WorkerDecisionsTotal counts every recorded decision; WorkerDecisions lists the newest few and every open one.
+	// WorkerDecisionsTotal is deprecated and always 0 (SCENARIOS AC-9).
 	WorkerDecisionsTotal int `json:"worker_decisions_total"`
 	// DoneOmitted counts the done tasks the snapshot left out: finished before done_since or beyond the cap.
 	DoneOmitted int `json:"done_omitted"`
@@ -378,4 +380,8 @@ type TaskDetail struct {
 	EventsNextCursor string `json:"events_next_cursor,omitempty"`
 	// Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
 	Edits []TaskEdit `json:"edits"`
+	// Decisions are the decisions the task's workers took, in any state, oldest first.
+	Decisions []Decision `json:"decisions"`
+	// DecisionsSummary is the one-line summary of Decisions, e.g. "2 decided · in the spec · confirmed on merge #812"; empty without any.
+	DecisionsSummary string `json:"decisions_summary,omitempty"`
 }

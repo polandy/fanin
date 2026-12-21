@@ -115,8 +115,6 @@ fanin confirm cf-…             # approve it with $FANIN_CONFIRM_TOKEN: the go 
 fanin deny cf-…                # deny it; nothing changes
 fanin go t1 --confirm          # ask and approve in one step, for you at a terminal with $FANIN_CONFIRM_TOKEN set
 fanin decision list --open     # routine decisions of tasks whose PR has not merged yet (pending); the merge confirms them
-fanin decision confirm d1      # confirm a pending decision before its merge (optional; nothing waits on it)
-fanin decision confirm --all [--project alpha]  # the same for every pending decision (of one project): exactly those listed when it ran
 fanin decision overturn d1 --text "use a table"  # correct a pending or confirmed one: sent to the running worker, else (always once merged) queued as a follow-up task; either updates the spec
 fanin hold lift h1             # lift a hold after the cause is fixed
 fanin hold add ci --project alpha --fix t5 --reason "CI job timeout"  # main is red, no ci hold: t5 fixes it
@@ -175,6 +173,17 @@ fanin milestone list --project alpha                                # milestones
 fanin milestone show alpha-m1                                       # the report, the retro and the tasks
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
+
+**Where to find and overturn a worker decision.** A worker decides a routine question with its own recommendation and
+writes the decision into the spec in the same PR; the merge of that PR confirms it, and a task that ends without a merge
+voids it. Nothing waits for you, so the web UI has no Decisions badge, tab or nav link. Open the **Decisions log** from the
+header "⋯" menu (`#decisions`): it lists every decision newest first, filtered by project and state (confirmed, pending,
+void, overturned) and searchable by question, choice or task id; its "Open" button leads to the task. A task's own
+**Decisions (n)** section shows each decision with its choice, the reason, its state and where it stands in the spec. To
+change one, press "Overturn…" under it (confirmed or pending decisions only), write what it should be instead and check the
+effect on the confirm card: a merged decision queues a follow-up task, a pending one tells the running worker. The command
+line does the same with `fanin decision overturn`. `fanin decision confirm` and `POST /api/v1/decisions/confirm` are gone
+and answer 410.
 
 - `fanin wait` survives a restart of fanind (a deploy): a dropped connection or a 5xx reconnects with the same
   `--after` cursor after a backoff that doubles from 500ms up to 10s, so a follower gets the next event once. It

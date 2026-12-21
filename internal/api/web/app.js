@@ -4,10 +4,9 @@ import { pipePhone, pipeSplit } from './pipeline-phone.js';
 import { renderDrawer } from './pipeline-drawer.js';
 import { renderNeeds, reviewDispose, reviewView } from './pipeline-review.js';
 import { nowView, renderSplit } from './now.js';
-import { MS_PER_SECOND, drafts, pruneDrafts, setDraft } from './confirm.js';
+import { MS_PER_SECOND, pruneDrafts } from './confirm.js';
 import { renderShell } from './shell.js';
-import { taskPRChip } from './prchip.js';
-import { actionAcceptAll, actionConfirmDecision, actionOverturn } from './actions.js';
+import { decisionsLeave, renderDecisions } from './decisions.js';
 import { renderTask, tpEntry, tpScroll, tpSettle } from './taskpage.js';
 import { liveStream } from './livestream.js';
 import { NO_PROJECTS, timeEl } from './times.js';
@@ -61,7 +60,7 @@ const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 const DONE_TEXT = {
   tasks: 'Task queued', answer: 'Answer sent', go: 'Go asked: approve it', resume: 'Resumed', cancel: 'Cancel asked: approve it', release: 'Wait dropped',
   approve: 'Approved', deny: 'Denied', session: 'Approvals unlocked',
-  pause: 'Project paused', lift: 'Hold lifted', confirm: 'Decision confirmed', overturn: 'Decision overturned',
+  pause: 'Project paused', lift: 'Hold lifted', overturn: 'Decision overturned',
 };
 
 export let snap = null;
@@ -326,7 +325,7 @@ export async function refresh() {
     answerErrors.delete(id);
     notice('Not done: ' + err.msg);
   }
-  pruneDrafts(new Set([...snap.questions.map((q) => q.id), ...(snap.worker_decisions || []).map((d) => 'decision-' + d.id)]));
+  pruneDrafts(new Set(snap.questions.map((q) => q.id)));
   if (!same) render();
   paintFresh();
 }
@@ -573,7 +572,7 @@ export function render() {
   if (r.view === 'new') newLink.setAttribute('aria-current', 'page'); else newLink.removeAttribute('aria-current');
   main.classList.toggle('wide', ['pipeline', 'stats'].includes(r.view));
   main.classList.toggle('split-main', split);
-  renderDecisionCount();
+  if (r.view !== 'decisions') decisionsLeave();
   for (const id of ['tab-hosts', 'nav-hosts']) document.getElementById(id).hidden = snap.hosts.length === 0;
   const views = { now: nowView, projects: renderProjects, pipeline: renderProjects, queue: renderQueue, decisions: renderDecisions, stats: renderStats, hosts: renderHosts, needs: reviewView, new: renderNewTask, task: split ? renderSplit : renderTask, verify: renderVerify, formal: renderFormal };
   renderShell(r.view === 'task' ? 'task/' + r.id : location.hash, () => {
@@ -588,90 +587,9 @@ export function render() {
   setFrozen(frozenReason);
 }
 
-// DECISION_STATE_COLOR keys each decision state to its pill colour.
-const DECISION_OPEN = 'open';
-const DECISION_STATE_COLOR = { [DECISION_OPEN]: 'owner', confirmed: 'done', overturned: 'paused' };
-
-const statePill = (word, color) => el('span', { class: 'pill', style: '--sc:var(--s-' + color + ');--sb:var(--s-' + color + '-bg)' }, word);
-
-// decisionReview is the Confirm button and the Overturn form of an open decision.
-function decisionReview(d) {
-  return el('form', {
-    class: 'free dreview',
-    onsubmit: (ev) => {
-      ev.preventDefault();
-      const text = ev.target.elements.text.value.trim();
-      if (text) actionOverturn(d.id, text).then((ok) => { if (ok) setDraft('decision-' + d.id, ''); });
-    },
-  }, actionConfirmDecision(d.id),
-  el('textarea', { name: 'text', rows: '2', 'data-qid': 'decision-' + d.id, placeholder: 'Correction', 'aria-label': 'Correction for ' + d.id,
-    value: drafts.get('decision-' + d.id) || '', oninput: (ev) => setDraft('decision-' + d.id, ev.target.value) }),
-  el('button', { type: 'submit', 'data-act': true }, 'Overturn'));
-}
-
-// decisionCard shows one worker decision: where and when, the question, the choice and the reason.
-function decisionCard(d) {
-  const chosen = d.options[d.chosen - 1] || { label: '?' };
-  const info = (snap.project_info || []).find((p) => p.name === d.project) || {};
-  return el('article', { class: 'card dcard', 'data-id': d.id },
-    el('div', { class: 'dmeta' },
-      el('span', { class: 'dproj', style: '--pc:var(--pal-' + (info.color || 'blue') + ')' }, d.project), taskLink(d.task_id), taskPRChip(d.task_id),
-      statePill(d.state, DECISION_STATE_COLOR[d.state] || 'queued'), d.important ? statePill('important', 'failed') : null,
-      timeEl(d.decided_at)),
-    el('p', { class: 'dq' }, d.question),
-    el('p', { class: 'dchose' }, 'Chose: ', el('span', { class: 'pill' }, chosen.label), chosen.description ? el('span', { class: 'muted' }, ' ' + chosen.description) : null),
-    el('p', { class: 'dwhy' }, 'Why: ' + d.why),
-    d.text ? el('p', { class: 'muted' }, 'Correction: ' + d.text) : null,
-    d.follow_up ? el('p', { class: 'muted' }, 'Follow-up: ', taskLink(d.follow_up)) : null,
-    d.state === DECISION_OPEN ? decisionReview(d) : null);
-}
-
-// renderProjects is the pipeline; the worker decisions have their own view.
+// renderProjects is the pipeline.
 function renderProjects() {
-  const out = renderPipeline();
-  return out;
-}
-
-// openDecisions is the number of worker decisions waiting for the owner; the nav, the tab bar and the heading all use it.
-export function openDecisions(s) {
-  return (s.worker_decisions || []).filter((d) => d.state === DECISION_OPEN).length;
-}
-
-// renderDecisionCount puts the open count into the nav link and the tab in place: no badge and no aria-label at zero.
-function renderDecisionCount() {
-  const n = openDecisions(snap);
-  for (const id of ['nav-decisions', 'tab-decisions']) {
-    const a = document.getElementById(id);
-    const badge = a.querySelector('.badge');
-    if (n === 0) {
-      badge?.remove();
-      a.removeAttribute('aria-label');
-      continue;
-    }
-    if (badge) badge.textContent = String(n); else a.querySelector('.dlabel').append(' ', el('span', { class: 'badge', 'aria-hidden': 'true' }, String(n)));
-    a.setAttribute('aria-label', 'Decisions, ' + n + ' open');
-  }
-}
-
-// reviewedOpen keeps the Reviewed fold as the owner left it across live re-renders.
-let reviewedOpen = false;
-
-// renderDecisions lists the open decisions of every project, important then oldest first, and the reviewed ones folded, newest first.
-function renderDecisions() {
-  const ds = snap.worker_decisions || [];
-  const opened = ds.filter((d) => d.state === DECISION_OPEN)
-    .sort((a, b) => (b.important === true) - (a.important === true) || Date.parse(a.decided_at) - Date.parse(b.decided_at));
-  const resolved = (d) => Date.parse(d.resolved_at || d.decided_at);
-  const reviewed = ds.filter((d) => d.state !== DECISION_OPEN).sort((a, b) => resolved(b) - resolved(a));
-  const out = [
-    el('h2', { class: 'now-h dtitle' }, 'Decisions ', el('span', { class: 'badge' }, String(openDecisions(snap)))),
-    el('section', { class: 'dsec open' }, el('h3', {}, 'Open (' + openDecisions(snap) + ')'),
-      opened.length ? el('div', { class: 'dbulk' }, actionAcceptAll(opened),
-        el('p', { class: 'muted' }, 'Accepts the routine decisions workers took themselves, exactly the ones listed here. Owner questions (worker dialogs, go, cancel, permission, paused tasks) are not part of it: answer them one by one.')) : null,
-      opened.length ? opened.map(decisionCard) : el('p', { class: 'muted' }, 'No open decisions. A worker records one here when it decides a question itself.')),
-  ];
-  if (reviewed.length) out.push(el('details', { class: 'dsec reviewed', open: reviewedOpen, ontoggle: (ev) => { reviewedOpen = ev.target.open; } }, el('summary', {}, 'Reviewed (' + reviewed.length + ')'), reviewed.map(decisionCard)));
-  return out;
+  return renderPipeline();
 }
 
 // An error nothing caught shows in the message line instead of only in the console.

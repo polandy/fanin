@@ -28,6 +28,9 @@ func (c BlockerClass) Blocking() bool {
 }
 
 // BlockerStatus is whether a blocker still stands.
+// BlockerDecisionSpec is the ID of the must-fix blocker fanind raises for a decision missing from the spec.
+const BlockerDecisionSpec = "fanind-decision-spec"
+
 type BlockerStatus string
 
 // The blocker statuses.

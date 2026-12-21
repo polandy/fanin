@@ -162,6 +162,17 @@ func buildTaskDetail(ctx context.Context, s *Server, id model.TaskID) (wire.Task
 	for _, ev := range verdicts {
 		d.Verdicts = append(d.Verdicts, eventDTO(ev))
 	}
+	d.Decisions = []wire.Decision{}
+	if s.cfg.Decisions != nil {
+		ds, err := s.cfg.Decisions.TaskDecisions(ctx, id)
+		if err != nil {
+			return wire.TaskDetail{}, fmt.Errorf("read the decisions of task %q: %w", id, err)
+		}
+		for _, dec := range ds {
+			d.Decisions = append(d.Decisions, decisionDTO(dec))
+		}
+		d.DecisionsSummary = decisionsSummary(d.Decisions)
+	}
 	return d, nil
 }
 

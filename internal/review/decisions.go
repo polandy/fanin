@@ -161,7 +161,7 @@ func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, r
 }
 
 // decisionBlockerID is the stable ID of the blocker fanind raises for decisions without a spec change.
-const decisionBlockerID = "fanind-decision-spec"
+const decisionBlockerID = model.BlockerDecisionSpec
 
 // unspecified turns a ready verdict into not ready while decisions lack their spec change: it returns the verdict
 // and the blockers with fanind's own must-fix blocker, which replaces an earlier one of the same ID.

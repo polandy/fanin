@@ -4,24 +4,36 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/decide"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // shapeOverturn is the body of the overturn command.
 const shapeOverturn = `{"text": "<the correction>"}`
 
-// shapeConfirmDecisions is the body of the batch confirm.
-const shapeConfirmDecisions = `{"ids": ["<decision id>", ...]}`
+// msgConfirmGone is the answer of the removed confirm routes (fanin-1063).
+const msgConfirmGone = "confirming a decision is gone: a decision is confirmed when its PR merges (fanin-1063); " +
+	"to change one, overturn it: POST /api/v1/decisions/{id}/overturn"
+
+// Paging of GET /api/v1/decisions.
+const (
+	// DefaultDecisionLimit is the page size without limit=.
+	DefaultDecisionLimit = 50
+	// MaxDecisionLimit is the largest page a request may ask for.
+	MaxDecisionLimit = 200
+)
 
 // Details of the decision commands' Ack.
 const (
-	detailConfirmed  = "confirmed"
 	detailOverturned = "overturned: correction sent to the running worker"
 	detailFollowUp   = "overturned: follow-up task "
 )
@@ -31,14 +43,13 @@ type Decider interface {
 	Decide(ctx context.Context, run model.RunID, token string, in faninmcp.Decide) (faninmcp.DecideAnswer, error)
 }
 
-// DecisionReview is the owner's review of the recorded decisions (internal/owner).
+// DecisionReview reads the decisions log and the task's decisions and overturns one (internal/owner).
 type DecisionReview interface {
 	Decisions(ctx context.Context, openOnly bool) ([]model.Decision, error)
-	// RecentDecisions returns the newest limit decisions and every open one, with the count of all.
-	RecentDecisions(ctx context.Context, limit int) ([]model.Decision, int, error)
-	ConfirmDecision(ctx context.Context, id string) error
-	// ConfirmDecisions confirms exactly the decisions in ids and reports each one's outcome.
-	ConfirmDecisions(ctx context.Context, ids []string) ([]owner.DecisionResult, error)
+	// DecisionsPage reads one page of the log, newest first.
+	DecisionsPage(ctx context.Context, q store.DecisionQuery) (store.DecisionPage, error)
+	// TaskDecisions lists every decision of a task, oldest first.
+	TaskDecisions(ctx context.Context, task model.TaskID) ([]model.Decision, error)
 	OverturnDecision(ctx context.Context, id, text string) (owner.Overturn, error)
 }
 
@@ -78,16 +89,15 @@ func registerDecisions(r *Registry) {
 					"fanind runs without the decision review; build api.Config with Decisions")
 				return
 			}
-			ds, err := s.cfg.Decisions.Decisions(r.Context(), r.URL.Query().Get("open") == "true")
-			if err != nil {
+			out, status, err := decisionsLog(r, s.cfg.Decisions)
+			switch {
+			case status != 0:
+				WriteError(w, status, wire.CodeBadRequest, err.Error())
+			case err != nil:
 				writeOwnerError(s, w, r, err)
-				return
+			default:
+				WriteJSON(w, http.StatusOK, out)
 			}
-			out := wire.Decisions{Decisions: []wire.Decision{}}
-			for _, d := range ds {
-				out.Decisions = append(out.Decisions, decisionDTO(d))
-			}
-			WriteJSON(w, http.StatusOK, out)
 		})
 	}})
 	review := func(pattern string, fn func(s *Server, r *http.Request) (wire.Ack, error)) {
@@ -108,29 +118,13 @@ func registerDecisions(r *Registry) {
 			})
 		}})
 	}
-	r.Add(Route{Pattern: "POST /api/v1/decisions/confirm", Handler: func(s *Server) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if s.cfg.Decisions == nil {
-				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
-					"fanind runs without the decision review; build api.Config with Decisions")
-				return
-			}
-			var req wire.ConfirmDecisionsRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				writeOwnerError(s, w, r, &bodyError{shape: shapeConfirmDecisions, err: err})
-				return
-			}
-			rs, err := s.cfg.Decisions.ConfirmDecisions(r.Context(), req.IDs)
-			if err != nil {
-				writeOwnerError(s, w, r, err)
-				return
-			}
-			WriteJSON(w, http.StatusOK, confirmDecisionsDTO(rs))
-		})
-	}})
-	review("POST /api/v1/decisions/{id}/confirm", func(s *Server, r *http.Request) (wire.Ack, error) {
-		return wire.Ack{Detail: detailConfirmed}, s.cfg.Decisions.ConfirmDecision(r.Context(), r.PathValue("id"))
-	})
+	for _, pattern := range []string{"POST /api/v1/decisions/confirm", "POST /api/v1/decisions/{id}/confirm"} {
+		r.Add(Route{Pattern: pattern, Handler: func(*Server) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				WriteError(w, http.StatusGone, wire.CodeGone, msgConfirmGone)
+			})
+		}})
+	}
 	review("POST /api/v1/decisions/{id}/overturn", overturnDecision)
 }
 
@@ -150,30 +144,52 @@ func overturnDecision(s *Server, r *http.Request) (wire.Ack, error) {
 	return wire.Ack{Detail: detailOverturned}, nil
 }
 
-// confirmDecisionsDTO counts the outcomes of a batch confirm next to the per-id results.
-func confirmDecisionsDTO(rs []owner.DecisionResult) wire.ConfirmDecisionsResult {
-	out := wire.ConfirmDecisionsResult{Results: make([]wire.DecisionResult, 0, len(rs))}
-	for _, r := range rs {
-		item := wire.DecisionResult{ID: r.ID, Status: wire.DecisionConfirmed}
-		switch r.Outcome {
-		case owner.DecisionConfirmedNow:
-			out.Confirmed++
-		case owner.DecisionAlreadyResolved:
-			item.Status = wire.DecisionResolved
-			out.Resolved++
-		case owner.DecisionUnknown:
-			item.Status = wire.DecisionNotFound
-			out.NotFound++
-		default:
-			item.Status = wire.DecisionFailed
-			out.Failed++
+// decisionsLog answers GET /api/v1/decisions: the filters project, state and q, the cursor before and limit. A
+// bad parameter is a non-zero status with its message; open=true keeps the old unpaged list of unsettled decisions.
+func decisionsLog(r *http.Request, rev DecisionReview) (wire.Decisions, int, error) {
+	q := r.URL.Query()
+	if q.Get("open") == "true" {
+		ds, err := rev.Decisions(r.Context(), true)
+		out := wire.Decisions{Decisions: []wire.Decision{}, Total: len(ds)}
+		for _, d := range ds {
+			out.Decisions = append(out.Decisions, decisionDTO(d))
 		}
-		if r.Err != nil {
-			item.Detail = r.Err.Error()
-		}
-		out.Results = append(out.Results, item)
+		return out, 0, err
 	}
-	return out
+	query := store.DecisionQuery{Project: q.Get("project"), Text: strings.TrimSpace(q.Get("q")), Before: q.Get("before"),
+		Limit: DefaultDecisionLimit}
+	if st := q.Get("state"); st != "" {
+		if _, err := model.ParseDecisionState(st); err != nil {
+			return wire.Decisions{}, http.StatusBadRequest, fmt.Errorf("state %q is not a decision state; use one of %s", st,
+				allowedDecisionStates())
+		}
+		query.State = st
+	}
+	if l := q.Get("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil || n < 1 || n > MaxDecisionLimit {
+			return wire.Decisions{}, http.StatusBadRequest, fmt.Errorf("limit %q is not a number from 1 to %d; send a page size in that range", l, MaxDecisionLimit)
+		}
+		query.Limit = n
+	}
+	page, err := rev.DecisionsPage(r.Context(), query)
+	if errors.Is(err, store.ErrInvalid) {
+		return wire.Decisions{}, http.StatusBadRequest, err
+	}
+	out := wire.Decisions{Decisions: make([]wire.Decision, 0, len(page.Decisions)), Total: page.Total, NextBefore: page.NextBefore}
+	for _, d := range page.Decisions {
+		out.Decisions = append(out.Decisions, decisionDTO(d))
+	}
+	return out, 0, err
+}
+
+// allowedDecisionStates lists the states GET /api/v1/decisions accepts, comma-separated.
+func allowedDecisionStates() string {
+	names := make([]string, 0, len(model.AllDecisionStates))
+	for _, s := range model.AllDecisionStates {
+		names = append(names, string(s))
+	}
+	return strings.Join(names, ", ")
 }
 
 func decisionDTO(d model.Decision) wire.Decision {
@@ -183,6 +199,6 @@ func decisionDTO(d model.Decision) wire.Decision {
 	}
 	return wire.Decision{ID: d.ID, TaskID: string(d.TaskID), RunID: string(d.RunID), Project: d.Project,
 		Question: d.Question, Options: opts, Chosen: d.Chosen + 1, Why: d.Why, Important: d.Important, DecidedBy: d.DecidedBy, State: string(d.State),
-		Text: d.Text, FollowUp: string(d.FollowUp), ResolvedBy: d.ResolvedBy, PR: d.PR, DecidedAt: d.DecidedAt,
+		Text: d.Text, FollowUp: string(d.FollowUp), ResolvedBy: d.ResolvedBy, PR: d.PR, SpecPath: d.SpecPath, SpecAnchor: d.SpecAnchor, SpecMissing: d.SpecMissing, DecidedAt: d.DecidedAt,
 		ResolvedAt: d.ResolvedAt}
 }

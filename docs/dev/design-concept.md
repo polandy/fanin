@@ -203,7 +203,7 @@ active and disabled; the table names what is specific.
 | **Notice** | one line under the header | Tones info, ok, warn, bad on the tinted state grounds. Starts with a word (Loading, Sent, Stale, Not sent), then cause and next step, then at most one button. Success leaves after 4 s; warn and bad stay. |
 | **Inspector** | detail beside the board (desktop) | A `<dialog>` that is a column of the page grid, always open on the pipeline; empty it lists Needs you, Moving now and Merged today, selected it shows the task (head: id, close, title, chips; stage bar; Now box). Selecting swaps its content only; it never covers or resizes the board. |
 | **Sheet** | detail or confirmation on phone and tablet | Modal over `--scrim`, from the bottom, safe-area padding, actions in a row of 52 px buttons. |
-| **Dialog** | a bulk confirmation on the desktop | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
+| **Dialog** | a bulk confirmation on the desktop (Cancel all) | Modal `<dialog>`, at most 28 rem wide, the safe choice first, the acting button last and primary. |
 | **Menu** | "More actions", the project "⋯", the header "⋯" | One pattern: a button with `aria-expanded`, a list on `--overlay` with `--shadow-2`, 44 px items, the dangerous one last after a rule. |
 | **Form field** | label above, control, hint below | Default, hover, focus, filled, disabled, invalid (`aria-invalid`, the message replaces the hint and is tied by `aria-describedby`). A refusal keeps every input. |
 | **Segmented control** | a small set of exclusive filters | `aria-pressed`; the pressed one changes border and colour, not weight. Never scrolls sideways: it wraps to a further row so every option stays visible (D29), or, where wrapping would take more than two rows on a phone, it turns into a select or a fixed row of the most used options plus "More", which opens a sheet with all of them (the Stats range, D33). |
@@ -295,7 +295,7 @@ active and disabled; the table names what is specific.
   every state is reachable without motion.
 - **Screen readers.** Landmarks `header`, `nav` (labelled), `main`, and a heading per view and per card.
   `aria-current="page"` on the current nav item. A node's name is its title, then state and id. Counts are in the
-  name of their link ("Decisions, 2 open"). The error notice is `role="alert"`, the others `role="status"`. A busy
+  name of their link ("Needs you, 2"). The error notice is `role="alert"`, the others `role="status"`. A busy
   region has `aria-busy`. Icons and decorative marks are `aria-hidden`; an icon-only button has an `aria-label`
   that says what it does. `document.title` is `(n) <View> · fanin`.
 - **Text.** Page text is set as text, never as HTML. The page works at 200 % zoom and at 320 px without sideways scroll.
@@ -313,8 +313,8 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
   start". The result line repeats the verb in the past tense.
 - **Errors** say what happened and what to do next, and name the thing: "The daemon refused the go: the gate verdict is
   older than the head. Open the task and check the gate." An API message is shown as it is.
-- **Empty states** give the cause and the next step in one or two sentences ending with a full stop: "No open
-  decisions. A worker records one here when it decides a question itself."
+- **Empty states** give the cause and the next step in one or two sentences ending with a full stop: "No decisions yet.
+  A worker records one when it decides a question itself."
 - **Numbers and times.** Relative: `just now`, `5 min`, `3 h`, `2 d`, with "ago" for a moment and without for a span;
   two units at most (`1 h 30 min`), days from 48 h. Absolute: `28 Nov 10:58`, 24-hour clock, the same in every view,
   never the browser's locale format. A missing time shows nothing, never an age. A space between number and unit
@@ -328,7 +328,7 @@ Plain, short, specific; written from the owner's side. The same rules hold for t
 | **asks you** (pill), **Question** (item) | a worker asked the owner a question | needs owner |
 | **ready for go** (pill), **go** | a green PR that merges when the owner says so; the owner's release | approve, your go as a state |
 | **being fixed** | stuck, and a worker or the daemon is on it; nothing for the owner to do | stuck, watch |
-| **decision** | a choice a worker made itself and recorded; read only, the owner can Overturn it, which queues a fix task (D31) | question |
+| **decision** | a choice a worker made itself and wrote into the spec; confirmed on merge, overturned by the owner into a follow-up task (D31) | question |
 | **task**, **run** | a unit of work; one attempt of a worker on it | job, story |
 | **project**, **host**, **worker**, **slot** | a repository fanin works on; a machine; an agent session; one parallel place for a worker | lane (as a noun for capacity), agent (in the UI) |
 | **queued**, **blocked**, **running**, **verify**, **gating**, **merging**, **done** | the stages, in this order and with these words | in review, post-merge |
@@ -433,7 +433,6 @@ Found in today's UI while writing this concept; not fixed in the PR that adds it
 - `.vf-pill`, `.live-pill`, `.stats-pill`, `.ev-badge`: fold into pill, chip, badge (D8).
 - Pipeline: a node that asks the owner has the red ring of a failed one (`.node.stuck`); dark theme: white count on `--s-failed` is 2.3:1 (`.node .ring`) (D9).
 - Header nav, tab bar: the Needs you badge is accent blue; insight strip and tiles are amber (D10).
-- Decisions view: the heading shows a filled "0" badge at zero.
 - `index.html`, `style.css`: four filled notice bars with page-colour text (D11).
 - `button.send`, `.tp-live`, `.live-jump`, `.now button.go`, `button.recommended`: four looks of a primary action (D12).
 - `style.css:59`: base `button` is left-aligned; about a dozen rules re-centre it (D13).

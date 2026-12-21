@@ -710,7 +710,7 @@ type Decision struct {
 	Important *bool    `json:"important,omitempty"`
 	Options   []Option `json:"options"`
 
-	// Pr PR is the merged PR that confirmed the decision; absent for none.
+	// Pr PR is the merged PR that confirmed the decision, or the open PR a pending decision goes in with; absent for none.
 	Pr         *int       `json:"pr,omitempty"`
 	Project    string     `json:"project"`
 	Question   string     `json:"question"`
@@ -719,10 +719,19 @@ type Decision struct {
 	// ResolvedBy ResolvedBy is merge, task_end or migration; empty while pending or for the owner.
 	ResolvedBy *string `json:"resolved_by,omitempty"`
 	RunId      string  `json:"run_id"`
-	State      string  `json:"state"`
-	TaskId     string  `json:"task_id"`
-	Text       *string `json:"text,omitempty"`
-	Why        string  `json:"why"`
+
+	// SpecAnchor SpecAnchor is the section of SpecPath; absent when not recorded.
+	SpecAnchor *string `json:"spec_anchor,omitempty"`
+
+	// SpecMissing SpecMissing is set on a task read while the review blocks the PR for a decision the spec lacks.
+	SpecMissing *bool `json:"spec_missing,omitempty"`
+
+	// SpecPath SpecPath is the spec file that states the decision; absent when not recorded.
+	SpecPath *string `json:"spec_path,omitempty"`
+	State    string  `json:"state"`
+	TaskId   string  `json:"task_id"`
+	Text     *string `json:"text,omitempty"`
+	Why      string  `json:"why"`
 }
 
 // DecisionResult DecisionResult is what the batch confirm did with one id; Detail says why unless it was confirmed.
@@ -735,9 +744,15 @@ type DecisionResult struct {
 // DecisionResultStatus defines model for DecisionResult.Status.
 type DecisionResultStatus string
 
-// Decisions Decisions is the body of GET /api/v1/decisions: important ones first, each group oldest first.
+// Decisions Decisions is the body of GET /api/v1/decisions: one page of the log, newest first.
 type Decisions struct {
 	Decisions []Decision `json:"decisions"`
+
+	// NextBefore The before value of the next page; absent on the last one.
+	NextBefore *string `json:"next_before,omitempty"`
+
+	// Total Total counts the decisions that match the filters, over every page.
+	Total int `json:"total"`
 }
 
 // Deploy Deploy is the running commit next to the newest merged one.
@@ -1676,10 +1691,10 @@ type Snapshot struct {
 	// Version Version is the build version of the running fanind.
 	Version string `json:"version"`
 
-	// WorkerDecisions WorkerDecisions are the routine decisions workers took, open, confirmed and overturned, oldest first (SCENARIOS OA-42).
+	// WorkerDecisions Always empty since fanin-1064: read decisions with GET /api/v1/decisions and the task read. Kept so older clients still validate.
 	WorkerDecisions []Decision `json:"worker_decisions"`
 
-	// WorkerDecisionsTotal WorkerDecisionsTotal counts every recorded decision; worker_decisions lists the newest 50 and every open one.
+	// WorkerDecisionsTotal Always 0 since fanin-1064; GET /api/v1/decisions has total.
 	WorkerDecisionsTotal int `json:"worker_decisions_total"`
 }
 
@@ -2408,6 +2423,12 @@ type Task struct {
 
 // TaskDetail TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first (GET /api/v1/tasks/{id}).
 type TaskDetail struct {
+	// Decisions Decisions are the decisions the task's workers took, in any state, oldest first.
+	Decisions []Decision `json:"decisions"`
+
+	// DecisionsSummary One line that sums up decisions, e.g. "2 decided · in the spec · confirmed on merge #812"; absent without any.
+	DecisionsSummary *string `json:"decisions_summary,omitempty"`
+
 	// Edits Edits are the edits of the task before its first run, oldest first, each with the values it replaced (IN-7).
 	Edits []TaskEdit `json:"edits"`
 
@@ -2774,6 +2795,9 @@ type Error404 = ErrorBody
 // Error409 ErrorBody is the JSON document of a failed call.
 type Error409 = ErrorBody
 
+// Error410 ErrorBody is the JSON document of a failed call.
+type Error410 = ErrorBody
+
 // Error413 ErrorBody is the JSON document of a failed call.
 type Error413 = ErrorBody
 
@@ -2788,6 +2812,21 @@ type Error503 = ErrorBody
 
 // GetDecisionsParams defines parameters for GetDecisions.
 type GetDecisionsParams struct {
+	// Project Only the decisions of this project.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+
+	// State Only decisions in this state: open, pending, confirmed, overturned or void.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Q Only decisions whose question, chosen option or task id contains this text.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Before The next_before of the previous page.
+	Before *string `form:"before,omitempty" json:"before,omitempty"`
+
+	// Limit Page size, 1 to 200; default 50.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+
 	// Open true lists only the decisions not settled yet.
 	Open *bool `form:"open,omitempty" json:"open,omitempty"`
 }
@@ -3191,6 +3230,8 @@ type GetWaitParams struct {
 type PostConfirmationsSessionJSONRequestBody = ConfirmSessionRequest
 
 // PostDecisionsConfirmJSONRequestBody defines body for PostDecisionsConfirm for application/json ContentType.
+//
+// Deprecated: this type has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 type PostDecisionsConfirmJSONRequestBody = ConfirmDecisionsRequest
 
 // PostDecisionsIdOverturnJSONRequestBody defines body for PostDecisionsIdOverturn for application/json ContentType.
@@ -3419,34 +3460,42 @@ type ClientInterface interface {
 	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 	PostConfirmationsIdDeny(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetDecisions Routine decisions workers took; the merge of their PR confirms them
+	// GetDecisions The decisions log: routine decisions workers took, newest first
 	//
-	// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
+	// One page of the log, newest first. project, state and q filter (q matches the question, the chosen option and the task id); before is the next_before of the page before; limit defaults to 50. A state that is not a decision state, a limit outside 1..200 and a before that is no cursor are a 400 naming the value and what is allowed. With open=true only the decisions not settled yet (pending, or legacy open), unpaged.
 	//
 	// Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 	GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsConfirmWithBody Confirm the open worker decisions the owner saw, in one step
+	// PostDecisionsConfirmWithBody Removed; a decision is confirmed when its PR merges
 	//
-	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsConfirmWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsConfirm Confirm the open worker decisions the owner saw, in one step
+	// PostDecisionsConfirm Removed; a decision is confirmed when its PR merges
 	//
-	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsConfirm(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// PostDecisionsIdConfirm Confirm a pending worker decision before its merge
+	// PostDecisionsIdConfirm Removed; a decision is confirmed when its PR merges
+	//
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsIdConfirm(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostDecisionsIdOverturnWithBody Overturn a pending or confirmed worker decision with a correction
@@ -3890,7 +3939,7 @@ type ClientInterface interface {
 
 	// GetSnapshot Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}); decisions are read with GET /api/v1/decisions and the task read.
 	//
 	// Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 	GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4455,9 +4504,9 @@ func (c *Client) PostConfirmationsIdDeny(ctx context.Context, id string, reqEdit
 	return c.Client.Do(req)
 }
 
-// GetDecisions Routine decisions workers took; the merge of their PR confirms them
+// GetDecisions The decisions log: routine decisions workers took, newest first
 //
-// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
+// One page of the log, newest first. project, state and q filter (q matches the question, the chosen option and the task id); before is the next_before of the page before; limit defaults to 50. A state that is not a decision state, a limit outside 1..200 and a before that is no cursor are a 400 naming the value and what is allowed. With open=true only the decisions not settled yet (pending, or legacy open), unpaged.
 //
 // Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 func (c *Client) GetDecisions(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -4472,13 +4521,14 @@ func (c *Client) GetDecisions(ctx context.Context, params *GetDecisionsParams, r
 	return c.Client.Do(req)
 }
 
-// PostDecisionsConfirmWithBody Confirm the open worker decisions the owner saw, in one step
+// PostDecisionsConfirmWithBody Removed; a decision is confirmed when its PR merges
 //
-// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) PostDecisionsConfirmWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDecisionsConfirmRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -4491,13 +4541,14 @@ func (c *Client) PostDecisionsConfirmWithBody(ctx context.Context, contentType s
 	return c.Client.Do(req)
 }
 
-// PostDecisionsConfirm Confirm the open worker decisions the owner saw, in one step
+// PostDecisionsConfirm Removed; a decision is confirmed when its PR merges
 //
-// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) PostDecisionsConfirm(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDecisionsConfirmRequest(c.Server, body)
 	if err != nil {
@@ -4510,9 +4561,12 @@ func (c *Client) PostDecisionsConfirm(ctx context.Context, body PostDecisionsCon
 	return c.Client.Do(req)
 }
 
-// PostDecisionsIdConfirm Confirm a pending worker decision before its merge
+// PostDecisionsIdConfirm Removed; a decision is confirmed when its PR merges
+//
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *Client) PostDecisionsIdConfirm(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostDecisionsIdConfirmRequest(c.Server, id)
 	if err != nil {
@@ -5556,7 +5610,7 @@ func (c *Client) PostRunsIdVerify(ctx context.Context, id string, body PostRunsI
 
 // GetSnapshot Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}); decisions are read with GET /api/v1/decisions and the task read.
 //
 // Corresponds with GET /api/v1/snapshot (the `GetSnapshot` operationId).
 func (c *Client) GetSnapshot(ctx context.Context, params *GetSnapshotParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6845,6 +6899,66 @@ func NewGetDecisionsRequest(server string, params *GetDecisionsParams) (*http.Re
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Q != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", *params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Open != nil {
 
@@ -11575,38 +11689,46 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/confirmations/{id}/deny (the `PostConfirmationsIdDeny` operationId).
 	PostConfirmationsIdDenyWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostConfirmationsIdDenyResponse, error)
 
-	// GetDecisionsWithResponse Routine decisions workers took; the merge of their PR confirms them
+	// GetDecisionsWithResponse The decisions log: routine decisions workers took, newest first
 	//
-	// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
+	// One page of the log, newest first. project, state and q filter (q matches the question, the chosen option and the task id); before is the next_before of the page before; limit defaults to 50. A state that is not a decision state, a limit outside 1..200 and a before that is no cursor are a 400 naming the value and what is allowed. With open=true only the decisions not settled yet (pending, or legacy open), unpaged.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /api/v1/decisions (the `GetDecisions` operationId).
 	GetDecisionsWithResponse(ctx context.Context, params *GetDecisionsParams, reqEditors ...RequestEditorFn) (*GetDecisionsResponse, error)
 
-	// PostDecisionsConfirmWithBodyWithResponse Confirm the open worker decisions the owner saw, in one step
+	// PostDecisionsConfirmWithBodyWithResponse Removed; a decision is confirmed when its PR merges
 	//
-	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsConfirmWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error)
 
-	// PostDecisionsConfirmWithResponse Confirm the open worker decisions the owner saw, in one step
+	// PostDecisionsConfirmWithResponse Removed; a decision is confirmed when its PR merges
 	//
-	// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsConfirmWithResponse(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error)
 
-	// PostDecisionsIdConfirmWithResponse Confirm a pending worker decision before its merge
+	// PostDecisionsIdConfirmWithResponse Removed; a decision is confirmed when its PR merges
+	//
+	// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
+	//
+	// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	PostDecisionsIdConfirmWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostDecisionsIdConfirmResponse, error)
 
 	// PostDecisionsIdOverturnWithBodyWithResponse Overturn a pending or confirmed worker decision with a correction
@@ -12088,7 +12210,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetSnapshotWithResponse Everything open right now
 	//
-	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
+	// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}); decisions are read with GET /api/v1/decisions and the task read.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12985,6 +13107,8 @@ type PostDecisionsConfirmResponse struct {
 	JSON200 *ConfirmDecisionsResult
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
+	// JSON410 the response for an HTTP 410 `application/json` response
+	JSON410 *Error410
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error500
 }
@@ -12997,6 +13121,11 @@ func (r PostDecisionsConfirmResponse) GetJSON200() *ConfirmDecisionsResult {
 // GetJSON400 returns the response for an HTTP 400 `application/json` response
 func (r PostDecisionsConfirmResponse) GetJSON400() *Error400 {
 	return r.JSON400
+}
+
+// GetJSON410 returns the response for an HTTP 410 `application/json` response
+func (r PostDecisionsConfirmResponse) GetJSON410() *Error410 {
+	return r.JSON410
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -13038,10 +13167,8 @@ type PostDecisionsIdConfirmResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *Ack
-	// JSON404 the response for an HTTP 404 `application/json` response
-	JSON404 *Error404
-	// JSON409 the response for an HTTP 409 `application/json` response
-	JSON409 *Error409
+	// JSON410 the response for an HTTP 410 `application/json` response
+	JSON410 *Error410
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Error500
 }
@@ -13051,14 +13178,9 @@ func (r PostDecisionsIdConfirmResponse) GetJSON200() *Ack {
 	return r.JSON200
 }
 
-// GetJSON404 returns the response for an HTTP 404 `application/json` response
-func (r PostDecisionsIdConfirmResponse) GetJSON404() *Error404 {
-	return r.JSON404
-}
-
-// GetJSON409 returns the response for an HTTP 409 `application/json` response
-func (r PostDecisionsIdConfirmResponse) GetJSON409() *Error409 {
-	return r.JSON409
+// GetJSON410 returns the response for an HTTP 410 `application/json` response
+func (r PostDecisionsIdConfirmResponse) GetJSON410() *Error410 {
+	return r.JSON410
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -18679,9 +18801,9 @@ func (c *ClientWithResponses) PostConfirmationsIdDenyWithResponse(ctx context.Co
 	return ParsePostConfirmationsIdDenyResponse(rsp)
 }
 
-// GetDecisionsWithResponse Routine decisions workers took; the merge of their PR confirms them
+// GetDecisionsWithResponse The decisions log: routine decisions workers took, newest first
 //
-// With open=true only the decisions not settled yet (pending, or legacy open); oldest first.
+// One page of the log, newest first. project, state and q filter (q matches the question, the chosen option and the task id); before is the next_before of the page before; limit defaults to 50. A state that is not a decision state, a limit outside 1..200 and a before that is no cursor are a 400 naming the value and what is allowed. With open=true only the decisions not settled yet (pending, or legacy open), unpaged.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -18694,13 +18816,15 @@ func (c *ClientWithResponses) GetDecisionsWithResponse(ctx context.Context, para
 	return ParseGetDecisionsResponse(rsp)
 }
 
-// PostDecisionsConfirmWithBodyWithResponse Confirm the open worker decisions the owner saw, in one step
+// PostDecisionsConfirmWithBodyWithResponse Removed; a decision is confirmed when its PR merges
 //
-// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) PostDecisionsConfirmWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error) {
 	rsp, err := c.PostDecisionsConfirmWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
@@ -18709,13 +18833,14 @@ func (c *ClientWithResponses) PostDecisionsConfirmWithBodyWithResponse(ctx conte
 	return ParsePostDecisionsConfirmResponse(rsp)
 }
 
-// PostDecisionsConfirmWithResponse Confirm the open worker decisions the owner saw, in one step
+// PostDecisionsConfirmWithResponse Removed; a decision is confirmed when its PR merges
 //
-// Confirms exactly the decisions named in ids, each as a single confirm (one decision_reviewed event each). One result per id in request order: confirmed, resolved (already confirmed or overturned), not_found or error (the write failed and the decision stays open). The request is 200 whatever the items' statuses; a decision recorded after the owner's list is not touched.
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/decisions/confirm (the `PostDecisionsConfirm` operationId).
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) PostDecisionsConfirmWithResponse(ctx context.Context, body PostDecisionsConfirmJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDecisionsConfirmResponse, error) {
 	rsp, err := c.PostDecisionsConfirm(ctx, body, reqEditors...)
 	if err != nil {
@@ -18724,11 +18849,15 @@ func (c *ClientWithResponses) PostDecisionsConfirmWithResponse(ctx context.Conte
 	return ParsePostDecisionsConfirmResponse(rsp)
 }
 
-// PostDecisionsIdConfirmWithResponse Confirm a pending worker decision before its merge
+// PostDecisionsIdConfirmWithResponse Removed; a decision is confirmed when its PR merges
+//
+// Always 410: the owner no longer confirms decisions (fanin-1063). Overturn one instead.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/decisions/{id}/confirm (the `PostDecisionsIdConfirm` operationId).
+//
+// Deprecated: this operation has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 func (c *ClientWithResponses) PostDecisionsIdConfirmWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostDecisionsIdConfirmResponse, error) {
 	rsp, err := c.PostDecisionsIdConfirm(ctx, id, reqEditors...)
 	if err != nil {
@@ -19570,7 +19699,7 @@ func (c *ClientWithResponses) PostRunsIdVerifyWithResponse(ctx context.Context, 
 
 // GetSnapshotWithResponse Everything open right now
 //
-// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}), and worker_decisions holds the newest 50 decisions plus every pending or open one.
+// The answer carries an ETag that hashes the encoded body; a request with a matching If-None-Match gets 304 and no body. Done tasks are bounded: only those finished within `done_since` and at most 200; done_omitted counts the rest. Task prompts are left empty (read GET /api/v1/tasks/{id}); decisions are read with GET /api/v1/decisions and the task read.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -20781,6 +20910,13 @@ func ParsePostDecisionsConfirmResponse(rsp *http.Response) (*PostDecisionsConfir
 		}
 		response.JSON400 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest Error410
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON410 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -20814,19 +20950,12 @@ func ParsePostDecisionsIdConfirmResponse(rsp *http.Response) (*PostDecisionsIdCo
 		}
 		response.JSON200 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
-		var dest Error404
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 410:
+		var dest Error410
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON404 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
-		var dest Error409
-		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON409 = &dest
+		response.JSON410 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500

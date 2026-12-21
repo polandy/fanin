@@ -82,14 +82,14 @@ const rows = (page) => page.evaluate(() => [...document.querySelectorAll('#main 
 const readsOf = (daemon, route) => daemon.statsReads.filter((r) => r.route === route);
 const lastRead = (daemon, route) => [...daemon.statsReads].reverse().find((r) => r.route === route);
 
-test('UI-R20 the main nav: Pipeline, Queue, Decisions, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
+test('UI-R20 the main nav: Pipeline, Queue, Stats, Hosts and Needs you; Hosts hidden without host data', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Stats', 'Needs you']);
   });
   daemon.state.snapshot = snap({ hosts: [{ name: 'nuc', reachable: true, capacity: 2, used: 0, projects: ['p'], workers: [] }] });
   await H.withPage(browser, daemon.base, { hash: '#pipeline', ready: '#main .insight', ...DESKTOP }, async ({ page }) => {
-    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Decisions', 'Stats', 'Hosts', 'Needs you']);
+    assert.deepStrictEqual(await navTexts(page), ['Pipeline', 'Queue', 'Stats', 'Hosts', 'Needs you']);
   });
 });
 

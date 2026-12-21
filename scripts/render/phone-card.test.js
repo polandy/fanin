@@ -22,8 +22,6 @@ function snapshotOf() {
     holds: [{ id: 'h1', project: 'fanin', kind: 'ci', reason: 'main is red', fix_task: 'fix1', created_at: at(0) }],
     project_info: [{ name: 'fanin', max_parallel: 1, slots_used: 2, slots_note: '2 slots in use, limit 1: a fix-lane task passes max_parallel', color: 'blue' }],
     questions: [H.question('q1', 'ask', { project: 'fanin' })],
-    worker_decisions: [{ id: 'd1', task_id: 'run1', run_id: 'r-run1', project: 'fanin', question: 'Which?', options: [{ label: 'a', description: '' }],
-      chosen: 1, why: 'because', state: 'open', decided_at: '2026-11-28T08:10:00Z' }],
     hosts: [{ name: 'local', reachable: true, capacity: 2, used: 0 }],
   });
 }
@@ -70,7 +68,6 @@ test('UI-28 the phone project card and the tab bar', async (t) => {
       const { context, page } = await H.openPage(browser, daemon.base, { hash: '#projects?open=fanin', ready: '.mrow', viewport: PHONE, hasTouch: true, isMobile: true, colorScheme: scheme });
       try {
         await page.locator('#tab-hosts:not([hidden])').waitFor();
-        await page.locator('#tab-decisions .badge').waitFor();
         await page.locator('#needs-tab .badge').waitFor();
         const tabs = await page.locator('.tab:not([hidden])').evaluateAll((ns, rectSrc) => {
           const rect = eval(rectSrc);

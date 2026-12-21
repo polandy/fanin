@@ -585,7 +585,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
     <span class="pill s-failed">failed</span><span class="pill s-failed">CI red</span><span class="pill s-failed">gate red</span><span class="pill s-merging">merging</span><span class="pill s-done">done</span><span class="pill s-done">canceled</span>
   </div><span class="mk-cap">pill: every state word</span></div>
   <div class="w2"><div class="cluster"><span class="chip">host-a</span><span class="chip">claude</span><span class="chip">PRs 2/3</span><span class="chip warn">PRs 3/3</span><span class="chip lock">lock orchard-sync-2</span><span class="chip bad">merge hold</span><a class="chip" href="#components">#112</a></div><span class="mk-cap">chip: default, limit reached, lock, hold, PR link</span></div>
-  <div class="w2"><div class="cluster"><span>Decisions <span class="badge">2</span></span><span>Needs you <span class="badge owner">3</span></span><span>Decisions</span></div><span class="mk-cap">badge: count, the owner counter, zero</span></div>
+  <div class="w2"><div class="cluster"><span>Needs you <span class="badge owner">3</span></span><span>Needs you <span class="badge owner">0</span></span></div><span class="mk-cap">badge: count, the owner counter, zero</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Card and row</h3><p>A card groups one thing. A row is one item in a list: project, title, the state as a coloured word, the reason, and at most one button that navigates and says where.</p>
@@ -641,8 +641,8 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 
 <section class="mk-comp"><h3>Navigation</h3><p>Desktop: links in the header. Phone and tablet: a tab bar with an icon and a one-line label. The current place is marked for the eye and with <code>aria-current</code>.</p>
 <div class="mk-states">
-  <div class="wide"><div class="hdr"><p class="brand">fanin</p><nav class="nav" aria-label="Views (sample)"><a href="#components" aria-current="page">Pipeline</a><a href="#components" class="is-hover">Decisions <span class="badge">2</span></a><a href="#components">Stats</a><a href="#components">Hosts</a><a href="#components">Needs you <span class="badge owner">3</span></a></nav><span class="live" data-state="live">live · updated 4 s ago</span></div><span class="mk-cap">header: current, hover, default; live indicator</span></div>
-  <div class="w2"><nav class="tabbar" aria-label="Views (sample tabs)"><a class="tab" href="#components" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now<span class="badge owner">3</span></a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-projects"/></svg>Projects</a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-decisions"/></svg>Decisions</a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a></nav><span class="mk-cap">tab bar: current, default</span></div>
+  <div class="wide"><div class="hdr"><p class="brand">fanin</p><nav class="nav" aria-label="Views (sample)"><a href="#components" aria-current="page">Pipeline</a><a href="#components" class="is-hover">Queue</a><a href="#components">Stats</a><a href="#components">Hosts</a><a href="#components">Needs you <span class="badge owner">3</span></a></nav><span class="live" data-state="live">live · updated 4 s ago</span></div><span class="mk-cap">header: current, hover, default; live indicator</span></div>
+  <div class="w2"><nav class="tabbar" aria-label="Views (sample tabs)"><a class="tab" href="#components" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now<span class="badge owner">3</span></a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-projects"/></svg>Projects</a><a class="tab" href="#components"><svg aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a></nav><span class="mk-cap">tab bar: current, default</span></div>
   <div class="w2"><div class="cluster"><span class="live" data-state="live">live · updated 4 s ago</span><span class="live" data-state="reconnecting">reconnecting…</span><span class="live" data-state="offline">offline · last data 10:42</span></div><a class="back" href="#components">← Now</a><span class="mk-cap">live indicator: live, reconnecting, offline; back link names its target</span></div>
 </div></section>
 
@@ -662,8 +662,8 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 <div class="mk-states">
   <div class="w2"><div class="drawer"><div class="oh"><span class="tid">harbor-status-4</span><button class="btn icon" type="button" aria-label="Close task details">×</button><h2>Status page: show queue depth</h2><div class="cluster"><span class="pill s-ready">ready for go</span><span class="proj" style="--pc:var(--pal-amber)">harbor</span><a class="chip" href="#components">#112</a></div></div>
     <div class="ob"><div class="nowbox"><span class="eyebrow">Now</span><p>Ready for your go: CI 12/12 green, review ready, scope ok.</p><div class="acts"><button class="btn primary" type="button">Go · merge #112</button></div></div></div></div><span class="mk-cap">inspector (desktop, a column beside the board)</span></div>
-  <div class="w2 stack"><div class="sheet"><span class="grab"></span><p><b>Accept 3 decisions in orchard and quill?</b></p><p class="muted">Owner questions stay one by one.</p><div class="acts"><button class="btn" type="button">Keep reviewing</button><button class="btn primary" type="button">Accept 3</button></div></div><span class="mk-cap">sheet (phone, bulk confirmation)</span>
-    <button class="btn" type="button" id="demo-dialog-open">Accept all (3)</button><span class="mk-cap">live: opens the dialog</span></div>
+  <div class="w2 stack"><div class="sheet"><span class="grab"></span><p><b>Cancel 3 tasks in orchard and quill?</b></p><p class="muted">Each task asks you one by one when a worker needs an answer.</p><div class="acts"><button class="btn" type="button">Keep them</button><button class="btn primary" type="button">Cancel 3</button></div></div><span class="mk-cap">sheet (phone, bulk confirmation)</span>
+    <button class="btn" type="button" id="demo-dialog-open">Cancel all (3)</button><span class="mk-cap">live: opens the dialog</span></div>
   <div class="w2"><div class="menu static" role="group" aria-label="More actions (sample)"><button type="button">Edit task</button><button type="button" class="is-hover">Release the wait</button><hr><button type="button" class="danger">Cancel task</button></div><span class="mk-cap">menu: default, hover, danger last</span></div>
 </div></section>
 
@@ -741,7 +741,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <header class="hdr">
     <p class="brand">fanin</p>
     <nav class="nav" aria-label="Views">
-      <a href="#screens" data-go="start" aria-current="page">Pipeline</a><a href="#screens">Decisions <span class="badge">2</span></a><a href="#screens">Stats</a><a href="#screens">Hosts</a><a href="#screens" data-go="needs">Needs you <span class="badge owner">3</span></a>
+      <a href="#screens" data-go="start" aria-current="page">Pipeline</a><a href="#screens">Stats</a><a href="#screens">Hosts</a><a href="#screens" data-go="needs">Needs you <span class="badge owner">3</span></a>
     </nav>
     <span class="grow phone-only"></span>
     <span class="live" data-state="live">live · updated 4 s ago</span>
@@ -866,7 +866,6 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <nav class="tabbar" aria-label="Views (phone)">
     <a class="tab" href="#screens" data-go="start" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now<span class="badge owner">3</span></a>
     <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-projects"/></svg>Projects</a>
-    <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-decisions"/></svg>Decisions<span class="badge">2</span></a>
     <a class="tab" href="#screens"><svg aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a>
   </nav>
 
@@ -885,9 +884,9 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 </div>
 
 <dialog class="dialog app" id="demo-dialog" aria-labelledby="demo-dialog-t">
-  <h3 id="demo-dialog-t">Accept 3 decisions in orchard and quill?</h3>
-  <p class="muted">Owner questions stay one by one.</p>
-  <div class="acts"><button class="btn" type="button" data-close>Keep reviewing</button><button class="btn primary" type="button" data-close>Accept 3</button></div>
+  <h3 id="demo-dialog-t">Cancel 3 tasks in orchard and quill?</h3>
+  <p class="muted">Each task asks you one by one when a worker needs an answer.</p>
+  <div class="acts"><button class="btn" type="button" data-close>Keep them</button><button class="btn primary" type="button" data-close>Cancel 3</button></div>
 </dialog>
 </div>
 

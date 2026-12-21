@@ -206,7 +206,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, whoamiCalls: 0, decisions: [], decisionsAnswer: null, decisionReads: [], details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const liveViews = new Set();
   // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
@@ -272,6 +272,21 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       liveViews.add(res);
       liveChanged();
       res.on('close', () => { if (liveViews.delete(res)) state.liveCloses++; liveChanged(); });
+    } else if (req.method === 'GET' && req.url.split('?')[0] === '/api/v1/decisions') {
+      // state.decisions are the log's rows (any order); GET filters them like the daemon and pages them newest first. A
+      // state.decisionsAnswer() that returns {status, body} replaces the answer.
+      const q = new URL(req.url, 'http://x').searchParams;
+      state.decisionReads.push(Object.fromEntries(q));
+      const custom = state.decisionsAnswer && state.decisionsAnswer(Object.fromEntries(q));
+      if (custom) { json(res, custom.status, custom.body); return; }
+      const text = (q.get('q') || '').toLowerCase();
+      const all = [...state.decisions].sort((a, b) => Date.parse(b.decided_at) - Date.parse(a.decided_at))
+        .filter((d) => (!q.get('project') || d.project === q.get('project')) && (!q.get('state') || d.state === q.get('state'))
+          && (!text || [d.question, (d.options[d.chosen - 1] || {}).label, d.task_id].some((v) => (v || '').toLowerCase().includes(text))));
+      const from = Number(q.get('before') || 0);
+      const limit = Number(q.get('limit') || 50);
+      const rows = all.slice(from, from + limit);
+      json(res, 200, { decisions: rows, total: all.length, ...(from + limit < all.length ? { next_before: String(from + limit) } : {}) });
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/tasks/')) {
       const id = decodeURIComponent(req.url.slice('/api/v1/tasks/'.length).split('?')[0]);
       state.taskReads.push(id);

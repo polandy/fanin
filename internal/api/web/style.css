@@ -478,38 +478,45 @@ input, textarea, select { font-size: max(16px, 1rem); }
 }
 
 /* decisions */
-.dsec > h3, .dsec > summary { margin: 1rem 0 .4rem; font-size: var(--fs-body); font-weight: 700; color: var(--fg); }
-.dsec > summary { cursor: pointer; min-height: 24px; display: flex; align-items: center; }
-.dcard { font-size: var(--fs-body); overflow-wrap: anywhere; }
-.dcard p { margin: .3rem 0; }
-.dmeta { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; font-size: var(--fs-sec); color: var(--muted); }
-.dmeta .pill { font-size: var(--fs-sec); }
+.dmeta { display: flex; flex-wrap: wrap; gap: .3rem .6rem; align-items: center; font-size: var(--fs-sec); color: var(--muted); margin: .3rem 0; }
 .dproj { border-left: 4px solid var(--pc); padding-left: 6px; color: var(--fg); font-weight: 600; }
-.dcard a, .dcard button { min-height: 24px; }
-.dcard a { display: inline-flex; align-items: center; }
-.dq { font-weight: 600; }
-.dchose .pill { color: var(--fg); background: var(--line); }
-.dreview button { text-align: center; }
-.dbulk { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; margin: 0 0 .6rem; }
-.dbulk p { margin: 0; flex: 1 1 18rem; font-size: var(--fs-sec); }
-.acceptsheet { margin: auto; padding: 16px; max-width: min(28rem, calc(100vw - 32px)); color: var(--fg); background: var(--overlay); border: 1px solid var(--line); border-radius: 12px; }
-.acceptsheet::backdrop { background: rgba(10, 12, 16, .4); }
-.acceptsheet .accept-q { margin: 0 0 .4rem; font-weight: 600; }
-.acceptsheet .sheet-acts { display: flex; gap: 8px; margin-top: 12px; }
-.acceptsheet .sheet-acts button { flex: 1; text-align: center; }
-@media (max-width: 1099px) {
-  .acceptsheet { margin: auto 0 0; max-width: none; width: 100%; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
-  .acceptsheet .sheet-acts button { min-height: var(--target-main); }
-}
-@media (max-width: 600px) {
-  .dreview { flex-direction: column; }
-}
+.dq { margin: .3rem 0; font-weight: 600; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.dchose, .dwhy, .dcorr { margin: .3rem 0; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.dgroup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.dgl { font-size: var(--fs-sec); color: var(--muted); min-width: 4.5rem; }
+.dchip { min-height: 24px; border-radius: var(--r-pill); }
+.dchip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-bg); color: var(--fg); font-weight: 600; }
+.dsearch-l { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.dsearch { flex: 1 1 14rem; min-width: 0; padding: .3rem .5rem; font-family: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); }
+#dlog-status { min-height: 1lh; } /* reserved, so the status text arriving after the load shifts nothing */
+.dlist { display: grid; gap: var(--sp-2); }
+.dlist.stale { opacity: .6; }
+.drow { padding: var(--sp-2) var(--sp-3); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); overflow-wrap: anywhere; }
+.drow-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.dstate { display: inline-flex; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sec); color: var(--fg); }
+.dstate i { flex: none; width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--sc); }
+.dopen, .dall, .dtask a { display: inline-flex; align-items: center; min-height: 24px; }
+.dopen { padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); color: var(--fg); text-decoration: none; }
+.dmore { margin: var(--sp-3) 0; }
+.dtask { padding: var(--sp-2) 0; }
+.dtask + .dtask { border-top: 1px solid var(--line); }
+.dtask .quiet { background: none; border-color: transparent; color: var(--muted); text-decoration: underline; }
+.dov { display: grid; gap: var(--sp-2); margin: var(--sp-2) 0; }
+.dov-l { display: grid; gap: var(--sp-1); font-weight: 600; }
+.dov textarea { width: 100%; box-sizing: border-box; font-family: inherit; font-weight: 400; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-1); padding: .4rem; }
+.dov p { margin: 0; font-size: var(--fs-sec); }
+.dov-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.dov-card { margin: var(--sp-2) 0; padding: var(--sp-3); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-2); }
+.dov-card .eyebrow { margin: 0; font-size: var(--fs-meta); color: var(--muted); text-transform: uppercase; }
+.dov-preview { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.dov-preview p { margin: var(--sp-1) 0 0; font-size: var(--fs-sec); }
+.dov-go { min-height: var(--target-main); }
 
 /* targets: 44 px for a coarse pointer and up to 1100 px wide (a 1024 px tablet reports a coarse pointer only on some devices) */
 @media (pointer: coarse), (max-width: 1100px) {
-  button, select, textarea, summary, input:not([type=radio]):not([type=checkbox]), .dcard a, .dcard button, .tp-back, .now-row > a, nav a { min-height: var(--target); }
-  .dcard a, nav a { display: inline-flex; align-items: center; }
-  .dcard, .now .acts, .acts { gap: var(--target-gap); }
+  button, select, textarea, summary, input:not([type=radio]):not([type=checkbox]), .dopen, .dall, .dtask a, .drow a, .dchip, .tp-back, .now-row > a, nav a { min-height: var(--target); }
+  .drow a, nav a { display: inline-flex; align-items: center; }
+  .now .acts, .acts { gap: var(--target-gap); }
   .dmeta { row-gap: var(--target-gap); }
   label.opt.radio { align-items: center; padding-block: 0; gap: var(--target-gap); }
   label.opt.radio input { appearance: none; margin: 0; width: var(--target); height: var(--target); border-radius: 0; background: none;

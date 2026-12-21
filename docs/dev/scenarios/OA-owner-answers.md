@@ -510,23 +510,18 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).
 
 **OA-56**
-- Given: pending, resolved and unknown decision ids sent together to `ConfirmDecisions`, `POST /api/v1/decisions/confirm`
-  (owner token) or `fanin decision confirm --all [--project P]`.
-- Then: exactly the named pending decisions are confirmed, one `decision_reviewed` each and none for the rest; the answer
-  has one item per id in request order, `confirmed`, `resolved` (409 per item), `not_found` or `error`, plus counts. A
-  decision recorded after the list is never confirmed. A store error on one decision is that item's `error` (it stays
-  pending) and the others still go through; the CLI exits 1 then. An empty list or body is 400, a missing token 401; the
-  CLI with nothing pending says so and exits 0.
-- Source: owner task fanin-773 (2026-12-08). Test: `internal/owner/decision_test.go`,
-  `internal/api/decision_routes_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).
+- Given: a request to `POST /api/v1/decisions/{id}/confirm` or `POST /api/v1/decisions/confirm`, or `fanin decision confirm`.
+- Then: the daemon answers 410 `gone` with a message that names fanin-1063 and says the merge confirms a decision; nothing is
+  confirmed and no `decision_reviewed` is logged; the CLI exits 1 with that message. The owner service keeps
+  `ConfirmDecision(s)` for an early confirm, which no route or screen calls.
+- Source: owner task fanin-1064 (replaces fanin-773). Test: `internal/api/decision_routes_test.go` (`TestConfirmRoutesGone`),
+  `internal/owner/decision_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (rewritten).
 
 **OA-57**
-- Given: open worker decisions in the Decisions view, on the desktop and on the phone.
-- Then: "Accept all (n)" above the list, with the line that owner questions stay one by one, opens a confirmation that
-  states the count and the projects; Accept sends exactly the ids shown when the button was pressed, a decision that
-  arrives meanwhile stays open, Cancel sends nothing. The list empties, the badge drops and a toast names the
-  confirmed, already resolved and failed counts; a failed one is also shown as a notice.
-- Source: owner task fanin-773 (2026-12-08). Test: `scripts/render/accept-all.test.js`. Mark: CHANGES (new).
+- Given: the web UI's script and markup.
+- Then: there is no "Accept all", no `actionAcceptAll`, no accept sheet and no `/decisions/confirm` call in the web UI.
+- Source: owner task fanin-1064 (replaces fanin-773). Test: `internal/api/decision_routes_test.go` (`TestWebHasNoAcceptAll`).
+  Mark: CHANGES (rewritten).
 
 **OA-58**
 - Given: a review `blocker` question (`allow_text` true) and, for the unpark case, a `parked` question of the same task.

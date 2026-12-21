@@ -213,16 +213,16 @@ test('UI-R13 the phone start page Now', async (t) => {
     } finally { await context.close(); }
   });
 
-  await t.test('the tab bar has Now, Projects, Queue, Decisions and Hosts only with host data; 13 px labels, icons', async () => {
+  await t.test('the tab bar has Now, Projects, Queue and Hosts only with host data; 13 px labels, icons', async () => {
     const { context, page } = await open();
     try {
-      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 3 need you', 'Projects', 'Queue', 'Decisions']);
-      assert.strictEqual(await page.locator('.tabbar a:visible .tab-icon').count(), 4);
+      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 3 need you', 'Projects', 'Queue']);
+      assert.strictEqual(await page.locator('.tabbar a:visible .tab-icon').count(), 3);
       assert.strictEqual(await page.locator('.tabbar a .tab-label').first().evaluate((n) => getComputedStyle(n).fontSize), '13px');
       live.snap = () => H.snapshotOf({ hosts: [{ name: 'h1', state: 'up' }] });
       await page.reload();
       await page.waitForSelector('.now');
-      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 0 need you', 'Projects', 'Queue', 'Decisions', 'Hosts']);
+      assert.deepStrictEqual(await texts(page, '.tabbar a'), ['Now 0 need you', 'Projects', 'Queue', 'Hosts']);
     } finally { live.snap = snapshotOf; await context.close(); }
   });
 
