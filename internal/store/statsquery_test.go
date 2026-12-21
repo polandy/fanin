@@ -141,3 +141,69 @@ func TestStatsDataInterventionsOA52(t *testing.T) {
 		t.Errorf("interventions (-want +got):\n%s", d)
 	}
 }
+
+// TestStatsDataRunSharesSF62: see SCENARIOS SF-62. The read attaches each task's runs by start and its size class.
+func TestStatsDataRunSharesSF62(t *testing.T) {
+	ctx := context.Background()
+	s := statsRig(t)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if _, err := s.UpdateStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tf, _ := factsOf(t, s)
+	// A second, earlier run on another model, and a task whose row is gone.
+	exec(`INSERT INTO run_facts (run_id, task_id, project, host, model, started_at, ended_at, state,
+		implementation_tokens, fix_tokens, nudge_tokens, billable_tokens, usd_eq, facts_version)
+		VALUES ('r0', 't1', ?, 'h1', 'n', 1, 2, 'done', 0, 0, 0, 40, 0.5, ?)`, project, model.FactsVersion)
+	exec(`INSERT INTO task_facts (task_id, project, created_at, first_started_at, first_gating_at, finished_at,
+		outcome, runs, nudges, reviews, first_review, real_questions, artefact_questions, owner_wait_seconds,
+		red_gates, billable_tokens, nudge_tokens, usd_eq, zero_touch, legacy, facts_version)
+		VALUES ('gone', ?, 0, 0, 0, ?, 'merged', 1, '{}', 0, '', 0, 0, 0, 0, 0, 0, NULL, 1, 0, ?)`,
+		project, toDB(tf.FinishedAt), model.FactsVersion)
+
+	d, err := s.StatsData(ctx, tf.FinishedAt.Add(-time.Hour), tf.FinishedAt.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	half := 0.5
+	got := map[model.TaskID]model.TaskFacts{}
+	for _, f := range d.Tasks {
+		got[f.TaskID] = f
+	}
+	want := []model.RunShare{{Model: "n", Tokens: 40, USDEq: &half}, {Model: "m", Tokens: 100}}
+	if diff := cmp.Diff(want, got["t1"].RunShares); diff != "" {
+		t.Errorf("run shares of t1 (-want +got):\n%s", diff)
+	}
+	if got["t1"].Size != model.SizeM || got["gone"].Size != "" || got["gone"].RunShares != nil {
+		t.Errorf("sizes = %q, %q, shares of gone = %v; want M, unknown, none",
+			got["t1"].Size, got["gone"].Size, got["gone"].RunShares)
+	}
+}
+
+// TestStatsDataUnreadableSharesSF62: see SCENARIOS SF-62. An unreadable run row or size is an error, never a split.
+func TestStatsDataUnreadableSharesSF62(t *testing.T) {
+	ctx := context.Background()
+	for name, q := range map[string]string{
+		"run_shares": `ALTER TABLE run_facts RENAME COLUMN billable_tokens TO gone`,
+		"task_size":  `ALTER TABLE tasks RENAME COLUMN size TO gone`,
+	} {
+		t.Run("SF-62_"+name, func(t *testing.T) {
+			s := statsRig(t)
+			if _, err := s.UpdateStats(ctx); err != nil {
+				t.Fatal(err)
+			}
+			tf, _ := factsOf(t, s)
+			if _, err := s.db.ExecContext(ctx, q); err != nil {
+				t.Fatal(err)
+			}
+			if d, err := s.StatsData(ctx, tf.FinishedAt.Add(-time.Hour), tf.FinishedAt.Add(time.Hour)); err == nil {
+				t.Errorf("StatsData = %+v; want an error", d.Tasks)
+			}
+		})
+	}
+}

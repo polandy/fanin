@@ -675,6 +675,10 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .stats-arbiter { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
 .stats-arbiter th, .stats-arbiter td { padding: var(--sp-1) var(--sp-2); text-align: right; }
 .stats-arbiter th:first-child { text-align: left; }
+.stats-routing-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); table-layout: fixed; }
+.stats-routing-table th, .stats-routing-table td { padding: var(--sp-1) var(--sp-2); text-align: right; font-variant-numeric: tabular-nums; }
+.stats-routing-table th:first-child { text-align: left; overflow-wrap: anywhere; }
+@media (min-width: 700px) { .stats-routing-table th:first-child { width: 40%; } }
 .stats-coverage dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stats-scrim { position: fixed; inset: 0; z-index: 39; background: rgba(10, 12, 16, .4); }
 .stats-drawer { position: fixed; right: 16px; top: 60px; bottom: 16px; width: 480px; max-width: calc(100vw - 32px); z-index: 40;
