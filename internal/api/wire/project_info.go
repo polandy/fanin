@@ -9,7 +9,7 @@ type ProjectInfo struct {
 	Host       string `json:"host,omitempty"`
 	Forge      string `json:"forge,omitempty"`
 	WorkerKind string `json:"worker_kind,omitempty"`
-	// Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R59).
+	// Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R60).
 	Models      []string `json:"models,omitempty"`
 	Runtime     string   `json:"runtime,omitempty"`
 	MaxParallel int      `json:"max_parallel"`

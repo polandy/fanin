@@ -2873,6 +2873,25 @@ paths:
           $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/deploy/main:
+    get:
+      summary: Main head of the self-deploy project and its CI state
+      description: The head commit of the self-deploy project's base branch, the state of the checks on it (green, red, pending or unknown) and whether the deployed commit is behind it. 404 when self_deploy is off; 502 when the forge cannot be read (SCENARIOS DP-20).
+      operationId: get_deploy_main
+      x-fanin-auth: read
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeployMain'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '502':
+          $ref: '#/components/responses/Error502'
   /api/v1/deploy/drain:
     post:
       summary: Start a deploy drain
@@ -4291,6 +4310,10 @@ components:
           type: string
         deployed:
           type: string
+        deployed_at:
+          type: string
+          format: date-time
+          description: 'DeployedAt is when the last deploy finished; absent before the first recorded deploy (SCENARIOS DP-20).'
         behind:
           type: boolean
           description: 'Behind is true when the running commit is not the newest merged one.'
@@ -4299,6 +4322,30 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+    DeployMain:
+      type: object
+      description: >-
+        DeployMain is the head of the self-deploy project's main branch next to the deployed commit (SCENARIOS DP-20).
+      required: [project, head, ci, failing, behind]
+      properties:
+        project:
+          type: string
+        head:
+          type: string
+          description: 'The main head commit.'
+        title:
+          type: string
+        ci:
+          type: string
+          enum: [green, red, pending, unknown]
+        failing:
+          type: array
+          items:
+            type: string
+        deployed:
+          type: string
+        behind:
+          type: boolean
     PendingTask:
       type: object
       description: >-
@@ -4983,7 +5030,7 @@ components:
           type: array
           items:
             type: string
-          description: Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R59).
+          description: Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R60).
         lanes:
           type: array
           items:

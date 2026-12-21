@@ -599,7 +599,7 @@
   on the form with every input kept and shows the API's message at the field it names: an unknown project at the
   project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
   submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px. The refusals of
-  a request come from the live intake check before the add (UI-R59); Queue stays disabled without a project and a text.
+  a request come from the live intake check before the add (UI-R60); Queue stays disabled without a project and a text.
 - Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
   Mark: CHANGES (new).
 
@@ -1044,6 +1044,15 @@
 - Source: owner task fanin-1138. Test: `scripts/render/queuecmd.test.js`. Mark: CHANGES (new).
 
 **UI-R59**
+- Given: a snapshot with a deploy record (deployed equal to main, or behind it with merged-not-deployed tasks), a drain, and
+  `GET /api/v1/deploy/main` green, red or failing.
+- Then: `#deploy` shows the running and deployed commit, the main head with *up to date* or *n merges behind*, the CI chip
+  (red names the failing checks, a forge error shows `unknown` with its message), the last deploy time, the drain state
+  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links; it has no button;
+  without self-deploy it says so; nothing scrolls sideways at 360x800, 390x844 and 1194x834.
+- Source: owner task fanin-1140. Test: `scripts/render/deploy.test.js`, `scripts/render/overflow.test.js`. Mark: CHANGES (new).
+
+**UI-R60**
 - Given: `#new` with projects of which one has models and lanes and one runs on another host, at 1280x800, 390x844,
   360x800 and 1194x834.
 - When: the owner picks a project, model, priority, shape, types the text, picks allowed paths from the repo tree, a

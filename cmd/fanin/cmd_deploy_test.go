@@ -19,7 +19,7 @@ import (
 // see SCENARIOS DP-2: a daemon on another commit than the merged head is shown as behind in status and overview.
 func TestDeployBehindHead(t *testing.T) {
 	dir := t.TempDir()
-	if err := deploy.Mark(dir, "deadbeef0001", false); err != nil {
+	if err := deploy.Mark(dir, "deadbeef0001", false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	_, _, url := startDaemonIn(t, dir)
@@ -41,7 +41,7 @@ func TestDeployCurrentAndAbsent(t *testing.T) {
 	t.Cleanup(func() { version.Commit = old })
 	version.Commit = "abc123def456"
 	dir := t.TempDir()
-	if err := deploy.Mark(dir, "abc123def4567890", false); err != nil {
+	if err := deploy.Mark(dir, "abc123def4567890", false, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	_, _, url := startDaemonIn(t, dir)

@@ -17,10 +17,12 @@ const AXE_VIEWS = [
   { name: 'pipeline with the drawer', hash: '#pipeline', ready: '#pipe[data-ready]', open: (p) => p.locator('.node[data-id]').first().click(), done: '#drawer .dclose' },
   { name: 'decisions', hash: '#decisions' },
   { name: 'hosts', hash: '#hosts' },
+  { name: 'deploy', hash: '#deploy', ready: '#main .deploy-view .deploy-row[data-row=ci] .deploy-chip.red' },
   { name: 'needs you', hash: '#needs', ready: '#review .rcard' },
   { name: 'task', hash: '#task/fanin-cutover-2', ready: '#taskpage[data-ready]' },
   { name: 'now (phone)', hash: '#now', ready: '.now', ...PHONE },
   { name: 'projects (phone)', hash: '#projects', ready: '.mproj', ...PHONE },
+  { name: 'deploy (phone)', hash: '#deploy', ready: '#main .deploy-view .deploy-row[data-row=ci] .deploy-chip.red', ...PHONE },
   { name: 'needs you (phone)', hash: '#needs', ready: '#review .rcard', ...PHONE },
   { name: 'task (phone)', hash: '#task/fanin-cutover-2', ready: '#taskpage[data-ready]', ...PHONE },
   // UI-R53: the anchored accordion with a card and a task section open.
@@ -358,8 +360,8 @@ test('UI-R53 the anchored accordion names its heads, headings and context bar', 
   });
 });
 
-// UI-R59: the New task form with intake findings and the open path picker passes axe at the desktop and the phone width.
-test('UI-R59 axe-core finds no violation on #new with findings and the open picker', async (t) => {
+// UI-R60: the New task form with intake findings and the open path picker passes axe at the desktop and the phone width.
+test('UI-R60 axe-core finds no violation on #new with findings and the open picker', async (t) => {
   const snap = () => H.snapshotOf({ projects: ['p'], project_info: [{ name: 'p', max_parallel: 1, paused: false, color: 'blue', models: ['opus'], serial_parallel: 'lanes', lanes: ['ui', 'core'] }] });
   const warnings = [{ code: 'short_text', message: 'the text is short' }, { code: 'no_docs', message: 'no line names the docs' }];
   const daemon = await H.startDaemon({ snapshot: snap, command: () => ({ status: 200, body: { warnings, lane: 'core' } }) });

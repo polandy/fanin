@@ -736,7 +736,7 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .nt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
 .nt-chip button { min-width: var(--target); min-height: var(--target); background: none; border: 0; color: inherit; font-size: var(--fs-title); cursor: pointer; }
 .newtask button.send { align-self: flex-start; padding: 0 var(--sp-5); }
-/* the New task form (UI-R59): fields in one column, the intake check under the text; beside the form on a wide screen */
+/* the New task form (UI-R60): fields in one column, the intake check under the text; beside the form on a wide screen */
 .nt-form { max-width: 62rem; }
 .nt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-3); }
 .nt-chip span { min-width: 0; overflow-wrap: anywhere; }

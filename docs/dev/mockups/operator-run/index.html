@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin · Operator run (mockup)</title>
+<style>
+/* tokens copied from internal/api/web/style.css */
+:root {
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --card: #fff; --line: #d8d8d8;
+  --accent: #2557d6; --warn: #b45309; --bad: #b91c1c; --ok: #15803d; --overlay: var(--card);
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --r-1: 6px; --r-2: 10px;
+  --target: 44px;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-running: #1d5fd1; --s-running-bg: #e3ecfd;
+  --s-gating: #6d3fd6; --s-gating-bg: #efe8fd; --s-ready: #12733f; --s-ready-bg: #def5e6;
+  --s-owner: #9a5a00; --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-teal: #0f8a7e;
+  --scrim: rgba(0, 0, 0, .35);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --fg: #e8e8e8; --muted: #9aa0a6; --card: #1d2026; --line: #333842;
+  --accent: #7aa2ff; --warn: #f0a04b; --bad: #f08080; --ok: #6fcf97; --overlay: #272c35;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+  --s-gating: #c2a6ff; --s-gating-bg: #2a2045; --s-ready: #6fdc9b; --s-ready-bg: #143222;
+  --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+  --scrim: rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/1.45 system-ui, sans-serif; }
+a { color: var(--accent); }
+button, input, select { font: inherit; color: var(--fg); }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-1); padding: .4rem .7rem; }
+button:hover, button:focus-visible { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+input[type="number"], input[type="time"] { width: 5.5rem; padding: .3rem .4rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, p { margin: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* mockup controls: not part of the product */
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px dashed var(--line); font-size: var(--fs-sec); color: var(--muted); }
+.mockbar b { color: var(--fg); }
+.seg { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
+.seg button { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sec); }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+
+.device { container-type: inline-size; position: relative; margin: 0 auto; background: var(--bg); min-height: 80vh; }
+.device.phone { width: 390px; max-width: 100%; margin: var(--sp-4) auto; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; min-height: 780px; }
+.app-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.app-head h1 { font-size: var(--fs-title); }
+.app-head nav { display: flex; gap: 1rem; flex: 1; }
+.app-head nav a { color: var(--muted); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
+.app-head nav a.active { color: var(--fg); border-bottom-color: var(--accent); }
+.app-head .sp { flex: 1; display: none; }
+.hpill { font-size: var(--fs-sec); border-radius: 999px; padding: 2px 10px; text-decoration: none; white-space: nowrap; }
+.hpill.needs { color: var(--s-owner); background: var(--s-owner-bg); }
+.hpill.away { color: var(--s-queued); background: var(--s-queued-bg); }
+.gear { padding: .25rem .55rem; text-decoration: none; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--fg); background: var(--card); }
+.gear.active { border-color: var(--accent); }
+main { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+.tabbar { display: none; }
+
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-3); }
+.head h2 { font-size: var(--fs-title); }
+.head p { font-size: var(--fs-sec); color: var(--muted); }
+.back { display: none; font-size: var(--fs-sec); margin-bottom: var(--sp-2); }
+.dot { display: inline-block; flex: none; width: .65rem; height: .65rem; border-radius: 50%; background: var(--pc, var(--muted)); margin-right: var(--sp-1); }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-1); padding: .8rem 1rem; min-width: 0; margin-bottom: var(--sp-3); }
+.card > h3 { font-size: var(--fs-body); margin-bottom: var(--sp-1); }
+.card > .lead { font-size: var(--fs-sec); color: var(--muted); margin-bottom: var(--sp-3); }
+.rowline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) 0; }
+.rowline + .rowline { border-top: 1px solid var(--line); }
+.rowline .grow { flex: 1; min-width: 9rem; }
+.rowline .src { font-size: var(--fs-meta); color: var(--muted); min-width: 6.5rem; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
+
+.switch { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.switch button { min-width: 4.2rem; }
+.radios { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.radio { text-align: left; padding: .7rem .9rem; display: block; }
+.radio b { display: block; }
+.radio small { display: block; color: var(--muted); font-size: var(--fs-sec); margin-top: 2px; }
+.radio[aria-checked="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.limit { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) 0; }
+.limit + .limit { border-top: 1px solid var(--line); }
+.limit small { color: var(--muted); font-size: var(--fs-sec); }
+.err { color: var(--bad); font-size: var(--fs-sec); grid-column: 2; }
+
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: var(--fs-meta); font-weight: 600; line-height: 20px;
+  color: var(--pcol); background: var(--pbg); white-space: nowrap; width: fit-content; }
+.p-auto { --pcol: var(--s-running); --pbg: var(--s-running-bg); }
+.p-owner { --pcol: var(--s-owner); --pbg: var(--s-owner-bg); }
+.p-limit { --pcol: var(--warn); --pbg: var(--s-owner-bg); }
+.p-fanin { --pcol: var(--s-gating); --pbg: var(--s-gating-bg); }
+.p-worker { --pcol: var(--s-queued); --pbg: var(--s-queued-bg); }
+.p-imp { --pcol: var(--s-failed); --pbg: var(--s-failed-bg); }
+.p-ok { --pcol: var(--s-ready); --pbg: var(--s-ready-bg); }
+
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
+th, td { padding: var(--sp-1) var(--sp-2); text-align: left; vertical-align: top; }
+thead th { font-size: var(--fs-meta); color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
+tbody tr + tr > * { border-top: 1px solid var(--line); }
+.tablewrap { overflow-x: auto; }
+details > summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.kpi { display: flex; flex-direction: column; gap: var(--sp-1); align-items: flex-start; text-align: left; background: var(--card);
+  border: 1px solid var(--line); border-top: 3px solid var(--st, var(--line)); border-radius: var(--r-1); padding: .7rem .9rem; min-width: 0; }
+.kpi .l { font-size: var(--fs-sec); font-weight: 600; }
+.kpi .v { font-size: 1.6rem; font-weight: 700; line-height: 1.15; }
+.kpi .s { font-size: var(--fs-meta); color: var(--muted); }
+
+.item { padding: var(--sp-2) 0; }
+.item + .item { border-top: 1px solid var(--line); }
+.item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-sec); color: var(--muted); }
+.item .q { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.item .why { font-size: var(--fs-sec); color: var(--muted); }
+.item .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.opt { border: 1px solid var(--line); border-radius: var(--r-1); padding: 0 6px; font-size: var(--fs-sec); }
+.sechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2) var(--sp-3); }
+.sechead h3 { font-size: var(--fs-body); flex: 1; }
+.sub { font-size: var(--fs-meta); font-weight: 600; color: var(--muted); margin: var(--sp-3) 0 var(--sp-1); }
+.tl { list-style: none; margin: 0; padding: 0; font-size: var(--fs-sec); }
+.tl li { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); gap: var(--sp-2); padding: 3px 0; }
+.tl time { color: var(--muted); }
+.tl .lim { color: var(--warn); font-weight: 600; }
+pre.note { margin: var(--sp-2) 0 0; padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-1); white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.lane { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); padding: var(--sp-2) 0; font-size: var(--fs-sec); }
+.lane + .lane { border-top: 1px solid var(--line); }
+.lane .name { font-weight: 600; min-width: 7rem; font-size: var(--fs-body); }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: var(--fs-meta); line-height: 20px; color: var(--muted); white-space: nowrap; }
+
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; display: grid; place-items: center; padding: var(--sp-4); }
+.sheet { background: var(--overlay); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-4); max-width: 30rem; width: 100%; }
+.sheet h3 { font-size: var(--fs-body); margin-bottom: var(--sp-2); }
+.sheet p { font-size: var(--fs-sec); }
+.sheet .acts { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-3); }
+.notice { position: sticky; top: 0; z-index: 30; padding: .5rem 1rem; background: var(--ok); color: var(--bg); font-size: var(--fs-sec); }
+.errbox { border: 1px solid var(--bad); border-radius: var(--r-1); padding: var(--sp-3); }
+
+@container (max-width: 1099px) {
+  .app-head nav, .app-head .needs { display: none; }
+  .app-head .sp { display: block; }
+  .back { display: block; }
+  main { padding-bottom: 5rem; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); }
+  .tabbar span { min-height: var(--target); display: grid; place-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); }
+  .kpi .v { font-size: 1.3rem; }
+  .radios { grid-template-columns: 1fr; }
+  button, .gear, details > summary { min-height: var(--target); }
+  .gear { display: inline-grid; place-items: center; min-width: var(--target); }
+  .rowline .src { min-width: 0; }
+  .limit { grid-template-columns: 5.5rem minmax(0, 1fr); }
+  input[type="number"], input[type="time"] { min-height: var(--target); }
+  input[type="number"] { width: 5rem; }
+  input[type="time"] { width: 7rem; }
+  .scrim { place-items: end center; padding: 0; }
+  .sheet { border-radius: var(--r-2) var(--r-2) 0 0; }
+}
+
+/* operator run additions */
+.p-warn { --pcol: var(--warn); --pbg: var(--s-owner-bg); }
+.p-bad { --pcol: var(--s-failed); --pbg: var(--s-failed-bg); }
+.p-run { --pcol: var(--s-running); --pbg: var(--s-running-bg); }
+.p-mute { --pcol: var(--s-queued); --pbg: var(--s-queued-bg); }
+.kpi .s.warn { color: var(--warn); font-weight: 600; }
+.radios.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.limit small b { color: var(--fg); }
+.run { display: block; padding: var(--sp-3) 0; color: inherit; text-decoration: none; }
+.run + .run { border-top: 1px solid var(--line); }
+.run .meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); font-size: var(--fs-sec); color: var(--muted); }
+.run .t { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.run .f { font-size: var(--fs-sec); color: var(--muted); overflow-wrap: anywhere; }
+.run .open { font-size: var(--fs-sec); color: var(--accent); text-decoration: underline; }
+a.run:hover .t, a.run:focus-visible .t { text-decoration: underline; }
+.phead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-1); }
+.phead h2 { font-size: var(--fs-title); }
+.phead .sp { flex: 1; }
+.pmeta { font-size: var(--fs-sec); color: var(--muted); margin-bottom: var(--sp-3); overflow-wrap: anywhere; }
+.crumbs { font-size: var(--fs-sec); color: var(--muted); margin-bottom: var(--sp-2); }
+.meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.meter .l { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sec); }
+.meter .l span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: 4px; background: var(--s-queued-bg); border: 1px solid var(--line); overflow: hidden; margin-top: var(--sp-1); }
+.bar i { display: block; height: 100%; background: var(--s-running); }
+.bar.hi i { background: var(--warn); }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); font-size: var(--fs-sec); margin-top: var(--sp-2); }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.byline { font-size: var(--fs-meta); color: var(--muted); border-left: 3px solid var(--s-gating); padding-left: var(--sp-2); margin-top: var(--sp-2); }
+.found { overflow-wrap: anywhere; }
+.steps { list-style: none; margin: 0; padding: 0; }
+.steps li { display: grid; grid-template-columns: 3.2rem 1.4rem minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) 0; }
+.steps li + li { border-top: 1px solid var(--line); }
+.steps time { color: var(--muted); font-size: var(--fs-sec); font-variant-numeric: tabular-nums; }
+.steps .ic { font-weight: 700; text-align: center; }
+.steps .ok { color: var(--ok); } .steps .no { color: var(--bad); } .steps .rd { color: var(--muted); } .steps .pr { color: var(--s-owner); }
+.steps .w { font-weight: 600; overflow-wrap: anywhere; }
+.steps .b { font-size: var(--fs-sec); color: var(--muted); overflow-wrap: anywhere; }
+.steps .r { font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.steps .r.no { font-weight: 600; }
+.steps .acts, .prop .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); }
+.prop { padding: var(--sp-2) 0; }
+.prop + .prop { border-top: 1px solid var(--line); }
+.prop .q { font-weight: 600; overflow-wrap: anywhere; }
+.prop .why { font-size: var(--fs-sec); color: var(--muted); overflow-wrap: anywhere; }
+.weeks { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: var(--sp-2); align-items: end; height: 96px; margin-top: var(--sp-3); }
+.weeks div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 2px; font-size: var(--fs-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
+.weeks i { display: block; width: 100%; max-width: 2.5rem; background: var(--warn); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .55; }
+.weeks .now i { opacity: 1; }
+.weeks .now b { color: var(--fg); }
+.target { border-top: 2px dashed var(--ok); font-size: var(--fs-meta); color: var(--ok); padding-top: 2px; }
+.callout { border: 1px solid var(--warn); border-radius: var(--r-1); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-sec); margin-bottom: var(--sp-3); }
+.callout b { color: var(--warn); }
+.live { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; background: var(--s-running); margin-right: 4px; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .live { animation: none; } }
+code { font: 12.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+button.danger { border-color: var(--bad); color: var(--bad); }
+ul.plain { margin: var(--sp-1) 0 0; padding-left: 1.1rem; font-size: var(--fs-sec); }
+ul.plain li { margin: 2px 0; overflow-wrap: anywhere; }
+@container (max-width: 1099px) {
+  .radios.three { grid-template-columns: 1fr; }
+  .meters { grid-template-columns: 1fr; gap: var(--sp-2); }
+  .steps li { grid-template-columns: 2.9rem 1.1rem minmax(0, 1fr); gap: var(--sp-1) var(--sp-2); }
+  .run .open { display: inline-block; padding: var(--sp-2) 0; }
+  .weeks { gap: var(--sp-1); }
+  .linkish { min-height: 0; }
+  .tabbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+</style>
+</head>
+<body>
+<div class="mockbar" role="group" aria-label="Mockup controls">
+  <span><b>Mockup</b> · Operator run · sample data, nothing is sent</span>
+  <span class="seg" role="group" aria-label="View">
+    <button type="button" data-view="digest">Digest</button>
+    <button type="button" data-view="run/14">Run: cleared</button>
+    <button type="button" data-view="run/15">Run: handed over</button>
+    <button type="button" data-view="run/16">Run: live, propose</button>
+    <button type="button" data-view="run/13">Run: failed</button>
+    <button type="button" data-view="operator">All runs</button>
+    <button type="button" data-view="settings">Settings</button>
+    <button type="button" data-view="needs">Needs you</button>
+  </span>
+  <span class="seg" role="group" aria-label="Device">
+    <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-device="phone" aria-pressed="false">Phone 390</button>
+  </span>
+  <span class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </span>
+  <span class="seg" role="group" aria-label="State">
+    <button type="button" data-fail aria-pressed="false">Read error</button>
+    <button type="button" data-empty aria-pressed="false">No runs</button>
+  </span>
+</div>
+<div class="device" id="device">
+  <div id="notice" class="notice" role="status" hidden></div>
+  <header class="app-head">
+    <h1>fanin</h1>
+    <nav aria-label="Views">
+      <a href="#digest">Pipeline</a><a href="#digest">Queue</a><a href="#digest">Stats</a><a href="#digest">Hosts</a>
+    </nav>
+    <span class="sp"></span>
+    <a class="hpill needs" href="#needs" id="needspill"></a>
+    <a class="gear" href="#settings" id="gear" aria-label="Settings" title="Settings">⚙</a>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="tabbar" aria-hidden="true"><span>Now</span><span>Projects</span><span>Queue</span><span>Stats</span></div>
+  <div id="overlay"></div>
+</div>
+
+<script>
+'use strict';
+const COLORS = { fanin: '--pal-blue', shop: '--pal-amber', 'docs-site': '--pal-teal' };
+const CEIL = { runs_per_day: 24, minutes_per_run: 30, tokens_per_run: 1000000, steps_per_run: 12 };
+const state = {
+  view: 'digest', arg: '', fail: false, empty: false, mode: 'propose',
+  limits: { runs_per_day: 6, minutes_per_run: 10, tokens_per_run: 300000, steps_per_run: 6 },
+  ftrig: 'all', fout: 'all',
+};
+const LIMITS = [
+  ['runs_per_day', 'runs in 24 hours', n => 'fanin starts at most ' + n + ' operator runs in any 24 hours, then asks you once.'],
+  ['minutes_per_run', 'minutes per run', n => 'A run is stopped after ' + n + ' minutes. What it found goes to you.'],
+  ['tokens_per_run', 'tokens per run', n => 'A run is stopped after ' + n.toLocaleString('en') + ' tokens, input and output.'],
+  ['steps_per_run', 'steps per run', n => 'A run changes at most ' + n + ' things. Reading is not counted.'],
+];
+const TRIG = {
+  unhealed: ['unhealed', 'A broken invariant that fanin’s own repair did not heal', '10 min after the flag'],
+  idle: ['idle', 'Ready tasks and free slots, but nothing started', '20 min'],
+  repeat: ['repeat', 'The same intervention kind was needed again', '3 times in 24 hours'],
+  limit: ['limit', 'The autopilot reached a limit on a task', 'at once, after the grace'],
+  red_main: ['red main', 'The main branch is red and no fix task is tied to it', '15 min red'],
+};
+const NEVER = [
+  ['Go, merge', 'A PR merges by the gate and your go, never by a run.'],
+  ['Cancel, release, mark done, lift a hold', 'A run can only propose them. You tap, with the usual confirmation.'],
+  ['Deploy', 'Only the self-deploy trigger deploys, and never on a red main.'],
+  ['Delete', 'No branch, worktree, task, event or data.'],
+  ['Loosen a guard, CI, branch protection or a permission', 'Not as a step and not through a fix task: those paths wait for your go.'],
+  ['Secrets', 'A run has no shell, no files and no environment.'],
+  ['Approve a mockup, a concept, a plan or a milestone', 'Approvals are yours.'],
+  ['Answer an owner-only or a limit question', 'The same list as the autopilot’s.'],
+  ['Start, pause or resume a project; change settings or its own budgets', 'Nothing here can be changed by a run.'],
+  ['Type into a worker’s pane', 'A run writes text only into a fix task and its report.'],
+];
+const OUT = {
+  cleared: ['✓ cleared', 'p-ok'], handed: ['! handed to you', 'p-owner'], failed: ['✕ failed', 'p-bad'],
+  relapsed: ['↺ relapsed', 'p-warn'], running: ['⟳ running', 'p-run'], skipped: ['– skipped', 'p-mute'],
+};
+const RUNS = [
+  { id: 16, p: 'fanin', trig: 'limit', out: 'running', mode: 'propose', at: 'today 06:41', ago: '4 min ago', dur: '4 min so far', min: 4, tok: 71000, steps: 0,
+    title: 'fanin-1163 was resumed 2 times and stopped again',
+    rule: 'The autopilot reached resumes_per_task on fanin-1163.',
+    facts: [['task', 'fanin-1163 · gate: typed verdict attrs'], ['limit', 'resumes_per_task = 2'], ['resumes', '2 (own_red 04:52, worker 05:58)'], ['refused at', '06:36, grace 5 min']],
+    found: null,
+    timeline: [
+      ['06:41', 'rd', 'Read the task, its 3 runs and 41 events', '', ''],
+      ['06:43', 'rd', 'Read why fanin-1163 waits and the gate verdicts of PR #655', '', ''],
+      ['06:44', 'pr', 'Proposes: expedite fanin-1171', 'because: fanin-1171 fixes the flaky TestGateRetry that turned both runs red', 'Checked by fanin: allowed (fanin-1171 has a fix cause). Waits for you.', 'step:1'],
+    ],
+    props: [], fix: null, recheck: null },
+  { id: 15, p: 'shop', trig: 'idle', out: 'handed', mode: 'act', at: 'today 03:12', ago: '3 h ago', dur: '7 min 10 s', min: 7.2, tok: 164000, steps: 2,
+    title: 'Nothing started for 24 min with 3 ready tasks',
+    rule: 'shop had ready tasks and free slots, and no run started for longer than idle_after.',
+    facts: [['ready tasks', '3 (shop-431, shop-433, shop-436)'], ['free slots', '2 of 3'], ['last start', '02:48, 24 min before'], ['threshold', 'idle_after = 20 min'], ['open owner questions', '0']],
+    found: 'All three ready tasks wait behind shop-412, which failed two days ago and was replaced by hand with shop-431. The replacement was queued as a new task, not as a replacement, so the waits still point at shop-412. Nothing in fanin ends such a wait by itself.',
+    cites: ['shop-412 · failed, no replacement recorded', 'shop-431 · same title, queued 2 days later', 'event 88214 · task_created shop-431 without --replaces'],
+    timeline: [
+      ['03:12', 'rd', 'Read the project, 3 ready tasks, why each waits', '', ''],
+      ['03:14', 'no', 'Release shop-433 from its wait on shop-412', '', 'Refused: release is not an operator step. Rule: never · release'],
+      ['03:15', 'ok', 'Raised the priority of shop-431', 'because: it is the task the three others really wait for', 'Done · intervention task_expedite'],
+      ['03:17', 'ok', 'Wrote fix task fanin-1174', 'because: a task queued with the title of a failed one should be offered as its replacement', 'Done · queued in fanin'],
+      ['03:18', 'pr', 'Proposed 2 owner commands', '', 'See “Left for you”'],
+      ['03:19', 'rd', 'Report', '', ''],
+    ],
+    props: [
+      { id: 'p1', q: 'Cancel shop-412 and record shop-431 as its replacement', why: 'The 3 waiting tasks then wait on shop-431, which is ready to start.', act: 'Cancel with replacement…', note: 'Cancel needs your approval as always.' },
+      { id: 'p2', q: 'Release shop-436 from its wait on shop-412', why: 'shop-436 does not touch the files shop-431 changes; it could start now.', act: 'Release…' },
+    ],
+    fix: { id: 'fanin-1174', title: 'intake: offer a new task with a failed task’s title as its replacement', st: 'queued', pill: 'p-mute' },
+    recheck: ['03:29', false, 'The trigger still stands: 3 ready tasks, nothing started. Handed to you.'] },
+  { id: 14, p: 'fanin', trig: 'unhealed', out: 'cleared', mode: 'act', at: 'yesterday 14:20', ago: '16 h ago', dur: '6 min 40 s', min: 6.7, tok: 118000, steps: 3,
+    title: 'Two fix-lane tasks waited on each other for 12 min',
+    rule: 'A fix_blocked lane task stayed blocked longer than unhealed_after, and fanin named no repair for it.',
+    facts: [['blocked', 'fanin-1161 (fix of the ci hold), reason no_slot'], ['lane holders', 'fanin-1158 (paused, budget spent), fanin-1149 (held by you)'], ['flagged', '14:08'], ['threshold', 'unhealed_after = 10 min'], ['code repair', 'none named for fix_blocked']],
+    found: 'fanin-1158 was paused when its run budget was spent and kept its fix-lane slot. fanin-1161, the fix of the red main, could not start, and fanin-1158 waits for that fix: each waits for the other. A paused lane task should free its slot.',
+    cites: ['fanin-1158 · paused 13:51, lane slot 2 of 2', 'fanin-1161 · fix_blocked no_slot since 14:08', 'event 87102 · fix_blocked'],
+    timeline: [
+      ['14:20', 'rd', 'Read the fix lane, both holders and the hold', '', ''],
+      ['14:22', 'no', 'Resume fanin-1149', '', 'Refused: the task is held by the owner. Rule: resume · held'],
+      ['14:23', 'ok', 'Resumed fanin-1158', 'because: its budget stop is routine and a running task releases the paused slot', 'Done · counts as resume 1 of 2 for this task'],
+      ['14:24', 'ok', 'Expedited fanin-1161', 'because: it is the fix task of the ci hold on main', 'Done · starts next in the lane'],
+      ['14:25', 'ok', 'Fix task: linked the open fanin-1135', 'because: a paused lane task must not hold a lane slot', 'An open fix with the same cause exists; no second task queued'],
+      ['14:26', 'rd', 'Report', '', ''],
+    ],
+    props: [],
+    fix: { id: 'fanin-1135', title: 'sched: a paused task frees its lane', st: 'running', pill: 'p-run' },
+    recheck: ['14:36', true, 'fanin-1161 started 14:25 and merged 14:58. The lane is moving again.'] },
+  { id: 13, p: 'docs-site', trig: 'red_main', out: 'failed', mode: 'act', at: 'yesterday 09:02', ago: '21 h ago', dur: '1 min 05 s', min: 1.1, tok: 9000, steps: 0,
+    title: 'main was red for 15 min with no fix task',
+    rule: 'The base branch was red longer than red_main_after and no unfinished task was tied to the red.',
+    facts: [['red since', '08:47, check "build"'], ['ci hold', 'none: no merge of fanin caused the red'], ['fix task', 'none'], ['threshold', 'red_main_after = 15 min']],
+    found: null,
+    timeline: [
+      ['09:02', 'rd', 'Read the project and the base state', '', ''],
+      ['09:03', 'no', 'The run’s process ended without a report', '', 'Failed: process exit. Not started again: one run per trigger.'],
+    ],
+    props: [],
+    fix: { id: 'fanin-1169', title: 'operator run 13 for red_main left no fix task; find why fanin needed it', st: 'queued', pill: 'p-mute', byCode: true },
+    recheck: ['09:03', false, 'The trigger still stood. Asked you at 09:03; you added the hold at 09:20.'] },
+  { id: 12, p: 'fanin', trig: 'repeat', out: 'relapsed', mode: 'act', at: 'Fri 18 Dec 22:10', ago: '3 days ago', dur: '5 min 02 s', min: 5, tok: 96000, steps: 1,
+    title: 'A gate was retried by hand 3 times in 24 hours',
+    rule: 'owner_intervened of kind gate_retry reached repeat_count in fanin.',
+    facts: [['kind', 'gate_retry'], ['count', '3 in 24 h (16:02, 19:40, 22:05)'], ['threshold', 'repeat_count = 3']],
+    found: 'All three retries followed a forge answer "rate limited" on the PR file list. The gate asked the owner instead of waiting for the reset.',
+    cites: ['fanin-1140, fanin-1144, fanin-1151 · needs_owner with "forge: rate limited until"'],
+    timeline: [
+      ['22:10', 'rd', 'Read the three interventions and their gate events', '', ''],
+      ['22:13', 'ok', 'Wrote fix task fanin-1069', 'because: the gate should wait for the reset it was told', 'Linked to the open fix with the same cause'],
+      ['22:15', 'rd', 'Report', '', ''],
+    ],
+    props: [],
+    fix: { id: 'fanin-1069', title: 'gate: wait for a rate-limit reset instead of asking', st: 'merged', pill: 'p-ok' },
+    recheck: ['22:25', true, 'Cleared at 22:25. Fired again Sat 11:30 for the same kind: relapsed, no second run, asked you.'] },
+];
+const WEEKS = [['W45', 12], ['W46', 11], ['W47', 9], ['W48', 9], ['W49', 6], ['W50', 7], ['W51', 4], ['now', 5]];
+const NEEDS = [
+  { p: 'shop', id: 'run 15', run: 15, chip: ['operator: handed over', 'p-owner'], q: 'shop: nothing started for 24 min with 3 ready tasks. The operator run could not clear it.', why: 'Found: all three wait on shop-412, which was replaced by hand without recording it. 2 proposals are ready.', acts: ['Open run 15'] },
+  { p: 'fanin', id: 'fanin-910', chip: ['approval: mockup', 'p-owner'], q: 'Approve mockup docs/dev/mockups/operator-run/index.html?', why: 'A mockup is never approved automatically, by the autopilot or by an operator run.', acts: ['Approve', 'Request changes'] },
+];
+const AUTO = [['fanin-1158 · lane: admission test', [['14:23', 'operator run 14: resume (1 of 2)'], ['15:40', 'merged #651']]], ['shop-428 · cart totals', [['01:12', 'fanin: retried the gate after a forge read error (gate, 1 of 2)'], ['01:20', 'merged #418']]], ['fanin-1163 · gate: typed verdict attrs', [['04:52', 'fanin: resumed, CI red on its own tests (own_red, 1 of 1)'], ['05:58', 'fanin: resumed after the worker stalled (worker, 1 of 1)'], ['06:36', 'limit: resumed 2 times. Operator run 16 started', true]]]];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const dot = p => '<span class="dot" style="--pc: var(' + (COLORS[p] || '--muted') + ')"></span>';
+const pill = (t, c) => '<span class="pill ' + c + '">' + esc(t) + '</span>';
+const outPill = r => pill(OUT[r.out][0], OUT[r.out][1]);
+const runs = () => state.empty ? [] : RUNS;
+const needs = () => state.empty ? NEEDS.slice(1) : NEEDS;
+let noticeTimer;
+function notice(text) { const n = $('#notice'); n.textContent = text; n.hidden = false; clearTimeout(noticeTimer); noticeTimer = setTimeout(() => { n.hidden = true; }, 3500); }
+function confirmSheet(title, body, yes, run) {
+  $('#overlay').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh"><h3 id="sh">' + esc(title) + '</h3><p>' + esc(body) + '</p><div class="acts"><button type="button" id="no">Cancel</button><button type="button" class="primary" id="yes">' + esc(yes) + '</button></div></div></div>';
+  const close = () => { $('#overlay').innerHTML = ''; };
+  $('#no').onclick = close; $('#yes').onclick = () => { close(); run(); render(); }; $('#yes').focus();
+}
+const errBox = (what, then) => '<div class="errbox" role="alert"><b>Could not read ' + what + '.</b><p class="muted">' + then + '</p><p style="margin-top:8px"><button type="button" data-fail-off>Retry</button></p></div>';
+
+function runRow(r) {
+  const fix = r.fix ? 'Fix task <b>' + r.fix.id + '</b> ' + pill(r.fix.st, r.fix.pill) : (r.out === 'running' ? 'Fix task: not written yet' : '');
+  return '<a class="run" href="#run/' + r.id + '"><div class="meta">' + dot(r.p) + '<span>' + r.p + '</span><span>run ' + r.id + '</span>' + outPill(r) + pill(TRIG[r.trig][0], 'p-warn') + '<span title="' + r.at + '">' + r.ago + '</span></div>'
+    + '<div class="t">' + esc(r.title) + '</div><div class="f">' + (r.out === 'running' ? 'Reading' : r.steps + (r.steps === 1 ? ' step' : ' steps')) + ' · ' + r.dur + ' · ' + fix + '</div><span class="open">Open run ' + r.id + '</span></a>';
+}
+function weeksBlock() {
+  const max = Math.max(...WEEKS.map(w => w[1]));
+  return '<div class="weeks" role="img" aria-label="Operator runs per week, last 8 weeks: ' + WEEKS.map(w => w[1]).join(', ') + '">' + WEEKS.map(([l, n]) => '<div class="' + (l === 'now' ? 'now' : '') + '"><b>' + n + '</b><i style="height:' + Math.round(n / max * 60) + 'px"></i><span>' + (l === 'now' ? 'this week' : l) + '</span></div>').join('') + '</div><p class="target">target 0</p>';
+}
+
+function needItem(n) {
+  return '<div class="item"><div class="meta">' + dot(n.p) + '<span>' + n.p + '</span><span>' + n.id + '</span>' + pill('! ' + n.chip[0], n.chip[1]) + '</div><div class="q">' + esc(n.q) + '</div><div class="why">' + esc(n.why) + '</div>'
+    + '<div class="acts">' + n.acts.map((a, i) => n.run ? '<a class="gear" style="background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600;padding:.4rem .7rem" href="#run/' + n.run + '">' + a + '</a>' : '<button type="button" ' + (i === 0 ? 'class="primary"' : '') + ' data-stub="' + esc(a) + '">' + a + '</button>').join('') + '</div></div>';
+}
+function needsView() {
+  return '<a class="back" href="#digest">‹ Now</a><div class="head"><h2>Needs you (' + needs().length + ')</h2><p>Each item says why it is yours. An operator run that could not clear a stall hands it over with what it found.</p></div><section class="card">' + needs().map(needItem).join('') + '</section>';
+}
+
+function digestView() {
+  if (state.fail) return '<div class="head"><h2>Digest</h2></div>' + errBox('the digest', 'Nothing is shown, so nothing is guessed.');
+  const rs = runs().filter(r => r.id >= 14), n = rs.length;
+  const k = (l, v, s, st, to, warn) => '<a class="kpi" href="#digest" data-jump="' + to + '" style="--st: var(' + st + '); text-decoration:none; color:inherit"><span class="l">' + l + '</span><span class="v num">' + v + '</span><span class="s' + (warn ? ' warn' : '') + '">' + s + '</span></a>';
+  return '<a class="back" href="#digest">‹ Now</a><div class="head"><h2>Digest · Mon 21 Dec</h2><p>Since yesterday 07:00 · <a href="#digest">‹ Sun 20 Dec</a></p></div>'
+    + '<div class="kpis">' + k('Need you', needs().length, 'owner-only, a limit or a hand-over', '--s-owner', 'd-needs') + k('Decided', 11, '1 important', '--s-gating', 'd-dec') + k('Interventions', n ? 7 : 3, n ? n + ' operator runs · target 0' : 'no operator run', n ? '--warn' : '--s-running', 'd-iv', n > 0) + k('Merged', 9, '3 projects', '--s-ready', 'd-run') + '</div>'
+    + '<section class="card" id="d-needs"><div class="sechead"><h3>Needs you</h3><a href="#needs">Review all</a></div>' + needs().map(needItem).join('') + '</section>'
+    + '<section class="card" id="d-iv"><h3>Interventions</h3><p class="lead">What fanin did to keep work moving, and where it stopped.</p>'
+    + (n ? '<div class="callout"><b>5 operator runs this week, 4 last week.</b> Each run is a case fanin has no rule for yet. <a href="#operator">All runs</a></div>' : '')
+    + '<div class="sechead"><p class="sub" style="flex:1;margin-top:0">Operator runs (' + n + ')</p></div>'
+    + (n ? rs.map(runRow).join('') : '<p class="muted" style="font-size:var(--fs-sec)">No operator run. fanin handled everything with its own rules.</p>')
+    + '<p class="sub">By its own rules and by operator steps</p>'
+    + AUTO.filter(a => n || !/operator/.test(JSON.stringify(a))).map(([t, rows]) => '<p class="sub" style="color:var(--fg)">' + esc(t) + '</p><ul class="tl">' + rows.map(([at, text, lim]) => '<li><time>' + at + '</time><span class="' + (lim ? 'lim' : '') + '">' + (lim ? '⏸ ' : '') + esc(text) + '</span></li>').join('') + '</ul>').join('') + '</section>'
+    + '<section class="card" id="d-dec"><h3>Decided by itself</h3><p class="lead">11 decisions, 1 important. Unchanged from the autopilot mockup; an operator run records interventions, not decisions.</p></section>'
+    + '<section class="card" id="d-run"><h3>Ran and merged</h3><p class="lead">9 merged in 3 projects · 12 tasks finished · 1 failed · 4 still running</p></section>'
+    + '<section class="card"><h3>The push you get</h3><p class="lead">One message, counts only, one link. The bracket is there only when a run happened.</p><pre class="note">[host/fanin] fanin digest: ' + needs().length + ' need you · 11 decided (1 important) · ' + (n ? '7 interventions (' + n + ' operator runs)' : '3 interventions') + ' · 9 merged\nhttps://fanin.example/#digest/2026-12-21</pre></section>';
+}
+
+function meter(label, v, cap, text) {
+  const pct = Math.min(100, Math.round(v / cap * 100));
+  return '<div class="meter"><div class="l"><span>' + label + '</span><span>' + text + '</span></div><div class="bar' + (pct >= 80 ? ' hi' : '') + '" role="img" aria-label="' + label + ': ' + text + '"><i style="width:' + pct + '%"></i></div></div>';
+}
+const ICON = { ok: '✓', no: '✕', rd: '·', pr: '?' };
+const ICONWORD = { ok: 'done', no: 'refused', rd: 'read', pr: 'proposed' };
+function runView() {
+  if (state.fail) return '<div class="head"><h2>Operator run</h2></div>' + errBox('this run', 'Nothing is shown, so nothing is guessed.');
+  const r = RUNS.find(x => String(x.id) === state.arg);
+  if (!r || state.empty) return '<div class="head"><h2>Operator run</h2></div><section class="card"><p>Unknown operator run "' + esc(state.arg) + '". <a href="#operator">All runs</a></p></section>';
+  const L = state.limits, live = r.out === 'running';
+  const steps = r.timeline.map(([at, ic, w, b, res, act]) => '<li><time>' + at + '</time><span class="ic ' + ic + '" title="' + ICONWORD[ic] + '" aria-label="' + ICONWORD[ic] + '">' + ICON[ic] + '</span><div><div class="w">' + esc(w) + '</div>' + (b ? '<div class="b">' + esc(b) + '</div>' : '') + (res ? '<div class="r ' + (ic === 'no' ? 'no' : '') + '">' + esc(res) + '</div>' : '')
+    + (act && !r.taken ? '<div class="acts"><button type="button" class="primary" data-doit="' + r.id + '">Do it</button><button type="button" data-skip="' + r.id + '">Not this</button></div>' : '') + (act && r.taken ? '<div class="r">' + esc(r.taken) + '</div>' : '') + '</div></li>').join('');
+  const props = r.props.map(p => '<div class="prop"><div class="q">' + esc(p.q) + '</div><div class="why">' + esc(p.why) + (p.note ? ' ' + esc(p.note) : '') + '</div>' + (p.done ? '<div class="why"><b>' + esc(p.done) + '</b></div>' : '<div class="acts"><button type="button" class="primary" data-take="' + r.id + ':' + p.id + '">' + esc(p.act) + '</button><button type="button" data-dismiss="' + r.id + ':' + p.id + '">Dismiss</button></div>') + '</div>').join('');
+  return '<p class="crumbs"><a href="#operator">Operator runs</a> / run ' + r.id + '</p>'
+    + '<div class="phead"><h2>Operator run ' + r.id + '</h2>' + outPill(r) + pill(r.mode === 'propose' ? 'mode: propose' : 'mode: act', 'p-mute') + '<span class="sp"></span>' + (live ? '<button type="button" class="danger" data-stop="' + r.id + '">Stop run</button>' : '') + '</div>'
+    + '<p class="pmeta">' + dot(r.p) + r.p + ' · started ' + r.at + ' · ' + r.dur + ' · model opus' + (live ? ' · <span class="live"></span>reading' : '') + '</p>'
+    + '<section class="card"><div class="meters">' + meter('Time', r.min, L.minutes_per_run, r.dur.replace(' so far', '') + ' of ' + L.minutes_per_run + ' min') + meter('Tokens', r.tok, L.tokens_per_run, Math.round(r.tok / 1000) + 'k of ' + Math.round(L.tokens_per_run / 1000) + 'k') + meter('Steps', r.steps, L.steps_per_run, r.steps + ' of ' + L.steps_per_run) + '</div></section>'
+    + '<section class="card"><h3>Why it started</h3><p>' + pill(TRIG[r.trig][0], 'p-warn') + ' ' + esc(r.title) + '</p><p class="muted" style="font-size:var(--fs-sec);margin-top:4px">' + esc(r.rule) + ' Measured by fanin, not by a model.</p><dl class="facts">' + r.facts.map(([a, b]) => '<dt>' + esc(a) + '</dt><dd>' + esc(b) + '</dd>').join('') + '</dl></section>'
+    + '<section class="card"><h3>What it found</h3>' + (r.found ? '<p class="found">' + esc(r.found) + '</p><ul class="plain">' + r.cites.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul><p class="byline">Written by the operator run. Shown as text; fanin does not act on it.</p>' : '<p class="muted">' + (live ? 'No report yet. The run is still reading.' : 'No report: the run ended before it wrote one.') + '</p>') + '</section>'
+    + '<section class="card"><h3>What it did</h3><p class="lead">' + (r.mode === 'propose' ? 'Mode propose: the run reads and reports. Every step waits for your tap.' : 'Every step was checked by fanin before it ran. A refused step is listed with its rule.') + '</p><ol class="steps">' + steps + '</ol></section>'
+    + (r.props.length ? '<section class="card"><h3>Left for you (' + r.props.filter(p => !p.done).length + ')</h3><p class="lead">Commands only you can run. The operator run proposed them; nothing has happened.</p>' + props + '</section>' : '')
+    + '<section class="card"><h3>Fix task</h3>' + (r.fix ? '<p><b>' + r.fix.id + '</b> ' + pill(r.fix.st, r.fix.pill) + '</p><p class="found">' + esc(r.fix.title) + '</p><p class="muted" style="font-size:var(--fs-sec);margin-top:4px">' + (r.fix.byCode ? 'The run left no fix task, so fanin queued this one from its template. ' : '') + (r.fix.st === 'merged' ? 'Merged. fanin should handle this case by itself now.' : 'Until this merges, fanin can need an operator run for the same cause again.') + '</p>' : '<p class="muted">Not written yet. A run cannot end without one: if it does, fanin queues one itself.</p>') + '</section>'
+    + '<section class="card"><h3>After the run</h3>' + (r.recheck ? '<p>' + pill(r.recheck[1] ? '✓ checked ' + r.recheck[0] : '! checked ' + r.recheck[0], r.recheck[1] ? 'p-ok' : 'p-owner') + '</p><p class="found" style="margin-top:4px">' + esc(r.recheck[2]) + '</p><p class="muted" style="font-size:var(--fs-sec);margin-top:4px">The outcome is fanin’s own check of the trigger, 10 min after the report. The run’s opinion does not count.</p>' : '<p class="muted">fanin checks the trigger again 10 min after the run ends.</p>') + '</section>';
+}
+
+function listView() {
+  if (state.fail) return '<div class="head"><h2>Operator runs</h2></div>' + errBox('the runs', 'Nothing is shown, so nothing is guessed.');
+  const all = runs(), shown = all.filter(r => (state.ftrig === 'all' || r.trig === state.ftrig) && (state.fout === 'all' || r.out === state.fout));
+  const seg = (name, key, opts) => '<span class="seg" role="group" aria-label="' + name + '">' + opts.map(([k, l]) => '<button type="button" data-' + key + '="' + k + '" aria-pressed="' + (state[key] === k) + '">' + l + '</button>').join('') + '</span>';
+  return '<a class="back" href="#settings">‹ Settings</a><div class="head"><h2>Operator runs</h2><p>A run starts when fanin is stuck and its own rules did not help. Every run should end in a fix that makes the next one unnecessary.</p></div>'
+    + (all.length ? '<section class="card"><div class="sechead"><h3>This week: <span class="num">5</span> · target 0</h3><span class="muted" style="font-size:var(--fs-sec)">3 cleared · 1 handed to you · 1 failed</span></div>' + weeksBlock() + '<p class="muted" style="font-size:var(--fs-sec);margin-top:8px">Of 5 causes, 1 fix is merged, 2 are running, 2 are queued. 1 run this week had a cause that was fixed before: the fix did not work.</p></section>'
+      + '<div class="rowline" style="margin-bottom:8px">' + seg('Trigger', 'ftrig', [['all', 'All triggers'], ['unhealed', 'unhealed'], ['idle', 'idle'], ['repeat', 'repeat'], ['limit', 'limit'], ['red_main', 'red main']]) + '</div><div class="rowline" style="margin-bottom:8px;border-top:0;padding-top:0">' + seg('Outcome', 'fout', [['all', 'All outcomes'], ['cleared', 'cleared'], ['handed', 'handed over'], ['failed', 'failed'], ['relapsed', 'relapsed']]) + '</div>'
+      + '<section class="card">' + (shown.map(runRow).join('') || '<p class="muted">No run matches.</p>') + '</section>'
+      : '<section class="card"><p><b>No operator run.</b></p><p class="muted">fanin handled everything with its own rules. This is the state to keep.</p></section>');
+}
+
+function settingsView() {
+  if (state.fail) return '<div class="head"><h2>Settings</h2></div>' + errBox('the settings', 'No operator run starts until fanin can read them. No value is shown, so none is guessed.');
+  const modes = [['off', 'Off', 'No run. fanin still counts when one would have started. Every stall comes to you.'], ['propose', 'Propose', 'A run reads, reports and writes the fix task. Every other step waits for your tap.'], ['act', 'Act', 'A run takes its steps itself, inside the budgets below, and records each one.']];
+  const lim = LIMITS.map(([k, label, text]) => { const v = state.limits[k], bad = !(v >= 1 && v <= CEIL[k]);
+    return '<div class="limit"><input type="number" min="1" max="' + CEIL[k] + '" step="1" value="' + (Number.isFinite(v) ? v : '') + '" data-limit="' + k + '" aria-label="' + label + '" ' + (bad ? 'aria-invalid="true"' : '') + '><span><b>' + label + '</b><br><small>' + (bad ? '' : text(v) + ' At most <b>' + CEIL[k].toLocaleString('en') + '</b>.') + '</small></span>' + (bad ? '<span class="err">Give a number from 1 to ' + CEIL[k].toLocaleString('en') + '. A budget cannot be switched off or raised past its ceiling.</span>' : '') + '</div>'; }).join('');
+  return '<a class="back" href="#digest">‹ Now</a><div class="head"><h2>Settings</h2><p>How much fanin does without you, and how it tells you.</p></div>'
+    + '<section class="card"><p class="muted" style="font-size:var(--fs-sec)">Away, Default policy, Projects, Limits and Daily digest: as in the autopilot mockup. The card below is new and follows Limits.</p></section>'
+    + '<section class="card" aria-labelledby="h-op"><div class="sechead"><h3 id="h-op">Operator run</h3><a href="#operator">All runs</a></div><p class="lead">When fanin is stuck and its own rules did not help, it can start one short model run that works through a fixed set of safe steps. Each run should end in a fix, so the count goes to 0.</p>'
+    + '<div class="radios three" role="radiogroup" aria-labelledby="h-op">' + modes.map(([k, l, t]) => '<button type="button" class="radio" role="radio" data-mode="' + k + '" aria-checked="' + (state.mode === k) + '"><b>' + l + (k === 'propose' ? ' <span class="muted" style="font-weight:400">(default)</span>' : '') + '</b><small>' + t + '</small></button>').join('') + '</div>'
+    + '<p class="muted" style="font-size:var(--fs-sec);margin-top:8px">In propose mode you took 9 of 11 proposed steps unchanged in the last 30 days.</p></section>'
+    + '<section class="card" aria-labelledby="h-bud"><h3 id="h-bud">Budgets of a run</h3><p class="lead">At a budget fanin stops the run and asks you once. A run is never started again for the same trigger.</p>'
+    + '<div style="margin-bottom:8px">' + meter('Used in the last 24 hours', 2, state.limits.runs_per_day >= 1 ? state.limits.runs_per_day : 1, '2 of ' + (state.limits.runs_per_day >= 1 ? state.limits.runs_per_day : '?') + ' runs') + '</div>' + lim + '</section>'
+    + '<section class="card"><details open><summary>What starts a run (5)</summary><p class="lead" style="margin-top:8px">Only these measured conditions. Set in the config file; shown here read-only.</p><div class="tablewrap"><table><thead><tr><th>Trigger</th><th>When</th><th>Threshold</th></tr></thead><tbody>' + Object.values(TRIG).map(([k, t, n]) => '<tr><td>' + pill(k, 'p-warn') + '</td><td>' + t + '</td><td>' + n + '</td></tr>').join('') + '</tbody></table></div></details></section>'
+    + '<section class="card"><details><summary>What an operator run can never do (' + NEVER.length + ')</summary><p class="lead" style="margin-top:8px">No setting changes this list. These steps do not exist for a run.</p><div class="tablewrap"><table><tbody>' + NEVER.map(([k, t]) => '<tr><td><b>' + k + '</b><br><span class="muted">' + t + '</span></td></tr>').join('') + '</tbody></table></div></details></section>';
+}
+
+const VIEWS = { digest: digestView, run: runView, operator: listView, settings: settingsView, needs: needsView };
+function render() {
+  $('#main').innerHTML = VIEWS[state.view]();
+  $('#needspill').textContent = 'Needs you (' + needs().length + ')';
+  $('#gear').classList.toggle('active', state.view === 'settings');
+  const cur = state.view === 'run' ? 'run/' + state.arg : state.view;
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === cur));
+  document.querySelector('[data-fail]').setAttribute('aria-pressed', state.fail);
+  document.querySelector('[data-empty]').setAttribute('aria-pressed', state.empty);
+}
+function go(hash) { const [v, a] = hash.split('/'); if (VIEWS[v]) { state.view = v; state.arg = a || ''; render(); window.scrollTo(0, 0); } }
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+const findRun = id => RUNS.find(x => String(x.id) === String(id));
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, a'); if (!t) return; const d = t.dataset;
+  if (d.view) { location.hash = d.view; go(d.view); }
+  else if (d.device) { $('#device').classList.toggle('phone', d.device === 'phone'); document.querySelectorAll('[data-device]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if (d.themeSet) { document.documentElement.dataset.theme = d.themeSet; document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if ('fail' in d) { state.fail = !state.fail; render(); }
+  else if ('failOff' in d) { state.fail = false; render(); }
+  else if ('empty' in d) { state.empty = !state.empty; render(); }
+  else if (d.mode) { if (d.mode !== state.mode) { const txt = { off: 'No operator run starts. Every stall comes to you, as today. fanin keeps counting when a run would have started.', propose: 'A run reads, reports and writes the fix task. Every other step waits for your tap.', act: 'A run takes its steps itself: resume, retry a gate, expedite a fix, widen a scope by exact files. What it can never do stays impossible.' }[d.mode]; confirmSheet('Set operator runs to ' + d.mode + '?', txt, 'Set ' + d.mode, () => { state.mode = d.mode; notice('Operator run: ' + d.mode); }); } }
+  else if (d.ftrig) { state.ftrig = d.ftrig; render(); }
+  else if (d.fout) { state.fout = d.fout; render(); }
+  else if (d.stop) { confirmSheet('Stop operator run ' + d.stop + '?', 'The run ends now as failed. What it did so far stands, fanin queues the fix task, and the trigger comes to you. No second run starts for it.', 'Stop run', () => { const r = findRun(d.stop); r.out = 'failed'; r.dur = '4 min 12 s'; r.timeline.push(['06:45', 'no', 'Stopped by you', '', 'Failed: stopped. Not started again: one run per trigger.']); r.fix = { id: 'fanin-1175', title: 'operator run 16 for limit left no fix task; find why fanin needed it', st: 'queued', pill: 'p-mute', byCode: true }; r.recheck = ['06:45', false, 'The trigger still stands. It is in Needs you.']; notice('Run ' + d.stop + ' stopped'); }); }
+  else if (d.doit) { confirmSheet('Expedite fanin-1171?', 'fanin-1171 moves to the front of the fix lane. It is recorded as your step, proposed by operator run ' + d.doit + '.', 'Do it', () => { findRun(d.doit).taken = 'Taken by you at 06:46 · intervention task_expedite'; notice('fanin-1171 expedited'); }); }
+  else if (d.skip) { findRun(d.skip).taken = 'Not taken. Counted as a proposal you turned down.'; render(); }
+  else if (d.take) { const [id, pid] = d.take.split(':'); const p = findRun(id).props.find(x => x.id === pid); confirmSheet(p.q + '?', p.why + (p.note ? ' ' + p.note : ''), p.act.replace('…', ''), () => { p.done = pid === 'p1' ? 'Asked: approve the cancel in Needs you.' : 'Done by you.'; notice(pid === 'p1' ? 'Cancel asked: approve it' : 'shop-436 released'); }); }
+  else if (d.dismiss) { const [id, pid] = d.dismiss.split(':'); findRun(id).props.find(x => x.id === pid).done = 'Dismissed.'; render(); }
+  else if (d.stub) { notice('"' + d.stub + '" would go through the usual confirmation'); }
+  else if (d.jump) { e.preventDefault(); document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' }); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.limit) { const k = t.dataset.limit; state.limits[k] = t.value === '' ? NaN : Math.floor(Number(t.value)); render(); if (state.limits[k] >= 1 && state.limits[k] <= CEIL[k]) notice('Budget saved'); }
+});
+const q = new URLSearchParams(location.search);
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+if (q.get('state') === 'fail') state.fail = true;
+if (q.get('state') === 'empty') state.empty = true;
+if (q.get('device') === 'phone') $('#device').classList.add('phone');
+go(location.hash.slice(1) || 'digest'); render();
+</script>
+</body>
+</html>

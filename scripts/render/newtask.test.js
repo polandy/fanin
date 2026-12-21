@@ -1,5 +1,5 @@
 'use strict';
-// SCENARIOS UI-R23, UI-R59: the "new task" form checks the request live through POST /api/v1/tasks/check, picks paths
+// SCENARIOS UI-R23, UI-R60: the "new task" form checks the request live through POST /api/v1/tasks/check, picks paths
 // from the repo tree and queues through POST /api/v1/tasks only when intake accepts it or the owner confirms its
 // warnings, in a real browser.
 const test = require('node:test');
@@ -68,7 +68,7 @@ async function addPath(page, value) {
   await page.locator('#nt-paths').press('Enter');
 }
 
-test('UI-R59 a task intake accepts queues with model, paths, lane and waits', async (t) => {
+test('UI-R60 a task intake accepts queues with model, paths, lane and waits', async (t) => {
   const { daemon, page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('p');
   assert.deepStrictEqual(await page.locator('#newtask [name=model] option').evaluateAll((os) => os.map((o) => o.value)), ['', 'opus', 'sonnet']);
@@ -92,7 +92,7 @@ test('UI-R59 a task intake accepts queues with model, paths, lane and waits', as
   await page.locator('#done').getByText('p-new').waitFor();
 });
 
-test('UI-R59 the warnings show live while typing and queue only after the owner confirms them', async (t) => {
+test('UI-R60 the warnings show live while typing and queue only after the owner confirms them', async (t) => {
   const { daemon, page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill('do it');
@@ -117,7 +117,7 @@ test('UI-R59 the warnings show live while typing and queue only after the owner 
   assert.deepStrictEqual(adds(daemon), [{ project: 'q', task: 'do it\nTests: e2e', priority: 'normal' }]);
 });
 
-test('UI-R59 a strict project shows the findings as refusals with nothing to confirm', async (t) => {
+test('UI-R60 a strict project shows the findings as refusals with nothing to confirm', async (t) => {
   const { daemon, page } = await setup(t, answer({ check: (b) => thinOf(b, true) }));
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill('do it');
@@ -129,7 +129,7 @@ test('UI-R59 a strict project shows the findings as refusals with nothing to con
   assert.strictEqual(adds(daemon).length, 0);
 });
 
-test('UI-R59 an invalid scope path is refused at the paths field and nothing is queued', async (t) => {
+test('UI-R60 an invalid scope path is refused at the paths field and nothing is queued', async (t) => {
   const msg = 'intake: invalid task request: allowed_paths: scope: invalid allowed_paths: entry "../secrets/key" has a .. segment; name a path inside the repo';
   const check = (b) => ((b.allowed_paths || []).some((p) => p.startsWith('../')) ? { status: 400, body: H.apiError('bad_request', msg) } : thinOf(b));
   const { daemon, page } = await setup(t, answer({ check }));
@@ -147,7 +147,7 @@ test('UI-R59 an invalid scope path is refused at the paths field and nothing is 
   assert.strictEqual(adds(daemon).length, 0);
 });
 
-test('UI-R59 the path picker browses the repo tree', async (t) => {
+test('UI-R60 the path picker browses the repo tree', async (t) => {
   const { daemon, page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#nt-paths').focus();
@@ -173,7 +173,7 @@ test('UI-R59 the path picker browses the repo tree', async (t) => {
   assert.ok(daemon.state.pathReads.every((r) => r.project === 'p'));
 });
 
-test('UI-R59 a remote project has no tree: the paths field says so and takes typed paths', async (t) => {
+test('UI-R60 a remote project has no tree: the paths field says so and takes typed paths', async (t) => {
   const { page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('remote');
   await page.locator('#nt-paths').focus();
@@ -183,7 +183,7 @@ test('UI-R59 a remote project has no tree: the paths field says so and takes typ
   await page.locator('#newtask .nt-chip').getByText('internal/gate/').waitFor();
 });
 
-test('UI-R59 lane and model follow the chosen project', async (t) => {
+test('UI-R60 lane and model follow the chosen project', async (t) => {
   const { page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#newtask [name=text]').fill(FULL);
@@ -235,7 +235,7 @@ test('UI-R23 a bad after id is shown at the after field and the form stays', asy
   assert.strictEqual(await page.locator('.nt-chip').count(), 1);
 });
 
-test('UI-R59 a refusal of the add itself stays on the form', async (t) => {
+test('UI-R60 a refusal of the add itself stays on the form', async (t) => {
   const msg = 'intake: invalid task request: more than one of task, analyze and plan; give exactly one';
   const { daemon, page } = await setup(t, answer({ check: () => ({ status: 200, body: { warnings: [] } }), add: () => ({ status: 400, body: H.apiError('bad_request', msg) }) }));
   await page.locator('#newtask [name=project]').selectOption('q');
@@ -247,7 +247,7 @@ test('UI-R59 a refusal of the add itself stays on the form', async (t) => {
   assert.strictEqual(await page.evaluate(() => location.hash), '#new');
 });
 
-test('UI-R59 a failed check keeps Queue closed and says why', async (t) => {
+test('UI-R60 a failed check keeps Queue closed and says why', async (t) => {
   const { page } = await setup(t, answer({ check: () => ({ status: 500, body: H.apiError('internal', 'store unreadable') }) }));
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill(FULL);
@@ -265,7 +265,7 @@ test('UI-R23 Queue stays closed without a project and a text, and no check is se
   assert.strictEqual(daemon.posts.length, 0);
 });
 
-test('UI-R59 the form works on the phone layout', async (t) => {
+test('UI-R60 the form works on the phone layout', async (t) => {
   const { daemon, page } = await setup(t, answer({ add: () => created('p-ph') }), PHONE);
   await page.locator('#newtask [name=project]').selectOption('p');
   await page.locator('#newtask [name=text]').fill('from the phone');
@@ -288,7 +288,7 @@ test('UI-R59 the form works on the phone layout', async (t) => {
   await page.locator('#newtask').waitFor();
 });
 
-test('UI-R59 the filled form with warnings, chips and the open picker never scrolls sideways', async (t) => {
+test('UI-R60 the filled form with warnings, chips and the open picker never scrolls sideways', async (t) => {
   const long = 'internal/a-very-long-directory-name-that-goes-on/and-on-and-on/with-a-file-name-to-match.go';
   for (const viewport of O.VIEWPORTS) {
     await t.test(`${viewport.width}x${viewport.height}`, async (t2) => {
@@ -304,7 +304,7 @@ test('UI-R59 the filled form with warnings, chips and the open picker never scro
   }
 });
 
-test('UI-R59 a pending check is painted while typing and keeps focus and caret', async (t) => {
+test('UI-R60 a pending check is painted while typing and keeps focus and caret', async (t) => {
   let release;
   const held = new Promise((r) => { release = r; });
   const { daemon, page } = await setup(t, answer({ check: (b) => (b.task === FULL + ' more' ? held.then(() => thinOf(b)) : thinOf(b)) }));
@@ -329,7 +329,7 @@ test('UI-R59 a pending check is painted while typing and keeps focus and caret',
   assert.strictEqual(adds(daemon).length, 0);
 });
 
-test('UI-R59 the shape radios keep keyboard focus through a change and a settled check', async (t) => {
+test('UI-R60 the shape radios keep keyboard focus through a change and a settled check', async (t) => {
   const { page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill(FULL);
@@ -342,7 +342,7 @@ test('UI-R59 the shape radios keep keyboard focus through a change and a settled
   assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'nt-shape-analyze', 'a settled check keeps the focus');
 });
 
-test('UI-R59 Queue chips a typed path that was not added and checks again before it sends', async (t) => {
+test('UI-R60 Queue chips a typed path that was not added and checks again before it sends', async (t) => {
   const { daemon, page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill(FULL);
@@ -359,7 +359,7 @@ test('UI-R59 Queue chips a typed path that was not added and checks again before
   assert.deepStrictEqual(adds(daemon)[0].allowed_paths, ['docs/', 'internal/gate/']);
 });
 
-test('UI-R59 typing and a settled check keep the same textarea with its scroll and resized height', async (t) => {
+test('UI-R60 typing and a settled check keep the same textarea with its scroll and resized height', async (t) => {
   const long = FULL + '\n' + Array.from({ length: 40 }, (_, i) => 'line ' + i).join('\n');
   let release;
   const held = new Promise((r) => { release = r; });
