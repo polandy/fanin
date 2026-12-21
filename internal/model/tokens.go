@@ -13,6 +13,9 @@ const (
 	PhaseReview         Phase = "review"
 )
 
+// worker reports whether the phase books tokens of the run's own worker.
+func (p Phase) worker() bool { return p == PhaseImplementation || p == PhaseFix || p == PhaseNudge }
+
 // Billing weights per thousand tokens, relative to one uncached input token (1000).
 const (
 	weightInput         = 1000
