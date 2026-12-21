@@ -39,7 +39,7 @@ func (s *GateControl) reviewRed(ctx context.Context, p config.Project, run, cur 
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
 	}
-	hint := s.host.reviewHint(ctx, p, run, pr, res.Head, why) + s.descriptionSuffix(run.TaskID)
+	hint := s.host.reviewHint(ctx, p, run, pr, res.Head, why) + s.descriptionSuffix(ctx, p, run, pr)
 	key := reviewKey(res.Head, hint)
 	if s.nudgedReview[run.ID].key == key {
 		return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")

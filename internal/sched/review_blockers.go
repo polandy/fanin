@@ -35,8 +35,6 @@ type blockerRound struct {
 	out ledger.Outcome
 	// desc is the description fingerprint the review saw, to persist.
 	desc string
-	// only is set when every open blocker rests on the description.
-	only bool
 }
 
 // reviewPosted records a posted review, with its ledger round when it carried blockers, then applies the ledger's
@@ -56,7 +54,7 @@ func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run mo
 			return fmt.Errorf("sched: read the blocker ledger of %s#%d: %w", p.Name, pr, err)
 		}
 		o := ledger.Apply(prev, prog, out.Blockers)
-		res.round = &blockerRound{pr: pr, out: o, desc: out.Description, only: descriptionOnly(o.Ledger)}
+		res.round = &blockerRound{pr: pr, out: o, desc: out.Description}
 	} else if out.Verdict == model.ReviewNotReady {
 		res.desc = out.Description
 	}
@@ -65,11 +63,11 @@ func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run mo
 		return err
 	}
 	if res.round == nil {
-		s.noteDescription(run.TaskID, res.desc, false)
+		s.noteDescription(run.TaskID, res.desc)
 		return nil
 	}
 	o := res.round.out
-	s.noteDescription(run.TaskID, res.round.desc, res.round.only)
+	s.noteDescription(run.TaskID, res.round.desc)
 	var why string
 	switch o.Escalate {
 	case ledger.EscalationStalled:
@@ -142,18 +140,13 @@ func descriptionOnly(ledger []model.Blocker) bool {
 	return only
 }
 
-// noteDescription remembers the description fingerprint a not-ready review saw and whether it alone blocks; an empty
-// fingerprint forgets both.
-func (s *GateControl) noteDescription(id model.TaskID, fingerprint string, only bool) {
-	delete(s.descOnly, id)
+// noteDescription remembers the description fingerprint a not-ready review saw; an empty one forgets it.
+func (s *GateControl) noteDescription(id model.TaskID, fingerprint string) {
 	if fingerprint == "" {
 		delete(s.host.descReviews(), id)
 		return
 	}
 	s.host.descReviews()[id] = fingerprint
-	if only {
-		s.descOnly[id] = fingerprint
-	}
 }
 
 // descriptionChanged reports whether the live PR title or body differs from the one the last not-ready review saw.
@@ -184,10 +177,19 @@ func (s *GateControl) descriptionChanged(ctx context.Context, p config.Project, 
 	return review.Fingerprint(live) != seen
 }
 
-// descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty.
-func (s *GateControl) descriptionSuffix(id model.TaskID) string {
-	if s.descOnly[id] != "" {
-		return " " + DescriptionHint
+// descriptionSuffix is the nudge tail for a review that blocks only on the PR description, else empty; it reads the
+// stored ledger and fingerprint, so a restart keeps it. An unreadable store adds no hint.
+func (s *GateControl) descriptionSuffix(ctx context.Context, p config.Project, run model.Run, pr int) string {
+	seen, err := s.d.Store.DescriptionSeen(ctx, p.Name, pr)
+	if err == nil && seen != "" {
+		var ledger []model.Blocker
+		if ledger, _, err = s.d.Store.BlockerLedger(ctx, p.Name, pr); err == nil && descriptionOnly(ledger) {
+			return " " + DescriptionHint
+		}
+	}
+	if err != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: description hint state unreadable; no hint",
+			"pr", pr, "err", err)
 	}
 	return ""
 }

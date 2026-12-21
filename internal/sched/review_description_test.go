@@ -72,8 +72,13 @@ func TestDescriptionBlocker(t *testing.T) {
 // descRestartRig runs one description-only red review, then restarts fanind with the live title set to title.
 func descRestartRig(t *testing.T, title string) (*mergeRig, *fakeReviewer, model.Run) {
 	t.Helper()
-	r, rv := blockerRig(t, []model.Blocker{openBlocker("D1", model.BlockerDescription)},
-		[]model.Blocker{openBlocker("D1", model.BlockerDescription)})
+	return descRestartRound(t, title, []model.Blocker{openBlocker("D1", model.BlockerDescription)})
+}
+
+// descRestartRound is descRestartRig for a not-ready review that returns round (nil: no blockers).
+func descRestartRound(t *testing.T, title string, round []model.Blocker) (*mergeRig, *fakeReviewer, model.Run) {
+	t.Helper()
+	r, rv := blockerRig(t, round, round)
 	rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
 	live := &livePR{title: titleBefore}
 	r.prs = live
@@ -95,6 +100,30 @@ func TestDescriptionBlockerRestart(t *testing.T) {
 	})
 	t.Run("OC-30_an_unchanged_description_does_not_review_again_after_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRig(t, titleBefore)
+		r.report(run, donePR)
+		r.quiet()
+		if got := len(rv.reviewed()); got != 1 {
+			t.Errorf("OC-30: reviews = %d, want 1: the description did not change", got)
+		}
+	})
+}
+
+// see SCENARIOS OC-30
+func TestDescriptionRestartKeepsHint(t *testing.T) {
+	t.Run("OC-30_the_description_hint_survives_a_restart", func(t *testing.T) {
+		r, _, run := descRestartRig(t, titleBefore)
+		r.report(run, donePR)
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, DescriptionHint) {
+			t.Errorf("OC-30: nudge after a restart lacks %q:\n%s", DescriptionHint, got)
+		}
+	})
+	t.Run("OC-30_a_not_ready_review_without_blockers_keeps_its_fingerprint_over_a_restart", func(t *testing.T) {
+		r, rv, run := descRestartRound(t, titleAfter, nil)
+		r.report(run, donePR)
+		r.until(func() bool { return len(rv.reviewed()) == 2 })
+	})
+	t.Run("OC-30_an_unchanged_description_without_blockers_does_not_review_again_after_a_restart", func(t *testing.T) {
+		r, rv, run := descRestartRound(t, titleBefore, nil)
 		r.report(run, donePR)
 		r.quiet()
 		if got := len(rv.reviewed()); got != 1 {

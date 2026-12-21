@@ -318,7 +318,8 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   The review reads the live PR title and body (`review.Fingerprint` of them is stored with every not-ready verdict and survives a restart). Once the live title or body differs from the
   one a not-ready review saw, the gate reviews the same head again instead of nudging or pausing, whatever the
   blockers were (OC-30); an unchanged description starts no review, and an unreadable PR is no change. When every open
-  blocker is a `description` one, the nudge also adds the `gh pr edit` hint.
+  blocker is a `description` one, the nudge also adds the `gh pr edit` hint. Both the fingerprint (kept in an empty ledger
+  row when the verdict carried no blockers) and the hint (read from the stored ledger and fingerprint) survive a restart.
 
 ## A fresh review of an unchanged head (SCENARIOS OC-63 to OC-67)
 
