@@ -122,3 +122,28 @@ func (s *Service) ownKind(q model.OwnerQuestion, d Delivery) bool {
 	}
 	return false
 }
+
+// closeStale closes the stale stuck question q of task with a note and runs no command; an auto answer or a note for
+// the next run is refused instead, nothing recorded.
+func closeStale(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, task model.Task, auto bool, hand string) (string, error) {
+	if hand != "" {
+		return "", fmt.Errorf("%w: task %q is %s, not stuck any more; the note was not stored", ErrNoNextRun, task.ID, task.State)
+	}
+	note := fmt.Sprintf("%s%s is %s", StaleAnswer, task.ID, task.State)
+	if err := tx.AnswerQuestion(ctx, q.ID, note, model.AnsweredByFanin); err != nil {
+		return "", err
+	}
+	if auto {
+		return note, fmt.Errorf("%w: question %q of task %q is stale: %s", ErrAutoRefused, q.ID, q.TaskID, note)
+	}
+	return note, nil
+}
+
+// runStuckCommandNote is runStuckCommand followed by the owner's note for the next run, if any.
+func runStuckCommandNote(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, d Delivery, reason, hand string) ([]askedQuestion, error) {
+	asked, err := runStuckCommand(ctx, tx, q, d, reason)
+	if err != nil {
+		return nil, err
+	}
+	return asked, appendNote(ctx, tx, q.TaskID, hand)
+}
