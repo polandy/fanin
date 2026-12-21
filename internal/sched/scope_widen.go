@@ -70,7 +70,7 @@ func scopeOptions() []model.Option {
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	q *model.OwnerQuestion, fallback func(context.Context) error) (scope.Refusal, bool, error) {
 	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
-		Question: q}
+		Question: q, Shared: p.ScopeSharedPaths}
 	if p.Quality != nil {
 		w.GuardPaths = p.Quality.GuardPaths
 	}
@@ -337,7 +337,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths)
+		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths, p.ScopeSharedPaths)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
@@ -376,13 +376,24 @@ func (s *Scheduler) heldPR(ctx context.Context, task model.Task) (int, error) {
 	return 0, nil
 }
 
-// prFilesOutside reads the files of target with r and returns those outside allowed.
-func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, allowed []string) ([]string, error) {
+// prFilesOutside reads the files of target with r and returns those outside allowed, less the shared paths the PR
+// tightens; a forge without patches leaves them outside (SCENARIOS SC-34).
+func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, allowed, shared []string) ([]string,
+	error) {
 	files, err := r.Files(ctx, target.Repo, target.Number)
 	if err != nil {
 		return nil, err
 	}
-	return scope.Outside(allowed, files), nil
+	out := scope.Outside(allowed, files)
+	pr, ok := r.(forge.Patches)
+	if !ok || !slices.ContainsFunc(out, func(f string) bool { return slices.Contains(shared, f) }) {
+		return out, nil
+	}
+	patches, err := pr.Patches(ctx, target.Repo, target.Number)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the diff of %s#%d for its shared paths: %w", target.Repo, target.Number, err)
+	}
+	return scope.DropTightened(shared, out, patches), nil
 }
 
 // latestRun reads the newest run of task id.

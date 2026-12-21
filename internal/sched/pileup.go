@@ -118,7 +118,7 @@ func (s *Admission) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 // CH-60, CH-64).
 func limits(p config.Project) model.Limits {
 	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
-		Slots: p.MaxParallel, Overlap: scope.PathsOverlap}
+		Slots: p.MaxParallel, Overlap: scope.PathsOverlapExcept(p.ScopeSharedPaths)}
 	if p.LanesOn() {
 		l.Lanes, l.DefaultLane = p.LaneNames(), p.DefaultLane()
 	}

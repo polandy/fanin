@@ -205,7 +205,7 @@ func (s *Service) scope(ctx context.Context, p config.Project, task model.Task, 
 	}
 	follow := scope.ImportFollowUps(task.AllowedPaths, out, patches)
 	out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) })
-	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
+	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt, Shared: p.ScopeSharedPaths,
 		Read: func(rel string) ([]byte, error) { return os.ReadFile(filepath.Join(tree, rel)) },
 		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(tree, dir)) }}
 	if p.Quality != nil {

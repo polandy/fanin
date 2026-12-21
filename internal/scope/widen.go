@@ -24,8 +24,11 @@ type Refusal string
 
 // The rules CheckWiden applies, in its order.
 const (
-	RefusedOff       Refusal = "scope_auto_widen is off for the project"
-	RefusedNotFile   Refusal = "not every path is an exact file path"
+	RefusedOff     Refusal = "scope_auto_widen is off for the project"
+	RefusedNotFile Refusal = "not every path is an exact file path"
+	// RefusedShared is a shared path: a task changes it unowned only to tighten it, so a loosening is the owner's
+	// (SCENARIOS SC-35).
+	RefusedShared    Refusal = "a path is a shared path (scope_shared_paths) that the diff loosens"
 	RefusedGuard     Refusal = "a path matches quality.guard_paths"
 	RefusedWorkflow  Refusal = "a path is in a forge workflow directory"
 	RefusedProtected Refusal = "a path is protected (CI, verify, guard, lint, scope or secret file)"
@@ -50,6 +53,8 @@ type WidenFacts struct {
 	GuardPaths []string
 	// Others are the allowed_paths of the project's other open tasks.
 	Others [][]string
+	// Shared are the project's scope_shared_paths.
+	Shared []string
 	// Enabled is the project's scope_auto_widen.
 	Enabled bool
 	// Question marks the paths of a worker's scope question that recommends widening: globs and directories are
@@ -109,6 +114,26 @@ func PathsOverlap(a, b []string) bool {
 	})
 }
 
+// PathsOverlapExcept is PathsOverlap with the shared paths left out of both lists: two tasks that share only them
+// do not overlap, a list of shared paths only overlaps no scoped list, an empty list still every list (SC-34).
+func PathsOverlapExcept(shared []string) func(a, b []string) bool {
+	return func(a, b []string) bool {
+		if len(a) == 0 || len(b) == 0 {
+			return true
+		}
+		fa, fb := withoutShared(a, shared), withoutShared(b, shared)
+		if len(fa) == 0 || len(fb) == 0 {
+			return false
+		}
+		return PathsOverlap(fa, fb)
+	}
+}
+
+// withoutShared is paths without the entries that name a shared path.
+func withoutShared(paths, shared []string) []string {
+	return slices.DeleteFunc(slices.Clone(paths), func(p string) bool { return slices.Contains(shared, p) })
+}
+
 // literal is p up to its first glob character.
 func literal(p string) string {
 	if i := strings.IndexAny(p, globChars); i >= 0 {
@@ -123,6 +148,9 @@ func isPattern(p string) bool { return strings.ContainsAny(p, globChars) || stri
 // may: switched on, exact files only, no guard path, no workflow file, none in another open task's scope, and both
 // caps kept (SCENARIOS SC-4, SC-5).
 func CheckWiden(f WidenFacts) Refusal {
+	if slices.ContainsFunc(f.Paths, func(p string) bool { return slices.Contains(f.Shared, p) }) {
+		return RefusedShared
+	}
 	if !f.Enabled && !f.docsOnly() {
 		return RefusedOff
 	}

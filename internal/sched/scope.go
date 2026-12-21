@@ -71,7 +71,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 		var outside []string
 		var filesErr error
 		if err == nil && state != forge.StatusSuccess && r != nil {
-			outside, filesErr = prFilesOutside(ctx, r, target, task.AllowedPaths)
+			outside, filesErr = prFilesOutside(ctx, r, target, task.AllowedPaths, p.ScopeSharedPaths)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {

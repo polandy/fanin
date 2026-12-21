@@ -196,7 +196,7 @@ turn starts on a `done_pr` report or on a new PR head without one (see [sched](s
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
-## Task scope (SCENARIOS SC-1 to SC-33)
+## Task scope (SCENARIOS SC-1 to SC-36)
 
 `internal/scope` owns a task's `allowed_paths`. `scope.Validate` takes at most `scope.MaxPaths` (20) entries, each
 repo-relative: none empty, absolute, with a drive prefix, a backslash, a `..` segment, a control character or a
@@ -240,6 +240,40 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 (`scope.PostFor`), `fanin_verify` and the push guard call it after the import follow-ups; the description lists
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
+
+### Shared paths (SCENARIOS SC-34 to SC-36)
+
+Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)
+are shared paths: a task changes them without owning them, only in the tightening direction. Owning them through
+`allowed_paths` would serialise every such task (scope refusals for another task's scope, replacements, disjoint
+admission waits), so the list lives in config as `projects.<p>.scope_shared_paths`, never as literals in code. It
+holds exact files only; a glob, a directory, or a file under a workflow directory, `scope.CIGuardPaths` or `secrets/`
+is a config error (`config.ErrSharedPath`). A shared path may also be a `quality.guard_paths` file.
+
+- Tightening (`loosen.Ratchet`, stricter than the guard's `loosen.Diff` and failing closed): a removed line tightens
+  unless it holds a floor (`min`, `cover`, `floor`, `fail_under`); a changed number line tightens only when it pairs
+  with the same line, numbers masked, whose numbers stay or move the strict way (down, up for a floor); every other
+  added line loosens, a reworded reason included. A file without a patch is no tightening.
+- Scope: `scope.Resolve` takes a shared path outside `allowed_paths` as in scope when its patch tightens it
+  (`shared path, tightened`), guard path or not; a loosened or unreadable one stays outside, so `fanin/scope`,
+  `fanin_verify` and the push guard refuse it alike (SC-34, SC-35). A file inside `allowed_paths` is the task's own
+  and is not judged here; `quality.guard_paths` still guards it at the gate (QL-6).
+- Widening: `scope.CheckWiden` refuses a request that names a shared path (`scope.RefusedShared`), before every
+  other rule and also for a worker's scope question, so a loosening goes to the owner as a scope question and is
+  never widened by fanind. Before the head check and a `blocked` report hand the PR's outside files to
+  `sched.widenOrAsk`, `sched.prFilesOutside` drops the shared paths the PR tightens (`scope.DropTightened`), so a
+  tightened shared path never makes a mixed request a refusal.
+- Clash: two tasks whose `allowed_paths` share only shared paths do not overlap
+  (`scope.PathsOverlapExcept`, used by serial_parallel disjoint admission and the queue's `paths overlap`); a list of
+  shared paths only overlaps no scoped list, an empty list still overlaps every list. A changed shared path is no
+  added file, so the clash detector (`internal/clash`) never sees it.
+- Conflict: two tightenings of one shared path that merge into a stale or re-added value are recomputed by the
+  worker after it merges the base, never resolved by asking for a scope widening (SC-36). The worker prompt names
+  the shared paths and this rule (`prompt.SharedHeading`). In this repository the recompute is
+  `go run ./cmd/scenariocheck -prune` (drops each open line whose ID now has a test or that repeats, and writes the
+  new count into `quality/baseline.json`'s `scenario_open`), then `scripts/ratchet-measure.sh` for the other
+  baseline numbers; the union merge of `scripts/scenario-open.txt` can bring a removed line back, which the prune
+  drops again.
 
 `scope.Merge` is the one merge of every widening: over `scope.MaxPaths` entries it runs `scope.Compact` (SC-10):
 exact files of one directory sharing a basename prefix (up to the first `_` or `.`) and extension become
