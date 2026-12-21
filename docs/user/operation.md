@@ -1090,8 +1090,10 @@ for each run; without them the command refuses to start and names the missing va
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. A remote worker must use it; a local one may. Until the remote delivery
-  ships, fanind refuses every call with a `delivery_failed` error.
+  failed delivery is an error, never a PR. A remote worker must use it; a local one may. For a remote run fanind
+  fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
+  control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
+  a `delivery_failed` error and is never forced; a second call reuses the open PR.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

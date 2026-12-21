@@ -1,0 +1,173 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mirror"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/pkg/faninmcp"
+)
+
+// RemoteRefPrefix holds, in a remote project's mirror, the run branches fetched from the host's worktrees (RH-23).
+const RemoteRefPrefix = "refs/fanin/remote/"
+
+// localHeads is where a local run's branch lives in the project's checkout.
+const localHeads = "refs/heads/"
+
+// The fanin_push delivery's errors; match them with errors.Is.
+var (
+	// ErrPushFetch is a run branch fanind could not read: no host, no worktree, a failed fetch or no commit.
+	ErrPushFetch = errors.New("sched: cannot fetch the run's branch")
+	// ErrPushRejected is a push origin refused, such as a non-fast-forward; it is never forced or retried.
+	ErrPushRejected = errors.New("sched: push rejected")
+)
+
+// PushPRBody is the body of a PR a first fanin_push opens when the worker gave none.
+func PushPRBody(req PushRequest) string {
+	return fmt.Sprintf("Pushed by fanind through %s for task %s, run %s.", PushToolName, req.Task.ID, req.Run.ID)
+}
+
+// BranchDelivery is the Deliverer of fanin_push: it fetches a remote run's branch from the host's worktree into the
+// project's mirror (a local run's is in the checkout), pushes it to origin fast-forward only with the control host's
+// credential and opens or reuses its PR. Nothing is run or written on the host (RH-23, RH-25).
+type BranchDelivery struct {
+	// Local runs git on the control host.
+	Local runtime.Runner
+	// Forge is the forge client of a project.
+	Forge func(ctx context.Context, p config.Project) (OCForge, error)
+	// Repo is a project's owner/name on its forge.
+	Repo func(ctx context.Context, p config.Project) (string, error)
+	// PRURL is the web link of PR n of repo.
+	PRURL func(p config.Project, repo string, n int) string
+	// Mirror is the control-side mirror of a remote project; empty refuses the delivery.
+	Mirror func(p config.Project) string
+	// Host is the worker host a remote project names.
+	Host func(name string) (mirror.Host, error)
+	// Worktree is the worktree path of a run of task with hint (WorktreeOf).
+	Worktree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+}
+
+var _ Deliverer = BranchDelivery{}
+
+// Deliver pushes req.Branch and answers its head and its open PR; every failed step is an error naming it.
+func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.PushAnswer, error) {
+	p, branch := req.Project, req.Branch
+	client, err := d.Forge(ctx, p)
+	if err != nil {
+		return faninmcp.PushAnswer{}, fmt.Errorf("sched: forge of project %s for the push of %s: %w", p.Name, branch, err)
+	}
+	dir, ref := p.Path, localHeads+branch
+	if isRemote(p) {
+		if dir, err = d.fetch(ctx, req); err != nil {
+			return faninmcp.PushAnswer{}, err
+		}
+		ref = RemoteRefPrefix + branch
+	}
+	git := func(ctx context.Context, args ...string) (string, error) { return gitAt(ctx, d.Local, dir, args...) }
+	sha, err := git(ctx, "rev-parse", "--verify", ref+"^{commit}")
+	if err != nil {
+		return faninmcp.PushAnswer{}, fmt.Errorf("%w: rev-parse %s in %s: %w; commit on %s before calling %s",
+			ErrPushFetch, ref, dir, err, branch, PushToolName)
+	}
+	title, body := req.Title, req.Body
+	if body == "" {
+		body = PushPRBody(req)
+	}
+	pr, opened, err := prStep{git: git, forge: client, repo: d.Repo, rejected: ErrPushRejected}.deliver(ctx, p, ref,
+		branch, title, body)
+	if err != nil {
+		return faninmcp.PushAnswer{}, err
+	}
+	return faninmcp.PushAnswer{Pushed: strings.TrimSpace(sha), PR: pr.Number, URL: d.PRURL(p, pr.Repo, pr.Number),
+		Opened: opened}, nil
+}
+
+// fetch fetches the run's branch from its worktree on the host into RemoteRefPrefix of the mirror and returns the
+// mirror; git reads the worktree over ssh, so nothing is written on the host.
+func (d BranchDelivery) fetch(ctx context.Context, req PushRequest) (string, error) {
+	p, branch := req.Project, req.Branch
+	host, err := d.Host(p.Host)
+	if err != nil {
+		return "", fmt.Errorf("%w: project %s: host %s: %w; set the host's address in hosts.yaml", ErrPushFetch,
+			p.Name, p.Host, err)
+	}
+	tree, ok, err := d.Worktree(ctx, p, req.Task, req.Run.Hint)
+	if err != nil {
+		return "", fmt.Errorf("sched: worktree of task %s for the push of %s: %w", req.Task.ID, branch, err)
+	}
+	if !ok || tree == "" {
+		return "", fmt.Errorf("%w: task %s has no worktree on host %s; report blocked env_broken", ErrPushFetch,
+			req.Task.ID, host.Name)
+	}
+	dir := d.Mirror(p)
+	if dir == "" {
+		return "", fmt.Errorf("%w: project %s on host %s has no mirror; wire the mirror directory", ErrPushFetch,
+			p.Name, host.Name)
+	}
+	argv := []string{gitBin, "-C", dir, "fetch", "-q", host.Address + ":" + tree,
+		"+" + localHeads + branch + ":" + RemoteRefPrefix + branch}
+	if _, err := d.Local.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit("fetch"),
+		Env: []string{mirror.EnvSSHCommand + "=" + host.SSHCommand}}); err != nil {
+		return "", fmt.Errorf("%w: fetch %s from %s:%s into %s: %w; check the host's ssh access and that the branch "+
+			"has a commit", ErrPushFetch, branch, host.Address, tree, dir, err)
+	}
+	return dir, nil
+}
+
+// prStep is the push and PR step OCPush and BranchDelivery share: ref goes to origin's branch with no force, then
+// the branch's open PR is reused or one is opened with title (else ref's subject) and body.
+type prStep struct {
+	git   func(ctx context.Context, args ...string) (string, error)
+	forge OCForge
+	repo  func(ctx context.Context, p config.Project) (string, error)
+	// rejected is wrapped by a refused push.
+	rejected error
+}
+
+// deliver pushes and answers the PR and whether it opened it.
+func (s prStep) deliver(ctx context.Context, p config.Project, ref, branch, title, body string) (OCPR, bool, error) {
+	if _, err := s.git(ctx, "push", "-q", "origin", ref+":"+localHeads+branch); err != nil {
+		return OCPR{}, false, fmt.Errorf("%w: push of %s refused (it is never forced); the worker must not rewrite its "+
+			"branch: %w", s.rejected, branch, err)
+	}
+	repo, err := s.repo(ctx, p)
+	if err != nil {
+		return OCPR{}, false, fmt.Errorf("sched: repo of project %s: %w", p.Name, err)
+	}
+	open, err := s.forge.ListOpen(ctx, repo)
+	if err != nil {
+		return OCPR{}, false, fmt.Errorf("sched: list the open PRs of %s: %w", repo, err)
+	}
+	for _, pr := range open {
+		if pr.HeadBranch == branch {
+			return OCPR{Repo: repo, Number: pr.Number}, false, nil
+		}
+	}
+	if title == "" {
+		subject, err := s.git(ctx, "log", "-1", "--format=%s", ref)
+		if err != nil {
+			return OCPR{}, false, fmt.Errorf("sched: subject of %s: %w", branch, err)
+		}
+		title = strings.TrimSpace(subject)
+	}
+	n, err := s.forge.Open(ctx, forge.OpenRequest{Repo: repo, Head: branch, Base: p.Base, Title: title, Body: body})
+	if err != nil {
+		return OCPR{}, false, fmt.Errorf("sched: open the PR of %s on %s: %w", branch, repo, err)
+	}
+	return OCPR{Repo: repo, Number: n}, true, nil
+}
+
+// gitAt runs git in dir and returns its stdout.
+func gitAt(ctx context.Context, r runtime.Runner, dir string, args ...string) (string, error) {
+	res, err := r.Run(ctx, runtime.Cmd{Argv: append([]string{gitBin, "-C", dir}, args...), Timeout: runtime.GitLimit(args...)})
+	if err != nil {
+		return "", err
+	}
+	return string(res.Stdout), nil
+}
