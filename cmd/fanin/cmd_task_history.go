@@ -29,11 +29,12 @@ func printTaskHistory(ctx context.Context, c *client.Client, out cli.Output, q c
 	}
 }
 
-// runTaskEvents prints every event of one task, oldest first, a page of --limit at a time (SCENARIOS AC-17).
+// runTaskEvents prints the newest --limit events of one task, oldest first (SCENARIOS AC-17). It reads the pages
+// of wire.ListPageSize to the end and keeps only the last --limit events.
 func runTaskEvents(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	fs := flag.NewFlagSet("task "+taskEvents, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	limit := fs.Int("limit", wire.ListPageSize, "events per page")
+	limit := fs.Int("limit", wire.ListPageSize, "newest events to print")
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return cli.Usagef("task events needs a task id: fanin task events <id> [--limit N]")
 	}
@@ -45,29 +46,41 @@ func runTaskEvents(ctx context.Context, g Globals, out cli.Output, args []string
 		return cli.Usagef("task events takes one task id: fanin task events <id> [--limit N]")
 	}
 	if *limit < 1 {
-		return cli.Usagef("task events: --limit %d is no page size; pass 1 to %d", *limit, wire.ListPageMax)
+		return cli.Usagef("task events: --limit %d is no event count; pass 1 or more", *limit)
 	}
 	c, err := daemonClient(g, "task events")
 	if err != nil {
 		return err
 	}
+	var tail []wire.Event
+	pruned := 0
+	total := 0
 	cursor := ""
 	for {
-		p, err := c.TaskEvents(ctx, id, *limit, cursor)
+		p, err := c.TaskEvents(ctx, id, wire.ListPageSize, cursor)
 		if err != nil {
 			return taskError("task events "+id, err)
 		}
 		if p.EventsPruned > 0 {
-			out.Println(fmt.Sprintf("older events pruned: %d", p.EventsPruned))
+			pruned = p.EventsPruned
 		}
-		for _, ev := range p.Events {
-			out.Println(fmt.Sprintf("%d\t%s\t%s\t%s", ev.Seq, ev.At.Format(time.RFC3339), ev.Type, ev.Detail))
+		total += len(p.Events)
+		tail = append(tail, p.Events...)
+		if len(tail) > *limit {
+			tail = tail[len(tail)-*limit:]
 		}
 		if p.NextCursor == "" {
-			return nil
+			break
 		}
 		cursor = p.NextCursor
 	}
+	if pruned > 0 && total <= *limit {
+		out.Println(fmt.Sprintf("older events pruned: %d", pruned))
+	}
+	for _, ev := range tail {
+		out.Println(fmt.Sprintf("%d\t%s\t%s\t%s", ev.Seq, ev.At.Format(time.RFC3339), ev.Type, ev.Detail))
+	}
+	return nil
 }
 
 // printTasks prints one line per task: id, project, state, title and what else is set.

@@ -718,3 +718,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   the holder it waits on still starts when its own wait ends (CH-74); the parked ceiling (`max_parked_prs`) counts
   only PRs that wait on the owner, so it never counts there either.
 - Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
+
+**CH-77**
+- Given: a `serial_parallel: lanes` project whose holder of the ui lane goes `needs_owner` (a scope question, say)
+  with no green gate verdict, and queued ui tasks behind it.
+- Then: the holder is parked and holds no lane: the next queued ui task starts without waiting for the answer.
+  When the owner answers, the holder continues its PR ahead of any new ui start, which waits on it again
+  (`lane ui busy`). Once more than `max_parked_prs` holders wait on the owner, each keeps its slot as before. A
+  holder whose newest gate verdict is green keeps its lane. A strictly serial project (`serial: true` without lanes)
+  keeps the holder and queues everything behind it.
+- Source: owner task fanin-1091 (one scope question held the default lane for about 11 hours with about 70 tasks
+  queued). Test: `internal/sched/serial_lanes_test.go`. Mark: CHANGES (new).

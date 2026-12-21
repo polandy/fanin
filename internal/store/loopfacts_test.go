@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -310,4 +312,28 @@ func TestPRHeads(t *testing.T) {
 			t.Errorf("PRHeads = %v, want ErrCorrupt", err)
 		}
 	})
+}
+
+// TestFactColumnsLiteralWithinLineLimit keeps the factColumns literal within the 120-column line limit.
+func TestFactColumnsLiteralWithinLineLimit(t *testing.T) {
+	const maxColumns = 120
+	src, err := os.ReadFile("loopfacts.go")
+	if err != nil {
+		t.Fatalf("read loopfacts.go: %v", err)
+	}
+	inLiteral := false
+	for i, line := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(line, "var factColumns = ") {
+			inLiteral = true
+		}
+		if inLiteral && len(line) > maxColumns {
+			t.Errorf("loopfacts.go:%d is %d columns, want at most %d: wrap the factColumns literal", i+1, len(line), maxColumns)
+		}
+		if inLiteral && strings.HasSuffix(line, "}") {
+			break
+		}
+	}
+	if !inLiteral {
+		t.Fatal("var factColumns not found in loopfacts.go")
+	}
 }

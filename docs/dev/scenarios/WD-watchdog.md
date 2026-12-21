@@ -267,13 +267,13 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-28**
 - Given: a project whose `budgets.state` sets a budget per phase (defaults: `reported` 2m, `gate_read` 2m,
   `review_start` 10m, `ci_pending` 2h, `ci_backlog` 8h (WD-33), `queued_blocked` 24h, `owner_reminder` 24h) and an open task in one phase:
-  a running task whose latest run reported (`reported`); a gating task without a verdict of this gating stay and
+  a running task whose latest run reported (`reported`, counted from the later of the newest `result_reported` and the run's newest move into `reported`, so work after a refused stop is no time in it); a gating task without a verdict of this gating stay and
   without a CI wait (`gate_read`; a gate that waits on pending checks between two reads counts as waiting); a gating task whose verdict misses only the review, no review run in flight
   (`review_start`); a gating task whose gate waits on pending checks (`ci_pending`); a queued task waiting on its
   `after` tasks, the active PR limit or the parked ceiling (`queued_blocked`); a `needs_owner` or `paused` task
   that is not retryable (`owner_wait`).
 - Then: one `state_budget` timer per task, armed on every task state change and on every progress event of the
-  phase (`result_reported`, `gate_verdict`, `gate_retried`, a review end, `queue_waiting`, `task_released`,
+  phase (`result_reported`, `run_state`, `gate_verdict`, `gate_retried`, a review end, `queue_waiting`, `task_released`,
   `task_edited`, `question_answered`, ...) at the phase's start or newest progress plus its budget. `reconciled`
   never moves it. At the deadline the loop decides the phase again: not yet due, it arms the new end; due, it
   appends exactly one `budget_exceeded` (attrs `phase`, `budget_s`, `since`), counts

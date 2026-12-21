@@ -59,6 +59,9 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
+	// AwaitsOwner marks a needs_owner holder whose gate is not green: a lanes project parks it and frees its lane
+	// (SCENARIOS CH-77).
+	AwaitsOwner bool
 }
 
 // Label names the PR for a reason line.
@@ -296,10 +299,20 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 
 // serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
 // is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
-// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69).
+// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69). A holder that waits on the owner
+// with no green gate is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
 func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	lane := limits.LaneOf(t.Lane)
+	var parkable int
 	for _, o := range prs {
+		if o.AwaitsOwner && o.Class == ClassParked && o.Unpark == UnparkOwner {
+			parkable++
+		}
+	}
+	for _, o := range prs {
+		if o.AwaitsOwner && parkable <= limits.Parked {
+			continue
+		}
 		if !o.FixLane && limits.LaneOf(o.Lane) == lane {
 			return Admission{Wait: o, Serial: true, Lane: lane}
 		}

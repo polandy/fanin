@@ -20,16 +20,32 @@ const DefaultEvery = 5 * time.Second
 // ErrUnreadable is a result.json that exists but cannot be read or parsed; it is never a result.
 var ErrUnreadable = errors.New("resultwatch: unreadable result.json")
 
-// Read returns the run directory's result.json; ok is false while it does not exist.
-func Read(dir string) (faninmcp.ResultFile, bool, error) {
-	path := filepath.Join(dir, faninmcp.ResultFileName)
+// ReadFunc reads the file at path; ok is false when it does not exist. sshexec.Runner.ReadFile is the remote one.
+type ReadFunc func(ctx context.Context, path string) (data []byte, ok bool, err error)
+
+// LocalRead is the ReadFunc of a run directory on this host.
+func LocalRead(_ context.Context, path string) ([]byte, bool, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return faninmcp.ResultFile{}, false, nil
+		return nil, false, nil
 	}
 	if err != nil {
-		return faninmcp.ResultFile{}, false, fmt.Errorf("%w: %s: %w; check the run directory's permissions",
+		return nil, false, fmt.Errorf("resultwatch: read %s: %w", path, err)
+	}
+	return data, true, nil
+}
+
+// Read returns the run directory's result.json through read; ok is false while it does not exist. A read that fails,
+// such as an unreachable host, is ErrUnreadable, never a missing or finished result.
+func Read(ctx context.Context, read ReadFunc, dir string) (faninmcp.ResultFile, bool, error) {
+	path := filepath.Join(dir, faninmcp.ResultFileName)
+	data, ok, err := read(ctx, path)
+	if err != nil {
+		return faninmcp.ResultFile{}, false, fmt.Errorf("%w: %s: %w; check the run directory's permissions and the host",
 			ErrUnreadable, path, err)
+	}
+	if !ok {
+		return faninmcp.ResultFile{}, false, nil
 	}
 	f, err := faninmcp.ParseResultFile(data)
 	if err != nil {
@@ -38,13 +54,13 @@ func Read(dir string) (faninmcp.ResultFile, bool, error) {
 	return f, true, nil
 }
 
-// Watch polls dir on clk every every (DefaultEvery if not above 0) until result.json appears, fails, or ctx ends.
-func Watch(ctx context.Context, clk clock.Clock, dir string, every time.Duration) (faninmcp.ResultFile, error) {
+// Watch polls dir through read on clk every every (DefaultEvery if not above 0) until result.json appears, fails, or ctx ends.
+func Watch(ctx context.Context, clk clock.Clock, read ReadFunc, dir string, every time.Duration) (faninmcp.ResultFile, error) {
 	if every <= 0 {
 		every = DefaultEvery
 	}
 	for {
-		f, ok, err := Read(dir)
+		f, ok, err := Read(ctx, read, dir)
 		if err != nil || ok {
 			return f, err
 		}
