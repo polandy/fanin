@@ -189,6 +189,10 @@ type terminal struct {
 // get asks hc about the terminal at target, an address or a name.
 func (r *Runtime) get(ctx context.Context, target string) (terminal, error) {
 	out, err := r.hc(ctx, "get", "--json", target)
+	if machineOffline(err) {
+		return terminal{}, fmt.Errorf("%w: hc cannot reach the machine of %s, so it may still run; check hc machine ls: %w",
+			runtime.ErrStatusUnknown, target, err)
+	}
 	if err != nil {
 		return terminal{}, err
 	}

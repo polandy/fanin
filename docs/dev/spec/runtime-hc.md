@@ -23,7 +23,11 @@ One run is one hc terminal. hc has no workspace or tab: the terminal is the unit
   The adapter keeps that address, never the name, for every later call: a name can be reused once the terminal
   finished, an address cannot.
 - **Host.** `RunSpec.Host` empty or `local` runs here; any other host runs with `--on <host>`. The hc machine name
-  is the host's name in `hosts.yaml`; `fanin doctor` checks that `hc machine ls` lists it (see Config).
+  is the host's name in `hosts.yaml`; `fanin doctor` checks that `hc machine ls` lists it (see Config). A remote
+  run's address is always `<host>/t7` (a bare answer is qualified with the host), so every later call (read, send,
+  keys, get, kill, rm, events) reaches the host's terminal and never a control-host terminal of the same number.
+  A remote `RunSpec` whose `Worktree`, `MCPConfig`, `Settings`, `SkillDir` or `PathDir` lies under the control host's
+  run directory (`Config.LocalRunDir`) is `ErrInvalidSpec` before any hc call: those paths are on the host (RH-16).
 - **Labels.** Every terminal carries `fanin.task=<task id>`, `fanin.run=<run id>` and `fanin.project=<project>`.
   They let `fanind` find its own terminals after a restart and tell them from the owner's; what a restart keeps and
   what it redoes is in [sched: Restart at any time](sched-restart.md#restart-at-any-time-rp-1-to-rp-7-dp-5).
@@ -210,6 +214,7 @@ Fail closed: an unreadable `hc` answer is an error, never a verdict.
 | exit 11 `finished` | `ErrStartFailed` | `ErrPromptRefused` | `gone` |
 | `name_taken` | `ErrAgentTaken`, or adopt its own run | n/a | n/a |
 | `invalid_params`, `config`, `machine_unknown` | `ErrInvalidSpec` | `ErrInvalidSpec` | `unreachable` |
+| `machine_offline`, `unreachable` (the machine is down) | retry, then `ErrStartFailed` | `ErrUnreachable` | `unreachable` wrapping `ErrStatusUnknown`; never `gone` |
 | `unavailable`, timeout, other exit | retry, then `ErrStartFailed` | `ErrUnreachable` | retry, then `unreachable` |
 | JSON without the read field, unknown status word | `ErrOddAnswer` | `ErrOddAnswer` | `unreachable` wrapping `ErrOddAnswer` |
 
@@ -237,6 +242,7 @@ Each error wraps the `*runtime.ExitError` where there is one and names the agent
 | `UnsentEnters` | 2 Enters per fanin input | AW-8, HC-22 |
 | `SubmitGrace` | 120 s after an Enter | AW-8 |
 | `AckWait` | 5 min per paste and per re-send | AW-62 |
+| `LocalRunDir` | empty (no check); fanind sets the run directory | RH-16 |
 | `Acks` | nil (no check); fanind sets the store | AW-62 |
 
 ## Config

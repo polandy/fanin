@@ -21,6 +21,7 @@ import (
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/prclose"
+	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/hc"
@@ -176,6 +177,7 @@ func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger, secrets [
 	hd.Acks = acks
 	hcc := hc.DefaultConfig()
 	hcc.Acks = acks
+	hcc.LocalRunDir = runtail.RunsDir(cfg.Store)
 	return runtime.Switch{
 			runtime.RuntimeHerdr: opencode.New(herdr.New(exec.Runner{Secrets: secrets}, clk, log, hd), exec.Runner{Secrets: secrets}, oc),
 			runtime.RuntimeHC:    hc.New(exec.Runner{Secrets: secrets}, exec.Streamer{Log: log, Secrets: secrets}, clk, log, hcc),

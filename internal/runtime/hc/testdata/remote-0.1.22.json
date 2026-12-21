@@ -1,0 +1,9 @@
+{
+  "run": {"address": "host-a/t7", "state": "live", "exit_code": null},
+  "get_live": {"address": "host-a/t7", "state": "live", "labels": {"fanin.run": "T-3-run-1", "fanin.task": "T-3", "fanin.project": "proj"}},
+  "get_other_run": {"address": "host-a/t2", "state": "live", "labels": {"fanin.run": "T-9-run-1"}},
+  "sent": {"started": true, "status": "working", "turn": 2},
+  "keys": {"status": "working", "turn": 2},
+  "offline_error": {"error": {"kind": "unreachable", "message": "machine \"host-a\" is unreachable", "hint": "hc machine ls shows when it comes back"}},
+  "machine_unknown_error": {"error": {"kind": "machine_unknown", "message": "unknown machine \"host-a\"", "hint": "hc machine add <ssh-target>"}}
+}
