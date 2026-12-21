@@ -910,6 +910,23 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Deploy status view
+
+**Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
+It is read only and has no deploy button. It shows:
+
+- **Running fanind** and **Deployed**: the commit of the running build and the commit last recorded as deployed.
+- **Main head**: its commit and title, marked *up to date* or *behind* (*n merges behind* when the merges are known).
+- **CI of main**: `green`, `red` (with the failing checks), `running` or `unknown`. When the forge cannot be read it
+  shows `unknown` and the error.
+- **Last deploy**: when it happened, or "not recorded".
+- **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
+  (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
+- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+
+The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
+only says that self-deploy is off.
+
 ### Watching a worker live
 
 A running task's page has a **Live** button (with a green dot) in its action row. It shows what the worker's terminal
