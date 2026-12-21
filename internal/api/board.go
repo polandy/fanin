@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -60,7 +61,7 @@ func buildBoard(ctx context.Context, src Source, snap wire.Snapshot, done []mode
 		if _, ok := start[t.Project]; !ok {
 			start[t.Project] = t
 		}
-		if len(t.Warnings) > 0 && (t.State == string(model.TaskQueued) || t.State == string(model.TaskBacklog)) {
+		if hasIntakeFinding(t.Warnings) && (t.State == string(model.TaskQueued) || t.State == string(model.TaskBacklog)) {
 			b.IntakeWarned++
 		}
 		bt := wire.BoardTask{ID: t.ID, Title: t.Title, State: t.State, Shape: t.Shape, UpdatedAt: t.UpdatedAt,
@@ -349,4 +350,9 @@ func firstGateStart(started, e model.Event) model.Event {
 		return e
 	}
 	return started
+}
+
+// hasIntakeFinding reports whether ws holds a thin-task finding; the default-scope notice is none (IN-22).
+func hasIntakeFinding(ws []wire.IntakeWarning) bool {
+	return slices.ContainsFunc(ws, func(w wire.IntakeWarning) bool { return w.Code != intake.WarnDefaultScope })
 }

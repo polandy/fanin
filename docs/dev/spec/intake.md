@@ -81,7 +81,7 @@ reload changes the default for later tasks only (IN-22, IN-23).
 - Strict: any finding is `ErrInvalid` (400) that names every code and message; nothing is queued (IN-15).
 - A `--fix-for` task takes the same rules (IN-17). The task read and the web task view show the stored
   `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
-  them (IN-18). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
+  them (IN-18; a `default_allowed_paths` notice counts there as none and the web task page shows it as a note apart from the warnings, IN-22). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
 
 ## Edit a queued task (SCENARIOS IN-7..IN-13)
 

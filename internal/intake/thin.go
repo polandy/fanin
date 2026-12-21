@@ -67,11 +67,9 @@ func anyLine(text string, re *regexp.Regexp) bool {
 
 // refuseThin is the strict check: any finding refuses the task and names each one.
 func refuseThin(ws []model.IntakeWarning) error {
-	var parts []string
-	for _, w := range ws {
-		if w.Code != WarnDefaultScope {
-			parts = append(parts, w.Code+": "+w.Message)
-		}
+	parts := make([]string, len(ws))
+	for i, w := range ws {
+		parts[i] = w.Code + ": " + w.Message
 	}
 	return invalidf("intake.strict refuses a thin task: %s; fix them or set intake.strict to false", strings.Join(parts, "; "))
 }

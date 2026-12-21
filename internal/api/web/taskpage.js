@@ -274,12 +274,19 @@ function tpBack(ev) {
 }
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
-// tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18).
+// DEFAULT_SCOPE_CODE is the notice that the project's default_allowed_paths scoped the task (IN-22); it is no finding.
+const DEFAULT_SCOPE_CODE = 'default_allowed_paths';
+
+// tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18) and, apart, the notices (IN-22).
 function tpIntakeWarnings(t) {
-  const ws = t.warnings || [];
-  if (!ws.length) return null;
-  return el('section', { class: 'card tp-intake warn-text', role: 'status' }, el('strong', {}, 'Intake warnings'),
-    el('ul', {}, ws.map((w) => el('li', { 'data-code': w.code }, w.message))));
+  const all = t.warnings || [];
+  const ws = all.filter((w) => w.code !== DEFAULT_SCOPE_CODE);
+  const notes = all.filter((w) => w.code === DEFAULT_SCOPE_CODE);
+  if (!all.length) return null;
+  const item = (w) => el('li', { 'data-code': w.code }, w.message);
+  return el('div', { class: 'tp-intake-box' },
+    ws.length ? el('section', { class: 'card tp-intake warn-text', role: 'status' }, el('strong', {}, 'Intake warnings'), el('ul', {}, ws.map(item))) : null,
+    notes.length ? el('section', { class: 'card tp-note', role: 'status' }, el('strong', {}, 'Note'), el('ul', {}, notes.map(item))) : null);
 }
 
 // tpPick is a queued task's pick position as a link to its project's queue, or null.
