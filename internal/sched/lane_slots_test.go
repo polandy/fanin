@@ -83,6 +83,30 @@ func TestFixLaneSlots(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-55_a_moved_lane_task_is_admitted_next", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.laneTask("f1")
+		h.laneTask("f2")
+		h.addTask(ownerTask("t3"))
+		h.addTask(ownerTask("t4"))
+		h.start()
+		h.until(h.runIn(RunID("f1", 1), model.RunWorking))
+		h.until(h.runIn(RunID("f2", 1), model.RunWorking))
+		h.expedite("t3")
+		h.expedite("t4")
+		h.quiet()
+		if err := owner.New(h.st, noDeliver{}, nil).MoveTask(h.t.Context(), "t4", model.PlaceBefore, "t3"); err != nil {
+			t.Fatal(err)
+		}
+		h.cancelTask("f1")
+		h.until(func() bool { return len(h.runs("t3"))+len(h.runs("t4")) > 0 })
+		h.quiet()
+		if t3, t4 := len(h.runs("t3")), len(h.runs("t4")); t3 != 0 || t4 != 1 {
+			t.Fatalf("runs: t3 = %d, t4 = %d, want only t4, which was moved before t3", t3, t4)
+		}
+		h.until(h.runIn(RunID("t4", 1), model.RunWorking))
+	})
+
 	t.Run("CH-22_the_lane_order_survives_a_restart", func(t *testing.T) {
 		h := newHarness(t, laneConfig())
 		h.laneTask("f1")
