@@ -97,15 +97,15 @@ and `git` on PATH in the integration tests.
 **RH-18**
 - `fanin_verify` on a remote run runs each step as `sh -c <run>` in the remote worktree over the host runner, and the
   scope check's `git diff` runs there too.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyRH18`. Mark: CHANGES (new).
 
 **RH-19**
 - Two heavy steps of two runs on one remote host never overlap; a heavy step on another host does not wait.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyLeaseRH19`. Mark: CHANGES (new).
 
 **RH-20**
 - A verify step whose ssh fails is an error answer (500), never `fail` or `pass`, and the push guard denies on it.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyFailuresRH20`, `TestGuardDeniesOnUnreachableVerifyRH20`. Mark: CHANGES (new).
 
 **RH-21**
 - A remote run's settings deny `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny

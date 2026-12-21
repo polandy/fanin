@@ -28,6 +28,14 @@ type openJSON struct {
 	Body  string `json:"body"`
 }
 
+type commentJSON struct {
+	Body string `json:"body"`
+}
+
+type stateJSON struct {
+	State string `json:"state"`
+}
+
 type titleJSON struct {
 	Title string `json:"title"`
 }
@@ -90,6 +98,25 @@ func (c *Client) SetTitle(ctx context.Context, repo string, number int, title st
 	}
 	return c.do(ctx, call{method: http.MethodPatch, path: fmt.Sprintf("%s/pulls/%d", base, number),
 		body: titleJSON{Title: c.scrub.Scrub(title)}})
+}
+
+// ClosePR comments on PR number and closes it; the branch stays.
+func (c *Client) ClosePR(ctx context.Context, repo string, number int, comment string) error {
+	base, err := repoPath(repo)
+	if err != nil {
+		return err
+	}
+	if number <= 0 || strings.TrimSpace(comment) == "" {
+		return fmt.Errorf("%w: close %s PR %d with a %d-byte comment; set a PR number and a comment",
+			forge.ErrInvalidRequest, repo, number, len(comment))
+	}
+	err = c.do(ctx, call{method: http.MethodPost, path: fmt.Sprintf("%s/issues/%d/comments", base, number),
+		body: commentJSON{Body: c.scrub.Scrub(comment)}})
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, call{method: http.MethodPatch, path: fmt.Sprintf("%s/pulls/%d", base, number),
+		body: stateJSON{State: stateClosed}})
 }
 
 // OpenBranch opens the PR for a branch a worker pushed, or reuses the open one for it; reused says which. The

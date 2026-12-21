@@ -161,7 +161,9 @@ against the control-side mirror, as today.
 
 `fanin_verify` and the push guard's tier ([guard](guard.md), [worker contract: Verify](worker-contract.md#verify))
 run each `verify` step as `sh -c <run>` in the remote worktree over the host runner, with `FANIN_PROJECT` set and
-`verify_timeout` as the limit. The scope check's `git diff` runs there too.
+`verify_timeout` as the limit. The scope check's `git diff`, its file reads and the head read run there too.
+`verify.Deps.Hosts` supplies the host's runner; a remote project without one is `ErrNoHostRunner`, an error.
+A remote read that fails for any reason but a missing path is an error, never "not exist" (fail closed).
 
 - The heavy lease (`verify.Leases`) stays keyed by the project's `host`, so two heavy steps never run on one remote
   host at once, and a heavy step on one host never waits for another.
