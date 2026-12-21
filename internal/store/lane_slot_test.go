@@ -93,6 +93,28 @@ func TestLaneSlots(t *testing.T) {
 		}
 	})
 
+	t.Run("FX-4_occupants_by_project_group_the_lane", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "f1", "f2")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.TakeLaneSlot(ctx, project, model.LaneFix, "f2"); err != nil {
+				return err
+			}
+			if err := tx.TakeLaneSlot(ctx, "beta", model.LaneFix, "f1"); err != nil {
+				return err
+			}
+			return tx.TakeLaneSlot(ctx, project, "other", "x1")
+		})
+		got, err := s.LaneOccupantsByProject(context.Background(), model.LaneFix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]model.TaskID{project: {"f2"}, "beta": {"f1"}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("occupants by project mismatch (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("FX-4_an_unreadable_slot_table_is_an_error", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "f1")
@@ -101,6 +123,9 @@ func TestLaneSlots(t *testing.T) {
 		}
 		if _, err := s.LaneOccupants(context.Background(), project, model.LaneFix); err == nil {
 			t.Error("LaneOccupants = nil, want the read error")
+		}
+		if _, err := s.LaneOccupantsByProject(context.Background(), model.LaneFix); err == nil {
+			t.Error("LaneOccupantsByProject = nil, want the read error")
 		}
 		if err := s.Transition(context.Background(), func(ctx context.Context, tx *Tx) error {
 			return tx.TakeLaneSlot(ctx, project, model.LaneFix, "f1")
