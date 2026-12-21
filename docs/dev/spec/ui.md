@@ -50,6 +50,10 @@ specified, not built: [agent-ui](agent-ui.md).
 The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
 specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
 
+The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
+group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
+[concept](../mockups/operator-run/concept.md#what-the-owner-sees).
+
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
 Worker decisions are read-only in the web UI (owner decision 2026-12-17, fanin-1063/fanin-1064): a worker decides by its recommendation, writes the decision into the spec in the same PR, and the merge of that PR confirms it ([owner](owner.md#worker-decisions), OA-96..OA-99). The browser derives nothing: the snapshot carries no decisions; the log reads `GET /api/v1/decisions` and a task page reads `decisions[]` and `decisions_summary` of `GET /api/v1/tasks/{id}`. There is no Open list, no Confirm, no Accept all, no count, and no Decisions nav link, tab or badge (UI-R19).
