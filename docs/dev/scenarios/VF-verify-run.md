@@ -365,3 +365,11 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   maintain prompt says `EVIDENCE_DIR` is set and to use no `VAR=value` prefix.
 - Source: owner task fanin-1067 (honeycomb-verify-maintain-m13223916). Test: `internal/sched/maintainenv_test.go`,
   `internal/config/verifyrun_test.go`, `internal/verifymaintain/verifymaintain_test.go`. Mark: CHANGES (new).
+
+**VF-60**
+- Given: a head whose fanin verify run ended with a verdict, while the gate still reads no `fanin/verify` status for
+  that head (the status has not landed on the forge yet).
+- Then: the gate waits: one info line, no owner question, no nudge. It re-reads after `gate.RetryInterval` and merges
+  once the status shows. A head no verify run was started for (no verifier, or a head fanin never verified) is not
+  waited on and goes to the owner as before.
+- Source: owner task fanin-1090. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
