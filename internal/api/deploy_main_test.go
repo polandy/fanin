@@ -17,6 +17,9 @@ import (
 const (
 	deployedSHA = "3f9a1c2d04b7aa11"
 	mainSHA     = "a81c05e9d3120b77"
+	selfProject = "fanin"
+	headTitle   = "feat: x"
+	testCheck   = "test"
 )
 
 // mainEnv is a server whose self-deploy project reads head as its main head and deployed as its deployed commit.
@@ -30,7 +33,7 @@ func mainEnv(t *testing.T, deployed string, head forge.BranchHead, readErr error
 	}
 	return newEnvConfig(t, func(cfg *Config) {
 		cfg.StateDir = dir
-		cfg.MainChecks = func(context.Context) (string, forge.BranchHead, error) { return "fanin", head, readErr }
+		cfg.MainChecks = func(context.Context) (string, forge.BranchHead, error) { return selfProject, head, readErr }
 	})
 }
 
@@ -40,27 +43,27 @@ func check(name string, st forge.CheckState) forge.Check {
 
 // see SCENARIOS DP-20: the deploy view's main read names the head, its CI state and whether the deployed commit is behind it.
 func TestDeployMainRoute(t *testing.T) {
-	green := []forge.Check{check("test", forge.CheckSuccess), check("lint", forge.CheckSkipped)}
+	green := []forge.Check{check(testCheck, forge.CheckSuccess), check("lint", forge.CheckSkipped)}
 	for _, c := range []struct {
 		name     string
 		deployed string
 		head     forge.BranchHead
 		want     wire.DeployMain
 	}{
-		{"DP-20_deployed_equals_main", mainSHA[:12], forge.BranchHead{SHA: mainSHA, Title: "feat: x", Checks: green},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, Title: "feat: x", CI: wire.CIGreen, Deployed: mainSHA[:12], Failing: []string{}}},
+		{"DP-20_deployed_equals_main", mainSHA[:12], forge.BranchHead{SHA: mainSHA, Title: headTitle, Checks: green},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, Title: headTitle, CI: wire.CIGreen, Deployed: mainSHA[:12], Failing: []string{}}},
 		{"DP-20_deployed_behind_main", deployedSHA, forge.BranchHead{SHA: mainSHA, Checks: green},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, CI: wire.CIGreen, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, CI: wire.CIGreen, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
 		{"DP-20_red_main_names_the_failing_checks", deployedSHA,
-			forge.BranchHead{SHA: mainSHA, Checks: []forge.Check{check("test", forge.CheckFailure), check("render", forge.CheckFailure), check("lint", forge.CheckSuccess)}},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, CI: wire.CIRed, Deployed: deployedSHA, Behind: true, Failing: []string{"test", "render"}}},
+			forge.BranchHead{SHA: mainSHA, Checks: []forge.Check{check(testCheck, forge.CheckFailure), check("render", forge.CheckFailure), check("lint", forge.CheckSuccess)}},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, CI: wire.CIRed, Deployed: deployedSHA, Behind: true, Failing: []string{testCheck, "render"}}},
 		{"DP-20_a_running_check_is_pending", deployedSHA,
-			forge.BranchHead{SHA: mainSHA, Checks: []forge.Check{check("test", forge.CheckPending), check("lint", forge.CheckSuccess)}},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, CI: wire.CIPending, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
+			forge.BranchHead{SHA: mainSHA, Checks: []forge.Check{check(testCheck, forge.CheckPending), check("lint", forge.CheckSuccess)}},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, CI: wire.CIPending, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
 		{"DP-20_no_check_is_no_verdict", deployedSHA, forge.BranchHead{SHA: mainSHA},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, CI: wire.CIUnknown, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, CI: wire.CIUnknown, Deployed: deployedSHA, Behind: true, Failing: []string{}}},
 		{"DP-20_nothing_deployed_yet_is_behind", "", forge.BranchHead{SHA: mainSHA, Checks: green},
-			wire.DeployMain{Project: "fanin", Head: mainSHA, CI: wire.CIGreen, Behind: true, Failing: []string{}}},
+			wire.DeployMain{Project: selfProject, Head: mainSHA, CI: wire.CIGreen, Behind: true, Failing: []string{}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := mainEnv(t, c.deployed, c.head, nil)

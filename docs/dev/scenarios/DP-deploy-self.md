@@ -157,3 +157,11 @@ The self-deploy record, the drift it shows and the deploy drain.
   ready` names. A missing, zero, negative or unparsable `--for` or an extra argument is a usage error. The snapshot's
   `drain.deploy` (`since`, `until`) is present while the drain holds and absent otherwise.
 - Source: —. Test: `cmd/fanin/cmd_deploy_test.go`, `internal/api/owner_routes_test.go`. Mark: CHANGES (new).
+
+**DP-20**
+- `fanin deploy deployed` and `fanin deploy` marks stamp the time of the deploy: the record keeps `deployed_at`, a merge
+  mark leaves it, a later deploy replaces it, and the snapshot's `deploy.deployed_at` carries it (absent before the first).
+  `GET /api/v1/deploy/main` (read) answers the main head of the self-deploy project, the CI state of that commit (`green`,
+  `red` with its failing checks, `pending`, `unknown`) and `behind` (the deployed commit is not the head). A forge that
+  cannot be read is 502, never a verdict; without `self_deploy` it is 404.
+- Source: owner task fanin-1140. Test: `internal/deploy/deploy_test.go`, `internal/api/deploy_main_test.go`. Mark: CHANGES (new).

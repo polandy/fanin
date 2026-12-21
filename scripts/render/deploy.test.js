@@ -10,7 +10,7 @@ const { at } = H;
 const MAIN = 'a81c05e9d3120b77';
 const OLD = '3f9a1c2d04b7';
 const main = (over = {}) => ({ status: 200, body: { project: 'fanin', head: MAIN, title: 'feat: x', ci: 'green', failing: [], deployed: MAIN.slice(0, 12), behind: false, ...over } });
-const deployBlock = (over = {}) => ({ running: MAIN.slice(0, 12), merged: MAIN, deployed: MAIN.slice(0, 12), deployed_at: at(-5 * 3600), behind: false, pending: [], ...over });
+const deployBlock = (over = {}) => ({ running: MAIN.slice(0, 12), merged: MAIN, deployed: MAIN.slice(0, 12), deployed_at: new Date(Date.now() - 5 * 3600e3).toISOString(), behind: false, pending: [], ...over });
 const behind = { running: OLD, deployed: OLD, behind: true, pending: [
   { task: 'fanin-1138', commit: MAIN, live_runs: ['r1'] },
   { task: 'fanin-1131-with-a-rather-long-task-identifier-that-has-to-wrap', commit: '7be2f0a91c44', live_runs: [] }] };
