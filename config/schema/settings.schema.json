@@ -210,6 +210,7 @@
             "rollover_pct": {"type": "integer", "minimum": 1, "maximum": 100, "default": 75},
             "max_tokens_per_run": {"type": "integer", "minimum": 1, "default": 3000000},
             "max_runs_per_task": {"type": "integer", "minimum": 1, "default": 3},
+            "cold_handover_tokens": {"description": "smallest last context (tokens) at which a gate red after a wait past the cache TTL starts a fresh run with a compact handover instead of nudging the cold session; 0 turns it off (AW-64)", "type": "integer", "minimum": 0, "default": 60000},
             "state": {
               "description": "longest time a task may sit in one phase of its state without progress before fanind records budget_exceeded and asks the owner once (WD-28)",
               "type": "object",

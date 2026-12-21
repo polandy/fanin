@@ -18,10 +18,11 @@ func (s *Scheduler) handOverAs(ctx context.Context, p config.Project, run model.
 }
 
 // handOpts shape a handover: the fresh run may start on the upgrade model, carry notes as open items and the
-// failed CI log, and a diagnosis run records its single use.
+// failed CI log, and a diagnosis run records its single use; counts are the gate counters the fresh run starts with.
 type handOpts struct {
 	diagnosis bool
 	upgrade   bool
 	failures  bool
 	notes     []string
+	counts    model.Budget
 }

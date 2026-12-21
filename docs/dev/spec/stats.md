@@ -320,11 +320,13 @@ Verdict column (`pending` for a merged fix not judged yet).
 A run that idles longer than the prompt cache TTL pays to rewrite its context on the next call. The stats read this
 from the event log at query time (no stored facts, so a changed `cache_ttl` applies to old runs too):
 `GET /api/v1/stats/cache-loss` and the report section list the runs whose idle waits (real owner question, gating
-stretch, requeue gap) were longer than the TTL of their worker kind (`cache_ttl`, 5m or 1h), by wait kind, with the
+stretch that ends with the same run back at work, requeue gap) were longer than the TTL of their worker kind (`cache_ttl`, 5m or 1h), by wait kind, with the
 estimate `mean context per call x (cache write price - cache read price)` per lost wait. The context is the run's
 cache creation plus cache read tokens over its transcript model calls; the prices are the dated list prices of the
 run's model. It is an estimate: the real context at the wait differs from the mean, and 1h cache writes are priced
-higher than 5m ones by the provider, which the table of list prices does not model.
+higher than 5m ones by the provider, which the table of list prices does not model. A gating stretch that ends in a
+merge, a handover to a fresh run or a move to the owner wakes no idle session and counts nothing; the before and after
+of the cold gate wake are recorded in [worker lifecycle](worker-lifecycle.md#measure).
 
 ## Token cost per merged PR (SF-48 to SF-50)
 
