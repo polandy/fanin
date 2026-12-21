@@ -605,3 +605,42 @@ func TestVerifyLockHeldWaits(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS VF-60
+func TestVerifyStatusLandsLate(t *testing.T) {
+	t.Run("VF-60_a_verified_head_without_its_status_waits_and_merges_when_it_lands", func(t *testing.T) {
+		ok := withVerify(noVerifyPR(headFirst), forge.CheckSuccess)
+		// The verify run ends, but the forge still shows no verify status for the head.
+		r, v, _ := verifyRig(t, noVerifyPR(headFirst), noVerifyPR(headFirst))
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(func() bool {
+			return strings.Contains(r.logs.String(), awaitsStatusLog) || r.askedAbout("a1", "no verify for head") > 0
+		})
+		if !strings.Contains(r.logs.String(), awaitsStatusLog) {
+			t.Fatalf("no wait logged; the gate gave up on the head instead")
+		}
+		if got := r.askedAbout("a1", "no verify for head"); got != 0 {
+			t.Errorf("owner asked %d times while the verify status is on its way, want none", got)
+		}
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges = %q, want none", n)
+		}
+		// The status lands; the armed re-gate reads it and the task merges.
+		green := greenAt(headFirst)
+		green.Checks = append(green.Checks, ok.Checks[len(ok.Checks)-1])
+		r.f.answer(green)
+		r.advance(gate.RetryInterval)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+			t.Errorf("verified heads (-want +got):\n%s", diff)
+		}
+		if got := r.askedAbout("a1", "no verify for head"); got != 0 {
+			t.Errorf("owner asked %d times, want none", got)
+		}
+	})
+}
+
+// awaitsStatusLog is the line the gate logs while a verified head's status is not readable yet.
+const awaitsStatusLog = "its status is not on the head yet"
