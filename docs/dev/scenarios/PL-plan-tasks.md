@@ -54,3 +54,12 @@ A task of shape `plan`: a read-only plan run, the owner's approval of one revisi
   plan naming the entry; approve re-checks inside its transaction, so a task that finished since the plan fails it
   and queues nothing.
 - Source: owner task 663. Test: `internal/plan/plan_test.go`, `internal/sched/plan_test.go`. Mark: CHANGES (C-LOOP).
+
+**PL-8**
+- A literal path in a plan task's `allowed_paths` must exist on the base branch or be listed in the task's `creates`;
+  globs are not checked. A missing path whose basename prefixes exactly one file of its directory is repaired to that
+  file with a `plan_path_repaired` event; any other missing path sends the plan back to the planner once with the
+  list, and a second miss fails the plan naming the paths. A task that names code under a spec area also gets that
+  area's scenario file and spec (at most two areas), so no worker needs a scope widening to ship its docs.
+- Source: owner task 1093 (the remote-hosts plan named `docs/dev/scenarios/RH.md` for 15 tasks). Test:
+  `internal/plan/paths_test.go`, `internal/sched/plan_test.go`. Mark: CHANGES (C-LOOP).
