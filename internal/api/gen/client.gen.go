@@ -1405,6 +1405,9 @@ type ProjectInfo struct {
 	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
 	SerialParallel *string `json:"serial_parallel,omitempty"`
 
+	// SharedPaths SharedPaths are scope_shared_paths: no overlap of two tasks' allowed_paths (SCENARIOS SC-34).
+	SharedPaths *[]string `json:"shared_paths,omitempty"`
+
 	// SlotsNote SlotsNote names why SlotsUsed is above MaxParallel; empty while it is not (SCENARIOS UI-R13).
 	SlotsNote *string `json:"slots_note,omitempty"`
 

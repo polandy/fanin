@@ -358,3 +358,34 @@ func TestSetTitle(t *testing.T) {
 		}
 	})
 }
+
+func TestClosePR(t *testing.T) {
+	const (
+		commentPath = "POST /api/v1/repos/acme/widget/issues/42/comments"
+		patchPath   = "PATCH /api/v1/repos/acme/widget/pulls/42"
+		why         = "Closed by fanin: task t1 ended as canceled without a merge."
+	)
+	t.Run("PC-1_comments_then_closes_the_pr", func(t *testing.T) {
+		f := newFake(t)
+		f.on(commentPath, reply(http.StatusCreated, map[string]any{}))
+		f.on(patchPath, reply(http.StatusCreated, prDoc()))
+		if err := f.client(t).ClosePR(context.Background(), repo, number, why); err != nil {
+			t.Fatalf("ClosePR = %v", err)
+		}
+		if got := f.body(commentPath)["body"]; got != why {
+			t.Errorf("comment body = %v, want %q", got, why)
+		}
+		if got := f.body(patchPath)["state"]; got != "closed" {
+			t.Errorf("state = %v, want closed", got)
+		}
+	})
+	t.Run("PC-1_an_empty_comment_fails_before_any_call", func(t *testing.T) {
+		f := newFake(t)
+		if err := f.client(t).ClosePR(context.Background(), repo, number, ""); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Fatalf("err = %v, want ErrInvalidRequest", err)
+		}
+		if calls := f.callList(); len(calls) != 0 {
+			t.Errorf("calls %v, want none", calls)
+		}
+	})
+}

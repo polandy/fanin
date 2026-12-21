@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-16 in `internal/runtime/hc`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -69,13 +69,37 @@ The host holds no forge credential and no git credential, and the remote clone h
 1. `fanind` keeps `<mirror>` fresh with its own `git fetch origin` (the control host's credential), on the same
    occasions a local project fetches.
 2. Before each spawn, before each fix nudge and when it reads a new base head, `fanind` runs, on the control host,
-   `git -C <mirror> push --quiet <address>:<path> refs/remotes/origin/<base>:refs/remotes/origin/<base>` with
+   `git -C <mirror> push --quiet <address>:<path> +refs/remotes/origin/<base>:refs/remotes/origin/<base>` with
    `GIT_SSH_COMMAND` set to the host runner's ssh options. A task with `branch` (SP-17) also gets
    `refs/remotes/origin/<branch>` the same way, before `Prepare` adopts it.
+   The feed is `mirror.Feeder.Feed` (`sched.BaseFeed`), called by the scheduler before `Prepare` of a remote project. In
+   order: `git init -q <path>` on the host (idempotent: it creates a missing clone and proves the host answers); a
+   missing mirror is cloned bare from the origin URL (`git clone --bare`), and one without a URL is `ErrNoMirror`
+   naming the clone command; `git -C <mirror> fetch --quiet origin +refs/heads/<b>:refs/remotes/origin/<b>`; then
+   the push, with `+` so a rewritten base follows. Only plain branch names are fed: a name that starts with `refs/`,
+   `+` or `-`, or holds `:`, whitespace, `..` or a glob character is `ErrRefused` before any command runs, so no
+   refspec can write `refs/heads` and a checked-out branch is never touched. Every failure wraps `mirror.ErrFeed`
+   (with `ErrHostUnreachable` when the host is down), names the host and the fix, and fails the spawn before any
+   worktree is prepared. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
+   The forge repo of a remote project is read from the mirror's `origin` (`git -C <mirror> remote get-url origin`),
+   not from the host's clone, which has none.
 3. `Prepare` then runs `git worktree add -b <branch> <path> origin/<base>` on the host with no `git fetch`
    (the fed ref is the fetch). A missing clone is created first with `git init -q <path>` over ssh.
 4. The remote run's prompt says that fanind feeds `origin/<base>`: `git fetch` fails there by design, and
    `git merge origin/<base>` works on the fed ref.
+
+`worktree.NewHosted(local, hosts)` is that Maker: a project whose `host` is not `local` runs every git argv of
+`Prepare`, `Release`, `Remove`, `RemoveDetached` and `DeleteBranch` through `hosts(host)`, never the local runner. On a remote
+host:
+
+- `Prepare`, `Release` and the adopt check run no `git fetch` and no `git ls-remote`; they read the fed
+  `refs/remotes/origin/<ref>` with `git show-ref`. A missing base is `worktree.ErrBaseMissing`, a missing adopted
+  branch `ErrBranchMissing`; both name the mirror feed as the fix.
+- A reused worktree keeps its dependency links (SP-33's `RepairLinks` is a local-filesystem step and is not run).
+- A leftover directory is deleted with `rm -rf` and checked with `test ! -e`, both on the host.
+- An `ErrHostUnreachable` from any step stays in the error chain (`errors.Is`); a host that cannot be reached is
+  never read as "not listed", "branch missing" or "removed".
+- A host with no runner (an unknown name) is `ErrGit` naming the host.
 
 A feed push that fails with `ErrHostUnreachable` is a network-class failure: the run ends failed and the task
 waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other failed feed or git step is `ErrGit`.
@@ -108,19 +132,35 @@ has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
 
 ## Reverse tunnel (RH-13 to RH-15)
 
-`fanind` keeps one tunnel per worker host, supervised by `safego.Go`:
+`internal/hosttunnel` keeps one tunnel per worker host (a host that a `loop: fanin` project names and that has a
+`tunnel_port`; two projects on one host share it), each on its own `safego.Go` goroutine:
 
     ssh -N -o BatchMode=yes -o ConnectTimeout=<s> -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R 127.0.0.1:<tunnel_port>:<listen> <address>
 
-- `<listen>` is `fanind`'s own listen address; the remote side binds loopback only, so nothing else on the host's
-  network reaches `fanind`. Every call over it still carries the run token.
+- `<listen>` is the address `fanind` is bound to; an unspecified address (`:7420`, `0.0.0.0`) becomes `127.0.0.1`
+  (`::` becomes `::1`). The remote side binds loopback only, so nothing else on the host's network reaches
+  `fanind`. Every call over it still carries the run token.
+- The process runs through `runtime.Streamer`, as the hc event streams do: a long-lived process without a timeout,
+  killed with its process group when the supervisor stops. The streamer reports no exit code, so the restart log
+  names the end, not the code.
 - `ExitOnForwardFailure=yes`: a port taken on the host ends the tunnel at once instead of a tunnel that forwards
   nothing.
-- When the process ends for any reason, it is started again after `TunnelBackoffMin` (5 s), doubling up to
-  `TunnelBackoffMax` (5 min), on the injected `Clock`; a tunnel that stayed up for `TunnelBackoffMax` resets the
-  backoff. Each restart logs `tunnel restarted` with the host, the exit code and the next wait.
-- The tunnel never spends a worker slot and never ends a run. A stop of `fanind` stops the tunnels; a worker's
-  calls during the gap are refused connections, which the worker MCP already retries.
+- When the process ends for any reason (or cannot start), it is started again after `TunnelBackoffMin` (5 s),
+  doubling up to `TunnelBackoffMax` (5 min), on the injected `Clock`; a tunnel that stayed up for
+  `TunnelBackoffMax` resets the backoff. Each restart logs `tunnel restarted` with the host, the cause and the next
+  wait.
+- `State(host)` is `up` or `down`, with the cause and the time of the last change. A tunnel is `down` from the start
+  until its first probe answers, during its backoff and after a probe that failed; it is `up` once a probe answered.
+  A failed probe leaves the process running. Each change logs `hosttunnel: tunnel state` with the host and the
+  state; no token is logged.
+- The probe confirms the tunnel end to end: one ssh call through the host runner runs
+  `curl -fsS -o /dev/null --max-time 10 http://127.0.0.1:<tunnel_port>/api/v1/health` on the host, `fanind`'s
+  unauthenticated health route. It runs `TunnelProbeFirst` (5 s) after each start, then every `HostProbeEvery`.
+  The health state of Health (`host-probe`, `tunnel_down`) builds on it.
+- The tunnel never spends a worker slot and never ends a run. A stop of `fanind` stops the tunnels after the drain
+  (remote workers call `fanin_verify` and report through the tunnel while `fanind` drains), before the API shuts
+  down, and waits until every ssh process has ended; a worker's calls during the gap are refused connections,
+  which the worker MCP already retries.
 
 ## Runtime (RH-16, RH-17)
 
@@ -139,7 +179,9 @@ against the control-side mirror, as today.
 
 `fanin_verify` and the push guard's tier ([guard](guard.md), [worker contract: Verify](worker-contract.md#verify))
 run each `verify` step as `sh -c <run>` in the remote worktree over the host runner, with `FANIN_PROJECT` set and
-`verify_timeout` as the limit. The scope check's `git diff` runs there too.
+`verify_timeout` as the limit. The scope check's `git diff`, its file reads and the head read run there too.
+`verify.Deps.Hosts` supplies the host's runner; a remote project without one is `ErrNoHostRunner`, an error.
+A remote read that fails for any reason but a missing path is an error, never "not exist" (fail closed).
 
 - The heavy lease (`verify.Leases`) stays keyed by the project's `host`, so two heavy steps never run on one remote
   host at once, and a heavy step on one host never waits for another.
@@ -238,6 +280,7 @@ Fail closed. Each of these is an error, never an outcome, a judgement or a state
 | `SSHConnectTimeout` | 15 s | every ssh call and the tunnel |
 | `SSHControlPersist` | 10 min | `control_master: true` |
 | `TunnelBackoffMin` / `TunnelBackoffMax` | 5 s / 5 min | tunnel restart |
+| `TunnelProbeFirst` | 5 s | first tunnel probe after a start |
 | `HostProbeEvery` | 30 s | health probe |
 
 ## Not yet

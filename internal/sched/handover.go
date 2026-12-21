@@ -321,33 +321,6 @@ func (s *Scheduler) removeLegacySkills(ctx context.Context, log *slog.Logger, sp
 	}
 }
 
-// prepareTree creates or reuses the worktree of a spec with a branch (SCENARIOS SP-12); a branch checked out in
-// a clean worktree no task owns moves the spec there (SP-35).
-func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec *runtime.RunSpec) error {
-	if spec.Branch == "" {
-		return nil
-	}
-	if s.d.Worktrees == nil {
-		return fmt.Errorf("%w: %s on %s for project %s; wire Deps.Worktrees", ErrNoWorktrees, spec.Worktree,
-			spec.Branch, p.Name)
-	}
-	tree := worktree.Tree{Path: spec.Worktree, Branch: spec.Branch, Adopt: spec.Adopt}
-	err := s.d.Worktrees.Prepare(ctx, p, tree)
-	var held *worktree.HeldError
-	if errors.As(err, &held) {
-		var released bool
-		if released, err = s.releaseHeld(ctx, p, *spec, held, err); released {
-			err = s.d.Worktrees.Prepare(ctx, p, tree)
-		} else if errors.Is(err, errUnowned) {
-			err = s.adoptHeld(ctx, p, spec, held)
-		}
-	}
-	if err != nil {
-		return fmt.Errorf("sched: prepare worktree %s on %s: %w", spec.Worktree, spec.Branch, err)
-	}
-	return nil
-}
-
 // releaseHeld frees a branch held by the worktree of another done, canceled or failed task of p; a live holder or no
 // task's keeps heldErr (SCENARIOS SP-19).
 func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runtime.RunSpec,

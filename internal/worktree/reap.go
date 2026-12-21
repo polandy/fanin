@@ -16,7 +16,7 @@ import (
 // its leftover directory deleted, one that cannot be deleted is ErrLeftover, a dirty one ErrDirty, one with commits no
 // remote-tracking branch has ErrUnpushed; each refusal leaves it as it was (SCENARIOS SW-6, SW-9, SW-17).
 func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error {
-	lock := m.lock(p.Path)
+	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
 	listed, err := m.listed(ctx, p, path)
@@ -24,7 +24,7 @@ func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error
 		return err
 	}
 	if !listed {
-		return m.leftover(p, path)
+		return m.leftover(ctx, p, path)
 	}
 	res, err := m.gitIn(ctx, p, path, "status", "--porcelain")
 	if err != nil {
@@ -44,13 +44,13 @@ func (m *Maker) Remove(ctx context.Context, p config.Project, path string) error
 			return err
 		}
 	}
-	return m.leftover(p, path)
+	return m.leftover(ctx, p, path)
 }
 
 // RemoveDetached force-removes the detached worktree at path, such as a review's, and prunes; a directory left behind
 // is deleted, one that cannot be deleted is ErrLeftover, gone is nil.
 func (m *Maker) RemoveDetached(ctx context.Context, p config.Project, path string) error {
-	lock := m.lock(p.Path)
+	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
 	listed, err := m.listed(ctx, p, path)
@@ -65,17 +65,19 @@ func (m *Maker) RemoveDetached(ctx context.Context, p config.Project, path strin
 	if _, err := m.git(ctx, p, "worktree", "prune"); err != nil {
 		return err
 	}
-	return m.leftover(p, path)
+	return m.leftover(ctx, p, path)
 }
 
 // leftover deletes the directory at path, which git no longer lists, and checks it is gone.
-func (m *Maker) leftover(p config.Project, path string) error {
+func (m *Maker) leftover(ctx context.Context, p config.Project, path string) error {
 	if filepath.Clean(path) == filepath.Clean(p.Path) {
 		return fmt.Errorf("%w: project %s: %s is the checkout itself; it is no worktree to delete", ErrLeftover, p.Name,
 			path)
 	}
-	err := m.removeAll(path)
-	if err == nil {
+	var err error
+	if isRemote(p) {
+		err = m.removeRemote(ctx, p, path)
+	} else if err = m.removeAll(path); err == nil {
 		if _, serr := os.Lstat(path); serr == nil {
 			err = errors.New("still there after the delete")
 		}
@@ -87,10 +89,27 @@ func (m *Maker) leftover(p config.Project, path string) error {
 	return nil
 }
 
+// removeRemote deletes the directory at path on p's host and checks it is gone; an unreachable host is an error.
+func (m *Maker) removeRemote(ctx context.Context, p config.Project, path string) error {
+	r, err := m.runner(p)
+	if err != nil {
+		return err
+	}
+	if _, err := r.Run(ctx, runtime.Cmd{Argv: []string{"rm", "-rf", "--", path}, Timeout: runtime.ToolTimeout}); err != nil {
+		return err
+	}
+	_, err = r.Run(ctx, runtime.Cmd{Argv: []string{"test", "!", "-e", path}, Timeout: runtime.ToolTimeout})
+	var exit *runtime.ExitError
+	if errors.As(err, &exit) && exit.Code == testFailed {
+		return errors.New("still there after the delete")
+	}
+	return err
+}
+
 // DeleteBranch deletes the local branch for the reaper: a missing one is nil, one with commits no remote-tracking
 // branch has ErrUnpushed, one a worktree has checked out ErrGit.
 func (m *Maker) DeleteBranch(ctx context.Context, p config.Project, branch string) error {
-	lock := m.lock(p.Path)
+	lock := m.lock(p)
 	lock.Lock()
 	defer lock.Unlock()
 	_, err := m.git(ctx, p, "show-ref", "--verify", "--quiet", headsRef+branch)

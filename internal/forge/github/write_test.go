@@ -451,3 +451,21 @@ func TestSquashMergeLanded(t *testing.T) {
 		}
 	})
 }
+
+func TestClosePR(t *testing.T) {
+	const why = "Closed by fanin: task t1 ended as canceled without a merge."
+	argv := []string{"gh", "pr", "close", "42", flagRepo, repo, "--comment", why}
+	t.Run("PC-1_closes_through_gh_with_the_comment_and_without_deleting_the_branch", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{})
+		if err := c.ClosePR(context.Background(), repo, number, why); err != nil {
+			t.Fatalf("ClosePR = %v", err)
+		}
+	})
+	t.Run("PC-1_an_empty_comment_is_rejected_before_gh", func(t *testing.T) {
+		c, _ := newClient(t)
+		if err := c.ClosePR(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}

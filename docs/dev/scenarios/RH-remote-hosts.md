@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, RH-16 in `internal/runtime/hc`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -38,12 +38,14 @@ and `git` on PATH in the integration tests.
 **RH-7**
 - A remote spawn runs `git worktree list`, `git worktree add -b <branch> <path> origin/<base>` over the host runner
   and no `git fetch` on the host.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/worktree` `TestRemotePrepareRH7`, `TestRemoteReleaseRH7`, `TestRemoteRemoveRH7`, `TestRemoteRemoveDetachedAndDeleteBranchRH7`, `TestRemoteHostResolverFailsClosedRH7`, `TestLockKeyIsHostAndPathRH7`. Mark: CHANGES (new).
 
 **RH-8**
 - Before the spawn `fanind` pushes `refs/remotes/origin/<base>` from the mirror into the remote clone; a task with
-  `branch` also gets `refs/remotes/origin/<branch>` before it is adopted.
-- Source: —. Test: —. Mark: CHANGES (new).
+  `branch` also gets `refs/remotes/origin/<branch>` before it is adopted. The push only targets
+  `refs/remotes/origin/<ref>`, never `refs/heads`; a ref name that is not a plain branch name is refused. A remote
+  project's forge repo is read from the mirror's origin.
+- Source: —. Test: `internal/mirror` `TestMirrorPathRH6`, `TestFeedFetchesThenPushesRH8`, `TestFeedOnlyTargetsRemoteTrackingRefsRH8`, `TestFeedRefusesRefsHeadsRH8`, `TestFeedCreatesMissingMirrorRH6`, `TestFeedMissingMirrorWithoutOriginFailsRH8`, `TestFeedUnknownHostFailsClosedRH8`; `internal/sched` `TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8`, `TestPrepareTreeFeedsAdoptedBranchRH8`, `TestPrepareTreeLocalProjectNeverFeedsRH8`; `cmd/fanind` `TestForgeRepoOfRemoteProjectReadsTheMirrorRH8`, `TestForgeRepoOfLocalProjectKeepsItsCheckoutRH8`, `TestForgeRepoOfRemoteProjectFailsClosedRH8`. Mark: CHANGES (new).
 
 **RH-9**
 - The remote clone has no fetchable `origin` and no credential is written to the host: no forge token, git
@@ -52,8 +54,9 @@ and `git` on PATH in the integration tests.
 
 **RH-10**
 - A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
-  without spending stuck budget; any other feed failure is `ErrGit`.
-- Source: —. Test: —. Mark: CHANGES (new).
+  without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
+  naming the host and the fix, and no worktree is prepared.
+- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`. Mark: CHANGES (new).
 
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
@@ -69,17 +72,22 @@ and `git` on PATH in the integration tests.
 
 **RH-13**
 - Each worker host gets one tunnel `ssh -N ... -o ExitOnForwardFailure=yes -R 127.0.0.1:<tunnel_port>:<listen>`;
-  two projects on one host share it.
-- Source: —. Test: —. Mark: CHANGES (new).
+  two projects on one host share it; drain stops every tunnel and waits until its process has ended.
+- Source: —. Test: `internal/hosttunnel` `TestRH13ArgvBindsLoopbackOnly`, `TestRH13ForwardTarget`,
+  `TestRH13OneTunnelPerHost`, `TestRH13DrainStopsEveryTunnelAndWaits`; `cmd/fanind`
+  `TestRH13TunnelHostsOnePerWorkerHost`, `TestRH13StartTunnelsWithoutWorkerHostsStops`. Mark: CHANGES (new).
 
 **RH-14**
 - A tunnel that exits is started again after 5 s, then 10 s, doubling up to 5 min on the manual clock; one that
   stayed up 5 min starts the next backoff at 5 s again.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosttunnel` `TestRH14RestartAfterBackoffDownMeanwhile`, `TestRH14BackoffDoublesToCap`,
+  `TestRH14BackoffResetsAfterLongUptime`, `TestRH14StartFailureBacksOff`. Mark: CHANGES (new).
 
 **RH-15**
-- A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again.
-- Source: —. Test: —. Mark: CHANGES (new).
+- A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again. The tunnel's own
+  state is `down` until a probe of the health route through it answers, then `up`; a failed probe or an exit sets
+  it `down` with the cause.
+- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`. Mark: CHANGES (new).
 
 **RH-16**
 - A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote
@@ -98,15 +106,15 @@ and `git` on PATH in the integration tests.
 **RH-18**
 - `fanin_verify` on a remote run runs each step as `sh -c <run>` in the remote worktree over the host runner, and the
   scope check's `git diff` runs there too.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyRH18`. Mark: CHANGES (new).
 
 **RH-19**
 - Two heavy steps of two runs on one remote host never overlap; a heavy step on another host does not wait.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyLeaseRH19`. Mark: CHANGES (new).
 
 **RH-20**
 - A verify step whose ssh fails is an error answer (500), never `fail` or `pass`, and the push guard denies on it.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/verify` `TestRemoteVerifyFailuresRH20`, `TestGuardDeniesOnUnreachableVerifyRH20`. Mark: CHANGES (new).
 
 **RH-21**
 - A remote run's settings deny `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny

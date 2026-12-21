@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -728,4 +730,14 @@ func TestDependencyLinkGuard(t *testing.T) {
 			t.Errorf("answer = %+v, want a denial", ans)
 		}
 	})
+}
+
+// TestGuardDeniesOnUnreachableVerifyRH20 covers RH-20: a verify tier that could not reach its host denies the push.
+func TestGuardDeniesOnUnreachableVerifyRH20(t *testing.T) {
+	r := newRig(t)
+	r.verify.err = fmt.Errorf("%w: host builder: ssh could not connect", sshexec.ErrHostUnreachable)
+	ans := r.command(t, "git push")
+	if !ans.Deny || !strings.Contains(ans.Reason, "ssh could not connect") {
+		t.Errorf("answer = %+v, want a denial naming the unreachable host", ans)
+	}
 }

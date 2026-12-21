@@ -34,6 +34,8 @@ type AutoWiden struct {
 	GuardPaths []string
 	// Enabled is the project's scope_auto_widen.
 	Enabled bool
+	// Shared are the project's scope_shared_paths, never widened into (SCENARIOS SC-35).
+	Shared []string
 	// Why names what asked for the widening, for the event and the decision.
 	Why string
 	// Question, when set, is the open scope question the widening answers.
@@ -61,7 +63,7 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", err
 	}
 	if r := scope.CheckWiden(scope.WidenFacts{Paths: w.Paths, Allowed: task.AllowedPaths, SelfWidened: n,
-		GuardPaths: w.GuardPaths, Others: others, Enabled: w.Enabled, Question: w.Question != nil}); r != "" {
+		GuardPaths: w.GuardPaths, Others: others, Enabled: w.Enabled, Question: w.Question != nil, Shared: w.Shared}); r != "" {
 		return r, nil
 	}
 	added := scope.Added(task.AllowedPaths, w.Paths)

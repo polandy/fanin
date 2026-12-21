@@ -109,6 +109,8 @@ type Vars struct {
 	Mirror string
 	// Series, when set, are the project's numbered series a worker reserves numbers of through fanin_reserve (CH-52).
 	Series []string
+	// Shared, when set, are the project's scope_shared_paths a worker may tighten without owning them (SC-34, SC-36).
+	Shared []string
 	// RedCauses, when set, are the project's recent red causes, appended after PRRules as one capped section (RC-5).
 	RedCauses []Lesson
 	// Memory, when set, is appended as it is right after RedCauses: the project's lessons memory (SCENARIOS RC-12).
@@ -130,6 +132,15 @@ const LintInstruction = "Fix each finding the way its message says; do not disab
 
 // PRRulesHeading leads the PR rules block of a worker prompt.
 const PRRulesHeading = "PR rules of this project:"
+
+// SharedHeading leads the shared-paths block of a worker prompt.
+const SharedHeading = "Shared paths of this project (any task may change them, only to tighten them):"
+
+// SharedInstruction follows the shared paths of that block.
+const SharedInstruction = "You may change these files without owning them, only in the tightening direction: a count " +
+	"equal or lower, a baseline value equal or stricter, an exception line removed, never one added; a loosening " +
+	"fails the scope check. On a conflict or a stale value after merging the base, merge the base again and " +
+	"recompute the files the way the project's docs say; never ask to widen allowed_paths for them."
 
 // SeriesHeading leads the reserved-numbers block of a worker prompt.
 const SeriesHeading = "Numbered series of this project (reserve each number):"
@@ -220,6 +231,13 @@ func expand(fsys fs.FS, name Name, p string, v Vars) (string, error) {
 			out += "- `" + sr + "`\n"
 		}
 		out += SeriesInstruction + "\n" + SeriesWaitInstruction + "\n"
+	}
+	if len(v.Shared) > 0 {
+		out += "\n" + SharedHeading + "\n"
+		for _, sp := range v.Shared {
+			out += "- `" + sp + "`\n"
+		}
+		out += SharedInstruction + "\n"
 	}
 	if len(v.RedCauses) > 0 {
 		heading := LessonsHeading
