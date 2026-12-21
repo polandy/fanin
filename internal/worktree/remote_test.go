@@ -11,7 +11,12 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const hostName = "builder"
+const (
+	hostName    = "builder"
+	sha         = "aaa\n"
+	rmFlag      = "-rf"
+	testProgram = "test"
+)
 
 var remoteProject = config.Project{Name: project, Path: repoPath, Base: baseBranch, Host: hostName}
 
@@ -111,8 +116,8 @@ func TestRemotePrepareRH7(t *testing.T) {
 			{listCmd, emptyList},
 			{g("show-ref", "--verify", "--quiet", headsRef+branch), testutil.Reply{}},
 			{g("show-ref", "--verify", "--quiet", remoteRef+branch), testutil.Reply{}},
-			{g("rev-parse", "--verify", headsRef+branch), testutil.Reply{Stdout: "aaa\n"}},
-			{g("rev-parse", "--verify", remoteRef+branch), testutil.Reply{Stdout: "aaa\n"}},
+			{g("rev-parse", "--verify", headsRef+branch), testutil.Reply{Stdout: sha}},
+			{g("rev-parse", "--verify", remoteRef+branch), testutil.Reply{Stdout: sha}},
 			{g("worktree", "add", tree, branch), testutil.Reply{}},
 		}},
 		{name: "RH-7_a_local_branch_that_differs_from_the_fed_ref_is_ErrBranchExists", tree: adopt, want: ErrBranchExists,
@@ -120,7 +125,7 @@ func TestRemotePrepareRH7(t *testing.T) {
 				{listCmd, emptyList},
 				{g("show-ref", "--verify", "--quiet", headsRef+branch), testutil.Reply{}},
 				{g("show-ref", "--verify", "--quiet", remoteRef+branch), testutil.Reply{}},
-				{g("rev-parse", "--verify", headsRef+branch), testutil.Reply{Stdout: "aaa\n"}},
+				{g("rev-parse", "--verify", headsRef+branch), testutil.Reply{Stdout: sha}},
 				{g("rev-parse", "--verify", remoteRef+branch), testutil.Reply{Stdout: "bbb\n"}},
 			}},
 		{name: "RH-7_an_unreachable_host_is_ErrHostUnreachable_not_a_missing_worktree", tree: remoteWT,
@@ -169,8 +174,8 @@ func TestRemoteReleaseRH7(t *testing.T) {
 func TestRemoteRemoveRH7(t *testing.T) {
 	listed := testutil.Reply{Stdout: porcelain(tree, branch)}
 	gone := []reapStep{
-		{[]string{"rm", "-rf", "--", tree}, testutil.Reply{}},
-		{[]string{"test", "!", "-e", tree}, testutil.Reply{}},
+		{[]string{"rm", rmFlag, "--", tree}, testutil.Reply{}},
+		{[]string{testProgram, "!", "-e", tree}, testutil.Reply{}},
 	}
 	removed := append([]reapStep{
 		{listCmd, listed},
@@ -191,15 +196,15 @@ func TestRemoteRemoveRH7(t *testing.T) {
 			{listCmd, listed}, {statusCmd(tree), testutil.Reply{}}, {unpushedCmd(tree), testutil.Reply{Stdout: "abc\n"}}}},
 		{name: "RH-7_a_directory_that_stays_is_ErrLeftover", want: ErrLeftover, script: []reapStep{
 			{listCmd, emptyList},
-			{[]string{"rm", "-rf", "--", tree}, testutil.Reply{}},
-			{[]string{"test", "!", "-e", tree}, exit1}}},
+			{[]string{"rm", rmFlag, "--", tree}, testutil.Reply{}},
+			{[]string{testProgram, "!", "-e", tree}, exit1}}},
 		{name: "RH-7_remove_on_an_unreachable_host_is_ErrHostUnreachable", want: sshexec.ErrHostUnreachable,
 			script: []reapStep{{listCmd, unreach}}},
 		{name: "RH-7_remove_that_loses_the_host_while_deleting_is_ErrHostUnreachable", want: sshexec.ErrHostUnreachable,
-			script: []reapStep{{listCmd, emptyList}, {[]string{"rm", "-rf", "--", tree}, unreach}}},
+			script: []reapStep{{listCmd, emptyList}, {[]string{"rm", rmFlag, "--", tree}, unreach}}},
 		{name: "RH-7_remove_that_loses_the_host_while_checking_is_ErrHostUnreachable", want: sshexec.ErrHostUnreachable,
-			script: []reapStep{{listCmd, emptyList}, {[]string{"rm", "-rf", "--", tree}, testutil.Reply{}},
-				{[]string{"test", "!", "-e", tree}, unreach}}},
+			script: []reapStep{{listCmd, emptyList}, {[]string{"rm", rmFlag, "--", tree}, testutil.Reply{}},
+				{[]string{testProgram, "!", "-e", tree}, unreach}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -210,8 +215,8 @@ func TestRemoteRemoveRH7(t *testing.T) {
 
 func TestRemoteRemoveDetachedAndDeleteBranchRH7(t *testing.T) {
 	gone := []reapStep{
-		{[]string{"rm", "-rf", "--", tree}, testutil.Reply{}},
-		{[]string{"test", "!", "-e", tree}, testutil.Reply{}},
+		{[]string{"rm", rmFlag, "--", tree}, testutil.Reply{}},
+		{[]string{testProgram, "!", "-e", tree}, testutil.Reply{}},
 	}
 	listed := testutil.Reply{Stdout: porcelain(tree, branch)}
 	t.Run("RH-7_remove_detached_forces_the_removal_and_prunes", func(t *testing.T) {
@@ -259,7 +264,8 @@ func TestLockKeyIsHostAndPathRH7(t *testing.T) {
 	a, b := remoteProject, remoteProject
 	b.Host = "other"
 	local := config.Project{Name: project, Path: repoPath}
-	if m.lock(a) != m.lock(a) {
+	same := remoteProject
+	if m.lock(a) != m.lock(same) {
 		t.Error("one host and path must share a lock")
 	}
 	if m.lock(a) == m.lock(b) || m.lock(a) == m.lock(local) {
