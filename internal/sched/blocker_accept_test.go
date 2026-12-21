@@ -163,6 +163,24 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		}
 	})
 
+	t.Run("OC-69_an_accept_with_the_worker_gone_gates_the_same_head_without_a_new_worker_run", func(t *testing.T) {
+		r, rv, run := decisionPark(t)
+		r.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
+		r.closeFeed(run.Worker.Agent)
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if d := cmp.Diff([]string{"h1"}, rv.accepted()); d != "" {
+			t.Errorf("accepted heads (-want +got):\n%s", d)
+		}
+		if d := cmp.Diff([]string{"h1"}, rv.reviewed()); d != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", d)
+		}
+		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
+			t.Errorf("task_resumed = %q, want none: no worker run is queued", got)
+		}
+	})
+
 	t.Run("OC-50_an_accepted_arbiter_park_is_not_sent_to_the_arbiter_again", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false,
 			arbiter.Ruling{ID: "B1", Verdict: arbiter.VerdictOwnerDecision, Reason: tasteReason})}}
