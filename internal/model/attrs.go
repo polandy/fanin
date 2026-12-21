@@ -286,12 +286,15 @@ var (
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
+// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-100).
+const AttrInheritedFrom = "inherited_from"
+
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
 		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
-	EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}},
+	EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},

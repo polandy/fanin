@@ -825,3 +825,15 @@ These scenarios cover how owner answers reach workers and what the owner session
   stored `pending`, so the web UI's open count stays 0.
 - Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/api/owner_routes_test.go`,
   `internal/notify/relay_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).
+
+**OA-100**
+- Given: a task with a `task_expedited` event is superseded (`fanin task cancel --replacement`, `task add --replaces`,
+  `task supersede`, fanind's scope or lane duplicate replacement), and the replacement is open and got the fix lane
+  (OA-63).
+- Then: in the same transaction the replacement gets `task_expedited` with the original detail plus `from <old>` and
+  the attr `inherited_from`, without `start_now`, and the `task_superseded` detail names both tasks. So it passes a ci
+  hold as the old task did (MG-8), also after a replacement of a replacement; a stop hold still stops it. The copy is
+  no owner touch and no steering (SF-59). A task that was not expedited passes nothing on, a done or merged replacement
+  inherits nothing, and a store error rolls back the whole supersede.
+- Source: owner task fanin-1128. Test: `internal/sched/hold_expedite_test.go`, `internal/owner/inherit_test.go`,
+  `internal/model/stats_touch_test.go`. Mark: CHANGES (new).
