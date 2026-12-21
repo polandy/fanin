@@ -153,6 +153,8 @@ type Service struct {
 	laneCheck  LaneCheck
 	// batchStep runs after each op of a queue batch, inside its transaction; a test seam, nil in production.
 	batchStep func(i int)
+	// onEnded runs after a cancel with the task's project; nil does nothing.
+	onEnded func(ctx context.Context, project string)
 	// answering serialises answers, so one question is never delivered twice.
 	answering sync.Mutex
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/pick"
 	"github.com/polandy/fanin/internal/plan"
+	"github.com/polandy/fanin/internal/prclose"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/hc"
@@ -69,6 +70,15 @@ func startSched(ctx context.Context, live *config.Live, st *store.Store,
 			return fmt.Errorf("%w: %w; fix the store, then start fanind again", errSchedStopped, err)
 		}
 		return nil
+	})
+	closer := prclose.New(st, fg, log)
+	svc.SetEnded(func(ctx context.Context, project string) {
+		if p, ok := live.Current().Project(project); ok && p.Loop == config.LoopFanin {
+			closer.AfterEnd(ctx, p)
+		}
+	})
+	d.loops.Go(loopCtx, loopPRClose, func(c context.Context) {
+		closer.Run(c, d.clock, func() []config.Project { return faninProjects(live.Current()) })
 	})
 	log.Info("fanind: scheduler running", "projects", s.Projects())
 	return reloadParts{sched: s, forges: fg, loopDone: done, screens: liveScreens{rt: sd.Runtime}}, func() {
@@ -165,4 +175,15 @@ func realWorkers(cfg config.Config, clk clock.Clock, log *slog.Logger, secrets [
 			runtime.RuntimeHC:    hc.New(exec.Runner{Secrets: secrets}, exec.Streamer{Log: log, Secrets: secrets}, clk, log, hcc),
 		},
 		pick.New(headless.New(exec.Runner{Clock: clk, Secrets: secrets}), pick.Config{Model: cfg.Picker.Model})
+}
+
+// faninProjects are the loop: fanin projects of cfg.
+func faninProjects(cfg config.Config) []config.Project {
+	var out []config.Project
+	for _, p := range cfg.Projects {
+		if p.Loop == config.LoopFanin {
+			out = append(out, p)
+		}
+	}
+	return out
 }

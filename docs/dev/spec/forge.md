@@ -190,3 +190,18 @@ built without one uses `forge.DefaultScrubber`, so no client posts unfiltered te
 prints as a pointer, so neither logs nor config dumps carry the Gitea token. The Gitea client scrubs the literal
 token and every `Redact` pattern from answer bodies and transport errors before they enter an error or a log
 line.
+
+## Closing the PR of an ended task (SCENARIOS PC-1 to PC-5)
+
+`forge.PRCloser.ClosePR` posts a comment and closes the PR without merging; the branch stays (`gh pr close` without
+`--delete-branch`; on Gitea a comment, then `state: closed`). `internal/prclose` decides which PRs to close: an open
+PR belongs to a task when its number is the task's `pr`, or its head branch is the task's `branch` or the branch of one of
+its runs. It is closed when every task that owns it is cancelled, done or superseded and none is live; a failed task
+without replacement may be retried and keeps its PR. A replacement (the end of the `superseded_by` chain) that owns
+the same PR or branch is live, so the PR stays open. The comment reads `Closed by fanin: task <id> ended as <state>
+(<reason>). Replaced by task <id>. The branch <branch> is kept.`
+
+The owner service runs the sweep for the task's project right after a cancel; fanind also sweeps every
+`loop: fanin` project at start and every 10 minutes, which closes the PRs of tasks that ended before, or that fanind
+superseded itself. A failed close is logged and retried at the next sweep. Decision: the sweep closes by default;
+`Sweep` with `closeThem` false only reports.
