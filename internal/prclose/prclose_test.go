@@ -117,7 +117,7 @@ func TestCloseOnEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		calls := e.wantClosed(t, 851)
-		wantText(t, calls[0].Comment, prclose.CommentHead, "fanin-587", "canceled", "replaced by a rewrite",
+		wantText(t, calls[0].Comment, prclose.CommentHead, "fanin-587", string(model.TaskCanceled), "replaced by a rewrite",
 			"Replaced by task fanin-851", "fix/587-x is kept")
 	})
 	t.Run("PC-2_a_superseded_task_closes_its_pr", func(t *testing.T) {
