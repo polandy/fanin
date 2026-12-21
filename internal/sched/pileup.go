@@ -46,12 +46,9 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
-			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+			if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
 				return nil, err
 			}
-		}
-		if o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t); err != nil {
-			return nil, err
 		}
 		if err := s.host.reserveParked(ctx, p, t, &o); err != nil {
 			return nil, err
@@ -59,6 +56,16 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// parkOpen sets the reason, the unpark trigger and AwaitsOwner of parked PR o of task t.
+func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task, hold model.Hold, held bool,
+	o *model.OpenPR) (err error) {
+	if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+		return err
+	}
+	o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t)
+	return err
 }
 
 // awaitsOwner is true for a needs_owner task of a lanes project whose newest gate verdict is not green: a green PR
