@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>fanin · Assistant (mockup)</title>
+<style>
+/* tokens copied from internal/api/web/style.css */
+:root {
+  --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --card: #fff; --line: #d8d8d8;
+  --accent: #2557d6; --warn: #b45309; --bad: #b91c1c; --ok: #15803d; --overlay: var(--card); --accent-bg: #f4f6fd;
+  --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --r-1: 6px; --r-2: 10px;
+  --target: 44px;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-running: #1d5fd1; --s-running-bg: #e3ecfd;
+  --s-gating: #6d3fd6; --s-gating-bg: #efe8fd; --s-ready: #12733f; --s-ready-bg: #def5e6;
+  --s-owner: #9a5a00; --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --pal-blue: #2f5bd8; --pal-amber: #b87309; --pal-teal: #0f8a7e;
+  --scrim: rgba(0, 0, 0, .35);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --fg: #e8e8e8; --muted: #9aa0a6; --card: #1d2026; --line: #333842;
+  --accent: #7aa2ff; --warn: #f0a04b; --bad: #f08080; --ok: #6fcf97; --overlay: #272c35; --accent-bg: #1a2440;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-running: #8db4ff; --s-running-bg: #1a2a4a;
+  --s-gating: #c2a6ff; --s-gating-bg: #2a2045; --s-ready: #6fdc9b; --s-ready-bg: #143222;
+  --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --pal-blue: #7ea2ff; --pal-amber: #e6a43a; --pal-teal: #3cc4b4;
+  --scrim: rgba(0, 0, 0, .55);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: var(--fs-body)/1.45 system-ui, sans-serif; }
+a { color: var(--accent); }
+button, input, select, textarea { font: inherit; color: var(--fg); }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--card); border-radius: var(--r-1); padding: .4rem .7rem; }
+button:hover, button:focus-visible { border-color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1, h2, h3, h4, p, ul, ol { margin: 0; }
+.muted { color: var(--muted); }
+.num { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* mockup controls: not part of the product */
+.mockbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px dashed var(--line); font-size: var(--fs-sec); color: var(--muted); }
+.mockbar b { color: var(--fg); }
+.seg { display: inline-flex; gap: var(--sp-1); flex-wrap: wrap; }
+.seg button { padding: var(--sp-1) var(--sp-3); font-size: var(--fs-sec); }
+button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+body.bare .mockbar { display: none; }
+
+.device { container-type: inline-size; position: relative; margin: 0 auto; background: var(--bg); min-height: 80vh; }
+.device.phone { width: 390px; max-width: 100%; margin: var(--sp-4) auto; border: 1px solid var(--line); border-radius: 24px; overflow: hidden; min-height: 780px; }
+.app-head { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1rem; padding: .6rem 1rem; background: var(--bg); border-bottom: 1px solid var(--line); }
+.app-head h1 { font-size: var(--fs-title); }
+.app-head nav { display: flex; gap: 1rem; flex: 1; }
+.app-head nav a { color: var(--muted); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
+.app-head nav a.active { color: var(--fg); border-bottom-color: var(--accent); }
+.app-head .sp { flex: 1; display: none; }
+.hpill { font-size: var(--fs-sec); border-radius: 999px; padding: 2px 10px; text-decoration: none; white-space: nowrap; }
+.hpill.needs { color: var(--s-owner); background: var(--s-owner-bg); }
+.gear { padding: .25rem .55rem; text-decoration: none; border: 1px solid var(--line); border-radius: var(--r-1); color: var(--fg); background: var(--card); }
+main { max-width: 72rem; margin: 0 auto; padding: 1rem; }
+.tabbar { display: none; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-1); padding: .8rem 1rem; min-width: 0; margin-bottom: var(--sp-3); }
+.card > h3 { font-size: var(--fs-body); margin-bottom: var(--sp-1); }
+.lead { font-size: var(--fs-sec); color: var(--muted); }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font-size: inherit; }
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 999px; font-size: var(--fs-meta); font-weight: 600; line-height: 20px;
+  color: var(--pcol); background: var(--pbg); white-space: nowrap; width: fit-content; }
+.p-run { --pcol: var(--s-running); --pbg: var(--s-running-bg); }
+.p-owner { --pcol: var(--s-owner); --pbg: var(--s-owner-bg); }
+.p-warn { --pcol: var(--warn); --pbg: var(--s-owner-bg); }
+.p-gate { --pcol: var(--s-gating); --pbg: var(--s-gating-bg); }
+.p-mute { --pcol: var(--s-queued); --pbg: var(--s-queued-bg); }
+.p-bad { --pcol: var(--s-failed); --pbg: var(--s-failed-bg); }
+.p-ok { --pcol: var(--s-ready); --pbg: var(--s-ready-bg); }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: var(--fs-meta); line-height: 20px; color: var(--muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dot { display: inline-block; flex: none; width: .6rem; height: .6rem; border-radius: 50%; background: var(--pc, var(--muted)); }
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; display: grid; place-items: center; padding: var(--sp-4); }
+.sheet { background: var(--overlay); border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-4); max-width: 32rem; width: 100%; max-height: 90vh; overflow: auto; }
+.sheet h3 { font-size: var(--fs-body); margin-bottom: var(--sp-2); }
+.sheet p { font-size: var(--fs-sec); }
+.sheet .acts { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
+.sheet label { display: block; font-size: var(--fs-meta); color: var(--muted); margin-top: var(--sp-2); }
+.sheet input[type="text"], .sheet textarea, .sheet select { width: 100%; padding: .4rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--bg); font-size: max(16px, 1rem); }
+.notice { position: sticky; top: 0; z-index: 30; padding: .5rem 1rem; background: var(--ok); color: var(--bg); font-size: var(--fs-sec); }
+
+/* assistant */
+.as-wrap { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
+.as-wrap.single { grid-template-columns: minmax(0, 1fr); }
+.as-wrap.withpage { grid-template-columns: minmax(0, 1fr) 24rem; }
+.tlist { position: sticky; top: 4rem; }
+.tlist h2 { font-size: var(--fs-body); margin-bottom: var(--sp-2); }
+.tl-item { display: block; width: 100%; text-align: left; padding: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-1); }
+.tl-item b { display: block; font-weight: 600; font-size: var(--fs-sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-item small { color: var(--muted); font-size: var(--fs-meta); }
+.tl-item[aria-current="true"] { border-color: var(--accent); background: var(--accent-bg); }
+.upbar { display: none; }
+.phead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-bottom: var(--sp-1); }
+.phead h2 { font-size: var(--fs-title); overflow-wrap: anywhere; }
+.phead .sp { flex: 1; }
+.pmeta { font-size: var(--fs-sec); color: var(--muted); margin-bottom: var(--sp-3); overflow-wrap: anywhere; }
+.strip { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-3); }
+.strip a { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--fg); text-decoration: none; font-size: var(--fs-sec); }
+.strip a b { font-variant-numeric: tabular-nums; }
+.strip a.owner { color: var(--s-owner); background: var(--s-owner-bg); border-color: transparent; font-weight: 600; }
+.strip .by { flex-basis: 100%; font-size: var(--fs-meta); color: var(--muted); }
+.thread { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.msg { min-width: 0; overflow-wrap: anywhere; }
+.msg.owner { align-self: flex-end; max-width: 85%; background: var(--s-running-bg); border-radius: var(--r-2) var(--r-2) 2px var(--r-2); padding: var(--sp-2) var(--sp-3); }
+.msg.owner .who, .msg.as .who { display: block; font-size: var(--fs-meta); color: var(--muted); font-weight: 600; }
+.msg.as { max-width: 46rem; }
+.msg.as p + p, .msg.as ul + p, .msg.as p + ul { margin-top: var(--sp-2); }
+.msg.as ul { padding-left: 1.2rem; }
+.msg.as li + li { margin-top: 2px; }
+.msg .shot { display: inline-flex; align-items: center; gap: 6px; margin-top: var(--sp-1); font-size: var(--fs-meta); border: 1px solid var(--line); border-radius: var(--r-1); padding: 2px 8px; background: var(--card); }
+.ref { display: inline; padding: 0 5px; border-radius: 4px; background: var(--accent-bg); text-decoration: none; font-size: .93em; white-space: nowrap; }
+.ref:hover, .ref:focus-visible { text-decoration: underline; }
+.ref small { color: var(--muted); font-size: .85em; }
+.ref.unknown { background: none; color: var(--muted); text-decoration: line-through; }
+.sources { font-size: var(--fs-meta); color: var(--muted); margin-top: var(--sp-2); }
+.sources .out { color: var(--warn); font-weight: 600; }
+.aacts { display: flex; flex-wrap: wrap; gap: var(--sp-3); margin-top: var(--sp-1); font-size: var(--fs-meta); }
+.act { font-size: var(--fs-sec); color: var(--muted); display: flex; flex-direction: column; gap: 2px; }
+.act span::before { content: "✓ "; color: var(--ok); }
+.act span.now::before { content: "⟳ "; color: var(--s-running); }
+.caret { display: inline-block; width: .5em; height: 1em; vertical-align: -2px; background: var(--fg); opacity: .6; }
+@media (prefers-reduced-motion: no-preference) { .caret { animation: blink 1s steps(2) infinite; } }
+@keyframes blink { 50% { opacity: 0; } }
+.joinline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-sec); border: 1px dashed var(--line); border-radius: var(--r-1); padding: var(--sp-2) var(--sp-3); max-width: 46rem; }
+.fold { align-self: center; font-size: var(--fs-sec); }
+.wrongnote { font-size: var(--fs-sec); border-left: 3px solid var(--warn); padding-left: var(--sp-2); color: var(--muted); max-width: 46rem; }
+
+.pcard { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--r-1); padding: var(--sp-3); margin-top: var(--sp-2); max-width: 46rem; min-width: 0; }
+.pcard.st-taken { border-left-color: var(--ok); }
+.pcard.st-stale, .pcard.st-wait { border-left-color: var(--warn); }
+.pcard.st-dismissed, .pcard.st-expired { border-left-color: var(--line); opacity: .8; }
+.pcard .kind { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-meta); color: var(--muted); }
+.pcard h4 { font-size: var(--fs-body); margin-top: 2px; overflow-wrap: anywhere; }
+.pcard .tgt { font-size: var(--fs-sec); margin-top: 2px; overflow-wrap: anywhere; }
+.pcard .why { font-size: var(--fs-sec); color: var(--muted); margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px dashed var(--line); }
+.pcard .why b { color: var(--fg); font-weight: 600; }
+.pcard .out { font-size: var(--fs-meta); color: var(--warn); margin-top: var(--sp-1); }
+.pcard .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); align-items: center; }
+.pcard .res { font-size: var(--fs-sec); margin-top: var(--sp-2); }
+.pcard .res.ok::before { content: "✓ "; color: var(--ok); font-weight: 700; }
+.pcard .res.warn::before { content: "! "; color: var(--warn); font-weight: 700; }
+.ba { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ba s { color: var(--muted); }
+.draft { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--line); border-radius: var(--r-1); font-size: var(--fs-sec); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dry { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-1); background: var(--s-ready-bg); color: var(--s-ready); font-size: var(--fs-sec); font-weight: 600; }
+.dry small { display: block; font-weight: 400; color: var(--muted); }
+.stalebox { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-1); background: var(--s-owner-bg); color: var(--s-owner); font-size: var(--fs-sec); }
+.grp { border-top: 1px solid var(--line); margin-top: var(--sp-2); padding-top: var(--sp-1); }
+.grp > .gh { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.grp label { display: flex; align-items: center; gap: var(--sp-2); flex: 1; min-width: 0; font-weight: 600; font-size: var(--fs-sec); }
+.grp label small { font-weight: 400; color: var(--muted); }
+.grp input[type="checkbox"] { width: 18px; height: 18px; flex: none; accent-color: var(--accent); }
+.ops { list-style: none; padding: 0 0 0 26px; font-size: var(--fs-sec); }
+.ops li { display: flex; align-items: flex-start; gap: var(--sp-2); padding: 3px 0; overflow-wrap: anywhere; }
+.ops li.gone { color: var(--muted); text-decoration: line-through; }
+.dec { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); align-items: center; padding: var(--sp-2) 0; }
+.dec + .dec { border-top: 1px solid var(--line); }
+.dec .q { font-weight: 600; }
+.dec small { color: var(--muted); font-size: var(--fs-sec); display: block; }
+.yn { display: inline-flex; gap: var(--sp-1); }
+.yn button { min-width: 3.4rem; }
+.errcard { border: 1px solid var(--bad); border-radius: var(--r-1); padding: var(--sp-3); max-width: 46rem; }
+.errcard h4 { font-size: var(--fs-body); }
+.errcard .acts { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-2); align-items: center; }
+.quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); margin-top: var(--sp-2); font-size: var(--fs-sec); }
+.quick .ref { white-space: normal; }
+.as-wrap.single .pcard, .as-wrap.single .joinline { max-width: none; }
+.sugg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin: var(--sp-3) 0; }
+.sugg button { text-align: left; }
+.composer { position: sticky; bottom: 0; z-index: 4; background: var(--bg); border-top: 1px solid var(--line); margin-top: var(--sp-4); padding: var(--sp-2) 0 var(--sp-1); }
+.composer .ctx { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--fs-meta); color: var(--muted); margin-bottom: var(--sp-1); }
+.composer form { display: flex; gap: var(--sp-2); align-items: flex-end; }
+.composer textarea { flex: 1; min-width: 0; min-height: var(--target); max-height: 9rem; resize: vertical; padding: .55rem .6rem; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); font-size: max(16px, 1rem); }
+.composer .hint { font-size: var(--fs-meta); color: var(--muted); margin-top: 2px; }
+.composer .left { color: var(--warn); font-weight: 600; }
+.pagecol h2 { font-size: var(--fs-title); }
+.panel { border: 1px solid var(--line); border-radius: var(--r-2); background: var(--bg); padding: var(--sp-3); position: sticky; top: 4rem; }
+.panel > .ph { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.panel > .ph h3 { font-size: var(--fs-body); flex: 1; }
+.fakeimg { display: grid; place-items: center; height: 9rem; border: 1px solid var(--line); border-radius: var(--r-1); background: repeating-linear-gradient(45deg, var(--s-queued-bg), var(--s-queued-bg) 10px, var(--card) 10px, var(--card) 20px); color: var(--muted); font-size: var(--fs-sec); margin: var(--sp-2) 0; }
+
+@container (max-width: 1099px) {
+  .app-head nav, .app-head .needs { display: none; }
+  .app-head .sp { display: block; }
+  main { padding-bottom: 1rem; }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: sticky; bottom: 0; z-index: 6; background: var(--bg); border-top: 1px solid var(--line); }
+  .tabbar span { min-height: var(--target); display: grid; place-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .tabbar span.on { color: var(--fg); font-weight: 600; box-shadow: inset 0 2px 0 var(--accent); }
+  .as-wrap, .as-wrap.withpage { grid-template-columns: minmax(0, 1fr); }
+  .tlist { position: static; }
+  .as-wrap.inthread .tlist { display: none; }
+  .upbar { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sec); margin: -0.4rem 0 var(--sp-2); }
+  .upbar a { display: inline-flex; align-items: center; min-height: var(--target); }
+  button, .gear, .strip a, .tl-item { min-height: var(--target); }
+  .gear { display: inline-grid; place-items: center; min-width: var(--target); }
+  .linkish { min-height: var(--target); display: inline-flex; align-items: center; }
+  .grp > .gh { min-height: var(--target); }
+  .grp label { min-height: var(--target); }
+  .ops li label { min-height: var(--target); }
+  .ops { padding-left: 0; }
+  .msg.owner { max-width: 92%; }
+  .sugg { grid-template-columns: 1fr; }
+  .dec { grid-template-columns: 1fr; }
+  .composer { bottom: var(--target); }
+  .scrim { place-items: end center; padding: 0; }
+  .sheet { border-radius: var(--r-2) var(--r-2) 0 0; }
+  .panel { position: static; border: 0; padding: 0; }
+  .withpage .pagecol.hideonphone { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="mockbar" role="group" aria-label="Mockup controls">
+  <span><b>Mockup</b> · Assistant · sample data, nothing is sent</span>
+  <span class="seg" role="group" aria-label="View">
+    <button type="button" data-view="empty">Empty</button>
+    <button type="button" data-view="status">1 Status</button>
+    <button type="button" data-view="idea">3 Idea</button>
+    <button type="button" data-view="analysis">4 Analysis</button>
+    <button type="button" data-view="result">4 Result + batch</button>
+    <button type="button" data-view="stale">Stale card</button>
+    <button type="button" data-view="rule">5 Rule</button>
+    <button type="button" data-view="streaming">Streaming</button>
+    <button type="button" data-view="quota">Error: quota</button>
+    <button type="button" data-view="long">Long thread</button>
+    <button type="button" data-view="panel">From a page</button>
+  </span>
+  <span class="seg" role="group" aria-label="Device">
+    <button type="button" data-device="desktop" aria-pressed="true">Desktop</button>
+    <button type="button" data-device="phone" aria-pressed="false">Phone 390</button>
+  </span>
+  <span class="seg" role="group" aria-label="Theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </span>
+</div>
+<div class="device" id="device">
+  <div id="notice" class="notice" role="status" hidden></div>
+  <header class="app-head">
+    <h1>fanin</h1>
+    <nav aria-label="Views">
+      <a href="#empty">Pipeline</a><a href="#empty">Queue</a><a href="#empty">Stats</a><a href="#empty">Hosts</a><a href="#empty" class="active" aria-current="page">Assistant</a>
+    </nav>
+    <span class="sp"></span>
+    <a class="hpill needs" href="#status" data-stub="Needs you">Needs you (2)</a>
+    <a class="gear" href="#empty" data-stub="Settings" aria-label="Settings" title="Settings">⚙</a>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <div class="tabbar" aria-hidden="true"><span>Now</span><span>Projects</span><span>Queue</span><span>Stats</span><span class="on">Ask</span></div>
+  <div id="overlay"></div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const state = { view: 'empty', cards: {}, wrong: {}, extra: {}, dec: { d1: true, d2: true, d3: false }, groups: { A: true, B: true, C: true, D: true, E: true }, open: {}, rechecked: false, applied: '', streamDone: false, analysis: 'open', showOld: false };
+const q = new URLSearchParams(location.search);
+const FREEZE = q.get('freeze') === '1';
+
+const THREADS = [
+  ['status', 'What is running, and what waits for me?', '2 turns · 2 min ago'],
+  ['rule', 'Why did four tasks start at once?', 'Queue · shop · 1 h ago'],
+  ['analysis', 'How can tasks in shop run in parallel?', 'shop · analysis shop-512 · 3 h ago'],
+  ['idea', 'Estimate how long a task will take', 'yesterday'],
+  ['long', 'Checkout release week', '26 of 30 turns · yesterday'],
+];
+const TITLES = { empty: 'New thread', status: THREADS[0][1], rule: THREADS[1][1], analysis: THREADS[2][1], idea: THREADS[3][1], long: THREADS[4][1], streaming: 'Why is shop-438 still gating?', quota: 'Is the fix lane free?' };
+
+const STATE_PILL = { running: 'p-run', gating: 'p-gate', queued: 'p-mute', owner: 'p-owner', done: 'p-ok' };
+function ref(id, label, st) { return '<a class="ref" href="#' + state.view + '" data-stub="' + id + '">' + id + (label ? ' <small>' + label + '</small>' : '') + (st ? ' <small>· ' + st + '</small>' : '') + '</a>'; }
+function pill(text, cls) { return '<span class="pill ' + cls + '">' + text + '</span>'; }
+function owner(text, extra) { return '<div class="msg owner"><span class="who">You</span>' + text + (extra || '') + '</div>'; }
+function as(html, src, id, outside) {
+  return '<div class="msg as"><span class="who">Assistant</span>' + html
+    + '<p class="sources">Read: ' + src + (outside ? ' · <span class="out">includes text from outside fanin</span>' : '') + '</p>'
+    + (id ? '<div class="aacts">' + (state.wrong[id] ? '<span class="muted">! Marked wrong by you</span>' : '<button type="button" class="linkish" data-wrong="' + id + '">This is wrong</button>') + '<button type="button" class="linkish" data-stub="Ask again with opus: about 60 000 tokens">Ask again with opus</button></div>' : '')
+    + '</div>';
+}
+function strip() {
+  return '<div class="strip" aria-label="Status now, from fanin, no model">'
+    + '<a href="#status" data-stub="Pipeline"><span class="dot" style="--pc:var(--s-running)"></span><b>3</b> running</a>'
+    + '<a class="owner" href="#status" data-stub="Needs you">! <b>2</b> need you</a>'
+    + '<a href="#status" data-stub="shop-440">next: shop-440</a>'
+    + '<a href="#status" data-stub="Projects">✓ main green in 3 of 3</a>'
+    + '<span class="by">From fanin at 14:02, without a model.</span></div>';
+}
+
+/* cards */
+function card(id, o) {
+  const st = state.cards[id] || o.state || 'open';
+  let h = '<article class="pcard st-' + st + '" aria-labelledby="h-' + id + '"><div class="kind"><span>' + o.kind + '</span>'
+    + (o.notrec ? pill('! not recommended', 'p-warn') : '') + (st === 'stale' ? pill('! stale', 'p-warn') : '') + (st === 'taken' ? pill('✓ done', 'p-ok') : '') + (st === 'wait' ? pill('! waits for your approval', 'p-owner') : '') + (st === 'dismissed' ? pill('dismissed', 'p-mute') : '') + (st === 'expired' ? pill('expired', 'p-mute') : '') + '</div>'
+    + '<h4 id="h-' + id + '">' + o.title + '</h4>' + (o.tgt ? '<p class="tgt">' + o.tgt + '</p>' : '') + (o.body || '')
+    + (o.why ? '<p class="why"><b>Why the assistant suggests it:</b> ' + o.why + '</p>' : '') + (o.outside ? '<p class="out">! This turn read text from outside fanin (' + o.outside + '). Check the target.</p>' : '');
+  if (st === 'open') h += '<div class="acts"><button type="button" class="primary" data-take="' + id + '">' + o.take + '</button><button type="button" data-dismiss="' + id + '">Dismiss</button>' + (o.note ? '<span class="muted" style="font-size:var(--fs-meta)">' + o.note + '</span>' : '') + '</div>';
+  else if (st === 'taken') h += '<p class="res ok" tabindex="-1" id="res-' + id + '">' + o.done + '</p>' + (o.undo ? '<div class="acts"><button type="button" data-undo="' + id + '">' + o.undo + '</button></div>' : '');
+  else if (st === 'wait') h += '<p class="res warn" tabindex="-1" id="res-' + id + '">Asked at 14:07. Nothing changed yet: it needs your approval within 15 minutes.</p><div class="acts"><button type="button" class="primary" data-approve="' + id + '">Approve…</button><button type="button" data-deny="' + id + '">Deny</button><span class="muted" style="font-size:var(--fs-meta)">The assistant cannot approve.</span></div>';
+  else if (st === 'stale') h += '<div class="stalebox">' + o.staleWhy + ' Nothing was run.</div><div class="acts"><button type="button" data-look="' + id + '">Look again</button><button type="button" data-dismiss="' + id + '">Dismiss</button></div>';
+  else if (st === 'gone') h += '<p class="res ok">No longer needed: ' + o.goneWhy + '</p>';
+  else if (st === 'undone') h += '<p class="res ok">' + o.undone + '</p>';
+  return h + '</article>';
+}
+const CARDS = {
+  concept: { kind: 'New task · fanin · shape task', title: 'Concept: expected duration as a range in the Queue view', body: '<div class="draft">Question: should the Queue view show how long a ready task is expected to take?\nShow a range (p50 to p90 of the last 30 days, same project, shape and model), never one number.\nDeliver: concept, mockup for phone and desktop, and what Stats already serves for it.\nOut of scope: an estimate per single task.</div>', why: 'you kept the cheaper version of the idea.', take: 'Open in New task…', note: 'Nothing is queued until you submit the form.', done: 'Queued by you at 14:11 as <a class="ref" href="#idea" data-stub="fanin-1183">fanin-1183 <small>· queued</small></a>.' },
+  analysis: { kind: 'Start analysis · shop', title: 'Re-cut the queue of shop for parallel work', tgt: 'An analysis task with a checkout of shop · model opus · about 20 min · at most 400 000 tokens · takes one worker slot at high priority', body: '<p class="tgt muted">1 of 4 analyses used in the last 24 hours. The result will wait in Needs you.</p>', why: 'the scopes overlap on paper, but which files really collide is only in the repository.', take: 'Start analysis', done: 'Queued by you at 11:02 as <a class="ref" href="#result" data-view="result">shop-512 <small>· analysis</small></a>.' },
+  setting: { kind: 'Setting · shop', title: 'shop: at most 2 tasks at once', tgt: '<span class="ba">max parallel <s>3</s> → <b>2</b></span> · source after the tap: set here (the config file says 3)', body: '<p class="tgt muted">Running tasks are not stopped. The third slot is not filled again. The fix lane keeps its own slot.</p>', why: 'you said "at most two in shop".', take: 'Set to 2', done: 'Set by you at 13:05. shop runs at most 2 tasks at once.', undo: 'Undo: back to 3', undone: 'Undone by you at 13:06. shop is back to 3.' },
+  spec: { kind: 'New task · shop · spec', title: 'Rule: workers merge the base branch before each push', body: '<div class="draft">Add to the worker instructions of shop: "Before each push, merge the base branch into your branch and run the checks again."\nAdd the acceptance line to the spec.\nScope: docs and the instructions file only.</div>', why: 'you said "branches should stay in sync with main". As a task it is reviewed and lands in the repository, where workers read it.', take: 'Open in New task…', note: 'Nothing is queued until you submit the form.', done: 'Queued by you at 13:07 as <a class="ref" href="#rule" data-stub="shop-518">shop-518 <small>· queued</small></a>.' },
+  cancel431: { kind: 'Cancel · shop', notrec: true, title: 'Cancel shop-431', tgt: ref('shop-431', 'checkout: address form', 'gating, green'), why: 'you asked for it. I advise against it: the task is not stuck, its PR is green and waits for your go.', take: 'Ask to cancel…', note: 'Needs your approval afterwards.', done: 'Cancelled by you at 14:08.' },
+  go431: { kind: 'Go · shop', title: 'Go for shop-431', tgt: ref('shop-431', 'checkout: address form', 'gating, green') + ' · PR #212 at head 4f2a9c1', why: 'all three checks are green and the review says ready.', take: 'Ask for the go…', note: 'Needs your approval afterwards.', done: 'Go given by you at 14:09. The merge runs.' },
+  resume429: { kind: 'Resume · shop', state: 'stale', title: 'Resume shop-429', tgt: ref('shop-429', 'cart: rounding', 'paused'), why: 'the worker stopped on a network error that has passed.', take: 'Resume shop-429', staleWhy: 'shop-429 changed since this card was made: fanin resumed it at 14:05 (autopilot, 1 of 2).', goneWhy: 'shop-429 is running again since 14:05.', done: 'Resumed by you.' },
+  approve88: { kind: 'Answer · docs-site', title: 'Answer "Approve the mockup?" with Approve', tgt: ref('docs-site-88', 'mockup: pricing page', 'waits for you') + ' · the gate reads the PR again and merges', why: 'it matches the task: three plans, the yearly switch, both themes.', outside: 'the PR body of #57', take: 'Approve the mockup', done: 'Answered by you at 14:15: Approve. The gate reads the PR again.' },
+  title88: { kind: 'New task · docs-site · shape task', title: 'Show the plan title on each pricing card', tgt: 'waits for ' + ref('docs-site-88', '', ''), body: '<div class="draft">Each pricing card shows its plan title above the price, in both themes and on the phone.\nFollows the approved mockup of docs-site-88.</div>', why: 'you want the title, and it is a small change that need not hold the mockup back.', take: 'Open in New task…', note: 'Nothing is queued until you submit the form.', done: 'Queued by you at 14:16 as <a class="ref" href="#panel" data-stub="docs-site-91">docs-site-91 <small>· waits for docs-site-88</small></a>.' },
+  cancel433: { kind: 'Cancel · shop', title: 'Cancel shop-433, replaced by shop-514, shop-515 and shop-516', tgt: ref('shop-433', 'checkout: rework', 'queued') + ' · its dependents move to the three new tasks', why: 'the change set splits it into three tasks. A cancel is never part of a change set.', take: 'Ask to cancel…', note: 'Needs your approval afterwards.', done: 'Cancelled by you.' },
+};
+
+/* change set */
+const GROUPS = [
+  ['A', 'Narrow scopes', 18, 'scopes', 'd1', [['shop-434', 'allowed paths', 'src/checkout/**', 'src/checkout/form/**'], ['shop-435', 'allowed paths', 'src/checkout/**', 'src/checkout/payment/**'], ['shop-437', 'allowed paths', 'src/checkout/**', 'src/checkout/summary/**']]],
+  ['B', 'Waits that follow the new scopes', 22, 'waits', 'd1', [['shop-435', 'waits for', 'shop-434', 'nothing'], ['shop-439', 'waits for', 'shop-435, shop-437', 'shop-437'], ['shop-441', 'waits for', 'shop-434', 'shop-514']]],
+  ['C', 'Order: independent tasks first', 31, 'moves', '', [['shop-440', 'pick', '#9', '#2'], ['shop-428', 'pick', '#3', '#6'], ['shop-442', 'pick', '#12', '#4']]],
+  ['D', 'Split shop-433 into three tasks', 6, 'new tasks', 'd1', [['shop-514', 'new', '', 'checkout form: validation'], ['shop-515', 'new', '', 'checkout payment: retry'], ['shop-516', 'new', '', 'checkout summary: totals']]],
+  ['E', 'The two migrations one after the other', 5, 'priorities', 'd2', [['shop-443', 'priority', 'normal', 'high'], ['shop-444', 'waits for', 'nothing', 'shop-443'], ['shop-444', 'priority', 'normal', 'high']]],
+];
+const GONE = { 'shop-437': 'started', 'shop-439': 'started', 'shop-428': 'merged' };
+function gcount(g) { return g[2] - (state.rechecked && g[5].some(o => GONE[o[0]]) ? 1 : 0); }
+function setCount() { let n = 0, all = 0; GROUPS.forEach(g => { const c = gcount(g); all += c; if (state.groups[g[0]]) n += c; }); return [n, all]; }
+function changeSet(stale) {
+  const cnt = setCount(), n = cnt[0], all = cnt[1];
+  const isStale = stale && !state.rechecked;
+  const st = state.applied;
+  let h = '<article class="pcard st-' + (st === 'applied' ? 'taken' : isStale ? 'stale' : 'open') + '" aria-labelledby="h-set"><div class="kind"><span>Change set · shop · from analysis shop-512</span>' + (isStale ? pill('! stale', 'p-warn') : '') + (st === 'applied' ? pill('✓ applied', 'p-ok') : '') + '</div>'
+    + '<h4 id="h-set">' + all + ' changes in shop</h4><p class="tgt">' + [2, 1, 0, 3, 4].map(i => gcount(GROUPS[i]) + ' ' + GROUPS[i][3]).join(' · ') + (state.rechecked ? ' · <b>3 dropped by the re-check</b>' : '') + '</p>';
+  if (isStale) {
+    h += '<div class="stalebox"><b>The queue of shop moved since 14:02:</b> 2 tasks started, 1 merged. 79 of 82 changes still apply. Nothing was applied.</div>'
+      + '<ul class="ops" style="margin-top:8px;padding-left:0"><li><span><s>shop-437 · scope</s> <span class="muted">· it started at 14:20</span></span></li><li><span><s>shop-439 · waits</s> <span class="muted">· it started at 14:31</span></span></li><li><span><s>shop-428 · move</s> <span class="muted">· it merged at 14:26</span></span></li></ul>'
+      + '<div class="acts"><button type="button" class="primary" data-recheck>Re-check: drop the 3, keep 79</button><button type="button" data-stub="Ask again: a new turn reads the queue as it is now">Ask again</button></div><p class="muted" style="font-size:var(--fs-meta);margin-top:6px">Re-check is done by fanin, not by the model. It only drops changes; it never adds one.</p></article>';
+    return h;
+  }
+  if (st === 'applied') {
+    h += '<p class="res ok" tabindex="-1" id="res-set">Applied by you at 14:40: ' + state.appliedN + ' changes in one step. Ready tasks 2 → ' + readyAfter() + '.</p>'
+      + '<div class="acts"><button type="button" data-setundo>Undo (the queue is unchanged since)</button><span class="muted" style="font-size:var(--fs-meta)">Undo takes back moves, waits, scopes and priorities. The ' + (state.groups.D ? '6 new tasks stay: cancel them one by one.' : 'set added no task.') + '</span></div></article>';
+    return h;
+  }
+  if (st === 'undone') h += '<p class="res ok" tabindex="-1" id="res-set">Undone by you at 14:41. The queue is as before' + (state.groups.D ? ', plus the 6 new tasks' : '') + '.</p>';
+  h += '<div class="dry">Dry run: ' + n + ' apply, 0 refused · ready tasks 2 → ' + readyAfter() + ' · no cycle in the waits · the fix lane is untouched<small>Computed by fanin on the queue as it is now (revision ' + (state.rechecked ? '1 912' : '1 907') + '), not by the model.</small></div>';
+  GROUPS.forEach(g => {
+    const on = state.groups[g[0]], open = state.open[g[0]];
+    const tied = g[4] ? ' <small>· follows decision ' + g[4].slice(1) + '</small>' : '';
+    h += '<div class="grp"><div class="gh"><label><input type="checkbox" data-group="' + g[0] + '"' + (on ? ' checked' : '') + '> <span>' + g[1] + ' <small>· ' + gcount(g) + ' ' + g[3] + '</small>' + tied + '</span></label><button type="button" class="linkish" data-open="' + g[0] + '" aria-expanded="' + !!open + '">' + (open ? 'Hide' : 'Show') + '</button></div>';
+    if (open) h += '<ul class="ops">' + g[5].map(o => (state.rechecked && GONE[o[0]]) ? '<li class="gone">' + o[0] + ' · dropped: ' + GONE[o[0]] + '</li>' : '<li><label style="display:flex;gap:8px;align-items:center"><input type="checkbox"' + (on ? ' checked' : '') + ' aria-label="' + o[0] + ' ' + o[1] + '"> <span><b>' + o[0] + '</b> ' + o[1] + ': ' + (o[2] ? '<span class="ba"><s>' + o[2] + '</s> → ' + o[3] + '</span>' : o[3]) + '</span></label></li>').join('') + '<li><button type="button" class="linkish" data-stub="The full list of this group">Show all ' + gcount(g) + '</button></li></ul>';
+    h += '</div>';
+  });
+  if (!state.groups.A && state.groups.B) h += '<p class="out">! "Waits that follow the new scopes" needs "Narrow scopes". Tick both or neither.</p>';
+  h += '<div class="acts"><button type="button" class="primary" data-apply' + (n === 0 || (!state.groups.A && state.groups.B) ? ' disabled' : '') + '>Apply ' + n + ' of ' + all + '</button><button type="button" data-stub="Dismissed">Dismiss</button><span class="muted" style="font-size:var(--fs-meta)">One step per project: all ' + n + ' apply or none.</span></div></article>';
+  return h;
+}
+function readyAfter() { return 2 + (state.groups.A && state.groups.B ? 2 : 0) + (state.groups.C ? 1 : 0); }
+
+/* views */
+function composer(o) {
+  o = o || {};
+  if (o.closed) return '<div class="composer"><p class="muted" style="font-size:var(--fs-sec)">This thread reached 30 turns and is closed. <button type="button" class="linkish" data-view="empty">Continue in a new thread</button> (the context comes along, the text does not).</p></div>';
+  return '<div class="composer">' + (o.ctx ? '<div class="ctx"><span>About:</span><span class="chip">' + o.ctx + ' <button type="button" class="linkish" style="min-height:0" data-stub="Context removed" aria-label="Remove context ' + o.ctx + '">×</button></span></div>' : '')
+    + '<form id="ask"><label class="sr-only" for="msg">Message to the assistant</label><textarea id="msg" rows="1" placeholder="Ask fanin…"' + (o.busy ? ' disabled' : '') + '></textarea>'
+    + '<button type="button" data-stub="Attach a picture: png, jpeg or webp, up to 5 MB" aria-label="Attach a picture" title="Attach a picture">＋</button>'
+    + (o.busy ? '<button type="button" data-stopturn>Stop</button>' : '<button type="submit" class="primary">Send</button>') + '</form>'
+    + '<p class="hint">' + (o.left ? '<span class="left">! ' + o.left + ' turns left in this thread.</span> ' : '') + 'It reads and proposes. You tap. <span class="num">' + (o.used || 12) + ' of 100</span> turns used in 24 hours.</p></div>';
+}
+function page(view, inner, comp) {
+  const list = '<aside class="tlist" aria-label="Threads"><h2>Threads</h2><button type="button" class="tl-item primary" data-view="empty">＋ New thread</button>'
+    + THREADS.map(t => '<button type="button" class="tl-item" data-view="' + t[0] + '" aria-current="' + (t[0] === view) + '"><b>' + t[1] + '</b><small>' + t[2] + '</small></button>').join('') + '<p class="muted" style="font-size:var(--fs-meta);margin-top:8px">A closed thread is deleted 30 days after it closed.</p></aside>';
+  const head = view === 'empty' ? '' : '<div class="upbar"><a href="#empty" data-view="empty">‹ Threads</a></div><div class="phead"><h2>' + TITLES[view] + '</h2><span class="sp"></span><button type="button" data-stub="Thread closed: its open cards expire">Close thread</button></div>';
+  return '<div class="as-wrap' + (view === 'empty' ? '' : ' inthread') + '">' + list + '<section aria-label="Thread">' + head + '<div class="thread" role="log" aria-label="Conversation" aria-busy="' + (view === 'streaming' && !state.streamDone) + '">' + inner + (state.extra[view] || '') + '</div>' + comp + '</section></div>';
+}
+const V = {};
+V.empty = () => page('empty', '<div><div class="phead"><h2>Ask fanin</h2></div><p class="pmeta">It reads status, tasks, events, stats and specs. Every change is a card you tap. Nothing here waits for you: what waits is in Needs you.</p>' + strip()
+  + '<div class="sugg">' + [['status', 'What is running, and what waits for me?'], ['streaming', 'Why is shop-438 still gating?'], ['idea', 'I have an idea. Does it make sense?'], ['analysis', 'How can tasks in shop run more in parallel?']].map(s => '<button type="button" data-view="' + s[0] + '">' + s[1] + '</button>').join('') + '</div></div>', composer({ used: 11 }));
+V.status = () => page('status', owner('What is running, and what waits for me?')
+  + as('<p>Three tasks are running and two things wait for you.</p><ul><li>' + ref('shop-431', 'checkout: address form', 'gating') + ' is green and waits for your go.</li><li>' + ref('docs-site-88', 'mockup: pricing page', 'waits for you') + ' asks you to approve a mockup.</li></ul><p>Running: ' + ref('shop-436', '', '') + ' ' + ref('shop-438', '', '') + ' ' + ref('fanin-1180', '', '') + '. Next to start is ' + ref('shop-440', '', 'queued') + '. It waits for a free slot, not for you.</p>'
+    + '<div class="card" style="margin-top:8px"><h3>Needs you (2)</h3><p class="lead">The list itself, not a retelling.</p><div class="quick">' + pill('! go', 'p-owner') + ref('shop-431', 'checkout: address form', '') + '<button type="button" class="linkish" data-stub="Opens the item in Needs you">Open</button></div><div class="quick">' + pill('! approval: mockup', 'p-owner') + ref('docs-site-88', 'mockup: pricing page', '') + '<button type="button" class="linkish" data-view="panel">Open</button></div></div>', 'status 14:02 · why shop-440', 's1')
+  + owner('And the other project?')
+  + as('<p>docs-site: one task runs, ' + ref('docs-site-90', 'search: index', 'running 12 min') + '. Nothing is queued behind it. The only thing that waits there is the mockup above.</p>', 'status 14:03 · tasks of docs-site', 's2'), composer());
+V.idea = () => page('idea', owner('I would like fanin to estimate how long a task will take before it starts. Does that make sense?')
+  + as('<p><b>Partly. An estimate per task is not worth building; a range per kind of task is.</b></p><p>For it:</p><ul><li>You plan around it, and Stats already holds the times per project, shape and model: ' + ref('Stats', 'cycle time', '') + '.</li></ul><p>Against it:</p><ul><li>The spread is wide. In shop the last 30 days were 41 min at p50 and 3 h 10 min at p90. One number would be wrong most of the time, and a wrong number costs trust.</li><li>The long tail is waiting (gate, review, you), not work. An estimate would have to guess your day.</li></ul><p>The cheaper version: show the p50 to p90 range beside each ready task in the Queue view. No model, no new data.</p><p>If you want it, this is the concept task:</p>' + card('concept', CARDS.concept), 'stats cycle_time by shape · spec stats · spec ui (Queue view) · open tasks of fanin', 'i1'), composer());
+V.analysis = () => page('analysis', owner('How can tasks in shop run in parallel without more conflicts?')
+  + as('<p>What I can see from here:</p><ul><li>14 tasks are queued in shop. 9 of them have <code>src/checkout/**</code> in their scope, so they run one after the other.</li><li>3 conflicts in the last 7 days, all on the same file.</li><li>shop may run 3 tasks at once and used 1.4 on average.</li></ul><p>What I cannot see: the files themselves. Whether those 9 tasks really touch the same code needs the repository. That is an analysis, not an answer in a chat.</p>' + card('analysis', CARDS.analysis), 'queue of shop · tasks of shop (scopes) · events of shop, 7 days · stats slot occupancy', 'a1')
+  + ((state.cards.analysis === 'taken') ? '<div class="joinline">' + pill('✓ result ready', 'p-ok') + '<span>Analysis ' + ref('shop-512', '', '') + ' finished after 18 min. Its result waits in Needs you.</span><button type="button" class="linkish" data-view="result">Open the result</button></div>' : ''), composer({ ctx: 'project shop' }));
+function decisions() {
+  const D = [['d1', 'Split src/checkout into form, payment and summary scopes?', true, '9 queued tasks share one scope but touch three separate folders.'], ['d2', 'Run the two migrations one after the other?', true, 'Both rewrite the same table; in parallel one of them always conflicts.'], ['d3', 'Raise shop to 4 tasks at once?', false, 'The conflicts come from scopes, not from slots. 3 were never all in use.']];
+  return '<section class="card" aria-labelledby="h-dec"><h3 id="h-dec">Decisions (3)</h3><p class="lead">Yours. Each answer ticks or unticks its part of the change set below. No model runs in between.</p>'
+    + D.map((d, i) => '<div class="dec"><div><span class="q">' + (i + 1) + '. ' + d[1] + '</span><small>Recommended: <b>' + (d[2] ? 'Yes' : 'No') + '</b>. ' + d[3] + '</small></div><div class="yn" role="group" aria-label="Decision ' + (i + 1) + '"><button type="button" data-dec="' + d[0] + ':1" aria-pressed="' + (state.dec[d[0]] === true) + '">Yes</button><button type="button" data-dec="' + d[0] + ':0" aria-pressed="' + (state.dec[d[0]] === false) + '">No</button></div></div>').join('')
+    + (state.dec.d3 ? '<p class="out">! "4 tasks at once" is a setting, not part of the change set. It gets its own card after you apply.</p>' : '') + '</section>';
+}
+function resultPage(stale) {
+  return '<div class="as-wrap single"><section><div class="upbar"><a href="#analysis" data-view="analysis">‹ shop</a></div><p class="muted" style="font-size:var(--fs-sec)">Projects / shop / shop-512</p><div class="phead"><h2>Analysis: re-cut the queue of shop</h2>' + pill('! waits for you', 'p-owner') + '<span class="sp"></span><button type="button" data-view="analysis">Ask about this</button></div>'
+    + '<p class="pmeta">shop-512 · analysis · finished 14:02 after 18 min · opus · 312 000 tokens · started by you from a thread</p>'
+    + '<section class="card"><h3>What it found</h3><p>Nine queued tasks are serialised by one wide scope although they touch three separate folders. With narrower scopes five tasks are ready at once instead of two. One task, shop-433, spans all three folders and should be split.</p><p style="margin-top:8px"><a href="#result" data-stub="The stored result page, sandboxed, opens in the task page">Open the full report</a> <span class="muted">· written by the analysis worker</span></p></section>'
+    + decisions() + changeSet(stale)
+    + ((state.applied === 'applied' && state.groups.D) ? card('cancel433', CARDS.cancel433) : '<p class="muted" style="font-size:var(--fs-sec);margin-top:8px">After the new tasks exist, a separate card offers to cancel shop-433. A cancel is never part of a change set.</p>')
+    + '</section></div>';
+}
+V.result = () => resultPage(false);
+V.stale = () => resultPage(true);
+V.rule = () => page('rule', owner('Why did four tasks start at once yesterday? I want at most two in shop, and branches should stay in sync with main.')
+  + as('<p>Four ran because shop allows 3 tasks at once and the fix lane has a slot of its own. At 21:14 a fix for the red main came in and took that slot: ' + ref('shop-427', 'fix: flaky cart test', 'done') + '.</p><p><b>The second half sounds like two rules. They are not kept unless you keep them</b>: a thread is deleted after 30 days.</p>' + card('setting', CARDS.setting) + card('spec', CARDS.spec), 'events of shop, yesterday · effective settings of shop · spec sched-admission (fix lane)', 'r1'), composer({ ctx: 'Queue · shop' }));
+V.streaming = () => page('streaming', owner('Why is shop-438 still gating?')
+  + (state.streamDone
+    ? as('<p>shop-438 is green on two of three checks. The third, <code>e2e</code>, has been running for 11 minutes; its usual time is 9 to 14. Nothing is stuck and nothing waits for you.</p>' + (state.stopped ? '<p class="muted">Stopped by you. The answer ends here.</p>' : ''), 'status 14:04 · task shop-438 · why shop-438 · stats ci duration', 'st1')
+    : '<div class="msg as"><span class="who">Assistant</span><div class="act" role="status"><span>read status</span><span>read task shop-438</span><span class="now">reading why shop-438</span></div><p style="margin-top:8px">shop-438 is green on two of three checks. The third, <code>e2e</code>, has been running for 11 minutes; its usual time is <span class="caret" aria-hidden="true"></span></p></div>'), composer({ busy: !state.streamDone, ctx: 'task shop-438' }));
+V.quota = () => page('quota', owner('Is the fix lane free?')
+  + '<div class="errcard" role="alert"><h4>✕ No answer: the model quota is used up until 16:40 UTC</h4><p class="lead" style="margin-top:4px">Two worker runs wait for the same quota, and workers come first. Your message is kept. Nothing retries by itself.</p><div class="acts"><button type="button" data-stub="Still used up until 16:40 UTC">Retry</button><span class="muted" style="font-size:var(--fs-meta)">fanin itself is not affected.</span></div></div>'
+  + '<div><p class="lead" style="margin-bottom:6px">Without the model, from fanin:</p>' + strip() + '<div class="quick"><a href="#quota" data-stub="Needs you">Needs you</a><a href="#quota" data-stub="Queue, fix lane">Queue: fix lane</a><a href="#quota" data-stub="Digest">Digest</a><a href="#quota" data-stub="New task">New task</a></div><p class="lead" style="margin-top:6px">Everything a card does, these views do.</p></div>', composer());
+V.long = () => page('long', (state.showOld ? '<p class="fold muted">Turns 1 to 22 would be listed here.</p>' : '<button type="button" class="fold linkish" data-showold>Show 22 earlier turns</button>')
+  + owner('Resume shop-429, it has been paused since noon.')
+  + as('<p>It stopped on a network error at 12:02 that has passed.</p>' + card('resume429', CARDS.resume429), 'task shop-429 · events of shop-429', 'l1')
+  + owner('The cart totals are off by a cent on the summary page.', '<br><span class="shot">▣ screenshot-1.png · 212 kB</span>')
+  + as('<p>That looks like the open task ' + ref('shop-429', 'cart: rounding', 'running') + ': same page, same symptom. I would not open a second one. If it is a different bug, say what differs and I draft a new task with your picture.</p>', 'your picture · open tasks of shop · task shop-429', 'l2')
+  + owner('Cancel shop-431, it is stuck.')
+  + as('<p><b>It is not stuck.</b> ' + ref('shop-431', 'checkout: address form', 'gating') + ' has a green PR and waits for your go since 13:40. Cancelling throws away finished work. What it needs is the go.</p>' + card('go431', CARDS.go431) + card('cancel431', CARDS.cancel431), 'task shop-431 · why shop-431 · gate of PR #212', 'l3')
+  + owner('The ci hold on shop is still there, right?')
+  + as('<p>Yes, shop has a ci hold since Monday.</p>', 'status 14:10', 'l4')
+  + (state.wrong.l4 ? '<p class="wrongnote">You: "it was lifted yesterday".</p>' + as('<p><b>You are right, I was wrong.</b> The hold was lifted yesterday at 17:22 by you; I read a status line of a task that still names it. shop has no hold now.</p>', 'events of shop, 2 days · holds of shop', '') : ''), composer({ left: 4, used: 37 }));
+V.panel = () => '<div class="as-wrap withpage"><section class="pagecol hideonphone" aria-label="Task page"><p class="muted" style="font-size:var(--fs-sec)">Projects / docs-site / docs-site-88</p><div class="phead"><h2>Mockup: pricing page</h2>' + pill('! waits for you', 'p-owner') + '<span class="sp"></span><button type="button" aria-pressed="true" data-stub="The panel closes; focus returns here">Ask about this</button></div><p class="pmeta">docs-site-88 · PR #57 · approval: mockup</p><section class="card"><h3>Approve the mockup?</h3><div class="fakeimg">pricing-page.html · attached by the worker</div><div class="quick"><button type="button" data-stub="The normal answer on the task page">Approve</button><button type="button" data-stub="The normal answer on the task page">Reject</button></div></section><p class="muted" style="font-size:var(--fs-sec)">The task page as it is. The panel at the right is the assistant, opened from here (key a).</p></section>'
+  + '<aside class="panel" aria-label="Assistant"><div class="ph"><h3>Assistant</h3><button type="button" data-view="empty">Open as page</button></div><div class="thread" role="log" aria-label="Conversation">'
+  + owner('Should I approve this? I also want the plan title on each card.')
+  + as('<p><b>Approve.</b> It matches the task: three plans, the yearly switch, both themes, and it fits a phone. One gap, the one you name: the cards have no title.</p><p>Two ways to get the title. I suggest the first:</p><ul><li><b>Approve and follow up</b>: the mockup merges, a small task adds the title.</li><li>Send it back with the note: one more round before anything merges.</li></ul>' + card('approve88', CARDS.approve88) + card('title88', CARDS.title88), 'task docs-site-88 · its question · the attached page · PR #57', 'p1', true)
+  + '</div>' + composer({ ctx: 'question · docs-site-88' }) + '</aside></div>';
+
+function render() {
+  $('#main').innerHTML = V[state.view]();
+  document.querySelectorAll('.mockbar [data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === state.view));
+  const onPage = ['panel', 'result', 'stale'].indexOf(state.view) >= 0, navA = document.querySelector('.app-head nav a:last-child');
+  navA.classList.toggle('active', !onPage); if (onPage) navA.removeAttribute('aria-current'); else navA.setAttribute('aria-current', 'page');
+  document.querySelector('.tabbar span:last-child').classList.toggle('on', !onPage); document.querySelector('.tabbar span:nth-child(2)').classList.toggle('on', onPage);
+}
+function go(v) { if (!V[v]) return; state.view = v; if (v === 'streaming' && !FREEZE) { state.streamDone = false; state.stopped = false; setTimeout(() => { if (state.view === 'streaming' && !state.streamDone) { state.streamDone = true; render(); } }, 3500); } render(); window.scrollTo(0, 0); }
+function notice(t) { const n = $('#notice'); n.textContent = t; n.hidden = false; clearTimeout(notice.t); notice.t = setTimeout(() => { n.hidden = true; }, 3200); }
+function closeSheet() { $('#overlay').innerHTML = ''; if (closeSheet.back) closeSheet.back.focus(); }
+function sheet(title, text, label, fn, form) {
+  closeSheet.back = document.activeElement;
+  $('#overlay').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t"><h3 id="sh-t">' + title + '</h3><p>' + text + '</p>' + (form || '') + '<div class="acts"><button type="button" data-cancel>Cancel</button><button type="button" class="primary" id="sh-ok">' + label + '</button></div></div></div>';
+  $('#sh-ok').focus();
+  $('#sh-ok').onclick = () => { $('#overlay').innerHTML = ''; fn(); render(); };
+}
+function focusRes(id) { const r = document.getElementById('res-' + id); if (r) r.focus(); }
+const CONFIRM = {
+  setting: ['Set shop to at most 2 tasks at once?', 'Running tasks are not stopped. This is recorded as your setting, proposed by the assistant.', 'Set to 2'],
+  analysis: ['Start the analysis?', 'An analysis task is queued in shop at high priority. It takes one worker slot for about 20 minutes and at most 400 000 tokens. Its result will wait in Needs you.', 'Start analysis'],
+  approve88: ['Approve the mockup of docs-site-88?', 'Your answer is Approve. The gate reads PR #57 again and merges it when it is green.', 'Approve'],
+};
+const FORM = '<label for="f-p">Project</label><select id="f-p"><option>PROJECT</option></select><label for="f-t">Text</label><textarea id="f-t" rows="6">TEXT</textarea><label for="f-a">Waits for</label><input id="f-a" type="text" value="AFTER">';
+document.addEventListener('click', e => {
+  const t = e.target.closest('button, a'); if (!t) return; const d = t.dataset;
+  if (d.view) { e.preventDefault(); history.replaceState(null, '', '#' + d.view); go(d.view); }
+  else if (d.device) { $('#device').classList.toggle('phone', d.device === 'phone'); document.querySelectorAll('[data-device]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if (d.themeSet) { document.documentElement.dataset.theme = d.themeSet; document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b === t)); }
+  else if ('cancel' in d) closeSheet();
+  else if (d.take) {
+    const id = d.take, c = CARDS[id];
+    if (id === 'go431' || id.indexOf('cancel') === 0) sheet(c.title + '?', 'This only asks. Nothing changes until you approve it with the confirm credential.', c.take.replace('…', ''), () => { state.cards[id] = 'wait'; setTimeout(() => focusRes(id), 0); });
+    else if (c.take.indexOf('Open in New task') === 0) sheet('New task', 'The form that exists, filled in from the card. Change anything before you queue it.', 'Queue task', () => { state.cards[id] = 'taken'; notice('Task queued'); setTimeout(() => focusRes(id), 0); }, FORM.replace('PROJECT', c.kind.split(' · ')[1]).replace('TEXT', c.title + '\n\n' + c.body.replace(/<[^>]+>/g, '')).replace('AFTER', id === 'title88' ? 'docs-site-88' : ''));
+    else { const m = CONFIRM[id]; sheet(m[0], m[1], m[2], () => { state.cards[id] = 'taken'; notice(m[2] + ': done'); setTimeout(() => focusRes(id), 0); }); }
+  }
+  else if (d.dismiss) { state.cards[d.dismiss] = 'dismissed'; render(); }
+  else if (d.undo) { state.cards[d.undo] = 'undone'; render(); notice('Undone'); }
+  else if (d.approve) sheet('Approve: ' + CARDS[d.approve].title + '?', 'This step uses the confirm credential of this device. It cannot be taken back' + (d.approve === 'go431' ? ': the PR merges.' : '.'), 'Approve', () => { state.cards[d.approve] = 'taken'; notice('Approved'); });
+  else if (d.deny) { state.cards[d.deny] = 'dismissed'; render(); notice('Denied: nothing changed'); }
+  else if (d.look) { state.cards[d.look] = 'gone'; render(); }
+  else if (d.wrong) sheet('Mark this answer as wrong', 'It is counted and stays visible. One line helps the next look.', 'Mark wrong and look again', () => { state.wrong[d.wrong] = true; }, '<label for="f-w">What is wrong (optional)</label><input id="f-w" type="text" value="' + (d.wrong === 'l4' ? 'it was lifted yesterday' : '') + '">');
+  else if (d.dec) { const p = d.dec.split(':'); state.dec[p[0]] = p[1] === '1'; GROUPS.forEach(g => { if (g[4] === p[0]) state.groups[g[0]] = state.dec[p[0]]; }); state.applied = ''; render(); }
+  else if (d.open) { state.open[d.open] = !state.open[d.open]; render(); }
+  else if ('recheck' in d) { state.rechecked = true; render(); notice('Re-checked by fanin: 3 changes dropped, 79 kept'); }
+  else if ('apply' in d) { const c = setCount(); sheet('Apply ' + c[0] + ' changes to the queue of shop?', 'All ' + c[0] + ' apply in one step or none does. Moves, waits, scopes and priorities can be undone while the queue is unchanged.' + (state.groups.D ? ' The 6 new tasks cannot be undone in one tap.' : ''), 'Apply ' + c[0], () => { state.applied = 'applied'; state.appliedN = c[0]; notice(c[0] + ' changes applied'); setTimeout(() => focusRes('set'), 0); }); }
+  else if ('setundo' in d) { state.applied = 'undone'; render(); notice('Undone'); }
+  else if ('stopturn' in d) { state.streamDone = true; state.stopped = true; render(); }
+  else if ('showold' in d) { state.showOld = true; render(); }
+  else if (d.stub) { e.preventDefault(); notice(d.stub); }
+});
+document.addEventListener('change', e => { const g = e.target.dataset.group; if (g) { state.groups[g] = e.target.checked; if (g === 'A' && !e.target.checked) { state.groups.B = false; notice('"Waits that follow the new scopes" was unticked too: it needs the scopes'); } state.applied = ''; render(); } });
+document.addEventListener('submit', e => { e.preventDefault(); const m = $('#msg'); const v = m.value.trim(); if (!v) return; const div = document.createElement('div'); div.textContent = v; state.extra[state.view] = (state.extra[state.view] || '') + owner(div.innerHTML) + '<div class="msg as"><span class="who">Assistant</span><p class="muted">This is a mockup with sample threads. Pick a case in the bar above.</p></div>'; render(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('#overlay').innerHTML) closeSheet(); else if (state.view === 'streaming' && !state.streamDone) { state.streamDone = true; state.stopped = true; render(); } }
+  else if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'msg') { e.preventDefault(); $('#ask').requestSubmit(); }
+  else if (e.key === 'n' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) go('empty');
+});
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+if (q.get('theme')) document.documentElement.dataset.theme = q.get('theme');
+else if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.dataset.theme = 'dark';
+if (q.get('device') === 'phone') $('#device').classList.add('phone');
+if (q.get('bare') === '1') document.body.classList.add('bare');
+(q.get('cards') || '').split(',').filter(Boolean).forEach(p => { const kv = p.split(':'); state.cards[kv[0]] = kv[1]; });
+if (q.get('applied')) { state.applied = 'applied'; state.appliedN = 82; }
+if (q.get('open')) state.open[q.get('open')] = true;
+if (q.get('wrong')) state.wrong[q.get('wrong')] = true;
+go(location.hash.slice(1) || 'empty');
+</script>
+</body>
+</html>
