@@ -110,8 +110,8 @@ func TestExamplePrices(t *testing.T) {
 		want        float64
 		priced      bool
 	}{
-		{"OB-13_opus_alias_is_priced_by_the_5_6_row_from_its_day", "opus", launch, 29.2, true},
-		{"OB-13_sonnet_alias_is_priced_by_the_5_6_row_from_its_day", "sonnet", launch, 14.6, true},
+		{"OB-13_opus_alias_is_priced_by_the_5_6_row_from_its_day", modelOpus, launch, 29.2, true},
+		{"OB-13_sonnet_alias_is_priced_by_the_5_6_row_from_its_day", modelSonnet, launch, 14.6, true},
 		{"OB-13_an_old_opus_id_before_the_day_keeps_its_price", "claude-opus-5-5", before, 29.2, true},
 		{"OB-13_an_old_sonnet_id_before_the_day_keeps_its_price", "claude-sonnet-5-5", before, 14.6, true},
 		{"OB-13_a_5_6_id_before_its_day_is_unpriced", "claude-opus-5-6", before, 0, false},
@@ -124,7 +124,7 @@ func TestExamplePrices(t *testing.T) {
 			}
 		})
 	}
-	for alias, want := range map[string]string{"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6"} {
+	for alias, want := range map[string]string{modelOpus: "claude-opus-5-6", modelSonnet: "claude-sonnet-5-6"} {
 		t.Run("OB-12_the_example_alias_"+alias+"_names_the_5_6_model", func(t *testing.T) {
 			if got := tab.Normalize(alias); got != want {
 				t.Errorf("Normalize(%s) = %q, want %q", alias, got, want)
