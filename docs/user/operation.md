@@ -1324,6 +1324,10 @@ the files and the next pass removes it. Any other failure is logged as a warning
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
 
+The same pass deletes the `wip/<task>` branch on the forge of a `done`, `canceled` or superseded task once no run of it
+is live and no PR is open on it; the feed shows one `wip_branch_deleted` event. A failed delete shows as a
+`resource_kept` event and is retried each pass.
+
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
 uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
 --now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of

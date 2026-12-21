@@ -42,6 +42,16 @@ another project (`alpha-web-` against `alpha-`) is never swept as `alpha`'s.
 `scripts/ci-ui.sh` runs its Playwright container with `--user "$(id -u):$(id -g)"` and `HOME=/tmp`;
 `scripts/check-docker-user.sh` fails the CI mirror for any `docker run` mounting the checkout without `--user` (SW-19).
 
+## The wip branch on the forge
+
+A canceled task's unpushed work goes to `wip/<task>` (SP-36). CI scans the history of every remote branch, so a stale
+one can turn every PR red. After `sweepTrees`, each reaper pass (`sched.sweepWip`, SW-21) deletes `wip/<task>` on the
+forge for each task that is `done`, `canceled` or superseded, through `WipForge` (nil leaves them). The branch stays
+while a run of the task is live, the branch has an open PR, an open task continues it, or its salvage push is still
+running. A deletion is one `wip_branch_deleted` event; a branch already gone is nothing; a failed delete is one
+`resource_kept` event per distinct error and the next pass tries again. A task is tried at most once per start after
+it succeeded, and at most `ReapPerPass` branches per pass.
+
 ## `fanin sweep`
 
 `fanin --config DIR sweep` lists the open resources with a `last_error` (`sweep.Stuck`): project, kind, locator, task

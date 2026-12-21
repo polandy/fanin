@@ -159,6 +159,8 @@ const (
 	EventDecisionReviewed EventType = "decision_reviewed"
 	// EventResourceKept records a dirty worktree the reaper keeps; its detail names the path (SCENARIOS SW-9).
 	EventResourceKept EventType = "resource_kept"
+	// EventWipBranchDeleted records an ended task's wip branch deleted on the forge (SW-21).
+	EventWipBranchDeleted EventType = "wip_branch_deleted"
 	// EventDrainStarted records that fanind went into drain for a restart, so it has no project (SCENARIOS RP-16).
 	EventDrainStarted EventType = "drain_started"
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
@@ -284,16 +286,15 @@ var AllEventTypes = []EventType{
 	EventReviewTimedOut, EventReconciled, EventReconcileLoop, EventSuspectTest, EventSuspectWait, EventWorkerStopped,
 	EventQuarantined, EventLateResult, EventPickFallback, EventAutoAnswered, EventAutoRefused,
 	EventPermissionApproved, EventPermissionAsked, EventReviewFinding, EventConfigReloaded, EventReviewResult, EventReviewRequested, EventWorkerDecided,
-	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept,
-	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting,
-	EventForgeRateLimited, EventForgeHoldStarted, EventForgeHoldLifted, EventModelQuotaLimited, EventModelQuotaPlanned, EventModelQuotaFallback, EventModelQuotaWarning, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
+	EventDecisionReviewed, EventArbiterRuled, EventScopeWidened, EventCapacityChanged, EventResourceKept, EventWipBranchDeleted,
+	EventDrainStarted, EventActivityCut, EventMilestoneState, EventBreakerOpened, EventMergeRetried, EventDeployWaiting, EventForgeRateLimited,
+	EventForgeHoldStarted, EventForgeHoldLifted, EventModelQuotaLimited, EventModelQuotaPlanned, EventModelQuotaFallback, EventModelQuotaWarning, EventDeployStarted, EventDeployFailed, EventDeployed, EventSlotWaitStarted, EventQueueWaiting,
 	EventClashDetected, EventFixDuplicate, EventHoldPassed, EventMergeAdmitted, EventPlanRequeued,
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventTokenOverBudget, EventBudgetExceeded,
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
-	EventUndriven, EventDriven, EventGatePhase,
-	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
+	EventUndriven, EventDriven, EventGatePhase, EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -345,7 +346,7 @@ var EventClasses = map[EventType]EventClass{
 	EventPermissionApproved: EventClassObservation, EventPermissionAsked: EventClassState, EventReviewFinding: EventClassState,
 	EventConfigReloaded: EventClassState, EventReviewResult: EventClassState, EventReviewRequested: EventClassState, EventWorkerDecided: EventClassState,
 	EventDecisionReviewed: EventClassState, EventArbiterRuled: EventClassState, EventScopeWidened: EventClassState,
-	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventDrainStarted: EventClassState,
+	EventCapacityChanged: EventClassState, EventResourceKept: EventClassState, EventWipBranchDeleted: EventClassState, EventDrainStarted: EventClassState,
 	EventActivityCut: EventClassState, EventMilestoneState: EventClassState, EventBreakerOpened: EventClassState,
 	EventMergeRetried: EventClassState, EventDeployWaiting: EventClassState,
 	EventForgeRateLimited: EventClassObservation, EventForgeHoldStarted: EventClassObservation, EventForgeHoldLifted: EventClassObservation, EventModelQuotaLimited: EventClassObservation, EventModelQuotaPlanned: EventClassObservation,

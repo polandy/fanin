@@ -149,7 +149,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	rm := sched.Remover{Trees: trees, Store: st}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: pk, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: exec.Runner{Secrets: d.secrets}}, Notify: notifier, Gates: fg, Opener: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
+		Merger: fg, Cleaner: cleanup.New(runner, fg, rm), WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: hook.NewPreGo(runner), StateDir: state,
 		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Skills: skillProvisioner{runner: runner}, Legacy: skillProvisioner{runner: runner}, Installer: sched.CommandInstaller{Runner: runner}, Branches: sched.GitBranchWork{Runner: runner}, PRs: fg,
 		Reviewer:  newReviews(fg, runner, d.clock, log, st, rm),
 		Verifier:  newVerifyRuns(fg, runner, st, filepath.Join(filepath.Dir(cfg.Store), RunsDir)),

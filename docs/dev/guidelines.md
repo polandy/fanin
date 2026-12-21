@@ -284,6 +284,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - No `time.Sleep` and no wall-clock waits: manual clock and signalled completion (`make check-no-sleeps`).
   An absence assertion needs a positive signal next to it.
 - Real SQLite (`:memory:` or `t.TempDir()`), never a mocked store. Real processes only under `-tags integration`.
+- Fixture paths use `t.TempDir()` or a neutral root such as `/srv/...`, never a path under `/home`: the private-data
+  check scans every branch's history.
 - Failure paths are required for gate, sched, store, hook, owner and every adapter.
 
 ## Hard limits for workers in this repo

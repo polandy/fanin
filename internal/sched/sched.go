@@ -86,6 +86,9 @@ type Scheduler struct {
 	done        chan func(context.Context)
 	reapScans   int // SW-7
 	sweepErr    map[string]string
+	// wipGone marks tasks whose wip branch is handled, wipErr the last delete error per task (SW-21).
+	wipGone map[model.TaskID]bool
+	wipErr  map[model.TaskID]string
 	// reapCursor is the id of the last failed resource the reaper tried again (SCENARIOS SW-8).
 	reapCursor int64
 	// Timers owns the stall, liveness and fix-wait state (spec: docs/dev/spec/sched.md, Components).
