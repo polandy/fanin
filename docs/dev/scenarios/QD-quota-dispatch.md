@@ -3,7 +3,7 @@
 The Claude usage-limit backoff (GH-64 to GH-70) reacts once a limit is hit; quota-aware dispatch acts before it is
 hit. A worker kind with a `usage` block has its 5-hour and weekly windows read before a run starts; a run whose
 estimated need the runway does not cover waits for the reset, or moves to a candidate of the project's
-`quota_fallback` list ([spec](spec/sched.md#quota-aware-dispatch-qd-1-to-qd-9)).
+`quota_fallback` list ([spec](../spec/sched-dispatch.md#quota-aware-dispatch-qd-1-to-qd-9)).
 
 **QD-1**
 - Given: `worker-kinds.yaml` with a `usage` block on a kind and a project with `quota_fallback`.

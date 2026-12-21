@@ -315,7 +315,7 @@ A restart opens the same file and reads:
   one run, oldest first.
 - `ProjectTasks(ctx, project)`, `ProjectQuestions(ctx, project)` and `Projects(ctx)` for the per-project Markdown render
   (`docs/dev/spec/render.md`); they return every row, whatever its age or state.
-- `DecisionFacts(ctx, id)`: the decision facts of a task from its `task_loop` row (see sched.md, Decision facts);
+- `DecisionFacts(ctx, id)`: the decision facts of a task from its `task_loop` row (see sched-phases.md, Decision facts);
   an unknown task has none, a known task without a row is `ErrNotFound`, a broken `nudges`, `reported_runs` or `run_errors` is
   `ErrCorrupt`, and an event onto a broken one fails its transaction.
 - `RunDecisionFacts(ctx, id)`: the run facts of a run from its `runs` row (0071): `result_seq`, `state_seq`,

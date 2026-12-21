@@ -139,7 +139,7 @@ These scenarios cover starting a worker and handing it its prompt.
   stored. Every gating task leaves a restart with an armed gate timer, a hold, a merge in progress, a go or a
   gate turn started: a stored gate state without a phase or a timer is read again at once. Every scenario
   chain, rebuilt on the same store after each of its steps, ends as it does uninterrupted.
-- Source: `docs/dev/spec/sched.md` (Restart). Test: `internal/sched/restart_test.go`,
+- Source: `docs/dev/spec/sched-restart.md` (Restart). Test: `internal/sched/restart_test.go`,
   `internal/sched/chain_test.go`, `internal/store/loop_test.go`. Mark: CHANGES. The bash loop restarted only
   while idle.
 

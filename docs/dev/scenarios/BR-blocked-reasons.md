@@ -1,6 +1,6 @@
 ## Blocked reasons
 
-A blocked result names one reason class; `fanind` applies its policy ([sched](spec/sched.md#blocked-reasons-br-1-to-br-5)).
+A blocked result names one reason class; `fanind` applies its policy ([sched](../spec/sched-tasks.md#blocked-reasons-br-1-to-br-8)).
 
 **BR-1**
 - Given: a `blocked` report through `fanin_report`, `fanin report`, the report route or `result.json`.
