@@ -86,6 +86,21 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Source: owner task fanin-774. Test: `scripts/render/taskedit.test.js`,
   `internal/api/renderfixture/fixture_test.go`. Mark: CHANGES (new).
 
+**IN-22**
+- Given: a project with `default_allowed_paths` and an owner task added without `allowed_paths`.
+- Then: the task's `allowed_paths` is a copy of the default, one `default_allowed_paths` notice is stored (the CLI
+  prints it as `note:`), no `no_allowed_paths` warning, and `intake.strict` does not refuse it. An explicit
+  `allowed_paths` replaces the default, never merges. Without a default the `no_allowed_paths` warning stays. An
+  analysis or a source without the check gets no default. After a config reload a changed default applies to later
+  tasks only.
+- Source: owner task fanin-1046. Test: `internal/intake/default_scope_test.go`, `cmd/fanin/cmd_task_test.go`.
+  Mark: CHANGES (new).
+
+**IN-23**
+- Given: `default_allowed_paths` in a project file.
+- Then: the list is read live; an entry `--allow` would refuse (absolute, `..`, bad bracket) fails the load.
+- Source: owner task fanin-1046. Test: `internal/config/shared_test.go`. Mark: CHANGES (new).
+
 **IN-14**
 - Given: an owner task added through the API, CLI or chain import with no `allowed_paths`, a text under
   `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.

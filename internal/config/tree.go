@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+
 	"io/fs"
 	"maps"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // The files of the config directory.
@@ -381,6 +383,9 @@ func (t tree) build() (Config, error) {
 		}
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {
 			return Config{}, err
+		}
+		if err := pathglob.Validate(p.DefaultAllowedPaths); err != nil {
+			return Config{}, fmt.Errorf("%s: default_allowed_paths: %w", d.path, err)
 		}
 		if err := validateShared(d.path, p.ScopeSharedPaths); err != nil {
 			return Config{}, err

@@ -66,6 +66,16 @@ runs it on an owner task text (an analysis or a plan has none) after `Validate`,
 | `no_docs` | no line contains doc, docs, documentation, readme, spec or adr |
 | `no_recommended_model` | no line contains "Recommended model" |
 
+### Default scope (scenarios IN-22 to IN-23)
+
+When `Queue` runs the check on an owner task text whose request has no `allowed_paths` and the project sets
+`default_allowed_paths`, the task takes a copy of that list as its `allowed_paths` before the lane is derived and
+the findings run, so `no_allowed_paths` does not fire. The task stores one notice, `model.IntakeWarning` code
+`default_allowed_paths` (`WarnDefaultScope`); the CLI prints it as a `note:` line, not `warning:`, and `strict` never
+counts it as a finding. An explicit `allowed_paths` replaces the default and is never merged with it. Analyses,
+plans and sources without the check get no default. The key is validated like `--allow` at load and is live: a
+reload changes the default for later tasks only (IN-22, IN-23).
+
 - Not strict: the task is queued and the findings are stored on it (`tasks.intake_warnings`, JSON), returned as
   `warnings` by the API and printed by the CLI on stderr, one `warning:` line each (IN-14).
 - Strict: any finding is `ErrInvalid` (400) that names every code and message; nothing is queued (IN-15).

@@ -251,6 +251,8 @@ type Project struct {
 	LoopStallAfter Duration `yaml:"loop_stall_after"`
 	// ScopeAutoWiden lets fanind add plain files outside a task's allowed_paths on its own (SCENARIOS SC-4, SC-5).
 	ScopeAutoWiden bool `yaml:"scope_auto_widen"`
+	// DefaultAllowedPaths is the allowed_paths of an owner task queued without --allow (SCENARIOS IN-22, IN-23).
+	DefaultAllowedPaths []string `yaml:"default_allowed_paths,omitempty"`
 	// ScopeSharedPaths are exact files any task may tighten without owning them (SCENARIOS SC-34, SC-35).
 	ScopeSharedPaths []string `yaml:"scope_shared_paths,omitempty"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).

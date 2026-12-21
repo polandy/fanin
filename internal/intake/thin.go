@@ -17,6 +17,8 @@ const (
 	WarnNoTests   = "no_tests"
 	WarnNoDocs    = "no_docs"
 	WarnNoModel   = "no_recommended_model"
+	// WarnDefaultScope is the notice, no finding, that the project's default_allowed_paths scoped the task (IN-22).
+	WarnDefaultScope = "default_allowed_paths"
 )
 
 var (
@@ -65,9 +67,11 @@ func anyLine(text string, re *regexp.Regexp) bool {
 
 // refuseThin is the strict check: any finding refuses the task and names each one.
 func refuseThin(ws []model.IntakeWarning) error {
-	parts := make([]string, len(ws))
-	for i, w := range ws {
-		parts[i] = w.Code + ": " + w.Message
+	var parts []string
+	for _, w := range ws {
+		if w.Code != WarnDefaultScope {
+			parts = append(parts, w.Code+": "+w.Message)
+		}
 	}
 	return invalidf("intake.strict refuses a thin task: %s; fix them or set intake.strict to false", strings.Join(parts, "; "))
 }
