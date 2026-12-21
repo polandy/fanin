@@ -112,6 +112,13 @@ func (c *Client) Health(ctx context.Context) (wire.Health, error) {
 	return h, err
 }
 
+// DeployMain calls GET /api/v1/deploy/main.
+func (c *Client) DeployMain(ctx context.Context) (wire.DeployMain, error) {
+	var d wire.DeployMain
+	err := call("GET /api/v1/deploy/main", &d, func() (*http.Response, error) { return c.gen.GetDeployMain(ctx) })
+	return d, err
+}
+
 // Snapshot calls GET /api/v1/snapshot.
 func (c *Client) Snapshot(ctx context.Context) (wire.Snapshot, error) {
 	var s wire.Snapshot
