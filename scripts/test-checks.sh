@@ -348,6 +348,11 @@ printf 'remote git@%s%s:acme/alpha.git\n' nuc .lan > "$ph/e.txt"
 phgit add e.txt
 phgit commit -q -m "test: ssh remote on a lan host"
 expect fail "private-data --history rejects an scp-style git remote on a lan host" phcheck --history
+phgit reset -q --hard HEAD~1
+printf 'mail %s%s%s\n' legit @ corp.io > "$ph/e.txt"
+phgit add e.txt
+phgit commit -q -m "test: email whose local part ends in git"
+expect fail "private-data --history rejects an email whose local part ends in git" phcheck --history
 
 # claude-shared: one source, per-project overlay, drift check
 cs=scripts/testdata/claude-shared
