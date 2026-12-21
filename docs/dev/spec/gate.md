@@ -192,7 +192,7 @@ gate without it.
 
 Each gate turn the scheduler starts appends one `gate_started` event, detail `#<n> at <head>`, in the transaction
 that moves the task to `gating`; the task's loop state keeps that head as `gated_head` (`task_loop.gated_head`). A
-turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched.md#pr-head-trigger-gh-39-to-gh-43)).
+turn starts on a `done_pr` report or on a new PR head without one (see [sched](sched-gate.md#pr-head-trigger-gh-39-to-gh-43)).
 A head equal to `gated_head` starts no turn, so a webhook and a reconcile pass that see the same head give one
 `gate_started`. A head that cannot be read starts nothing and records no verdict.
 
@@ -353,7 +353,7 @@ after `required_wait` with nothing running, on a current head or one behind the 
 (GH-17); `Cause` is the first of them. A RED with one cause has none. A `ci` RED with no other cause whose failed
 checks are all named by the project's active ci hold parks the task on that hold instead of a nudge (GH-49).
 
-`fanin/clash` (`gate.ClashContext`, posted by the merge-time backstop of [sched](sched.md#a-red-faninclash-ch-70))
+`fanin/clash` (`gate.ClashContext`, posted by the merge-time backstop of [sched](sched-dispatch.md#a-red-faninclash-ch-70))
 is fanin's own status, not a CI check: GitHub, Gitea and the mirror gate read its newest status apart from the CI
 checks, it never counts as CI for `no checks`, never enters `Failed`, the red-cause key or the stored CI runs, and
 its failure is the red cause `clash` with the reason `clash: <description>` and the head, without waiting for running
@@ -363,7 +363,7 @@ never as a CI failure (CH-70).
 ## Pre-go check on another host (SCENARIOS GT-13)
 
 `pre_go_check_host` (an ssh destination from the project file, never hard-coded) moves the pre-go check
-(`hook.PreGo`, see [sched](sched.md#pre-go-check-gt-8)) off the daemon host: no fetch and no worktree, one call
+(`hook.PreGo`, see [sched](sched-merge.md#pre-go-check-gt-8)) off the daemon host: no fetch and no worktree, one call
 `ssh -o BatchMode=yes -o ConnectTimeout=15 <host> <pre_go_check> '<branch>' '<head sha>'` through `runtime.Runner`, with
 no extra environment, so no secret reaches the command line. The timeout is `pre_go_check_timeout`, else
 `hook.PreGoTimeout` (30m); the `pre_go` lease follows it. The causes stay apart, none of them merges and each asks the owner
@@ -393,7 +393,7 @@ re-gate under the merge lock, is turned back into that red: the failed checks an
 and the reasons end with "red earlier on this head; a later green attempt of the same head never counts, only a new
 head can turn the gate green". A green attempt of a rerun job, whoever started it, therefore changes nothing; only a
 new head (a fix commit or a branch update) can turn the gate green. fanind itself never reruns a red job: a flaky
-triage queues a fix task instead ([sched](sched.md#failure-triage)). A red whose failed checks all read only the PR title or body (`description`, `spec trailers`, `conventional title`,
+triage queues a fix task instead ([sched](sched-gate.md#failure-triage)). A red whose failed checks all read only the PR title or body (`description`, `spec trailers`, `conventional title`,
 `title`) never pins the head (GH-93): a body edit re-runs those checks on the same head, and when they pass the same
 head can go green. A red that names any other check sticks as above. Only CI reds stick: a review, conflict, behind,
 series, pending or verify red may turn green on the same head, as a new review or a new base can change them. A

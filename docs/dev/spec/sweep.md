@@ -1,6 +1,6 @@
 # Worktree and log sweep
 
-fanind has no sweep of its own. The resource reaper (`internal/sched`, [sched spec](sched.md#resource-reaper-sw-6-to-sw-11),
+fanind has no sweep of its own. The resource reaper (`internal/sched`, [sched spec](sched-reconcile.md#resource-reaper-sw-6-to-sw-11),
 SW-1 to SW-4, SW-6 to SW-11, SW-17 to SW-19) removes what a finished task leaves behind, in the reconcile pass: the worktree and
 branch of a `done` or `canceled` task in the next pass, its run directories after 7 days, with the pane tail
 `tail.txt` in them (SW-20). `internal/sweep` is the

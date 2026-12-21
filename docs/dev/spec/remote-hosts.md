@@ -9,7 +9,7 @@ A `loop: fanin` project whose `host` is not `local` runs its Claude workers on t
 control host and is the only process that talks to the forge, holds the store and decides. The worker host runs
 the hc terminal, the worktree and the worker's own `fanin` CLI (MCP server and hooks), nothing that lives longer
 than a run. Today `loop: fanin` on a remote host is refused (`loop-fanin-local-host`, `ErrRemoteHost`,
-[sched: Limits](sched.md#limits)); the code PR that builds this spec lifts that rule for hosts that carry the keys
+[sched: Limits](sched-restart.md#limits)); the code PR that builds this spec lifts that rule for hosts that carry the keys
 below and keeps it for the rest.
 
 ## Host runner (RH-1 to RH-4)
@@ -58,7 +58,7 @@ renamed). A host that takes `loop: fanin` workers adds:
 ## Worktree on the host (RH-7 to RH-10)
 
 The project's `path` is the clone on the host; `worktree_dir` (else the clone's parent) is on the host too. The
-worktree name, branch and slug rules are those of [sched: Spawn](sched.md#spawn); only the transport changes:
+worktree name, branch and slug rules are those of [sched: Spawn](sched-dispatch.md#spawn); only the transport changes:
 `worktree.Maker` takes the host runner instead of the local one, so `git worktree list --porcelain`,
 `git worktree add`, `remove` and `branch -D` run over ssh. The per-checkout lock stays in `fanind`'s memory,
 keyed by `<host>:<path>`.
@@ -159,7 +159,7 @@ fails is an error answer naming the step, never a reported PR.
 
 ## Reaper (RH-26, RH-27)
 
-The resource reaper ([sched: Resource reaper](sched.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
+The resource reaper ([sched: Resource reaper](sched-reconcile.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
 treat a remote resource the same way, with the host runner for the removal: `worktree.Maker.Remove`, branch
 delete, `rm -rf <workdir>/runs/<run>` and `Runtime.Stop` (hc `kill`/`rm` with `--on` addressing). The merge
 cleanup (MG-7) also deletes the mirror's `refs/fanin/<run>/*` refs.

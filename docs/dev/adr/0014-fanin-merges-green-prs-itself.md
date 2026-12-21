@@ -6,7 +6,7 @@ Status: accepted
 
 Concept D4 said the forge merges: auto-merge or a merge queue on the forge, fanin only sets the intent and watches.
 The code does otherwise. `Deps.Merger` (`cmd/fanind/forge.go`) squash-merges a PR, and the scheduler merges a green
-PR through it ([`spec/sched.md`](../spec/sched.md#merge-mg-1-to-mg-6-mg-8-mg-11-mg-20-mg-22-rp-27-ln-6)). Three
+PR through it ([`spec/sched-merge.md`](../spec/sched-merge.md#merge-mg-1-to-mg-6-mg-8-mg-11-mg-20-mg-22-rp-27-ln-6)). Three
 things pushed that way:
 
 - A forge's auto-merge knows only branch protection. fanin's green verdict also covers its own review

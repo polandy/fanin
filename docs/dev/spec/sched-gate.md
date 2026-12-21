@@ -1,0 +1,278 @@
+# Scheduler: gate control
+
+PR tasks, the PR head trigger, the review run, the broken gate and the forge CI outage (component `GateControl`). Index and shared context: [sched](sched.md).
+
+## PR tasks (GH-7 to GH-16, GT-7, GT-8, OC-7, OC-8, CF-1 to CF-3)
+
+A PR task (the default shape) ends by the result its run reports. `issue`, `nothing` and `blocked` end it as an
+analysis does; any other kind but `done_pr` goes to the owner as blocked (`reported <kind> without a PR`). A
+`nothing` whose reason names none of the task's subject words (an owner task's title without `follow-up: `, else
+the picked hint; words of 4 letters or more, generic ones aside) still ends the task idle, but logs a warning and a
+`nothing_off_topic` event naming the subject (OC-46). A
+`pushed` report from a worker that opens its own PR (the `worker` template) is nudged first (GH-16): while the task
+has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
+timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.
+
+On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
+
+- it heads the base branch, or no branch: `#<n> heads the base branch <base>; push a feature branch …`;
+- the task names a `pr` or `branch` and the PR is another or heads another (GH-15): `#<n> is not the task's PR
+  #<pr>`, `#<n> heads <head>, not the task's branch <branch>`;
+- another live task's latest run has that branch or reported that PR: `#<n> is claimed by task <id>`.
+
+The GH-15 case with an unclaimed head asks the owner instead (GH-64): the `task_state` carries `adopt_branch` and
+`adopt_pr`, and the `stuck` question offers `adopt branch <head>` (sets the task's branch and PR and the run's branch,
+appends `gate_retried`), `close PR, keep branch` (resume; the owner closes the PR on the forge) and `cancel`, never
+`retry gate`; `AutoAnswer` refuses it.
+
+A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
+given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
+names one. `Deps.Hygiene` then repairs the PR's title and a behind base
+(PH-1 to PH-13, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-13)) and reads the PR again when it changed;
+a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
+`allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
+a file outside the scope is RED, CI. A scope that cannot be posted goes to the owner as
+`ERROR #<n>: fanin/scope not posted: …` and never gates. The gate then starts from that same read and runs on its timers as for
+an analysis. A final answer decides:
+
+| Verdict | Then |
+|---|---|
+| GitHub `GREEN` | `green #<n>: GREEN <title> (auto)` and the merge starts without the owner |
+| Gitea `GREEN docs` | the same with `(docs-only, auto)` |
+| Gitea `GREEN code` | `ready #<n>: …; changes more than docs, the owner's go merges` |
+| Gitea `NOCI` | `ready #<n>: …; no CI, the owner's go merges` |
+| opencode `GREEN` | auto with `(opencode, auto)`; with `oc_merge: manual` ready with `oc_merge manual, …` |
+| RED, CI, only on the checks of an active ci hold | parked on the hold before any nudge (`parkOnHold`, GH-49): no nudge, no fix round, no diagnosis; see Parked on a ci hold |
+| RED, CI | `nudge-fix` with the digest (≤ 4 KB, GH-21) of the failed CI log from `Deps.FailLog`; its failing tests also go to the suspect-test table, each first read on the base head through `Deps.MainTests` (`CIMainTests`: green checks or a failed log that does not name it mean it passes; a pass skips the table and the fix task, prefixes the digest with a passes-on-main note and logs a `suspect_test` event with the head; an unreadable result queues as before and is warned about, GH-58), and a suspect fix task's prompt carries the same digest; a CI red whose test passed on main or on an earlier green head of a PR whose diff matches no `source_paths` is nondeterministic: it queues the fix task, pauses the PR on it and sends no nudge (TR-11); a go test timeout (GH-38) puts the hung tests in the digest's headline; the findings of its lint job (≤ `fix_lint_lines`, deduplicated by rule and message) follow with the instruction to fix them as their messages say, and a log fanind cannot read leaves the nudge as it was (GH-71); the fix round counts against `fix_rounds_per_run` |
+| RED, conflict | one `nudge-conflict`, from the same fix budget; a further conflict is read again first: one that is gone, or a branch that already holds the base head, is gated again after `ReviewRepoll` (CF-5, CF-6), a confirmed one nudges again, never a pause for the owner (CF-2) |
+| RED, no verify | fanin's verify of the head in the background (`LeaseVerify`, see verify.md), up to `VerifyAttempts` failed runs per head (a held project verify lock waits and counts none, VF-51); without `Deps.Verifier`, as RED (VF-10, VF-30) |
+| RED, verify | `nudge-verify` with the findings and the evidence directory, from the fix budget; a `skill_broken` run nudges nobody: one maintenance task, the owner asked once (VF-11, VF-12) |
+| RED, no review | fanin's review of the head (see Review run); without `Deps.Reviewer`, as RED, review |
+| RED, review | `nudge-review` with the newest review comment's text (whole, Blockers first, then Findings, from `Deps.ReviewText`; the gate's reasons when it is unreadable), up to 3 per run (`review_nudges`, not the fix budget); the next pauses the task, its detail listing the open blockers |
+| RED, closed or timed out | blocked to the owner |
+| RED, unposted | broken gate: the project stops (see Broken gate) |
+| RED, behind | `nudge-fix` whose hint asks to merge the base and push, from the fix budget; no hold (GH-59) |
+| RED, never started | blocked to the owner for this PR only, like a timeout: `needs_owner`, no hold, the project's other tasks go on (GH-59) |
+| RED, forge outage | merges of the project held until the forge reports operational (see Forge CI outage) |
+
+Auto-merge is the default (MG-13): a project merges on GREEN without the owner. GREEN already means CI, a ready review
+newer than the head and no guard loosening (QL-6); the verify stage joins it once enabled (VF-10). A Gitea project
+with `quality.mirror` gets plain `GREEN` from the mirror run on its head (GT-11), so it takes the GitHub row;
+without `quality.mirror` the Gitea rows `GREEN code` and `NOCI` stay ready for the go. The owner's go stays for
+three cases: a release PR (`IsReleaseBranch`: the run's head branch matches `release-please--branches--*` or `merge.release_branches`, never the title; the verdict
+reads `ready #<n>: …; release PR, the owner's go merges`, also under `merge.auto_paths`), a guard loosening (RED,
+cause `owner`) and a project with `merge.policy: go`.
+
+Under `merge.policy: go` (MG-12) every verdict that the table merges on its own becomes `ready #<n>: <result>;
+merge.policy go, the owner's go merges` instead, with the pre-go check run first. With `merge.auto_paths` set,
+the gate also reads the PR's changed files: when all match, the PR merges with `(merge.auto_paths, auto)`; an
+unreadable list goes to the owner as `file list #<n>: <error>` and never merges. The loop keeps the head of each
+ready verdict under `go` (`gate.Result.Head`), and the owner's go is bound to it.
+
+A green PR that delivers a mockup never merges before a human approves it (MG-13). A run delivers one when its result
+text names a `.html` path or its task is labelled `design` (`MockupLabel`). `gatedPR` then moves the task to
+`needs_owner` with a `mockup` question `approve mockup <path>?` and disarms its timers, and merges nothing; tasks
+queued `--after` it stay blocked. The approval is the answered `approve` of a `mockup` question bound to the run:
+the owner's `approve` gates the PR again and the merge rules above apply. `request changes` prompts the same run's
+worker with the owner's text; its next result asks again. `reject` cancels the task.
+
+A RED with more than one cause (`gate.Result.Also`: a conflict, failed checks, a review that is not ready) gets
+one nudge (GH-17): the nudge of its first cause, as in the table, with every reason as `HINT`, the review comment's
+text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
+`fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
+
+The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
+`running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
+`HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
+are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`
+to the warm session (a `worker_nudged` event `kind=effort`, ledger label `fix-N/<level>`, AW-58); a red after that hands the run
+over at once. A paused review reads `paused <agent>: #<n> RED <reasons>; review nudges
+spent: 3 of 3`; a conflict pauses only through the spent fix budget.
+
+A review nudge opens with one checklist of every open blocking blocker (must-fix, critical, description) of the PR's
+ledger, across all rounds, never a follow-up, then the latest review comment (OC-47). A review nudge is at most one per review text and PR head of a run (`ReviewRepoll`, `ReviewRepolls`): the same pair
+again sends and counts nothing, the task keeps gating on a `gate_poll` timer and pauses after 20 reads without news. The
+memory is the loop's, so a restart may send one extra nudge. Before a review nudge the gate checks for a fresh review
+of the unchanged head (`freshReviewTurn`): a failed computed fact that passes now, a fresh review still running, or one
+that is still not ready, which pauses the task once; see [review](review.md#a-fresh-review-of-an-unchanged-head-scenarios-oc-63-to-oc-67).
+
+A run that used `DiagnosisAfterFixRounds` (2) fix rounds and goes red again with a CI or conflict cause is not nudged
+a third time: it is handed over once to a diagnosis run on the project's `model_rules.upgrade` model (AW-39), whose
+handover asks for the root cause first. It needs an upgrade model that differs from the task's model, a Claude
+worker and a run left under `max_runs_per_task`. The `worker_nudged` event with the detail `diagnosis` marks the
+task's one use; later runs take the task's stored model again.
+
+Red-cause breaker (GH-33): a CI red whose red cause equals that of the task's previous red CI verdict is
+not nudged. The cause key lists the sorted failed checks, each with its failing step and normalised first error line
+read from the failed CI log (`digest.Job.FirstError`); the gate verdict stores it in `cause`, and a check or a
+verdict without it keeps the plain check name. The first repeat starts the diagnosis run above with the failure in its handover and records
+`breaker_opened` (`diagnosis: <checks>`); a further repeat, or a repeat the diagnosis run cannot start for, records
+`breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
+cause nudges as usual.
+
+Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
+task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
+`blocked` text, folded by case and whitespace. Equal non-empty leads start no run: the task is paused with the detail
+`runaway: ...` and the owner gets one stuck question naming the lead with `cancel` and `redirect` (free text, required).
+A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
+one the question names no longer count.
+
+### Failure triage
+
+Failure triage (TR-1 to TR-9; idea adopted from herdr-spec-kit's triage skill): a CI or verify red that would end in
+a failure handover (the run used `DiagnosisAfterFixRounds` fix rounds, its next fix round spends
+`fix_rounds_per_run`, or its red cause repeats as in GH-33) first gets one triage of the run, when `Deps.Triage` is
+set. The triage is a headless run (`internal/triage`) on the picker model (`roles.picker.model`, else
+`picker.model`) in the project directory, read-only (`Read`, `Glob`, `Grep`), capped at `triage.MaxTurns` (8) turns
+and `triage.DefaultTimeout` (5 min), under a `triage` lease. Its prompt carries the task text, the red and the red
+cause key (failing step and first error). Its last line must be `TRIAGE <class>: <diagnosis>`; its tokens are fix
+usage labelled `triage`. While it runs, a red of the task waits for it; a run is triaged once.
+
+The cause key's first error skips nix progress lines (`copying path`, `building`, download sizes) and, when the first error
+line is the `make: ***` or `##[error]` terminator, is the last non-progress line before it (TR-7); only a real fetch
+error (`unable to download`, an HTTP error) reads as an environment cause.
+
+The failed log is read per failed job through the jobs logs API, so a finished failed job is readable while sibling
+jobs of the run still run; the run-level `--log-failed` is never the only source. A Playwright failure (the `N) [project] › file:line › name`
+or `✘` line, then its `Error:` line and expect diff) is the job's first error, before any generic stderr noise such
+as a Fontconfig warning, and its spec file counts as a failing test file (TR-8). Before the triage run starts, fanind
+reads that digest: an unreadable log is class `failed` with the diagnosis `logs unreadable: <reason>`, never
+`environment` (TR-9); a deterministic red of tests or lint inside the task's own `allowed_paths` is class `capability`
+with the diagnosis `the task's own test fails: <step>: <first error>`, so the run resumes with the extracted failure
+and no triage run is spent. Both decisions are recorded in the PR's `## Decisions (self)`.
+
+| Class | What follows |
+|---|---|
+| `brief`, `environment` | No new run: `needs_owner` with `blocked <agent>: triage <class>: <diagnosis>; evidence: <cause>; recommended: <fix>, then resume`; the stuck question recommends `resume`. |
+| `flaky` | Nothing is rerun, not even to classify or gather data: the task stays red and only a new head can turn its gate green ([gate](gate.md#a-red-head-stays-red-scenarios-gh-83)). fanind queues one high-priority fix lane task `fix(test): red outside the diff: <suspect>` (the digest's first failing test, else the failed checks, else `fanin/verify`; an open task naming it or a lane task fixing it is named instead, CH-39). Its text names the task, run, PR, red head, red cause, the count of red reads of that head and the diagnosis, then the CI log digest, which lists each failed step's `-test.shuffle` seeds. The suspect is recorded for the run with that fix task. The red path then goes on as for `capability`, and the fix nudge of each red on that head ends with `triage flaky: <diagnosis>; fix task <id> queued for <suspect>; the red stands on head <H> until a new head`, so the worker knows the red stands. |
+| `capability` | Today's path (diagnosis run, breaker, fix nudge or `fix_budget` rollover). A handover of the run carries `Triage (capability): <diagnosis>` as an open item, and its reason starts with `triage capability: `. The breaker then compares the red with the one before the triaged head, as without the triage. |
+| `failed` | A failed or timed-out run, junk, an unknown class or a lease an earlier fanind left: today's path, unchanged. Never a pass. |
+
+A new fix task of a red base branch gets a `fix_origin` event (UI-30): the `head` attr is the red commit, the `pr` attr the
+PR number its headline ends with (`BranchHead.Title`, GitHub only), and the detail `fixes red <base> after #<pr>`, or
+`fixes red <base> at <short sha>` without a PR number.
+
+The triage request carries the task's decisions the worker recorded with `fanin_decide` (question, chosen option, why),
+and the prompt says a choice listed there is never owner-only: such a red is never class `brief` for that choice and
+goes to the worker as a fix nudge (TR-10). A description-only red does not pin its head
+([gate](gate.md#a-red-head-stays-red-scenarios-gh-83), GH-93).
+
+Each outcome appends a `triaged` event of the run with the class in `triage_class`, the red head in `head` and the
+diagnosis as detail; the snapshot's and task read's `task.triage` is the latest class.
+
+A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
+go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
+head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
+the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). Under `merge.policy:
+go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
+
+## PR head trigger (GH-39 to GH-43)
+
+The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is
+`gating`, or `running` with a known PR (a `done_pr` result of an earlier run, and a latest run that works, stalls or
+was reported by a head move). Two triggers read it: a forge `push` webhook for the PR's branch (`sched.HeadSeen`,
+see [intake](intake.md#webhooks)) and each reconcile pass (`ReconcileEvery`) as the fallback. A task with a head
+read or a gate read in flight is read by the next pass.
+
+- head = `gated_head`: nothing.
+- head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
+  moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
+  and the gate starts on that head.
+- head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
+  unless a gate read, a merge or a hold is in flight; the next pass retries then.
+- head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error
+  level; nothing starts and no verdict is recorded.
+- an empty `gated_head` (a task gated before the column existed) takes the head read without a turn.
+
+`gated_head` is set in the transaction of the `gate_started` event, survives a restart with the loop state and is
+dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
+report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
+already `gating` and its gate timers stay armed (GH-41).
+
+## Review run (OC-3, concept D5)
+
+A GitHub head whose checks are all green and that has no `fanin/review` status is RED with cause `no_review` and
+the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then starts `Deps.Reviewer` on that head
+(fanind:
+`review.Reviewer` with the project's `review_skill`, `review_model` and `review_timeout`, see
+[`review.md`](review.md)) in the background:
+
+- One run per task at a time; a gate read while it runs starts none. The run takes no worker slot.
+- Before the run starts, fanind catches the branch up (OC-21): with `Deps.Hygiene` set it merges `origin/<base>` into a
+  behind branch and pushes it, in the background. A merge is a new head, so no review starts for the old one
+  (`ReviewCatchUp`); a `gate_retry` due at once reads the PR, waits for CI on the merged head and reviews it. A
+  conflict starts no review (`ReviewCatchUpConflict`, re-read after `gate.WatchInterval`); a failed catch-up asks
+  the owner like PH-4. A head that is not behind is reviewed at once.
+- With `gate.review_parallel` (the default, GitHub only) the review starts with the gate turn instead (GH-44): a
+  gate turn that waits for CI on a head without a `fanin/review` status and not yet reviewed starts the run at once,
+  and CI is waited for in parallel. GREEN needs both on the same head; a red check nudges `nudge-fix`, review
+  blockers while CI runs nudge `nudge-review` (the gate's RED, GH-46), a red check and blockers of one head one
+  nudge (GH-17). A nudge back to work, or a new head gated (GH-39), cancels the running review: its lease ends,
+  its ctx is cancelled (`ReviewCancelled`), and its late result finds no lease and is dropped (`LeaseStaleLog`,
+  GH-45, GH-47). No new review of the task starts until that result is back; then a gating task gets a
+  `gate_retry` due at once, which reviews the current head. `false` keeps the serial order below (GH-48).
+- The run checks on its own read that the PR still has that head (OC-13). If
+  not (`review.ErrNotSettled`) it reviews nothing, counts no attempt and arms a `gate_retry` due after
+  `gate.WatchInterval`; the gate reads the head again and reviews the head it finds.
+- Every run ends with one log line and one event, both with the PR and the head (OC-14): `review_posted`
+  (`sched: fanin review posted`), `review_timed_out` (a `headless.ErrTimeout`: `ReviewTimedOut`) or
+  `review_failed` (`ReviewFailed`, or `ReviewWaits` when not settled); the last counted attempt logs
+  `ReviewCapped`. The event detail reads `#<n> head <sha>`, with `: <error>` when the run failed.
+- Before the run starts, a `gate_retry` due after 60 s is armed, so a run cut short by a restart starts again.
+- A posted verdict arms a `gate_retry` due at once: the gate reads the PR again and sees the new status.
+- A failed run posts nothing, logs `sched: fanin review failed, the next gate tick runs it again` with the error and
+  arms a `gate_retry` due after 60 s; that read starts the review again. The task stays gating, nobody is nudged.
+- Failed runs are counted per head (`ReviewAttempts`, 3): no comment, an unreadable verdict, a timeout or any other
+  error. The third failure on one head logs `sched: fanin review failed on every attempt, the owner gets the task`,
+  arms no retry and stops the project as a broken gate (see Broken gate) with the cause
+  `fanin review of head <sha> failed 3 of 3 times; review it by hand or post fanin/review on the head: <error>`.
+  A new head, a posted verdict, the hand-over or a cancel starts the count again.
+  The count and its head are part of the task's loop state, written with the review's end event, so a restart
+  keeps them (SP-18).
+- A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
+  that still reads `no_review` goes on as RED, review: one review per head (OC-15). A red or pending head is
+  never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
+- The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
+  fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).
+
+## Broken gate (GH-20)
+
+A gate that cannot reach a verdict stops its project instead of freeing the slot for the next task. Two causes
+count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
+while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
+running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. In one transaction the scheduler:
+
+- sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
+  `stop` hold, so a second broken gate sets no second hold;
+- moves the task to `needs_owner` with `ERROR #<n>: <cause>; new workers and merges held for all slots until
+  'fanin hold lift <id>'` and asks the stuck question (OA-16), whose text carries that detail; without an owner
+  channel the detail goes out as a note.
+
+It logs `sched: the gate cannot reach a verdict, the project is held` with the PR and the hold. The task asks once:
+it stays `needs_owner`, so no later tick asks again. The hold stops every fresh worker of the project, including
+the ones the PR limits (CH-8) let through, and its merges, like a `stop_all` hook hold (MG-9); other
+projects go on. Running workers go on. `fanin hold lift <id>` lifts it: the held merges start again and the next
+step fills the free slots; the task itself waits for the owner's answer to its question.
+
+A later gate of the same PR that is green (review included) lifts the hold by itself (GH-92): the scheduler lifts
+the project's active `stop` hold whose reason starts `broken gate #<n>:` for that PR's number, with a
+`hold_lifted` event ending in `a later gate of the PR is green`, and the merge goes on. A `stop` hold with any
+other reason (set by the owner, a hook or another cause), or one of another PR, stays. When a second broken gate
+reused the first one's hold, the hold keeps the first PR's number and lifts on that PR's green gate.
+
+## Forge CI outage (GH-56)
+
+A RED `forge_outage` (the head's runs ended in `startup_failure`) is the forge's fault, not the gate's. With
+`Deps.Outages` set, the scheduler sets one `merge` hold on the project (reason `forge CI outage #<n>: <cause>`, or
+reuses the active one), asks the owner nothing, arms the task's `forge_outage` timer at `gate.github.status_interval`
+and logs `forge_outage` `held`. Workers keep starting. Each firing reads the status page off the loop
+(`gate.github.status_url`, component `gate.github.status_component`): not operational or unreadable logs `degraded`
+and polls again. Operational reruns the head's `startup_failure` runs once (`gh run rerun`), logs `rerun`, lifts the
+hold, disarms the timer, logs `lifted` and reads the gate afresh. A `startup_failure` on the head already rerun logs
+`persisted` and is a broken gate (GH-20). Without `Deps.Outages` the outage is a broken gate at once. The
+reconciliation pass lifts an outage hold that no gating task polls for any more (the task was cancelled).
+
+## Open
+
+- The sandbox review takes its model from `review_model` only; the LLM policy's `cloud-fallback` model is not
+  read by fanind yet.

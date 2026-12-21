@@ -27,7 +27,7 @@ task detail still carries the whole first line, for a cut title with or without 
   `ErrInvalid` (CH-6).
 - `Lane` (SCENARIOS CH-65): a named lane that is no lane of the project, or any lane on a project without
   `serial_parallel: lanes`, is `ErrInvalid` naming the lanes or the missing setting; an empty one is derived with
-  `config.Project.LaneFor` from `AllowedPaths` (see [sched](sched.md#one-task-per-lane-ch-64-to-ch-69)); a project
+  `config.Project.LaneFor` from `AllowedPaths` (see [sched](sched-admission.md#one-task-per-lane-ch-64-to-ch-69)); a project
   without lanes stores none.
 - `Validate`: an unknown project is `ErrUnknownProject`; an unknown worker kind, or a model the effective kind
   (the request's worker, else the project's) does not list, is `ErrInvalid` (PK-7). A kind without models takes no
