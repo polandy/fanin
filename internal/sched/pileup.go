@@ -46,7 +46,7 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
-			if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+			if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
 				return nil, err
 			}
 		}
@@ -56,6 +56,29 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// parkOpen sets the reason, the unpark trigger and AwaitsOwner of parked PR o of task t.
+func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task, hold model.Hold, held bool,
+	o *model.OpenPR) (err error) {
+	if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
+		return err
+	}
+	o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t)
+	return err
+}
+
+// awaitsOwner is true for a needs_owner task of a lanes project whose newest gate verdict is not green: a green PR
+// is about to merge and keeps its lane; an unreadable verdict is an error, never "red" (SCENARIOS CH-77).
+func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task) (bool, error) {
+	if !p.LanesOn() || t.State != model.TaskNeedsOwner {
+		return false, nil
+	}
+	v, err := s.d.Store.LatestVerdictsOf(ctx, []model.TaskID{t.ID})
+	if err != nil {
+		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
+	}
+	return v[t.ID].Attrs[model.AttrVerdict] != string(model.VerdictGreen), nil
 }
 
 // reportedPR is true for a running task whose newest run recorded a done_pr, whether or not the loop has moved the
