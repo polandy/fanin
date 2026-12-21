@@ -11,7 +11,6 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
-	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
@@ -70,7 +69,7 @@ func scopeOptions() []model.Option {
 func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	q *model.OwnerQuestion, fallback func(context.Context) error) (scope.Refusal, bool, error) {
 	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
-		Question: q}
+		Question: q, Shared: p.ScopeSharedPaths}
 	if p.Quality != nil {
 		w.GuardPaths = p.Quality.GuardPaths
 	}
@@ -337,7 +336,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths)
+		outside, err := prFilesOutside(ctx, r, target, task.AllowedPaths, p.ScopeSharedPaths)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
@@ -374,15 +373,6 @@ func (s *Scheduler) heldPR(ctx context.Context, task model.Task) (int, error) {
 		return held.PR, nil
 	}
 	return 0, nil
-}
-
-// prFilesOutside reads the files of target with r and returns those outside allowed.
-func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, allowed []string) ([]string, error) {
-	files, err := r.Files(ctx, target.Repo, target.Number)
-	if err != nil {
-		return nil, err
-	}
-	return scope.Outside(allowed, files), nil
 }
 
 // latestRun reads the newest run of task id.

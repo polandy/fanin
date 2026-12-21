@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/loosen"
 )
 
 // Rule names why a file outside allowed_paths counts as in scope (SCENARIOS SC-21..SC-23).
@@ -20,6 +21,7 @@ const (
 	RuleTestSibling Rule = "test file of an allowed file"
 	RuleCitedDoc    Rule = "scenario or spec page of a cited scenario ID"
 	RuleRegistry    Rule = "registry fixture of an extended enum"
+	RuleShared      Rule = "shared path, tightened"
 )
 
 // DescriptionImplied leads the list of files that only follow from the task's own scope.
@@ -70,6 +72,8 @@ type Facts struct {
 	Text string
 	// Guard are the project's quality.guard_paths.
 	Guard []string
+	// Shared are the project's scope_shared_paths: any task may tighten them without owning them (SC-34).
+	Shared []string
 	// Read returns a repo file of the checkout; nil means none is readable. A missing file is fs.ErrNotExist.
 	Read func(path string) ([]byte, error)
 	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.
@@ -93,7 +97,8 @@ func RegistryFiles() []string {
 
 // Resolve splits outside into the files that stay outside and those the task's own scope implies: the test file of
 // an allowed file, the scenario and spec page of a cited scenario ID and the fixtures of an enum the diff extends
-// (patches). A protected path is never implied; an unreadable page is an error (SCENARIOS SC-21..SC-23).
+// (patches). A protected path is never implied; an unreadable page is an error (SCENARIOS SC-21..SC-23). A shared
+// path is implied exactly when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
 func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []Implied, error) {
 	if len(outside) == 0 {
 		return nil, nil, nil
@@ -106,6 +111,14 @@ func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []
 	var rest []string
 	var implied []Implied
 	for _, p := range outside {
+		if slices.Contains(f.Shared, p) {
+			if tightened(p, patches) {
+				implied = append(implied, Implied{Path: p, Rule: RuleShared})
+			} else {
+				rest = append(rest, p)
+			}
+			continue
+		}
 		rule := ruleFor(f, p, docs, patches)
 		if rule == "" || len(Inside(protected, []string{p})) > 0 {
 			rest = append(rest, p)
@@ -114,6 +127,19 @@ func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []
 		implied = append(implied, Implied{Path: p, Rule: rule})
 	}
 	return rest, implied, nil
+}
+
+// DropTightened returns outside without the shared paths whose patch tightens them (SCENARIOS SC-34).
+func DropTightened(shared, outside []string, patches []forge.FilePatch) []string {
+	return slices.DeleteFunc(slices.Clone(outside), func(p string) bool {
+		return slices.Contains(shared, p) && tightened(p, patches)
+	})
+}
+
+// tightened reports whether the patch of the shared path p has no loosening finding; no patch is none.
+func tightened(p string, patches []forge.FilePatch) bool {
+	i := slices.IndexFunc(patches, func(pt forge.FilePatch) bool { return pt.Path == p })
+	return i >= 0 && len(loosen.Ratchet(p, patches[i].Patch)) == 0
 }
 
 func ruleFor(f Facts, p string, docs []string, patches []forge.FilePatch) Rule {

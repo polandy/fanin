@@ -126,3 +126,37 @@ func files(fs []loosen.Finding) []string {
 	}
 	return out
 }
+
+// TestRatchetSC34: a shared path's diff tightens only when every line moves the strict way (SCENARIOS SC-34, SC-35).
+func TestRatchetSC34(t *testing.T) {
+	const open, base = "scripts/scenario-open.txt", "quality/baseline.json"
+	tests := []struct {
+		name  string
+		file  string
+		patch string
+		want  []loosen.Kind
+	}{
+		{"SC-34_open_line_removed", open, patch("-AW-31\tno signal yet"), nil},
+		{"SC-34_count_down", base, patch(`-  "scenario_open": 116,`, `+  "scenario_open": 115,`), nil},
+		{"SC-34_count_equal", base, patch(`-  "scenario_open": 116,`, `+  "scenario_open": 116,`), nil},
+		{"SC-34_context_only", base, patch(`   "nolint": 12,`), nil},
+		{"SC-34_floor_up", base, patch(`-  "coverage_min": 80,`, `+  "coverage_min": 81,`), nil},
+		{"SC-35_open_line_added", open, patch("+AW-99\tnot yet"), []loosen.Kind{loosen.ExceptionAdded}},
+		{"SC-35_count_up", base, patch(`-  "scenario_open": 116,`, `+  "scenario_open": 117,`),
+			[]loosen.Kind{loosen.BaselineUp}},
+		{"SC-35_floor_down", base, patch(`-  "coverage_min": 80,`, `+  "coverage_min": 79,`),
+			[]loosen.Kind{loosen.BaselineUp}},
+		{"SC-35_floor_removed", base, patch(`-  "coverage_min": 80,`), []loosen.Kind{loosen.RuleDisabled}},
+		{"SC-35_key_added", base, patch(`+  "new_key": 3,`), []loosen.Kind{loosen.ExceptionAdded}},
+		{"SC-35_reason_reworded", open, patch("-AW-31\told reason", "+AW-31\tnew reason"),
+			[]loosen.Kind{loosen.ExceptionAdded}},
+		{"SC-35_no_patch", base, "", []loosen.Kind{loosen.Ambiguous}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, kinds(loosen.Ratchet(tt.file, tt.patch))); diff != "" {
+				t.Errorf("Ratchet kinds (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

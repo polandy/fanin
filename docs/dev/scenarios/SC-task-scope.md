@@ -296,3 +296,37 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-1060 (2026-12-17: honeycomb-503's push was widened by fanind, honeycomb-504's identical
   question for the same three maps was refused as protected). Test: `internal/scope/widen_test.go`,
   `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-34**
+- Given: a project with `scope_shared_paths: [scripts/scenario-open.txt, quality/baseline.json]` and a task whose
+  `allowed_paths` hold neither, whose PR removes an open line and lowers `scenario_open`
+  ([spec](../spec/gate.md#shared-paths-scenarios-sc-34-to-sc-36)).
+- Then: `fanin/scope`, `fanin_verify` and the push guard pass, listing the files as implied (`shared path,
+  tightened`); fanind raises no scope question and widens nothing for them. Two tasks whose `allowed_paths` share
+  only shared paths start side by side in a serial_parallel disjoint project. A shared path entry that is a glob, a
+  directory, or lies under a workflow, CI guard or secrets path is a config error.
+- Source: owner task fanin-1101 (2026-12-21: the RH chain fanin-1095, fanin-1097, fanin-1098 were replacements
+  waiting on every owner of the two ratchet files). Test: `internal/loosen/loosen_test.go`,
+  `internal/scope/shared_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
+  `internal/config/shared_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-35**
+- Given: such a task whose PR loosens a shared path it does not own: an open line added or reworded, a count up, a
+  floor down or removed, a new key, or no readable patch.
+- Then: the file stays outside the scope: `fanin/scope` is red and the push guard refuses the push. fanind never
+  widens a scope onto a shared path (`a path is a shared path (scope_shared_paths) that the diff loosens`), also not
+  for a worker's scope question, so the owner gets the scope question.
+- Source: owner task fanin-1101. Test: `internal/loosen/loosen_test.go`, `internal/scope/shared_test.go`,
+  `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-36**
+- Given: two branches that each add a test for a different open scenario, remove its open line and lower
+  `scenario_open`; one merges first.
+- Then: the other merges the base (the union merge of the open list may bring the first branch's line back, the
+  baseline may keep a stale count) and recomputes with `scenariocheck -prune`: every open line whose ID has a test
+  and every repeated line is dropped, `scenario_open` is set to the count, and the branch's diff against the new base
+  is still a tightening. The worker prompt of a project with shared paths names them and this recompute rule, never
+  a scope widening.
+- Source: owner task fanin-1101. Test: `internal/scenariocheck/prune_test.go`,
+  `internal/scenariocheck/prune_integration_test.go`, `cmd/scenariocheck/main_test.go`,
+  `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
