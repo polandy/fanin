@@ -242,6 +242,10 @@ and 9):
 A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.
 
+The change that gives RH-23 and RH-25 their tests also takes them out of the shared, tighten-only
+`scripts/scenario-open.txt` and lowers `scenario_open` in `quality/baseline.json` (112 → 110); both files count
+as inside that task's allowed_paths.
+
 ## Reaper (RH-26, RH-27)
 
 The resource reaper ([sched: Resource reaper](sched-reconcile.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
