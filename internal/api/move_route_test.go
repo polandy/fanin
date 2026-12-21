@@ -155,7 +155,7 @@ func TestSnapshotQueue(t *testing.T) {
 					FixLane: true, OwnerTask: true})
 			})
 		}
-		e.tx(t, func(ctx context.Context, tx *store.Tx) error { return tx.MoveTask(ctx, "q3", model.PlaceTop, "") })
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskRank(ctx, "q3", 1) })
 		var got []string
 		for _, q := range queueOf(t, e) {
 			got = append(got, q.ID)

@@ -505,9 +505,15 @@ These scenarios cover how owner answers reach workers and what the owner session
   ranks are renumbered `RankGap` apart in one store transaction; a write error mid-renumber leaves the old order
   intact. An unknown task or reference is 404, a task or reference that is not queued or paused and a move across
   projects are 409, a missing or unknown placement and a move relative to itself are 400, a missing token is 401.
-  Dependencies (`--after`) are not touched.
-- Source: owner task fanin-402 (2026-12-07). Test: `internal/owner/move_test.go`, `internal/store/rank_test.go`,
-  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).
+  Dependencies (`--after`) are not touched. A fix-lane task (`fix_lane_seq` not 0) moved against another one, or with
+  `--top` or `--bottom`, also takes that place in the lane: the existing `fix_lane_seq` values of the project's queued
+  and paused lane tasks are handed out again in the new order, in the same transaction, and the queue revision is
+  bumped. No value is added, no other project's value changes and no `lane_slots` row is taken or freed. A move between
+  a lane task and a task outside the lane is 409; the message names both tasks and says that the fix lane always runs
+  before the normal queue, and nothing is changed or logged.
+- Source: owner task fanin-402 (2026-12-07), fanin-1137. Test: `internal/owner/move_test.go`,
+  `internal/owner/lane_move_test.go`, `internal/store/rank_test.go`, `internal/sched/lane_slots_test.go`,
+  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES.
 
 **OA-56**
 - Given: a request to `POST /api/v1/decisions/{id}/confirm` or `POST /api/v1/decisions/confirm`, or `fanin decision confirm`.
@@ -552,7 +558,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   priority change, a move, or both, priority first) in one store transaction: all or none, one `task_prioritized` or
   `task_moved` per op. A chain moves as one block (head first, each kid `after` the one before). The answer carries the
   project's queue revision and the undo: the inverse batch (old priorities, then each moved task `after` its old
-  predecessor or `top`, in the old order) guarded by that revision. The queue revision is bumped by store triggers on
+  predecessor or `top`, in the old order; fix-lane tasks against the old lane order and the others against the old
+  queue without them, OA-55) guarded by that revision. The queue revision is bumped by store triggers on
   every insert, delete or change of state, rank, priority, fix lane, waits or project of a queued or paused task,
   whatever code wrote it; a change to a running task or another project leaves it. A batch whose revision is no
   longer the queue's is 409 `stale` ("the queue changed ... read it again") and changes nothing. No ops or more than

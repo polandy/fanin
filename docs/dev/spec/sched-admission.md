@@ -168,7 +168,12 @@ refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parall
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
 hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
-never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23).
+The owner's `task move` changes that order (OA-55): between two lane tasks, or with `--top` or `--bottom`, `Tx.MoveTask`
+permutes the existing `fix_lane_seq` values of the project's queued and paused lane tasks (the sequence has no gaps) in
+the transaction of the rank write and bumps the queue revision. A move across the lane's edge is refused
+(`store.ErrMixedLane`, 409): the lane always runs before the normal queue. A batch undo therefore restores the lane and
+the rest of the queue each against its own old order. `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)

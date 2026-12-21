@@ -156,7 +156,7 @@ fanin task priority t3 high                                         # let queued
 fanin task add --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
 fanin task lane t3 backend                                          # move queued t3 into lane backend
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
-fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
+fanin task move t3 --before t1                                      # put queued t3 in front of t1 (both in the fix lane, or neither)
 fanin task batch alpha t4=top t5=after:t4 t3=high                 # several moves and priorities in one go; prints the undo
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task expedite t3 --reason "release blocker" --now            # ... and start it at the next pass, ahead of all
@@ -272,6 +272,9 @@ and answer 410.
   start order with priority, position and, for a task that waits, why ("waits on t1"); the order includes the
   milestone, owner-task and fix-lane keys but not the overlap with an active PR, which the scheduler ranks after the
   owner-task key; `--after` waits are not changed by a move.
+  A task in the fix lane moves within the lane: `--before`, `--after`, `--top` and `--bottom` change which fix task
+  starts next. The fix lane always runs before the normal queue, so a move between a lane task and another task is
+  refused and nothing changes.
   `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
   changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
   `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
@@ -310,7 +313,8 @@ and answer 410.
   duplicate match (with **Fix lane anyway**, the `--force`) in place; Cancel sends nothing.
 - The other queue commands (`task priority`, `task move`, `task lane`) are in the web UI too: a queued task has
   **Queue…** next to **Fix lane…** (task page, pipeline inspector, Queue view action bar). One inline confirm offers
-  Priority (high, normal, low), Move (top, bottom, before or after another ready task) and Lane (only in a project with
+  Priority (high, normal, low), Move (top, bottom, before or after another ready task; a fix-lane task moves only
+  among fix-lane tasks) and Lane (only in a project with
   lanes), says in a sentence what changes, and sends only on **Apply**; a refusal (not queued, owner token missing,
   unknown lane) shows in the bar and Cancel sends nothing.
 - One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)

@@ -21,8 +21,8 @@ func (e *env) laneTasks(t *testing.T) {
 	t.Helper()
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 		for _, tk := range []model.Task{
-			{ID: "l1", Project: proj, FixLane: true}, {ID: "b1", Project: "beta", FixLane: true},
-			{ID: "l2", Project: proj, FixLane: true}, {ID: "l3", Project: proj, FixLane: true},
+			{ID: "l1", Project: proj, FixLane: true, OwnerTask: true}, {ID: "b1", Project: "beta", FixLane: true, OwnerTask: true},
+			{ID: "l2", Project: proj, FixLane: true, OwnerTask: true}, {ID: "l3", Project: proj, FixLane: true, OwnerTask: true},
 			{ID: "q1", Project: proj},
 		} {
 			tk.Title, tk.Shape = string(tk.ID), model.ShapePR
