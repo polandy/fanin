@@ -4899,6 +4899,9 @@ components:
         return_slots:
           type: integer
           description: 'ReturnSlots are the slots past MaxParallel that only gate returns use (SCENARIOS CH-54).'
+        fix_lane_slots:
+          type: integer
+          description: 'FixLaneSlots is fix_lane_slots, the fix-lane tasks that run at once (SCENARIOS CH-19, FX-4); 0 reads as the default.'
         serial:
           type: boolean
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'

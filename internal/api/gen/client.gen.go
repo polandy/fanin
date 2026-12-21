@@ -1415,8 +1415,11 @@ type ProjectInfo struct {
 
 	// FixLane FixLane is the oldest open fix lane task of a project (SCENARIOS WD-27).
 	FixLane *FixLane `json:"fix_lane,omitempty"`
-	Forge   *string  `json:"forge,omitempty"`
-	Host    *string  `json:"host,omitempty"`
+
+	// FixLaneSlots FixLaneSlots is fix_lane_slots, the fix-lane tasks that run at once (SCENARIOS CH-19, FX-4); 0 reads as the default.
+	FixLaneSlots *int    `json:"fix_lane_slots,omitempty"`
+	Forge        *string `json:"forge,omitempty"`
+	Host         *string `json:"host,omitempty"`
 
 	// Lanes Lanes are the lane names of a serial_parallel lanes project in config order (SCENARIOS CH-64).
 	Lanes *[]string `json:"lanes,omitempty"`

@@ -35,3 +35,46 @@ A fix task never waits behind a limit that the very red state it fixes occupies.
   again, with no owner question.
 - Source: owner task fanin-612. Test: `internal/sched/shared_red_test.go`, `internal/store/hold_test.go`,
   `internal/config/shared_red_test.go`. Mark: NEW.
+
+**FX-4**
+- Given: a project's fix lane with `fix_lane_slots` slots. Each slot is a row of `lane_slots` (migration 0111): the
+  occupant, its project, its lane (`fix`) and since when.
+- When: a lane task's run starts; a lane task moves to `needs_owner`, `paused`, `failed`, `post_merge` or an ended
+  state; the owner resumes a parked lane task.
+- Then: the run's start takes the slot in the same transaction that writes the run, and the move to a parked or ended
+  state gives it up in the transaction of that move (`model.LeavesLane`). Who holds the lane is read from these rows
+  only, never derived per task from its runs or admission events; an occupant gating behind a hold that stops its
+  merge holds no slot while the hold stands. A resume queues the task without a slot: it waits in lane order (ahead
+  of ordinary tasks, in the lane's own slots) and takes a slot again only when its next run starts. Two lane tasks
+  resumed in the same tick against one free slot start exactly one run; the other waits on the started one, never on
+  a task that itself waits. The waiting line of a lane task names the first holder only once the holders fill
+  `fix_lane_slots`. Migration 0111 records the running and gating lane tasks as occupants; a queued one takes its
+  slot on its next start. An unreadable slot table is an error of the step, never an empty lane.
+- Source: owner task fanin-1134 (two expedited fix tasks resumed in the same second waited on each other for 1.5 h,
+  2026-12-21). Test: `internal/sched/lane_invariant_test.go`, `internal/store/lane_slot_test.go`,
+  `internal/model/lane_slot_test.go`, `internal/model/waiting_test.go`, `internal/sched/branch_faults_test.go`.
+  Mark: NEW.
+
+**FX-5**
+- Given: a fix-lane occupant that is queued with no live run and no picker while a ready lane task waits because the
+  lane is full.
+- When: the scheduler pass checks its invariants, right after it fills the project.
+- Then: the occupant is stale: one transaction frees its slot and appends `sched_invariant_violated` (attr `kind`
+  `stale_occupant`, detail naming the occupant and the waiting tasks) on it, the owner gets one note (prefix
+  `scheduler invariant violated`), and the project is filled again, so the oldest waiting lane task starts. A running
+  or gating occupant is no violation. A failed release or event write rolls back both and holds the project as any
+  failed fill does; an unreadable slot, task, run or hold read is an error, never a verdict.
+- Source: owner task fanin-1134. Test: `internal/sched/lane_invariant_test.go`,
+  `internal/sched/branch_faults_test.go`. Mark: NEW.
+
+**FX-6**
+- Given: the waits-for graph of a project on each pass: a ready lane task that the full lane keeps back waits on each
+  lane holder, a queued task waits on each open task of its `after`, and a ready task a hold keeps back waits on the
+  hold's open fix task.
+- When: the graph has a cycle.
+- Then: `sched_invariant_violated` (attr `kind` `wait_cycle`, detail `wait cycle: c1 -> c2 -> c1`) is appended on the
+  cycle's smallest task ID and the owner gets one note, once while the cycle stands; a cycle that clears and comes
+  back is reported again. A cycle through a lane slot is healed by FX-5; a cycle of `after` edges or holds alone is
+  reported, not changed, because only the owner drops a dependency or lifts a hold.
+- Source: owner task fanin-1134. Test: `internal/sched/lane_invariant_test.go`, `internal/model/lane_slot_test.go`.
+  Mark: NEW.

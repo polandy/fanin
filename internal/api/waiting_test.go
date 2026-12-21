@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/wire"
@@ -130,6 +131,34 @@ func TestSnapshotWaitingReasons(t *testing.T) {
 		}
 		if got := projectInfoOf(t, snap, projAlpha).WhyNothing; got != "" {
 			t.Errorf("why_nothing = %q, want none", got)
+		}
+	})
+}
+
+// see SCENARIOS FX-4
+func TestLaneHoldersOf(t *testing.T) {
+	tasks := []model.Task{
+		{ID: "f1", Project: "p", State: model.TaskRunning, FixLane: true},
+		{ID: "f2", Project: "p", State: model.TaskNeedsOwner, FixLane: true},
+		{ID: "f3", Project: "p", State: model.TaskGating, FixLane: true, PR: 7},
+		{ID: "f4", Project: "p", State: model.TaskQueued, FixLane: true},
+	}
+	occupants := map[string][]model.TaskID{"p": {"f1", "f2", "f3", "f4", "archived"}}
+	t.Run("FX-4_open_unparked_occupants_hold_the_lane", func(t *testing.T) {
+		got := laneHoldersOf(occupants, tasks, nil)["p"]
+		want := []model.TaskID{"f1", "f3", "f4"}
+		if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+			t.Errorf("holders = %v, want %v", got, want)
+		}
+	})
+	t.Run("FX-4_a_merge_held_gating_occupant_holds_no_slot", func(t *testing.T) {
+		holds := []model.Hold{{ID: "h1", Project: "p", Kind: model.HoldStop}}
+		if !mergeHeld(holds, "p", "f3", 7) {
+			t.Fatal("the stop hold does not stop the merge of f3")
+		}
+		got := laneHoldersOf(occupants, tasks, holds)["p"]
+		if slices.Contains(got, "f3") || !slices.Contains(got, "f1") {
+			t.Errorf("holders = %v, want f1 and no f3 while a hold stops its merge", got)
 		}
 	})
 }
