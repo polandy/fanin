@@ -28,12 +28,12 @@ and `git` on PATH in the integration tests.
 - A host named by a `loop: fanin` project without `fanin_path`, `workdir` or `tunnel_port` is refused at load
   (rule `remote-host-keys`) naming the host, the project and the key; a host used only by `loop: bash` or
   `observe: true` loads without them.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`, `TestRemoteHostPassesRH5`, `TestDiffRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-6**
 - `mirror_dir` defaults to `mirrors/<host>` under the state dir and the mirror is `<state>/<mirror_dir>/<project>.git`;
   an absolute `mirror_dir` or one with `..` is refused at load.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`, `TestRemoteHostPassesRH5`. Mark: CHANGES (new).
 
 **RH-7**
 - A remote spawn runs `git worktree list`, `git worktree add -b <branch> <path> origin/<base>` over the host runner

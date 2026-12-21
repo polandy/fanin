@@ -194,14 +194,6 @@ type RedactionPattern struct {
 	Replace string `yaml:"replace"`
 }
 
-// Host is a worker host; Local marks this host, Observe one that is shown in the fleet view only (ST-6).
-type Host struct {
-	Name    string `yaml:"name"`
-	Address string `yaml:"address,omitempty"`
-	Local   bool   `yaml:"local"`
-	Observe bool   `yaml:"observe,omitempty"`
-}
-
 // Picker is the worker kind and model of the picker run.
 type Picker struct {
 	Kind  string `yaml:"kind"`
