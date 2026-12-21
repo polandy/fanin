@@ -35,7 +35,7 @@ func (f *fakeFeed) Feed(_ context.Context, p config.Project, base string, branch
 }
 
 func remoteSpecProject() config.Project {
-	return config.Project{Name: projAlpha, Path: "/srv/alpha", Host: "build1", Base: "main"}
+	return config.Project{Name: projAlpha, Path: "/srv/alpha", Host: "build1", Base: baseMain}
 }
 
 func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
@@ -45,7 +45,7 @@ func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
 	if err := s.prepareTree(context.Background(), remoteSpecProject(), spec); err != nil {
 		t.Fatalf("prepareTree: %v", err)
 	}
-	if diff := cmp.Diff([]feedCall{{"alpha", "main", nil}}, feed.calls); diff != "" {
+	if diff := cmp.Diff([]feedCall{{projAlpha, baseMain, nil}}, feed.calls); diff != "" {
 		t.Errorf("feed (-want +got):\n%s", diff)
 	}
 	if len(wt.prepared()) != 1 {
@@ -60,7 +60,7 @@ func TestPrepareTreeFeedsAdoptedBranchRH8(t *testing.T) {
 	if err := s.prepareTree(context.Background(), remoteSpecProject(), spec); err != nil {
 		t.Fatalf("prepareTree: %v", err)
 	}
-	if diff := cmp.Diff([]feedCall{{"alpha", "main", []string{featT1}}}, feed.calls); diff != "" {
+	if diff := cmp.Diff([]feedCall{{projAlpha, baseMain, []string{featT1}}}, feed.calls); diff != "" {
 		t.Errorf("feed (-want +got):\n%s", diff)
 	}
 }
