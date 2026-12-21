@@ -38,7 +38,7 @@ const STATS_LABEL = {
   merged: 'Merged PRs', cycle_time_p50: 'Cycle time p50', cycle_time_p85: 'Cycle time p85', lead_time_p50: 'Lead time p50',
   first_review_ready_ratio: 'First review ready', zero_touch_ratio: 'Zero-touch merges', runs_per_merge: 'Runs per merged PR',
   tokens_per_merge: 'Tokens per merged PR', tokens: 'Tokens', real_questions: 'Real owner questions', ci_red_ratio: 'Red CI on PRs',
-  slot_utilisation: 'Slot utilisation',
+  slot_utilisation: 'Slot utilisation', touch_free_ratio: 'Touch-free merges', owner_touches: 'Owner touches',
 };
 // STATS_HOST_DRILL is the one measure whose drill-down lists hosts, not tasks.
 const STATS_HOST_DRILL = 'slot_utilisation';

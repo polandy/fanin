@@ -411,3 +411,23 @@
   `usage` configured, `unknown` without windows when the command gave none, and no `limits` when no kind was read.
   There is no history.
 - Source: owner task fanin-1052. Test: `internal/sched/usage_view_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
+
+**SF-59**
+- `model.Derive` counts the owner touches of a task from its events: an event with the actor `owner` that is a
+  `question_answered` not closed by fanin (`answered_by` not `auto`), `owner_go`, `task_resumed`, `gate_retried`,
+  `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`. A task answered only by
+  fanind is touch-free; a recommended owner answer is a touch; an answer plus its resume within 15 s is one touch, a
+  resume 16 s later a second; owner steering (priority, move, expedite) is counted apart and is no touch. Each touch has
+  a kind and a cause key (the closed question's kind, else the touch kind). The columns survive a write and a read, an
+  update equals a rebuild, and an unreadable event row or a corrupt column is an error, never a zero.
+- Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`. Mark: CHANGES (new).
+
+**SF-60**
+- `touch_free_ratio` is the share of merged tasks with zero touches and `owner_touches` the sum of the touches of the
+  finished tasks; the gate is as strict as before.
+- Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`. Mark: CHANGES (new).
+
+**SF-61**
+- `breakdown --metric owner_touches` takes `by=cause`, `by=kind` and `by=project`; `by=cause` is refused for any other
+  measure. `fanin stats report` prints one line with the touches, the touch-free share and the touches by cause.
+- Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).

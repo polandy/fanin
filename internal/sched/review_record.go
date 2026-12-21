@@ -71,12 +71,12 @@ func saveReviewRound(ctx context.Context, tx *store.Tx, p config.Project, run mo
 			res.round.out.FollowUps, res.round.out.Progress); err != nil {
 			return err
 		}
-		if err := tx.SaveDescriptionSeen(ctx, p.Name, res.round.pr, res.round.desc); err != nil {
+		if err := tx.SaveDescriptionSeen(ctx, run.TaskID, p.Name, res.round.pr, res.round.desc); err != nil {
 			return err
 		}
 	}
 	if res.round == nil && res.pr != 0 {
-		if err := tx.SaveDescriptionSeen(ctx, p.Name, res.pr, res.desc); err != nil {
+		if err := tx.SaveDescriptionSeen(ctx, run.TaskID, p.Name, res.pr, res.desc); err != nil {
 			return err
 		}
 	}

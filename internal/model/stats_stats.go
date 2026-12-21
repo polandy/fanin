@@ -7,7 +7,7 @@ import (
 )
 
 // FactsVersion is the version of the derivation; a stored version below it makes the facts be rebuilt at start.
-const FactsVersion = 5
+const FactsVersion = 6
 
 // KindUnknown is the nudge kind of a legacy event whose detail the parser does not know.
 const KindUnknown = "unknown"
@@ -121,6 +121,10 @@ type TaskFacts struct {
 	// USDEq is the list-price equivalent of the ledger rows; nil when one of them is unpriced.
 	USDEq     *float64
 	ZeroTouch bool
+	// OwnerTouches counts the owner touches (events within TouchWindow are one); OwnerSteers the owner's steering
+	// events, which no touch counts. TouchCauses and TouchKinds split the touches by cause key and kind; nil without.
+	OwnerTouches, OwnerSteers int
+	TouchCauses, TouchKinds   map[string]int
 	// Legacy is set when a row of the facts was read from free text.
 	Legacy  bool
 	Version int

@@ -109,12 +109,14 @@ func statsInput(ctx context.Context, q eventQuerier, id model.TaskID, upTo int64
 const taskFactsSQL = `SELECT task_id, project, created_at, first_started_at, first_gating_at, finished_at, outcome, runs,
 	nudges, reviews, first_review, real_questions, artefact_questions, owner_wait_seconds, red_gates, billable_tokens,
 	nudge_tokens, usd_eq, zero_touch, legacy, facts_version, working_seconds, gating_seconds, return_slot_wait_seconds,
-	slot_waits, queued_seconds, queued_by_kind, pr_opened_at, pr_open_seconds, model_tokens, fix_rounds, diff_lines FROM task_facts`
+	slot_waits, queued_seconds, queued_by_kind, pr_opened_at, pr_open_seconds, model_tokens, fix_rounds, diff_lines, owner_touches, owner_steers, touch_causes,
+	touch_kinds FROM task_facts`
 
 func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	var (
 		f                                               model.TaskFacts
 		id, outcome, nudges, review, kinds, modelTokens string
+		touchCauses, touchKinds                         string
 		created, started, gating, finished              int64
 		prOpened                                        int64
 		usd                                             sql.NullFloat64
@@ -123,7 +125,7 @@ func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	if err := sc.Scan(&id, &f.Project, &created, &started, &gating, &finished, &outcome, &f.Runs, &nudges, &f.Reviews,
 		&review, &f.RealQuestions, &f.ArtefactQuestions, &f.OwnerWaitSeconds, &f.RedGates, &f.BillableTokens,
 		&f.NudgeTokens, &usd, &zero, &legacy, &f.Version, &f.WorkingSeconds, &f.GatingSeconds, &f.ReturnSlotWaitSeconds,
-		&f.SlotWaits, &f.QueuedSeconds, &kinds, &prOpened, &f.PROpenSeconds, &modelTokens, &f.FixRounds, &f.DiffLines); err != nil {
+		&f.SlotWaits, &f.QueuedSeconds, &kinds, &prOpened, &f.PROpenSeconds, &modelTokens, &f.FixRounds, &f.DiffLines, &f.OwnerTouches, &f.OwnerSteers, &touchCauses, &touchKinds); err != nil {
 		return model.TaskFacts{}, err
 	}
 	f.TaskID, f.Outcome, f.FirstReview = model.TaskID(id), model.Outcome(outcome), model.ReviewVerdict(review)
@@ -146,6 +148,14 @@ func scanTaskFacts(sc scanner) (model.TaskFacts, error) {
 	}
 	if len(f.ModelTokens) == 0 {
 		f.ModelTokens = nil
+	}
+	for dst, src := range map[*map[string]int]string{&f.TouchCauses: touchCauses, &f.TouchKinds: touchKinds} {
+		if err := json.Unmarshal([]byte(src), dst); err != nil {
+			return model.TaskFacts{}, corrupt("task_facts", id, err)
+		}
+		if len(*dst) == 0 {
+			*dst = nil
+		}
 	}
 	f.PROpenedAt = fromDB(prOpened)
 	f.USDEq, f.ZeroTouch, f.Legacy = usdFromDB(usd), zero != 0, legacy != 0
