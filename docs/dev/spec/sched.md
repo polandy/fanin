@@ -203,6 +203,15 @@ never a hold. The picker tries tasks in the usual order and skips a refused one,
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
 (CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task and a holder's continuation pass as in
 CH-58. Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
+A lane holder that goes `needs_owner` is parked and frees its lane (CH-77): in a lanes project a holder in state
+`needs_owner` whose newest gate verdict is not green holds no lane, so the next queued task of that lane starts while
+the owner has not answered. This holds while at most `max_parked_prs` holders wait on the owner (the count is the
+parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its slot as before. A
+holder whose gate is green is about to merge and keeps its lane, and so does any other parked holder (paused, failed,
+a hold, a fix, a reserve wait). When the owner answers, the task is a holder again: it continues its PR (CH-8), so it
+starts ahead of every new start of its lane, which waits on it again. A strictly serial project (`serial: true`
+without lanes) never parks a holder this way. An unreadable verdict is an error, never "green" or "red".
+
 `config validate` refuses lanes that cannot run (CH-67): `lanes` without `serial_parallel: lanes` (an old list of
 lane names stays the retired key of LN-2), `serial_parallel: lanes` without `serial: true`, fewer than two lanes, a
 lane name twice, not exactly one lane without paths, an invalid path, `max_parallel` other than the lane count, or

@@ -50,12 +50,28 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, err
 			}
 		}
+		if o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t); err != nil {
+			return nil, err
+		}
 		if err := s.host.reserveParked(ctx, p, t, &o); err != nil {
 			return nil, err
 		}
 		open = append(open, o)
 	}
 	return open, nil
+}
+
+// awaitsOwner is true for a needs_owner task of a lanes project whose newest gate verdict is not green: a green PR
+// is about to merge and keeps its lane; an unreadable verdict is an error, never "red" (SCENARIOS CH-77).
+func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task) (bool, error) {
+	if !p.LanesOn() || t.State != model.TaskNeedsOwner {
+		return false, nil
+	}
+	v, err := s.d.Store.LatestVerdictsOf(ctx, []model.TaskID{t.ID})
+	if err != nil {
+		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
+	}
+	return v[t.ID].Attrs[model.AttrVerdict] != string(model.VerdictGreen), nil
 }
 
 // reportedPR is true for a running task whose newest run recorded a done_pr, whether or not the loop has moved the

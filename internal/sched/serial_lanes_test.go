@@ -123,6 +123,10 @@ func TestSerialLanesParkOwnerWait(t *testing.T) {
 		h.addTask(inLane("a3", "ui"))
 		h.assertQueued("a3")
 		h.sql(`UPDATE tasks SET state = 'queued' WHERE id = 'a1'`)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: projAlpha, TaskID: "a1"})
+			return err
+		})
 		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 		h.assertQueued("a3")
 		if got, want := h.queueWait("a3"), "lane ui busy"; got != want {
