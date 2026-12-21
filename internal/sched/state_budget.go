@@ -21,7 +21,7 @@ const TimerStateBudget = "state_budget"
 var budgetEvents = []model.EventType{model.EventTaskCreated, model.EventTaskState, model.EventResultReported,
 	model.EventGateVerdict, model.EventGateRetried, model.EventReviewPosted, model.EventReviewResult,
 	model.EventReviewFailed, model.EventReviewTimedOut, model.EventQueueWaiting, model.EventTaskReleased,
-	model.EventTaskEdited, model.EventQuestionAnswered, model.EventOwnerGo, model.EventTaskResumed}
+	model.EventTaskEdited, model.EventQuestionAnswered, model.EventOwnerGo, model.EventTaskResumed, model.EventRunState}
 
 // ciWaitTimers are the gate timers of a wait on pending checks.
 var ciWaitTimers = []string{gate.TimerWait, gate.TimerPoll, gate.TimerSettle}
@@ -35,7 +35,8 @@ var drivingLeases = []model.LeaseKind{model.LeaseMerge, model.LeasePreGo, model.
 // budgetFacts is what the phase of a task's budget is decided on; each state reads only what it needs.
 type budgetFacts struct {
 	task model.Task
-	// run is the state of the latest run; reportedAt the newest result_reported.
+	// run is the state of the latest run; reportedAt the later of the newest result_reported and the newest run_state
+	// into reported, so work after a refused stop is not time in reported.
 	run        model.RunState
 	reportedAt time.Time
 	// verdict is the newest gate verdict when hasVerdict; retriedAt the newest gate_retried; reviewFailAt the
@@ -258,7 +259,18 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		if len(runs) > 0 {
 			f.run = runs[len(runs)-1].State
 		}
-		f.reportedAt, err = at(model.EventResultReported)
+		if f.reportedAt, err = at(model.EventResultReported); err != nil {
+			return f, err
+		}
+		var moves []model.Event
+		if moves, err = s.d.Store.TaskEventsOfType(ctx, task.ID, model.EventRunState); err != nil {
+			return f, fmt.Errorf("sched: read the run states of %s: %w", task.ID, err)
+		}
+		for _, ev := range moves {
+			if ev.Attrs[model.AttrRunState] == string(model.RunReported) {
+				f.reportedAt = later(f.reportedAt, ev.At)
+			}
+		}
 	case model.TaskGating:
 		f.verdict, f.hasVerdict, err = s.latestVerdict(ctx, task.ID)
 		if errors.Is(err, model.ErrMalformedVerdict) {
