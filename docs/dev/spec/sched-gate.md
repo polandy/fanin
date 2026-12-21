@@ -81,7 +81,10 @@ one nudge (GH-17): the nudge of its first cause, as in the table, with every rea
 text when a review is among them and the failed CI log's digest when CI is. It counts as one fix round against
 `fix_rounds_per_run` and uses up no review nudge; a conflict among them still uses the task's conflict nudge.
 
-The gate names the cause of a RED (`gate.Result.Cause`). A nudge moves the run back to `working` and the task to
+The gate names the cause of a RED (`gate.Result.Cause`). A red that comes after the task gated longer than the
+cache TTL, on a run with a large context, is not nudged into the cold session but handed over to a fresh run with
+the nudge as its first instruction ([cold gate wake](worker-lifecycle.md#cold-gate-wake-aw-64), AW-64); the
+counts below are the same. A nudge moves the run back to `working` and the task to
 `running` with the verdict as detail, arms the stall and timeout timers again and sends the gate's reasons as
 `HINT`. A fix round past `fix_rounds_per_run` hands the run over, or pauses the task once `max_runs_per_task` runs
 are used (see Budgets). With an `effort_ladder` on the worker kind, the run's first red first sends `/effort <ladder[1]>`

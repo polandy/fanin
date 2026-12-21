@@ -718,6 +718,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.rollover_pct` | 1–100 | `75` | context use that rolls over to a fresh run |
 | `budgets.max_tokens_per_run` | integer ≥ 1 | `3000000` | billable-weighted tokens that roll over to a fresh run (the only cap; a project with longer runs sets it in its project file or under `defaults.budgets` in `fanin.yaml`): cache reads weigh 0.1, output 5 (see [operation](operation.md)) |
 | `budgets.max_runs_per_task` | integer ≥ 1 | `3` | runs per task; once used, a spent budget pauses the task and a second stall sets it needs-owner |
+| `budgets.cold_handover_tokens` | integer ≥ 0 | `60000` | when a red gate comes back after the worker idled past its prompt cache (`cache_ttl`) and its context is at least this many tokens, fanind continues in a fresh run with a short handover instead of waking the old session; `0` turns it off |
 | `budgets.state.reported` | duration | `2m` | a task whose run reported but whose PR has not reached the gate; past it fanind asks you once (see [operation](operation.md#state-budgets)) |
 | `budgets.state.gate_read` | duration | `2m` | a gating task with no gate answer and no CI wait |
 | `budgets.state.review_start` | duration | `10m` | a PR whose only missing check is the review, with no review running |
