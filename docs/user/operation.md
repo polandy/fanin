@@ -307,6 +307,11 @@ and answer 410.
   pipeline inspector, the phone's task page) and in its Queue view action bar; a task that already waits in the lane
   has **Start now…**. The inline confirm needs a reason, has **Start now** checked by default and shows a refusal or a
   duplicate match (with **Fix lane anyway**, the `--force`) in place; Cancel sends nothing.
+- The other queue commands (`task priority`, `task move`, `task lane`) are in the web UI too: a queued task has
+  **Queue…** next to **Fix lane…** (task page, pipeline inspector, Queue view action bar). One inline confirm offers
+  Priority (high, normal, low), Move (top, bottom, before or after another ready task) and Lane (only in a project with
+  lanes), says in a sentence what changes, and sends only on **Apply**; a refusal (not queued, owner token missing,
+  unknown lane) shows in the bar and Cancel sends nothing.
 - One fix task per red cause: fanind compares a task that enters the fix lane (`task expedite`, `task add --fix-for`)
   and the fix tasks it would create itself (suspect fix, ci-hold fix) with the project's open lane tasks. A match is
   the same CI cause (check, kind and failing tests), a shared test name (`TestFoo`) or a shared repository file path
