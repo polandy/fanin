@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
@@ -55,9 +56,9 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 		case args[0] == deployMerged:
 			err = deploy.MarkMerged(args[1], args[2], strings.Join(args[3:], ""))
 		case len(args) == 4:
-			err = deploy.MarkDeployed(args[1], args[2], deploy.GitCovered(ctx, deployRunner, args[3], args[2]))
+			err = deploy.MarkDeployed(args[1], args[2], deployClock.Now(), deploy.GitCovered(ctx, deployRunner, args[3], args[2]))
 		default:
-			err = deploy.Mark(args[1], args[2], true)
+			err = deploy.Mark(args[1], args[2], true, deployClock.Now())
 		}
 		if err != nil {
 			return fmt.Errorf("deploy %s: %w", args[0], err)
@@ -83,6 +84,9 @@ func runDeploy(ctx context.Context, g Globals, out cli.Output, args []string) er
 	}
 	return cli.Usagef("unknown deploy action %q; %s", args[0], usage)
 }
+
+// deployClock stamps the deploy time; tests replace it.
+var deployClock clock.Clock = clock.Real{}
 
 // deployRunner runs git for the covered check; tests replace it.
 var deployRunner runtime.Runner = exec.Runner{}

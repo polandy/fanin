@@ -93,7 +93,9 @@ func TestDP16PendingMergedTasks(t *testing.T) {
 			State{Merged: c4, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
 		{"deployed", func() error { return Mark(dir, c4, true, deployedAt) },
 			State{Merged: c4, Deployed: c4, DeployedAt: deployedAt, Pending: []Pending{{Task: "t1", Commit: c3}, {Task: "t2", Commit: c2}}}},
-		{"deployed covering", func() error { return MarkDeployed(dir, c4, deployedAt, func(string) (bool, error) { return true, nil }) },
+		{"deployed covering", func() error {
+			return MarkDeployed(dir, c4, deployedAt, func(string) (bool, error) { return true, nil })
+		},
 			State{Merged: c4, Deployed: c4, DeployedAt: deployedAt}},
 	}
 	for _, c := range steps {
@@ -138,7 +140,7 @@ func TestDP16DeployedKeepsLaterMerges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := State{Merged: c3, Deployed: c2, Pending: []Pending{{Task: "t3", Commit: c3}}}
+	want := State{Merged: c3, Deployed: c2, DeployedAt: deployedAt, Pending: []Pending{{Task: "t3", Commit: c3}}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("state (-want +got):\n%s", diff)
 	}
@@ -167,7 +169,7 @@ func TestDP16DeployedWithoutCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, _ := Read(dir)
-	want := State{Merged: c2, Deployed: c1, Pending: []Pending{{Task: "t2", Commit: c2}}}
+	want := State{Merged: c2, Deployed: c1, DeployedAt: deployedAt, Pending: []Pending{{Task: "t2", Commit: c2}}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("state (-want +got):\n%s", diff)
 	}

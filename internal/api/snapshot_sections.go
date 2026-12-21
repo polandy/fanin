@@ -208,7 +208,7 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 	if err != nil {
 		return err
 	}
-	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed,
+	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
 		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
 	return nil
 }
