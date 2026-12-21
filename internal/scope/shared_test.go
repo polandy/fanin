@@ -15,6 +15,7 @@ const (
 	baselineFile   = "quality/baseline.json"
 	hunk           = "@@ -1,2 +1,1 @@\n"
 	sharedScopeDir = "internal/a/"
+	qualityGlob    = "quality/**"
 )
 
 var sharedFiles = []string{openFile, baselineFile}
@@ -30,7 +31,7 @@ var (
 
 // TestResolveSC34SharedTightened: a tightened shared path the task does not own is in scope (SCENARIOS SC-34).
 func TestResolveSC34SharedTightened(t *testing.T) {
-	facts := scope.Facts{Allowed: []string{sharedScopeDir}, Shared: sharedFiles, Guard: []string{"quality/**"}}
+	facts := scope.Facts{Allowed: []string{sharedScopeDir}, Shared: sharedFiles, Guard: []string{qualityGlob}}
 	rest, im, err := scope.Resolve(facts, sharedFiles, []forge.FilePatch{tighterOpen, tighterBaseline})
 	if err != nil {
 		t.Fatalf("Resolve = %v", err)
@@ -115,7 +116,7 @@ func TestPathsOverlapSC34Shared(t *testing.T) {
 	}{
 		{"SC-34_only_shared_in_common", []string{sharedScopeDir, baselineFile}, []string{"internal/b/", baselineFile, openFile}, false},
 		{"SC-34_only_shared_files", []string{openFile}, []string{openFile}, false},
-		{"SC-34_glob_over_shared", []string{"quality/**"}, []string{baselineFile}, false},
+		{"SC-34_glob_over_shared", []string{qualityGlob}, []string{baselineFile}, false},
 		{"SC-34_other_paths_still_overlap", []string{sharedScopeDir, openFile}, []string{"internal/a/x.go"}, true},
 		{"SC-34_unscoped_overlaps_all", nil, []string{openFile}, true},
 	}
