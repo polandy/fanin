@@ -32,10 +32,11 @@ const (
 	// PlanApprovedDetail is the detail of an approved plan task: its revision and the tasks it queued.
 	PlanApprovedDetail = "plan revision %d approved: queued %d tasks"
 	// PlanDroppedDetail is the detail of a plan task the owner dropped.
-	PlanDroppedDetail = "plan revision %d dropped by the owner"
-	planUsageWhat     = "plan"
-	planLeftDetail    = "plan task left queued during its plan run; plan dropped"
-	planRequeueDetail = "plan run for revision %d ended by fanind's stop (%v); task stays queued"
+	PlanDroppedDetail  = "plan revision %d dropped by the owner"
+	planUsageWhat      = "plan"
+	planLeftDetail     = "plan task left queued during its plan run; plan dropped"
+	planRequeueDetail  = "plan run for revision %d ended by fanind's stop (%v); task stays queued"
+	planRepairedDetail = "plan task %q: scope path %q does not exist on the base branch; repaired to %q"
 )
 
 // ErrNoPlanner is a plan task on a scheduler without a planner or owner channel; it fails closed (SCENARIOS PL-2).
@@ -192,6 +193,12 @@ func (s *Scheduler) planned(ctx context.Context, p config.Project, id model.Task
 			{Label: PlanDrop, Description: "end the plan and queue nothing"},
 		}}
 	_, err = s.d.Owner.AskWith(ctx, q, func(ctx context.Context, tx *store.Tx) error {
+		for _, r := range res.Repairs {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPlanPathRepaired, Project: p.Name, TaskID: id,
+				Detail: fmt.Sprintf(planRepairedDetail, r.Task, r.From, r.To)}); err != nil {
+				return err
+			}
+		}
 		if err := tx.SetTaskStateAt(ctx, id, task.Revision, model.TaskRunning, fmt.Sprintf(planAskedDetail, rev)); err != nil {
 			return err
 		}

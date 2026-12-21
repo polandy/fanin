@@ -61,7 +61,9 @@ type Task struct {
 	Prompt       string   `json:"prompt"`
 	Model        string   `json:"model,omitempty"`
 	AllowedPaths []string `json:"allowed_paths"`
-	Checks       []string `json:"checks"`
+	// Creates lists the allowed_paths the task creates, so they need not exist on the base branch.
+	Creates []string `json:"creates,omitempty"`
+	Checks  []string `json:"checks"`
 	// After names keys of earlier tasks of the plan.
 	After []string `json:"after,omitempty"`
 }
@@ -160,6 +162,12 @@ func (p Plan) Check() error {
 		}
 		if err := scope.Validate(t.AllowedPaths); err != nil {
 			return fmt.Errorf("%w: task %q allowed_paths: %w", ErrBadPlan, t.Key, err)
+		}
+		for _, c := range t.Creates {
+			if !slices.Contains(t.AllowedPaths, c) {
+				return fmt.Errorf("%w: task %q creates %q, which is no entry of its allowed_paths; add it there", ErrBadPlan,
+					t.Key, c)
+			}
 		}
 		seen[t.Key] = true
 	}
