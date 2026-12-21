@@ -76,8 +76,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskSupersede:
 		return runTaskSupersede(ctx, g, out, args[1:])
 	case taskResume:
-		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
-			(*client.Client).ResumeTask)
+		return runTaskResume(ctx, g, out, args[1:])
 	case taskRelease:
 		return runTaskRelease(ctx, g, out, args[1:])
 	case taskPriority:
