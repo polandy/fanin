@@ -3,7 +3,7 @@
 `internal/review` runs a project's review skill headless on a PR head and posts its verdict as the commit status
 `fanin/review` (`gate.ReviewContext`) on that head (concept D5). Branch protection requires the status like CI;
 the gate reads it ([`gate.md`](gate.md)). An unreadable review is an error, never a verdict. The scheduler
-starts the run once every check of a head is green and the head has no status ([`sched.md`](sched.md), Review run).
+starts the run once every check of a head is green and the head has no status ([`sched-gate.md`](sched-gate.md), Review run).
 
 ## Settings
 
@@ -64,7 +64,7 @@ A run that returns leaves its verdict in `<run dir>/review-<head>.json`, written
 the loop applies it; the review lease names the file. A fanind stop between the two applies that verdict once at the
 next start. A stop that cut the run off leaves no file: the reaper removes the worktree with the
 leftover code of step 3 and the review runs again on the same head. An unreadable or foreign file is never a
-verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched.md` Activity leases).
+verdict; the review runs again (SCENARIOS RP-21 to RP-23, `sched-restart.md` Activity leases).
 
 ## Low-risk paths skip the run (SCENARIOS OC-17)
 

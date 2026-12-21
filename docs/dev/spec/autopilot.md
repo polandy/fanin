@@ -6,7 +6,7 @@ Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mo
 [`index.html`](../mockups/autopilot/index.html). Builds on
 [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md) (fixed rules in code, never a model's
 judgement), [ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md), the [owner channel](owner.md), the
-[worker contract](worker-contract.md#decide), [sched](sched.md#stuck-tasks-oa-13-oa-14-oa-16-to-oa-18) and
+[worker contract](worker-contract.md#decide), [sched](sched-reconcile.md#stuck-tasks-oa-13-oa-14-oa-16-to-oa-18) and
 [notify](notify.md).
 
 Owner decision of 2026-12-14: fanin needs the owner as little as possible. Handling a routine stop by itself is the
