@@ -32,6 +32,7 @@
   "host": {
     "address": "host-a.example.com",
     "local": false,
+    "mirror_dir": "mirrors/host-a",
     "name": "host-a"
   },
   "origins": {
@@ -53,6 +54,7 @@
     "/forge/url": "forges.yaml:8",
     "/host/address": "hosts.yaml:4",
     "/host/local": "default",
+    "/host/mirror_dir": "default",
     "/host/name": "hosts.yaml:3",
     "/project": "projects/beta.yaml",
     "/settings/arbiter": "default",

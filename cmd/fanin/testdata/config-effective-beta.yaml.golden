@@ -123,6 +123,7 @@ host:
   name: host-a # hosts.yaml:3
   address: host-a.example.com # hosts.yaml:4
   local: false # default
+  mirror_dir: mirrors/host-a # default
 forge:
   name: gitea # projects/beta.yaml:3
   kind: gitea # forges.yaml:7

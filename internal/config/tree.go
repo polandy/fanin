@@ -264,13 +264,6 @@ type faninFile struct {
 	ForgeCalls   ForgeCalls  `yaml:"forge_calls"`
 }
 
-type hostsFile struct {
-	Hosts map[string]struct {
-		Address string `yaml:"address"`
-		Observe bool   `yaml:"observe"`
-	} `yaml:"hosts"`
-}
-
 type forgesFile struct {
 	Forges map[string]Forge `yaml:"forges"`
 }
@@ -348,7 +341,8 @@ func (t tree) build() (Config, error) {
 		}
 	}
 	for name, h := range hosts.Hosts {
-		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe}
+		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
+			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name)}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	for name, k := range kinds.Kinds {
