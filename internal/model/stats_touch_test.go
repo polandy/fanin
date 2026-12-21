@@ -1,0 +1,143 @@
+package model
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+)
+
+func ownerEv(min int, typ EventType, mut func(*Event)) Event {
+	return ev(min, typ, func(e *Event) {
+		e.Actor = ActorOwner
+		if mut != nil {
+			mut(e)
+		}
+	})
+}
+
+func answered(min int, actor string, by Answerer, cause string) Event {
+	return ev(min, EventQuestionAnswered, func(e *Event) {
+		e.Actor = actor
+		e.Attrs = Attrs{AttrKind: string(QuestionReal), AttrAnsweredBy: string(by)}
+		if cause != "" {
+			e.Attrs[AttrCause] = cause
+		}
+	})
+}
+
+func mergedTask(extra ...Event) Input {
+	evs := []Event{ev(0, EventTaskCreated, nil), started(1, run1)}
+	evs = append(evs, extra...)
+	evs = append(evs, merged(60))
+	return Input{Task: tid, Events: evs, Runs: []RunInfo{{ID: run1}}}
+}
+
+// TestOwnerTouchesSFTouch covers SF-59 and SF-60: what counts as an owner touch, how touches merge and what is steering.
+func TestOwnerTouchesSFTouch(t *testing.T) {
+	sec := func(s int) time.Duration { return time.Duration(s) * time.Second }
+	at2 := func(typ EventType, d time.Duration, mut func(*Event)) Event {
+		e := ownerEv(10, typ, mut)
+		e.At = e.At.Add(d)
+		return e
+	}
+	tests := []struct {
+		name       string
+		events     []Event
+		touches    int
+		steers     int
+		wantCauses map[string]int
+		wantKinds  map[string]int
+	}{
+		{name: "no owner event is touch-free"},
+		{name: "answered only by fanind", events: []Event{
+			answered(10, "", AnswererAuto, "deadlock"), answered(11, ActorOwner, AnswererAuto, "deadlock")}},
+		{name: "recommended owner answer is a touch",
+			events: []Event{answered(10, ActorOwner, AnswererOwner, "needs_decision")}, touches: 1,
+			wantCauses: map[string]int{"needs_decision": 1}, wantKinds: map[string]int{string(TouchAnswer): 1}},
+		{name: "answer without cause takes its kind",
+			events: []Event{answered(10, ActorOwner, AnswererOwner, "")}, touches: 1,
+			wantCauses: map[string]int{string(TouchAnswer): 1}, wantKinds: map[string]int{string(TouchAnswer): 1}},
+		{name: "answer plus resume within 15s is one touch", events: []Event{
+			answered(10, ActorOwner, AnswererOwner, "env_broken"), at2(EventTaskResumed, sec(15), nil)}, touches: 1,
+			wantCauses: map[string]int{"env_broken": 1}, wantKinds: map[string]int{string(TouchAnswer): 1}},
+		{name: "resume after 16s is a second touch", events: []Event{
+			answered(10, ActorOwner, AnswererOwner, "env_broken"), at2(EventTaskResumed, sec(16), nil)}, touches: 2,
+			wantCauses: map[string]int{"env_broken": 1, string(TouchResume): 1},
+			wantKinds:  map[string]int{string(TouchAnswer): 1, string(TouchResume): 1}},
+		{name: "every owner event type is a touch", events: []Event{
+			ownerEv(10, EventOwnerGo, nil), ownerEv(11, EventGateRetried, nil), ownerEv(12, EventTaskReleased, nil),
+			ownerEv(13, EventTaskMarkedDone, nil), ownerEv(14, EventScopeWidened, nil), ownerEv(15, EventTaskEdited, nil),
+			ownerEv(16, EventOwnerIntervened, nil), ownerEv(17, EventTaskResumed, nil)}, touches: 8,
+			wantCauses: map[string]int{string(TouchGo): 1, string(TouchRetry): 1, string(TouchRelease): 1,
+				string(TouchMarkDone): 1, string(TouchScope): 1, string(TouchEdit): 1, string(TouchIntervene): 1,
+				string(TouchResume): 1},
+			wantKinds: map[string]int{string(TouchGo): 1, string(TouchRetry): 1, string(TouchRelease): 1,
+				string(TouchMarkDone): 1, string(TouchScope): 1, string(TouchEdit): 1, string(TouchIntervene): 1,
+				string(TouchResume): 1}},
+		{name: "events of fanin itself are no touch", events: []Event{
+			ev(10, EventTaskResumed, nil), ev(11, EventOwnerGo, nil)}},
+		{name: "steering is counted apart", events: []Event{
+			ownerEv(10, EventTaskPrioritized, nil), ownerEv(11, EventTaskMoved, nil), ownerEv(12, EventTaskExpedited, nil)},
+			steers: 3},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f, _ := Derive(mergedTask(tc.events...))
+			if f.OwnerTouches != tc.touches || f.OwnerSteers != tc.steers {
+				t.Fatalf("touches/steers = %d/%d, want %d/%d", f.OwnerTouches, f.OwnerSteers, tc.touches, tc.steers)
+			}
+			if d := cmp.Diff(tc.wantCauses, f.TouchCauses); d != "" {
+				t.Errorf("causes (-want +got):\n%s", d)
+			}
+			if d := cmp.Diff(tc.wantKinds, f.TouchKinds); d != "" {
+				t.Errorf("kinds (-want +got):\n%s", d)
+			}
+			if f.TouchFree() != (tc.touches == 0) {
+				t.Errorf("TouchFree = %v with %d touches", f.TouchFree(), tc.touches)
+			}
+		})
+	}
+}
+
+// TestTouchFreeRatioSFTouch covers SF-61: touch_free_ratio and owner_touches over merged tasks and their breakdowns.
+func TestTouchFreeRatioSFTouch(t *testing.T) {
+	sc := Scope{From: at(-60), To: at(600)}
+	mk := func(id, project string, touches int, causes map[string]int) TaskFacts {
+		return TaskFacts{TaskID: TaskID(id), Project: project, Outcome: OutcomeMerged, FinishedAt: at(60),
+			OwnerTouches: touches, TouchCauses: causes, TouchKinds: map[string]int{string(TouchAnswer): touches}}
+	}
+	d := Data{Tasks: []TaskFacts{mk("a", "p", 0, nil), mk("b", "p", 2, map[string]int{"x": 2}),
+		mk("c", "q", 1, map[string]int{"y": 1}), mk("d", "q", 0, nil)}}
+	if got := Compute(MeasureTouchFree, d, sc); got.Value == nil || *got.Value != 0.5 {
+		t.Errorf("touch_free_ratio = %v, want 0.5", got.Value)
+	}
+	if got := Compute(MeasureOwnerTouches, d, sc); got.Value == nil || *got.Value != 3 {
+		t.Errorf("owner_touches = %v, want 3", got.Value)
+	}
+	if d := cmp.Diff([]string{"x", "y"}, groupKeys(Breakdown(MeasureOwnerTouches, DimCause, d, sc))); d != "" {
+		t.Errorf("by cause (-want +got):\n%s", d)
+	}
+	byKind := Breakdown(MeasureOwnerTouches, DimKind, d, sc)
+	if len(byKind) != 1 || byKind[0].Key != string(TouchAnswer) || *byKind[0].Value.Value != 3 {
+		t.Errorf("by kind = %+v, want answer 3", byKind)
+	}
+	byProject := Breakdown(MeasureOwnerTouches, DimProject, d, sc)
+	if len(byProject) != 2 || *byProject[0].Value.Value != 2 || *byProject[1].Value.Value != 1 {
+		t.Errorf("by project = %+v, want p 2, q 1", byProject)
+	}
+	if _, err := ParseDimension(MeasureOwnerTouches, "cause"); err != nil {
+		t.Errorf("cause for owner_touches: %v", err)
+	}
+	if _, err := ParseDimension(MeasureMerged, "cause"); err == nil {
+		t.Error("cause for merged was accepted")
+	}
+}
+
+func groupKeys(gs []Group) []string {
+	var out []string
+	for _, g := range gs {
+		out = append(out, g.Key)
+	}
+	return out
+}
