@@ -40,3 +40,32 @@ type VerifyInitRequest struct {
 	// App names the app whose verify skill to write; empty takes it from verify_run.skill.
 	App string `json:"app,omitempty"`
 }
+
+// TaskCheck is the answer of POST /api/v1/tasks/check: what intake would store for the request, nothing queued
+// (SCENARIOS IN-24).
+type TaskCheck struct {
+	// Warnings are the thin-task findings and the default scope notice; empty when intake accepts the task.
+	Warnings []IntakeWarning `json:"warnings"`
+	// Lane is the lane the task would take in a serial_parallel lanes project; empty elsewhere.
+	Lane string `json:"lane,omitempty"`
+	// Strict is true when the project's intake.strict refuses a task with any finding.
+	Strict bool `json:"strict,omitempty"`
+}
+
+// PathList is one directory of a project's repo tree, the answer of GET /api/v1/projects/{p}/paths (SCENARIOS IN-25).
+type PathList struct {
+	// Prefix is the prefix the listing answers.
+	Prefix string `json:"prefix"`
+	// Entries are the directories (ending in "/") first, then the files, each sorted.
+	Entries []PathEntry `json:"entries"`
+	// Truncated is true when the directory has more entries than the answer carries.
+	Truncated bool `json:"truncated"`
+}
+
+// PathEntry is one file or directory of a PathList.
+type PathEntry struct {
+	Path string `json:"path"`
+	// Dir is true for a directory and Files counts the tracked files below it.
+	Dir   bool `json:"dir,omitempty"`
+	Files int  `json:"files,omitempty"`
+}

@@ -250,7 +250,7 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	if r.Check {
 		found := r.findings(p.Intake)
 		if p.Intake.Strict && len(found) > 0 {
-			return "", refuseThin(found)
+			return "", refuseThin(found, task.Lane)
 		}
 		task.Warnings = append(task.Warnings, found...)
 	}
