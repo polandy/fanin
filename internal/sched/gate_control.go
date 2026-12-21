@@ -28,8 +28,7 @@ type GateControl struct {
 	reviewed     map[model.TaskID]string
 	reviewFails  map[model.TaskID]reviewFails
 	nudgedReview map[model.RunID]reviewNudged
-	fresh        freshState              // OC-63 to OC-65: the fresh reviews of an unchanged head
-	descOnly     map[model.TaskID]string // OC-30: the description fingerprint that alone blocks
+	fresh        freshState // OC-63 to OC-65: the fresh reviews of an unchanged head
 	// reviewDrain is the lease token of each task's cancelled review whose late result has not come back (GH-47).
 	reviewDrain map[model.TaskID]string
 	// ciReading marks a ci hold whose base read runs off the loop, ciUnread one whose last read failed.
@@ -169,7 +168,7 @@ func newGateControl(d *Deps, host gateHost) GateControl {
 	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
 		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
-		descOnly: map[model.TaskID]string{}, reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
+		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
 		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}}
 }
 

@@ -75,11 +75,18 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blocke
 	return ids, nil
 }
 
-// SaveDescriptionSeen stores the fingerprint of the description the review of a PR saw; empty clears it. The
-// PR's ledger row must exist.
-func (t *Tx) SaveDescriptionSeen(ctx context.Context, project string, pr int, fingerprint string) error {
-	if _, err := t.tx.ExecContext(ctx, `UPDATE blocker_ledgers SET desc_seen = ? WHERE project = ? AND pr = ?`,
-		fingerprint, project, pr); err != nil {
+// SaveDescriptionSeen stores the fingerprint of the description the review of a PR saw; empty clears it. A PR
+// without a ledger row gets an empty one, owned by task, to hold the fingerprint.
+func (t *Tx) SaveDescriptionSeen(ctx context.Context, task model.TaskID, project string, pr int, fingerprint string) error {
+	var err error
+	if fingerprint == "" {
+		_, err = t.tx.ExecContext(ctx, `UPDATE blocker_ledgers SET desc_seen = '' WHERE project = ? AND pr = ?`, project, pr)
+	} else {
+		_, err = t.tx.ExecContext(ctx, `INSERT INTO blocker_ledgers (project, pr, task_id, ledger, rounds, stalled, updated_at,
+			desc_seen) VALUES (?, ?, ?, '[]', 0, 0, ?, ?) ON CONFLICT (project, pr) DO UPDATE SET desc_seen = excluded.desc_seen`,
+			project, pr, string(task), toDB(t.now), fingerprint)
+	}
+	if err != nil {
 		return fmt.Errorf("store: save the reviewed description of %s#%d: %w", project, pr, err)
 	}
 	return nil

@@ -146,12 +146,14 @@ func TestDescriptionSeen(t *testing.T) {
 			if _, err := tx.SaveBlockers(ctx, parent, 7, nil, nil, model.BlockerProgress{}); err != nil {
 				return err
 			}
-			return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "fp")
+			return tx.SaveDescriptionSeen(ctx, parent.ID, cursorAlpha, 7, "fp")
 		})
 		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "fp" {
 			t.Fatalf("DescriptionSeen = %q, %v; want fp", got, err)
 		}
-		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "") })
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SaveDescriptionSeen(ctx, parent.ID, cursorAlpha, 7, "")
+		})
 		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "" {
 			t.Fatalf("DescriptionSeen = %q, %v; want empty after a clear", got, err)
 		}
@@ -162,7 +164,7 @@ func TestDescriptionSeen(t *testing.T) {
 			if err := tx.CreateTask(ctx, parent); err != nil {
 				return err
 			}
-			return tx.SaveDescriptionSeen(ctx, cursorAlpha, 7, "fp")
+			return tx.SaveDescriptionSeen(ctx, parent.ID, cursorAlpha, 7, "fp")
 		})
 		if got, err := s.DescriptionSeen(ctx, cursorAlpha, 7); err != nil || got != "fp" {
 			t.Fatalf("DescriptionSeen = %q, %v; want fp", got, err)

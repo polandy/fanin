@@ -113,8 +113,7 @@ func TestDescriptionRestartKeepsHint(t *testing.T) {
 	t.Run("OC-30_the_description_hint_survives_a_restart", func(t *testing.T) {
 		r, _, run := descRestartRig(t, titleBefore)
 		r.report(run, donePR)
-		r.until(func() bool { return len(r.rt.sent(run.Worker.Agent)) == 2 })
-		if got := r.rt.sent(run.Worker.Agent)[1]; !strings.Contains(got, DescriptionHint) {
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, DescriptionHint) {
 			t.Errorf("OC-30: nudge after a restart lacks %q:\n%s", DescriptionHint, got)
 		}
 	})
