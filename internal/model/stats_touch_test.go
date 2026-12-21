@@ -33,8 +33,8 @@ func mergedTask(extra ...Event) Input {
 	return Input{Task: tid, Events: evs, Runs: []RunInfo{{ID: run1}}}
 }
 
-// TestOwnerTouchesSFTouch covers SF-59 and SF-60: what counts as an owner touch, how touches merge and what is steering.
-func TestOwnerTouchesSFTouch(t *testing.T) {
+// TestOwnerTouchesSF59 covers SF-59: what counts as an owner touch, how touches merge and what is steering.
+func TestOwnerTouchesSF59(t *testing.T) {
 	sec := func(s int) time.Duration { return time.Duration(s) * time.Second }
 	at2 := func(typ EventType, d time.Duration, mut func(*Event)) Event {
 		e := ownerEv(10, typ, mut)
@@ -100,21 +100,28 @@ func TestOwnerTouchesSFTouch(t *testing.T) {
 	}
 }
 
-// TestTouchFreeRatioSFTouch covers SF-61: touch_free_ratio and owner_touches over merged tasks and their breakdowns.
-func TestTouchFreeRatioSFTouch(t *testing.T) {
-	sc := Scope{From: at(-60), To: at(600)}
+// TestTouchMeasuresSF60 covers SF-60 and SF-61: the two measures and the breakdowns of owner_touches.
+func TestTouchMeasuresSF60(t *testing.T) {
+	sc := Window{From: at(-60), To: at(600)}.Whole()
 	mk := func(id, project string, touches int, causes map[string]int) TaskFacts {
 		return TaskFacts{TaskID: TaskID(id), Project: project, Outcome: OutcomeMerged, FinishedAt: at(60),
 			OwnerTouches: touches, TouchCauses: causes, TouchKinds: map[string]int{string(TouchAnswer): touches}}
 	}
 	d := Data{Tasks: []TaskFacts{mk("a", "p", 0, nil), mk("b", "p", 2, map[string]int{"x": 2}),
 		mk("c", "q", 1, map[string]int{"y": 1}), mk("d", "q", 0, nil)}}
-	if got := Compute(MeasureTouchFree, d, sc); got.Value == nil || *got.Value != 0.5 {
-		t.Errorf("touch_free_ratio = %v, want 0.5", got.Value)
-	}
-	if got := Compute(MeasureOwnerTouches, d, sc); got.Value == nil || *got.Value != 3 {
-		t.Errorf("owner_touches = %v, want 3", got.Value)
-	}
+	t.Run("SF-60_measures", func(t *testing.T) {
+		if got := Compute(MeasureTouchFree, d, sc); got.Value == nil || *got.Value != 0.5 {
+			t.Errorf("touch_free_ratio = %v, want 0.5", got.Value)
+		}
+		if got := Compute(MeasureOwnerTouches, d, sc); got.Value == nil || *got.Value != 3 {
+			t.Errorf("owner_touches = %v, want 3", got.Value)
+		}
+	})
+	t.Run("SF-61_breakdowns", func(t *testing.T) { touchBreakdowns(t, d, sc) })
+}
+
+func touchBreakdowns(t *testing.T, d Data, sc Scope) {
+	t.Helper()
 	if d := cmp.Diff([]string{"x", "y"}, groupKeys(Breakdown(MeasureOwnerTouches, DimCause, d, sc))); d != "" {
 		t.Errorf("by cause (-want +got):\n%s", d)
 	}
