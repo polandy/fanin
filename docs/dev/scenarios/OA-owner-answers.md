@@ -825,3 +825,28 @@ These scenarios cover how owner answers reach workers and what the owner session
   stored `pending`, so the web UI's open count stays 0.
 - Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/api/owner_routes_test.go`,
   `internal/notify/relay_test.go`, `cmd/fanin/cmd_decision_test.go`. Mark: CHANGES (new).
+
+**OA-100**
+- Given: a paused, needs_owner or failed task and `fanin task resume <task> --note TEXT` (owner tier; the API body's
+  `note`).
+- Then: the note is trimmed and stored as an `owner_note` event on the task in the resume's transaction, and the task's
+  next run's prompt carries it once under "Note from the owner:", the runs after it do not; an empty or blank note is
+  refused with a bad request before anything changes; without `--note` no event is stored.
+- Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`,
+  `internal/sched/hand_note_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
+  Mark: CHANGES (new).
+
+**OA-101**
+- Given: `fanin answer <task> … --note TEXT` on an open question whose answer queues the task for a fresh run (a stuck
+  question's resume, redirect or open-pr, or a question of a task without a live run).
+- Then: the note is stored as an `owner_note` event in the answer's transaction and reaches the next run as in OA-100,
+  whatever the question's `allow_text` says; `allow_text` stays the rule for the free-text answer. An empty note is
+  refused before the answer is recorded.
+- Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`. Mark: CHANGES (new).
+
+**OA-102**
+- Given: a note on a resume of a task that cannot resume, or on an answer after which the task is not queued (cancel,
+  release dependents, a question of a live run, a parked, milestone, gated or mockup answer).
+- Then: the command is refused with `no next run` (HTTP 409; a task that cannot resume keeps its `not resumable`
+  error), the answer is not recorded, the question stays open and no `owner_note` is stored.
+- Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`. Mark: CHANGES (new).
