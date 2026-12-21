@@ -33,6 +33,7 @@ func TestOA27WorkerToolsAreClassified(t *testing.T) {
 			ToolDecide:   {false, false, false},
 			ToolReserve:  {false, false, false},
 			ToolPRImages: {false, false, false},
+			ToolPush:     {false, false, true},
 		}
 		cs := connect(t, newClient(t, "http://127.0.0.1:1"))
 		res, err := cs.ListTools(context.Background(), nil)
@@ -84,6 +85,7 @@ func TestOA28UnknownArgumentIsInvalidParams(t *testing.T) {
 		for tool, args := range map[string]map[string]any{
 			ToolProgress: {argText: argX, argBogus: 1},
 			ToolVerify:   {argBogus: true},
+			ToolPush:     {argBranchIn: "b", argBogus: 1},
 			ToolReport:   {"kind": "nothing", argText: "t", argBogus: argX},
 		} {
 			t.Run(tool, func(t *testing.T) {

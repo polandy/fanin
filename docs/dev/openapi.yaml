@@ -3299,6 +3299,66 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/runs/{id}/push:
+    post:
+      summary: Push the run's own branch without force and open or reuse its PR
+      description: >-
+        The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer.
+        A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own,
+        or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not
+        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success
+        (SCENARIOS RH-35 to RH-37).
+      operationId: post_runs_id_push
+      x-fanin-auth: run
+      security:
+        - runToken: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Task, hold or run ID.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [branch]
+              properties:
+                branch: {type: string}
+                title: {type: string}
+                body: {type: string}
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pushed, pr, url, opened]
+                properties:
+                  pushed: {type: string}
+                  pr: {type: integer}
+                  url: {type: string}
+                  opened: {type: boolean}
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '502':
+          $ref: '#/components/responses/Error502'
   /api/v1/runs/{id}/reserve:
     post:
       summary: Reserve the next number of a numbered series for the run's task

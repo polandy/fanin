@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
-Status: spec, not built. Its scenarios are RH-1 to RH-34 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -120,7 +120,7 @@ has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
   no command line carries the run token.
 - The settings' deny list is the usual one plus `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` (RH-21); a
   local run's list is unchanged. The remote prompt gets a note (`sched.RemotePromptNote`) that `git push` and `gh` are
-  denied, `git fetch` fails by design and the worker calls `fanin_push` (`sched.PushToolName`) when its branch is ready.
+  denied, `git fetch` fails by design and the worker calls `fanin_push` (`sched.PushToolName`) with its branch name when the branch is ready.
 - The control host keeps a local `runs/<run>/` directory holding a 0600 copy of `mcp.json`, written after the host
   accepted the files: `Files.Live` and the `worker.closed` marker (`Files.Closed`) work on it as for a local run.
   `result.json` lives in the remote directory; `resultwatch` reads it through a `ReadFunc` (`sshexec.Runner.ReadFile`),
@@ -190,29 +190,45 @@ A remote read that fails for any reason but a missing path is an error, never "n
   The kill is `kill` of the remote process group over the same runner; a kill that cannot reach the host leaves
   the outcome an error.
 
-## Delivery: fanin_push (RH-21 to RH-25)
+## Delivery: fanin_push (RH-21 to RH-25, RH-35 to RH-37)
 
 A remote run cannot push: the host has no credential, and its settings deny `Bash(git push *)`,
 `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny list. Instead the worker calls the worker MCP tool
-`fanin_push` (no arguments), and `fanind` delivers:
+`fanin_push` (`faninmcp.ToolPush`), and `fanind` delivers. A local run may call it too; only a remote run needs it.
 
-1. Refused at once (409) for a run that is not remote, not live, or has a wrong token.
-2. The push guard's tier runs first (scope check, then `verify`, as for a local `git push`); anything but `pass`
+The tool takes `branch` (required: the run's own branch) and `title` and `body` (optional: the text of the PR a
+first push opens; empty takes the defaults of step 8). It has no other argument, so a force flag is an invalid
+argument, never a forced push. It posts `faninmcp.Push` to `POST /api/v1/runs/{id}/push` with the run token and
+answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands the body to `sched.Pusher`:
+
+1. The run token is checked first (`report.ErrToken`, 401 `unauthorized`) and the run must be its task's current,
+   live run (`report.ErrStaleRun`, 409 `conflict`); a refused call reaches no Deliverer (RH-35).
+2. The branch must be exactly the run's registered branch: another branch, a refspec (`a:b`), a forced one (`+a`)
+   or a full ref is `faninmcp.ErrPushRefused` (403 `forbidden`) naming the given and the run's branch and the
+   fix. The run's own branch is refused the same way when it is the project's base, `main` or `master`, and so is a
+   run without a branch or of an unconfigured project. The Deliverer only ever gets the registered branch (RH-36).
+3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
+   A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
+   (502 `delivery_failed`) with its cause, never a success (RH-37). Until the delivery below is built, `fanind`
+   wires `sched.NoDeliverer`, which refuses every push with that error.
+
+The Deliverer then:
+
+4. Runs the push guard's tier first (scope check, then `verify`, as for a local `git push`); anything but `pass`
    answers that outcome and pushes nothing.
-3. `fanind` fetches the run's branch from the remote worktree into the mirror:
+5. Fetches the run's branch from the remote worktree into the mirror:
    `git -C <mirror> fetch --quiet <address>:<worktree> +refs/heads/<branch>:refs/fanin/<run>/<branch>`
-   (over the host runner's ssh options).
-4. The rules of the deny list are applied by `fanind` itself: the branch is the run's registered branch (never
-   one the worker names), it is not the base, not `main` or `master`, and not a branch the forge reports as
-   protected.
-5. `git -C <mirror> push --quiet origin refs/fanin/<run>/<branch>:refs/heads/<branch>` with no `+` and no
+   (over the host runner's ssh options); a local run's branch is already in the project checkout.
+6. Refuses a branch the forge reports as protected.
+7. `git -C <mirror> push --quiet origin refs/fanin/<run>/<branch>:refs/heads/<branch>` with no `+` and no
    `--force`: the forge refuses a non-fast-forward, and `fanind` answers `ErrPushRejected` telling the worker it
    must not rewrite its branch. Then the mirror's `refs/remotes/origin/<branch>` is fed back to the host.
-6. The PR is reused if one is open for the branch (`ListOpen`), else opened with the branch's last subject and the
-   project's PR body, through the forge client ([forge](forge.md)), as `OCPush.Deliver` does today for opencode.
-7. The answer is `{pushed: <sha>, pr: <n>, opened: <bool>}`. The worker then reports `done_pr` as usual.
+8. Reuses the PR if one is open for the branch (`ListOpen`), else opens it with the worker's `title` and `body`, or
+   the branch's last subject and the project's PR body where they are empty, through the forge client
+   ([forge](forge.md)), as `OCPush.Deliver` does today for opencode.
+9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>}`. The worker then reports `done_pr` as usual.
 
-A run's later fix pushes call `fanin_push` again; step 6 then reuses the PR. A fetch, push or forge call that
+A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.
 
 ## Reaper (RH-26, RH-27)
