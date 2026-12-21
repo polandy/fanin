@@ -350,6 +350,8 @@ and answer 410.
   entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
+  A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
+  stays red and comes to you as a scope question (SC-34, SC-35).
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
   protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the

@@ -24,6 +24,8 @@ type ProjectInfo struct {
 	// paths (SCENARIOS CH-64).
 	Lanes       []string `json:"lanes,omitempty"`
 	DefaultLane string   `json:"default_lane,omitempty"`
+	// SharedPaths are scope_shared_paths: no overlap of two tasks' allowed_paths (SCENARIOS SC-34).
+	SharedPaths []string `json:"shared_paths,omitempty"`
 	// SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).
 	// ActivePRs and ParkedPRs count the open PRs by class, apart from the slots (SCENARIOS CH-12).
 	SlotsUsed int `json:"slots_used"`

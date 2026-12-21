@@ -595,3 +595,37 @@ func TestScopeFixtureGD10(t *testing.T) {
 		})
 	}
 }
+
+// TestVerifyScopeSharedSC34: the push guard lets a tightened shared path through and refuses a loosened one
+// (SCENARIOS SC-34, SC-35).
+func TestVerifyScopeSharedSC34(t *testing.T) {
+	const shared = "quality/baseline.json"
+	diff := func(from, to string) string {
+		return "diff --git a/" + shared + " b/" + shared + "\n--- a/" + shared + "\n+++ b/" + shared + "\n@@ -2 +2 @@\n" +
+			"-  \"scenario_open\": " + from + ",\n+  \"scenario_open\": " + to + ",\n"
+	}
+	service := func(t *testing.T, r runtime.Runner) *Service {
+		p := project(projAlpha, config.HostLocal, lint)
+		p.Base, p.ScopeSharedPaths = "main", []string{shared}
+		return newService(t, r, clock.NewManual(time.Time{}), scopedRuns("internal/a/"), p)
+	}
+	t.Run("SC-34_tightened_shared_path_passes", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00" + shared + "\x00"})
+		r.Expect(scopePatch(shared), testutil.Reply{Stdout: diff("116", "115")})
+		r.Expect(sh("make lint"), testutil.Reply{})
+		got, err := service(t, r).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomePass {
+			t.Fatalf("Run = %+v, %v, want pass", got, err)
+		}
+	})
+	t.Run("SC-35_loosened_shared_path_fails", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00" + shared + "\x00"})
+		r.Expect(scopePatch(shared), testutil.Reply{Stdout: diff("116", "117")})
+		got, err := service(t, r).Run(context.Background(), "r1", testToken)
+		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Text(), shared) {
+			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, shared)
+		}
+	})
+}

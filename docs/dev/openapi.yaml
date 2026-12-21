@@ -4806,6 +4806,11 @@ components:
         default_lane:
           type: string
           description: 'DefaultLane is the lane without paths of a serial_parallel lanes project (SCENARIOS CH-64).'
+        shared_paths:
+          type: array
+          items:
+            type: string
+          description: 'SharedPaths are scope_shared_paths: no overlap of two tasks'' allowed_paths (SCENARIOS SC-34).'
         slots_used:
           type: integer
           description: 'SlotsUsed counts the runs that hold a slot of max_parallel; a gating task holds none (SCENARIOS CH-9).'

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // Kind says how a changed line loosens a check.
@@ -74,7 +74,7 @@ func Guarded(guard []string, patches []Patch) []Finding {
 
 func onGuard(guard []string, file string) bool {
 	for _, g := range guard {
-		if scope.Match(g, file) {
+		if pathglob.Match(g, file) {
 			return true
 		}
 	}
@@ -196,3 +196,70 @@ func judgeRemoved(file, line string) []Finding {
 }
 
 func isComment(t string) bool { return strings.HasPrefix(t, "#") || strings.HasPrefix(t, "//") }
+
+// Ratchet returns the loosening findings of a shared path's patch under the strict rule (SCENARIOS SC-34, SC-35): a
+// removed line tightens unless it holds a floor, a changed number line tightens only when it pairs with the same line
+// whose numbers stay or move the strict way, and any other added line loosens. A missing patch is ambiguous.
+func Ratchet(file, patch string) []Finding {
+	if patch == "" {
+		return []Finding{{File: file, Kind: Ambiguous, Line: noPatch}}
+	}
+	var out []Finding
+	var removed, added []string
+	flush := func() {
+		out = append(out, ratchetBlock(file, removed, added)...)
+		removed, added = nil, nil
+	}
+	for line := range strings.Lines(patch) {
+		line = strings.TrimRight(line, "\r\n")
+		switch {
+		case strings.HasPrefix(line, "-"):
+			if len(added) > 0 {
+				flush()
+			}
+			removed = append(removed, line[1:])
+		case strings.HasPrefix(line, "+"):
+			added = append(added, line[1:])
+		default:
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+// ratchetBlock judges one run of removed then added lines of a shared path.
+func ratchetBlock(file string, removed, added []string) []Finding {
+	var out []Finding
+	used := make([]bool, len(added))
+	for _, r := range removed {
+		j := pairOf(r, added, used)
+		switch {
+		case j >= 0 && numbersLoosen(r, added[j]):
+			out = append(out, Finding{File: file, Kind: BaselineUp, Line: strings.TrimSpace(added[j])})
+		case j < 0 && floorRe.MatchString(r):
+			out = append(out, Finding{File: file, Kind: RuleDisabled, Line: strings.TrimSpace(r)})
+		}
+	}
+	for j, a := range added {
+		if t := strings.TrimSpace(a); !used[j] && t != "" && !isComment(t) {
+			out = append(out, Finding{File: file, Kind: ExceptionAdded, Line: t})
+		}
+	}
+	return out
+}
+
+// pairOf marks and returns the first unused added line with the numbered skeleton of r, or -1.
+func pairOf(r string, added []string, used []bool) int {
+	skel, ok := skeleton(r)
+	if !ok {
+		return -1
+	}
+	for j, a := range added {
+		if s, ok := skeleton(a); ok && !used[j] && s == skel {
+			used[j] = true
+			return j
+		}
+	}
+	return -1
+}

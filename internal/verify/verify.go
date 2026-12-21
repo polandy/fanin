@@ -209,7 +209,7 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	}
 	follow := scope.ImportFollowUps(task.AllowedPaths, out, patches)
 	out = slices.DeleteFunc(out, func(o string) bool { return slices.Contains(follow, o) })
-	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
+	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt, Shared: p.ScopeSharedPaths,
 		Read: s.readFile(ctx, r, p, tree), List: s.listDir(ctx, r, p, tree)}
 	if p.Quality != nil {
 		facts.Guard = p.Quality.GuardPaths

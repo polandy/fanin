@@ -385,6 +385,10 @@ Notes on the targets:
   reason, for an undefined ID, for an ID that has a test, or for an ID that is also an exception fails, so the
   line is removed in the PR that adds the test. `scripts/scenario-exceptions.txt` has the same format for retired
   or out-of-repo behaviour that never gets a test here.
+  `scripts/scenario-open.txt` and `quality/baseline.json` are shared paths (`scope_shared_paths`,
+  [gate](spec/gate.md#shared-paths-scenarios-sc-34-to-sc-36)): a task tightens them without owning them. After a
+  merge of `origin/main` that conflicts in them or leaves a stale count, recompute them with
+  `go run ./cmd/scenariocheck -prune`, then compare the other numbers with `scripts/ratchet-measure.sh`.
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
   GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a

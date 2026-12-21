@@ -40,12 +40,22 @@ func check(args []string, stdout, stderr *bytes.Buffer, flagOut io.Writer) int {
 	scenarios := fs.String("scenarios", "docs/dev/scenarios", "the acceptance list (a file or a directory of area files)")
 	exceptions := fs.String("exceptions", "scripts/scenario-exceptions.txt", "retired or out-of-repo scenarios (ID<TAB>reason)")
 	open := fs.String("open", "scripts/scenario-open.txt", "scenarios without a test yet (ID<TAB>reason)")
+	prune := fs.Bool("prune", false, "recompute after a merge: drop open lines whose ID has a test, then check")
+	baseline := fs.String("baseline", "quality/baseline.json", "with -prune: the baseline whose scenario_open is set; empty skips it")
 	if err := fs.Parse(args); err != nil {
 		return exitUsage
 	}
 	dirs := fs.Args()
 	if len(dirs) == 0 {
 		dirs = []string{"cmd", "internal", "pkg"}
+	}
+	if *prune {
+		dropped, err := scenariocheck.Prune(scenariocheck.Options{Dirs: dirs, Open: *open}, *baseline)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return exitUsage
+		}
+		fmt.Fprintf(stdout, "pruned from %s: %d: %v\n", *open, len(dropped), dropped)
 	}
 	res, err := scenariocheck.Check(scenariocheck.Options{Scenarios: *scenarios, Dirs: dirs, Exceptions: *exceptions, Open: *open})
 	switch {
