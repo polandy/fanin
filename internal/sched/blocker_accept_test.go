@@ -146,8 +146,14 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		}
 	})
 
-	t.Run("OC-50_an_answer_after_the_worker_is_gone_ends_its_run_and_queues_the_task", func(t *testing.T) {
-		r, _, run := decisionPark(t)
+	t.Run("OC-50_an_answer_after_the_worker_is_gone_ends_its_run_and_queues_the_task_when_a_second_blocker_stands", func(t *testing.T) {
+		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerOwnerDecision),
+			openBlocker("B2", model.BlockerMustFix)})
+		r.withOwner()
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		r.until(r.taskIn("a1", model.TaskPaused))
 		r.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
 		r.closeFeed(run.Worker.Agent)
 		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
@@ -158,8 +164,29 @@ func TestBlockerOwnerAccept(t *testing.T) {
 		if got := r.statusOf(prNumber, "B1"); got != model.BlockerAccepted {
 			t.Errorf("B1 = %s, want %s", got, model.BlockerAccepted)
 		}
+		if got := r.statusOf(prNumber, "B2"); got != model.BlockerOpen {
+			t.Errorf("B2 = %s, want %s", got, model.BlockerOpen)
+		}
 		if got := r.events("a1", model.EventGateRetried); len(got) != 0 {
 			t.Errorf("gate_retried = %q, want none for a gone worker", got)
+		}
+	})
+
+	t.Run("OC-69_an_accept_with_the_worker_gone_gates_the_same_head_without_a_new_worker_run", func(t *testing.T) {
+		r, rv, run := decisionPark(t)
+		r.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventGone})
+		r.closeFeed(run.Worker.Agent)
+		answer(t, r.questions.(*owner.Service), "a1", r.openQuestion("a1"), "2")
+		r.until(r.taskIn("a1", model.TaskDone))
+		r.drained()
+		if d := cmp.Diff([]string{"h1"}, rv.accepted()); d != "" {
+			t.Errorf("accepted heads (-want +got):\n%s", d)
+		}
+		if d := cmp.Diff([]string{"h1"}, rv.reviewed()); d != "" {
+			t.Errorf("reviewed heads (-want +got):\n%s", d)
+		}
+		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
+			t.Errorf("task_resumed = %q, want none: no worker run is queued", got)
 		}
 	})
 
