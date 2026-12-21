@@ -13,6 +13,11 @@ import (
 	"github.com/polandy/fanin/internal/runtime/sshexec"
 )
 
+const (
+	featT1    = "feat/t1"
+	otherCase = "other"
+)
+
 type feedCall struct {
 	Project  string
 	Base     string
@@ -30,13 +35,13 @@ func (f *fakeFeed) Feed(_ context.Context, p config.Project, base string, branch
 }
 
 func remoteSpecProject() config.Project {
-	return config.Project{Name: "alpha", Path: "/srv/alpha", Host: "build1", Base: "main"}
+	return config.Project{Name: projAlpha, Path: "/srv/alpha", Host: "build1", Base: "main"}
 }
 
 func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
 	feed, wt := &fakeFeed{}, &fakeWorktrees{}
 	s := &Scheduler{d: Deps{Worktrees: wt, BaseFeed: feed}}
-	spec := &runtime.RunSpec{Worktree: "/srv/alpha-t1", Branch: "feat/t1"}
+	spec := &runtime.RunSpec{Worktree: "/srv/alpha-t1", Branch: featT1}
 	if err := s.prepareTree(context.Background(), remoteSpecProject(), spec); err != nil {
 		t.Fatalf("prepareTree: %v", err)
 	}
@@ -51,11 +56,11 @@ func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
 func TestPrepareTreeFeedsAdoptedBranchRH8(t *testing.T) {
 	feed := &fakeFeed{}
 	s := &Scheduler{d: Deps{Worktrees: &fakeWorktrees{}, BaseFeed: feed}}
-	spec := &runtime.RunSpec{Worktree: "/srv/alpha-t1", Branch: "feat/t1", Adopt: true}
+	spec := &runtime.RunSpec{Worktree: "/srv/alpha-t1", Branch: featT1, Adopt: true}
 	if err := s.prepareTree(context.Background(), remoteSpecProject(), spec); err != nil {
 		t.Fatalf("prepareTree: %v", err)
 	}
-	if diff := cmp.Diff([]feedCall{{"alpha", "main", []string{"feat/t1"}}}, feed.calls); diff != "" {
+	if diff := cmp.Diff([]feedCall{{"alpha", "main", []string{featT1}}}, feed.calls); diff != "" {
 		t.Errorf("feed (-want +got):\n%s", diff)
 	}
 }
@@ -76,7 +81,7 @@ func TestPrepareTreeLocalProjectNeverFeedsRH8(t *testing.T) {
 func TestPrepareTreeFailedFeedPreparesNothingRH10(t *testing.T) {
 	for name, feedErr := range map[string]error{
 		"unreachable": errors.Join(sshexec.ErrHostUnreachable, errors.New("host build1 down")),
-		"other":       errors.New("fetch failed"),
+		otherCase:     errors.New("fetch failed"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			wt := &fakeWorktrees{}

@@ -18,6 +18,7 @@ import (
 // The git words and ref prefixes of a feed.
 const (
 	gitProgram   = "git"
+	quietFlag    = "--quiet"
 	remoteName   = "origin"
 	headsPrefix  = "refs/heads/"
 	remotePrefix = "refs/remotes/origin/"
@@ -98,8 +99,8 @@ func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branch
 	if err := f.ensure(ctx, p, host, dir); err != nil {
 		return err
 	}
-	fetch := []string{gitProgram, "-C", dir, "fetch", "--quiet", remoteName}
-	push := []string{gitProgram, "-C", dir, "push", "--quiet", host.Address + ":" + p.Path}
+	fetch := []string{gitProgram, "-C", dir, "fetch", quietFlag, remoteName}
+	push := []string{gitProgram, "-C", dir, "push", quietFlag, host.Address + ":" + p.Path}
 	for _, n := range names {
 		fetch = append(fetch, "+"+headsPrefix+n+":"+remotePrefix+n)
 		push = append(push, "+"+remotePrefix+n+":"+remotePrefix+n)
@@ -133,7 +134,7 @@ func (f *Feeder) ensure(ctx context.Context, p config.Project, host Host, dir st
 	if err := os.MkdirAll(filepath.Dir(dir), dirPerm); err != nil {
 		return fmt.Errorf("%w: project %s: make %s: %w; fix its permissions", ErrFeed, p.Name, filepath.Dir(dir), err)
 	}
-	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "clone", "--bare", "--quiet", url, dir},
+	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "clone", "--bare", quietFlag, url, dir},
 		Timeout: runtime.GitLimit("clone")}); err != nil {
 		return fmt.Errorf("%w: project %s: clone %s for host %s: %w; fix: check the control host's git credential and the URL", ErrFeed,
 			p.Name, url, host.Name, err)
