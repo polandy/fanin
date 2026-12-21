@@ -653,3 +653,30 @@ func TestStateBudgetGatePending(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS WD-28: work after a refused stop is not time in reported; the budget counts from the move into it.
+func TestStateBudgetReportedCountsFromTheMove(t *testing.T) {
+	t.Run("WD-28_refused_stop_then_report_does_not_exceed", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask(budgetTask))
+		r.sync()
+		r.state(model.TaskRunning)
+		r.runTo(model.RunWorking, model.RunReported)
+		r.event(model.EventResultReported, "done_pr", nil)
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, RunID(budgetTask, 1), model.RunWorking, "stop refused")
+		})
+		r.at(20 * time.Minute) // progress while working: not in reported, no budget
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, RunID(budgetTask, 1), model.RunReported, "")
+		})
+		r.at(20*time.Minute + 5*time.Second)
+		if n := len(r.exceeded()); n != 0 {
+			t.Fatalf("budget_exceeded = %d, want 0: %+v", n, r.exceeded())
+		}
+		r.at(20*time.Minute + 2*time.Minute + 5*time.Second)
+		if n := len(r.exceeded()); n != 1 {
+			t.Fatalf("budget_exceeded = %d, want 1 once reported outlasts the budget", n)
+		}
+	})
+}
