@@ -76,8 +76,7 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	case taskSupersede:
 		return runTaskSupersede(ctx, g, out, args[1:])
 	case taskResume:
-		return runTaskReason(ctx, g, out, args[1:], taskResume, "why the task runs again",
-			(*client.Client).ResumeTask)
+		return runTaskResume(ctx, g, out, args[1:])
 	case taskRelease:
 		return runTaskRelease(ctx, g, out, args[1:])
 	case taskPriority:
@@ -105,6 +104,44 @@ func runTask(ctx context.Context, g Globals, out cli.Output, args []string) erro
 	return cli.Usagef("unknown task action %q; use %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s", args[0],
 		taskAdd, taskList, taskImport, taskEdit, taskCancel, taskSupersede, taskResume, taskRelease, taskPriority, taskLane, taskMove, taskBatch,
 		taskExpedite, taskPromote, taskDrop, taskScope, taskMilestone, taskRepair)
+}
+
+// runTaskResume runs task resume with an optional --reason and --note, the owner's text for the next run (SCENARIOS OA-11, OA-100).
+func runTaskResume(ctx context.Context, g Globals, out cli.Output, args []string) error {
+	usage := "task resume needs exactly one task: fanin task resume <task> [--reason TEXT] [--note TEXT]"
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return cli.Usagef("%s", usage)
+	}
+	id := args[0]
+	fs := flag.NewFlagSet("task resume", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reason := fs.String("reason", "", "why the task runs again")
+	note := fs.String("note", "", "note for the next run, put into its prompt once")
+	if err := parseTaskFlags(fs, args[1:]); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return cli.Usagef("%s", usage)
+	}
+	var hand *string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "note" {
+			hand = note
+		}
+	})
+	if hand != nil && strings.TrimSpace(*hand) == "" {
+		return cli.Usagef("--note is empty; give the text for the next run or leave --note out")
+	}
+	c, err := daemonClient(g, "task resume")
+	if err != nil {
+		return err
+	}
+	ack, err := c.ResumeTaskNote(ctx, id, *reason, hand)
+	if err != nil {
+		return fmt.Errorf("task resume %s: %w", id, err)
+	}
+	out.Println(id + ": " + ack.Detail)
+	return nil
 }
 
 // reasonCall is an owner command on one task that takes the owner's reason.

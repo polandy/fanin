@@ -658,7 +658,8 @@
       "confirmation_requested",
       "confirmation_closed",
       "skipped_precheck",
-      "cron_missed"
+      "cron_missed",
+      "owner_note"
     ],
     "refresh_types": [
       "task_created",
@@ -769,7 +770,8 @@
       "confirmation_requested",
       "confirmation_closed",
       "skipped_precheck",
-      "cron_missed"
+      "cron_missed",
+      "owner_note"
     ]
   },
   "last_seq": 13

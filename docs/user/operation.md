@@ -149,6 +149,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
@@ -246,6 +247,13 @@ and answer 410.
   changes. `task add --replaces <old>`, `replaces` in an import and a last `|replaces=<id>` segment on a chain line
   do the same when the new task is queued. A chain that cannot be resolved (a cycle) shows that task's own waits
   with `after unresolved: <error>` in `fanin task list`; the other tasks are listed as usual.
+- `fanin answer <task> <n> --note TEXT` and `fanin task resume <task> --note TEXT` hand the task's next run a note:
+  it is stored as an `owner_note` event (visible in `task events`) and the next run's prompt carries it once under
+  `Note from the owner:`; the runs after it do not. The note is allowed on every question whose answer queues the
+  task for a fresh run (a stuck question's resume, redirect or open pr, any question of a task without a live run),
+  whatever `allow_text` says; `allow_text` still governs the free-text answer. An empty note is refused, and so is a
+  note where no next run follows (cancel, release dependents, a worker's live question, a parked, milestone, gated
+  or mockup answer): the command then changes nothing. The API takes it as `note` of the answer and resume bodies.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent

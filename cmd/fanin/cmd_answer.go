@@ -12,13 +12,13 @@ import (
 )
 
 const answerUsage = "answer needs a task and an answer: fanin answer <task> [--question ID] [--revision N] " +
-	"[--text TEXT] <option number or text>"
+	"[--text TEXT] [--note TEXT] <option number or text>"
 
 func init() {
 	register(Command{
 		Name: "answer",
 		Summary: "answer the open question of a task (--question is required when it has several): answer <task> [--question ID] [--revision N] " +
-			"[--text TEXT] <option number or text>",
+			"[--text TEXT] [--note TEXT] <option number or text>",
 		Run: runAnswer,
 	})
 }
@@ -34,6 +34,7 @@ func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) er
 	var req wire.AnswerRequest
 	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
 	fs.StringVar(&req.Text, "text", "", "text to type into the dialog's free-text option")
+	note := fs.String("note", "", "note for the task's next run, put into its prompt once")
 	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
 	// Flags are accepted in any position: parse, take the leading positionals, parse the rest.
 	var words []string
@@ -60,6 +61,14 @@ func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) er
 		return cli.Usagef(answerUsage)
 	}
 	req.Answer = strings.Join(words, " ")
+	given := false
+	fs.Visit(func(f *flag.Flag) { given = given || f.Name == "note" })
+	if given {
+		if strings.TrimSpace(*note) == "" {
+			return cli.Usagef("--note is empty; give the text for the next run or leave --note out")
+		}
+		req.Note = note
+	}
 	c, err := daemonClient(g, "answer")
 	if err != nil {
 		return err

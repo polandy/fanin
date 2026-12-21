@@ -294,6 +294,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped,
 	EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
+	EventOwnerNote,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -360,7 +361,7 @@ var EventClasses = map[EventType]EventClass{
 	EventBudgetExceeded:  EventClassState,
 	EventSharedRedOpened: EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
-	EventVerifyMaintainSkipped: EventClassState, EventSkippedPrecheck: EventClassState, EventCronMissed: EventClassState,
+	EventVerifyMaintainSkipped: EventClassState, EventSkippedPrecheck: EventClassState, EventCronMissed: EventClassState, EventOwnerNote: EventClassState,
 	EventUndriven: EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
 }
 
