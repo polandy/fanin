@@ -349,3 +349,28 @@ func TestPromptReservedSeries(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS SC-36
+func TestPromptSharedPathsSC36(t *testing.T) {
+	shared := []string{"scripts/scenario-open.txt", "quality/baseline.json"}
+	t.Run("SC-36_every_worker_prompt_names_the_shared_paths_and_the_recompute", func(t *testing.T) {
+		v := vars
+		v.Shared = shared
+		for _, n := range Names {
+			out := mustRender(t, n, v)
+			if !strings.Contains(out, SharedHeading) || !strings.Contains(out, SharedInstruction) {
+				t.Errorf("%s: no shared-paths block:\n%s", n, out)
+			}
+			for _, s := range shared {
+				if !strings.Contains(out, "- `"+s+"`") {
+					t.Errorf("%s does not name the shared path %s", n, s)
+				}
+			}
+		}
+	})
+	t.Run("SC-36_no_shared_paths_no_block", func(t *testing.T) {
+		if out := mustRender(t, Worker, vars); strings.Contains(out, SharedHeading) {
+			t.Errorf("prompt without shared paths has a shared-paths block")
+		}
+	})
+}

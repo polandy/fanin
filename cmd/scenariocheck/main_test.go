@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -37,5 +39,32 @@ func TestRun(t *testing.T) {
 				t.Errorf("stdout %q stderr %q, want %q and %q", out.String(), errb.String(), tc.wantOut, tc.wantErr)
 			}
 		})
+	}
+}
+
+// see SCENARIOS SC-36: -prune drops the open lines whose ID has a test, sets the baseline count, then checks.
+func TestRunPruneSC36(t *testing.T) {
+	dir := t.TempDir()
+	open, base := filepath.Join(dir, "open.txt"), filepath.Join(dir, "baseline.json")
+	if err := os.WriteFile(open, []byte("AA-1\tmerged back\nAA-2\tstill open\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(base, []byte("{\"scenario_open\": 2}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	args := []string{"-prune", noExceptions, "-open=" + open, "-baseline=" + base,
+		"-scenarios=" + fixtures + "scenarios.md", fixtures + "tests"}
+	if got := run(args, &out, &errb); got != 0 {
+		t.Fatalf("exit = %d, want 0; stderr: %s", got, errb.String())
+	}
+	if !strings.Contains(out.String(), "pruned from "+open+": 1: [AA-1]") {
+		t.Errorf("stdout %q, want the pruned ID", out.String())
+	}
+	if b, err := os.ReadFile(base); err != nil || string(b) != "{\n  \"scenario_open\": 1\n}\n" {
+		t.Errorf("baseline = %q, %v, want scenario_open 1", b, err)
+	}
+	if got := run([]string{"-prune", "-open=" + filepath.Join(dir, "none.txt"), fixtures + "tests"}, &out, &errb); got != exitUsage {
+		t.Errorf("exit on a missing open list = %d, want %d", got, exitUsage)
 	}
 }
