@@ -51,11 +51,11 @@ const (
 	sshCmd    = "ssh -o BatchMode=yes -o ConnectTimeout=15"
 )
 
-func setup(t *testing.T, origin string) (mirror.Feeder, *fakeRunner, *fakeRunner, string) {
+func setup(t *testing.T, origin string) (*mirror.Feeder, *fakeRunner, *fakeRunner, string) {
 	t.Helper()
 	local, host := &fakeRunner{}, &fakeRunner{}
 	dir := filepath.Join(t.TempDir(), "mirrors", hostName, "alpha.git")
-	f := mirror.Feeder{
+	f := &mirror.Feeder{
 		Local: local,
 		Host: func(name string) (mirror.Host, error) {
 			if name != hostName {
