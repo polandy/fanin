@@ -18,6 +18,10 @@ func init() { RegisterBuiltin(registerTasks) }
 // Intake queues task requests and edits the queued tasks that never started (internal/intake).
 type Intake interface {
 	Enqueue(ctx context.Context, r intake.TaskRequest) (model.Task, error)
+	// Check runs Enqueue's rules and queues nothing (SCENARIOS IN-24).
+	Check(ctx context.Context, r intake.TaskRequest) (intake.Checked, error)
+	// Paths lists one directory of a local project's repo tree (SCENARIOS IN-25).
+	Paths(ctx context.Context, project, prefix string) (intake.PathList, error)
 	Edit(ctx context.Context, id model.TaskID, r intake.EditRequest) (intake.Edited, error)
 }
 
@@ -76,19 +80,12 @@ func registerTasks(r *Registry) {
 					"the body is no task request JSON; see docs/dev/spec/api.md: "+err.Error())
 				return
 			}
-			after, verified, err := model.SplitAfter(req.After)
+			in, err := intakeRequest(req)
 			if err != nil {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
-			t, err := s.cfg.Intake.Enqueue(r.Context(), intake.TaskRequest{
-				ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
-				Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AllowedPaths: req.AllowedPaths,
-				Lane:   req.Lane,
-				Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
-				Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
-				Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
-			})
+			t, err := s.cfg.Intake.Enqueue(r.Context(), in)
 			if err != nil {
 				writeTaskError(s, w, r, err)
 				return
@@ -206,6 +203,22 @@ func writeTaskError(s *Server, w http.ResponseWriter, r *http.Request, err error
 	default:
 		writeOwnerError(s, w, r, err)
 	}
+}
+
+// intakeRequest is the intake form of a task request body, with the thin-task check on (SCENARIOS IN-14).
+func intakeRequest(req wire.TaskRequest) (intake.TaskRequest, error) {
+	after, verified, err := model.SplitAfter(req.After)
+	if err != nil {
+		return intake.TaskRequest{}, err
+	}
+	return intake.TaskRequest{
+		ID: model.TaskID(req.ID), Project: req.Project, Task: req.Task, Analyze: req.Analyze, Plan: req.Plan,
+		Model: req.Model, Worker: req.Worker, After: after, AfterVerified: verified, AllowedPaths: req.AllowedPaths,
+		Lane:   req.Lane,
+		Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
+		Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
+		Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
+	}, nil
 }
 
 // editRequest is the intake form of an edit body; an absent field stays nil.
