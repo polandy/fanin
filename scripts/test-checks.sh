@@ -339,6 +339,15 @@ printf 'at %s/%s/x\n' /home alice > "$ph/d.txt"
 phgit add d.txt
 phgit commit -q -m "test: other home"
 expect fail "private-data --history rejects another home path" phcheck --history
+phgit reset -q --hard HEAD~1
+printf 'remote git@forge.example:acme/alpha.git\n' > "$ph/e.txt"
+phgit add e.txt
+phgit commit -q -m "test: ssh remote on an example host"
+expect pass "private-data --history allows an scp-style git remote" phcheck --history
+printf 'remote git@%s%s:acme/alpha.git\n' nuc .lan > "$ph/e.txt"
+phgit add e.txt
+phgit commit -q -m "test: ssh remote on a lan host"
+expect fail "private-data --history rejects an scp-style git remote on a lan host" phcheck --history
 
 # claude-shared: one source, per-project overlay, drift check
 cs=scripts/testdata/claude-shared
