@@ -1,0 +1,62 @@
+package faninmcp
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+)
+
+// The errors of fanin_push (SCENARIOS RH-36, RH-37); fanind's push route maps them to 403 and 502.
+var (
+	// ErrPushRefused is a branch fanin_push will not push for the run: empty, not its own, the base, main or master.
+	ErrPushRefused = errors.New("faninmcp: push refused")
+	// ErrPushNotDelivered is a delivery that failed or answered no PR; it is never a success.
+	ErrPushNotDelivered = errors.New("faninmcp: push not delivered")
+)
+
+// PushPath is the daemon route that delivers a run's branch and opens or reuses its PR (SCENARIOS RH-35 to RH-37).
+func PushPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/push" }
+
+// Push is the input of fanin_push and the body of its route: the run's own branch, and the PR text of a first push.
+type Push struct {
+	Branch string `json:"branch" jsonschema:"this run's own branch, as git branch --show-current names it"`
+	Title  string `json:"title,omitempty" jsonschema:"the PR title when this push opens the PR; empty takes the branch's last commit subject"`
+	Body   string `json:"body,omitempty" jsonschema:"the PR body when this push opens the PR; empty takes the project's PR body"`
+}
+
+// PushAnswer is fanind's answer to a push: the pushed head, the PR and whether this push opened it.
+type PushAnswer struct {
+	Pushed string `json:"pushed"`
+	PR     int    `json:"pr"`
+	URL    string `json:"url"`
+	Opened bool   `json:"opened"`
+}
+
+// Text renders the answer for the worker.
+func (a PushAnswer) Text() string {
+	how := "reused the open"
+	if a.Opened {
+		how = "opened the"
+	}
+	return fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, later pushes need no report",
+		a.Pushed, how, a.PR, a.URL, a.PR)
+}
+
+// Push sends the run's branch to fanind, which pushes it and opens or reuses its PR; an answer without a PR is
+// ErrAnswer, never a success.
+func (c *Client) Push(ctx context.Context, in Push) (PushAnswer, error) {
+	if strings.TrimSpace(in.Branch) == "" {
+		return PushAnswer{}, fmt.Errorf("%w: branch is empty; name your branch (git branch --show-current)", ErrPushRefused)
+	}
+	var res PushAnswer
+	if err := c.post(ctx, PushPath(c.run), in, &res); err != nil {
+		return PushAnswer{}, err
+	}
+	if res.PR <= 0 || res.URL == "" {
+		return PushAnswer{}, fmt.Errorf("%w: POST %s answered PR %d and URL %q; update fanin", ErrAnswer,
+			PushPath(c.run), res.PR, res.URL)
+	}
+	return res, nil
+}

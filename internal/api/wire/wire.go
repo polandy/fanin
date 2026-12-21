@@ -26,7 +26,7 @@ const (
 	CodeBusy = "busy"
 	// CodeDraining is a command that would start work while fanind drains for a restart (SCENARIOS RP-20).
 	CodeDraining = "draining"
-	// CodeDeliveryFailed is an answer that could not reach the worker; nothing was recorded.
+	// CodeDeliveryFailed is an answer that could not reach the worker, or a branch fanin_push could not deliver.
 	CodeDeliveryFailed = "delivery_failed"
 	// CodeStale is an answer to a question or task revision that is no longer open; nothing was sent.
 	CodeStale = "stale"

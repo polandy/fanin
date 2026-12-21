@@ -2932,6 +2932,13 @@ type PostRunsIdProgressJSONBody struct {
 	Text *string `json:"text,omitempty"`
 }
 
+// PostRunsIdPushJSONBody defines body for PostRunsIdPush for application/json ContentType.
+type PostRunsIdPushJSONBody struct {
+	Body   *string `json:"body,omitempty"`
+	Branch string  `json:"branch"`
+	Title  *string `json:"title,omitempty"`
+}
+
 // PostRunsIdReportJSONBody defines body for PostRunsIdReport for application/json ContentType.
 type PostRunsIdReportJSONBody struct {
 	Branch     *string                         `json:"branch,omitempty"`
@@ -3284,6 +3291,9 @@ type PostRunsIdPrImagesJSONRequestBody PostRunsIdPrImagesJSONBody
 
 // PostRunsIdProgressJSONRequestBody defines body for PostRunsIdProgress for application/json ContentType.
 type PostRunsIdProgressJSONRequestBody PostRunsIdProgressJSONBody
+
+// PostRunsIdPushJSONRequestBody defines body for PostRunsIdPush for application/json ContentType.
+type PostRunsIdPushJSONRequestBody PostRunsIdPushJSONBody
 
 // PostRunsIdReportJSONRequestBody defines body for PostRunsIdReport for application/json ContentType.
 type PostRunsIdReportJSONRequestBody PostRunsIdReportJSONBody
@@ -3867,6 +3877,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/runs/{id}/progress (the `PostRunsIdProgress` operationId).
 	PostRunsIdProgress(ctx context.Context, id string, body PostRunsIdProgressJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
+	//
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+	PostRunsIdPushWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostRunsIdPush Push the run's own branch without force and open or reuse its PR
+	//
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+	PostRunsIdPush(ctx context.Context, id string, body PostRunsIdPushJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostRunsIdReportWithBody Report the result of a run
 	//
@@ -5449,6 +5477,44 @@ func (c *Client) PostRunsIdProgressWithBody(ctx context.Context, id string, cont
 // Corresponds with POST /api/v1/runs/{id}/progress (the `PostRunsIdProgress` operationId).
 func (c *Client) PostRunsIdProgress(ctx context.Context, id string, body PostRunsIdProgressJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostRunsIdProgressRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
+//
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+func (c *Client) PostRunsIdPushWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPushRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostRunsIdPush Push the run's own branch without force and open or reuse its PR
+//
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+func (c *Client) PostRunsIdPush(ctx context.Context, id string, body PostRunsIdPushJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostRunsIdPushRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8591,6 +8657,53 @@ func NewPostRunsIdProgressRequestWithBody(server string, id string, contentType 
 	}
 
 	operationPath := "/api/v1/runs/" + pathParam0 + "/progress"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostRunsIdPushRequest calls the generic PostRunsIdPush builder with application/json body
+func NewPostRunsIdPushRequest(server string, id string, body PostRunsIdPushJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostRunsIdPushRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostRunsIdPushRequestWithBody constructs an http.Request for the PostRunsIdPush method, with any body, and a specified content type
+func NewPostRunsIdPushRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/runs/" + pathParam0 + "/push"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -12139,6 +12252,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/runs/{id}/progress (the `PostRunsIdProgress` operationId).
 	PostRunsIdProgressWithResponse(ctx context.Context, id string, body PostRunsIdProgressJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdProgressResponse, error)
 
+	// PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
+	//
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+	PostRunsIdPushWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPushResponse, error)
+
+	// PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
+	//
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+	PostRunsIdPushWithResponse(ctx context.Context, id string, body PostRunsIdPushJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPushResponse, error)
+
 	// PostRunsIdReportWithBodyWithResponse Report the result of a run
 	//
 	// The body is pkg/faninmcp Report; the bearer token is the run token. A report identical to the run's recorded result, or a late result of a kind already recorded, is answered 200 with status "unchanged" and records nothing.
@@ -15389,6 +15520,113 @@ func (r PostRunsIdProgressResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostRunsIdProgressResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostRunsIdPushResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Opened bool   `json:"opened"`
+		Pr     int    `json:"pr"`
+		Pushed string `json:"pushed"`
+		Url    string `json:"url"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error401
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error403
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Error413
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+	// JSON502 the response for an HTTP 502 `application/json` response
+	JSON502 *Error502
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON200() *struct {
+	Opened bool   `json:"opened"`
+	Pr     int    `json:"pr"`
+	Pushed string `json:"pushed"`
+	Url    string `json:"url"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON401() *Error401 {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON403() *Error403 {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON413() *Error413 {
+	return r.JSON413
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetJSON502 returns the response for an HTTP 502 `application/json` response
+func (r PostRunsIdPushResponse) GetJSON502() *Error502 {
+	return r.JSON502
+}
+
+// GetBody returns the raw response body bytes
+func (r PostRunsIdPushResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostRunsIdPushResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostRunsIdPushResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostRunsIdPushResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -19580,6 +19818,36 @@ func (c *ClientWithResponses) PostRunsIdProgressWithResponse(ctx context.Context
 	return ParsePostRunsIdProgressResponse(rsp)
 }
 
+// PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
+//
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+func (c *ClientWithResponses) PostRunsIdPushWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostRunsIdPushResponse, error) {
+	rsp, err := c.PostRunsIdPushWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPushResponse(rsp)
+}
+
+// PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
+//
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/runs/{id}/push (the `PostRunsIdPush` operationId).
+func (c *ClientWithResponses) PostRunsIdPushWithResponse(ctx context.Context, id string, body PostRunsIdPushJSONRequestBody, reqEditors ...RequestEditorFn) (*PostRunsIdPushResponse, error) {
+	rsp, err := c.PostRunsIdPush(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostRunsIdPushResponse(rsp)
+}
+
 // PostRunsIdReportWithBodyWithResponse Report the result of a run
 //
 // The body is pkg/faninmcp Report; the bearer token is the run token. A report identical to the run's recorded result, or a late result of a kind already recorded, is answered 200 with status "unchanged" and records nothing.
@@ -22599,6 +22867,93 @@ func ParsePostRunsIdProgressResponse(rsp *http.Response) (*PostRunsIdProgressRes
 			return nil, err
 		}
 		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostRunsIdPushResponse parses an HTTP response from a PostRunsIdPushWithResponse call
+func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostRunsIdPushResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Opened bool   `json:"opened"`
+			Pr     int    `json:"pr"`
+			Pushed string `json:"pushed"`
+			Url    string `json:"url"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error401
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error403
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error413
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest Error502
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON502 = &dest
 
 	}
 

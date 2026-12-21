@@ -125,6 +125,8 @@ type Config struct {
 	Reserve Reserver
 	// PRImages pushes a run's PR images; without it POST /api/v1/runs/{id}/pr-images answers 500.
 	PRImages PRImager
+	// Push delivers a run's branch and opens its PR; without it POST /api/v1/runs/{id}/push answers 500.
+	Push Pusher
 	// Decisions reviews the recorded decisions; without it the decision routes answer 500.
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.

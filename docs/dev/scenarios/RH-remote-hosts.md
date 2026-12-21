@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -123,7 +123,7 @@ and `git` on PATH in the integration tests.
 
 **RH-22**
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
-  nothing. A local run's `fanin_push` is 409.
+  nothing. A local run may call `fanin_push` too.
 - Source: —. Test: —. Mark: CHANGES (new).
 
 **RH-23**
@@ -184,3 +184,20 @@ and `git` on PATH in the integration tests.
 **RH-34**
 - A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
 - Source: —. Test: —. Mark: CHANGES (new).
+
+**RH-35**
+- `POST /api/v1/runs/{id}/push` (`fanin_push`) checks the run token first: a missing or wrong token is 401 and a run
+  that is not its task's current, live run is 409; neither reaches the `sched.Deliverer`.
+- Source: —. Test: `internal/sched` `TestRH35PushChecksTheRunTokenFirst`, `internal/api` `TestRH35PushRoute`. Mark: CHANGES (new).
+
+**RH-36**
+- `fanin_push` delivers only the run's registered branch: another branch, a refspec, a forced or full ref, and the
+  run's own branch when it is the base, `main` or `master`, are 403 naming the branch and the fix; a `force`
+  argument is invalid; none reaches the `sched.Deliverer`.
+- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
+
+**RH-37**
+- `fanin_push` takes `branch` and optional `title` and `body`, hands them to the `sched.Deliverer` and answers its
+  PR; a Deliverer error, or an answer without a PR number or URL, is an error (502 `delivery_failed`, a tool error),
+  never a success.
+- Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).

@@ -18,6 +18,7 @@ const (
 	ToolDecide   = "fanin_decide"
 	ToolReserve  = "fanin_reserve"
 	ToolPRImages = "fanin_pr_images"
+	ToolPush     = "fanin_push"
 )
 
 // ServerName is the implementation name the worker server announces.
@@ -126,6 +127,19 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 		}
 		return text(res.Text()), nil, nil
 	})
+	mcp.AddTool(srv, WriteTool(&mcp.Tool{
+		Name: ToolPush,
+		Description: "Push your branch and open or reuse its PR through fanind, with fanind's own forge login. " +
+			"Required on a remote host, where git push and gh are denied; a local run may use it too. Name your " +
+			"own branch; give title and body for the PR the first push opens. The push is never forced: commit " +
+			"on top instead of rewriting the branch. Call it again after each fix commit; it reuses the PR.",
+	}, "Push the branch and open its PR", false, true), func(ctx context.Context, _ *mcp.CallToolRequest, in Push) (*mcp.CallToolResult, any, error) {
+		res, err := c.Push(ctx, in)
+		if err != nil {
+			return fail(ToolPush, c.BaseURL(), err), nil, nil
+		}
+		return text(res.Text()), nil, nil
+	})
 	return srv, nil
 }
 
@@ -133,7 +147,7 @@ func NewServer(c *Client, version string) (*mcp.Server, error) {
 func fail(tool, baseURL string, err error) *mcp.CallToolResult {
 	var apiErr *Error
 	msg := fmt.Sprintf("%s: %v", tool, err)
-	if !errors.As(err, &apiErr) && !errors.Is(err, ErrPRImage) {
+	if !errors.As(err, &apiErr) && !errors.Is(err, ErrPRImage) && !errors.Is(err, ErrPushRefused) {
 		msg = fmt.Sprintf("%s: cannot reach fanind at %s: %v; check $%s; fanind restarts for deploys, so wait a minute and call the tool again before you write %s in the run directory",
 			tool, baseURL, err, EnvURL, ResultFileName)
 	}
