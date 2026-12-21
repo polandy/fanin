@@ -124,12 +124,12 @@ func TestSweepWipBranch(t *testing.T) {
 		}
 	})
 
-	for _, state := range []string{"failed", "canceled"} {
-		t.Run("SW-21_a_superseded_"+state+"_task_loses_its_branch_and_the_replacement_keeps_its_own", func(t *testing.T) {
+	for _, state := range []model.TaskState{model.TaskFailed, model.TaskCanceled} {
+		t.Run("SW-21_a_superseded_"+string(state)+"_task_loses_its_branch_and_the_replacement_keeps_its_own", func(t *testing.T) {
 			h, f := newWip(t, swWipA1, swWipA2)
 			h.addTask(model.Task{ID: "a1", State: model.TaskFailed})
 			h.addTask(model.Task{ID: "a2", State: model.TaskQueued})
-			h.sql(`UPDATE tasks SET state = '` + state + `', superseded_by = 'a2' WHERE id = 'a1'`)
+			h.sql(`UPDATE tasks SET state = '` + string(state) + `', superseded_by = 'a2' WHERE id = 'a1'`)
 			start(h)
 			wantDeleted(t, f, swWipA1, swWipM1)
 		})
