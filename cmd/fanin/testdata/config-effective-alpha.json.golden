@@ -56,6 +56,7 @@
     "/settings/auto_answer": "default",
     "/settings/auto_answer_grace": "default",
     "/settings/base": "projects/alpha.yaml:4",
+    "/settings/budgets/cold_handover_tokens": "default",
     "/settings/budgets/fix_rounds_per_run": "projects/alpha.yaml:9",
     "/settings/budgets/max_runs_per_task": "fanin.yaml:13",
     "/settings/budgets/max_tokens_per_run": "default",
@@ -149,6 +150,7 @@
     "auto_answer_grace": "5m0s",
     "base": "main",
     "budgets": {
+      "cold_handover_tokens": 60000,
       "fix_rounds_per_run": 2,
       "max_runs_per_task": 3,
       "max_tokens_per_run": 3000000,

@@ -84,6 +84,9 @@ type gateHost interface {
 	gone(ctx context.Context, id model.TaskID) bool
 	handOver(ctx context.Context, p config.Project, run model.Run, reason string,
 		why model.RolloverReason, fallback model.TaskState) error
+	coldWake(ctx context.Context, p config.Project, run model.Run) (bool, error)
+	coldHandover(ctx context.Context, p config.Project, run model.Run, name prompt.Name, v prompt.Vars,
+		failures bool, count func(*model.Budget)) error
 	verifySettling(id model.TaskID, res gate.Result) bool
 	awaitVerifyStatus(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error)

@@ -42,6 +42,7 @@ settings:
     rollover_pct: 75 # default
     max_tokens_per_run: 3000000 # default
     max_runs_per_task: 3 # fanin.yaml:13
+    cold_handover_tokens: 60000 # default
     state:
       reported: 2m0s # default
       gate_read: 2m0s # default
