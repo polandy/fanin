@@ -38,7 +38,7 @@ and `git` on PATH in the integration tests.
 **RH-7**
 - A remote spawn runs `git worktree list`, `git worktree add -b <branch> <path> origin/<base>` over the host runner
   and no `git fetch` on the host.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/worktree` `TestRemotePrepareRH7`, `TestRemoteReleaseRH7`, `TestRemoteRemoveRH7`, `TestRemoteRemoveDetachedAndDeleteBranchRH7`, `TestRemoteHostResolverFailsClosedRH7`, `TestLockKeyIsHostAndPathRH7`. Mark: CHANGES (new).
 
 **RH-8**
 - Before the spawn `fanind` pushes `refs/remotes/origin/<base>` from the mirror into the remote clone; a task with
