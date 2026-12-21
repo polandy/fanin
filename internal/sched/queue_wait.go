@@ -49,18 +49,7 @@ func (s *Scheduler) recordQueueWaits(ctx context.Context, p config.Project, in m
 			wi.Asked[model.TaskID(q.TaskID)] = true
 		}
 	}
-	ids := make([]model.TaskID, 0, len(queued))
-	for _, t := range queued {
-		ids = append(ids, t.ID)
-	}
-	runs, err := s.d.Store.RunsOf(ctx, ids)
-	if err != nil {
-		return fmt.Errorf("sched: read the runs of the queued tasks of %s: %w", p.Name, err)
-	}
-	wi.Started = map[model.TaskID]bool{}
-	for id, rs := range runs {
-		wi.Started[id] = len(rs) > 0
-	}
+	wi.LaneHolders, wi.LaneSlots = in.LaneHolders, in.LaneSlots
 	l, err := s.load(ctx, p)
 	if err != nil {
 		return err

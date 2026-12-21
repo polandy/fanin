@@ -263,18 +263,24 @@ func (s *Admission) isHoldFix(ctx context.Context, p config.Project, task model.
 	return slices.ContainsFunc(holds, func(h model.Hold) bool { return h.Kind == model.HoldCI && h.FixTask == task }), nil
 }
 
-// laneHolders returns the fix-lane tasks other than except that hold a lane slot, in ID order. A parked one holds
-// none: paused, needs_owner, failed, or gating behind a hold that stops its merge, as the PR lane classes it
-// (SCENARIOS CH-20, CH-26).
+// laneHolders returns the recorded occupants of the project's fix lane other than except that hold their slot, plus
+// the lane tasks being picked, in ID order. The slot is the record: a task takes it with its run's start and gives it
+// up when it parks or ends (SCENARIOS FX-4). An occupant gating behind a hold that stops its merge holds no slot
+// while the hold stands, as the PR lane classes it (SCENARIOS CH-20, CH-26).
 func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map[model.TaskID]bool,
 	except model.TaskID) ([]model.TaskID, error) {
+	occupants, err := s.d.Store.LaneOccupants(ctx, p.Name, model.LaneFix)
+	if err != nil {
+		return nil, fmt.Errorf("sched: %w", err)
+	}
 	var holders []model.TaskID
 	for id := range fixes {
-		if id == except {
-			continue
-		}
-		if _, ok := s.picking[id]; ok {
+		if _, ok := s.picking[id]; ok && id != except && !slices.Contains(occupants, id) {
 			holders = append(holders, id)
+		}
+	}
+	for _, id := range occupants {
+		if id == except {
 			continue
 		}
 		holds, err := s.holdsLane(ctx, p, id)
@@ -289,14 +295,14 @@ func (s *Admission) laneHolders(ctx context.Context, p config.Project, fixes map
 	return holders, nil
 }
 
-// holdsLane says fix-lane task id holds a lane slot: it is not ended or post_merge, not parked, and not queued
-// without a run.
+// holdsLane says recorded occupant id holds its lane slot: it is not ended, post_merge or parked (paused,
+// needs_owner, failed, or gating behind a hold that stops its merge).
 func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
 	t, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return false, fmt.Errorf("sched: read fix-lane task %s of %s: %w", id, p.Name, err)
 	}
-	if t.State.Terminal() || t.State == model.TaskPostMerge {
+	if model.LeavesLane(t.State) {
 		return false, nil
 	}
 	var held bool
@@ -309,17 +315,7 @@ func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.Ta
 			return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 		}
 	}
-	if model.ClassOf(t.State, held, false) == model.ClassParked {
-		return false, nil
-	}
-	if t.State != model.TaskQueued {
-		return true, nil
-	}
-	runs, err := s.d.Store.Runs(ctx, id)
-	if err != nil {
-		return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
-	}
-	return len(runs) > 0, nil
+	return model.ClassOf(t.State, held, false) != model.ClassParked, nil
 }
 
 // holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.

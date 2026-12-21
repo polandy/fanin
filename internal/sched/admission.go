@@ -25,6 +25,8 @@ type Admission struct {
 	picking map[model.TaskID]reservation
 	// gaps are the reserve gap scans (CH-74).
 	gaps gapState
+	// violated holds the keys of each project's standing invariant violations, noted once (FX-5, FX-6).
+	violated map[string]map[string]bool
 }
 
 // admissionHost is what Admission calls outside itself: the project view, the quota plan, the spawn's worktree and
@@ -36,6 +38,7 @@ type admissionHost interface {
 	beforeSpawn(id model.TaskID)
 	beginPlan(ctx context.Context, p config.Project, task model.Task, slot int) error
 	branchWait(ctx context.Context, p config.Project, t model.Task) (bool, error)
+	checkInvariants(ctx context.Context, p config.Project) (bool, error)
 	checkLiveness(ctx context.Context) error
 	closeSuperseded(ctx context.Context, p config.Project, runs []model.Run)
 	continueFresh(ctx context.Context, p config.Project, task model.Task) (continued, error)
@@ -84,7 +87,8 @@ type admissionHost interface {
 }
 
 func newAdmission(d *Deps, host admissionHost) Admission {
-	return Admission{d: d, host: host, picking: map[model.TaskID]reservation{}}
+	return Admission{d: d, host: host, picking: map[model.TaskID]reservation{},
+		violated: map[string]map[string]bool{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.
