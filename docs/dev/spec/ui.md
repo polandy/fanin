@@ -1009,7 +1009,8 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   under the panel, never a finding. A newer check drops an older answer; without a project or a text no check is sent
   (`idle`). Each change paints the pending state at once (`data-pending`, "· checking…" in the head, Queue disabled);
   the settled answer is spoken once through the polite status region `#nt-live` outside the repainted view ("Intake
-  accepts this task.", "Intake check: 2 warnings."). A project change stops a pending tree read.
+  accepts this task.", "Intake check: 2 warnings."); the view adds the region empty when it opens, so the first
+  answer is heard too. A project change stops a pending tree read.
 - **Queue.** The button is enabled only when the check of the current input answered `ok`, or `warn` and the owner
   ticked "Queue it with these N warnings" (it then reads "Queue with N warnings"). Pending, `strict`, `refused` and
   `failed` keep it disabled. The confirm is the form's step: `POST /api/v1/tasks` is unchanged and a non-strict
@@ -1021,7 +1022,9 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   targets 44 px; nothing scrolls sideways at 360, 390 and 1194 px with long paths, chips and warnings. The form state
   outlives a live repaint, and the render shell gives focus and caret back to its text fields (`#newtask textarea`,
   `#newtask input[type=text]`) and focus to the shape radio by its id (`nt-shape-<shape>`), so typing and arrow keys
-  continue through a check.
+  continue through a check. The task textarea is one node for the view's life: a repaint while the form is shown
+  (a keystroke, a settled check, a live snapshot) rebuilds the form around it (`graft` in `newtask.js`) and never
+  detaches it, so undo, a hand resize (its inline style), its scroll and an IME composition survive.
 
 ## Edit a queued task (SCENARIOS IN-13)
 

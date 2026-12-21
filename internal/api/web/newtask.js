@@ -32,6 +32,7 @@ let checkTimer = 0;
 let checkSeq = 0;
 let treeTimer = 0;
 let treeSeq = 0;
+let area = null;
 
 const infoOf = (project) => ((snap && snap.project_info) || []).find((p) => p.name === project) || {};
 const findingsOf = (ws) => ws.filter((w) => !NOTICES.includes(w.code));
@@ -106,14 +107,19 @@ function summaryOf(c) {
     [FAILED]: 'The intake check failed.' }[c.state];
 }
 
-// announce speaks msg through one live region outside the repainted view, so a repaint never swallows it.
-function announce(msg) {
+// liveRegion is the one status region outside the repainted view; the view adds it empty, before its first message.
+function liveRegion() {
   let live = document.getElementById('nt-live');
   if (!live) {
     live = el('p', { id: 'nt-live', class: 'sr-only', role: 'status', 'aria-live': 'polite' });
     document.body.append(live);
   }
-  live.textContent = msg;
+  return live;
+}
+
+// announce speaks msg through the live region, so a repaint never swallows it.
+function announce(msg) {
+  liveRegion().textContent = msg;
 }
 
 const queueable = () => !form.busy && !form.check.pending && (form.check.state === OK || (form.check.state === WARN && form.confirm));
@@ -296,6 +302,7 @@ function actions() {
 
 // renderNewTask is the form view.
 export function renderNewTask() {
+  liveRegion();
   const info = infoOf(form.project);
   const project = select('project', form.project, [['', 'Choose a project'], ...(snap.projects || []).map((p) => [p, p])], (v) => {
     const next = infoOf(v);
@@ -311,13 +318,43 @@ export function renderNewTask() {
   const shapes = el('fieldset', { class: 'nt-shapes' }, el('legend', {}, 'Shape'),
     SHAPES.map(([value, , label]) => el('label', { class: 'nt-shape' },
       el('input', { type: 'radio', id: 'nt-shape-' + value, name: 'shape', value, checked: form.shape === value, onchange: () => { form.shape = value; changed(); render(); } }), label)));
-  const text = el('textarea', { name: 'text', rows: '7', value: form.text, oninput: (ev) => { form.text = ev.target.value; changed(); render(); } });
+  const live = document.getElementById('newtask');
+  const inPlace = Boolean(area && live && live.contains(area));
+  const text = inPlace ? el('textarea', { name: 'text', rows: '7' }) : textArea();
   const lanes = info.lanes || [];
   const lane = lanes.length ? field('lane', 'Lane', select('lane', form.lane,
     [['', 'From the paths' + (form.derivedLane ? ' (' + form.derivedLane + ')' : '')], ...lanes.map((l) => [l, l])], (v) => { form.lane = v; }),
   'fanind derives the lane from the allowed paths unless you pick one.') : null;
-  return [el('h2', { class: 'now-h' }, 'New task'),
-    el('form', { id: 'newtask', class: 'card newtask nt-form', novalidate: true, onsubmit: submit },
-      el('div', { class: 'nt-row' }, field('project', 'Project', project), field('model', 'Model', model), field('priority', 'Priority', priority)),
-      shapes, field('text', 'Task', text, form.text.length + ' characters'), checkPanel(), pathsField(), lane, afterField(), actions())];
+  const fresh = el('form', { id: 'newtask', class: 'card newtask nt-form', novalidate: true, onsubmit: submit },
+    el('div', { class: 'nt-row' }, field('project', 'Project', project), field('model', 'Model', model), field('priority', 'Priority', priority)),
+    shapes, field('text', 'Task', text, form.text.length + ' characters'), checkPanel(), pathsField(), lane, afterField(), actions());
+  if (inPlace) graft(live, fresh, textArea(), text);
+  return [el('h2', { class: 'now-h' }, 'New task'), inPlace ? live : fresh];
+}
+
+// textArea is the one task textarea; a repaint keeps it in place, so undo, a resize, the scroll and an IME composition last.
+function textArea() {
+  area = area || el('textarea', { name: 'text', rows: '7', oninput: (ev) => { form.text = ev.target.value; changed(); render(); } });
+  if (area.value !== form.text) area.value = form.text;
+  return area;
+}
+
+// graft repaints live from fresh but never detaches keep: stand marks keep's place in fresh and lends it its attributes.
+function graft(live, fresh, keep, stand) {
+  syncAttrs(live, fresh);
+  if (live === keep) return;
+  const holds = (n, x) => n === x || n.contains(x);
+  const mine = [...live.childNodes].find((n) => holds(n, keep));
+  const kids = [...fresh.childNodes];
+  const at = kids.findIndex((n) => holds(n, stand));
+  for (const n of [...live.childNodes]) if (n !== mine) n.remove();
+  mine.before(...kids.slice(0, at));
+  mine.after(...kids.slice(at + 1));
+  graft(mine, kids[at], keep, stand);
+}
+
+// syncAttrs gives live the attributes of fresh; the inline style stays, it holds a hand resize.
+function syncAttrs(live, fresh) {
+  for (const a of [...live.attributes]) if (a.name !== 'style' && !fresh.hasAttribute(a.name)) live.removeAttribute(a.name);
+  for (const a of fresh.attributes) if (a.name !== 'style') live.setAttribute(a.name, a.value);
 }

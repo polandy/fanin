@@ -1061,6 +1061,7 @@
   390x844, 360x780 and 1194x834 in both schemes; a change paints `data-pending` and a disabled Queue at
   once while focus and caret stay in the text; a shape radio keeps keyboard focus through a change and a settled
   check; Queue chips a typed, not added path and checks again before it sends; axe finds no violation on `#new` with
-  findings and the open picker at the desktop and the phone, and the settled check is announced in `#nt-live`.
+  findings and the open picker at the desktop and the phone, and the settled check is announced in `#nt-live`;
+  typing and a settled check keep the same task textarea node with its scroll and a hand-resized height.
 - Source: owner task fanin-1139. Test: `scripts/render/newtask.test.js`, `scripts/render/a11y.test.js`,
   `scripts/render/shoot.js`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
