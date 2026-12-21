@@ -2188,7 +2188,7 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/stats/breakdown:
     get:
-      summary: One stats metric per project, host or model
+      summary: One stats metric per project, host, model or size class
       description: >-
         The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
       operationId: get_stats_breakdown
@@ -2203,7 +2203,7 @@ paths:
         - name: by
           in: query
           required: true
-          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.'
+          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.'
           schema:
             type: string
         - name: range

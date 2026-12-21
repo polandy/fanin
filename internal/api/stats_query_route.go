@@ -274,6 +274,9 @@ var statsViewBreakdowns = []statsViewBreakdown{
 	{model.MeasureCIRed, model.DimProject}, {model.MeasureArbiterRulings, model.DimProject},
 	{model.MeasureArbiterAnswered, model.DimProject}, {model.MeasureArbiterAgreed, model.DimProject},
 	{model.MeasureArbiterAgreement, model.DimProject}, {model.MeasureMerged, model.DimProject},
+	{model.MeasureFirstReview, model.DimModel}, {model.MeasureRunsPerMerge, model.DimModel},
+	{model.MeasureTokensPerMerge, model.DimModel}, {model.MeasureFirstReview, model.DimSize},
+	{model.MeasureRunsPerMerge, model.DimSize}, {model.MeasureTokensPerMerge, model.DimSize},
 }
 
 // statsView answers the summary, health and breakdowns of the full view from one store read over the widest window

@@ -40,6 +40,9 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo, cut int64)
 	if d.Tasks, err = scanAll(rows, scanTaskFacts); err != nil {
 		return model.Data{}, fmt.Errorf("store: read the task facts: %w", err)
 	}
+	if err := s.attachSplit(ctx, d.Tasks, lo, hi); err != nil {
+		return model.Data{}, err
+	}
 	if d.Tokens, err = s.statsTokens(ctx, lo, hi, cut); err != nil {
 		return model.Data{}, err
 	}
