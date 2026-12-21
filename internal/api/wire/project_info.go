@@ -5,12 +5,14 @@ import "time"
 // ProjectInfo is what the config says about one project, with its pause flag and colour (SCENARIOS UI-6). When
 // Error is set the config part is empty; Name, Paused and the derived colour are always there.
 type ProjectInfo struct {
-	Name        string `json:"name"`
-	Host        string `json:"host,omitempty"`
-	Forge       string `json:"forge,omitempty"`
-	WorkerKind  string `json:"worker_kind,omitempty"`
-	Runtime     string `json:"runtime,omitempty"`
-	MaxParallel int    `json:"max_parallel"`
+	Name       string `json:"name"`
+	Host       string `json:"host,omitempty"`
+	Forge      string `json:"forge,omitempty"`
+	WorkerKind string `json:"worker_kind,omitempty"`
+	// Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R59).
+	Models      []string `json:"models,omitempty"`
+	Runtime     string   `json:"runtime,omitempty"`
+	MaxParallel int      `json:"max_parallel"`
 	// MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
 	MaxActivePRs int `json:"max_active_prs,omitempty"`
 	MaxParkedPRs int `json:"max_parked_prs,omitempty"`

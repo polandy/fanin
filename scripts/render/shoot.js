@@ -41,6 +41,8 @@ const VIEWS = [
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
   { name: 'task-edit', hash: '#task/fanin-cutover-3?section=text', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },
+  // The New task form (UI-R59) against the real API: phone, small phone and iPad, light and dark.
+  { name: 'new', hash: '#new', ready: '#newtask .nt-check', viewports: DISC_VIEWPORTS, schemes: true },
   // The Queue view has no mockup in the tree: dark shots without one (UI-R30).
   { name: 'queue', hash: '#queue', ready: '#queue[data-ready]', dark: true },
   // No approved mockup has the stats view: it gets the dark shots without a mockup beside them (UI-R20).

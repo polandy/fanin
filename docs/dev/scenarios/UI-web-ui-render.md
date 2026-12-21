@@ -598,7 +598,8 @@
   which the queue route takes as the owner. A success shows "Task <id> queued" and opens `#task/<id>`. A refusal stays
   on the form with every input kept and shows the API's message at the field it names: an unknown project at the
   project, an `after` id that is no task at the after field, a missing text at the text; any other refusal sits at the
-  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px.
+  submit button. Every control is at least 44 px high on the phone and nothing scrolls sideways at 390 px. The refusals of
+  a request come from the live intake check before the add (UI-R59); Queue stays disabled without a project and a text.
 - Source: the owner's task fanin-430 (needs the queue token tier of fanin-289). Test: `scripts/render/newtask.test.js`.
   Mark: CHANGES (new).
 
@@ -1041,3 +1042,25 @@
   queued) stays in the bar with the API's message and the order is kept; a running task has no button; targets are 44 px
   and nothing scrolls sideways.
 - Source: owner task fanin-1138. Test: `scripts/render/queuecmd.test.js`. Mark: CHANGES (new).
+
+**UI-R59**
+- Given: `#new` with projects of which one has models and lanes and one runs on another host, at 1280x800, 390x844,
+  360x800 and 1194x834.
+- When: the owner picks a project, model, priority, shape, types the text, picks allowed paths from the repo tree, a
+  lane and waits.
+- Then: about 400 ms after each change the form sends its body to `POST /api/v1/tasks/check` and the "Intake check"
+  panel shows `ok` ("Intake accepts this task."), each finding (`warn`), the findings as refusals under
+  `intake.strict` (`strict`), a refused field such as a `..` path at its field (`refused`), or a failed check
+  (`failed`); Queue is enabled only on `ok`, or on `warn` once "Queue it with these N warnings" is ticked; a changed
+  list of findings clears the tick; `POST /api/v1/tasks` carries the checked body (`model`, `allowed_paths`, `lane`,
+  `after` only when set) and nothing is queued while refused, strict or failed. The paths field reads
+  `GET /api/v1/projects/{p}/paths?prefix=`, lists folders first, ↑↓ and Enter open a folder or chip a file, Add chips
+  typed globs, Esc closes; a remote project shows the API's note and takes typed paths. Lane shows only for a lanes
+  project, with the derived lane in "From the paths (…)"; model lists `project_info.models`. Targets are 44 px and the
+  filled form with long chips, warnings and the open picker does not scroll sideways; the real render shoots `#new` at
+  390x844, 360x780 and 1194x834 in both schemes; a change paints `data-pending` and a disabled Queue at
+  once while focus and caret stay in the text; a shape radio keeps keyboard focus through a change and a settled
+  check; Queue chips a typed, not added path and checks again before it sends; axe finds no violation on `#new` with
+  findings and the open picker at the desktop and the phone, and the settled check is announced in `#nt-live`.
+- Source: owner task fanin-1139. Test: `scripts/render/newtask.test.js`, `scripts/render/a11y.test.js`,
+  `scripts/render/shoot.js`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).

@@ -437,6 +437,21 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .dnd-ghost.no .dnd-pill { background: var(--bad); color: var(--card); }
 .dnd-confirm { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-top: 1px dashed var(--line); }
 .dnd-confirm p { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); font-weight: 600; }
+.pp-row { display: flex; gap: var(--sp-2); }
+.pp-row input { flex: 1; min-width: 0; min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); font: inherit; color: inherit; background: var(--bg); }
+.pp-list { list-style: none; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); }
+.pp-list li { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: center; min-height: var(--target); padding: 0 var(--sp-3); font: var(--fs-sec) var(--mono); }
+.pp-list li[aria-selected="true"] { background: var(--accent-bg); }
+.pp-list li span:last-child { font: var(--fs-meta) var(--font); color: var(--muted); flex: none; }
+.pp-chip { display: inline-flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); overflow-wrap: anywhere; }
+.pp-chip button { min-width: var(--target); min-height: var(--target); border: 0; background: none; color: inherit; }
+.lc-panel { border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3); background: var(--bg); }
+.lc-panel h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.lc-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.lc-panel li { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: var(--sp-1); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.lc-panel p { margin: 0; font-size: var(--fs-sec); }
+.lc-w b { color: var(--warn); } .lc-bad b { color: var(--bad); } .lc-ok b { color: var(--ok); }
+.lc-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; margin-top: var(--sp-3); }
 .acc-bar { display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--r-2); }
 .acc-top { display: flex; align-items: center; gap: var(--sp-2); }
 .acc-top .btn { min-height: var(--target); }
@@ -622,6 +637,23 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="w2"><div class="dnd-list"><div class="dnd-row"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#3</span><span>q3 Third task</span><span class="muted">queued</span></div>
     <div class="dnd-confirm" role="group" aria-label="Confirm queue command for q3"><button class="btn" type="button" aria-pressed="false">Priority</button><button class="btn primary" type="button" aria-pressed="true">Move</button><button class="btn" type="button" aria-pressed="false">Lane</button><label>Place <select><option>Top</option><option>Bottom</option><option selected>Before…</option><option>After…</option></select></label><label>Task <select><option selected>q2 · #2</option></select></label><p>Move q3 before q2 of its priority lane in p? It never passes the fix lane or a higher priority.</p><button class="btn primary" type="button">Apply</button><button class="btn" type="button">Cancel</button></div></div>
     <span class="mk-cap">Queue… bar (UI-R58): command toggles, a select per command, a sentence naming what changes, Apply; no Undo, so it confirms first</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Path picker, live check panel</h3><p>A field that takes repo paths reads the typed directory from the daemon: folders first with their file count, files after, monospace paths that wrap, 44 px rows, the active row on the accent ground. ↑↓ and Enter: a folder opens in the field, a file becomes a removable chip; Add chips the typed text, so globs work. The live check panel shows the daemon's verdict while the form is typed and keeps the submit closed until it accepts, or until the owner ticks the one confirm that names the count of warnings (ui.md "New task", UI-R59).</p>
+<div class="mk-states">
+  <div class="w2"><div class="pp-row"><input type="text" value="internal/api/w" aria-label="Allowed paths" role="combobox" aria-expanded="true" aria-controls="pp-demo"><button class="btn" type="button">Add</button></div>
+    <ul class="pp-list" id="pp-demo" role="listbox" aria-label="Repo tree"><li role="option" aria-selected="true"><span>internal/api/web/</span><span>folder · 64 files</span></li><li role="option" aria-selected="false"><span>internal/api/wire/</span><span>folder · 40 files</span></li><li role="option" aria-selected="false"><span>internal/api/waiting.go</span><span>file</span></li></ul>
+    <span class="pp-chip">docs/dev/spec/ui.md<button type="button" aria-label="Remove docs/dev/spec/ui.md">×</button></span>
+    <span class="mk-cap">path picker: the typed directory, the active folder, one picked chip</span></div>
+  <div class="w2 stack">
+    <div class="lc-panel"><h4>Intake check</h4><ul><li class="lc-w"><b aria-hidden="true">⚠</b><span><code>short_text</code> the text has 212 characters; give the goal, the files and the behaviour</span></li><li class="lc-w"><b aria-hidden="true">⚠</b><span><code>no_recommended_model</code> no 'Recommended model:' line</span></li></ul>
+      <div class="lc-acts"><label><input type="checkbox"> Queue it with these 2 warnings</label><button class="btn" type="button" disabled>Queue task</button></div></div>
+    <span class="mk-cap">warnings: the submit waits for the confirm, then reads "Queue with 2 warnings"</span>
+    <div class="lc-panel"><h4>Intake check · checking…</h4><p class="lc-ok"><b aria-hidden="true">✓</b> Intake accepts this task.</p></div>
+    <span class="mk-cap">accepted; "· checking…" while a newer check runs keeps the submit closed</span>
+    <div class="lc-panel"><h4>Intake check · strict</h4><ul><li class="lc-bad"><b aria-hidden="true">✕</b><span><code>no_docs</code> no line names the docs to update</span></li></ul></div>
+    <span class="mk-cap">strict project: findings refuse, nothing to confirm</span>
+  </div>
 </div></section>
 
 <section class="mk-comp"><h3>Pipeline node</h3><p>A task card on the board. Amber ring: it waits for you. Red ring: it failed. Warn border: stuck, and a worker or the daemon is on it. The count badge says how many tasks it holds up. The title wraps to three lines and is never cut.</p>

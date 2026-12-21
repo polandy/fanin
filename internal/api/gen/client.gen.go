@@ -1332,6 +1332,28 @@ type OverturnRequest struct {
 	Text string `json:"text"`
 }
 
+// PathEntry PathEntry is one file or directory of a PathList.
+type PathEntry struct {
+	// Dir True for a directory.
+	Dir *bool `json:"dir,omitempty"`
+
+	// Files The tracked files below a directory.
+	Files *int   `json:"files,omitempty"`
+	Path  string `json:"path"`
+}
+
+// PathList PathList is one directory of a project's repo tree, the answer of GET /api/v1/projects/{p}/paths (SCENARIOS IN-25).
+type PathList struct {
+	// Entries The directories (ending in a slash) first, then the files, each sorted.
+	Entries []PathEntry `json:"entries"`
+
+	// Prefix The prefix the listing answers.
+	Prefix string `json:"prefix"`
+
+	// Truncated True when the directory has more entries than the answer carries.
+	Truncated bool `json:"truncated"`
+}
+
 // PauseRequest PauseRequest is the optional body of POST /api/v1/projects/{p}/pause: For is a Go duration after which the project resumes by itself (SCENARIOS FP-13); no body or an empty For pauses with no end.
 type PauseRequest struct {
 	For *string `json:"for,omitempty"`
@@ -1382,11 +1404,14 @@ type ProjectInfo struct {
 	Lanes *[]string `json:"lanes,omitempty"`
 
 	// MaxActivePrs MaxActivePRs and MaxParkedPRs are the project's PR limits (SCENARIOS CH-8); 0 reads as the default.
-	MaxActivePrs *int   `json:"max_active_prs,omitempty"`
-	MaxParallel  int    `json:"max_parallel"`
-	MaxParkedPrs *int   `json:"max_parked_prs,omitempty"`
-	Name         string `json:"name"`
-	ParkedPrs    int    `json:"parked_prs"`
+	MaxActivePrs *int `json:"max_active_prs,omitempty"`
+	MaxParallel  int  `json:"max_parallel"`
+	MaxParkedPrs *int `json:"max_parked_prs,omitempty"`
+
+	// Models Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R59).
+	Models    *[]string `json:"models,omitempty"`
+	Name      string    `json:"name"`
+	ParkedPrs int       `json:"parked_prs"`
 
 	// PauseSource PauseSource is PauseSourceOwner or PauseSourceAuto (a breaker, hold or limit); absent while not paused.
 	PauseSource *string `json:"pause_source,omitempty"`
@@ -2427,6 +2452,18 @@ type Task struct {
 	Worker   *string          `json:"worker,omitempty"`
 }
 
+// TaskCheck TaskCheck is the answer of POST /api/v1/tasks/check: what intake would store for the request, nothing queued (SCENARIOS IN-24).
+type TaskCheck struct {
+	// Lane The lane the task would take in a serial_parallel lanes project; empty elsewhere.
+	Lane *string `json:"lane,omitempty"`
+
+	// Strict True when the project's intake.strict refuses a task with any finding.
+	Strict *bool `json:"strict,omitempty"`
+
+	// Warnings The thin-task findings and the default scope notice; empty when intake accepts the task.
+	Warnings []IntakeWarning `json:"warnings"`
+}
+
 // TaskDetail TaskDetail is one task with its runs, questions, every gate verdict and its newest 50 events, oldest first (GET /api/v1/tasks/{id}).
 type TaskDetail struct {
 	// Decisions Decisions are the decisions the task's workers took, in any state, oldest first.
@@ -2873,6 +2910,12 @@ type GetMilestonesParams struct {
 	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetProjectsPPathsParams defines parameters for GetProjectsPPaths.
+type GetProjectsPPathsParams struct {
+	// Prefix The typed path; empty lists the repo root.
+	Prefix *string `form:"prefix,omitempty" json:"prefix,omitempty"`
+}
+
 // GetProjectsPVerifyFeaturesNameHistoryParams defines parameters for GetProjectsPVerifyFeaturesNameHistory.
 type GetProjectsPVerifyFeaturesNameHistoryParams struct {
 	// Limit How many runs, 1 to 200; default 20.
@@ -3316,6 +3359,9 @@ type PostStatsMarkersJSONRequestBody = StatsMarkerRequest
 // PostTasksJSONRequestBody defines body for PostTasks for application/json ContentType.
 type PostTasksJSONRequestBody = TaskRequest
 
+// PostTasksCheckJSONRequestBody defines body for PostTasksCheck for application/json ContentType.
+type PostTasksCheckJSONRequestBody = TaskRequest
+
 // PatchTasksIdJSONRequestBody defines body for PatchTasksId for application/json ContentType.
 type PatchTasksIdJSONRequestBody = EditTaskRequest
 
@@ -3698,6 +3744,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
 	PostProjectsPHoldsRelease(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetProjectsPPaths One directory of a project's repo tree
+	//
+	// The entries of the prefix's directory (up to its last slash) whose name starts with the rest of the prefix, directories (ending in a slash, with their file count) first, from the files git tracks in the project's clone; at most 50, truncated says when more exist. A project on another host, or a fanind without a file lister, is a 409 (SCENARIOS IN-25).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/paths (the `GetProjectsPPaths` operationId).
+	GetProjectsPPaths(ctx context.Context, p string, params *GetProjectsPPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostProjectsPPauseWithBody Pause a project
 	//
@@ -4125,6 +4178,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks (the `PostTasks` operationId).
 	PostTasks(ctx context.Context, body PostTasksJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksCheckWithBody Check a task request without queuing it
+	//
+	// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+	PostTasksCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostTasksCheck Check a task request without queuing it
+	//
+	// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+	PostTasksCheck(ctx context.Context, body PostTasksCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetTasksId One task with its runs, questions and events
 	//
@@ -5058,6 +5129,23 @@ func (c *Client) PostProjectsPHoldsReleaseWithBody(ctx context.Context, p string
 // Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
 func (c *Client) PostProjectsPHoldsRelease(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostProjectsPHoldsReleaseRequest(c.Server, p, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetProjectsPPaths One directory of a project's repo tree
+//
+// The entries of the prefix's directory (up to its last slash) whose name starts with the rest of the prefix, directories (ending in a slash, with their file count) first, from the files git tracks in the project's clone; at most 50, truncated says when more exist. A project on another host, or a fanind without a file lister, is a 409 (SCENARIOS IN-25).
+//
+// Corresponds with GET /api/v1/projects/{p}/paths (the `GetProjectsPPaths` operationId).
+func (c *Client) GetProjectsPPaths(ctx context.Context, p string, params *GetProjectsPPathsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProjectsPPathsRequest(c.Server, p, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6035,6 +6123,44 @@ func (c *Client) PostTasksWithBody(ctx context.Context, contentType string, body
 // Corresponds with POST /api/v1/tasks (the `PostTasks` operationId).
 func (c *Client) PostTasks(ctx context.Context, body PostTasksJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostTasksRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksCheckWithBody Check a task request without queuing it
+//
+// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+func (c *Client) PostTasksCheckWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksCheckRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostTasksCheck Check a task request without queuing it
+//
+// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+func (c *Client) PostTasksCheck(ctx context.Context, body PostTasksCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksCheckRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -7975,6 +8101,67 @@ func NewPostProjectsPHoldsReleaseRequestWithBody(server string, p string, conten
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetProjectsPPathsRequest constructs an http.Request for the GetProjectsPPaths method
+func NewGetProjectsPPathsRequest(server string, p string, params *GetProjectsPPathsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "p", p, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/projects/" + pathParam0 + "/paths"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Prefix != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "prefix", *params.Prefix, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -10420,6 +10607,46 @@ func NewPostTasksRequestWithBody(server string, contentType string, body io.Read
 	return req, nil
 }
 
+// NewPostTasksCheckRequest calls the generic PostTasksCheck builder with application/json body
+func NewPostTasksCheckRequest(server string, body PostTasksCheckJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostTasksCheckRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostTasksCheckRequestWithBody constructs an http.Request for the PostTasksCheck method, with any body, and a specified content type
+func NewPostTasksCheckRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/tasks/check"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetTasksIdRequest constructs an http.Request for the GetTasksId method
 func NewGetTasksIdRequest(server string, id string) (*http.Request, error) {
 	var err error
@@ -12057,6 +12284,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/v1/projects/{p}/holds/release (the `PostProjectsPHoldsRelease` operationId).
 	PostProjectsPHoldsReleaseWithResponse(ctx context.Context, p string, body PostProjectsPHoldsReleaseJSONRequestBody, reqEditors ...RequestEditorFn) (*PostProjectsPHoldsReleaseResponse, error)
 
+	// GetProjectsPPathsWithResponse One directory of a project's repo tree
+	//
+	// The entries of the prefix's directory (up to its last slash) whose name starts with the rest of the prefix, directories (ending in a slash, with their file count) first, from the files git tracks in the project's clone; at most 50, truncated says when more exist. A project on another host, or a fanind without a file lister, is a 409 (SCENARIOS IN-25).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/projects/{p}/paths (the `GetProjectsPPaths` operationId).
+	GetProjectsPPathsWithResponse(ctx context.Context, p string, params *GetProjectsPPathsParams, reqEditors ...RequestEditorFn) (*GetProjectsPPathsResponse, error)
+
 	// PostProjectsPPauseWithBodyWithResponse Pause a project
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -12533,6 +12769,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/v1/tasks (the `PostTasks` operationId).
 	PostTasksWithResponse(ctx context.Context, body PostTasksJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksResponse, error)
+
+	// PostTasksCheckWithBodyWithResponse Check a task request without queuing it
+	//
+	// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+	PostTasksCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksCheckResponse, error)
+
+	// PostTasksCheckWithResponse Check a task request without queuing it
+	//
+	// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+	PostTasksCheckWithResponse(ctx context.Context, body PostTasksCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksCheckResponse, error)
 
 	// GetTasksIdWithResponse One task with its runs, questions and events
 	//
@@ -14428,6 +14682,68 @@ func (r PostProjectsPHoldsReleaseResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostProjectsPHoldsReleaseResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetProjectsPPathsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PathList
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetProjectsPPathsResponse) GetJSON200() *PathList {
+	return r.JSON200
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetProjectsPPathsResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetProjectsPPathsResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetProjectsPPathsResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProjectsPPathsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProjectsPPathsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProjectsPPathsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProjectsPPathsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17033,6 +17349,75 @@ func (r PostTasksResponse) ContentType() string {
 	return ""
 }
 
+type PostTasksCheckResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskCheck
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error404
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error409
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksCheckResponse) GetJSON200() *TaskCheck {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostTasksCheckResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PostTasksCheckResponse) GetJSON404() *Error404 {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PostTasksCheckResponse) GetJSON409() *Error409 {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PostTasksCheckResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PostTasksCheckResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostTasksCheckResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostTasksCheckResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostTasksCheckResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetTasksIdResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -19479,6 +19864,21 @@ func (c *ClientWithResponses) PostProjectsPHoldsReleaseWithResponse(ctx context.
 	return ParsePostProjectsPHoldsReleaseResponse(rsp)
 }
 
+// GetProjectsPPathsWithResponse One directory of a project's repo tree
+//
+// The entries of the prefix's directory (up to its last slash) whose name starts with the rest of the prefix, directories (ending in a slash, with their file count) first, from the files git tracks in the project's clone; at most 50, truncated says when more exist. A project on another host, or a fanind without a file lister, is a 409 (SCENARIOS IN-25).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/projects/{p}/paths (the `GetProjectsPPaths` operationId).
+func (c *ClientWithResponses) GetProjectsPPathsWithResponse(ctx context.Context, p string, params *GetProjectsPPathsParams, reqEditors ...RequestEditorFn) (*GetProjectsPPathsResponse, error) {
+	rsp, err := c.GetProjectsPPaths(ctx, p, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProjectsPPathsResponse(rsp)
+}
+
 // PostProjectsPPauseWithBodyWithResponse Pause a project
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -20284,6 +20684,36 @@ func (c *ClientWithResponses) PostTasksWithResponse(ctx context.Context, body Po
 		return nil, err
 	}
 	return ParsePostTasksResponse(rsp)
+}
+
+// PostTasksCheckWithBodyWithResponse Check a task request without queuing it
+//
+// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+func (c *ClientWithResponses) PostTasksCheckWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksCheckResponse, error) {
+	rsp, err := c.PostTasksCheckWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksCheckResponse(rsp)
+}
+
+// PostTasksCheckWithResponse Check a task request without queuing it
+//
+// A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task findings and the default scope notice in warnings, the lane the task would take and whether the project's intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/check (the `PostTasksCheck` operationId).
+func (c *ClientWithResponses) PostTasksCheckWithResponse(ctx context.Context, body PostTasksCheckJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksCheckResponse, error) {
+	rsp, err := c.PostTasksCheck(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksCheckResponse(rsp)
 }
 
 // GetTasksIdWithResponse One task with its runs, questions and events
@@ -22028,6 +22458,53 @@ func ParsePostProjectsPHoldsReleaseResponse(rsp *http.Response) (*PostProjectsPH
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetProjectsPPathsResponse parses an HTTP response from a GetProjectsPPathsWithResponse call
+func ParseGetProjectsPPathsResponse(rsp *http.Response) (*GetProjectsPPathsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProjectsPPathsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PathList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Error500
@@ -24015,6 +24492,60 @@ func ParsePostTasksResponse(rsp *http.Response) (*PostTasksResponse, error) {
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostTasksCheckResponse parses an HTTP response from a PostTasksCheckWithResponse call
+func ParsePostTasksCheckResponse(rsp *http.Response) (*PostTasksCheckResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostTasksCheckResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error404
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error409
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
 
 	}
 
