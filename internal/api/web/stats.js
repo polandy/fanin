@@ -415,8 +415,7 @@ function moreCards(d, f) {
       groupRows(d.models, { none: 'No tokens booked in this range.' }),
       subhead('Per merged PR'), tokenCostTable(d.tokenCost)),
     statsCard('stats-autonomy', 'Autonomy', 'Work that merged without the owner.',
-      statLine('zero_touch_ratio', s, f), statLine('touch_free_ratio', s, f), statLine('owner_touches', s, f),
-      statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
+      statLine('zero_touch_ratio', s, f), statLine('real_questions', s, f), statLine('runs_per_merge', s, f)),
     statsCard('stats-arbiter-card', 'Arbiter', 'How often the owner follows the arbiter: answers that matched its recommendation.',
       arbiterRows(d)),
     healthCard(d.health || {}));

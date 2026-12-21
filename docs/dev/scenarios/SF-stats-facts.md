@@ -429,6 +429,5 @@
 
 **SF-61**
 - `breakdown --metric owner_touches` takes `by=cause`, `by=kind` and `by=project`; `by=cause` is refused for any other
-  measure. `fanin stats report` prints one line with the touches, the touch-free share and the touches by cause; the
-  Stats view's Autonomy card lists both measures.
+  measure. `fanin stats report` prints one line with the touches, the touch-free share and the touches by cause.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).
