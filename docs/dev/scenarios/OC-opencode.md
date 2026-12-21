@@ -382,7 +382,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
     arbiter's park every open blocker) and resets the stall count. `accepted` is sticky: a later review that reports
     the blocker open does not reopen, escalate or count it, and the ledger the reviewer sees leaves it out.
   - Any answer moves the task to `running` with `gate_retried` on the kept run, so the same PR is gated again; a run
-    whose pane is gone ends and the task is queued (`task_resumed`).
+    whose pane is gone ends and the task is queued (`task_resumed`), unless the accept left no blocker but follow-up
+    ones open: then the kept run is gated without a new worker (OC-69).
   - On the same head no second review runs: when the red review is fanin's own on that head, no blocker stands and
     one is accepted, fanin posts `fanin/review` success ("ready: the owner accepted the open blockers as they are, no
     new review") and gates again; the merge goes on. A new head gets a fresh review, whose ledger note carries the
@@ -521,3 +522,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
   reason does not. A Markdown file named `*requirements*` counts as a spec document. An unreadable store is an error.
 - Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/review/decisions_test.go`,
   `cmd/fanind/review_waiver_test.go`. Mark: CHANGES (new).
+
+**OC-69**
+- Given: a task parked on a `blocker` question (OC-50) whose worker is gone, and the owner answers `Accept as it is`.
+- Then: when no blocker but follow-up ones stands after the accept, the task is not queued again: it goes to `running`
+  with `gate_retried` on the kept run, fanin posts `fanin/review` success on the unchanged head without a second
+  review, and the gate goes on to merge-readiness with no new worker run (no `task_resumed`). With a second, unaccepted
+  blocker open the task is queued as in OC-50 and that blocker stays open. A failed write of the accept is a transition
+  error, never a verdict; nothing merges.
+- Source: task fanin-937 (honeycomb-373, PR #816). Test: `internal/sched/blocker_accept_test.go`. Mark: CHANGES (new).

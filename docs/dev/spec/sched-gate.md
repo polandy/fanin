@@ -234,6 +234,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
 - The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
   fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).
+- An owner `Accept as it is` on a blocker question gates the same head again without a second review, also when the
+  worker is gone and nothing but follow-up blockers stands: the kept run is gated, no worker is queued (OC-69,
+  [`review.md`](review.md)).
 
 ## Broken gate (GH-20)
 
