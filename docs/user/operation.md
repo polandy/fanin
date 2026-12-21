@@ -141,7 +141,7 @@ fanin task add --project alpha --task "fix the crash" --priority high  # starts 
 fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
-fanin task events t1                                                # every event of t1, oldest first; "older events pruned: N" first once retention pruned them
+fanin task events t1                                                # the newest 50 events of t1 (--limit N), oldest first; "older events pruned: N" first when the output starts at the first event after retention pruned
 fanin task import batch.chain --project alpha                        # queue a chain file
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too

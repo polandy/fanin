@@ -138,8 +138,9 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 
 **AC-17**
 - Given: `fanin task list --state <ended> [--project P] [--limit N]` and `fanin task events <id> [--limit N]`.
-- Then: each follows `next_cursor` with pages of `--limit` rows until the end and prints every row once: the tasks
-  newest first in the `task list` line format, the events oldest first as `seq`, time, type and detail. An open
+- Then: `task list` follows `next_cursor` with pages of `--limit` rows until the end and prints every row once, newest
+  first in the `task list` line format. `task events` prints only the newest `--limit` events (default 50), oldest
+  first as `seq`, time, type and detail; "older events pruned" shows only when the output starts at the first event. An open
   state, `--limit` without `--state`, a limit below 1 or a wrong argument count is a usage error.
 - Source: owner's task fanin-509. Test: `cmd/fanin/cmd_task_history_test.go` (`TestAC17TaskHistoryCommands`).
   Mark: CHANGES (new).
