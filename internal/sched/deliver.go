@@ -11,12 +11,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// ErrPusherDeps is a Pusher built without its collaborators; a refusal is faninmcp.faninmcp.ErrPushRefused and a
-// failed delivery faninmcp.ErrPushNotDelivered.
-var (
-	// ErrPusherDeps is a Pusher built without one of its collaborators.
-	ErrPusherDeps = errors.New("sched: incomplete pusher deps")
-)
+// ErrPusherDeps is a Pusher built without one of its collaborators.
+var ErrPusherDeps = errors.New("sched: incomplete pusher deps")
 
 // protectedBranches are never pushed for a run, whatever the project's base.
 var protectedBranches = []string{"main", "master"}
