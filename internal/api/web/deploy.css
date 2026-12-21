@@ -1,10 +1,10 @@
 /* The deploy status view (SCENARIOS UI-R59). */
 .deploy-facts { margin: 0; }
-.deploy-row { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.deploy-row { display: grid; grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 .deploy-row:first-child { border-top: 0; }
-.deploy-row dt { color: var(--muted, inherit); }
+.deploy-row dt { color: var(--muted); }
 .deploy-row dd { margin: 0; overflow-wrap: anywhere; }
-.deploy-chip.current, .deploy-chip.green, .deploy-chip.ready { color: var(--ok, var(--s-merging)); }
+.deploy-chip.current, .deploy-chip.green, .deploy-chip.ready { color: var(--ok); }
 .deploy-chip.behind, .deploy-chip.draining, .deploy-chip.pending { color: var(--warn); }
 .deploy-chip.red { color: var(--s-failed); background: var(--s-failed-bg); }
 .deploy-pending li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }

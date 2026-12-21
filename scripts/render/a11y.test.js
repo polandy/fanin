@@ -17,10 +17,12 @@ const AXE_VIEWS = [
   { name: 'pipeline with the drawer', hash: '#pipeline', ready: '#pipe[data-ready]', open: (p) => p.locator('.node[data-id]').first().click(), done: '#drawer .dclose' },
   { name: 'decisions', hash: '#decisions' },
   { name: 'hosts', hash: '#hosts' },
+  { name: 'deploy', hash: '#deploy', ready: '#main .deploy-view .deploy-row[data-row=ci]' },
   { name: 'needs you', hash: '#needs', ready: '#review .rcard' },
   { name: 'task', hash: '#task/fanin-cutover-2', ready: '#taskpage[data-ready]' },
   { name: 'now (phone)', hash: '#now', ready: '.now', ...PHONE },
   { name: 'projects (phone)', hash: '#projects', ready: '.mproj', ...PHONE },
+  { name: 'deploy (phone)', hash: '#deploy', ready: '#main .deploy-view .deploy-row[data-row=ci]', ...PHONE },
   { name: 'needs you (phone)', hash: '#needs', ready: '#review .rcard', ...PHONE },
   { name: 'task (phone)', hash: '#task/fanin-cutover-2', ready: '#taskpage[data-ready]', ...PHONE },
   // UI-R53: the anchored accordion with a card and a task section open.
