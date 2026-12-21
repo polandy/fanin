@@ -96,3 +96,19 @@ func TestUI4_ProjectInfoColoursDistinct(t *testing.T) {
 		seen[got.Color] = p.Name
 	}
 }
+
+// see SCENARIOS UI-R59: the project info names the models of the project's worker kind for the New task form.
+func TestUIR59_ProjectInfoModels(t *testing.T) {
+	models := []string{"opus", "haiku"}
+	cfg := config.Config{
+		Projects:    []config.Project{{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude}},
+		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr, Models: models}},
+	}
+	got, err := projectInfo(cfg)(projPlain)
+	if err != nil {
+		t.Fatalf("projectInfo: %v", err)
+	}
+	if diff := cmp.Diff(models, got.Models); diff != "" {
+		t.Errorf("models (-want +got):\n%s", diff)
+	}
+}

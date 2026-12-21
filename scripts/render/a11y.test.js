@@ -357,3 +357,28 @@ test('UI-R53 the anchored accordion names its heads, headings and context bar', 
     });
   });
 });
+
+// UI-R59: the New task form with intake findings and the open path picker passes axe at the desktop and the phone width.
+test('UI-R59 axe-core finds no violation on #new with findings and the open picker', async (t) => {
+  const snap = () => H.snapshotOf({ projects: ['p'], project_info: [{ name: 'p', max_parallel: 1, paused: false, color: 'blue', models: ['opus'], serial_parallel: 'lanes', lanes: ['ui', 'core'] }] });
+  const warnings = [{ code: 'short_text', message: 'the text is short' }, { code: 'no_docs', message: 'no line names the docs' }];
+  const daemon = await H.startDaemon({ snapshot: snap, command: () => ({ status: 200, body: { warnings, lane: 'core' } }) });
+  daemon.state.paths = (project, prefix) => ({ prefix, truncated: false, entries: [{ path: 'internal/', dir: true, files: 3 }, { path: 'README.md' }] });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  for (const [name, opts] of [['desktop', { viewport: DESKTOP }], ['phone', PHONE]]) {
+    await t.test(name, async () => {
+      await H.withPage(browser, daemon.base, { hash: '#new', ready: '#newtask', bypassCSP: true, ...opts }, async ({ page, errors }) => {
+        await page.locator('#newtask [name=project]').selectOption('p');
+        await page.locator('#newtask [name=text]').fill('do it');
+        await page.locator('#nt-check[data-state="warn"]').waitFor();
+        await page.locator('#nt-paths').focus();
+        await page.locator('#nt-paths-list [role=option]').first().waitFor();
+        await page.locator('#nt-paths').press('ArrowDown');
+        assert.strictEqual(await page.locator('#nt-live').textContent(), 'Intake check: 2 warnings.', 'the settled check is announced');
+        assert.deepStrictEqual(await axe(page), [], '#new ' + name);
+        assert.deepStrictEqual(errors, []);
+      });
+    });
+  }
+});
