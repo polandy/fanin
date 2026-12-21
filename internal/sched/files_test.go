@@ -21,6 +21,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+const promptBase = "base"
+
 const (
 	testRemote   = "gpu1"
 	testWorkdir  = "/srv/fanin"
@@ -112,8 +114,8 @@ func TestRH11RemoteRunKeepsALocalCopyForLiveAndClosed(t *testing.T) {
 	if err := f.Closed(testRunIDRem); err != nil {
 		t.Fatal(err)
 	}
-	if live, _ := f.Live(); len(live) != 0 {
-		t.Errorf("RH-11: Live after Closed = %v, want none", live)
+	if live, err := f.Live(); err != nil || len(live) != 0 {
+		t.Errorf("RH-11: Live after Closed = %v, %v, want none", live, err)
 	}
 }
 
@@ -201,8 +203,8 @@ func TestRH11UnreachableHostFailsPrepareAndLeavesNoLocalRun(t *testing.T) {
 			if !errors.Is(err, errUnreachable) {
 				t.Fatalf("RH-11: Prepare = %v, want the host error", err)
 			}
-			if live, _ := f.Live(); len(live) != 0 {
-				t.Errorf("RH-11: Live = %v after a failed remote Prepare, want none", live)
+			if live, err := f.Live(); err != nil || len(live) != 0 {
+				t.Errorf("RH-11: Live = %v, %v after a failed remote Prepare, want none", live, err)
 			}
 		})
 	}
@@ -245,7 +247,10 @@ func TestRH11SkillDirIsCopiedToTheHostAsTar(t *testing.T) {
 			break
 		}
 		if hd.Typeflag == tar.TypeReg {
-			b, _ := io.ReadAll(tr)
+			b, err := io.ReadAll(tr)
+			if err != nil {
+				t.Fatal(err)
+			}
 			files[hd.Name] = string(b)
 		}
 	}
@@ -272,11 +277,11 @@ func TestRH21RemotePromptPointsAtFaninPush(t *testing.T) {
 	if !strings.Contains(RemotePromptNote, PushToolName) || PushToolName != "fanin_push" {
 		t.Errorf("RH-21: note %q does not name %q", RemotePromptNote, PushToolName)
 	}
-	if got := withRemoteNote(config.Project{Host: testRemote}, "base"); got != "base\n\n"+RemotePromptNote {
+	if got := withRemoteNote(config.Project{Host: testRemote}, promptBase); got != "base\n\n"+RemotePromptNote {
 		t.Errorf("RH-21: remote prompt = %q, want the note appended", got)
 	}
 	for _, host := range []string{"", config.HostLocal} {
-		if got := withRemoteNote(config.Project{Host: host}, "base"); got != "base" {
+		if got := withRemoteNote(config.Project{Host: host}, promptBase); got != promptBase {
 			t.Errorf("RH-21: local prompt (host %q) = %q, want it unchanged", host, got)
 		}
 	}

@@ -35,6 +35,8 @@ type Feeder struct {
 	Log     *slog.Logger
 	// RunsDir holds one directory per run, named by the run ID.
 	RunsDir string
+	// Read reads a run's result.json; nil is LocalRead.
+	Read ReadFunc
 	// Every is the pause between passes; not above 0 is DefaultEvery.
 	Every time.Duration
 	// refused is the last warning per run, so a refused file is logged once until it changes.
@@ -79,7 +81,11 @@ func (f *Feeder) Feed(ctx context.Context) error {
 // feed reports run's result.json when there is one and removes it once the store holds the result.
 func (f *Feeder) feed(ctx context.Context, run model.Run) error {
 	dir := filepath.Join(f.RunsDir, string(run.ID))
-	file, ok, err := Read(dir)
+	read := f.Read
+	if read == nil {
+		read = LocalRead
+	}
+	file, ok, err := Read(ctx, read, dir)
 	if err != nil || !ok {
 		return err
 	}

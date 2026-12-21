@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -57,13 +57,15 @@ and `git` on PATH in the integration tests.
 
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
-  that writes a tmp file with `umask 077`, `chmod 0600` and `mv -f`; no local run directory is created.
-- Source: —. Test: `internal/runtime/sshexec` `TestRH11WriteFileWritesTmpThenMoves`. Mark: CHANGES (new).
+  that writes a tmp file with `umask 077`, `chmod 0600` and `mv -f`; the control host keeps only a 0600 copy of
+  `mcp.json` for `Live` and the closed marker. A failed host fails `Prepare`; an unreadable remote `result.json` is
+  `ErrUnreadable`, never a result; the skills dir is copied as tar.
+- Source: —. Test: `internal/runtime/sshexec` `TestRH11WriteFileWritesTmpThenMoves`; `internal/sched` `TestRH11*`; `internal/resultwatch` `TestRH11*`. Mark: CHANGES (new).
 
 **RH-12**
 - The remote MCP config's command is the host's `fanin_path` and its `FANIN_URL` is
-  `http://127.0.0.1:<tunnel_port>`; hooks and the status line use the same command.
-- Source: —. Test: —. Mark: CHANGES (new).
+  `http://127.0.0.1:<tunnel_port>`; hooks and the status line use the same command and carry no token.
+- Source: —. Test: `internal/sched` `TestRH12RemoteMCPConfigNamesFaninPathAndTunnelURL`. Mark: CHANGES (new).
 
 **RH-13**
 - Each worker host gets one tunnel `ssh -N ... -o ExitOnForwardFailure=yes -R 127.0.0.1:<tunnel_port>:<listen>`;
@@ -104,8 +106,8 @@ and `git` on PATH in the integration tests.
 
 **RH-21**
 - A remote run's settings deny `Bash(git push *)`, `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny
-  list; a local run's do not.
-- Source: —. Test: —. Mark: CHANGES (new).
+  list; a local run's do not; the remote prompt points at `fanin_push`.
+- Source: —. Test: `internal/sched` `TestRH21RemoteSettingsDenyPushAndGhLocalUnchanged`, `TestRH21RemotePromptPointsAtFaninPush`. Mark: CHANGES (new).
 
 **RH-22**
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
