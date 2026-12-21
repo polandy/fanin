@@ -63,6 +63,9 @@ func (s *Store) statsDataBetween(ctx context.Context, lo, hi, hourLo, cut int64)
 	if d.RedCauses, err = s.redCausesBetween(ctx, "", lo, hi); err != nil {
 		return model.Data{}, err
 	}
+	if d.Escalations, err = s.escalationsBetween(ctx, lo, hi); err != nil {
+		return model.Data{}, err
+	}
 	if d.Slots, err = slotHourly(ctx, s.db, hourLo, hi); err != nil {
 		return model.Data{}, err
 	}
@@ -238,6 +241,33 @@ func (s *Store) interventionsBetween(ctx context.Context, project string, lo, hi
 	out, err := scanAll(rows, scanInterventionRow)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the owner interventions: %w", err)
+	}
+	return out, nil
+}
+
+// escalationsBetween reads the model_escalated events at lo < at <= hi with the level each reached (SCENARIOS MC-12).
+func (s *Store) escalationsBetween(ctx context.Context, lo, hi int64) ([]model.EscalationRow, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT e.task_id, `+projectName+`,
+		COALESCE(CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.`+model.AttrModelLevel+`') END, ''), e.at
+		FROM events e WHERE e.type_id = `+typeID+` AND e.at > ? AND e.at <= ? ORDER BY e.seq`,
+		string(model.EventModelEscalated), lo, hi)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the model escalations: %w", err)
+	}
+	out, err := scanAll(rows, func(sc scanner) (model.EscalationRow, error) {
+		var (
+			r  model.EscalationRow
+			id string
+			at int64
+		)
+		if err := sc.Scan(&id, &r.Project, &r.Level, &at); err != nil {
+			return model.EscalationRow{}, err
+		}
+		r.TaskID, r.At = model.TaskID(id), fromDB(at)
+		return r, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the model escalations: %w", err)
 	}
 	return out, nil
 }

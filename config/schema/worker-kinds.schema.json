@@ -29,6 +29,11 @@
             "type": "array", "minItems": 2, "uniqueItems": true,
             "items": {"type": "string", "minLength": 1}
           },
+          "model_ladder": {
+            "description": "models of the kind, cheapest first; a task starts on the first and moves one rung up when a run spends its fix rounds or its review says not ready twice; --model pins the model (MC-9)",
+            "type": "array", "minItems": 2, "uniqueItems": true,
+            "items": {"type": "string", "minLength": 1}
+          },
           "cache_ttl": {"description": "prompt cache TTL the kind's runs ask for; 1h suits roles that wait long on the owner (SF-46)", "enum": ["5m", "1h"]},
           "default_model": {"description": "model when neither owner, project nor picker names one", "type": "string", "minLength": 1},
           "usage": {

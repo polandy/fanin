@@ -13,6 +13,8 @@ type WorkerKind struct {
 	DefaultModel string   `yaml:"default_model,omitempty"`
 	OptInModels  []string `yaml:"opt_in_models,omitempty"` // only an explicit owner model selects these (MC-7)
 	EffortLadder []string `yaml:"effort_ladder,omitempty"` // low to high; empty is off (AW-58)
+	// ModelLadder are the kind's models, cheapest first, a task climbs after failed rounds; empty is off (MC-9).
+	ModelLadder []string `yaml:"model_ladder,omitempty"`
 	// CacheTTL is the prompt cache TTL the kind's runs ask for, 5m or 1h; empty is 5m (SCENARIOS SF-46).
 	CacheTTL string `yaml:"cache_ttl,omitempty"`
 	// Usage, when set, gates each run of the kind on its usage windows (SCENARIOS QD-1).

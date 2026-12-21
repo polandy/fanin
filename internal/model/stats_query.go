@@ -47,6 +47,8 @@ const (
 	// MeasureArbiterAgreement is the share of the owner answers that matched the recommended option.
 	MeasureArbiterAgreement Measure = "arbiter_agreement"
 	MeasureRedCauses        Measure = "red_causes" // red gate verdicts, by kind per RedCause (SCENARIOS RC-6)
+	// MeasureModelEscalations counts the model_escalated events, by kind per ladder level reached (SCENARIOS MC-12).
+	MeasureModelEscalations Measure = "model_escalations"
 )
 
 // Measures lists every measure in summary order.
@@ -54,7 +56,8 @@ var Measures = []Measure{MeasureMerged, MeasureCycleP50, MeasureCycleP85, Measur
 	MeasureZeroTouch, MeasureTouchFree, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens, MeasureRealQuestions, MeasureCIRed,
 	MeasureSlotUtilisation, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
 	MeasureQueuedWait, MeasureConflictNudges, MeasureSlotOccupancy, MeasurePeakWorkers, MeasureOwnerInterventions,
-	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses}
+	MeasureOwnerTouches, MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement, MeasureRedCauses,
+	MeasureModelEscalations}
 
 // ParseMeasure reads a metric parameter.
 func ParseMeasure(s string) (Measure, error) {
@@ -101,7 +104,7 @@ func (m Measure) LowerIsBetter() bool {
 	switch m {
 	case MeasureCycleP50, MeasureCycleP85, MeasureLeadP50, MeasureRunsPerMerge, MeasureTokensPerMerge, MeasureTokens,
 		MeasureRealQuestions, MeasureCIRed, MeasureReturnWaitP50, MeasureReturnWaitP85, MeasurePROpenP50, MeasurePROpenP85,
-		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses:
+		MeasureQueuedWait, MeasureConflictNudges, MeasureOwnerInterventions, MeasureOwnerTouches, MeasureRedCauses, MeasureModelEscalations:
 		return true
 	}
 	return false
@@ -138,13 +141,14 @@ func ParseDimension(m Measure, s string) (Dimension, error) {
 	case DimClass:
 		ok = m == MeasureSlotOccupancy
 	case DimKind:
-		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses
+		ok = m == MeasureQueuedWait || m == MeasureOwnerInterventions || m == MeasureOwnerTouches || m == MeasureRedCauses ||
+			m == MeasureModelEscalations
 	case DimCause:
 		ok = m == MeasureOwnerTouches
 	}
 	if !ok {
 		return "", fmt.Errorf("%w by %q for metric %s; use project (host for slot_utilisation and peak_workers, model "+
-			"for tokens, class for slot_occupancy, kind for queued_wait, owner_interventions, owner_touches and red_causes, cause for owner_touches)", ErrUnknownDimension, s, m)
+			"for tokens, class for slot_occupancy, kind for queued_wait, owner_interventions, owner_touches, red_causes and model_escalations, cause for owner_touches)", ErrUnknownDimension, s, m)
 	}
 	return d, nil
 }
@@ -201,6 +205,8 @@ type Data struct {
 	Arbiter []ArbiterRow
 	// RedCauses are the red gate verdicts with their cause by time.
 	RedCauses []RedCauseRow
+	// Escalations are the model_escalated events with the level they reached by time.
+	Escalations []EscalationRow
 	// DataFrom is the start of the first UTC day of the token ledger; zero when it is empty (SCENARIOS SF-55).
 	DataFrom time.Time
 }
@@ -220,6 +226,7 @@ func (d Data) ForProjects(set []string) Data {
 		Interventions: keep(d.Interventions, func(r InterventionRow) bool { return in(r.Project) }),
 		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.Project) }),
 		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.Project) }),
+		Escalations:   keep(d.Escalations, func(r EscalationRow) bool { return in(r.Project) }),
 	}
 }
 
@@ -338,6 +345,8 @@ func Compute(m Measure, d Data, sc Scope) Value {
 		return computeInterventions(d.Interventions, sc)
 	case MeasureRedCauses:
 		return computeRedCauses(d.RedCauses, sc)
+	case MeasureModelEscalations:
+		return computeEscalations(d.Escalations, sc)
 	case MeasureArbiterRulings, MeasureArbiterAnswered, MeasureArbiterAgreed, MeasureArbiterAgreement:
 		return computeArbiter(m, d.Arbiter, sc)
 	}

@@ -44,6 +44,15 @@ func (s *GateControl) reviewRed(ctx context.Context, p config.Project, run, cur 
 	if s.nudgedReview[run.ID].key == key {
 		return s.repoll(ctx, p, run, pr, paused+"; review nudged on this head")
 	}
+	if res.Cause == gate.CauseReview && cur.Budget.ReviewNudges >= ReviewNotReadyEscalation-1 {
+		up, err := escalate(ctx, s.d, p, cur, model.EscalateReviewNotReady)
+		if up || err != nil {
+			if err != nil {
+				return err
+			}
+			return s.host.handOver(ctx, p, cur, reviewEscalated+why, model.RolloverReviewNotReady, model.TaskPaused)
+		}
+	}
 	s.nudgedReview[run.ID] = reviewNudged{key: key}
 	return s.nudgeRed(ctx, p, cur, prompt.NudgeReview, prompt.Vars{Hint: hint}, nil, func(b *model.Budget) { b.ReviewNudges++ })
 }
@@ -149,6 +158,9 @@ func (s *GateControl) fixRoundsSpent(ctx context.Context, p config.Project, cur 
 	})
 	if err != nil {
 		return true, fmt.Errorf("sched: count the fix round of %s: %w", cur.ID, err)
+	}
+	if err := escalateSpent(ctx, s.d, p, cur, rollWhy); err != nil {
+		return true, err
 	}
 	return true, s.host.handOver(ctx, p, cur, reason, rollWhy, model.TaskPaused)
 }

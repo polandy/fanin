@@ -191,11 +191,14 @@ const (
 	RolloverLost RolloverReason = "lost"
 	// RolloverClash is a fresh worker for a finished run whose PR clashes with another task's (SCENARIOS CH-36).
 	RolloverClash RolloverReason = "clash"
+	// RolloverReviewNotReady is a fresh worker on the next model after a second not-ready review (SCENARIOS MC-10).
+	RolloverReviewNotReady RolloverReason = "review_not_ready"
 )
 
 // AllRolloverReasons lists every RolloverReason.
 var AllRolloverReasons = []RolloverReason{RolloverTokenBudget, RolloverContextFull, RolloverFixBudget,
-	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash}
+	RolloverWallTime, RolloverStall, RolloverTimeout, RolloverDiagnosis, RolloverArbiter, RolloverLost, RolloverClash,
+	RolloverReviewNotReady}
 
 // QuestionClass says whether a question needed the owner's decision.
 type QuestionClass string
@@ -298,6 +301,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventLateResult:      {AttrPR: {integer: true}},
 	EventFixQueued:       {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:      {AttrReason: valueSet(AllFixBlockReasons)},
+	EventModelEscalated:  {AttrFrom: {}, AttrTo: {}, AttrReason: valueSet(AllEscalationReasons), AttrModelLevel: {integer: true}},
 	EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
 	EventMerged:          {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},

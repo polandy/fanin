@@ -170,6 +170,28 @@ func (t *Tx) SetTaskModelChoice(ctx context.Context, id model.TaskID, mdl, rule 
 	return nil
 }
 
+// RaiseTaskModelLevel moves task id up its model_ladder to level and stores the ladder model as its choice; a level
+// at or below the stored one writes nothing and returns false, so the level never goes down (SCENARIOS MC-9).
+func (t *Tx) RaiseTaskModelLevel(ctx context.Context, id model.TaskID, level int, mdl string) (bool, error) {
+	if _, err := readTask(ctx, t.tx, id); err != nil {
+		return false, err
+	}
+	res, err := t.tx.ExecContext(ctx, `UPDATE tasks SET model_level = ?, chosen_model = ?, model_rule = ?, updated_at = ?,
+		revision = revision + 1 WHERE id = ? AND model_level < ?`, level, mdl, model.LadderRule(level), toDB(t.now),
+		string(id), level)
+	if err != nil {
+		return false, fmt.Errorf("store: raise the model level of task %q to %d: %w", id, level, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("store: raise the model level of task %q to %d: %w", id, level, err)
+	}
+	if n > 0 {
+		t.touch(id)
+	}
+	return n > 0, nil
+}
+
 // setIntakeWarnings records the thin-task findings of a task just created; no findings write nothing.
 func (t *Tx) setIntakeWarnings(ctx context.Context, id model.TaskID, ws []model.IntakeWarning) error {
 	if len(ws) == 0 {

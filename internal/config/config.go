@@ -215,9 +215,11 @@ type Project struct {
 	Model         string           `yaml:"model,omitempty"`
 	// WorkerModel is the model of every task without an explicit model, fanind's own fix tasks included; it wins over model_rules (MC-8).
 	WorkerModel string `yaml:"worker_model,omitempty"`
-	ReviewSkill string `yaml:"review_skill"`
-	ReviewModel string `yaml:"review_model"`
-	ReviewKind  string `yaml:"review_kind"`
+	// ModelLadder overrides the worker kind's model_ladder for this project (MC-9).
+	ModelLadder []string `yaml:"model_ladder,omitempty"`
+	ReviewSkill string   `yaml:"review_skill"`
+	ReviewModel string   `yaml:"review_model"`
+	ReviewKind  string   `yaml:"review_kind"`
 	// Arbiter is how far a stuck review's arbiter reaches, recommend or decide; ArbiterModel is its model (OC-31).
 	Arbiter       string   `yaml:"arbiter"`
 	ArbiterModel  string   `yaml:"arbiter_model"`

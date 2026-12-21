@@ -17,6 +17,7 @@ func (d Data) Window(from, to time.Time) Data {
 		Interventions: keep(d.Interventions, func(r InterventionRow) bool { return in(r.At) }),
 		Arbiter:       keep(d.Arbiter, func(r ArbiterRow) bool { return in(r.At) }),
 		RedCauses:     keep(d.RedCauses, func(r RedCauseRow) bool { return in(r.At) }),
+		Escalations:   keep(d.Escalations, func(r EscalationRow) bool { return in(r.At) }),
 		DataFrom:      d.DataFrom,
 	}
 }

@@ -79,7 +79,7 @@ var projectClasses = map[string]Class{
 	"post_merge_hook": ClassNextRun, "post_merge_fail": ClassNextRun, "stop_requires_base": ClassNextRun, "post_merge_hook_timeout": ClassNextRun,
 	"pre_go_check": ClassNextRun, "pre_go_check_host": ClassNextRun, "pre_go_check_timeout": ClassNextRun, "verify": ClassNextRun, "verify_timeout": ClassNextRun,
 	"push_verify_timeout": ClassNextRun, "verify_run": ClassNextRun, "explore": ClassNextRun, "formal_verify": ClassNextRun, "todo_file": ClassNextRun,
-	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "instructions": ClassNextRun,
+	"worktree_dir": ClassNextRun, "roles": ClassNextRun, "model_rules": ClassNextRun, "model_ladder": ClassNextRun, "instructions": ClassNextRun,
 	"instructions_file": ClassNextRun, "review_checks": ClassNextRun, "review_skip_paths": ClassNextRun, "source_paths": ClassNextRun, "review_screenshot_hosts": ClassNextRun, "review_screenshot_check": ClassNextRun,
 }
 

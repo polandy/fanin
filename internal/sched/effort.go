@@ -79,6 +79,19 @@ func spentOrRaised(b model.Budget, lim config.Budgets) (string, model.RolloverRe
 		model.RolloverFixBudget
 }
 
+// reviewEscalated leads the hand-over reason of a run whose second not-ready review moved its task up the ladder.
+const reviewEscalated = "review not ready twice, model escalated: "
+
+// escalateSpent moves the task of run up its model ladder when run spent its fix rounds; any other spent budget
+// keeps the model (SCENARIOS MC-9).
+func escalateSpent(ctx context.Context, d *Deps, p config.Project, run model.Run, why model.RolloverReason) error {
+	if why != model.RolloverFixBudget {
+		return nil
+	}
+	_, err := escalate(ctx, d, p, run, model.EscalateFixRounds)
+	return err
+}
+
 // effortOpts is the nudge option of the effort step a red run takes now, none when it takes none.
 func (s *Scheduler) effortOpts(ctx context.Context, p config.Project, run model.Run) ([]nudgeOpt, error) {
 	step, err := s.effortStep(ctx, p, run)

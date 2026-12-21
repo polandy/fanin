@@ -196,6 +196,8 @@ type Task struct {
 	// first run starts (see SCENARIOS MC-5).
 	ChosenModel string
 	ModelRule   string
+	// ModelLevel is the task's rung on its model_ladder, 0 at the start; it only rises (SCENARIOS MC-9).
+	ModelLevel int
 	// Milestone is the milestone the task belongs to; empty outside one (see SCENARIOS MS-4).
 	Milestone MilestoneID
 	// Size is the task's size class for the milestone forecast; empty weighs as M (see SCENARIOS MS-12).

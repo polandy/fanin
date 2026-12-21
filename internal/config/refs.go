@@ -56,6 +56,9 @@ func (t tree) checkRefs(c Config) error {
 			return refErr(kindsPath, pointer("/kinds", name, "default_model"), k.DefaultModel, ruleModelKnown,
 				"not one of the kind's models", "list it under models")
 		}
+		if err := checkLadder(kindsPath, pointer("/kinds", name, keyModelLadder), name, k, k.ModelLadder); err != nil {
+			return err
+		}
 	}
 	if c.Picker.Kind != "" {
 		k, ok := c.WorkerKinds[c.Picker.Kind]
@@ -208,6 +211,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if slices.Contains(kind.OptInModels, p.Model) {
 		return refErr(path, "/model", p.Model, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,
 			"drop it; only --model selects it")
+	}
+	if err := checkLadder(path, "/"+keyModelLadder, p.WorkerKind, kind, p.ModelLadder); err != nil {
+		return err
 	}
 	if slices.Contains(kind.OptInModels, p.WorkerModel) {
 		return refErr(path, "/worker_model", p.WorkerModel, ruleModelOptIn, "an opt-in model of kind "+p.WorkerKind,

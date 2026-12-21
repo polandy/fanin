@@ -98,6 +98,9 @@ func (s *Scheduler) checkBudget(ctx context.Context, p config.Project, ev model.
 			return s.compact(ctx, p, run)
 		}
 	}
+	if err := escalateSpent(ctx, &s.d, p, run, why); err != nil {
+		return err
+	}
 	return s.handOver(ctx, p, run, reason, why, model.TaskPaused)
 }
 

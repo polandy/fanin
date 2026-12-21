@@ -49,3 +49,34 @@
   splits); it wins over `model_rules` and `model`. Unset keeps MC-1. A value outside the kind's `models` or an
   opt-in model is a config error naming `/worker_model`.
 - Source: —. Test: `internal/config/modelrules_test.go`, `internal/sched/modelrules_test.go`. Mark: CHANGES (new key).
+
+**MC-9**
+- A worker kind's `model_ladder` (or the project's own, when every rung is a model of the task's kind) lists models
+  cheapest first. A task without an owner `--model` starts on the rung of its stored level (0 at the start), whatever
+  `model_rules`, `worker_model`, `model` or `--upgrade` would choose; the rule is `ladder:<level>`. When a run spends
+  its fix rounds (a `fix_budget` roll-over, from the gate or the budget check), the task moves one rung up before the
+  hand-over: `tasks.model_level`, the chosen model and its rule are stored together, the level never goes down, and
+  the event `model_escalated` carries `from`, `to`, `reason` `fix_rounds` and `model_level`. The next run starts on
+  the next model; a restart keeps the level. A token or context budget roll-over keeps the model. A rung outside the
+  kind's `models` or an opt-in rung is a config error naming the key.
+- Source: owner task fanin-1021. Test: `internal/sched/modelladder_test.go`, `internal/store/modellevel_test.go`,
+  `internal/config/modelladder_test.go`. Mark: CHANGES (new key, new column).
+
+**MC-10**
+- The review's second not-ready verdict of one run (a review red on a new head after one review nudge) moves the task
+  one rung up like MC-9, with reason `review_not_ready`, and hands the run over to a fresh run on the next model
+  instead of a second review nudge; the roll-over reason is `review_not_ready`. A missing review is no verdict. The
+  review model (`review_model`) is not affected.
+- Source: owner task fanin-1021. Test: `internal/sched/modelladder_test.go`. Mark: CHANGES (new).
+
+**MC-11**
+- No escalation, and the path the task takes without a ladder, when: the owner pinned the model with `--model`; the
+  task is on the top rung (a fresh run on the same model, then paused at `max_runs_per_task`; the review nudges, then
+  paused); the task has no run left; or the gate answer is unreadable (an error, never a verdict).
+- Source: owner task fanin-1021. Test: `internal/sched/modelladder_test.go`. Mark: CHANGES (new).
+
+**MC-12**
+- The stats measure `model_escalations` counts the `model_escalated` events in the window (lower is better); `by=kind`
+  groups them by the ladder level reached, `by=project` by project, and the drill-down lists the tasks.
+- Source: owner task fanin-1021. Test: `internal/model/stats_escalation_test.go`,
+  `internal/store/stats_escalation_test.go`. Mark: CHANGES (new measure).

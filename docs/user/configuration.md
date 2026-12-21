@@ -525,6 +525,7 @@ kinds:
     opt_in_models: [fable]          # only an explicit --model fable selects it
     cache_ttl: 1h                   # optional: 5m (default) or 1h; 1h asks Claude for the long prompt cache, for kinds that wait on the owner
     effort_ladder: [medium, high]   # optional: a run's first red gate raises effort to high in the same session
+    model_ladder: [haiku, sonnet, opus]  # optional: start cheap, move one model up after failed rounds
     default_model: sonnet
   opencode:
     runtime: herdr                  # no models: the sandbox fixes the model
@@ -550,6 +551,25 @@ add --model fable` or a run override. No `default_model`, picker model, project 
 it (config error), and a picked one is refused, so no task shape, label or path ever lands on it. A model outside
 `models` is refused as before. The example `config/examples/worker-kinds.yaml` offers Fable under the alias `fable` this
 way; the `roles.*.model` keys refuse it too.
+
+### Model ladder
+
+`model_ladder` lists models of the kind, cheapest first (at least two, each one of `models`, never an opt-in model). A
+project may set its own `model_ladder` instead; it applies while every rung is a model of the task's worker kind, else
+the kind's ladder does. With a ladder, a task without an explicit `--model` starts on the first rung, whatever
+`model_rules`, `worker_model`, `model` or `--upgrade` would choose, and moves one rung up when:
+
+- a run spends its fix rounds (`budgets.fix_rounds_per_run`, or the effort step's red round), or
+- the review says "not ready" a second time in the same run (on a new head).
+
+The next run then continues the task on the next model; the task's level is stored on it, never goes down within the
+task, and survives a restart. The task view shows the model with its rule `ladder:<level>` (level 0 is the first rung),
+and the event `model_escalated` carries `from`, `to`, `reason` (`fix_rounds` or `review_not_ready`) and `model_level`.
+`fanin stats` counts them as `model_escalations`, by level with `--by kind`. At the top rung, or with no run left
+(`max_runs_per_task`), the task takes the path it takes without a ladder: a fresh run on the same model, then paused
+for the owner. `--model` pins the model and turns the ladder off for that task. The review model
+(`review_model`) and a quota fallback (`quota_fallback`) are not affected; a token or context budget roll-over keeps
+the model.
 
 ### Quota-aware dispatch
 
@@ -675,6 +695,7 @@ Settings, in a project file or under `defaults`:
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
 | `roles.reviewer.model` | string | `review_model` | review model; wins over `review_model` |
 | `roles.planner.model` | string | the plan task's worker model | model of a plan run; one of the worker kind's `models` (MC-6) |
+| `model_ladder` | list of strings | none | the project's own model ladder, cheapest first, instead of the worker kind's; every rung a model of `worker_kind` (MC-9, see [Model ladder](#model-ladder)) |
 | `model_rules.shapes.<shape>` | string | none | default worker model per task shape `pr`, `analysis`, `decision`, `plan` (MC-1) |
 | `model_rules.upgrade` | string | none | worker model of a task added with `--upgrade` (MC-1) |
 | `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
@@ -920,7 +941,7 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 | When | Keys |
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`, `model_ladder`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
 | after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;

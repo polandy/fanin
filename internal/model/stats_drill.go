@@ -73,6 +73,11 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 				part(r.Project).RedCauses = append(part(r.Project).RedCauses, r)
 			}
 		}
+		for _, r := range d.Escalations {
+			if sc.has(r.At) {
+				part(r.Project).Escalations = append(part(r.Project).Escalations, r)
+			}
+		}
 	case DimModel:
 		for _, r := range d.Tokens {
 			if sc.has(r.At) {
@@ -98,6 +103,14 @@ func Breakdown(m Measure, by Dimension, d Data, sc Scope) []Group {
 	case DimKind:
 		if m == MeasureOwnerTouches {
 			return byTouch(d.Tasks, sc, by)
+		}
+		if m == MeasureModelEscalations {
+			for _, r := range d.Escalations {
+				if sc.has(r.At) {
+					part(r.Level).Escalations = append(part(r.Level).Escalations, r)
+				}
+			}
+			break
 		}
 		if m == MeasureRedCauses {
 			for _, r := range d.RedCauses {
@@ -169,6 +182,8 @@ func (m Measure) feeds(p Data) bool {
 		return len(p.Interventions) > 0
 	case m == MeasureRedCauses:
 		return len(p.RedCauses) > 0
+	case m == MeasureModelEscalations:
+		return len(p.Escalations) > 0
 	case m.arbiter():
 		return len(p.Arbiter) > 0
 	}
@@ -228,6 +243,10 @@ func Drill(m Measure, d Data, sc Scope) ([]Contribution, error) {
 	for _, r := range d.RedCauses {
 		k := key{r.TaskID, r.Project}
 		part(k).RedCauses = append(part(k).RedCauses, r)
+	}
+	for _, r := range d.Escalations {
+		k := key{r.TaskID, r.Project}
+		part(k).Escalations = append(part(k).Escalations, r)
 	}
 	var out []Contribution
 	for k, p := range parts {

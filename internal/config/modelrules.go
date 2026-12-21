@@ -59,6 +59,8 @@ type ModelFacts struct {
 	Labels  []string
 	// Paths are the task's allowed_paths.
 	Paths []string
+	// Level is the task's rung on the model ladder; without an owner model a ladder wins over every rule (MC-9).
+	Level int
 }
 
 // ModelChoice is a chosen model and the rule that chose it.
@@ -67,8 +69,8 @@ type ModelChoice struct {
 	Rule  string
 }
 
-// ChooseModel picks the worker model of a task of p by fixed rules: the owner's model, the upgrade flag, a label,
-// a path, the shape default, then the project model, the picked model and the kind default. A model the task's
+// ChooseModel picks the worker model of a task of p by fixed rules: the owner's model, the model ladder's rung, the
+// upgrade flag, a label, a path, the shape default, then the project model, the picked model and the kind default. A model the task's
 // worker kind does not take is ErrModel; a kind without models takes none.
 func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 	kind, ok := c.WorkerKinds[p.WorkerKind]
@@ -82,6 +84,9 @@ func (c Config) ChooseModel(p Project, f ModelFacts) (ModelChoice, error) {
 	got := p.ModelRules.choose(f)
 	if p.WorkerModel != "" && got.Rule != RuleOwner && got.Rule != RuleFlag {
 		got = ModelChoice{p.WorkerModel, RuleWorkerModel}
+	}
+	if ladder := c.ModelLadder(p); f.Owner == "" && len(ladder) > 0 {
+		got = ladderChoice(ladder, f.Level)
 	}
 	if got.Model == "" {
 		for _, r := range []ModelChoice{{p.Model, RuleProject}, {f.Picked, RulePicked}, {kind.DefaultModel, RuleDefault}} {
