@@ -1,8 +1,7 @@
 # Operator run: fanind calls a short, bounded model run when its own rules run out
 
-Status: concept, awaiting the owner's approval. Concept, spec draft and mockup; nothing built. The owner approves
-the concept and the mockup before a slice of the list in the spec starts.
-Spec draft: [operator-run](../../spec/operator-run.md) (triggers, capability tier, budgets, OR-1 to OR-46, slices).
+Status: approved by the owner 2026-12-21 (concept, mockup and the [decisions](#decisions-self) below); nothing built.
+Spec: [operator-run](../../spec/operator-run.md) (triggers, capability tier, budgets, OR-1 to OR-46, slices).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark);
 real renders in [`shots/`](shots/).
 Builds on the [autopilot](../autopilot/concept.md) ([spec](../../spec/autopilot.md)),
@@ -363,7 +362,7 @@ the page instead of over it.
 15. No fifth digest counter; the run list is a view of its own (`#operator`), reached from Settings, Stats and the
     digest, not a nav entry: a view that should stay empty gets no tab.
 16. Thresholds of the triggers are config only; budgets and the mode are owner settings in the UI.
-17. Requirements are OR-1 to OR-46 in the spec draft and move into `docs/dev/scenarios/OR.md` with their tests. An
+17. Requirements are OR-1 to OR-46 in the spec and move into `docs/dev/scenarios/OR.md` with their tests. An
     ADR ("a model run inside a closed tier", extending ADR-0018) ships with the slice that adds the tier. A second
     ADR ships with the passkey.
 18. Performance and bottleneck reports are not an operator job; Stats owns them.

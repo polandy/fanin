@@ -50,7 +50,7 @@ The Settings view (`#settings`), the Digest view (`#digest`), the policy chip an
 specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
 
 The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
-group) are a draft that awaits the owner's approval: [operator-run](operator-run.md), views in its
+group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
 [concept](../mockups/operator-run/concept.md#what-the-owner-sees).
 
 ### Worker decisions (`GET /api/v1/decisions` and the task read)

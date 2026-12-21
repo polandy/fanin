@@ -1,12 +1,12 @@
-# Operator run spec (draft)
+# Operator run spec
 
-Status: draft, awaiting the owner's approval of the concept; not implemented. Its requirements are OR-1 to OR-46
-below; each moves into [`scenarios.md`](../scenarios.md) (area `OR`) with the PR that implements it,
-together with its test. Concept, views, failure modes and decisions:
-[concept](../mockups/operator-run/concept.md); mockup: [`index.html`](../mockups/operator-run/index.html).
-Builds on [autopilot](autopilot.md) (classes, limits, digest, settings),
-[ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md), the [owner channel](owner.md), the
-[MCP tiers](owner-mcp.md), [sched-reconcile](sched-reconcile.md#driver-invariant-wd-30-wd-31),
+Status: spec of record, not implemented; the owner approved the concept and the mockup on 2026-12-21. Its
+requirements are OR-1 to OR-46 below; each moves into [`scenarios.md`](../scenarios.md) (area `OR`) with the PR that
+implements it, together with its test. Concept, views, failure modes and decisions:
+[concept](../mockups/operator-run/concept.md); mockup: [`index.html`](../mockups/operator-run/index.html). Builds on
+[autopilot](autopilot.md) (classes, limits, digest, settings),
+[ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md), the [owner channel](owner.md), the [MCP
+tiers](owner-mcp.md), [sched-reconcile](sched-reconcile.md#driver-invariant-wd-30-wd-31),
 [sched-timers](sched-timers.md), [learn](learn.md), [stats](stats.md) and [daemon](daemon.md).
 
 An operator run is one short headless model run that fanind starts when a measured trigger says it is stuck and its
