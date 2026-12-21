@@ -69,9 +69,20 @@ The host holds no forge credential and no git credential, and the remote clone h
 1. `fanind` keeps `<mirror>` fresh with its own `git fetch origin` (the control host's credential), on the same
    occasions a local project fetches.
 2. Before each spawn, before each fix nudge and when it reads a new base head, `fanind` runs, on the control host,
-   `git -C <mirror> push --quiet <address>:<path> refs/remotes/origin/<base>:refs/remotes/origin/<base>` with
+   `git -C <mirror> push --quiet <address>:<path> +refs/remotes/origin/<base>:refs/remotes/origin/<base>` with
    `GIT_SSH_COMMAND` set to the host runner's ssh options. A task with `branch` (SP-17) also gets
    `refs/remotes/origin/<branch>` the same way, before `Prepare` adopts it.
+   The feed is `mirror.Feeder.Feed` (`sched.BaseFeed`), called by the scheduler before `Prepare` of a remote project. In
+   order: `git init -q <path>` on the host (idempotent: it creates a missing clone and proves the host answers); a
+   missing mirror is cloned bare from the origin URL (`git clone --bare`), and one without a URL is `ErrNoMirror`
+   naming the clone command; `git -C <mirror> fetch --quiet origin +refs/heads/<b>:refs/remotes/origin/<b>`; then
+   the push, with `+` so a rewritten base follows. Only plain branch names are fed: a name that starts with `refs/`,
+   `+` or `-`, or holds `:`, whitespace, `..` or a glob character is `ErrRefused` before any command runs, so no
+   refspec can write `refs/heads` and a checked-out branch is never touched. Every failure wraps `mirror.ErrFeed`
+   (with `ErrHostUnreachable` when the host is down), names the host and the fix, and fails the spawn before any
+   worktree is prepared. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
+   The forge repo of a remote project is read from the mirror's `origin` (`git -C <mirror> remote get-url origin`),
+   not from the host's clone, which has none.
 3. `Prepare` then runs `git worktree add -b <branch> <path> origin/<base>` on the host with no `git fetch`
    (the fed ref is the fetch). A missing clone is created first with `git init -q <path>` over ssh.
 4. The remote run's prompt says that fanind feeds `origin/<base>`: `git fetch` fails there by design, and

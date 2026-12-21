@@ -119,7 +119,10 @@ type Deps struct {
 	// Hygiene fixes a bad PR title and merges a behind base before the scope check and gate; nil skips it (PH-1..4).
 	Hygiene PRHygiene
 	// Owner takes the workers' dialogs and pane answers; nil leaves a dialog to the timeout's spare (AW-9, WA-3).
-	Owner     Questions
+	Owner Questions
+	// BaseFeed pushes the mirror's base refs to a remote host's clone before each worktree prepare there; nil fails
+	// every remote spawn (RH-8, RH-10).
+	BaseFeed  BaseFeed
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
 	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)

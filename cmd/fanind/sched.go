@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/metrics"
+	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/owner"
@@ -30,6 +32,9 @@ import (
 	"github.com/polandy/fanin/internal/triage"
 	"github.com/polandy/fanin/internal/worktree"
 )
+
+// errNoMirror is a remote project the forges have no mirror for.
+var errNoMirror = errors.New("forge: no mirror for the remote project")
 
 // startSched runs the scheduler and its owner delivery for loop: fanin projects; its error stops fanind (AW-9, OA-1).
 // The returned parts are what a config reload hands the new config to; without a loop: fanin project there is
@@ -134,6 +139,7 @@ func schedDepsForges(cfg config.Config, st *store.Store, notifier notify.Notifie
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return sched.Deps{}, nil, fmt.Errorf("make the state directory %s: %w; make it writable or move the store", state, err)
 	}
+	fg.mirrorDir = func(p config.Project) string { return mirror.Path(state, cfg.HostOf(p), p.Name) }
 	rt, pk := workers(cfg, log)
 	if d.workers == nil {
 		pk = pick.NewChooser(pickReads{forges: fg, runner: runner}, pk, log)

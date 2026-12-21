@@ -44,8 +44,9 @@ type forges struct {
 	mirrors *mirrorRuns
 	// book holds the verify outcomes posted on PR heads; nil posts none (SCENARIOS GT-14).
 	book         *verify.Book
-	reservations prReservations // the numbers a PR's task reserved; nil checks none (CH-53)
-	learns       prLearnCause   // the cause of a PR's learn task; nil checks none (LR-8)
+	reservations prReservations              // the numbers a PR's task reserved; nil checks none (CH-53)
+	learns       prLearnCause                // the cause of a PR's learn task; nil checks none (LR-8)
+	mirrorDir    func(config.Project) string // control-side mirror of a remote project; nil refuses them (RH-8)
 }
 
 var (
@@ -377,17 +378,23 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 	return client.DeleteBranch(ctx, repo, branch)
 }
 
-// repo reads owner/name from the origin remote of p's checkout.
+// repo reads owner/name from the origin of p's checkout, or of its mirror for a remote project (RH-8).
 func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", p.Path, "remote", "get-url", "origin"},
-		Timeout: runtime.GitTimeout})
+	dir := p.Path
+	if p.Host != "" && p.Host != config.HostLocal {
+		if f.mirrorDir == nil {
+			return "", fmt.Errorf("%w: %s on host %s; wire the mirror directory", errNoMirror, p.Name, p.Host)
+		}
+		dir = f.mirrorDir(p)
+	}
+	argv := []string{gitProgram, "-C", dir, "remote", "get-url", "origin"}
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
 	if err != nil {
-		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL of the repo", p.Name,
-			p.Path, err)
+		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL", p.Name, dir, err)
 	}
 	repo, err := doctor.ParseRepo(strings.TrimSpace(string(res.Stdout)))
 	if err != nil {
-		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, p.Path, err)
+		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, dir, err)
 	}
 	return repo, nil
 }

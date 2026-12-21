@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -42,8 +42,10 @@ and `git` on PATH in the integration tests.
 
 **RH-8**
 - Before the spawn `fanind` pushes `refs/remotes/origin/<base>` from the mirror into the remote clone; a task with
-  `branch` also gets `refs/remotes/origin/<branch>` before it is adopted.
-- Source: —. Test: —. Mark: CHANGES (new).
+  `branch` also gets `refs/remotes/origin/<branch>` before it is adopted. The push only targets
+  `refs/remotes/origin/<ref>`, never `refs/heads`; a ref name that is not a plain branch name is refused. A remote
+  project's forge repo is read from the mirror's origin.
+- Source: —. Test: `internal/mirror` `TestMirrorPathRH6`, `TestFeedFetchesThenPushesRH8`, `TestFeedOnlyTargetsRemoteTrackingRefsRH8`, `TestFeedRefusesRefsHeadsRH8`, `TestFeedCreatesMissingMirrorRH6`, `TestFeedMissingMirrorWithoutOriginFailsRH8`, `TestFeedUnknownHostFailsClosedRH8`; `internal/sched` `TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8`, `TestPrepareTreeFeedsAdoptedBranchRH8`, `TestPrepareTreeLocalProjectNeverFeedsRH8`; `cmd/fanind` `TestForgeRepoOfRemoteProjectReadsTheMirrorRH8`, `TestForgeRepoOfLocalProjectKeepsItsCheckoutRH8`, `TestForgeRepoOfRemoteProjectFailsClosedRH8`. Mark: CHANGES (new).
 
 **RH-9**
 - The remote clone has no fetchable `origin` and no credential is written to the host: no forge token, git
@@ -52,8 +54,9 @@ and `git` on PATH in the integration tests.
 
 **RH-10**
 - A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
-  without spending stuck budget; any other feed failure is `ErrGit`.
-- Source: —. Test: —. Mark: CHANGES (new).
+  without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
+  naming the host and the fix, and no worktree is prepared.
+- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`. Mark: CHANGES (new).
 
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
