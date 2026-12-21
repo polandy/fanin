@@ -98,7 +98,7 @@ func TestUI4_ProjectInfoColoursDistinct(t *testing.T) {
 }
 
 // see SCENARIOS UI-R60: the project info names the models of the project's worker kind for the New task form.
-func TestUIR59_ProjectInfoModels(t *testing.T) {
+func TestUIR60_ProjectInfoModels(t *testing.T) {
 	models := []string{"opus", "haiku"}
 	cfg := config.Config{
 		Projects:    []config.Project{{Name: projPlain, Host: hostNUC, Forge: forgeGitHub, WorkerKind: kindClaude}},
