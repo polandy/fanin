@@ -221,8 +221,9 @@ and 9):
 5. Fetches the run's branch from the remote worktree into the mirror:
    `git -C <mirror> fetch -q <address>:<worktree> +refs/heads/<branch>:refs/fanin/remote/<branch>`
    through the local runner, with `GIT_SSH_COMMAND` set to the host runner's ssh options (`BatchMode=yes` and
-   sshexec's `ConnectTimeout`). The ref is keyed by branch, not by run: a task's later runs keep its branch, and
-   the `+` lets the fetched ref follow the worktree. `<worktree>` is the task's registered worktree
+   sshexec's `ConnectTimeout`). The mirror ref is `refs/fanin/remote/<branch>`, keyed by branch, not
+   `refs/fanin/<run>/<branch>`: a task's later runs keep its branch, and the `+` lets the fetched ref follow the
+   worktree. `<worktree>` is the task's registered worktree
    (`sched.WorktreeOf`), `<address>` the host's in hosts.yaml. git reads the worktree over ssh; no command runs on
    the host runner and nothing (no credential, token or key) is written to the host. A local run's branch is already
    in the project checkout: its `refs/heads/<branch>` is pushed from `<path>`. The pushed head is
