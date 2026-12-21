@@ -37,3 +37,30 @@ func TestScopeSharedPathsSC34(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultAllowedPathsIN23(t *testing.T) {
+	t.Run("IN-23_the_default_is_read_from_the_project_and_is_live", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "default_allowed_paths: [internal/fetch/, docs/user/]\n"}))
+		want := []string{"internal/fetch/", "docs/user/"}
+		if diff := cmp.Diff(want, mustProject(t, cfg, "alpha").DefaultAllowedPaths); diff != "" {
+			t.Errorf("DefaultAllowedPaths (-want +got):\n%s", diff)
+		}
+		if got := projectClasses["default_allowed_paths"]; got != ClassLive {
+			t.Errorf("class = %v, want %v", got, ClassLive)
+		}
+	})
+	t.Run("IN-23_no_default_means_none", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(nil))
+		if got := mustProject(t, cfg, "alpha").DefaultAllowedPaths; len(got) != 0 {
+			t.Errorf("DefaultAllowedPaths = %v, want none", got)
+		}
+	})
+	for _, bad := range []string{"/abs/path", "../up", "a/[b"} {
+		t.Run("IN-23_refuses_"+bad, func(t *testing.T) {
+			dir := writeTree(t, with(map[string]string{fileAlpha: alphaYAML + "default_allowed_paths: [\"" + bad + "\"]\n"}))
+			if _, err := Load(dir); err == nil {
+				t.Error("Load = nil, want an error for the invalid scope entry")
+			}
+		})
+	}
+}
