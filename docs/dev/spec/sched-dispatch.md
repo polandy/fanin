@@ -64,7 +64,9 @@ the checkout, since it works in a sandbox clone. `internal/cleanup` removes the 
 
 When the start succeeds, the run gets its workspace, tab and pane (`Tx.SetRunWorker`), moves to working, and the
 task's `stall` and `worker_timeout` timers are armed. A result the worker reported before that, which the loop read
-while the run was still starting, is taken at once as a report (SP-38).
+while the run was still starting, is reported again: the transaction that records the start appends a second
+`result_reported`, so the next step takes it, with the retry and quarantine of any event (FP-11), also after a restart
+(SP-38).
 
 A failed write, worktree or start ends the run failed, with detail `spawn failed <agent>: <cause>`, and the task failed
 (SP-8). A Claude spawn without `Deps.Worktrees` fails closed with `ErrNoWorktrees`. A worker kind whose runtime is not herdr is refused with `ErrWorkerKind`, and so is an opencode task on a

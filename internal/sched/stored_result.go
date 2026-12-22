@@ -29,26 +29,23 @@ func (s *Scheduler) takeStored(ctx context.Context, p config.Project, run model.
 	return true, err
 }
 
-// takeEarly takes the result a worker reported before its start was recorded: the loop read that event while the run
-// was starting and could not move it. A result past the cursor is left to the next step (SCENARIOS SP-38).
-func (s *Scheduler) takeEarly(ctx context.Context, p config.Project, id model.RunID) error {
-	run, err := s.d.Store.Run(ctx, id)
-	if err != nil {
-		return fmt.Errorf("sched: read the started run %s: %w", id, err)
-	}
+// reportAgain appends result_reported again for a run whose worker reported before its start was recorded: the loop
+// read that event while the run was starting and could not move it. Call it in the transaction that records the start,
+// so the event's retry and a restart keep the result; an event after cursor is still to be read (SCENARIOS SP-38).
+func reportAgain(ctx context.Context, tx *store.Tx, project string, run model.Run, cursor int64) error {
 	if run.Result == nil {
 		return nil
 	}
-	f, err := s.d.Store.RunDecisionFacts(ctx, id)
+	ev, err := tx.LastTaskEvent(ctx, run.TaskID, model.EventResultReported)
 	if err != nil {
-		return fmt.Errorf("sched: read the facts of the started run %s: %w", id, err)
+		return fmt.Errorf("sched: read the early result of run %s: %w", run.ID, err)
 	}
-	if f.ResultSeq > s.cursorOf(p.Name) {
+	if ev.RunID == run.ID && ev.Seq > cursor {
 		return nil
 	}
-	s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: the worker reported before its start was recorded, taking its result",
-		"kind", string(run.Result.Kind))
-	return s.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: p.Name, TaskID: run.TaskID, RunID: id})
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventResultReported, Project: project, TaskID: run.TaskID,
+		RunID: run.ID, Detail: string(run.Result.Kind)})
+	return err
 }
 
 // resumeBlocked moves a needs_owner task that was blocked as "no status" back to running and takes the stored
