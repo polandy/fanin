@@ -84,6 +84,7 @@ type reconcileHost interface {
 	gateStates() map[model.TaskID]gate.State
 	heldMerges() map[model.TaskID]mergeJob
 	isPicking(id model.TaskID) bool
+	awaitsHead(run model.Run) bool
 	projectList() []config.Project
 	retryPending() map[retryKey]uint64
 	savedLoops() map[model.TaskID]store.LoopState

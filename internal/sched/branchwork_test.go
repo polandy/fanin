@@ -100,7 +100,8 @@ func TestGitBranchWork(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(status, testutil.Reply{})
 		r.Expect(unpushed, testutil.Reply{Stdout: "5\n"})
-		r.Expect(git("push", "--no-verify", "origin", "HEAD:refs/heads/feat/a1"), testutil.Reply{})
+		r.Expect(git("rev-parse", "HEAD"), testutil.Reply{Stdout: headSecond + "\n"})
+		r.Expect(git("push", "--no-verify", "origin", headSecond+":refs/heads/feat/a1"), testutil.Reply{})
 		got, err := GitBranchWork{Runner: r}.Save(t.Context(), p, treeA1, branchA1, "wip: run 1")
 		if err != nil || got != "" {
 			t.Errorf("Save = %q, %v; want the commits pushed and no new commit", got, err)
