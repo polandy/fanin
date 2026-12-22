@@ -293,6 +293,70 @@ func TestSerialLanesParkPaused(t *testing.T) {
 	})
 }
 
+// givenUpIn seeds id as a holder of lane with a green gate whose merge fanind gave up.
+func (h *harness) givenUpIn(id model.TaskID, lane string) {
+	h.t.Helper()
+	h.gatingIn(id, lane)
+	h.gateVerdict(id, model.VerdictGreen)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateAttrs(ctx, id, model.TaskNeedsOwner, "merge given up",
+			model.Attrs{model.AttrMergeGivenUp: model.AttrTrue})
+	})
+}
+
+// see SCENARIOS CH-77
+func TestSerialLanesGivenUpMerge(t *testing.T) {
+	t.Run("CH-77_a_given_up_merge_frees_the_lane_and_the_answered_holder_is_next_in_it", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.givenUpIn("a1", "ui")
+		h.start()
+		h.addTask(inLane("a2", "ui"))
+		h.mustStart("a2")
+		h.addTask(highTask(inLane("a3", "ui")))
+		h.resume("a1")
+		if got, want := h.queueWait("a1"), "lane ui busy"; got != want {
+			t.Errorf("a1 queue wait = %q, want %q", got, want)
+		}
+		h.merge("a2")
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		h.assertQueued("a3")
+	})
+
+	t.Run("CH-77_a_holder_that_waits_for_the_go_on_a_green_head_keeps_the_lane", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.gatingIn("a1", "ui")
+		h.gateVerdict("a1", model.VerdictGreen)
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "waits for the go")
+		})
+		h.start()
+		h.assertLaneHeld()
+		var adm model.Admission
+		h.onLoop(func(ctx context.Context) { adm, _ = h.s.admit(ctx, h.alpha(), h.task("a2")) })
+		if adm.Admit || adm.Wait.Task != "a1" {
+			t.Errorf("admission of a2 = %+v, want it to wait on a1", adm)
+		}
+	})
+
+	t.Run("CH-77_unreadable_attrs_are_an_error_and_keep_the_lane", func(t *testing.T) {
+		h := lanesHarness(t)
+		h.givenUpIn("a1", "ui")
+		h.sql(`UPDATE events SET attrs = '{"merge_given_up":"maybe"}' WHERE task_id = 'a1' AND attrs LIKE '%merge_given_up%'`)
+		h.addTask(inLane("a2", "ui"))
+		h.unchecked.Store(true)
+		h.start()
+		var err error
+		h.onLoop(func(ctx context.Context) { _, err = h.s.openPRs(ctx, h.alpha()) })
+		if !errors.Is(err, model.ErrInvalidAttrs) {
+			t.Fatalf("open PRs error = %v, want %v", err, model.ErrInvalidAttrs)
+		}
+		h.until(h.logged(stepFailed))
+		if got := h.task("a2").State; got != model.TaskQueued {
+			t.Errorf("a2 state = %s, want %s: the lane stays held", got, model.TaskQueued)
+		}
+	})
+}
+
 // gatingIn seeds id as a gating holder with an open PR in lane.
 func (h *harness) gatingIn(id model.TaskID, lane string) {
 	h.t.Helper()
