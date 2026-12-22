@@ -16,8 +16,10 @@ timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `
 On `done_pr` fanind first pushes what the worker left behind (GH-100): off the loop it counts the commits of the run's
 worktree that no `origin` ref has and pushes them to the run's branch, never forced and without committing uncommitted
 files. The PR is read only after that push, so the gate judges the head the worker finished. A forge that still shows
-the head gated before the push is read again on the `head_retry` timer (`gate.MaxReadErrors` reads, then the owner is
-asked); the old head is never gated for it. A scan or push that fails starts no gate and never counts as nothing
+the head from before the push is read again on the `head_retry` timer (`gate.MaxReadErrors` reads, then the owner is
+asked); the old head is never gated for it. The old head is the one gated before or, on a task never gated, the first
+other head the forge shows. Any newer head is taken, and once the forge moved past the old head no later head is
+refused, so a worker nudged before the gate (PH-10) can push and report again. A scan or push that fails starts no gate and never counts as nothing
 unpushed: the task goes to `needs_owner` with one question, `unpushed commits of #<n>: <git error>`, whose `retry gate`
 pushes again; the run stays `reported` and its worker open. A task that ended while git ran starts nothing. A run
 without an open worktree (opencode) has nothing to push.

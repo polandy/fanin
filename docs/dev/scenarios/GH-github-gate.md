@@ -875,6 +875,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-100**
 - Given: a worker reports `done_pr` while its worktree holds commits no `origin` ref has.
 - Then: fanind pushes them (never forced, no WIP commit) before it reads the PR head, and the gate starts on the pushed
-  head. A forge that still shows the head gated before is read again, never gated. A refused push or an unreadable scan
+  head. A forge that still shows the head from before the push is read again, never gated; a newer head than the pushed
+  one is gated, also after a nudge before the gate. A refused push or an unreadable scan
   starts no gate and asks the owner once with the git error. A task canceled while git ran starts nothing.
 - Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.

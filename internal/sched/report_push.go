@@ -17,21 +17,32 @@ const UnpushedDetail = "unpushed commits of "
 // errHeadBehind is a forge that still shows an older PR head than the one fanind saw on origin.
 var errHeadBehind = errors.New("sched: the forge does not show the pushed head yet")
 
-// expectedHead is the head sha origin has on branch after a push of run; old is the head gated before it, "" for none.
+// expectedHead is the head sha origin has on branch after a push of run; old is the head from before it, "" while
+// unknown; shown is set once the forge moved past old, and no later head is refused.
 type expectedHead struct {
 	run              model.RunID
 	branch, sha, old string
+	shown            bool
 }
 
-// behind is errHeadBehind when head is on the expected branch but still at a commit from before the push.
-func (e expectedHead) behind(run model.RunID, head forge.PR) error {
-	if e.run != run || head.HeadBranch != e.branch || head.HeadSHA == e.sha || (e.old != "" && head.HeadSHA != e.old) {
+// behind is errHeadBehind when head is run's branch at the commit from before the last push. The first other head
+// read while old is unknown counts as old, so a newer push of the worker is taken (SCENARIOS GH-100).
+func (s *GateControl) behind(run model.Run, head forge.PR) error {
+	e := s.expected[run.TaskID]
+	if e.run != run.ID || e.shown || head.HeadBranch != e.branch {
 		return nil
 	}
+	if head.HeadSHA == e.sha || (e.old != "" && head.HeadSHA != e.old) {
+		e.shown = true
+		s.expected[run.TaskID] = e
+		return nil
+	}
+	e.old = head.HeadSHA
+	s.expected[run.TaskID] = e
 	return fmt.Errorf("%w: %s is at %s, want %s", errHeadBehind, e.branch, head.HeadSHA, e.sha)
 }
 
-// awaitsHead reports whether run's gate waits for the forge to show a head fanind pushed.
+// awaitsHead reports whether run's gate has not started yet on a head fanind pushed.
 func (s *GateControl) awaitsHead(run model.Run) bool {
 	return run.State == model.RunReported && s.expected[run.TaskID].run == run.ID
 }

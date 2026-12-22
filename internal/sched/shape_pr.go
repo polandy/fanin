@@ -150,7 +150,7 @@ func (s *GateControl) headAnswered(ctx context.Context, p config.Project, run mo
 	}
 	err := a.err
 	if err == nil {
-		err = s.expected[run.TaskID].behind(run.ID, a.head)
+		err = s.behind(run, a.head)
 	}
 	if err != nil {
 		return s.headUnreadable(ctx, p, run, ref, err)
