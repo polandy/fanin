@@ -257,20 +257,23 @@ func TestSweepWipBranch(t *testing.T) {
 
 	t.Run("SW-21_the_branch_stays_while_its_salvage_push_runs", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
-		hold := make(chan struct{})
-		r.bw.mu.Lock()
-		r.bw.pushed, r.bw.hold = true, hold
-		r.bw.mu.Unlock()
+		begin, release := r.bw.holdSalvage()
 		if err := r.questions.(*owner.Service).Cancel(t.Context(), run.TaskID, "", whyReplace); err != nil {
 			t.Fatal(err)
 		}
-		r.until(func() bool { return len(r.bw.salvaged()) == 1 })
+		r.quiet()
+		r.untilOff(func() bool { return r.s.background.Load() == 1 }) // only the held push is left
+		r.quiet()
+		r.untilOff(func() bool {
+			defer begin() // after a first check: the held push wakes no loop step
+			return len(r.bw.salvaged()) == 1
+		})
 		f := &fakeWipForge{heads: []string{swWipA1, swWipM1}}
 		r.onLoop(func(context.Context) { r.s.d.WipBranches = f })
 		r.addTask(model.Task{ID: "m1", State: model.TaskDone})
 		pass(r.harness)
 		wantDeleted(t, f, swWipM1)
-		close(hold)
+		release()
 		r.until(r.logged(SalvagedLog))
 		pass(r.harness)
 		wantDeleted(t, f, swWipA1, swWipM1)

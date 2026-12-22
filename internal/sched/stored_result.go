@@ -29,6 +29,25 @@ func (s *Scheduler) takeStored(ctx context.Context, p config.Project, run model.
 	return true, err
 }
 
+// reportAgain appends result_reported again for a run whose worker reported before its start was recorded: the loop
+// read that event while the run was starting and could not move it. Call it in the transaction that records the start,
+// so the event's retry and a restart keep the result; an event after cursor is still to be read (SCENARIOS SP-38).
+func reportAgain(ctx context.Context, tx *store.Tx, project string, run model.Run, cursor int64) error {
+	if run.Result == nil {
+		return nil
+	}
+	ev, err := tx.LastTaskEvent(ctx, run.TaskID, model.EventResultReported)
+	if err != nil {
+		return fmt.Errorf("sched: read the early result of run %s: %w", run.ID, err)
+	}
+	if ev.RunID == run.ID && ev.Seq > cursor {
+		return nil
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventResultReported, Project: project, TaskID: run.TaskID,
+		RunID: run.ID, Detail: string(run.Result.Kind)})
+	return err
+}
+
 // resumeBlocked moves a needs_owner task that was blocked as "no status" back to running and takes the stored
 // result of its live latest run, so a worker whose report was missed is gated without a new run (SCENARIOS AW-57);
 // one whose tail shows the usage limit is held until the reset instead (GH-70).

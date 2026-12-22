@@ -65,7 +65,8 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
 	live, cancelled := false, false
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	// The cursor is saved with it: a restart reads an early result's first event or the second, never both.
+	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		cur, err := tx.Run(ctx, run.ID)
 		if err != nil {
 			return err
@@ -76,6 +77,9 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		}
 		live = true
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, ""); err != nil {
+			return err
+		}
+		if err := reportAgain(ctx, tx, p.Name, cur, s.cursorOf(p.Name)); err != nil {
 			return err
 		}
 		return armTimers(ctx, tx, p, run.TaskID, now, TimerStall, TimerTimeout)

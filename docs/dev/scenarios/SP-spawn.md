@@ -302,3 +302,12 @@ These scenarios cover starting a worker and handing it its prompt.
   task is cancelled and its work pushed (SP-36), it starts and SP-19 releases the old worktree.
 - Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).
   Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
+
+**SP-38**
+- Given: a worker reports its result (any kind) after its runtime started it and before fanind recorded that start, so
+  the loop reads `result_reported` while the run is still `starting`.
+- Then: the transaction that moves the run to `working` appends `result_reported` again, and the next step takes the
+  result like any report: a `done_pr` is gated, a `blocked` asks the owner. A result the loop has not read yet is left to
+  its event, so it is taken once. A failed take is retried after `RetryAfter`, and a restart before the take still takes
+  it.
+- Source: owner task fanin-1220. Test: `internal/sched/early_result_test.go`. Mark: NEW.
