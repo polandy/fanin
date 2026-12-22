@@ -201,7 +201,7 @@ func TestResumeWithoutNote(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// stuckRun runs the command of a stuck answer whose typed text no parsed answer can carry.
+	// stuckRun runs the command of a stuck answer directly.
 	stuckRun := func(d Delivery) func(*testing.T, *env) {
 		return func(t *testing.T, e *env) {
 			t.Helper()
@@ -291,6 +291,43 @@ func TestNoteForBlocked(t *testing.T) {
 			})
 			if got != tc.want {
 				t.Errorf("noteForBlocked = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestResumeDescription(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		shape model.Shape
+		want  string
+	}{
+		{"OA-104_a_pr_task_is_promised_its_note", model.ShapePR, DescResume},
+		{"OA-104_a_plan_task_is_promised_no_note", model.ShapePlan, DescResumePlan},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			const id = model.TaskID("t9")
+			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: proj, Title: string(id), Shape: tc.shape}); err != nil {
+					return err
+				}
+				if err := tx.SetTaskState(ctx, id, model.TaskRunning, ""); err != nil {
+					return err
+				}
+				return tx.SetTaskState(ctx, id, model.TaskPaused, "")
+			})
+			if asked, err := e.svc.AskStuck(context.Background(), id, model.StopOther); err != nil || !asked {
+				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
+			}
+			var got []string
+			for _, o := range e.openOf(t, id)[0].Options {
+				if o.Label == StuckResume {
+					got = append(got, o.Description)
+				}
+			}
+			if d := cmp.Diff([]string{tc.want}, got); d != "" {
+				t.Errorf("resume description (-want +got):\n%s", d)
 			}
 		})
 	}
