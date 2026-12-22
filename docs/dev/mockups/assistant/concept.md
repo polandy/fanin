@@ -5,6 +5,14 @@ below); nothing built.
 Spec: [assistant](../../spec/assistant.md) (engines, tier, analysis lane, budgets, AS-1 to AS-84, slices).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark);
 real renders in [`shots/`](shots/).
+**Placed by the [target of the web UI](../../spec/ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)
+(approved 2026-12-22, after this text): the assistant is "Ask", the fourth tab on phone and tablet and the fourth nav
+entry on the desktop, with the routes `#ask`, `#ask/<thread id>` and `#ask/about/<id>`.** The bar is Inbox, Work,
+Report, Ask. Read here "Needs you" as the Inbox, "Digest" as the block "What happened without you" of Report, "Queue"
+as Work, Next, and the operator run's list as entries of `#report/log`. How proposals show in the Inbox is one
+[rule in the UI spec](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox); how they are taken is unchanged.
+The mockup and its shots were drawn before the target and keep the old frame.
+
 Builds on the [autopilot](../autopilot/concept.md) ([spec](../../spec/autopilot.md)), the
 [operator run](../operator-run/concept.md) ([spec](../../spec/operator-run.md)),
 [ADR-0018](../../adr/0018-automatic-owner-answers-and-workers-never-ask.md),
@@ -94,9 +102,8 @@ Checked against the code on main (commit e68d8fbc). "Specified" means a spec exi
 
 ## Where it lives
 
-- **Its own view**, `#assistant` (the thread list) and `#assistant/<thread>`. Desktop: an entry "Assistant" in the
-  nav. Phone and tablet: a fifth tab "Ask" (owner decision 1; D27 of the UI spec is changed with it.
-  Five tabs of 64 px fill 320 px exactly).
+- **Its own view**, `#ask` (the thread list) and `#ask/<thread>`: the fourth nav entry on the desktop and the fourth tab
+  on phone and tablet, "Ask" (owner decision 1, replaced by D42 of the [design concept](../../design-concept.md)).
 - **A panel** on desktop from 1100 px: a button "Ask" in the page header, or the key `a` outside a field, docks the
   current thread at the right (24 rem) beside the page the owner is on. Below 1100 px the same button opens the view.
 - **Entries from an object**: "Ask about this" on a task page, a Needs-you item, a digest row, an operator run and a
@@ -119,7 +126,8 @@ One answer: **Needs you is the only place where something waits for you. The ass
 
 Rules that keep it one inbox:
 
-- A card nobody tapped is a draft, not a pending item. It has no badge, no push and no count anywhere. It expires
+- A card nobody tapped is a draft, not a pending item. It has no badge, no push and no count anywhere; the Inbox shows
+  one uncounted item per thread with open cards, which opens the thread ([rule](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox)). It expires
   with its thread.
 - An analysis result is an owner question on its task. It appears in Needs you with the reason chip
   "assistant: result", pushes like any owner item and is in the digest. The thread shows a line that links to it.
@@ -566,10 +574,10 @@ a short list of tasks.
 All follow the UI rules: tokens and type scale of `style.css`, 44 px targets on touch, no sideways scroll at
 390 px, no state by colour alone, relative times with the absolute time as title.
 
-- **Thread list** (`#assistant`): the status strip, "New thread", then the threads: title, context chips, last
+- **Thread list** (`#ask`): the status strip, "New thread", then the threads: title, context chips, last
   turn, "closed" where it is. Empty: the strip, four example questions as buttons and the sentence "It reads and
   proposes. You tap."
-- **Thread** (`#assistant/<id>`): the turns; the composer at the bottom with the context chip, "Attach picture"
+- **Thread** (`#ask/<id>`): the turns; the composer at the bottom with the context chip, "Attach picture"
   and Send; while a turn runs, Stop in place of Send.
 - **States**: empty; streaming (activity lines, then text, `aria-busy`); done; stopped; error and quota with the kept
   message, Retry and the offered engine; an answer by a fallback engine with its sentence; stale card; long thread
@@ -708,7 +716,7 @@ The owner approved the concept and the mockup and answered the five open choices
 
 | # | Choice | Decision |
 |---|---|---|
-| 1 | where the assistant sits on the phone | a fifth tab "Ask"; D27 of the [UI spec](../../spec/ui.md) is changed |
+| 1 | where the assistant sits on the phone | a fifth tab "Ask". Replaced the same day by the [target](../ui-target/concept.md): the fourth tab, `#ask` (D42) |
 | 2 | limits the owner states as rules | `max_parallel` and `max_active_prs` are owner settings per project, with Undo; the setting wins over the config file |
 | 3 | the engine | the CLI on the subscription is the default; the owner can fall back to a local model or a hosted provider, so the engine sits behind one interface from the first slice. The two-week measuring rule now decides whether to change the default |
 | 4 | retention of threads | deleted 30 days after closing |

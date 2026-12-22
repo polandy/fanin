@@ -143,7 +143,7 @@ none of the existing ones.
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
 | `POST /api/v1/tasks/{id}/move` | body `wire.MoveRequest` (`place`: `before`, `after`, `top` or `bottom`; `ref` for the first two); `wire.Ack`; 409 `conflict` when the task or `ref` is not queued or paused or lies in another project, 404 when unknown, 400 on a bad placement, a move relative to itself or a body that is no JSON (SCENARIOS OA-55) |
-| `POST /api/v1/projects/{p}/queue/batch` | body `wire.QueueBatchRequest` (`ops`: each `task` plus `priority` and/or `place` with `ref` as in `/move`, priority first; optional `revision`); `wire.QueueBatchResult` (`status`, `revision`: the project's queue revision after the batch, `undo`: the inverse batch with that `revision`). One store transaction, all ops or none, one `task_prioritized` or `task_moved` per op; a chain moves as one block (its head, then each kid `after` the one before). 409 `stale` when `revision` is set and the queue changed since, 409 `conflict` when a task is not in the queue or lies in another project, 404 for an unknown task or project, 400 for no ops, more than `model.MaxQueueBatchOps` (200), an op with neither priority nor place, a bad placement or priority, or a body that is no JSON (SCENARIOS OA-61, OA-62) |
+| `POST /api/v1/projects/{p}/queue/batch` | body `wire.QueueBatchRequest` (`ops`: each `task` plus `priority` and/or `place` with `ref` as in `/move`, priority first; optional `revision`); `wire.QueueBatchResult` (`status`, `revision`: the project's queue revision after the batch, `undo`: the inverse batch with that `revision`). One store transaction, all ops or none, one `task_prioritized` or `task_moved` per op; a chain moves as one block (its head, then each kid `after` the one before; kids across the fix lane's edge are left out). A batch also takes the places `rank-top` and `rank-after` (with `ref`), which set the rank only, never the fix lane; `/move` refuses them with 400. 409 `stale` when `revision` is set and the queue changed since, 409 `conflict` when a task is not in the queue or lies in another project, 404 for an unknown task or project, 400 for no ops, more than `model.MaxQueueBatchOps` (200), an op with neither priority nor place, a bad placement or priority, or a body that is no JSON (SCENARIOS OA-61, OA-62) |
 | `POST /api/v1/tasks/{id}/priority` | body `wire.PriorityRequest` (`priority`: `high`, `normal` or `low`; the Queue view's one-click button offers `high` and `normal`, its Queue… bar also `low`); `wire.Ack`; 409 `conflict` when the task is not queued, 404 when unknown, 400 on an unknown priority or a body that is no JSON (SCENARIOS OA-20) |
 | `POST /api/v1/tasks/{id}/lane` | body `wire.LaneRequest` (`lane`: a lane of the task's `serial_parallel: lanes` project); `wire.Ack` (`lane <name>`); logs `task_edited` with `edited: lane <old> -> <new>`; 409 `conflict` when the task is not queued, 404 when unknown, 400 for a lane the project does not have, a project without lanes or a body that is no JSON (SCENARIOS CH-66). `wire.TaskRequest.lane` names the lane at intake, `wire.Task.lane` and `wire.QueueEntry.lane` carry it, and `project_info` gives `lanes` and `default_lane` (SCENARIOS CH-64, CH-65, CH-68) |
 | `POST /api/v1/tasks/{id}/expedite` | body `wire.ReasonRequest` (`reason`, required); `wire.Ack`; 409 `conflict` when the task is not queued or paused (a full lane queues it, CH-21), 404 when unknown, 400 without a reason or on a body that is no JSON (SCENARIOS OA-32) |
@@ -507,3 +507,19 @@ only on change, none after the client left (the ticker's stop is the signal); es
 leaves the store rows, the event log, the change signal and the runs directory unchanged (`storetest.WriteCount`);
 the viewer cap with its 503 and the freed place; the ended and error frames; 404, 409 and 500 before any read; a run
 token and no token 401, no input route.
+
+## Routes of the UI target (approved 2026-12-22, not built)
+
+The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) adds, each with its build task (spec first in `docs/dev/openapi.yaml`):
+
+| Route | Tier | Does |
+|---|---|---|
+| `POST /api/v1/tasks/{id}/go`, `/cancel` | owner | accept `origin` and `approves_now`; the 202 answer carries `created`, false when an identical pending request was returned (UT-3) |
+| `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
+| `GET /api/v1/confirmations/session` | owner | `{unlocked, until}` from the approval cookie (UT-17) |
+| `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |
+| `POST /api/v1/tasks/{id}/stop` | owner | ends the run of a running task; with `restart` a fresh run takes over (UT-24) |
+| `POST /api/v1/tasks/{id}/note` | owner | hands one sentence to the running worker (UT-25) |
+
+The snapshot gains `inbox` (UT-10 to UT-13), `tasks[].long` (UT-22), `project_info[].bottleneck` (UT-20), more
+fields on `confirmations[]` (UT-4, UT-16) and `questions[].links`; the task read gains `task.links` (UT-9).

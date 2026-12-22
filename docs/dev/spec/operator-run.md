@@ -190,9 +190,9 @@ projects:
 
 - `digest.Build` gains `operator_runs` inside the Interventions section: per run the trigger sentence, outcome,
   step count, fix task and its state. The Interventions count includes operator steps; the section's second count
-  is the runs. The note reads `... · 7 interventions (2 operator runs) · ...`; with 0 runs the bracket is absent
+  is the runs. The note reads `... · stuck 7 times (2 rescues) · ...`; with 0 runs the bracket is absent
   (OR-39).
-- A `handed_over`, `failed` or `relapsed` run is in Needs you with the reason `operator: <outcome>` (OR-40).
+- A `handed_over`, `failed` or `relapsed` run is an Inbox item of kind `rescue` ("fanin is stuck") with the run's reason (OR-40).
 - A week whose run count is above the week before is one line at the top of the Interventions section (OR-41).
 - Stats ([stats](stats.md)): `operator_runs` (count, `by=trigger|outcome|project`, lower is better, target 0),
   `operator_cleared_ratio`, `operator_tokens`, `operator_fix_lead` (run end to its fix task's merge, p50),
@@ -202,15 +202,18 @@ projects:
 
 ## UI
 
-Views and states are in the [concept](../mockups/operator-run/concept.md#what-the-owner-sees).
+Views and states are in the [concept](../mockups/operator-run/concept.md#what-the-owner-sees); their place and
+words follow the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built): the UI says "rescue" and "fanin was stuck", never "operator run".
 
-- Settings: the Operator run card (mode, budgets with ceilings and the usage line, triggers and the never list
+- Settings (`#system/settings`): the card "When fanin is stuck" (mode Off, Propose, Act; budgets with ceilings and the usage line, triggers and the never list
   read-only); a change goes through the one confirmation; a read error shows no value (OR-43).
-- Run list `#operator` and run detail `#operator/<id>`: the seven blocks of the concept in that order; a refused
+- No run list of its own: a rescue is an entry of `#report/log` ("Everything decided", filter "fanin") and of its
+  task's activity. The entry opens the run detail `#report/log/<id>`: the seven blocks of the concept in that order; a refused
   step is listed with its rule; a live run has Stop run; proposals run through the usual confirmation; loading,
   error, unknown id and empty states (OR-44).
-- Digest group, the Needs-you reason and why line, the task page's activity line and the lane chip of a live run
-  (OR-45).
+- The number "fanin was stuck" of the Report block "What happened without you", the Inbox item with "Why it is
+  yours" and its proposals ("Do it…", "None of these", "What fanin tried"), the task page's activity line, and "a
+  rescue is running" on the project's Work card while a run is live (OR-45).
 - No sideways scroll at 390, 360 and 320 px; light and dark; every outcome is a symbol and a word, not a colour
   alone; render fixtures hold a cleared, a handed-over, a failed and a live run (OR-46).
 
@@ -260,12 +263,12 @@ or "nothing starts" row asserts the refusal next to a positive signal (the event
 | OR-37 | An unreadable operator setting starts no run and is an error |
 | OR-38 | The run read serves trigger values, steps, refusals, proposals, fix task state and re-check; an unknown id is 404 |
 | OR-39 | Digest: runs inside Interventions; note, CLI and API agree; the bracket is absent at 0 runs |
-| OR-40 | A handed-over, failed or relapsed run is in Needs you with its reason |
+| OR-40 | A handed-over, failed or relapsed run is an Inbox item with its reason |
 | OR-41 | A week above the week before is called out in the digest |
 | OR-42 | The seven stats measures; update equals rebuild |
 | OR-43 | Settings card: values, sources, ceilings, usage; a refused change leaves the old value; a read error shows none |
-| OR-44 | Run list and detail: the blocks in order, refusals shown, Stop run on a live run, the four states |
-| OR-45 | Digest group, Needs-you reason, task activity line and lane chip |
+| OR-44 | Log entries and run detail: the blocks in order, refusals shown, Stop run on a live run, the four states |
+| OR-45 | The Report number, the Inbox item with its reason and proposals, the task activity line and the Work card line |
 | OR-46 | No sideways scroll at 390, 360 and 320 px, light and dark; outcomes as symbol and word |
 
 ## Slice plan
@@ -289,16 +292,16 @@ pattern; opus takes one that is a security boundary or changes scheduler behavio
 | 9 | `feat(owner)`: mode `propose`, proposals and taking them, `runs_per_day` and its question | sonnet | the `limit` question pattern of autopilot task 9 and the confirmation request that exists | 7, AU 9 | 18, 26, 34 |
 | 10 | `feat(owner)`: operator settings, routes, `fanin operator`, the worker deny list, the run reads | sonnet | the pattern of autopilot task 10 | 2, AU 10 | 35 to 38 |
 | 11 | `feat(sched)`: self-deploy holds on a red main | sonnet | one condition and one wait reason in `selfdeploy` | none | 22 |
-| 12 | `feat(digest)`: runs in the builder, the note, Needs you, the week line | sonnet | a pure function with golden answers | 8, AU 12 | 39 to 41 |
+| 12 | `feat(digest)`: runs in the builder, the note, the Inbox item, the week line | sonnet | a pure function with golden answers | 8, AU 12 | 39 to 41 |
 | 13 | `feat(ui)`: the Settings card | sonnet | extends the Settings view with components it has | 10, AU 14 | 43 |
-| 14 | `feat(ui)`: run list and run detail, the digest group, the reason and the chips | opus | a new view with a live state, proposals through the confirmation, four fixtures, phone and desktop | 10, 12, AU 16 | 44 to 46 |
+| 14 | `feat(ui)`: the log entries and the run detail, the Report number, the Inbox item and the Work card line | opus | a new view with a live state, proposals through the confirmation, four fixtures, phone and desktop | 10, 12, AU 16 | 44 to 46 |
 | 15 | `feat(stats)`: the measures and the Autonomy rows | sonnet | counts over typed events, as autopilot task 17 | 8, AU 17 | 42 |
 
 File names other plans build on ([assistant](assistant.md#slice-plan)): slice 2 creates `internal/model/proposal.go`
 (the type and its states) and `internal/store/proposal.go` (the table `proposals` and its methods) for the proposals
 and `internal/model/operator_run.go` and `internal/store/operator_run.go` for the runs; slice 9 creates
-`internal/owner/proposal.go` (propose and take); slice 14 creates `internal/api/web/operator.js` (the run list and the
-run detail). Slices 10 and 13 extend the autopilot's settings files, whose names are pinned under the
+`internal/owner/proposal.go` (propose and take); slice 14 creates `internal/api/web/operator.js` (the log
+entries and the run detail; *target D38:* no run list, [ui](ui.md#report)). Slices 10 and 13 extend the autopilot's settings files, whose names are pinned under the
 [autopilot's task table](../mockups/autopilot/concept.md#implementation-tasks).
 
 Slices 1 to 4 and 11 change nothing the owner did not have: 4 only records. The first model run is possible after
@@ -311,7 +314,7 @@ above, and U1 is worth doing first:
 | # | Task | Model | Why that model |
 |---|---|---|---|
 | U1 | `feat(api,ui)`: a passkey as the confirm credential (registration unlocked by the confirm token, user verification per approval), with its ADR | opus | an authentication change with a new ceremony; must keep ADR-0023's property and fail closed |
-| U2 | `feat(ui)`: deploy state on the project page, `deploy_failed` in Needs you, "Retry deploy" | sonnet | reads events that exist; one owner command |
+| U2 | `feat(ui)`: deploy state on the project page, `deploy_failed` as an Inbox item, "Retry deploy" | sonnet | reads events that exist; one owner command |
 | U3 | `feat(ui)`: hold add, lift and re-point; release with a chosen wait; replace a task; fix-for and allow in New task | sonnet | routes and client calls exist; one component per command |
 | U4 | `feat(ui)`: "Pause all projects" | sonnet | a loop over a command that exists, one confirmation |
 | U5 | `feat(ui)`: the read-only Health card | sonnet | one read route, rows of text |

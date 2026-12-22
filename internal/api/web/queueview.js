@@ -6,7 +6,7 @@ import { API, el, needSignIn, post, readError, render, route, snap } from './app
 import { grabFrom } from './queuedrag.js';
 import { fixLaneBar, fixLaneButton, fixLaneClose, fixLaneIsOpen, fixLaneOpen } from './fixlane.js';
 import { qcmdBar, qcmdButton, qcmdClose, qcmdIsOpen } from './queuecmd.js';
-import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, planDrop, planKidDrop } from './queueplan.js';
+import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, neighbours, planDrop, planKidDrop, sameSide } from './queueplan.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
 const RUN_STAGES = ['running', 'gating', 'merging'];
@@ -193,7 +193,7 @@ const moveText = (id, pos, was, chained) => (pos === was ? id + ' keeps pick #' 
 
 // moveCmd builds a move batch (the task, then its chain when it travels along), its position preview and effect line.
 function moveCmd(e, place, ref, project) {
-  const kids = chainKids(project, e.id);
+  const kids = sameSide(e, chainKids(project, e.id));
   return {
     batch: { ops: [{ task: e.id, place, ...(ref ? { ref } : {}) }, ...chainOps(e.id, kids, '')] },
     block: 1 + kids.length,
@@ -355,8 +355,7 @@ function bar(r, project) {
     label + (disabled ? '' : to === r.position ? ' · stays #' + to : ' → #' + to));
   const kids = [];
   if (i >= 0) {
-    const prev = ready[i - 1];
-    const next = ready[i + 1];
+    const [prev, next] = neighbours(r, ready, i);
     const topC = moveCmd(r, PLACE_TOP, '', project);
     const upC = prev ? moveCmd(r, PLACE_BEFORE, prev.id, project) : null;
     const downC = next ? moveCmd(r, PLACE_AFTER, next.id, project) : null;
@@ -370,7 +369,7 @@ function bar(r, project) {
       el('label', { class: 'qv-sel' }, el('span', { class: 'sr-only' }, 'Move ' + r.id + ' before'),
         el('select', { class: 'qa-before', onchange: (ev) => { if (ev.target.value) run(r, project, moveCmd(r, PLACE_BEFORE, ev.target.value, project)); } },
           el('option', { value: '' }, 'Move before…'),
-          ready.filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
+          sameSide(r, ready).filter((x) => x.id !== r.id).map((x) => el('option', { value: x.id }, x.id + ' · #' + x.position)))));
   }
   if (r.kind === ROW_READY || r.kind === ROW_WAITING) {
     kids.push(fixLaneButton(rowTask(r), 'qv-btn', () => { confirming = null; effect = null; refused = null; qcmdClose(); }));
@@ -686,7 +685,8 @@ document.addEventListener('keydown', (ev) => {
     const e = entry();
     const ready = readyOf(proj());
     const i = ready.findIndex((x) => x.id === e.id);
-    const to = ev.altKey && ev.key === 'ArrowUp' ? ready[i - 1] : ev.altKey && ev.key === 'ArrowDown' ? ready[i + 1] : null;
+    const [prev, next] = neighbours(e, ready, i);
+    const to = ev.altKey && ev.key === 'ArrowUp' ? prev : ev.altKey && ev.key === 'ArrowDown' ? next : null;
     if (to) go(() => run(e, proj(), moveCmd(e, ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, to.id, proj())));
     else if (!ev.altKey && ev.key === 't' && i > 0) go(() => run(e, proj(), moveCmd(e, PLACE_TOP, '', proj())));
     else if (!ev.altKey && ev.key === 'p') go(() => change(e, proj(), priorityCmd(e, e.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH)));

@@ -68,16 +68,33 @@ const (
 	PlaceAfter  Placement = "after"
 	PlaceTop    Placement = "top"
 	PlaceBottom Placement = "bottom"
+	// PlaceRankTop and PlaceRankAfter set the rank only, never the lane; a batch undo needs them (OA-61).
+	PlaceRankTop   Placement = "rank-top"
+	PlaceRankAfter Placement = "rank-after"
 )
 
 // AllPlacements lists every Placement.
-var AllPlacements = []Placement{PlaceBefore, PlaceAfter, PlaceTop, PlaceBottom}
+var AllPlacements = []Placement{PlaceBefore, PlaceAfter, PlaceTop, PlaceBottom, PlaceRankTop, PlaceRankAfter}
+
+// MovePlacements lists the placements of a direct move.
+var MovePlacements = AllPlacements[:4]
 
 // ParsePlacement reads a placement; an unknown value is ErrUnknownValue.
 func ParsePlacement(s string) (Placement, error) { return parse("placement", s, AllPlacements) }
 
 // NeedsRef is true for a placement relative to another task.
-func (p Placement) NeedsRef() bool { return p == PlaceBefore || p == PlaceAfter }
+func (p Placement) NeedsRef() bool { return p == PlaceBefore || p == PlaceAfter || p == PlaceRankAfter }
+
+// RankOnly returns the plain placement of a rank-only one; false for any other.
+func (p Placement) RankOnly() (Placement, bool) {
+	switch p {
+	case PlaceRankTop:
+		return PlaceTop, true
+	case PlaceRankAfter:
+		return PlaceAfter, true
+	}
+	return p, false
+}
 
 // CompareRank orders two tasks by rank, ties by task ID, so duplicate ranks stay deterministic.
 func CompareRank(a, b Task) int {

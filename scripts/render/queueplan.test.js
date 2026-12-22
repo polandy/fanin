@@ -75,6 +75,14 @@ test('UI-R36 a chain travels right behind its head and takes the new priority al
   assert.strictEqual(P.CHAIN_CONFIRM_MIN, 6);
 });
 
+test('UI-R36 Up and Down, by button or key, offer no neighbour across the fix lane edge', () => {
+  const ready = [{ id: 'f1', fix_lane: true }, { id: 'n1' }, { id: 'n2' }];
+  const ids = (i) => P.neighbours(ready[i], ready, i).map((x) => x && x.id);
+  assert.deepStrictEqual(ids(0), [undefined, undefined]);
+  assert.deepStrictEqual(ids(1), [undefined, 'n2']);
+  assert.deepStrictEqual(ids(2), ['n1', undefined]);
+});
+
 test('UI-R35 a waiting task moves inside its chain, never before what it waits for or behind what waits for it', () => {
   // w1 and w3 wait for the head n1, w2 waits for w1.
   const kids = [{ id: 'w1', after: ['n1'] }, { id: 'w2', after: ['w1'] }, { id: 'w3', after: ['n1'] }];
@@ -95,4 +103,22 @@ test('UI-R35 the refusal texts name the cause', () => {
   assert.strictEqual(P.REFUSE.running, 'running and gated tasks stay on top');
   assert.deepStrictEqual(P.LANE_KEYS.map((_, i) => P.LANE_LABELS[i]), ['fix lane', 'high', 'normal']);
   assert.strictEqual(P.pill({ refused: P.REFUSE.running }), '✕ running and gated tasks stay on top');
+});
+
+test('UI-R36 a chain takes along only the kids on the head\'s side of the fix lane', () => {
+  const lane = { id: 'f1', fix_lane: true };
+  const kids = [{ id: 'w1' }, { id: 'w2', fix_lane: true }, { id: 'w3' }];
+  assert.deepStrictEqual(P.sameSide({ id: 'n1' }, kids).map((k) => k.id), ['w1', 'w3']);
+  assert.deepStrictEqual(P.sameSide(lane, kids).map((k) => k.id), ['w2']);
+  const ready = [lane, { id: 'n1', priority: 'normal', position: 2 }, { id: 'n2', priority: 'normal', position: 3 }];
+  const plan = P.planDrop(ready, 'n2', 1, kids);
+  assert.deepStrictEqual(plan.ops.map((o) => o.task), ['n2', 'w1', 'w3']);
+  assert.strictEqual(plan.chained, 2);
+  assert.strictEqual(plan.block, 3);
+});
+
+test('UI-R35 a waiting task is placed only by tasks on its side of the fix lane', () => {
+  const kids = [{ id: 'w1' }, { id: 'f1', fix_lane: true }, { id: 'w2' }];
+  assert.deepStrictEqual(P.planKidDrop(kids, 'w2', 1, 'n1').ops, [{ task: 'w2', place: 'after', ref: 'w1' }]);
+  assert.deepStrictEqual(P.planKidDrop(kids, 'f1', 0, 'n1').refused, P.REFUSE.laneEdge);
 });

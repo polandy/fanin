@@ -2,6 +2,7 @@ package owner
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -16,6 +17,10 @@ const MoveDetail = "moved by the owner: "
 // MoveTask moves the queued or paused task id within its project's queue and logs task_moved (see SCENARIOS OA-55).
 // ref names the other task of a before or after move and is empty for top and bottom.
 func (s *Service) MoveTask(ctx context.Context, id model.TaskID, place model.Placement, ref model.TaskID) error {
+	if _, rankOnly := place.RankOnly(); rankOnly {
+		return fmt.Errorf("owner: move task %q: %w: %q is for a batch undo; use %s",
+			id, ErrInvalidPlacement, place, joinPlacements())
+	}
 	if err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return moveTx(ctx, tx, id, place, ref)
 	}); err != nil {
@@ -53,6 +58,9 @@ func moveTx(ctx context.Context, tx *store.Tx, id model.TaskID, place model.Plac
 		}
 	}
 	if err := tx.MoveTask(ctx, id, place, ref); err != nil {
+		if errors.Is(err, store.ErrMixedLane) {
+			return fmt.Errorf("%w: %w", ErrMixedLane, err)
+		}
 		return err
 	}
 	detail := string(place)
@@ -72,8 +80,8 @@ func checkMovable(t model.Task) error {
 }
 
 func joinPlacements() string {
-	names := make([]string, len(model.AllPlacements))
-	for i, p := range model.AllPlacements {
+	names := make([]string, len(model.MovePlacements))
+	for i, p := range model.MovePlacements {
 		names[i] = string(p)
 	}
 	return strings.Join(names, ", ")

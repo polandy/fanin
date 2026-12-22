@@ -19,18 +19,31 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 	if deferred, derr := s.host.deferRateLimit(ctx, p, run, ref, err); deferred {
 		return derr
 	}
-	s.headReads[run.TaskID]++
-	if (forge.Transient(err) || errors.Is(err, errHeadBehind)) && s.headReads[run.TaskID] < gate.MaxReadErrors {
-		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.headReads[run.TaskID] - 1))
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: head read failed, reading again", "pr", ref,
-			"reads", s.headReads[run.TaskID], "err", err)
-		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: TimerHeadRetry, DueAt: due})
-			return err
-		})
+	if forge.Transient(err) || errors.Is(err, errHeadBehind) {
+		if again, armErr := s.headAgain(ctx, p, run, ref, err); again || armErr != nil {
+			return armErr
+		}
 	}
 	delete(s.headReads, run.TaskID)
 	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+}
+
+// headAgain counts a failed try at run's head and arms the head retry after a doubling gate.RetryInterval; it reports
+// false once gate.MaxReadErrors tries failed.
+func (s *GateControl) headAgain(ctx context.Context, p config.Project, run model.Run, ref string, cause error) (bool, error) {
+	s.headReads[run.TaskID]++
+	n := s.headReads[run.TaskID]
+	if n >= gate.MaxReadErrors {
+		return false, nil
+	}
+	due := s.d.Clock.Now().Add(gate.RetryInterval << (n - 1))
+	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: head check failed, trying again", "pr", ref,
+		"tries", n, "err", cause)
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: TimerHeadRetry, DueAt: due})
+		return err
+	})
+	return err == nil, err
 }
 
 // fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.

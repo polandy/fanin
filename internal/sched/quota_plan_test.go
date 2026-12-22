@@ -283,13 +283,19 @@ func TestQuotaPlanWarning(t *testing.T) {
 		week := now.Add(7 * 24 * time.Hour)
 		r := reading(85, reset, 10, week)
 		u.set(kindCC, r, nil)
+		h.nt.begin = make(chan struct{})
 		h.start()
 		h.startOwner("a1")
 		want := []string{quota.DescribeWarning(kindCC, r.Windows[0])}
 		if got := h.events("a1", model.EventModelQuotaWarning); !cmp.Equal(got, want) {
 			t.Errorf("model_quota_warning = %q, want %q", got, want)
 		}
-		h.until(func() bool { return len(h.nt.sent()) == 1 })
+		h.quiet()
+		begin := sync.OnceFunc(func() { close(h.nt.begin) })
+		h.untilOff(func() bool {
+			defer begin() // after a first check: a sent note wakes no loop step
+			return len(h.nt.sent()) == 1
+		})
 		if got := h.stats.QuotaWarnings(); got != 1 {
 			t.Errorf("warnings counted = %d, want 1", got)
 		}
@@ -303,7 +309,7 @@ func TestQuotaPlanWarning(t *testing.T) {
 		u.set(kindCC, reading(85, reset.Add(5*time.Hour), 10, week), nil)
 		h.clk.Advance(reset.Sub(h.clk.Now()))
 		h.startOwner("a3")
-		h.until(func() bool { return len(h.nt.sent()) == 2 })
+		h.untilOff(func() bool { return len(h.nt.sent()) == 2 })
 		if got := h.stats.QuotaWarnings(); got != 2 {
 			t.Errorf("warnings counted = %d, want 2", got)
 		}
