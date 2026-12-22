@@ -25,8 +25,10 @@ A push that origin refuses because it has another head (non-fast-forward) may ha
 fanind asks origin for the branch head. When that is the worktree's `HEAD`, the worker has pushed and the task goes on as
 after a push of fanind's own. When it differs, or origin cannot be read, no gate starts and nobody is asked yet: the
 whole step runs again on the `head_retry` timer, with the same doubling wait and the same count as the head reads above
-(`gate.MaxReadErrors` tries in all). A push that landed meanwhile leaves nothing to push. The other head origin had at
-the refusal counts as the head from before the push, so it is not gated when the forge still shows it. The push is never
+(`gate.MaxReadErrors` tries in all). A push that landed meanwhile leaves nothing to push; fanind then asks
+origin again and the gate starts on the head origin has now, which may be newer than the worktree's `HEAD` at the
+refusal. The head origin had at the refusal counts as the head from before the push, so it is not gated when the forge
+still shows it, unless origin is still at it once nothing is left to push: then it holds the worktree's commits. The push is never
 forced and nothing is rebased. The last refused try asks the owner as below; when origin could not be read, the question
 names that error too.
 

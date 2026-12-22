@@ -880,7 +880,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   because origin has another head (non-fast-forward) asks origin for the branch head: at the worktree's `HEAD` the
   worker pushed itself and that head is gated without a question. At another head, or unread, the push is tried again on
   the `head_retry` timer (doubling from 60 s, at most `gate.MaxReadErrors` tries, counted with the head reads); origin's
-  older head is not gated meanwhile, also when the forge still shows it after the worker's push landed. The last refused
+  older head is not gated meanwhile, also when the forge still shows it after the worker's push landed. A
+  retry that finds nothing left to push gates the head origin has then, also one newer than the worktree's `HEAD` at the
+  refusal. The last refused
   try asks the owner once with the git error. An unreadable scan or any other git error starts no gate and asks at once.
   A task canceled or moved on while git ran or between the tries starts and asks nothing.
 - Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.
