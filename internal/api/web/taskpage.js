@@ -274,14 +274,14 @@ function tpBack(ev) {
 }
 
 // tpBody is the page of task read d; ev is its evidence read, {list} or {error}.
-// DEFAULT_SCOPE_CODE is the notice that the project's default_allowed_paths scoped the task (IN-22); it is no finding.
-const DEFAULT_SCOPE_CODE = 'default_allowed_paths';
+// NOTICE_CODES are intake codes that inform and are no finding (intake.IsNotice).
+const NOTICE_CODES = ['default_allowed_paths', 'paths_unchecked'];
 
 // tpIntakeWarnings lists the thin-task findings intake recorded for the task (IN-18) and, apart, the notices (IN-22).
 function tpIntakeWarnings(t) {
   const all = t.warnings || [];
-  const ws = all.filter((w) => w.code !== DEFAULT_SCOPE_CODE);
-  const notes = all.filter((w) => w.code === DEFAULT_SCOPE_CODE);
+  const ws = all.filter((w) => !NOTICE_CODES.includes(w.code));
+  const notes = all.filter((w) => NOTICE_CODES.includes(w.code));
   if (!all.length) return null;
   const item = (w) => el('li', { 'data-code': w.code }, w.message);
   return el('div', { class: 'tp-intake-box' },
