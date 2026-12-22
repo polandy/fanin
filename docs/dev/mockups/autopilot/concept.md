@@ -187,7 +187,8 @@ today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run besi
 16. The class table is in code before every row has a command: `AutoAnswer` answers every routine `stuck` row, a
     failed task with a transient cause included, and refuses the other routine rows until fanin has a command for
     them ([classes](../../spec/autopilot.md#classes)).
-17. A recommended option that fanin never picks sets an owner-only class, whatever the stop's cause
+17. Recommending `lift ci hold`, `mark done`, `Accept as it is`, `cancel`, `release` or `release dependents` sets an
+    owner-only class, whatever the stop's cause
     ([classes](../../spec/autopilot.md#classes)).
 18. Every refusal of an open question logs `auto_refused` with its `class`, from `AutoAnswer` or the scheduler
     ([classes](../../spec/autopilot.md#classes)).

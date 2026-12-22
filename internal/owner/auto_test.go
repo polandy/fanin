@@ -125,6 +125,25 @@ func TestAutoAnswerRoutine(t *testing.T) {
 	})
 }
 
+// see SCENARIOS AU-33
+func TestAutoAnswerFailedTask(t *testing.T) {
+	t.Run("AU-33_a_failed_task_with_a_transient_cause_is_resumed_and_recorded", func(t *testing.T) {
+		e := newEnv(t)
+		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskStateCause(ctx, taskID, model.TaskFailed, model.StopTransient, failDetail)
+		})
+		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("task = %s, want %s", got, model.TaskQueued)
+		}
+		if d := cmp.Diff([]string{"auto-answered t1: resume"}, e.events(t, model.EventAutoAnswered)); d != "" {
+			t.Errorf("auto_answered events (-want +got):\n%s", d)
+		}
+	})
+}
+
 func TestAutoAnswerRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

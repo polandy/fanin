@@ -35,5 +35,6 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
 
 **AU-33**
-- A `failed` task with another cause than `worker` or `transient` waits.
-- Source: —. Test: `internal/owner/classify_test.go`. Mark: CHANGES (new).
+- A `failed` task with another cause than `worker` or `transient` waits; one with the cause `transient` is resumed
+  and `auto_answered` recorded.
+- Source: —. Test: `internal/owner/classify_test.go`, `internal/owner/auto_test.go`. Mark: CHANGES (new).

@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // classCase is one row of the class table of the autopilot spec: a stop and how fanin knows its class.
@@ -272,16 +272,8 @@ func TestAutoAnswerOtherRecommendation(t *testing.T) {
 func TestAutoAnswerUnrecordedRefusal(t *testing.T) {
 	t.Run("AU-2_a_refusal_that_cannot_be_recorded_is_an_error_not_a_refusal", func(t *testing.T) {
 		ctx := context.Background()
-		path := filepath.Join(t.TempDir(), "fanin.db")
-		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := st.Close(); err != nil {
-				t.Errorf("Close: %v", err)
-			}
-		})
+		path := storetest.Path(t)
+		st := storetest.OpenFile(t, path, clock.NewManual(time.Unix(0, 0)), nil)
 		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
 		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
 			return tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: titleNext, Shape: model.ShapePR})

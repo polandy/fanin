@@ -42,9 +42,9 @@ class is owner-only or whose recommendation is none of those options, leaves it 
 the attr `class`. A routine stop is picked only when fanin has a command for its question; today that is the
 `stuck` question, and the scheduler still offers only those with the cause `transient`. The other routine rows are
 classified and not yet answered. A `stuck` row needs a `paused` or `needs_owner` task, the `failed` row a `failed`
-one; on any other state the class is `other`. A recommended option that fanin never picks sets the class:
+one; on any other state the class is `other`. Some recommended options set a class of their own, whatever the cause:
 `lift ci hold`, `mark done` and `Accept as it is` are `guard`; `cancel`, `release` and `release dependents` are
-`rework`. A `tool` question is a `scope` question only when it names paths. The path part of the SC-4 rule is exact
+`rework`. Any other option the row does not pick keeps the row's class and is refused. A `tool` question is a `scope` question only when it names paths. The path part of the SC-4 rule is exact
 files, none protected (a guard path, a workflow or CI directory, a verify script, lint or scope config, a secret-like
 file); no path at all fails it. Other tasks' scopes and the SC-4 caps are checked by the widening itself.
 
