@@ -758,7 +758,7 @@ herdr refuses as invalid is not retried, and the tab of a failed spawn is closed
 Each project's `budgets.state` bounds how long an open task may sit in one phase of its state without progress
 (see [configuration](configuration.md)): a reported run that does not reach the gate (2 minutes), a gate read
 without an answer (2 minutes), a PR whose review does not start (10 minutes), started CI checks without progress
-(2 hours), CI runs that all wait for a runner (8 hours), a queued task behind its `after` tasks, the PR limit or the parked ceiling (24 hours). Past the budget
+(2 hours), CI runs that all wait for a runner (8 hours), a queued task behind a stuck `after` task, a stuck open PR or the parked ceiling (24 hours; a wait whose blocker moves never counts, and the question names the stuck task). Past the budget
 fanind writes one `budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a
 `budget` question whose recommended option names what to check or run. It never recommends a resume, since
 nothing about the task changed; answering only acknowledges it. A task that waits on you and is not retryable gets

@@ -93,7 +93,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
   | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
-  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
+  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` (the PR holder not live, the oldest waiter behind it) or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task or holder and of the holder's fix task | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
@@ -121,16 +121,33 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   so a chain of waiters behind a running task asks nothing, and a chain whose head stalls asks once, for the head
   (fanin-1008). An `after` task that is backlog, failed, canceled or unknown drives nothing: the first waiter behind
   it is the head of the stuck chain and its `queued_blocked` counts from that task's `state_since`; the waiters
-  behind the head wait on a queued task and ask nothing. A `task_state` event therefore also arms the budget of
-  every queued task of the project that names the task in `after`, since its wait kind stays `predecessor`. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
+  behind the head wait on a queued task and ask nothing. Every `after` id stands for the end of its `superseded_by`
+  chain (`Store.ResolveAfter`, CH-17), so a failed task whose replacement is live is live.
+
+  A wait of kind `active_pr` is judged by the task whose PR `Admit` names (`holderEnd`,
+  `internal/sched/state_budget_wait.go`). A holder that is running, gating, `post_merge` or queued is live and the
+  waiter has no budget; a queued holder carries its own. A holder parked on a fix or a hold is live while a fix task
+  it waits on is running, gating, `post_merge` or queued. A holder that waits on the owner is not live: the waiter's
+  clock counts from the later of the holder's `state_since` and its fix task's. Of several waiters behind the same
+  stuck holder only the oldest is the head and has a budget; when it leaves the queue the next one is. A holder that
+  is itself queued behind its own waiter is a deadlock: that waiter's clock runs. `parked_ceiling` always runs the
+  clock, since its holders wait on the owner.
+
+  A chain that cannot be read, and a cycle of `superseded_by` or `after` links, is an error of the pass, never
+  "live" and never a question.
+
+  A `task_state` or `task_superseded` event therefore also arms the budget of every queued task of the project that
+  waits on the task, directly or through `superseded_by`, and of every one whose wait is `active_pr`; when these
+  waiters cannot be read, the next timer pass arms every open task. The timer is armed after the event handlers of `task_created`, `task_state`, `result_reported`,
   `gate_verdict`, `gate_retried`, the review ends, `queue_waiting`, `task_released`, `task_edited`,
-  `question_answered`, `owner_go` and `task_resumed`, and at start for every open task; a timer already due at
+  `question_answered`, `owner_go`, `task_resumed` and `task_superseded`, and at start for every open task; a timer already due at
   the same time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an
   event (a gate wait armed after a pending read) is found when the timer fires: the loop decides the phase again
   and, not yet due, arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded`
   (`phase`, `budget_s`, `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with
   the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
-  counts it. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
+  counts it. A `queued_blocked` question also names the stuck end of the chain and what it waits for (`It waits on x0,
+  which is failed and has no replacement.`), and its command is about that task. No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
   owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
   budget off, so neither a later firing nor a restart asks again; a `queued_blocked` one keeps it off for the whole
   queued stay, so a new wait kind (`queue_waiting`) neither re-asks an acknowledged question nor closes an open one;

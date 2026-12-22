@@ -17,7 +17,7 @@ import (
 // fireStateBudget decides the task's phase again: not due yet arms it at the new end, past its budget records one
 // budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28).
 func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t store.Timer) error {
-	phase, since, mark, _, err := s.budgetState(ctx, t.TaskID)
+	phase, since, mark, _, err := s.budgetState(ctx, p, t.TaskID)
 	if err != nil {
 		return err
 	}
@@ -52,6 +52,22 @@ var budgetAdvice = map[model.BudgetPhase]string{
 	model.PhaseOwnerWait:     "answer the open question of %s, or cancel it with fanin task cancel",
 }
 
+// budgetEndAdvice is the recommended command of a queued_blocked wait whose stuck end is known.
+const budgetEndAdvice = "move %s on: answer, merge, cancel or replace it; or drop the wait of %s with fanin task release"
+
+// blockedOn is the stuck end of the chain queued task id waits in.
+func (s *Scheduler) blockedOn(ctx context.Context, p config.Project, id model.TaskID) (waitEnd, error) {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return waitEnd{}, fmt.Errorf("sched: read task %s for its budget question: %w", id, err)
+	}
+	kinds, err := s.d.Store.QueueWaits(ctx, p.Name)
+	if err != nil {
+		return waitEnd{}, fmt.Errorf("sched: %w", err)
+	}
+	return s.waitEndOf(ctx, p, task, kinds[id])
+}
+
 // exceedBudget records budget_exceeded for the phase, disarms t and asks the owner once; an owner wait or a daemon
 // without an owner channel gets a note instead.
 func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.Timer, phase model.BudgetPhase,
@@ -59,6 +75,16 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 	age := s.d.Clock.Now().Sub(since).Round(time.Second)
 	text := fmt.Sprintf("Task %s has been in %s for %s without progress (budget %s).", t.TaskID, phase, age, limit)
 	advice := fmt.Sprintf(budgetAdvice[phase], t.TaskID)
+	if phase == model.PhaseQueuedBlocked {
+		end, err := s.blockedOn(ctx, p, t.TaskID)
+		if err != nil {
+			return err
+		}
+		if end.id != "" {
+			text += fmt.Sprintf(" It waits on %s.", end)
+			advice = fmt.Sprintf(budgetEndAdvice, end.id, t.TaskID)
+		}
+	}
 	record := func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.DisarmTimer(ctx, t.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err

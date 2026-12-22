@@ -21,7 +21,8 @@ const TimerStateBudget = "state_budget"
 var budgetEvents = []model.EventType{model.EventTaskCreated, model.EventTaskState, model.EventResultReported,
 	model.EventGateVerdict, model.EventGateRetried, model.EventReviewPosted, model.EventReviewResult,
 	model.EventReviewFailed, model.EventReviewTimedOut, model.EventQueueWaiting, model.EventTaskReleased,
-	model.EventTaskEdited, model.EventQuestionAnswered, model.EventOwnerGo, model.EventTaskResumed, model.EventRunState}
+	model.EventTaskEdited, model.EventQuestionAnswered, model.EventOwnerGo, model.EventTaskResumed, model.EventRunState,
+	model.EventTaskSuperseded}
 
 // ciWaitTimers are the gate timers of a wait on pending checks.
 var ciWaitTimers = []string{gate.TimerWait, gate.TimerPoll, gate.TimerSettle}
@@ -53,12 +54,13 @@ type budgetFacts struct {
 	read    bool
 	readAt  time.Time
 	// wait is the recorded queue wait; waitAt the newest queue_waiting, task_released or task_edited; movedAt the
-	// newest task_released or task_edited; livePred says the first open after task is open and drives itself,
-	// predAt is since when that after task is in its state.
+	// newest task_released or task_edited; livePred says the after task or PR holder it waits on moves or carries its
+	// own budget, predAt is when that one last moved; follows says another waiter is the head behind the same holder.
 	wait     model.WaitKind
 	waitAt   time.Time
 	movedAt  time.Time
 	livePred bool
+	follows  bool
 	predAt   time.Time
 	// retryable is the attr of the newest task_state; answeredAt the newest question_answered.
 	retryable  bool
@@ -76,7 +78,8 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 	case model.TaskGating:
 		return gatingBudgetPhase(f, later(since, f.retriedAt))
 	case model.TaskQueued:
-		if slices.Contains(blockedWaits, f.wait) && (f.wait != model.WaitPredecessor || !f.livePred) {
+		planned := f.wait != model.WaitParkedCeiling && (f.livePred || f.follows)
+		if slices.Contains(blockedWaits, f.wait) && !planned {
 			return model.PhaseQueuedBlocked, later(later(since, f.waitAt), f.predAt)
 		}
 	case model.TaskNeedsOwner, model.TaskPaused:
@@ -184,8 +187,8 @@ func (m budgetMark) covers(phase model.BudgetPhase, since, moved time.Time) bool
 func sinceAttr(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
 // budgetState reads the phase of task id, the newest budget_exceeded and the armed budget timer, nil if none.
-func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.BudgetPhase, time.Time, budgetMark,
-	*store.Timer, error) {
+func (s *Scheduler) budgetState(ctx context.Context, p config.Project, id model.TaskID) (model.BudgetPhase, time.Time,
+	budgetMark, *store.Timer, error) {
 	var mark budgetMark
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
@@ -217,7 +220,7 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.Bud
 	if task.State.Terminal() {
 		return "", time.Time{}, mark, armed, nil
 	}
-	f, err := s.budgetFacts(ctx, task)
+	f, err := s.budgetFacts(ctx, p, task)
 	if err != nil {
 		return "", time.Time{}, mark, nil, err
 	}
@@ -229,7 +232,7 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.Bud
 }
 
 // budgetFacts reads the facts phaseOf needs for task's state.
-func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFacts, error) {
+func (s *Scheduler) budgetFacts(ctx context.Context, p config.Project, task model.Task) (budgetFacts, error) {
 	f := budgetFacts{task: task}
 	at := func(typ model.EventType) (time.Time, error) {
 		ev, ok, err := s.lastTaskEvent(ctx, task.ID, typ)
@@ -306,11 +309,11 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 			return f, fmt.Errorf("sched: %w", rerr)
 		}
 		f.wait = kinds[task.ID]
-		if f.wait == model.WaitPredecessor {
-			if f.livePred, f.predAt, err = s.livePredecessor(ctx, task); err != nil {
-				return f, err
-			}
+		end, werr := s.waitEndOf(ctx, p, task, f.wait)
+		if werr != nil {
+			return f, werr
 		}
+		f.livePred, f.follows, f.predAt = end.live, end.follows, end.since
 		if f.movedAt, err = newest(model.EventTaskReleased, model.EventTaskEdited); err != nil {
 			return f, err
 		}
@@ -324,23 +327,6 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		f.answeredAt, err = at(model.EventQuestionAnswered)
 	}
 	return f, err
-}
-
-// livePredecessor reports whether the first after task of t that is not done is in a live state, and since when it
-// is in its state; an unknown one is not live.
-func (s *Scheduler) livePredecessor(ctx context.Context, t model.Task) (bool, time.Time, error) {
-	for _, id := range t.After {
-		pred, err := s.d.Store.Task(ctx, id)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return false, time.Time{}, nil
-		case err != nil:
-			return false, time.Time{}, fmt.Errorf("sched: read after task %s of %s for its state budget: %w", id, t.ID, err)
-		case pred.State != model.TaskDone:
-			return slices.Contains(livePredStates, pred.State), stateSince(pred), nil
-		}
-	}
-	return false, time.Time{}, nil
 }
 
 // lastTaskEvent is the newest event of typ of task id; ok is false when it has none.

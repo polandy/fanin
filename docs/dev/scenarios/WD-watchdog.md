@@ -287,11 +287,18 @@ These scenarios cover how a hung loop is detected and killed.
   owed and the next timer pass arms it. A queued task whose first open `after` task is live (queued, running,
   gating, post_merge, needs_owner, paused) waits as planned and has no budget: a chain of 3 behind a running task
   asks nothing past the budget, a chain whose head is stuck asks exactly once, for the head, and a waiter behind a
-  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. A
+  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. An `after`
+  task stands for the end of its `superseded_by` chain: a failed one with a running replacement asks nothing, and
+  `task_superseded` arms the waiter again. A wait on the active PR has no budget while the holder is running, gating,
+  `post_merge` or queued, or parked with a fix task that moves; behind a holder that waits on the owner it counts from
+  that holder's state change, for the oldest waiter only. A holder queued behind its own waiter is a deadlock and the
+  waiter asks. The question names the stuck end of the chain and what it waits for. An unreadable or cyclic chain is an
+  error and asks nothing. A reopened store keeps the deadline. A
   `queued_blocked` question is asked once per queued stay: a new wait kind neither re-asks an acknowledged one nor
   closes an open one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
 - Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`,
-  `internal/sched/state_budget_chain_test.go`, `internal/config/config_test.go`.
+  `internal/sched/state_budget_chain_test.go`, `internal/sched/state_budget_wait_test.go`,
+  `internal/config/config_test.go`.
   Mark: NEW.
 
 **WD-29**

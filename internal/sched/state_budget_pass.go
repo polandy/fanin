@@ -14,7 +14,7 @@ import (
 
 // budgetPass is the loop's own state of the state budgets (SCENARIOS WD-28).
 type budgetPass struct {
-	// started is set once the first timer pass armed every open task's budget.
+	// started is set once a timer pass armed every open task's budget; an event whose waiters are unreadable clears it.
 	started bool
 	// owed are the tasks whose budget could not be armed; the next timer pass arms them.
 	owed map[model.TaskID]bool
@@ -36,9 +36,10 @@ func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
 		return nil
 	}
 	ids := []model.TaskID{ev.TaskID}
-	if ev.Type == model.EventTaskState {
-		waiters, err := s.queuedAfter(ctx, ev.Project, ev.TaskID)
+	if ev.Type == model.EventTaskState || ev.Type == model.EventTaskSuperseded {
+		waiters, err := s.waitersOn(ctx, ev.Project, ev.TaskID)
 		if err != nil {
+			s.budgets.started = false // the waiters are unknown: the next timer pass arms every open task
 			return s.oweBudget(ctx, p, ev.TaskID, err)
 		}
 		ids = append(ids, waiters...)
@@ -79,26 +80,10 @@ func (s *Scheduler) oweBudget(ctx context.Context, p config.Project, id model.Ta
 	return nil
 }
 
-// queuedAfter lists the queued tasks of project that name id as an after task: a state change of id can make their
-// wait planned or stuck.
-func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.TaskID) ([]model.TaskID, error) {
-	tasks, err := s.d.Store.OpenTasks(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("sched: read the open tasks for the waiters on %s: %w", id, err)
-	}
-	var out []model.TaskID
-	for _, t := range tasks {
-		if t.Project == project && t.State == model.TaskQueued && slices.Contains(t.After, id) {
-			out = append(out, t.ID)
-		}
-	}
-	return out, nil
-}
-
 // budgetOwedLog is logged when a task's state budget could not be armed; the next timer pass arms it.
 const budgetOwedLog = "sched: cannot arm the state budget; the next timer pass arms it"
 
-// payBudgets arms every open task's budget on the first pass, then the owed ones; a task that fails again stays
+// payBudgets arms every open task's budget until one pass did, then the owed ones; a task that fails again stays
 // owed and fails the pass.
 func (s *Scheduler) payBudgets(ctx context.Context) error {
 	if !s.budgets.started {
@@ -147,7 +132,7 @@ func (s *Scheduler) armAllBudgets(ctx context.Context) error {
 // armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran
 // over already, and closes a budget question the task has moved past (SCENARIOS WD-28).
 func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id model.TaskID) error {
-	phase, since, mark, armed, err := s.budgetState(ctx, id)
+	phase, since, mark, armed, err := s.budgetState(ctx, p, id)
 	if err != nil {
 		return err
 	}
