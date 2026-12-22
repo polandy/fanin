@@ -136,8 +136,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
   head it reviews, so its reason names only commits of that head (OC-61). A test-only
   helper package is test code too (OC-70): a `.go` file the paths class as source counts as test for a commit when its
-  package or directory name ends in `test` or `testutil` and no non-test Go file at that commit imports it (import path
-  from the nearest `go.mod`; `testdata/` is test by its path already). A package production code imports stays source.
+  package or directory name ends in `test` or `testutil`, a `_test.go` file of another directory imports it at that
+  commit, and no non-test Go file imports it at that commit or at the PR head (import path from the nearest `go.mod`;
+  `testdata/` is test by its path already). A package no test imports, or production code imports, stays source.
   fanind reads this with `git grep` on the commit, only when the path verdict is `broken`; an unreadable import graph
   keeps that verdict and is logged. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,

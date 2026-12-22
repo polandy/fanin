@@ -17,13 +17,15 @@ const (
 	modClause  = "module "
 	testSuffix = "test"
 	utilSuffix = "testutil"
+	// goTestSuffix ends the name of a Go test file.
+	goTestSuffix = "_test.go"
 )
 
 // markHelpers returns commits with the source files of test-only helper packages marked (SCENARIOS OC-70).
-func (r *Reviewer) markHelpers(ctx context.Context, dir string, commits []commit) ([]commit, error) {
+func (r *Reviewer) markHelpers(ctx context.Context, dir, head string, commits []commit) ([]commit, error) {
 	out := slices.Clone(commits)
 	for i := range out {
-		helpers, err := r.helperFiles(ctx, dir, out[i])
+		helpers, err := r.helperFiles(ctx, dir, head, out[i])
 		if err != nil {
 			return nil, err
 		}
@@ -33,7 +35,7 @@ func (r *Reviewer) markHelpers(ctx context.Context, dir string, commits []commit
 }
 
 // helperFiles are the files of c that belong to a test-only helper package at c.
-func (r *Reviewer) helperFiles(ctx context.Context, dir string, c commit) (map[string]bool, error) {
+func (r *Reviewer) helperFiles(ctx context.Context, dir, head string, c commit) (map[string]bool, error) {
 	helpers, seen := map[string]bool{}, map[string]bool{}
 	for _, f := range c.files {
 		if path.Ext(f) != goExt || kindOf(f) != kindSource {
@@ -43,7 +45,7 @@ func (r *Reviewer) helperFiles(ctx context.Context, dir string, c commit) (map[s
 		helper, ok := seen[pkg]
 		if !ok {
 			var err error
-			if helper, err = r.isTestHelper(ctx, dir, c.sha, pkg); err != nil {
+			if helper, err = r.isTestHelper(ctx, dir, head, c.sha, pkg); err != nil {
 				return nil, fmt.Errorf("review: the imports of package %s at %s: %w", pkg, short(c.sha), err)
 			}
 			seen[pkg] = helper
@@ -55,8 +57,9 @@ func (r *Reviewer) helperFiles(ctx context.Context, dir string, c commit) (map[s
 	return helpers, nil
 }
 
-// isTestHelper reports whether the Go package in pkg at sha is named as test code and no non-test file imports it.
-func (r *Reviewer) isTestHelper(ctx context.Context, dir, sha, pkg string) (bool, error) {
+// isTestHelper reports whether the Go package in pkg is named as test code, a test of another package imports it at
+// sha and no non-test file imports it at sha or head.
+func (r *Reviewer) isTestHelper(ctx context.Context, dir, head, sha, pkg string) (bool, error) {
 	if pkg == "." {
 		pkg = ""
 	}
@@ -70,9 +73,32 @@ func (r *Reviewer) isTestHelper(ctx context.Context, dir, sha, pkg string) (bool
 	if err != nil {
 		return false, err
 	}
-	_, imported, err := r.grep(ctx, dir, "-q", "-F", "-e", `"`+imp+`"`, "-e", "`"+imp+"`", sha, "--", "*"+goExt,
-		":(exclude)*_test.go", ":(exclude)vendor", ":(exclude,glob)**/testdata/**")
-	return err == nil && !imported, err
+	own := ":(exclude,glob)" + dirPrefix(pkg) + "*" + goTestSuffix
+	tested, err := r.imports(ctx, dir, sha, imp, "*"+goTestSuffix, own)
+	if err != nil || !tested {
+		return false, err
+	}
+	for _, at := range slices.Compact([]string{sha, head}) {
+		used, err := r.imports(ctx, dir, at, imp, "*"+goExt, ":(exclude)*"+goTestSuffix)
+		if err != nil || used {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
+// imports reports whether a file of paths at sha, outside vendor and testdata, names the import path imp.
+func (r *Reviewer) imports(ctx context.Context, dir, sha, imp string, paths ...string) (bool, error) {
+	args := append([]string{"-q", "-F", "-e", `"` + imp + `"`, "-e", "`" + imp + "`", sha, "--"}, paths...)
+	_, found, err := r.grep(ctx, dir, append(args, ":(exclude)vendor", ":(exclude,glob)**/testdata/**")...)
+	return found, err
+}
+
+func dirPrefix(pkg string) string {
+	if pkg == "" {
+		return ""
+	}
+	return pkg + "/"
 }
 
 func testName(name string) bool {
@@ -81,12 +107,9 @@ func testName(name string) bool {
 
 // testPackageName reads the package clauses of pkg; a package deleted at sha has none.
 func (r *Reviewer) testPackageName(ctx context.Context, dir, sha, pkg string) (bool, error) {
-	prefix := ""
-	if pkg != "" {
-		prefix = pkg + "/"
-	}
+	prefix := dirPrefix(pkg)
 	out, _, err := r.grep(ctx, dir, "-h", "-E", "-e", "^package[[:space:]]", sha, "--", ":(glob)"+prefix+"*"+goExt,
-		":(exclude,glob)"+prefix+"*_test.go")
+		":(exclude,glob)"+prefix+"*"+goTestSuffix)
 	if err != nil {
 		return false, err
 	}
@@ -140,11 +163,12 @@ func (r *Reviewer) grep(ctx context.Context, dir string, args ...string) (string
 
 // helperVerdict recomputes a broken order with the test-only helper packages as test code; an unreadable import
 // graph keeps the strict commits and is logged.
-func (r *Reviewer) helperVerdict(ctx context.Context, req Request, commits []commit) ([]commit, error) {
+func (r *Reviewer) helperVerdict(ctx context.Context, req Request, head string, commits []commit) ([]commit,
+	error) {
 	if v, _ := orderVerdict(commits); v != orderBroken {
 		return commits, nil
 	}
-	marked, err := r.markHelpers(ctx, req.Dir, commits)
+	marked, err := r.markHelpers(ctx, req.Dir, head, commits)
 	if err == nil {
 		return marked, nil
 	}

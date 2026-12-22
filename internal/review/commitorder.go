@@ -147,7 +147,7 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]c
 		return nil, model.Fact{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
 	}
-	if commits, err = r.helperVerdict(ctx, req, commits); err != nil {
+	if commits, err = r.helperVerdict(ctx, req, pr.HeadSHA, commits); err != nil {
 		return nil, model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)

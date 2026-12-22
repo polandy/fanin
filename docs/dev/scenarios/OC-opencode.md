@@ -538,8 +538,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-70**
 - Given: a PR whose test commit also adds a Go package named like test code (package or directory name ending in `test`
   or `testutil`, such as `internal/logmsgtest`), with the source in a later commit.
-- Then: the package counts as test code when no non-test Go file at that commit imports it, so the order is
-  `test first`. Imported by production code, it stays source. When the import graph cannot be read (a failing git
+- Then: the package counts as test code when a `_test.go` file of another directory imports it at that commit and no
+  non-test Go file imports it at that commit or at the PR head, so the order is `test first`. Imported by no test, or
+  by production code (also only in a later commit), it stays source. When the import graph cannot be read (a failing git
   query, no `go.mod` above the package) the strict path verdict stands and fanind logs it.
 - Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
   owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
