@@ -71,20 +71,45 @@ func TestResultBeforeTheStartIsRecorded(t *testing.T) {
 		}
 	})
 
-	t.Run("SP-38_an_unreadable_result_order_is_a_failed_step", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		run := h.startOwner("a1")
-		h.report(run, donePR)
-		h.quiet()
-		var err error
-		h.onLoop(func(ctx context.Context) {
-			ctx, cancel := context.WithCancel(ctx)
-			cancel()
-			err = h.s.takeEarly(ctx, h.alpha(), run.ID)
-		})
-		if err == nil {
-			t.Error("takeEarly on an unreadable store = nil, want an error")
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"}
+	// failedTake is a rig whose loop failed to take an early blocked result after the start was recorded.
+	failedTake := func(t *testing.T) *mergeRig {
+		t.Helper()
+		r := prRig(t, mergeConfig())
+		hold := make(chan struct{})
+		r.rt.hold = hold
+		r.start()
+		r.addTask(ownerTask("a1"))
+		r.awaitStart(AgentName("a1", 1))
+		r.report(r.run(RunID("a1", 1)), blocked)
+		r.quiet()
+		r.sqlOnLoop(`CREATE TRIGGER fault_take BEFORE UPDATE OF state ON runs WHEN NEW.state = 'reported'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		close(hold)
+		r.noBackground()
+		if got := r.run(RunID("a1", 1)).State; got != model.RunWorking || r.harness.failures() == 0 {
+			t.Fatalf("run = %s with %d failed steps, want %s and a failed take", got, r.harness.failures(), model.RunWorking)
 		}
+		r.sqlOnLoop(`DROP TRIGGER fault_take`)
+		return r
+	}
+	asked := func(t *testing.T, r *mergeRig) {
+		t.Helper()
+		r.noBackground()
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("task = %s with run %s, want %s", got, r.run(RunID("a1", 1)).State, model.TaskNeedsOwner)
+		}
+	}
+
+	t.Run("SP-38_a_failed_take_is_retried", func(t *testing.T) {
+		r := failedTake(t)
+		r.advance(RetryAfter)
+		asked(t, r)
+	})
+
+	t.Run("SP-38_a_restart_before_the_take_still_takes_it", func(t *testing.T) {
+		r := failedTake(t)
+		r.restart()
+		asked(t, r)
 	})
 }
