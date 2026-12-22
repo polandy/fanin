@@ -83,6 +83,14 @@ test('UI-R36 Up and Down, by button or key, offer no neighbour across the fix la
   assert.deepStrictEqual(ids(2), ['n1', undefined]);
 });
 
+test('UI-R36 Up and Down step past a task of the other side', () => {
+  const ready = [{ id: 'n1' }, { id: 'f1', fix_lane: true }, { id: 'n2' }];
+  const ids = (i) => P.neighbours(ready[i], ready, i).map((x) => x && x.id);
+  assert.deepStrictEqual(ids(0), [undefined, 'n2']);
+  assert.deepStrictEqual(ids(2), ['n1', undefined]);
+  assert.deepStrictEqual(ids(1), [undefined, undefined]);
+});
+
 test('UI-R35 a waiting task moves inside its chain, never before what it waits for or behind what waits for it', () => {
   // w1 and w3 wait for the head n1, w2 waits for w1.
   const kids = [{ id: 'w1', after: ['n1'] }, { id: 'w2', after: ['w1'] }, { id: 'w3', after: ['n1'] }];
