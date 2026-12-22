@@ -235,6 +235,16 @@ func TestQL6GateSuppressions(t *testing.T) {
 		{Path: listFile, Patch: "@@ -0,0 +1 @@\n+list.json\n", Irregular: true}}
 	red("a_list_replaced_by_a_symlink_is_ambiguous", link,
 		"guarded file "+listFile+": ambiguous change: the suppression list is or was no regular file")
+	renamed, err := forge.SplitDiff("diff --git a/x.json b/" + listFile + "\nsimilarity index 100%\n" +
+		"rename from x.json\nrename to " + listFile + "\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := newListForge("", "{}")
+	delete(moved.at, mergeSHA)
+	moved.patches = renamed
+	red("a_list_from_a_pure_rename_is_ambiguous", moved,
+		"guarded file "+listFile+": ambiguous change: the diff does not show whether the suppression list is a regular file")
 	dir := newListForge(bigList, "")
 	delete(dir.at, headSHA)
 	dir.files = append(dir.files, "quality")

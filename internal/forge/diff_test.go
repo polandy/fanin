@@ -115,3 +115,22 @@ func TestSplitDiffIrregular(t *testing.T) {
 		})
 	}
 }
+
+// TestSplitDiffModeUnknown: a pure rename shows no file mode, so its patch is not known to be regular (SCENARIOS QL-6).
+func TestSplitDiffModeUnknown(t *testing.T) {
+	const rename = "diff --git a/x.json b/eslint-suppressions.json\nsimilarity index 100%\n" +
+		"rename from x.json\nrename to eslint-suppressions.json\n"
+	const change = "diff --git a/l.json b/l.json\nindex 1..2 100644\n--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
+	want := []forge.FilePatch{
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+		{Path: "eslint-suppressions.json", ModeUnknown: true},
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+	}
+	got, err := forge.SplitDiff(change + rename + change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
