@@ -149,3 +149,138 @@ func TestQL6GateUnreadable(t *testing.T) {
 		}
 	})
 }
+
+const (
+	listFile = "quality/eslint-suppressions.json"
+	mergeSHA = "0000base"
+	bigList  = `{"a.ts":{"r":{"count":3}},"b.ts":{"r":{"count":1}}}`
+	lessList = `{"a.ts":{"r":{"count":2}}}`
+	moreList = `{"a.ts":{"r":{"count":4}},"b.ts":{"r":{"count":1}}}`
+)
+
+// listForge is a patchForge that also reads files by ref and the merge base.
+type listForge struct {
+	*patchForge
+	// at holds the suppression list per ref; a missing ref is ErrNotFound.
+	at       map[string]string
+	fileErr  map[string]error
+	mergeErr error
+}
+
+func (l *listForge) File(_ context.Context, _, ref, path string) ([]byte, error) {
+	if err := l.fileErr[ref]; err != nil {
+		return nil, err
+	}
+	body, ok := l.at[ref]
+	if !ok || path != listFile {
+		return nil, forge.ErrNotFound
+	}
+	return []byte(body), nil
+}
+
+func (l *listForge) MergeBase(_ context.Context, gotRepo string, gotNumber int, head string) (string, error) {
+	if gotRepo != repo || gotNumber != number || head != headSHA {
+		return "", forge.ErrInvalidRequest
+	}
+	return mergeSHA, l.mergeErr
+}
+
+// newListForge changes the list from before to after, where the tip of the base branch holds the smallest list.
+func newListForge(before, after string) *listForge {
+	ff := answer(openPR())
+	ff.files = []string{listFile}
+	return &listForge{patchForge: &patchForge{fakeForge: ff, patches: onePatch(listFile, "-  \"b.ts\": {\n")},
+		at: map[string]string{mergeSHA: before, headSHA: after, base: "{}"}}
+}
+
+func readList(r gate.Reader) (gate.Result, error) {
+	return gate.Read(context.Background(), r, guarded(githubTarget()))
+}
+
+// TestQL6GateSuppressions: a guarded suppression list is judged by its content at the merge base and the head.
+func TestQL6GateSuppressions(t *testing.T) {
+	t.Run("a_shrinking_list_stays_green_without_a_diff_read", func(t *testing.T) {
+		f := newListForge(bigList, lessList)
+		got, err := readList(f)
+		if err != nil || !got.Verdict.IsGreen() || f.calls != 0 {
+			t.Fatalf("Read = %v, %v, %d diff reads; want green without one", got, err, f.calls)
+		}
+	})
+	t.Run("a_deleted_list_stays_green", func(t *testing.T) {
+		f := newListForge(bigList, "")
+		delete(f.at, headSHA)
+		if got, err := readList(f); err != nil || !got.Verdict.IsGreen() {
+			t.Fatalf("Read = %v, %v; want green", got, err)
+		}
+	})
+	red := func(name string, f *listForge, reasons ...string) {
+		t.Run(name, func(t *testing.T) {
+			got, err := readList(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(redAt(gate.CauseOwner, append(reasons, gate.GuardNeedsGo)...), got); diff != "" {
+				t.Fatalf("verdict (-want +got):\n%s", diff)
+			}
+		})
+	}
+	red("a_growing_list_needs_the_owner", newListForge(bigList, moreList),
+		"guarded file "+listFile+`: baseline up: "a.ts" "r": count 3 -> 4`)
+	red("an_empty_file_is_ambiguous", newListForge(bigList, ""),
+		"guarded file "+listFile+": ambiguous change: suppression list at the head: not valid JSON: EOF")
+	fresh := newListForge("", lessList)
+	delete(fresh.at, mergeSHA)
+	red("a_new_list_needs_the_owner", fresh, "guarded file "+listFile+`: exception added: "a.ts" "r": count 0 -> 2`)
+	mixed := newListForge(bigList, lessList)
+	mixed.files = []string{listFile, guardFile}
+	mixed.patches = append(mixed.patches, onePatch(guardFile, "-max: 10\n+max: 12\n")...)
+	red("a_loosened_config_beside_a_shrinking_list_needs_the_owner", mixed,
+		"guarded file "+guardFile+": baseline up: max: 12")
+}
+
+// TestQL6GateSuppressionsUnreadable: a list the gate cannot read is an error, never a pass.
+func TestQL6GateSuppressionsUnreadable(t *testing.T) {
+	limited := errors.Join(forge.ErrRateLimited)
+	tests := []struct {
+		name string
+		brk  func(*listForge)
+		want error
+	}{
+		{"merge_base_fails", func(f *listForge) { f.mergeErr = forge.ErrNetwork }, forge.ErrNetwork},
+		{"merge_base_rate_limited", func(f *listForge) { f.mergeErr = limited }, forge.ErrRateLimited},
+		{"before_fails", func(f *listForge) { f.fileErr = map[string]error{mergeSHA: forge.ErrNetwork} }, forge.ErrNetwork},
+		{"after_fails", func(f *listForge) { f.fileErr = map[string]error{headSHA: forge.ErrNetwork} }, forge.ErrNetwork},
+		{"after_rate_limited", func(f *listForge) { f.fileErr = map[string]error{headSHA: limited} }, forge.ErrRateLimited},
+		{"on_neither_side", func(f *listForge) { f.at = nil }, gate.ErrUnreadable},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newListForge(bigList, lessList)
+			tc.brk(f)
+			if _, err := readList(f); !errors.Is(err, gate.ErrUnreadable) || !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want ErrUnreadable and %v", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestQL6GateSuppressionsWithoutReads: a forge without file reads judges the lines; one without a merge base is unreadable.
+func TestQL6GateSuppressionsWithoutReads(t *testing.T) {
+	t.Run("no_file_reads", func(t *testing.T) {
+		f := newListForge(bigList, lessList)
+		got, err := readList(f.patchForge)
+		if err != nil || got.Cause != gate.CauseOwner || f.calls != 1 {
+			t.Fatalf("Read = %v, %v, %d diff reads; want the line-by-line RED", got, err, f.calls)
+		}
+	})
+	t.Run("no_merge_base", func(t *testing.T) {
+		f := newListForge(bigList, lessList)
+		r := struct {
+			*patchForge
+			forge.FileReader
+		}{f.patchForge, f}
+		if _, err := readList(r); !errors.Is(err, gate.ErrUnreadable) {
+			t.Fatalf("err = %v, want ErrUnreadable", err)
+		}
+	})
+}
