@@ -134,26 +134,30 @@ fanin verify status alpha      # one line per feature of alpha: verdict, short h
 fanin verify show a12          # task a12's newest verify run: touched and driven features, verdict, reasons, evidence (kind, name, URL); both take --json (the API's wire types)
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
 fanin wait --owner             # block until something needs the owner; prints one event
-fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
+# A short --task below is refused as written: complete the text and pass --allow, or add --accept-warnings.
+fanin task add --accept-warnings --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
 fanin task add --project alpha --plan "split the store by table"     # plan it first, queue on your approval
-fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
-fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
+fanin task add --accept-warnings --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
+fanin task add --accept-warnings --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
 fanin task events t1                                                # the newest 50 events of t1 (--limit N), oldest first; "older events pruned: N" first when the output starts at the first event after retention pruned
-fanin task import batch.chain --project alpha                        # queue a chain file
+fanin task import batch.chain --project alpha --accept-warnings                      # queue a chain file
+fanin task add --check --project alpha --task "fix the build"        # print the findings and lane, queue nothing
+fanin task add --accept-warnings --project alpha --task "fix the build"  # queue a task despite its findings
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
-fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
-fanin task add --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
+fanin task add --accept-warnings --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
 fanin task lane t3 backend                                          # move queued t3 into lane backend
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 (both in the fix lane, or neither)
@@ -161,18 +165,28 @@ fanin task batch alpha t4=top t5=after:t4 t3=high                 # several move
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task expedite t3 --reason "release blocker" --now            # ... and start it at the next pass, ahead of all
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
-fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
+fanin task add --accept-warnings --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
 fanin task repair t5                                                # confirm the repair an undriven task names
 fanin milestone add --project alpha --title "search" --goal "find any doc by a word"  # file a planned milestone
-fanin task add --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
+fanin task add --accept-warnings --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
 fanin task milestone t9 --milestone alpha-m1 --size S              # move t9 in (--none moves it out)
 fanin milestone propose alpha-m1                                    # ask yourself the start question
 fanin milestone list --project alpha                                # milestones with progress and forecast
 fanin milestone show alpha-m1                                       # the report, the retro and the tasks
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
+
+**New task** in the web UI header (behind "⋯" on a phone) queues a task without the CLI: project, model (the
+project's worker models, or the project default), priority, shape (PR, Analyze, Plan), the text, allowed paths, lane
+(lanes projects only) and the tasks it waits for. Allowed paths suggests the folders and files of the project's
+repository as you type (↑↓ and Enter, a folder opens, a file or **Add** makes a chip; globs work); a project on
+another host has no tree to browse, so type its paths. While you type, the **Intake check** panel shows what intake
+says about the task: "Intake accepts this task", or each warning (`no_allowed_paths`, `short_text`, `no_tests`,
+`no_docs`, `no_recommended_model`, `after_done`, `path_missing`) with its fix. **Queue task** works only when intake accepts the task; with warnings
+tick "Queue it with these N warnings" first. A project with `intake.strict: true` refuses a task with any warning, so
+fix them. A refused value (a path with `..`, an unknown waits-for task) shows at its field and nothing is queued.
 
 **Where to find and overturn a worker decision.** A worker decides a routine question with its own recommendation and
 writes the decision into the spec in the same PR; the merge of that PR confirms it, and a task that ends without a merge
@@ -247,6 +261,13 @@ and answer 410.
   changes. `task add --replaces <old>`, `replaces` in an import and a last `|replaces=<id>` segment on a chain line
   do the same when the new task is queued. A chain that cannot be resolved (a cycle) shows that task's own waits
   with `after unresolved: <error>` in `fanin task list`; the other tasks are listed as usual.
+- `fanin answer <task> <n> --note TEXT` and `fanin task resume <task> --note TEXT` hand the task's next run a note:
+  it is stored as an `owner_note` event (visible in `task events`) and the next run's prompt carries it once under
+  `Note from the owner:`; the runs after it do not. The note is allowed on every question whose answer queues the
+  task for a fresh run (a stuck question's resume, redirect or open pr, any question of a task without a live run),
+  whatever `allow_text` says; `allow_text` still governs the free-text answer. An empty note is refused, and so is a
+  note where no next run follows (cancel, release dependents, a worker's live question, a parked, milestone, gated
+  or mockup answer): the command then changes nothing. The API takes it as `note` of the answer and resume bodies.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
@@ -297,11 +318,14 @@ and answer 410.
   required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
   slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
   stop hold or a merge hold and never takes a running task's slot. It does start while a `ci` hold stands (fanind
-  logs it and records `hold_passed` once for the task), but its merge waits until that hold lifts. With every `fix_lane_slots` slot taken, the
+  logs it and records `hold_passed` once for the task), and its merge passes the `ci` hold too. With every `fix_lane_slots` slot taken, the
   expedite is accepted and the task waits in lane order (the order of the expedites, kept across a daemon restart);
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+  A replacement keeps the expedite: when an expedited task is superseded (`task supersede`, `--replaces`,
+  `task cancel --replacement`, or a scope answer that replaces the task) and the open replacement gets the fix lane,
+  it starts past a `ci` hold like the old task did. `start now` is not carried over.
 - `task expedite --now` also starts the task at the next dispatch pass, ahead of every other queued task, even past
   `max_parallel`, a full fix lane, a serial project's open task and a pause; only a stop hold still stops it, and a
   task that waits on `after` still waits for its dependency. It works on a task already in the fix lane too. The
@@ -344,6 +368,13 @@ and answer 410.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
+  a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
+  `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
+  not exist. `--accept-warnings` queues it anyway with the warnings stored (not under `intake.strict`). The examples
+  above are short and need it. `--check` prints the findings and the lane, writes nothing and exits 2 when the add
+  would be refused. Analyses, plans and tasks fanind queues itself (webhooks, cron, follow-ups) are never refused.
+  The MCP tools cannot accept warnings: complete the text and send `allowed_paths`, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
   branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
@@ -386,7 +417,8 @@ and answer 410.
   checks. `fanin answer <id> 1` (approve) queues them as `<id>-<key>`, `2` (drop) ends the plan, and any other text
   is feedback for a revised plan. A plan the planner cannot produce fails the task and notifies you.
 - `task import` reads one `model|task` per line; `#` lines and blank lines are skipped but counted. Each task waits
-  for the one before it. Importing a changed file again adds only the new lines.
+  for the one before it. Importing a changed file again adds only the new lines. Every line is checked first: one
+  refused line queues none, and the error names each. `--check` and `--accept-warnings` work as on `task add`.
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
 - Lanes (`serial_parallel: lanes`): `task add --lane <name>` puts the task in that lane of the project; without it
   fanind picks the first lane whose `paths` cover all the task's `allowed_paths` apart from `docs/**`,
@@ -396,6 +428,10 @@ and answer 410.
   and logs `task_edited` with `edited: lane <old> -> <new>`; a task that is not queued is refused (exit 1). One task
   per lane holds the project; a task of a busy lane waits with `waits on <task>: lane <name> busy` while the other
   lane's highest-priority ready task starts. `task list`, the snapshot and the queue view show each task's lane.
+  A task that waits for your answer without a green gate frees its lane, and so does one whose merge fanind gave up
+  (its question names the merge error), also with a green gate: the next task of the lane starts, the waiting
+  task keeps its branch and PR, and a task you resume is the next one in the lane. A green PR that waits for your
+  `go` keeps its lane. With more than `max_parked_prs` tasks waiting for you, each keeps its lane.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
@@ -460,14 +496,19 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   `merged outside fanind: #<n>`: the gate notices it, and so does the PR hygiene that fails on the head branch your
   merge deleted. Only that hygiene path runs the post-merge hook; a merged PR never needs `Unpark` or `Keep waiting`.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
-  it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
+  it reported the same test red outside its diff twice. A pause on a review verdict first stops the worker and saves
+  its work. If that save leaves a newer PR head than the reviewed one, fanind gates the new head and asks you nothing;
+  a not-ready review of that head pauses the task again, now with the question. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
   of that test merges. A PR red only on the checks a ci hold names is paused on that hold
   (`parked on ci hold …`) without a fix round and without a question to you; when the hold lifts its worker gates the PR again, or, if the worker
   is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
-  and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
+  and the task goes on or ends. When a worker reports its PR, fanind first pushes the commits the worker left unpushed
+  (never forced; uncommitted files stay as they are) and then gates the pushed head. If git cannot read or push them, no
+  gate starts and the question reads `unpushed commits of #<n>: <git error>`: fix the cause (for a rejected push,
+  usually a branch that diverged on the forge) and answer `retry gate`, which pushes again. A test red outside the worker's diff asks nothing: the PR is opened, the test is
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
   A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
   task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
@@ -493,8 +534,8 @@ branch of one of its runs. It is closed when every task that owns it is `cancele
 replacement keeps its PR, because it can still be retried. A PR stays open while any live task owns it: a
 replacement that adopts the same PR number or branch keeps it.
 
-The comment reads `Closed by fanin: task <id> ended as <state> (<reason>). Replaced by task <id>. The branch <branch>
-is kept.`; the reason and the replacement are left out when there are none. The branch is never deleted. A close the
+The comment reads `Closed by fanin: task <id> ended as <state> without a merge
+(<reason>). Replaced by task <id>. The branch <branch> is kept.`; the reason and the replacement are left out when there are none. The branch is never deleted. A close the
 forge refuses is logged (`prclose: sweep failed`) and tried again at the next sweep.
 
 ## Claude usage limit
@@ -560,8 +601,9 @@ each project that has no ci hold and opens one on a red head, with the same fix 
 none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
 head. If the base cannot be read, you get one note per project until a read works again, and no hold.
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
-ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
-that was not expedited (e.g. `task add --fix-for`) waits for the lift.
+ones still need a free `fix_lane_slots` slot. A fix lane task that was not expedited (e.g. `task add --fix-for`) does
+not start before the lift. The fix task and every fix lane task merge through the ci hold; a `merge` or `stop` hold
+still holds them.
 
 A `release` hold freezes a project for its release PR (MG-31). On a busy project every merge to main regenerates the
 release-please PR, so its CI never finishes on a stable head. `fanin hold add release --project <p> --pr <n>
@@ -571,6 +613,14 @@ release PR as usual; once it is merged, or closed unmerged, the hold lifts itsel
 minutes and lifts at once when it merged the PR itself) and the held merges start again with a re-gate.
 `fanin hold lift <id>` ends it early. With `merge.release_freeze: auto` your go on a release PR opens the hold by
 itself. A PR that cannot be read keeps the hold.
+
+While a `ci` or `release` hold stands on a GitHub project, fanind also stops the auto-merge of dependency bots (MG-38):
+it switches auto-merge off on every open PR a GitHub App opened (Dependabot, Renovate) into the base branch, and sets
+it again as it was once the last such hold lifts. The release PR or fix PR the hold waits for is spared, and so are PRs of people. New bot
+PRs are picked up within 2 minutes and can merge until then. A bot that merges by its own API call instead of GitHub's
+auto-merge (Renovate without `platformAutomerge`) is not stopped. If GitHub refuses a switch, fanind keeps trying and sends you one note. A bot PR
+whose auto-merge you want off for good needs that set again after the lift. A bot that runs under a normal user
+account is not recognised, and on Gitea nothing is switched.
 
 A `stop` hold `broken gate #<n>: …` comes from a gate that cannot reach a verdict: fanin's review of the PR failed
 on every attempt, or a required status check nobody posts (for example a branch protection that requires a context
@@ -663,7 +713,7 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
-and records a `permission_approved` event with the exact call. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
+and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline
@@ -847,6 +897,11 @@ restarted. Compare the build id in the UI footer, or `commit` in `GET /api/v1/he
 Every web and API answer carries `Content-Security-Policy` (own files only, no inline script or style, no
 framing) and `X-Content-Type-Options: nosniff`.
 
+After an update the app offers a reload: an open tab or installed app that sees another build than the one it was
+loaded with shows "A new version is available" with a **Reload** button (within about a minute while it is visible).
+It never reloads by itself, so finish or copy what you are typing first. **Dismiss** hides the banner until the next
+build.
+
 ## Logs
 
 `fanind` logs to stderr, so under systemd `journalctl -u fanind` reads them (`-f` follows, `--since "1 hour ago"`
@@ -892,6 +947,23 @@ Open `http://<listen address>/ui/` in a browser. A task page is `#task/<id>`; th
 view lists the workers per host with its slots in use out of its capacity (the sum of `max_parallel` of
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
+
+### Deploy status view
+
+**Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
+It is read only and has no deploy button. It shows:
+
+- **Running fanind** and **Deployed**: the commit of the running build and the commit last recorded as deployed.
+- **Main head**: its commit and title, marked *up to date* or *behind* (*n merges behind* when the merges are known).
+- **CI of main**: `green`, `red` (with the failing checks), `running` or `unknown`. When the forge cannot be read it
+  shows `unknown` and the error.
+- **Last deploy**: when it happened, or "not recorded".
+- **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
+  (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
+- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+
+The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
+only says that self-deploy is off.
 
 ### Watching a worker live
 
@@ -1013,7 +1085,7 @@ A failed call is a tool error with the status, code and message, or the daemon U
 ### Queue tool
 
 `fanin mcp --tier queue` serves only `fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional
-`priority`, `after`, `model`), with the queue token from `FANIN_QUEUE_TOKEN` and no owner token. Without the variable
+`priority`, `after`, `model`, `allowed_paths`; a task with findings is refused, complete it), with the queue token from `FANIN_QUEUE_TOKEN` and no owner token. Without the variable
 the command exits 2. Setup: [API](api.md#mcp).
 
 ### Owner tools
@@ -1077,7 +1149,9 @@ for each run; without them the command refuses to start and names the missing va
   ADR, which the spec links), and the PR description's `## Decisions (self)` section names every recorded decision with
   a link to the spec section it changed, or with `no spec impact: <reason>`. fanin's review blocks a decision whose
   link names no spec or concept document the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a
-  file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the run recorded.
+  file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the worker recorded.
+  Only the worker's own decisions count, each question and choice once: what fanin recorded itself (a scope widening) is
+  left out. The blocker lists the recorded questions the description does not quote, as candidates.
   You do not review decisions: the merge of the PR confirms them (`resolved_by` `merge`, with the PR number), a task
   that ends without a merge voids them, and neither `fanin wait --owner`, the notifications nor `fanin overview`
   report them; read them in the spec. Decisions still open when this version first starts are confirmed once and
@@ -1150,12 +1224,14 @@ session is told its branch, base and open PR.
 ## Thin task warnings
 
 `fanin task add`, `fanin task import` and the API check each new owner task: no `allowed_paths`, a text shorter than
-`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update and no
-`Recommended model` line. Each finding is a warning: the CLI prints it on stderr, the API returns the list as
-`warnings`, the task is queued anyway and keeps the list, which the web task view shows and `fanin overview` counts
-as `intake warnings (n)`. A project with `intake.strict: true` refuses the task with the list instead. A `--fix-for`
-task follows the same rules; analyses, plans, webhooks, cron and release tasks are not checked. See
-[configuration](configuration.md).
+`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update, no
+`Recommended model` line, an `--after` task that is done or canceled (`after_done`) and an allowed path whose parent
+directory does not exist (`path_missing`). A task with such a finding is refused, naming each with its fix, unless
+the warnings are accepted (`--accept-warnings`, `accept_warnings`, the web form's confirm; see the `task add` rules
+under [Owner commands](#owner-commands)). An accepted task keeps the list: the CLI prints it on stderr, the API returns it as
+`warnings`, the web task view shows it and `fanin overview` counts it as `intake warnings (n)`. A project with
+`intake.strict: true` refuses the task even then. A `--fix-for` task follows the same rules; analyses, plans,
+webhooks, cron and release tasks are not checked. See [configuration](configuration.md).
 
 ## Metrics, overview and doctor
 
@@ -1272,6 +1348,11 @@ workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks the owner never touched (an answer, go, resume, retry, release,
 mark-done, scope widening, edit or workaround; events within 15 s are one touch, steering is not a touch) and
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
+and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
+Routing card). Tokens count for the model of the run that used them, review and
+arbiter tokens of that run included (they count for the worker's model, not the reviewer's); first review and runs count for the model the task
+started on.
 How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric
@@ -1335,6 +1416,15 @@ worktree with uncommitted files stays: the task's feed shows one `resource_kept`
 the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
+
+The same pass deletes `wip/<task>` branches on the forge: those of a `done`, `canceled`, superseded or finally
+`failed` task (no automatic resume pending) with no live run and no open PR, including branches left from earlier
+versions. This also removes the work fanind saved for a task you cancel without a replacement. To keep it, name a replacement
+in that same cancel (`fanin task cancel --replacement`): a task that is queued, has not run yet and names no `--branch`
+continues the saved branch, and one that names the canceled run's own branch gets the work pushed there. For a branch
+left by an earlier version, open a PR from it before you upgrade. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
+not know stay. The feed shows one `wip_branch_deleted` event per branch; a failed delete shows as a `resource_kept`
+event and is retried each pass.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
 uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep

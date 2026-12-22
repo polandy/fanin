@@ -85,7 +85,7 @@ func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t m
 			return adoptReported(ctx, tx, run.ID, late.pr)
 		})
 	}
-	if err := s.askOwner(ctx, p, run, ReconcileLateAsked+what); err != nil {
+	if err := s.askOwner(ctx, p, run, model.StopOther, ReconcileLateAsked+what); err != nil {
 		return err
 	}
 	return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAsked+what, nil)
@@ -156,6 +156,36 @@ func (s *Scheduler) ownerAnswers(ctx context.Context, id model.TaskID) ([]string
 	for _, q := range qs {
 		if q.Binding() {
 			out = append(out, q.Question+" → "+q.Answer)
+		}
+	}
+	return out, nil
+}
+
+// ownerNotes lists the notes the owner left the task since a worker last started, oldest first: the next run's
+// prompt carries them, and the run_started of a run whose worker has a pane ends them (SCENARIOS OA-100).
+func (s *Scheduler) ownerNotes(ctx context.Context, id model.TaskID) ([]string, error) {
+	notes, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventOwnerNote)
+	if err != nil || len(notes) == 0 {
+		return nil, err
+	}
+	started, err := s.d.Store.TaskEventsOfType(ctx, id, model.EventRunStarted)
+	if err != nil {
+		return nil, err
+	}
+	var since int64
+	for i := len(started) - 1; i >= 0 && since == 0; i-- {
+		run, err := s.d.Store.Run(ctx, started[i].RunID)
+		if err != nil {
+			return nil, fmt.Errorf("read run %s: %w", started[i].RunID, err)
+		}
+		if run.Worker.Pane != "" {
+			since = started[i].Seq
+		}
+	}
+	var out []string
+	for _, n := range notes {
+		if n.Seq > since {
+			out = append(out, n.Detail)
 		}
 	}
 	return out, nil

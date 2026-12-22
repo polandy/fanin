@@ -48,6 +48,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 ### Git
 
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
+- Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
 - Test first: the failing test is its own `test:` commit, before the first commit that changes production Go code under `cmd/`, `internal/` or `pkg/`. `scripts/check-test-first.sh` (`make check-test-first`, in `ci-checks`) walks `origin/main..HEAD`, ignores merge commits, and fails naming the first offending commit. Exempt: docs-only and ci-only branches, `chore(deps)` commits, release branches, and a pure refactor with a `Test-First: none (<reason>)` trailer in a commit message.
 - Squash merge with a hand-written Conventional Commit subject and body; main stays linear.
 - No attribution lines in commits or PR bodies.
@@ -256,8 +257,11 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
   `git branch --show-current` before each commit and push.
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
+- Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
 - `make ci` (inside `nix develop`) is green before every push. A PR that touches `internal/api/web` also needs `make ci-ui` (browser tests, Docker) green. The review is fanind's (a fresh forked agent); `/pr-review local diff, no PR yet` is optional before the first push.
-- Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
+- Merge only on the owner's explicit go for that PR. Exception: fanind merges PRs of learn and curate tasks (label
+  `learn`) on a green gate; one that loosens a guard or touches CI or secrets waits for the go (ADR-0014).
+  Squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
@@ -284,6 +288,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - No `time.Sleep` and no wall-clock waits: manual clock and signalled completion (`make check-no-sleeps`).
   An absence assertion needs a positive signal next to it.
 - Real SQLite (`:memory:` or `t.TempDir()`), never a mocked store. Real processes only under `-tags integration`.
+- Fixture paths use `t.TempDir()` or a neutral root such as `/srv/...`, never a path under `/home`: the private-data
+  check scans every branch's history.
 - Failure paths are required for gate, sched, store, hook, owner and every adapter.
 
 ## Hard limits for workers in this repo

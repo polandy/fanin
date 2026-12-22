@@ -534,3 +534,38 @@ func TestStatsViewStoreFailsSF44(t *testing.T) {
 		t.Errorf("view on a broken store = %d %s; want 500", resp.StatusCode, resp.Body)
 	}
 }
+
+// TestStatsBreakdownProjectSF62: see SCENARIOS SF-62. Another project's tokens and runs never reach a narrowed split.
+func TestStatsBreakdownProjectSF62(t *testing.T) {
+	const foreign, otherModel = "foreign", "other"
+	f := &fakeStatsReader{data: model.Data{
+		Tasks: []model.TaskFacts{
+			{TaskID: "own", Project: projAlpha, Outcome: model.OutcomeMerged, FinishedAt: t0.Add(-time.Minute), Runs: 1,
+				BillableTokens: 10, RunShares: []model.RunShare{{Model: statsModel, Tokens: 10}}},
+			{TaskID: foreign, Project: projBeta, Outcome: model.OutcomeMerged, FinishedAt: t0.Add(-time.Minute), Runs: 9,
+				BillableTokens: 5000, RunShares: []model.RunShare{{Model: statsModel, Tokens: 4000}, {Model: otherModel, Tokens: 1000}}},
+		},
+		Tokens: []model.TokenRow{
+			{TaskID: "own", Project: projAlpha, Model: statsModel, At: t0.Add(-time.Minute), Billable: 10},
+			{TaskID: foreign, Project: projBeta, Model: statsModel, At: t0.Add(-time.Minute), Billable: 4000},
+			{TaskID: foreign, Project: projBeta, Model: otherModel, At: t0.Add(-time.Minute), Billable: 1000},
+		},
+	}}
+	for _, tc := range []struct {
+		m    model.Measure
+		want float64
+	}{{model.MeasureTokens, 10}, {model.MeasureTokensPerMerge, 10}, {model.MeasureRunsPerMerge, 1}} {
+		t.Run("SF-62_"+string(tc.m), func(t *testing.T) {
+			var got wire.StatsBreakdown
+			statsGet(t, statsEnv(t, f), routeBreakdown, url.Values{paramMetric: {string(tc.m)},
+				paramBy: {string(model.DimModel)}, "project": {projAlpha}}, &got)
+			keys := map[string]any{}
+			for _, g := range got.Groups {
+				keys[g.Key] = num(g.Value)
+			}
+			if diff := cmp.Diff(map[string]any{statsModel: tc.want}, keys); diff != "" {
+				t.Errorf("%s by model for %s (-want +got):\n%s", tc.m, projAlpha, diff)
+			}
+		})
+	}
+}

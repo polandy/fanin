@@ -102,7 +102,7 @@ func TestProjectReads(t *testing.T) {
 			}
 		}
 		for _, id := range []model.TaskID{"a1", "other"} {
-			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: id, Question: "q " + string(id),
+			if _, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: id, Question: "q " + string(id),
 				Options: []model.Option{{Label: "x"}, {Label: "y"}}}); err != nil {
 				return err
 			}

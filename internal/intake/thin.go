@@ -3,6 +3,7 @@ package intake
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -19,7 +20,15 @@ const (
 	WarnNoModel   = "no_recommended_model"
 	// WarnDefaultScope is the notice, no finding, that the project's default_allowed_paths scoped the task (IN-22).
 	WarnDefaultScope = "default_allowed_paths"
+	// WarnAfterDone and WarnPathMissing are findings on an after id and an allowed path (SCENARIOS IN-28).
+	WarnAfterDone   = "after_done"
+	WarnPathMissing = "path_missing"
+	// WarnPathsUnchecked is the notice that the tracked files were unreadable, so no path was checked.
+	WarnPathsUnchecked = "paths_unchecked"
 )
+
+// IsNotice reports whether code informs only: a notice is no finding and refuses nothing.
+func IsNotice(code string) bool { return code == WarnDefaultScope || code == WarnPathsUnchecked }
 
 var (
 	testsLine = regexp.MustCompile(`(?i)\b(tests?|testing|test-first)\b`)
@@ -38,7 +47,7 @@ func (r TaskRequest) findings(ic config.Intake) []model.IntakeWarning {
 		out = append(out, model.IntakeWarning{Code: code, Message: fmt.Sprintf(format, args...)})
 	}
 	if len(r.AllowedPaths) == 0 {
-		add(WarnNoScope, "no allowed_paths; name the files the task may change with --allow")
+		add(WarnNoScope, "no allowed_paths; name the files the task may change (allowed_paths, --allow)")
 	}
 	if n := utf8.RuneCountInString(text); ic.MinTextChars > 0 && n < ic.MinTextChars {
 		add(WarnShortText, "the text has %d characters; give the goal, the files and the behaviour, %d or more (intake.min_text_chars)",
@@ -65,11 +74,71 @@ func anyLine(text string, re *regexp.Regexp) bool {
 	return false
 }
 
-// refuseThin is the strict check: any finding refuses the task and names each one.
-func refuseThin(ws []model.IntakeWarning) error {
-	parts := make([]string, len(ws))
-	for i, w := range ws {
+// afterFinding reports a wait on a task that ended; a done earlier line of the same chain file is expected.
+func afterFinding(id model.TaskID, dep model.Task) (model.IntakeWarning, bool) {
+	var fix string
+	switch {
+	case dep.State == model.TaskDone && !earlierLine(dep.ID, id, dep.Project):
+		fix = "is done, so there is nothing to wait for; drop it from after"
+	case dep.State == model.TaskCanceled:
+		fix = "is canceled, so it never completes; drop it from after or name its replacement"
+	default:
+		return model.IntakeWarning{}, false
+	}
+	return model.IntakeWarning{Code: WarnAfterDone, Message: fmt.Sprintf("after %q %s", dep.ID, fix)}, true
+}
+
+// earlierLine reports whether dep and id are lines of one chain file ("<project>-<file>-<line>"), dep first.
+func earlierLine(dep, id model.TaskID, project string) bool {
+	line := func(t model.TaskID) (string, int) {
+		i := strings.LastIndex(string(t), "-")
+		if i < 0 {
+			return "", 0
+		}
+		n, err := strconv.Atoi(string(t)[i+1:])
+		if err != nil {
+			return "", 0
+		}
+		return string(t)[:i], n
+	}
+	depFile, depLine := line(dep)
+	file, n := line(id)
+	return depFile == file && strings.HasPrefix(file, project+"-") && depLine < n
+}
+
+// ThinError is the refusal of a task with findings: it wraps ErrInvalid and carries them and the task's lane.
+type ThinError struct {
+	Warnings []model.IntakeWarning
+	Lane     string
+	Strict   bool
+}
+
+// Error names every finding and the way out.
+func (e *ThinError) Error() string {
+	parts := make([]string, len(e.Warnings))
+	for i, w := range e.Warnings {
 		parts[i] = w.Code + ": " + w.Message
 	}
-	return invalidf("intake.strict refuses a thin task: %s; fix them or set intake.strict to false", strings.Join(parts, "; "))
+	what, out := "intake refuses a task with findings", "fix them; the CLI can queue it anyway with --accept-warnings"
+	if e.Strict {
+		what, out = "intake.strict refuses a thin task", "fix them or set intake.strict to false"
+	}
+	return fmt.Sprintf("%v: %s: %s; %s", ErrInvalid, what, strings.Join(parts, "; "), out)
+}
+
+// Unwrap makes a ThinError match ErrInvalid.
+func (e *ThinError) Unwrap() error { return ErrInvalid }
+
+// refuseThin is nil when ws holds no finding, or only findings the owner accepts in a project that is not strict.
+func refuseThin(ws []model.IntakeWarning, lane string, strict, accept bool) error {
+	var found []model.IntakeWarning
+	for _, w := range ws {
+		if !IsNotice(w.Code) {
+			found = append(found, w)
+		}
+	}
+	if len(found) == 0 || (accept && !strict) {
+		return nil
+	}
+	return &ThinError{Warnings: found, Lane: lane, Strict: strict}
 }

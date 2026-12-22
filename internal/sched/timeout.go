@@ -98,7 +98,7 @@ func (s *Timers) timeOut(ctx context.Context, p config.Project, task model.Task,
 			return err
 		}
 		if cur.State.CanTransition(model.TaskFailed) == nil {
-			if err := tx.SetTaskState(ctx, task.ID, model.TaskFailed, detail); err != nil {
+			if err := tx.SetTaskStateCause(ctx, task.ID, model.TaskFailed, model.StopBudget, detail); err != nil {
 				return err
 			}
 		}

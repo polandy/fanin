@@ -108,7 +108,7 @@ func (e *ownerEnv) tx(t *testing.T, fn func(ctx context.Context, tx *store.Tx) e
 func (e *ownerEnv) ask(t *testing.T, kind model.QuestionKind, text bool) {
 	t.Helper()
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t1", RunID: "r1", Kind: kind,
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1", RunID: "r1", Kind: kind,
 			AllowText: text, Question: "alpha: ship now?", Options: []model.Option{{Label: "ship"}, {Label: "wait"}}})
 		return err
 	})
@@ -179,7 +179,7 @@ func TestAnswerRoute(t *testing.T) {
 	t.Run("OA-21_text_on_a_free_text_dialog_option_is_typed", func(t *testing.T) {
 		e := newOwnerEnv(t)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "t1", RunID: "r1",
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1", RunID: "r1",
 				Kind: model.QuestionDialog, Question: "alpha: layout?",
 				Options: []model.Option{{Label: "Cards"}, {Label: "Type something.", FreeText: true}}})
 			return err
@@ -286,7 +286,7 @@ func TestAnswerRoute(t *testing.T) {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			for _, q := range []model.OwnerQuestion{
 				{ID: "perm", Kind: model.QuestionPermission}, {ID: "dlg", Kind: model.QuestionDialog}} {
-				q.TaskID, q.RunID, q.Question = "t1", "r1", "alpha: ship now?"
+				q.TaskID, q.RunID, q.Question, q.Cause = "t1", "r1", "alpha: ship now?", model.StopOther
 				q.Options = []model.Option{{Label: "merge now"}, {Label: "hold off"}}
 				if _, err := tx.AskQuestion(ctx, q); err != nil {
 					return err
@@ -469,6 +469,21 @@ func TestResumeTaskRoute(t *testing.T) {
 		evs := e.events(t, model.EventTaskResumed)
 		if len(evs) != 1 || evs[0].TaskID != "t1" || !strings.HasSuffix(evs[0].Detail, "budget raised") {
 			t.Errorf("task_resumed events %+v, want one for t1 with the reason", evs)
+		}
+	})
+	t.Run("OA-100_resume_stores_the_note_and_refuses_an_empty_one", func(t *testing.T) {
+		e := newOwnerEnv(t)
+		paused(t, e)
+		empty := " "
+		_, err := e.c.ResumeTaskNote(ctx, "t1", "", &empty)
+		wantAPIError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		note := "the stub is wrong"
+		if _, err := e.c.ResumeTaskNote(ctx, "t1", "", &note); err != nil {
+			t.Fatal(err)
+		}
+		evs := e.events(t, model.EventOwnerNote)
+		if len(evs) != 1 || evs[0].TaskID != "t1" || evs[0].Detail != note {
+			t.Errorf("owner_note events %+v, want one for t1 with the note", evs)
 		}
 	})
 	t.Run("OA-11_resume_of_a_running_task_is_a_conflict", func(t *testing.T) {
@@ -902,7 +917,7 @@ func TestWaitRoute(t *testing.T) {
 		})
 		got := startWait(context.Background(), e.c, true, seq)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q2", TaskID: "t1", RunID: "r1",
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q2", TaskID: "t1", RunID: "r1",
 				Kind: model.QuestionDialog, Question: "alpha: still open?",
 				Options: []model.Option{{Label: "go"}, {Label: "later"}}})
 			return err
@@ -1202,11 +1217,11 @@ func TestScopeRoute(t *testing.T) {
 
 // see SCENARIOS SC-17
 func TestQuestionDTOState(t *testing.T) {
-	open := model.OwnerQuestion{ID: "q1"}
+	open := model.OwnerQuestion{Cause: model.StopOther, ID: "q1"}
 	if got := questionDTO(open).State; got != wire.QuestionOpen {
 		t.Errorf("state of an open question = %q, want %q", got, wire.QuestionOpen)
 	}
-	closed := model.OwnerQuestion{ID: "q2", Answer: model.ScopeWiden, AnsweredBy: model.AnsweredByFanin}
+	closed := model.OwnerQuestion{Cause: model.StopOther, ID: "q2", Answer: model.ScopeWiden, AnsweredBy: model.AnsweredByFanin}
 	if got := questionDTO(closed).State; got != wire.QuestionAnswered {
 		t.Errorf("state of a closed question = %q, want %q", got, wire.QuestionAnswered)
 	}

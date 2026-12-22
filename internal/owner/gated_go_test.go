@@ -26,7 +26,7 @@ func (e *env) gatedAt(t *testing.T, gated string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionGated,
+	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Project: proj, Kind: model.QuestionGated,
 		Question: "alpha: PR #7 is green at head " + askedHead, Head: askedHead,
 		Options: []model.Option{{Label: model.GatedGo}, {Label: "Leave it"}}}); err != nil {
 		t.Fatal(err)

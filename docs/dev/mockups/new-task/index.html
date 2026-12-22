@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mockup: New task with scope, model, lane and live intake check</title>
+<meta name="claude:search" content="A UI mockup of a web form that queues a work task. It shows the fields, a path picker with folder suggestions, and a live check panel listing warnings, in six states from desktop to phone.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root{--bg:#fafafa;--fg:#1a1a1a;--mut:#666;--card:#fff;--line:#d8d8d8;--accent:#2557d6;--warn:#b45309;--bad:#b91c1c;--ok:#15803d;--accent-bg:#f4f6fd}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e8e8;--mut:#9aa0a6;--card:#1d2026;--line:#333842;--accent:#7aa2ff;--warn:#f0a04b;--bad:#f08080;--ok:#6fcf97;--accent-bg:#1a2440}}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+h1{font-size:18px;margin:0 0 4px}h2.s{font-size:13px;margin:32px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+p.note{color:var(--mut);margin:0 0 8px;max-width:70ch}
+.frame{border:1px dashed var(--line);border-radius:10px;padding:12px;overflow:hidden}
+.desk{max-width:1194px}.phone{max-width:390px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.phone .grid{grid-template-columns:minmax(0,1fr)}
+.f{display:grid;gap:4px;margin-bottom:12px;min-width:0}.f label,.f legend{font-weight:600;font-size:13px}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.phone .row{grid-template-columns:minmax(0,1fr)}
+select,input[type=text],textarea,button{min-height:44px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 10px;max-width:100%}
+textarea{padding:8px;width:100%;resize:vertical;font-size:15px}
+small{font-size:12px;color:var(--mut)}
+.shapes{display:flex;gap:16px;border:0;padding:0;margin:0 0 12px}.shapes label{display:flex;align-items:center;gap:6px;min-height:44px;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0 0;padding:0}
+.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:0 4px 0 10px;font:13px ui-monospace,monospace;max-width:100%;overflow-wrap:anywhere}
+.chip button{min-height:32px;min-width:32px;border:0;background:none;padding:0}
+.picker{position:relative}
+.sugg{border:1px solid var(--line);border-radius:6px;background:var(--card);margin-top:2px;list-style:none;padding:4px 0;box-shadow:0 4px 12px #0002}
+.sugg li{display:flex;justify-content:space-between;gap:8px;min-height:40px;align-items:center;padding:0 10px;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
+.sugg li[aria-selected=true]{background:var(--accent-bg)}.sugg .k{font:12px system-ui;color:var(--mut)}
+.check{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
+.check h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.check ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.check li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;font-size:13px}
+.w b{color:var(--warn)}.ok b{color:var(--ok)}.bad b{color:var(--bad)}.n b{color:var(--mut)}
+code{font:12px ui-monospace,monospace}
+.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
+.confirm{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}
+.confirm input{width:20px;height:20px}
+.send{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:600}
+.send.w{background:var(--warn);border-color:var(--warn)}
+.send[disabled]{opacity:.45}
+.err{color:var(--bad);font-size:13px;margin:2px 0 0;font-weight:600}
+.lanehint{font-size:12px;color:var(--mut)}
+</style></head><body>
+<h1>New task (#new): scope, model, lane, live intake check</h1>
+<p class="note">Extends today's form (project, shape, text, priority, waits for). New: <b>Model</b>, <b>Allowed paths</b> with a picker over the project's repo tree, <b>Lane</b> (lanes projects only) and the <b>Intake check</b> panel. The check is fanind's own intake run as a dry run (<code>POST /api/v1/tasks/check</code>) about 400 ms after the last keystroke, so the UI never re-implements the rules. Queue is enabled when intake accepts the task; with findings the owner ticks "Queue it with these warnings" first. A strict project cannot be confirmed past a finding.</p>
+
+<h2 class="s">1. Desktop 1194 px: typing, two findings live, confirm needed</h2>
+<div class="frame desk"><div class="grid">
+<form class="card">
+ <div class="row">
+  <div class="f"><label>Project</label><select><option>fanin</option></select></div>
+  <div class="f"><label>Model</label><select><option>Project default (sonnet)</option><option selected>opus</option><option>haiku</option></select></div>
+  <div class="f"><label>Priority</label><select><option>normal</option><option>high</option></select></div>
+ </div>
+ <fieldset class="shapes"><legend>Shape</legend><label><input type="radio" checked> PR</label><label><input type="radio"> Analyze</label><label><input type="radio"> Plan</label></fieldset>
+ <div class="f"><label>Task</label><textarea rows="7">feat(ui): add a task from the web UI
+
+The form gets model, allowed paths and lane; the intake warnings show live.
+Tests: e2e add with and without warnings.</textarea><small>212 characters</small></div>
+ <div class="f picker"><label>Allowed paths</label><input type="text" value="internal/api/w" aria-expanded="true">
+  <ul class="sugg" role="listbox"><li aria-selected="true">internal/api/web/ <span class="k">folder · 64 files</span></li><li>internal/api/wire/ <span class="k">folder · 40 files</span></li><li>internal/api/waiting.go <span class="k">file</span></li><li>internal/api/webhook_routes.go <span class="k">file</span></li></ul>
+  <ul class="chips"><li class="chip">docs/dev/spec/ui.md<button aria-label="Remove">×</button></li><li class="chip">scripts/render/newtask.test.js<button aria-label="Remove">×</button></li></ul>
+  <small>Type to browse the repo tree; ↑↓ and Enter pick, a folder ends in /. Globs (<code>*</code>, <code>**</code>) are allowed. At most 20.</small></div>
+ <div class="row">
+  <div class="f"><label>Lane</label><select><option>From the paths (core)</option><option>core</option><option>ui</option><option>docs</option></select><span class="lanehint">Derived by fanind from the allowed paths unless you pick one.</span></div>
+  <div class="f" style="grid-column:span 2"><label>Waits for (optional)</label><input type="text" placeholder="task id"><ul class="chips"><li class="chip">fanin-1120<button aria-label="Remove">×</button></li></ul></div>
+ </div>
+ <div class="acts">
+  <label class="confirm"><input type="checkbox"> Queue it with these 2 warnings</label>
+  <button class="send w" disabled>Queue with 2 warnings</button>
+ </div>
+</form>
+<aside class="check" aria-live="polite"><h3>Intake check</h3>
+ <ul>
+  <li class="w"><b>⚠</b><span><code>short_text</code> the text has 212 characters; give the goal, the files and the behaviour, 600 or more</span></li>
+  <li class="w"><b>⚠</b><span><code>no_recommended_model</code> no 'Recommended model:' line; add one so the model fits the task</span></li>
+ </ul>
+ <p style="margin:10px 0 0"><small>Checked 1 s ago against fanin's intake (min 600 chars, not strict). Lane from the paths: <b>core</b>.</small></p>
+</aside>
+</div></div>
+
+<h2 class="s">2. Desktop: intake accepts, Queue enabled, no confirm</h2>
+<div class="frame desk" style="max-width:520px"><aside class="check"><h3>Intake check</h3><ul><li class="ok"><b>✓</b><span>Intake accepts this task.</span></li></ul></aside>
+<div class="acts" style="border:0"><button class="send">Queue task</button></div></div>
+
+<h2 class="s">3. Phone 390 px: same form in one column, the check sits right under the text</h2>
+<div class="frame phone"><form class="card">
+ <div class="f"><label>Project</label><select><option>fanin</option></select></div>
+ <div class="f"><label>Task</label><textarea rows="5">fix(gate): …</textarea></div>
+ <aside class="check"><h3>Intake check</h3><ul>
+  <li class="w"><b>⚠</b><span><code>no_allowed_paths</code> no allowed_paths; name the files the task may change</span></li>
+  <li class="w"><b>⚠</b><span><code>no_docs</code> no line names the docs to update; add a 'Docs:' line</span></li></ul></aside>
+ <div class="f picker" style="margin-top:12px"><label>Allowed paths</label><input type="text" value="internal/ga"><ul class="sugg"><li aria-selected="true">internal/gate/ <span class="k">folder</span></li></ul></div>
+ <div class="f"><label>Model</label><select><option>Project default (sonnet)</option></select></div>
+ <div class="f"><label>Priority</label><select><option>normal</option></select></div>
+ <div class="acts"><label class="confirm"><input type="checkbox" checked> Queue it with these 2 warnings</label><button class="send w">Queue with 2 warnings</button></div>
+</form></div>
+
+<h2 class="s">4. A refused scope path: shown live at the field, Queue disabled, no confirm offered</h2>
+<div class="frame desk" style="max-width:520px"><div class="f"><label>Allowed paths</label><input type="text"><ul class="chips"><li class="chip" style="border-color:var(--bad)">../secrets/key<button aria-label="Remove">×</button></li></ul>
+<p class="err" role="alert">scope: invalid allowed_paths: entry "../secrets/key" has a .. segment; name a path inside the repo</p></div>
+<div class="acts"><button class="send" disabled>Queue task</button><small>Fix the refused field first.</small></div></div>
+
+<h2 class="s">5. Strict project (intake.strict: true): findings refuse, nothing to confirm</h2>
+<div class="frame desk" style="max-width:520px"><aside class="check"><h3>Intake check · strict</h3><ul><li class="bad"><b>✕</b><span><code>no_docs</code> no line names the docs to update; add a 'Docs:' line</span></li></ul>
+<p style="margin:10px 0 0"><small>This project refuses thin tasks; fix the finding to queue.</small></p></aside>
+<div class="acts" style="border:0"><button class="send" disabled>Queue task</button></div></div>
+
+<h2 class="s">6. Remote project (no local clone): no tree to browse</h2>
+<div class="frame desk" style="max-width:520px"><div class="f"><label>Allowed paths</label><input type="text" placeholder="internal/gate/"><small>Project p runs on host nuc; the repo tree is listed for local projects only. Type the paths; fanind checks them on Queue.</small></div></div>
+</body></html>

@@ -170,3 +170,8 @@ today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run besi
 11. Requirements live in the spec (AU-1 to AU-40) and move into `docs/dev/scenarios/AU.md` with their tests, as the
     agent-UI spec does; this PR adds no scenario without a test. No ADR in this PR: it ships with task 2.
 12. No limit can be set to "unlimited".
+13. A stop that no row of the spec's tables clearly names asks the cause `other`, so it stays the owner's
+    ([stop causes](../../spec/autopilot.md#stop-causes)).
+14. The cause travels on the move's `task_state` (attr `stop_cause`), so a stuck question asked later or after a
+    restart has it; `retryable` is only read on old events, and old open questions migrate to `transient` or `other`.
+15. The cause `AskStuck` takes counts only for a stop that recorded none.

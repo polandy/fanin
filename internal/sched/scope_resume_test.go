@@ -30,9 +30,9 @@ func (r *mergeRig) threeQuestions(svc *owner.Service) (model.Run, map[string]mod
 	run := r.pushRefused(plainFiles)
 	qs := map[string]model.OwnerQuestion{scopeQ: r.checkRefused("a1", plainFiles, scope.RefusedGuard)}
 	for _, q := range []model.OwnerQuestion{
-		{TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionTool, Question: "alpha: which name?",
+		{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionTool, Question: "alpha: which name?",
 			Options: []model.Option{{Label: "short"}, {Label: "long"}}},
-		{TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionPermission,
+		{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionPermission,
 			Question: "alpha: may I run make ci?", Options: []model.Option{{Label: "Yes"}, {Label: "No"}}},
 	} {
 		id, err := svc.AskRun(r.t.Context(), q)

@@ -222,7 +222,7 @@ func (s *Scheduler) freshStillNotReady(ctx context.Context, p config.Project, ru
 	if b := s.openBlockers(ctx, p, run, pr); b != "" {
 		detail += "; open blockers: " + b
 	}
-	return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+	return s.pauseReview(ctx, p, run, model.StopOther, detail)
 }
 
 // FreshReadyNote is the handover note of a worker started after a fresh review of the unchanged head was ready: PR

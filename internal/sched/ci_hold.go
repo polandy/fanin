@@ -144,7 +144,7 @@ func (s *GateControl) fixCancelled(ctx context.Context, p config.Project, id mod
 				h.Reason, h.ID)})
 			return
 		}
-		if _, err := s.d.Owner.AskStuck(ctx, id); err != nil {
+		if _, err := s.d.Owner.AskStuck(ctx, id, model.StopGuard); err != nil {
 			log.ErrorContext(ctx, stuckAskFailed, "err", err)
 		}
 	})

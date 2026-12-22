@@ -346,6 +346,12 @@ a worker's own question stays open for the owner. `Widen allowed_paths` widens a
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
 
+The owner's note for the next run (OA-100..OA-102): `fanin answer --note` and `fanin task resume --note` append an
+`owner_note` event (detail: the trimmed note) in the transaction that queues the task, and refuse where the task is
+not `queued` afterwards, is a plan task (its planner takes no note; plan questions take feedback text), went stale (a stuck question whose task no longer is stuck, a task written during the answer) (`owner.ErrNoNextRun`, nothing recorded) or the note is blank (`owner.ErrEmptyNote`). `sched.spec` appends a
+`Note from the owner:` block (`prompt.OwnerNoteHeading`) with every note newer than the latest `run_started` of a run whose worker started (a pane is set),
+so a failed spawn keeps the note for the retry and exactly the next run carries it, once, a follow-up run of the same task included only if it is newer.
+
 An answered scope question stays the task's record (SC-28). An answer to a worker's scope question other than
 `Widen allowed_paths`, given by the owner or in the pane, binds every later run: `sched.spec` appends an `Owner answers
 (binding):` block (`prompt.OwnerAnswersHeading`), one `question → answer` line per such answer, to the run's prompt,

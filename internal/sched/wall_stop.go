@@ -41,6 +41,16 @@ func runsUsed(n, limit int) string {
 // both as work_saved before the stuck question is asked, so the question recommends from facts (SCENARIOS AW-51).
 // A run without a worktree or branch work closes plainly.
 func (s *Scheduler) closeSaving(ctx context.Context, p config.Project, run model.Run) {
+	tree, ok := s.savingTree(ctx, p, run)
+	if !ok {
+		s.closePane(ctx, p, run)
+		return
+	}
+	s.saveClosed(ctx, p, run, tree, nil)
+}
+
+// savingTree is the worktree whose work a pause of run saves; ok is false when there is none to save.
+func (s *Scheduler) savingTree(ctx context.Context, p config.Project, run model.Run) (worktree.Tree, bool) {
 	var tree worktree.Tree
 	var hasTree bool
 	task, err := s.d.Store.Task(ctx, run.TaskID)
@@ -50,12 +60,18 @@ func (s *Scheduler) closeSaving(ctx context.Context, p config.Project, run model
 	if err != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: read the task or worktree of a paused run; its pane closes without saving its work", "err", err)
 	}
-	if err != nil || !hasTree || s.d.Branches == nil || s.closing[run.ID] {
-		s.closePane(ctx, p, run)
-		return
-	}
+	return tree, err == nil && hasTree && s.d.Branches != nil && !s.closing[run.ID]
+}
+
+// saveClosed stops the worker of run, saves its work and records it; a review pause rp is then settled by the head
+// the save left on origin.
+func (s *Scheduler) saveClosed(ctx context.Context, p config.Project, run model.Run, tree worktree.Tree,
+	rp *reviewPause) {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.unwatch(run.ID)
+	if rp == nil {
+		// A review pause keeps its reported run, and a live run stays observed.
+		s.unwatch(run.ID)
+	}
 	h := handle(p.Name, run)
 	branch := cmp.Or(run.Branch, tree.Branch)
 	s.closing[run.ID], s.saving[run.TaskID] = true, true
@@ -65,6 +81,7 @@ func (s *Scheduler) closeSaving(ctx context.Context, p config.Project, run model
 		var attrs model.Attrs
 		if stopErr == nil {
 			detail, attrs = s.readSaved(ctx, p, run, tree.Path, branch)
+			detail = rp.readHead(ctx, s.d.Branches, tree.Path, branch, detail)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.closing, run.ID)
@@ -74,11 +91,12 @@ func (s *Scheduler) closeSaving(ctx context.Context, p config.Project, run model
 			}
 			if err := s.markClosed(ctx, run, stopErr); err != nil {
 				log.ErrorContext(ctx, paneCloseByHand, "agent", h.Agent, "pane", h.Pane, "err", err)
+				s.endUnsaved(ctx, run, rp)
 				s.reask(ctx, run.TaskID)
 				return
 			}
 			log.InfoContext(ctx, WorkerClosedLog, "agent", h.Agent, "pane", h.Pane)
-			s.recordSaved(ctx, p, run, detail, attrs)
+			s.recordSaved(ctx, p, run, detail, attrs, rp)
 		})
 	})
 }
@@ -104,21 +122,36 @@ func (s *Scheduler) readSaved(ctx context.Context, p config.Project, run model.R
 	return strings.Join(parts, "; "), model.Attrs{model.AttrCommits: strconv.Itoa(len(l.Commits))}
 }
 
-// recordSaved appends the work_saved of run and asks the stuck question in the same transaction.
+// recordSaved appends the work_saved of run and, in the same transaction, asks the stuck question or, for a review
+// pause rp whose head moved, sends the task back to its gate.
 func (s *Scheduler) recordSaved(ctx context.Context, p config.Project, run model.Run, detail string,
-	attrs model.Attrs) {
+	attrs model.Attrs, rp *reviewPause) {
+	regate := false
 	write := func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventWorkSaved, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: model.CapField(detail), Attrs: attrs})
+		if err != nil || rp == nil {
+			return err
+		}
+		regate, err = rp.settle(ctx, tx, run)
 		return err
 	}
+	defer func() {
+		if !regate {
+			s.unwatch(run.ID)
+		}
+	}()
 	var err error
 	if s.d.Owner != nil {
-		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, write)
+		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, model.StopOther, write)
 	} else {
 		err = s.d.Store.Transition(ctx, write)
 	}
 	if err != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, "sched: cannot record the saved work", "err", err)
+		return
+	}
+	if regate {
+		s.gateSaved(ctx, p, run, rp)
 	}
 }

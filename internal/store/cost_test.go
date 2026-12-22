@@ -107,6 +107,26 @@ func TestLedgerCost(t *testing.T) {
 		}
 	})
 
+	t.Run("OB-13_a_5_6_row_prices_from_its_day_and_older_ids_keep_their_price", func(t *testing.T) {
+		const newOpus = "claude-opus-5-6"
+		tab := costTable()
+		tab.Prices = append(tab.Prices, model.ListPrice{Model: newOpus, From: time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC),
+			Input: 4, CacheWrite: 5, CacheRead: 0.2, Output: 20})
+		s, clk := costRig(t, &tab)
+		book(t, s, model.TokenUsage{Model: costOpus, Phase: model.PhasePick, Label: usageLabel, TokenCount: million})
+		clk.Advance(time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC).Sub(costStart))
+		book(t, s, model.TokenUsage{Model: newOpus, Phase: model.PhasePlan, Label: costPlan, TokenCount: million})
+		book(t, s, model.TokenUsage{Model: costMystery, Phase: model.PhaseReview, Label: "review", TokenCount: million})
+		got := map[string]*float64{}
+		for _, g := range totals(t, s) {
+			got[g.Model] = g.USDEq
+		}
+		want := map[string]*float64{costOpus: usdOf(29.2), newOpus: usdOf(29.2), costMystery: nil}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("USD-eq per model (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("OB-13_a_price_change_on_its_day_leaves_earlier_rows_alone", func(t *testing.T) {
 		tab := costTable()
 		s, clk := costRig(t, &tab)

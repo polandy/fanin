@@ -209,9 +209,12 @@
 
 **SF-31**
 - The scheduler appends `queue_waiting` (attr `kind`, a wait kind) when the dominant reason a queued task waits
-  changes, paused projects included; the same kind again appends nothing. The derivation sums each queued stretch into
+  changes, paused projects included; the same kind again appends nothing. A kind this task had recorded within the last
+  minute is not recorded again (neither row nor event); it is recorded at the first pass after the minute if it still
+  holds, and a kind it did not have is recorded at once. A restart writes no duplicate, a failed write records neither
+  row nor event. Time within the minute counts under the last recorded kind. The derivation sums each queued stretch into
   `queued_by_kind` under the kind last named; a repeat of the same kind changes nothing.
-- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
+- Source: —. Test: `internal/sched/queue_wait_test.go`, `internal/store/queue_wait_test.go`, `internal/model/stats_derive_test.go`. Mark: CHANGES (#620).
 
 **SF-32**
 - A run holds a slot exactly as `model.HoldsSlot` says, from the task and run states of the log (run states from the
@@ -432,3 +435,12 @@
 - `breakdown --metric owner_touches` takes `by=cause`, `by=kind` and `by=project`; `by=cause` is refused for any other
   measure. `fanin stats report` prints one line with the touches, the touch-free share and the touches by cause.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).
+
+**SF-62**
+- `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` take `by=model` (the worker model) and
+  `by=size` (the task size class). For tokens a merged task counts in every model that ran it, with the tokens of that
+  model's runs; the other two count the task under the model of its first run that names one. A run's model comes from its worker
+  rows only; review and arbiter tokens count in that run's tokens. A project set keeps
+  other projects' tokens and runs out. The Stats view's Routing card shows both splits.
+- Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
+  `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).

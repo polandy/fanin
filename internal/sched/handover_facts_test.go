@@ -45,6 +45,41 @@ type fakeBranchWork struct {
 	salvages   []savedWork
 	// hold, when set, keeps Salvage from answering until it is closed.
 	hold chan struct{}
+	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it.
+	tip      string
+	onPush   func()
+	pushErr  error
+	unpushed []savedWork
+	// remote and remoteErr answer RemoteHead.
+	remote    string
+	remoteErr error
+}
+
+func (f *fakeBranchWork) PushUnpushed(_ context.Context, tree, branch string) (string, bool, error) {
+	offLoop("BranchWork.PushUnpushed")
+	if f.onPush != nil {
+		f.onPush()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unpushed = append(f.unpushed, savedWork{tree: tree, branch: branch})
+	head := f.tip
+	f.tip = ""
+	return head, head != "", f.pushErr
+}
+
+func (f *fakeBranchWork) RemoteHead(context.Context, string, string) (string, error) {
+	offLoop("BranchWork.RemoteHead")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.remote, f.remoteErr
+}
+
+// pushScans lists the PushUnpushed calls so far.
+func (f *fakeBranchWork) pushScans() []savedWork {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.unpushed)
 }
 
 func (f *fakeBranchWork) Changed(context.Context, config.Project, string) ([]string, error) {

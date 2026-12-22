@@ -14,7 +14,7 @@ import (
 )
 
 func question(task model.TaskID) model.OwnerQuestion {
-	return model.OwnerQuestion{
+	return model.OwnerQuestion{Cause: model.StopOther,
 		TaskID: task, RunID: "r1", Question: "proj-a: ship the cache now or after the audit?",
 		Options:     []model.Option{{Label: nowLabel, Description: "ships today"}, {Label: laterLabel}},
 		Recommended: 0,
@@ -259,7 +259,7 @@ func TestCloseTaskQuestions(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
 	createTasks(t, s, "t1")
-	stuck := model.OwnerQuestion{TaskID: "t1", Kind: model.QuestionStuck, Question: "t1 waits on failed t0",
+	stuck := model.OwnerQuestion{Cause: model.StopOther, TaskID: "t1", Kind: model.QuestionStuck, Question: "t1 waits on failed t0",
 		Options: []model.Option{{Label: "release"}, {Label: "cancel"}}}
 	var stuckID, transcriptID string
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {

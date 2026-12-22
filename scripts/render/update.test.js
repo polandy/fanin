@@ -1,0 +1,226 @@
+'use strict';
+// SCENARIOS UI-R61 to UI-R63: the update banner of a page older than the daemon, against a stub daemon and the page clock.
+const test = require('node:test');
+const assert = require('node:assert');
+const { chromium } = require('playwright');
+const H = require('./helpers.js');
+
+const MINUTE_MS = 60 * 1000;
+// PAST_MINUTE_MS also covers the real time the page clock lets pass between the load and the first tick.
+const PAST_MINUTE_MS = MINUTE_MS + 2000;
+const AXE = require.resolve('axe-core/axe.min.js');
+const DESKTOP = { width: 1280, height: 800 };
+const OVERFLOW_VIEWPORTS = [{ width: 360, height: 800 }, { width: 390, height: 844 }, { width: 1194, height: 834 }];
+
+const health = (commit, version = 'v1') => ({ status: 200, body: { status: 'ok', version, commit } });
+
+const snapshotOf = () => H.snapshotOf({
+  tasks: [H.task('ask', 'p', 'needs_owner')],
+  questions: [H.question('qq1', 'ask', { allow_text: true })],
+});
+
+async function setup(t) {
+  const daemon = await H.startDaemon({ snapshot: snapshotOf });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+  // stub is GET /api/v1/health of the pages: {status, body} or {abort: true}; reads counts the requests.
+  const stub = { answer: health('aaa'), reads: 0 };
+  return { daemon, browser, stub, serve: (a) => { stub.answer = a; } };
+}
+
+// withHealthPage opens a page with the health stub in place before its first read and a controlled clock.
+async function withHealthPage(browser, daemon, stub, { hash, ready, ...ctx }, fn) {
+  const context = await browser.newContext({ reducedMotion: 'reduce', ...ctx });
+  try {
+    await context.route('**/api/v1/health', (route) => {
+      stub.reads++;
+      const a = stub.answer;
+      return a.abort ? route.abort() : route.fulfill({ status: a.status, json: a.body });
+    });
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.clock.install();
+    await page.goto(daemon.base + '/' + hash);
+    await page.waitForSelector(ready);
+    await fn({ page, errors });
+  } finally { await context.close(); }
+}
+
+// checked waits until the page has handled its n-th build read, so an absent banner is a real answer.
+const checked = (page, n) => page.locator(`#update[data-checks="${n}"]`).waitFor({ state: 'attached' });
+
+// nextCheck lets a minute pass and waits for the n-th build read.
+async function nextCheck(page, n) {
+  await page.clock.runFor(PAST_MINUTE_MS);
+  await checked(page, n);
+}
+
+// open loads the pipeline and waits for the first build read.
+async function open(browser, daemon, stub, fn, opts = {}) {
+  await withHealthPage(browser, daemon, stub, { hash: '#pipeline', ready: '#pipe[data-ready]', viewport: DESKTOP, ...opts }, async (p) => {
+    await checked(p.page, 1);
+    await fn(p);
+  });
+}
+
+test('UI-R61 the same build shows no banner, a different one offers Reload and never reloads by itself', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  await open(browser, daemon, stub, async ({ page, errors }) => {
+    const banner = page.locator('#update');
+    await nextCheck(page, 2);
+    assert.strictEqual(await banner.isHidden(), true, 'the same build offers nothing');
+    assert.strictEqual(await page.locator('#build-id').textContent(), 'build v1 aaa');
+    await page.evaluate(() => { window.loadedOnce = true; });
+    serve(health('bbb'));
+    await nextCheck(page, 3);
+    assert.strictEqual(await banner.isVisible(), true);
+    assert.match(await banner.innerText(), /^Update\s+A new version is available/);
+    assert.strictEqual(await page.locator('#build-id').textContent(), 'build v1 aaa', 'the footer keeps the build of this page');
+    await nextCheck(page, 4);
+    assert.strictEqual(await page.evaluate(() => window.loadedOnce), true, 'the page did not reload by itself');
+    await Promise.all([page.waitForEvent('load'), banner.getByRole('button', { name: 'Reload' }).click()]);
+    assert.strictEqual(await page.evaluate(() => window.loadedOnce), undefined, 'Reload loads the page again');
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R61 an open dialog stays open with its half-written answer when the banner appears', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  await open(browser, daemon, stub, async ({ page }) => {
+    await page.evaluate(() => document.querySelector('.node[data-id="ask"]').click());
+    const text = page.locator('#drawer form.free textarea');
+    await text.fill('half an ans');
+    serve(health('bbb'));
+    await nextCheck(page, 2);
+    assert.strictEqual(await page.locator('#update').isVisible(), true);
+    assert.strictEqual(await page.locator('#drawer').evaluate((d) => d.open), true);
+    assert.strictEqual(await text.inputValue(), 'half an ans');
+    assert.strictEqual(await text.evaluate((n) => n === document.activeElement), true, 'the caret stays in the answer');
+  }, { viewport: { width: 1194, height: 834 } });
+});
+
+test('UI-R61 the banner fits the phone and tablet widths and its buttons are reachable', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  for (const viewport of OVERFLOW_VIEWPORTS) {
+    serve(health('aaa'));
+    await withHealthPage(browser, daemon, stub, { hash: '#queue', ready: '#main > *', viewport, hasTouch: true }, async ({ page }) => {
+      await checked(page, 1);
+      serve(health('bbb'));
+      await nextCheck(page, 2);
+      const fit = await page.evaluate(() => {
+        const root = document.documentElement;
+        const nodes = [...document.querySelectorAll('#update, #update *')];
+        return { scroll: root.scrollWidth - root.clientWidth, past: nodes.filter((n) => n.getBoundingClientRect().right > root.clientWidth).length };
+      });
+      assert.deepStrictEqual(fit, { scroll: 0, past: 0 }, `${viewport.width}px`);
+      for (const name of ['Reload', 'Dismiss']) {
+        const button = page.locator('#update').getByRole('button', { name });
+        const box = await button.boundingBox();
+        assert.ok(box.height >= 44 && box.width >= 44, `${name} at ${viewport.width}px is a 44 px target, is ${box.width}x${box.height}`);
+        await button.click({ trial: true });
+      }
+    });
+  }
+});
+
+test('UI-R61 axe-core finds no violation with the banner shown, at desktop and phone width', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  for (const viewport of [DESKTOP, OVERFLOW_VIEWPORTS[1]]) {
+    serve(health('aaa'));
+    await withHealthPage(browser, daemon, stub, { hash: '#queue', ready: '#main > *', viewport, bypassCSP: true }, async ({ page }) => {
+      await checked(page, 1);
+      serve(health('bbb'));
+      await nextCheck(page, 2);
+      assert.strictEqual(await page.locator('#update').isVisible(), true);
+      await page.addScriptTag({ path: AXE });
+      // the page clock is faked, and axe yields through timers.
+      await page.clock.resume();
+      const violations = await page.evaluate(async () => (await window.axe.run(document, { resultTypes: ['violations'] })).violations
+        .map((v) => v.id + ': ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')));
+      assert.deepStrictEqual(violations, [], `${viewport.width}px`);
+    });
+  }
+});
+
+test('UI-R62 Dismiss hides the banner until the build changes again', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  await open(browser, daemon, stub, async ({ page }) => {
+    const banner = page.locator('#update');
+    serve(health('bbb'));
+    await nextCheck(page, 2);
+    await banner.getByRole('button', { name: 'Dismiss' }).click();
+    assert.strictEqual(await banner.isHidden(), true);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'main', 'focus leaves the hidden button');
+    await nextCheck(page, 3);
+    assert.strictEqual(await banner.isHidden(), true, 'the dismissed build stays dismissed');
+    serve(health('ccc'));
+    await nextCheck(page, 4);
+    assert.strictEqual(await banner.isVisible(), true);
+    serve(health('aaa'));
+    await nextCheck(page, 5);
+    assert.strictEqual(await banner.isHidden(), true, 'a rollback to the build of this page needs no reload');
+    serve(health('ddd'));
+    await nextCheck(page, 6);
+    await banner.getByRole('button', { name: 'Reload' }).focus();
+    serve(health('aaa'));
+    await nextCheck(page, 7);
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'main', 'a rollback moves the focus too');
+  });
+});
+
+test('UI-R63 an unreadable or unknown build shows no banner and no error', async (t) => {
+  const { daemon, browser, stub, serve } = await setup(t);
+  await open(browser, daemon, stub, async ({ page, errors }) => {
+    const banner = page.locator('#update');
+    const unreadable = [
+      { status: 500, body: H.apiError('internal', 'broken') },
+      { abort: true },
+      { status: 200, body: { status: 'ok' } },
+      health(''),
+      health('unknown', 'dev'),
+    ];
+    let n = 1;
+    for (const a of unreadable) {
+      serve(a);
+      await nextCheck(page, ++n);
+      assert.strictEqual(await banner.isHidden(), true, JSON.stringify(a));
+      assert.strictEqual(await page.locator('#notice').isHidden(), true, JSON.stringify(a));
+    }
+    serve(health('bbb'));
+    await nextCheck(page, ++n);
+    assert.strictEqual(await banner.isVisible(), true, 'the next readable build still counts');
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R63 reconnects read the build at most once a minute and a hidden tab does not read it', async (t) => {
+  const { daemon, browser, stub } = await setup(t);
+  await open(browser, daemon, stub, async ({ page }) => {
+    // reconnect reopens the event stream the way the network coming back does, and waits until it is open.
+    const reconnect = async () => {
+      const opens = daemon.state.streamReqs.length;
+      const answered = page.waitForResponse((r) => r.url().includes('/api/v1/events'));
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await answered;
+      assert.ok(daemon.state.streamReqs.length > opens);
+    };
+    // a paused clock fires no tick on its own, so each read below has one cause.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now()) + 1000);
+    for (let i = 0; i < 5; i++) await reconnect();
+    assert.strictEqual(stub.reads, 1);
+    // setSystemTime moves the clock without firing the page's timers, so only the reconnect can ask.
+    await page.clock.setSystemTime(await page.evaluate(() => Date.now()) + PAST_MINUTE_MS);
+    await reconnect();
+    await checked(page, 2);
+    const visibility = (state) => page.evaluate((s) => Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s }), state);
+    await visibility('hidden');
+    await page.clock.runFor(3 * PAST_MINUTE_MS);
+    await reconnect();
+    assert.strictEqual(stub.reads, 2);
+    await visibility('visible');
+    await page.clock.runFor(1000);
+    await checked(page, 3);
+    assert.strictEqual(stub.reads, 3);
+  });
+});

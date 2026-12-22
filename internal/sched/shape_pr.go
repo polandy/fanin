@@ -87,11 +87,12 @@ func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.E
 		}
 		return s.host.pushedReport(ctx, p, task, run)
 	}
-	return s.host.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
+	return s.host.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
 		model.ResultDonePR))
 }
 
-// checkHead reads the PR once in the background; headRead checks its head before the gate (SCENARIOS GH-14).
+// checkHead pushes the commits the worker left unpushed, then reads the PR once, both in the background; headRead
+// checks its head before the gate (SCENARIOS GH-14, GH-100).
 func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	if s.d.Gates == nil {
 		return s.host.startGate(ctx, p, run, pr, nil)
@@ -102,27 +103,60 @@ func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.host.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
+	}
+	push, err := s.host.reportPushOf(ctx, p, run)
+	if err != nil {
+		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
-		head, err := r.PR(ctx, target.Repo, target.Number)
+		var head forge.PR
+		var err error
+		pushed, pushErr := push(ctx)
+		if pushErr == nil {
+			head, err = r.PR(ctx, target.Repo, target.Number)
+		}
 		s.host.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
 				return
 			}
-			if err == nil {
-				delete(s.headReads, run.TaskID)
-				err = s.headRead(ctx, p, run, pr, head)
-			} else {
-				err = s.headUnreadable(ctx, p, run, ref, err)
-			}
+			err := s.headAnswered(ctx, p, run, pr, ref, headAnswer{pushed: pushed, pushErr: pushErr, head: head, err: err})
 			if err != nil {
 				s.host.fail(ctx, fmt.Errorf("sched: check the head of %s of %s: %w", ref, run.TaskID, err))
 			}
 		})
 	})
 	return nil
+}
+
+// headAnswer is what the background half of checkHead brought back: the push, then the PR read (err).
+type headAnswer struct {
+	pushed  expectedHead
+	pushErr error
+	head    forge.PR
+	err     error
+}
+
+// headAnswered takes the answer of checkHead on the loop: a failed push asks the owner, a failed read or a forge
+// behind the pushed head reads again, any other head goes to headRead (SCENARIOS GH-100).
+func (s *GateControl) headAnswered(ctx context.Context, p config.Project, run model.Run, pr int, ref string,
+	a headAnswer) error {
+	if a.pushErr != nil {
+		return s.unpushedLeft(ctx, p, run, ref, a.pushErr)
+	}
+	if a.pushed.sha != "" {
+		s.expected[run.TaskID] = a.pushed
+	}
+	err := a.err
+	if err == nil {
+		err = s.behind(run, a.head)
+	}
+	if err != nil {
+		return s.headUnreadable(ctx, p, run, ref, err)
+	}
+	delete(s.headReads, run.TaskID)
+	return s.headRead(ctx, p, run, pr, a.head)
 }
 
 // headRead blocks a PR whose head is the base or another task's; else the run adopts the
@@ -140,7 +174,7 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 		return s.host.askForeignHead(ctx, p, run, pr, head.HeadBranch, why)
 	}
 	if why != "" {
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	if err := s.host.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
 		return err
@@ -173,11 +207,11 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		return err
 	}
 	if res.Draft {
-		return s.awaitGo(ctx, p, run, v, res, res.String()+"; "+DraftNote)
+		return s.awaitGo(ctx, p, run, v, res, model.StopOther, res.String()+"; "+DraftNote)
 	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
-		return s.host.blockAnalysis(ctx, p, run, ref+" "+res.String())
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+res.String())
 	}
 	if auto && (IsReleaseBranch(p, run.Branch) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
 		auto, note = false, ReleaseNote
@@ -244,10 +278,10 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 		if s.host.verifySettling(run.TaskID, res) {
 			return s.host.awaitVerifyStatus(ctx, p, run, pr, res)
 		}
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseOwner:
 		s.host.bindReady(run.TaskID, res.Head)
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseClash:
 		return s.host.clashRed(ctx, p, cur, pr, res)
 	case gate.CauseUnposted:
@@ -255,7 +289,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 	case gate.CauseOutage:
 		return s.host.forgeOutage(ctx, p, run, pr, res)
 	default:
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	return s.fixRed(ctx, p, run, cur, pr, res, redWhy{why: why, paused: paused})
 }

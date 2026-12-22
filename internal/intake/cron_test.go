@@ -377,3 +377,19 @@ func TestCronGrace(t *testing.T) {
 		}
 	})
 }
+
+func TestCronIsNeverRefusedIN26(t *testing.T) {
+	t.Run("IN-26_a_thin_cron_task_is_queued", func(t *testing.T) {
+		cfg := cronConfig()
+		cfg.Projects[0].Intake = config.Intake{MinTextChars: thinMin, Strict: true}
+		c, clk, st := newCron(t, cfg)
+		if err := c.Arm(context.Background()); err != nil {
+			t.Fatalf("Arm: %v", err)
+		}
+		clk.Advance(cronEvery)
+		fire(t, c)
+		if ids := taskIDs(t, st); len(ids) != 1 {
+			t.Errorf("tasks = %v; want one", ids)
+		}
+	})
+}

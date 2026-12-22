@@ -200,7 +200,7 @@ func (s *Scheduler) triaged(ctx context.Context, p config.Project, run model.Run
 	case triage.ClassBrief, triage.ClassEnvironment:
 		detail := TriageLead + string(class) + ": " + diag + TriageEvidence + cmp.Or(res.RedKey, res.String()) +
 			TriageRecommended + triageFix[class] + triageThenResume
-		return s.askOwnerAttrs(ctx, p, cur, model.Attrs{model.AttrResume: model.AttrTrue},
+		return s.askOwnerAttrs(ctx, p, cur, model.StopOther, model.Attrs{model.AttrResume: model.AttrTrue},
 			func(ctx context.Context, tx *store.Tx) (string, error) {
 				_, err := tx.AppendEvent(ctx, triageEvent(p, cur, class, res.Head, diag))
 				return BlockedDetail + cur.Worker.Agent + ": " + detail, err

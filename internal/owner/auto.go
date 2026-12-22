@@ -55,7 +55,7 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	}
 	label := q.Options[q.Recommended].Label
 	if _, err := s.answerStuck(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1, Text: label},
-		true); err != nil {
+		true, ""); err != nil {
 		return err
 	}
 	return nil
@@ -68,7 +68,7 @@ func autoRefusal(q model.OwnerQuestion, task model.Task, done int) string {
 		return "is already closed"
 	case q.Kind != model.QuestionStuck:
 		return fmt.Sprintf("is a %s question", q.Kind)
-	case !q.Retryable:
+	case q.Cause != model.StopTransient:
 		return "has a cause a retry cannot clear"
 	case !slices.Contains(autoOptions, q.Options[q.Recommended].Label):
 		return fmt.Sprintf("recommends %q", q.Options[q.Recommended].Label)

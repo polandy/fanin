@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -19,7 +20,7 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 		return derr
 	}
 	s.headReads[run.TaskID]++
-	if forge.Transient(err) && s.headReads[run.TaskID] < gate.MaxReadErrors {
+	if (forge.Transient(err) || errors.Is(err, errHeadBehind)) && s.headReads[run.TaskID] < gate.MaxReadErrors {
 		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.headReads[run.TaskID] - 1))
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: head read failed, reading again", "pr", ref,
 			"reads", s.headReads[run.TaskID], "err", err)
@@ -29,7 +30,7 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 		})
 	}
 	delete(s.headReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
 }
 
 // fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.
@@ -69,5 +70,5 @@ func (s *GateControl) filesUnreadable(ctx context.Context, p config.Project, run
 		})
 	}
 	delete(s.filesReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, FilesUnreadDetail+ref+": "+err.Error())
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, FilesUnreadDetail+ref+": "+err.Error())
 }

@@ -46,7 +46,7 @@ type reconcileHost interface {
 	adoptLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error
 	adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, asked bool) error
 	afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd
-	askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error
+	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	beginMerge(ctx context.Context, j mergeJob) error
 	evaluateLearn(ctx context.Context)
 	fail(ctx context.Context, err error)
@@ -73,7 +73,8 @@ type reconcileHost interface {
 	resumeBlocked(ctx context.Context, p config.Project, t model.Task) error
 	sampleRows(ctx context.Context)
 	stopping() bool
-	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState, detail string) error
+	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState, cause model.StopCause,
+		detail string) error
 	transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
 	ungated(ctx context.Context, p config.Project, task model.Task, runs []model.Run) error
 	watch(ctx context.Context, project string, run model.Run)
@@ -84,6 +85,7 @@ type reconcileHost interface {
 	gateStates() map[model.TaskID]gate.State
 	heldMerges() map[model.TaskID]mergeJob
 	isPicking(id model.TaskID) bool
+	awaitsHead(run model.Run) bool
 	projectList() []config.Project
 	retryPending() map[retryKey]uint64
 	savedLoops() map[model.TaskID]store.LoopState

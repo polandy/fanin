@@ -14,7 +14,7 @@ import (
 // stuckOf asks the stuck question of t1 in its current state and returns its ID.
 func (e *env) stuckOf(t *testing.T) string {
 	t.Helper()
-	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+	if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || !asked {
 		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 	}
 	qs := e.openOf(t, taskID)
@@ -124,7 +124,7 @@ func TestAutoAnswerRefused(t *testing.T) {
 		{"OA-25_a_wait_on_a_failed_task_is_never_released_automatically", func(t *testing.T, e *env) string {
 			e.dependent(t)
 			e.to(t, "", model.TaskFailed)
-			if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
+			if asked, err := e.svc.AskStuck(context.Background(), nextID, model.StopOther); err != nil || !asked {
 				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 			}
 			return e.openOf(t, nextID)[0].ID
@@ -145,9 +145,9 @@ func TestAutoAnswerRefused(t *testing.T) {
 				if err := tx.SetTaskState(ctx, nextID, model.TaskRunning, ""); err != nil {
 					return err
 				}
-				return tx.SetTaskStateRetryable(ctx, nextID, model.TaskPaused, "", e.retryable)
+				return tx.SetTaskStateCause(ctx, nextID, model.TaskPaused, stopCause(e.retryable), "")
 			})
-			if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
+			if asked, err := e.svc.AskStuck(context.Background(), nextID, model.StopOther); err != nil || !asked {
 				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 			}
 			return e.openOf(t, nextID)[0].ID
@@ -210,8 +210,8 @@ func TestAutoAnswerNeedsRetryable(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if q.Retryable || q.Options[q.Recommended].Label != StuckCancel {
-			t.Errorf("question retryable %v recommends %q, want false and %q", q.Retryable,
+		if (q.Cause == model.StopTransient) || q.Options[q.Recommended].Label != StuckCancel {
+			t.Errorf("question retryable %v recommends %q, want false and %q", (q.Cause == model.StopTransient),
 				q.Options[q.Recommended].Label, StuckCancel)
 		}
 		if err := e.svc.AutoAnswer(context.Background(), qid); !errors.Is(err, ErrAutoRefused) {

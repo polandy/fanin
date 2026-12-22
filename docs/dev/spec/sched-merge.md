@@ -35,7 +35,21 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
+  update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
+  scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
+  counts nothing. A go for the old head is dropped, as after any branch update. Once the head changed, `OnlyMerges`
+  from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
+  cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
+  base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
+  and the update may be sent again. An update refused as `forge.ErrHeadMoved` is judged the same way. The remembered
+  sync is in memory only: after a restart the update may be sent once more, and its answer is judged by comparing the
+  PR's head with the gated one, where a head that has not changed counts.
+  Every merge fanind gives up, whether for the moved heads, a refused or failed merge, an unreadable re-gate, the last
+  conflict run or a spent merge lease, asks the owner with the attr `merge_given_up` on the `task_state` event, which
+  frees the task's lane (CH-77). A failed pre-go check, a wait for the go and a failed post-merge hook do not carry it.
+  A PR the forge
   refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
   with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
   mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
@@ -244,6 +258,35 @@ release PR (`IsReleaseBranch` or the milestone release role). Its hold_set arms 
 hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLog`) and keeps the hold; the timer
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
+
+### Bot PRs under a hold (MG-38)
+
+The forge's auto-merge knows no hold, so `bot_hold.go` switches it off on bot PRs while a `ci` or `release` hold stands
+and restores it afterwards. The alternative, a pending commit status fanind owns, holds a PR only where branch
+protection requires it, and then needs a post on every head of every PR: a fanind outage would block the whole repo.
+
+`holdBots` runs at the start, on `hold_set` and on `hold_lifted`. While such a hold stands or a setting is still owed
+it arms the project timer `TimerBotHold` (`BotHoldRecheck`, 2 min) and starts one `botPass` per project off the loop; a
+call while one runs makes another follow. A pass compares the bot PRs (`Deps.Bots`) with the holds as they stand at
+that moment, so every lift path, overlapping holds and a restart need no code of their own:
+
+- A bot PR into the base with auto-merge on, stopped by a hold: its setting goes into `bot_holds` (migration 0113),
+  then auto-merge is switched off. A crash in between loses no setting.
+- A stored setting whose PR no hold stops: it is set again, then its row is deleted. A PR whose auto-merge is on
+  already only loses the row. A PR missing from the list is read first; only a merged or closed one loses its row
+  without a restore.
+
+A hold spares the PR it waits for, the rule of `Hold.StopsMerge`: the release PR, or the fix task's PR. Stopping it
+would keep the hold from ever lifting. A bot PR is one whose author GitHub marks as an app (`is_bot`); a bot that runs
+under a user account is not seen, and auto-merge a person set on their own PR is left alone. On Gitea `Deps.Bots`
+answers `forge.ErrNoAutoMerges` and nothing is switched ([forge](forge.md)).
+
+A refused forge call is logged (`BotHoldFailedLog`), keeps its row and is tried again on the timer. The owner gets one
+note per project until a pass succeeds; a network failure or a rate limit is only logged. The timer disarms once no
+hold stands, no setting is owed and no pass runs. These gaps stay: a bot PR can still merge before the first pass that
+sees its auto-merge on (at most `BotHoldRecheck` for one opened or switched on during the hold); a bot that merges by
+its own API call, without the forge's auto-merge, is not stopped; and auto-merge that a person switches off during the
+hold comes back on the lift.
 
 ## Cleanup after the merge (MG-7)
 

@@ -50,5 +50,5 @@ func (s *Scheduler) headClaim(ctx context.Context, p config.Project, run model.R
 // askForeignHead asks the owner to adopt the unclaimed head of pr or to close the PR; no retry gate can help (GH-64).
 func (s *Scheduler) askForeignHead(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) error {
 	attrs := model.Attrs{model.AttrAdoptBranch: head, model.AttrAdoptPR: strconv.Itoa(pr)}
-	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(BlockedDetail+run.Worker.Agent+": "+why))
+	return s.askOwnerAttrs(ctx, p, run, model.StopOther, attrs, fixedDetail(BlockedDetail+run.Worker.Agent+": "+why))
 }

@@ -220,16 +220,30 @@ func TestSquashMerge(t *testing.T) {
 			t.Errorf("err = %v, want ErrHeadMoved", err)
 		}
 	})
-	t.Run("MG-6_a_422_for_an_expected_head_sha_mismatch_is_a_moved_head", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1,
-			Stderr: "gh: Expected head sha didn't match current head ref. (HTTP 422)"})
-		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
-			t.Errorf("err = %v, want ErrHeadMoved", err)
-		}
-	})
+	for _, tc := range []struct {
+		name, stderr string
+		moved        bool
+	}{
+		{"MG-6_a_422_for_an_expected_head_sha_mismatch_is_a_moved_head",
+			"gh: Expected head sha didn't match current head ref. (HTTP 422)", true},
+		{"MG-6_a_422_with_a_typographic_apostrophe_is_a_moved_head",
+			"gh: expected head sha didn\u2019t match current head ref. (HTTP 422)", true},
+		{"MG-6_another_422_is_a_plain_error", "gh: Validation Failed (HTTP 422)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+			r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: tc.stderr})
+			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+			err := c.SquashMerge(context.Background(), squash)
+			if err == nil || !strings.Contains(err.Error(), tc.stderr) {
+				t.Fatalf("err = %v, want it to keep %q", err, tc.stderr)
+			}
+			if got := errors.Is(err, forge.ErrHeadMoved); got != tc.moved {
+				t.Errorf("errors.Is(%v, ErrHeadMoved) = %t, want %t", err, got, tc.moved)
+			}
+		})
+	}
 	t.Run("MG-6_non_network_failure_is_not_retried", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})

@@ -1,9 +1,10 @@
 # Intake
 
-Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/webhook_routes.go`,
+Status: implemented in `internal/intake`, `internal/api/task_routes.go`, `internal/api/task_check_routes.go`,
+`internal/api/webhook_routes.go`,
 `cmd/fanin/cmd_task.go` and `cmd/fanind/intake.go`. Direction: [concept](../concept.md), Intake. Every source
 produces the same `intake.TaskRequest`: the CLI, the signed webhooks, cron and release deploys
-(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-13, DR-1, DR-2, PL-1.
+(`triggers.yaml`, see [config](config.md#triggersyaml)). Scenarios: IN-1 to IN-29, DR-1, DR-2, PL-1.
 
 ## TaskRequest
 
@@ -38,7 +39,9 @@ task detail still carries the whole first line, for a cut title with or without 
 - A task text that says it needs another task ("Needs <title> on main", "after <id>"; `model.NamedPredecessors`) and
   names (by ID or whole title of at least two words, never a fragment or a single word) an open task of the project that `After` lacks is `ErrInvalid`, naming the task and `--after` (IN-6). Import
   goes through the same check.
-- An explicit `ID` that exists is `ErrExists`; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
+- An explicit `ID` that exists is `ErrExists`, checked before the `after` ids and the findings, so a re-import
+  skips it however thin it is; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
+- A checked task (`Check`) with a thin-task finding is refused unless `AcceptWarnings` is set (IN-26, see below).
 - `intake.Queue` runs these checks and creates the task in a caller's transaction; an approved plan queues its tasks
   through it (PL-4).
 - `Replaces` names a failed or canceled task the new one supersedes through `owner.SupersedeTx` in the same
@@ -52,8 +55,10 @@ The API maps these to 400, 404 and 409; `fanin task add` turns a 400 into a usag
 
 ## Thin-task check (SCENARIOS IN-14 to IN-18)
 
-`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks`, so `fanin task add`,
-`fanin task import` and the web form take it. Webhooks, cron, release deploys, plans and follow-ups do not. `Queue`
+`TaskRequest.Check` turns on the thin-task check; the API sets it for `POST /api/v1/tasks` and its dry run
+`POST /api/v1/tasks/check`, so `fanin task add`, `fanin task import`, the web form, the owner MCP and the queue MCP
+take it. Webhooks, cron, release deploys, plans, review follow-ups and scope replacements do not and are never
+refused (IN-26). `Queue`
 runs it on an owner task text (an analysis or a plan has none) after `Validate`, with the project's `intake` block
 (`min_text_chars`, default 600, 0 turns the length check off; `strict`, default false). The findings, each a
 `model.IntakeWarning{Code, Message}` with the code a constant of the package:
@@ -65,6 +70,16 @@ runs it on an owner task text (an analysis or a plan has none) after `Validate`,
 | `no_tests` | no line contains the word test, tests, testing or test-first |
 | `no_docs` | no line contains doc, docs, documentation, readme, spec or adr |
 | `no_recommended_model` | no line contains "Recommended model" |
+| `after_done` | an `after` task is `done` or `canceled` (IN-28) |
+| `path_missing` | an `allowed_paths` entry the request names matches no tracked file or directory and its parent directory does not exist (IN-28) |
+
+`after_done` skips a `done` task that is an earlier line of the same chain file (`<project>-<file>-<line>`): a
+re-import waits on it by construction. `path_missing` reads the files git tracks in the project's clone (a directory
+exists when it holds one). An entry passes when it matches a file or directory, or when the directory above it
+exists, so a new file or a new directory is "will be created"; a trailing `/` or `/**` is ignored for that. The
+`default_allowed_paths` of the project are not checked. When the files cannot be listed (the listing fails, or the
+project runs on another host) no path is checked and the task carries the notice `paths_unchecked`, which refuses
+nothing; a bracket entry still needs the listing (SC-13).
 
 ### Default scope (scenarios IN-22 to IN-23)
 
@@ -76,12 +91,36 @@ counts it as a finding. An explicit `allowed_paths` replaces the default and is 
 plans and sources without the check get no default. The key is validated like `--allow` at load and is live: a
 reload changes the default for later tasks only (IN-22, IN-23).
 
-- Not strict: the task is queued and the findings are stored on it (`tasks.intake_warnings`, JSON), returned as
-  `warnings` by the API and printed by the CLI on stderr, one `warning:` line each (IN-14).
-- Strict: any finding is `ErrInvalid` (400) that names every code and message; nothing is queued (IN-15).
+- A finding refuses the task: `ErrInvalid` (400) naming every code and message, which says the fix; nothing is
+  queued and no event is written (IN-26). `AcceptWarnings` (`accept_warnings`, `--accept-warnings`) queues it: the
+  findings are stored on it (`tasks.intake_warnings`, JSON), returned as `warnings` by the API and printed by the CLI
+  on stderr, one `warning:` line each (IN-14).
+- Strict: any finding is refused, `AcceptWarnings` or not (IN-15). A notice is never a finding.
 - A `--fix-for` task takes the same rules (IN-17). The task read and the web task view show the stored
   `warnings`; `fanin overview` shows `intake warnings (n)` for the project's queued and backlog tasks that carry
   them (IN-18; a `default_allowed_paths` notice counts there as none and the web task page shows it as a note apart from the warnings, IN-22). An edit keeps the stored warnings; its own thin-text check (IN-10) is separate.
+
+## Dry run and repo tree (SCENARIOS IN-24, IN-25)
+
+The web form's live check and path picker ([ui](ui.md#new-task-scenarios-ui-r23-ui-r59)) read intake itself, so the
+browser carries no copy of a rule.
+
+- **Dry run.** `Service.Check(ctx, r)` runs the bracket check and `Queue` with the thin-task check on in one
+  transaction and always rolls it back: nothing is queued, no ID is taken, no event is written. It answers
+  `Checked{Warnings, Lane, Strict}`: the findings and the `default_allowed_paths` notice `Queue` would store and the
+  lane it would set. Under `intake.strict` the findings are no error here but the answer with `Strict` set (the
+  strict refusal is a `ThinError`, which wraps `ErrInvalid` and carries them); every other refusal is the error
+  `Enqueue` would return for another reason. `Checked.Refusal(accept)` is the refusal the findings would give the
+  add. `POST /api/v1/tasks` with `dry_run` answers the same as `POST /api/v1/tasks/check` (IN-27), which takes the body of `POST /api/v1/tasks`, maps refusals the same
+  way (400, 404, 409) and answers `wire.TaskCheck` (`warnings`, always a list; `lane`; `strict`) with 200. The form
+  makes the owner confirm findings before it queues and then sends `accept_warnings`.
+- **Repo tree.** `Service.Paths(ctx, project, prefix)` lists the directory of `prefix` up to its last `/`: the
+  entries whose name starts with the rest, directories (ending in `/`, with the count of tracked files below) first,
+  then files, each sorted, at most `MaxPathEntries` (50) with `Truncated` set past it. The files are the
+  `TrackedFiles` lister's (`git ls-files` of the project's clone, the one behind the bracket check, SC-13). An unknown
+  project is `ErrUnknownProject`; a project on another host, or a service without a lister, is `ErrNoTree` naming the
+  host; a failed listing is the lister's error. `GET /api/v1/projects/{p}/paths?prefix=` maps them to 404, 409 and
+  500 and answers `wire.PathList` (`prefix`, `entries`, `truncated`).
 
 ## Edit a queued task (SCENARIOS IN-7..IN-13)
 
@@ -112,7 +151,11 @@ title when the title was the one derived from the old text; an own title stays.
 `fanin task import <file> --project P` reads one `model|task` per line. `#` and blank lines are skipped but counted.
 A task's ID is `<project>-<file name without extension>-<line number>`, and each task is `After` the previous one
 (CH-1). Importing a changed file again skips the IDs that exist and adds only the new lines (`intake.Import`
-counts `added` and `skipped`); an edited existing line is not updated. A line without `|` or without a task is a
+counts `added` and `skipped`); an edited existing line is not updated. `intake.Import` first dry-runs every line
+(`intake.Lint`, a `after` on an earlier line that is not queued yet left out) and queues none when one is refused;
+the error names each refused line (IN-29). A line
+that names an earlier, not yet queued line it does not wait on is refused too. A daemon or store error during the dry runs queues nothing either; one
+while queuing stops there, and the next import skips the queued lines. `--check` stops after the dry runs. A line without `|` or without a task is a
 usage error naming the line.
 
 ## Dependencies
@@ -180,9 +223,11 @@ is lost, and the sender's redelivery starts it again.
 
 ## CLI
 
-`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID[@merged|@verified]]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal]` prints the new
-ID and, on stderr, each thin-task warning (IN-14). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
-hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P` as above.
+`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID[@merged|@verified]]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal] [--check] [--accept-warnings]` prints the new
+ID and, on stderr, each thin-task warning (IN-14). A task with findings is a usage error (exit 2) naming each one;
+`--accept-warnings` queues it (IN-26). `--check` queues nothing: it prints the findings on stderr and `lane: <lane>`
+on stdout, and exits 2 when the add would be refused (IN-27). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
+hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P [--check] [--accept-warnings]` as above.
 `fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
 [--after ID[@merged|@verified]]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
 warning; a refusal is exit 1 with the API's message, a missing field to change a usage error.

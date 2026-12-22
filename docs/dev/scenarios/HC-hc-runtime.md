@@ -44,7 +44,7 @@ The hc adapter (`docs/dev/spec/runtime-hc.md`). Fake hc in tests; the integratio
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-10**
-- A question block takes `Dialog` and `Options` from `msg` without a screen read; the options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row.
+- A question block takes `Dialog` and `Options` from `msg` without a screen read; the options are the trailing `(A · B)` group only, and an `Other` in the question adds the free-text row. The group opens at the `(` that the final `)` closes and that follows a space, so a label may hold parentheses (`(Recommended)`); with unbalanced parentheses the options are what follows the last question mark.
 - Source: —. Test: `internal/runtime/hc/observe_test.go`. Mark: CHANGES (new).
 
 **HC-11**

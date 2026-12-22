@@ -35,6 +35,7 @@ commands:
   worktrees
 
 flags (file function: --name kind):
+cmd_answer.go runAnswer: --note string
 cmd_answer.go runAnswer: --question string
 cmd_answer.go runAnswer: --revision int64
 cmd_answer.go runAnswer: --text string
@@ -85,24 +86,6 @@ cmd_stats_learn.go runStatsLearn: --project string
 cmd_stats_report.go runStatsReport: --project string
 cmd_stats_report.go runStatsReport: --range string
 cmd_sweep.go runSweep: --now bool
-cmd_task.go runTaskAdd: --after value
-cmd_task.go runTaskAdd: --allow value
-cmd_task.go runTaskAdd: --analyze string
-cmd_task.go runTaskAdd: --branch string
-cmd_task.go runTaskAdd: --fix-for string
-cmd_task.go runTaskAdd: --force bool
-cmd_task.go runTaskAdd: --label value
-cmd_task.go runTaskAdd: --lane string
-cmd_task.go runTaskAdd: --milestone string
-cmd_task.go runTaskAdd: --model string
-cmd_task.go runTaskAdd: --plan string
-cmd_task.go runTaskAdd: --pr int
-cmd_task.go runTaskAdd: --priority string
-cmd_task.go runTaskAdd: --replaces string
-cmd_task.go runTaskAdd: --size string
-cmd_task.go runTaskAdd: --task string
-cmd_task.go runTaskAdd: --upgrade bool
-cmd_task.go runTaskAdd: --worker string
 cmd_task.go runTaskList: --limit int
 cmd_task.go runTaskList: --state string
 cmd_task.go runTaskReason: --reason string
@@ -110,6 +93,28 @@ cmd_task.go runTaskRelease: --drop-after string
 cmd_task.go runTaskRelease: --reason string
 cmd_task.go runTaskSupersede: --reason string
 cmd_task.go taskFlags: --project string
+cmd_task_add.go runTaskAdd: --accept-warnings bool
+cmd_task_add.go runTaskAdd: --after value
+cmd_task_add.go runTaskAdd: --allow value
+cmd_task_add.go runTaskAdd: --analyze string
+cmd_task_add.go runTaskAdd: --branch string
+cmd_task_add.go runTaskAdd: --check bool
+cmd_task_add.go runTaskAdd: --fix-for string
+cmd_task_add.go runTaskAdd: --force bool
+cmd_task_add.go runTaskAdd: --label value
+cmd_task_add.go runTaskAdd: --lane string
+cmd_task_add.go runTaskAdd: --milestone string
+cmd_task_add.go runTaskAdd: --model string
+cmd_task_add.go runTaskAdd: --plan string
+cmd_task_add.go runTaskAdd: --pr int
+cmd_task_add.go runTaskAdd: --priority string
+cmd_task_add.go runTaskAdd: --replaces string
+cmd_task_add.go runTaskAdd: --size string
+cmd_task_add.go runTaskAdd: --task string
+cmd_task_add.go runTaskAdd: --upgrade bool
+cmd_task_add.go runTaskAdd: --worker string
+cmd_task_add.go runTaskImport: --accept-warnings bool
+cmd_task_add.go runTaskImport: --check bool
 cmd_task_cancel.go runTaskCancel: --cascade bool
 cmd_task_cancel.go runTaskCancel: --confirm bool
 cmd_task_cancel.go runTaskCancel: --reason string
@@ -124,6 +129,8 @@ cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --now bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_history.go runTaskEvents: --limit int
+cmd_task_resume.go runTaskResume: --note string
+cmd_task_resume.go runTaskResume: --reason string
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
 cmd_tui.go runTUI: --ascii bool

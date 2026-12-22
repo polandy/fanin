@@ -227,8 +227,8 @@ func taskWaivers(ctx context.Context, st *store.Store, id model.TaskID) ([]revie
 	return ws, nil
 }
 
-// taskDecisions are the questions of the task's recorded decisions that are not overturned or void; a nil store has
-// none (SCENARIOS OC-68).
+// taskDecisions are the questions of the decisions the worker took that are not overturned or void, one per question
+// and choice; a nil store has none (SCENARIOS OC-68).
 func taskDecisions(ctx context.Context, st *store.Store, id model.TaskID) ([]string, error) {
 	if st == nil {
 		return nil, nil
@@ -238,7 +238,13 @@ func taskDecisions(ctx context.Context, st *store.Store, id model.TaskID) ([]str
 		return nil, err
 	}
 	out := make([]string, 0, len(ds))
+	seen := make(map[[2]string]bool, len(ds))
 	for _, d := range ds {
+		key := [2]string{d.Question, d.Options[d.Chosen].Label}
+		if d.DecidedBy == model.ActorFanind || seen[key] {
+			continue
+		}
+		seen[key] = true
 		out = append(out, d.Question)
 	}
 	return out, nil

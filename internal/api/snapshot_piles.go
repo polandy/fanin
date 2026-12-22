@@ -72,6 +72,51 @@ func serialOpen(idx taskIndex, info []wire.ProjectInfo) map[string][]model.OpenP
 	return out
 }
 
+// readParkFacts reads what decides whether a parked task waits on the owner (SCENARIOS CH-77).
+func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) error {
+	var err error
+	if f.states, err = src.LatestEventsOf(ctx, model.EventTaskState, ids); err != nil {
+		return fmt.Errorf("read the newest states of the open tasks: %w", err)
+	}
+	if f.suspects, err = src.SuspectWaitsOf(ctx, ids); err != nil {
+		return fmt.Errorf("read the suspect waits of the open tasks: %w", err)
+	}
+	return nil
+}
+
+// markOwnerWaits sets the unpark trigger and AwaitsOwner of the parked holders of each lanes project in open, by the
+// scheduler's rule. A malformed verdict or attribute is logged and keeps the lane held (SCENARIOS CH-77).
+func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
+	info []wire.ProjectInfo) {
+	tasks := map[model.TaskID]model.Task{}
+	for _, t := range f.tasks {
+		tasks[t.ID] = t
+	}
+	undriven := undrivenIDs(f)
+	for _, p := range info {
+		if !p.Serial || p.SerialParallel != wire.SerialParallelLanes {
+			continue
+		}
+		for i, o := range open[p.Name] {
+			t := tasks[o.Task]
+			if !model.OwnerWaitState(t.State) {
+				continue
+			}
+			unpark := model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
+			awaits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark,
+				LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]})
+			if err != nil {
+				unread := f.verdicts[t.ID]
+				if errors.Is(err, model.ErrInvalidAttrs) {
+					unread = f.states[t.ID]
+				}
+				s.logUnparsed(ctx, unread, err)
+			}
+			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = unpark, awaits
+		}
+	}
+}
+
 // classify gives each open PR the class of its task (SCENARIOS CH-8).
 func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.OpenPR,
 	undriven map[model.TaskID]bool) map[string][]model.OpenPR {
@@ -83,7 +128,7 @@ func classify(tasks []model.Task, holds []model.Hold, open map[string][]model.Op
 	for project, prs := range open {
 		for _, o := range prs {
 			t := state[o.Task]
-			o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
+			o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
 			o.Class = model.ClassOf(t.State, t.State == model.TaskGating && mergeHeld(holds, project, t.ID, o.PR),
 				undriven[t.ID])
 			out[project] = append(out[project], o)

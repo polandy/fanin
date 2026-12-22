@@ -59,6 +59,7 @@ type admissionHost interface {
 	overlapping(ctx context.Context, p config.Project, ready []model.Task, open []model.OpenPR,
 		fixes map[model.TaskID]bool) map[model.TaskID]bool
 	ownerAnswers(ctx context.Context, id model.TaskID) ([]string, error)
+	ownerNotes(ctx context.Context, id model.TaskID) ([]string, error)
 	parkRunaway(ctx context.Context, p config.Project, run model.Run, lead string) error
 	post(ctx context.Context, fn func(context.Context)) bool
 	promptExtras(ctx context.Context, p config.Project, vars *prompt.Vars) error

@@ -38,6 +38,11 @@ type BranchWork interface {
 	// Save commits the uncommitted work in tree and pushes its unpushed commits to branch; it returns the new
 	// commit, "" for a clean tree.
 	Save(ctx context.Context, p config.Project, tree, branch, message string) (string, error)
+	// PushUnpushed pushes the commits of tree's HEAD that no origin ref has to branch, never forced and without
+	// committing anything; pushed says whether it did and head is then the new head.
+	PushUnpushed(ctx context.Context, tree, branch string) (head string, pushed bool, err error)
+	// RemoteHead reads the head of branch from origin itself, not from a tracking ref.
+	RemoteHead(ctx context.Context, tree, branch string) (string, error)
 	// Log reads the commits of tree's HEAD past the project's base and their diff stat.
 	Log(ctx context.Context, p config.Project, tree string) (BranchLog, error)
 }
@@ -93,7 +98,8 @@ func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch,
 		return "", err
 	}
 	if strings.TrimSpace(status) == "" {
-		return "", g.pushUnpushed(ctx, tree, branch)
+		_, _, err := g.PushUnpushed(ctx, tree, branch)
+		return "", err
 	}
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "--no-verify", "-m", message}} {
 		if _, err := g.git(ctx, tree, args...); err != nil {
@@ -110,21 +116,45 @@ func (g GitBranchWork) Save(ctx context.Context, _ config.Project, tree, branch,
 	return strings.TrimSpace(head), nil
 }
 
-// pushUnpushed pushes HEAD to branch when it holds commits that no origin ref has.
-func (g GitBranchWork) pushUnpushed(ctx context.Context, tree, branch string) error {
+// PushUnpushed pushes HEAD to branch without force when it holds commits that no origin ref has (SCENARIOS GH-100).
+func (g GitBranchWork) PushUnpushed(ctx context.Context, tree, branch string) (string, bool, error) {
+	if branch == "" {
+		return "", false, fmt.Errorf("%w: push the commits in %s", ErrNoBranch, tree)
+	}
 	out, err := g.git(ctx, tree, "rev-list", "--count", "HEAD", "--not", "--remotes=origin")
 	if err != nil {
-		return err
+		return "", false, err
 	}
 	n, convErr := strconv.Atoi(strings.TrimSpace(out))
 	if convErr != nil {
-		return fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
+		return "", false, fmt.Errorf("sched: git rev-list --count in %s answered %q, want a number", tree, out)
 	}
 	if n == 0 {
-		return nil
+		return "", false, nil
 	}
-	_, err = g.git(ctx, tree, "push", "--no-verify", "origin", "HEAD:refs/heads/"+branch)
-	return err
+	head, err := g.git(ctx, tree, "rev-parse", "HEAD")
+	if err != nil {
+		return "", false, err
+	}
+	head = strings.TrimSpace(head)
+	if _, err := g.git(ctx, tree, "push", "--no-verify", "origin", head+":refs/heads/"+branch); err != nil {
+		return "", false, err
+	}
+	return head, true, nil
+}
+
+// RemoteHead asks origin for the head of branch; a branch origin does not have is an error (SCENARIOS AW-65).
+func (g GitBranchWork) RemoteHead(ctx context.Context, tree, branch string) (string, error) {
+	ref := "refs/heads/" + branch
+	out, err := g.git(ctx, tree, "ls-remote", "origin", ref)
+	if err != nil {
+		return "", err
+	}
+	sha, name, _ := strings.Cut(strings.TrimSpace(out), "\t")
+	if sha == "" || name != ref {
+		return "", fmt.Errorf("sched: git ls-remote origin %s in %s answered %q, want its head", ref, tree, out)
+	}
+	return sha, nil
 }
 
 // Log lists the newest MaxHandoverCommits commits of HEAD past origin's base and the diff stat against it.

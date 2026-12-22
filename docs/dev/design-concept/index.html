@@ -437,6 +437,32 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
 .dnd-ghost.no .dnd-pill { background: var(--bad); color: var(--card); }
 .dnd-confirm { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: var(--sp-2) var(--sp-3); border-top: 1px dashed var(--line); }
 .dnd-confirm p { flex: 1 1 100%; margin: 0; font-size: var(--fs-meta); font-weight: 600; }
+.pp-row { display: flex; gap: var(--sp-2); }
+.pp-row input { flex: 1; min-width: 0; min-height: var(--target); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); font: inherit; color: inherit; background: var(--bg); }
+.pp-list { list-style: none; margin: var(--sp-1) 0 0; padding: var(--sp-1) 0; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); }
+.pp-list li { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: center; min-height: var(--target); padding: 0 var(--sp-3); font: var(--fs-sec) var(--mono); }
+.pp-list li[aria-selected="true"] { background: var(--accent-bg); }
+.pp-list li span:last-child { font: var(--fs-meta) var(--font); color: var(--muted); flex: none; }
+.pp-chip { display: inline-flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-pill); overflow-wrap: anywhere; }
+.pp-chip button { min-width: var(--target); min-height: var(--target); border: 0; background: none; color: inherit; }
+.lc-panel { border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3); background: var(--bg); }
+.lc-panel h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.lc-panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.lc-panel li { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: var(--sp-1); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.lc-panel p { margin: 0; font-size: var(--fs-sec); }
+.lc-w b { color: var(--warn); } .lc-bad b { color: var(--bad); } .lc-ok b { color: var(--ok); }
+.lc-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; margin-top: var(--sp-3); }
+/* suggestion block: the action of a ranked Bottlenecks row, and nowhere else (D37) */
+.sg { display: grid; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); font-size: var(--fs-sec); }
+.sg > div { display: grid; gap: var(--sp-2); justify-items: start; min-width: 0; }
+.sg h4 { margin: 0; font-size: var(--fs-body); font-weight: 600; line-height: var(--lh-tight); }
+.sg p, .sg dd { margin: 0; overflow-wrap: anywhere; }
+.sg dl { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: var(--sp-1) var(--sp-2); width: 100%; margin: 0; }
+.sg dt, .sg s { color: var(--muted); }
+.sg code { font-family: var(--mono); }
+.sg .rec { padding: 0 var(--sp-2); border: 1px solid var(--accent); border-radius: var(--r-1); color: var(--accent); font-size: var(--fs-meta); font-weight: 600; }
+.sg .state { font-weight: 700; } .sg .state.ok { color: var(--ok); }
+.sg .notice { width: 100%; border: 0; border-radius: var(--r-1); }
 .acc-bar { display: grid; gap: var(--sp-2); padding: var(--sp-2); background: var(--accent-bg); border: 1px solid var(--line); border-radius: var(--r-2); }
 .acc-top { display: flex; align-items: center; gap: var(--sp-2); }
 .acc-top .btn { min-height: var(--target); }
@@ -551,7 +577,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div><button class="btn danger armed" type="button">Confirm cancel · 2 s</button><span class="mk-cap">armed, danger</span></div>
 </div></section>
 
-<section class="mk-comp"><h3>Confirmation card, unlock dialog</h3><p>A go or cancel asked from the page, the CLI or the MCP waits for the owner's approval (a two-step confirmation, not the armed button). The card says what the approval does, how long it waits, then Approve and Deny (keys 1 and 2 in the review, 52 px on touch). It is a Needs-you item, at the top of the task page and the drawer; an answered or expired one is gone with the next snapshot. The first Approve without the approval cookie opens the unlock dialog, which takes the confirm token once; the page never stores it.</p>
+<section class="mk-comp"><h3>Confirmation card, unlock dialog</h3><p>A go or cancel asked from the page, the CLI or the MCP waits for the owner's approval (a two-step confirmation, not the armed button). The card says what the approval does, how long it waits, then Approve and Deny (keys 1 and 2 in the review, 52 px on touch). It is a Needs-you item, at the top of the task page and the drawer, and in the Bottlenecks row that asked for the go (D37); an answered or expired one is gone with the next snapshot. The first Approve without the approval cookie opens the unlock dialog, which takes the confirm token once; the page never stores it.</p>
 <div class="mk-states">
   <div class="w2"><div class="cf-card"><span class="eyebrow">Confirm</span><p><b>Cancel task orchard-sync-9: 4 open tasks wait on it</b></p><p class="muted">Waits for your approval; expires in 9 min.</p><div class="acts"><button class="btn approve" type="button">Approve</button><button class="btn" type="button">Deny</button></div></div><span class="mk-cap">confirmation card (task page, drawer, review)</span></div>
   <div class="w2"><div class="cf-card"><span class="eyebrow">Confirm</span><p><b>Go for task harbor-status-4: PR #112 merges</b></p><p class="muted">Waits for your approval; expires in 2 min.</p><div class="acts"><button class="btn approve" type="button" disabled aria-busy="true">Sending…</button><button class="btn" type="button" disabled>Deny</button></div></div><span class="mk-cap">busy</span></div>
@@ -588,7 +614,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="w2"><div class="cluster"><span>Needs you <span class="badge owner">3</span></span><span>Needs you <span class="badge owner">0</span></span></div><span class="mk-cap">badge: count, the owner counter, zero</span></div>
 </div></section>
 
-<section class="mk-comp"><h3>Card and row</h3><p>A card groups one thing. A row is one item in a list: project, title, the state as a coloured word, the reason, and at most one button that navigates and says where.</p>
+<section class="mk-comp"><h3>Card and row</h3><p>A card groups one thing. A row is one item in a list: project, title, the state as a coloured word, the reason, and at most one button that navigates and says where. Only a ranked Bottlenecks row sends commands, through its suggestion block (D37).</p>
 <div class="mk-states">
   <div class="w2"><ul class="rows">
     <li class="row"><span class="l1"><span class="proj" style="--pc:var(--pal-rose)">quill</span><span class="ti">Choose the image path</span></span><span class="l2"><span class="word s-owner">Question</span><span>Images are 40 % of the page weight.</span></span><a class="btn" href="#components">Answer</a></li>
@@ -622,6 +648,35 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="w2"><div class="dnd-list"><div class="dnd-row"><span class="dnd-grip" aria-hidden="true">⠿</span><span class="n">#3</span><span>q3 Third task</span><span class="muted">queued</span></div>
     <div class="dnd-confirm" role="group" aria-label="Confirm queue command for q3"><button class="btn" type="button" aria-pressed="false">Priority</button><button class="btn primary" type="button" aria-pressed="true">Move</button><button class="btn" type="button" aria-pressed="false">Lane</button><label>Place <select><option>Top</option><option>Bottom</option><option selected>Before…</option><option>After…</option></select></label><label>Task <select><option selected>q2 · #2</option></select></label><p>Move q3 before q2 of its priority lane in p? It never passes the fix lane or a higher priority.</p><button class="btn primary" type="button">Apply</button><button class="btn" type="button">Cancel</button></div></div>
     <span class="mk-cap">Queue… bar (UI-R58): command toggles, a select per command, a sentence naming what changes, Apply; no Undo, so it confirms first</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Suggestion block</h3><p>What the owner can do about a ranked row of the Bottlenecks view. Its commands sit in a list row, an exception for this view only (D37): each action shows its change, effect and risk first, then its preview, and only the one filled button of the preview sends. The preview takes the place of the suggestions inside the row; it is no dialog. A limit has Undo as well.</p>
+<div class="mk-states">
+  <div class="w2"><div class="sg"><div><span class="rec">Recommended</span><h4>Let quill run 3 workers at once</h4><dl><dt>Change</dt><dd><code>max_parallel</code> of quill: <s>2</s><span class="sr-only"> becomes </span> → <b>3</b></dd><dt>Effect</dt><dd>Up to 4 h 50 min less in 24 h. For that long only one ready task was waiting.</dd><dt>Risk</dt><dd>One more worker uses model quota and the host.</dd></dl><div class="acts"><button class="btn" type="button">Set to 3…</button><button class="btn quiet" type="button" aria-expanded="false">2 other suggestions</button><button class="btn quiet" type="button">Leave as it is</button></div></div></div><span class="mk-cap">offer: the button opens the preview and sends nothing</span></div>
+  <div class="w2"><div class="sg"><div><h4>Preview: Let quill run 3 workers at once</h4><dl><dt>Change</dt><dd><code>max_parallel</code> of quill: <s>2</s><span class="sr-only"> becomes </span> → <b>3</b></dd><dt>Effect</dt><dd>Up to 4 h 50 min less in 24 h. For that long only one ready task was waiting.</dd><dt>Risk</dt><dd>One more worker uses model quota and the host.</dd><dt>Right after</dt><dd>quill-61 can start at the next scheduler step.</dd><dt>Undo</dt><dd>One tap back to 2, until the limit is changed again.</dd><dt>Same as</dt><dd><code>fanin limit set quill max_parallel 3</code></dd></dl><div class="acts"><button class="btn primary" type="button">Set to 3</button><button class="btn" type="button">Cancel</button></div></div></div><span class="mk-cap">preview: the one filled button sends</span></div>
+  <div class="w2"><div class="sg"><div><h4>Preview: Let quill run 3 workers at once</h4><dl><dt>Change</dt><dd><code>max_parallel</code> of quill: <s>2</s><span class="sr-only"> becomes </span> → <b>3</b></dd><dt>Effect</dt><dd>Up to 4 h 50 min less in 24 h. For that long only one ready task was waiting.</dd><dt>Risk</dt><dd>One more worker uses model quota and the host.</dd><dt>Right after</dt><dd>quill-61 can start at the next scheduler step.</dd><dt>Undo</dt><dd>One tap back to 2, until the limit is changed again.</dd><dt>Same as</dt><dd><code>fanin limit set quill max_parallel 3</code></dd></dl><div class="acts"><button class="btn primary" type="button" disabled aria-busy="true">Sending…</button><button class="btn" type="button" disabled>Cancel</button></div></div></div><span class="mk-cap">busy</span></div>
+  <div class="w2"><div class="sg"><div><h4>Preview: Let quill run 3 workers at once</h4><dl><dt>Change</dt><dd><code>max_parallel</code> of quill: <s>2</s><span class="sr-only"> becomes </span> → <b>3</b></dd><dt>Effect</dt><dd>Up to 4 h 50 min less in 24 h. For that long only one ready task was waiting.</dd><dt>Risk</dt><dd>One more worker uses model quota and the host.</dd><dt>Right after</dt><dd>quill-61 can start at the next scheduler step.</dd><dt>Undo</dt><dd>One tap back to 2, until the limit is changed again.</dd><dt>Same as</dt><dd><code>fanin limit set quill max_parallel 3</code></dd></dl><div class="notice bad" role="status"><b>Refused.</b><p>quill runs in lanes: change the lanes in the config file. Nothing was changed.</p></div><div class="acts"><button class="btn primary" type="button">Look again</button><button class="btn" type="button">Cancel</button></div></div></div><span class="mk-cap">refused: the API's message in place</span></div>
+  <div class="w2"><div class="sg"><div><span class="state">✓ Applied, watching</span><h4>Let quill run 3 workers at once</h4><p>Set by you at 09:04. quill runs at most 3 workers at once.</p><p class="muted">Before: 5 h 10 min a day. The result is due on 25 Dec at 09:04.</p><div class="acts"><button class="btn" type="button">Undo: back to 2</button><button class="btn quiet" type="button" aria-expanded="false">Other suggestions</button></div></div></div><span class="mk-cap">applied and watching, with Undo</span></div>
+  <div class="w2"><div class="sg"><div><span class="state ok">✓ It helped</span><h4>quill runs 3 workers at once</h4><dl><dt>Before</dt><dd>5 h 10 min a day</dd><dt>After</dt><dd><b>1 h 20 min a day</b>, 74 % less</dd></dl><div class="acts"><button class="btn" type="button">Undo: back to 2</button><button class="btn" type="button">Keep 3</button></div></div></div><span class="mk-cap">result after 3 days</span></div>
+  <div class="w2"><div class="sg"><div><h4>Left as it is</h4><p>fanin suggests again when this costs half as much time again as now.</p><div class="acts"><button class="btn quiet" type="button">Show suggestions</button></div></div></div><span class="mk-cap">left as it is</span></div>
+  <div class="w2"><div class="sg"><div><p><b>No suggestion.</b> No setting of fanin changes this.</p></div></div><span class="mk-cap">no suggestion, with the reason</span></div>
+</div></section>
+
+<section class="mk-comp"><h3>Path picker, live check panel</h3><p>A field that takes repo paths reads the typed directory from the daemon: folders first with their file count, files after, monospace paths that wrap, 44 px rows, the active row on the accent ground. ↑↓ and Enter: a folder opens in the field, a file becomes a removable chip; Add chips the typed text, so globs work. The live check panel shows the daemon's verdict while the form is typed and keeps the submit closed until it accepts, or until the owner ticks the one confirm that names the count of warnings (ui.md "New task", UI-R60).</p>
+<div class="mk-states">
+  <div class="w2"><div class="pp-row"><input type="text" value="internal/api/w" aria-label="Allowed paths" role="combobox" aria-expanded="true" aria-controls="pp-demo"><button class="btn" type="button">Add</button></div>
+    <ul class="pp-list" id="pp-demo" role="listbox" aria-label="Repo tree"><li role="option" aria-selected="true"><span>internal/api/web/</span><span>folder · 64 files</span></li><li role="option" aria-selected="false"><span>internal/api/wire/</span><span>folder · 40 files</span></li><li role="option" aria-selected="false"><span>internal/api/waiting.go</span><span>file</span></li></ul>
+    <span class="pp-chip">docs/dev/spec/ui.md<button type="button" aria-label="Remove docs/dev/spec/ui.md">×</button></span>
+    <span class="mk-cap">path picker: the typed directory, the active folder, one picked chip</span></div>
+  <div class="w2 stack">
+    <div class="lc-panel"><h4>Intake check</h4><ul><li class="lc-w"><b aria-hidden="true">⚠</b><span><code>short_text</code> the text has 212 characters; give the goal, the files and the behaviour</span></li><li class="lc-w"><b aria-hidden="true">⚠</b><span><code>no_recommended_model</code> no 'Recommended model:' line</span></li></ul>
+      <div class="lc-acts"><label><input type="checkbox"> Queue it with these 2 warnings</label><button class="btn" type="button" disabled>Queue task</button></div></div>
+    <span class="mk-cap">warnings: the submit waits for the confirm, then reads "Queue with 2 warnings"</span>
+    <div class="lc-panel"><h4>Intake check · checking…</h4><p class="lc-ok"><b aria-hidden="true">✓</b> Intake accepts this task.</p></div>
+    <span class="mk-cap">accepted; "· checking…" while a newer check runs keeps the submit closed</span>
+    <div class="lc-panel"><h4>Intake check · strict</h4><ul><li class="lc-bad"><b aria-hidden="true">✕</b><span><code>no_docs</code> no line names the docs to update</span></li></ul></div>
+    <span class="mk-cap">strict project: findings refuse, nothing to confirm</span>
+  </div>
 </div></section>
 
 <section class="mk-comp"><h3>Pipeline node</h3><p>A task card on the board. Amber ring: it waits for you. Red ring: it failed. Warn border: stuck, and a worker or the daemon is on it. The count badge says how many tasks it holds up. The title wraps to three lines and is never cut.</p>
@@ -659,6 +714,7 @@ fieldset.field { border: 0; margin: 0; padding: 0; }
   <div class="wide"><div class="notice ok" role="status"><b>Sent</b><p>Answer 2) Self-hosted proxy for quill-cdn-1.</p></div><span class="mk-cap">success</span></div>
   <div class="wide"><div class="notice warn" role="status"><b>Stale</b><p>Last data 10:42. Actions are off until the daemon answers again.</p><button class="btn" type="button">Retry now</button></div><span class="mk-cap">warning</span></div>
   <div class="wide"><div class="notice bad" role="alert"><b>Not sent</b><p>The daemon refused the go: the gate verdict is older than the head. Open the task and check the gate.</p><button class="btn" type="button">Dismiss</button></div><span class="mk-cap">error</span></div>
+  <div class="wide"><div class="notice info" role="status"><b>Update</b><p>A new version is available</p><button class="btn" type="button">Reload</button><button class="btn" type="button">Dismiss</button></div><span class="mk-cap">update notice: stays until Dismiss or Reload</span></div>
 </div></section>
 
 <section class="mk-comp"><h3>Drawer, sheet, dialog, menu</h3><p>All four sit on the overlay surface with the one overlay shadow. On the desktop the drawer is the inspector: a permanent column beside the board, empty with Needs you, Moving now and Merged today until a card is selected, so the board never changes width; a sheet and a dialog are modal over a scrim; Escape closes each and focus returns to what opened it.</p>

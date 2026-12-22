@@ -20,7 +20,7 @@ const (
 	statsLessons   = "lessons"
 )
 
-const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|kind] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], fanin stats learn [--project P], or fanin stats lessons [--project P]"
+const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], fanin stats learn [--project P], or fanin stats lessons [--project P]"
 
 func init() {
 	register(Command{
