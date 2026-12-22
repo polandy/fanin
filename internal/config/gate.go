@@ -10,7 +10,7 @@ type Hook struct {
 type Intake struct {
 	// MinTextChars is the shortest task text that draws no warning; 0 turns the length check off.
 	MinTextChars int `yaml:"min_text_chars"`
-	// Strict refuses a task with any finding instead of queueing it with warnings.
+	// Strict refuses a task with findings even when the caller accepts them.
 	Strict bool `yaml:"strict"`
 }
 

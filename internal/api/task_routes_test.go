@@ -2,11 +2,13 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"github.com/google/go-cmp/cmp"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/api/client"
@@ -242,4 +244,44 @@ func TestPostTasksAfterLevelCH64(t *testing.T) {
 	if _, err := c.EditTask(ctx, "alpha-1", wire.EditTaskRequest{After: &[]string{"t1@verified"}}); err != nil {
 		t.Errorf("CH-64: EditTask with a verified level = %v; want it accepted", err)
 	}
+}
+
+func TestPostTasksDryRunAndAcceptIN27(t *testing.T) {
+	ctx := context.Background()
+	t.Run("IN-27_dry_run_answers_the_check_and_queues_nothing", func(t *testing.T) {
+		in := &fakeIntake{checked: intake.Checked{Lane: "ui", Warnings: []model.IntakeWarning{{Code: intake.WarnNoTests, Message: "m"}}}}
+		e := newEnvConfig(t, func(c *Config) { c.Intake = in })
+		body := strings.NewReader(`{"project":"` + projAlpha + `","task":"x","dry_run":true}`)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.srv.URL+"/api/v1/tasks", body)
+		if err != nil {
+			t.Fatalf("NewRequest: %v", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+ownerToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("Do: %v", err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		var got wire.TaskCheck
+		if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("answer %d, %v; want 200 and a TaskCheck", resp.StatusCode, err)
+		}
+		want := wire.TaskCheck{Lane: "ui", Warnings: []wire.IntakeWarning{{Code: intake.WarnNoTests, Message: "m"}}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("answer (-want +got):\n%s", diff)
+		}
+		if len(in.checks) != 1 || len(in.got) != 0 {
+			t.Errorf("checks %d, adds %d; want one check and no add", len(in.checks), len(in.got))
+		}
+	})
+	t.Run("IN-26_accept_warnings_reaches_intake", func(t *testing.T) {
+		in := &fakeIntake{}
+		_, c := startTaskAPI(t, in)
+		if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: "x", AcceptWarnings: true}); err != nil {
+			t.Fatalf("AddTask: %v", err)
+		}
+		if len(in.got) != 1 || !in.got[0].AcceptWarnings || !in.got[0].Check {
+			t.Errorf("request = %+v; want accept_warnings and the check on", in.got)
+		}
+	})
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -70,9 +71,64 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, r TaskRequest) (model.Task, error)
 }
 
-// Import queues reqs in order and skips those already queued. It stops at the first other error.
-func Import(ctx context.Context, e Enqueuer, reqs []TaskRequest) (added, skipped int, err error) {
+// Linter is an Enqueuer that can dry-run a request.
+type Linter interface {
+	Enqueuer
+	// Lint is the error Enqueue would answer for r; it queues nothing.
+	Lint(ctx context.Context, r TaskRequest) error
+}
+
+// Lint dry-runs every request and returns those still to queue and the count already queued. It names every refused
+// line in one error and stops at the first error that is no refusal (SCENARIOS IN-29).
+func Lint(ctx context.Context, e Linter, reqs []TaskRequest) (pending []TaskRequest, skipped int, err error) {
+	var refused []error
+	unqueued := map[model.TaskID]bool{}
 	for _, r := range reqs {
+		probe := r
+		// An earlier line that is not queued yet is no task the dry run could find.
+		probe.After = slices.DeleteFunc(slices.Clone(r.After), func(id model.TaskID) bool { return unqueued[id] })
+		switch err := e.Lint(ctx, probe); {
+		case errors.Is(err, ErrExists):
+			skipped++
+			continue
+		case errors.Is(err, ErrInvalid):
+			refused = append(refused, fmt.Errorf("task %s: %w", r.ID, err))
+		case err != nil:
+			return nil, skipped, fmt.Errorf("lint task %s: %w", r.ID, err)
+		}
+		if err := namesPending(r, pending); err != nil {
+			refused = append(refused, fmt.Errorf("task %s: %w", r.ID, err))
+		}
+		unqueued[r.ID] = true
+		pending = append(pending, r)
+	}
+	return pending, skipped, errors.Join(refused...)
+}
+
+// namesPending refuses a text that needs an earlier, not yet queued line that r does not wait on; the dry run
+// cannot see it, and Enqueue would refuse it after that line was queued (SCENARIOS IN-6).
+func namesPending(r TaskRequest, pending []TaskRequest) error {
+	tasks := make([]model.Task, len(pending))
+	for i, p := range pending {
+		tasks[i] = model.Task{ID: p.ID, Title: title(p.Task), State: model.TaskQueued}
+	}
+	for _, p := range model.NamedPredecessors(r.Task, tasks) {
+		if !slices.Contains(r.After, p.ID) {
+			return invalidf("the text needs task %s (%s), an earlier line it does not wait on; move it right after that line",
+				p.ID, p.Title)
+		}
+	}
+	return nil
+}
+
+// Import queues reqs in order and skips those already queued; it queues none when one fails the lint. An error
+// after the lint stops it, and the next import skips what was queued.
+func Import(ctx context.Context, e Linter, reqs []TaskRequest) (added, skipped int, err error) {
+	pending, skipped, err := Lint(ctx, e, reqs)
+	if err != nil {
+		return 0, skipped, err
+	}
+	for _, r := range pending {
 		switch _, err := e.Enqueue(ctx, r); {
 		case err == nil:
 			added++
