@@ -147,7 +147,7 @@ cannot prove. Days are UTC; the chosen zone is applied by the reader.
 
 ## Stats API (metrics M07)
 
-Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
+Five owner-read routes answer the dashboard (the web UI's `#stats` view, [ui](ui.md) "Stats"; in the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) the six headline numbers are on `#report`, the list on `#report/numbers` and `#stats` is their detail page): `GET /api/v1/stats/summary`, `series`, `breakdown`, `tasks` and
 `health` (contract: `docs/dev/openapi.yaml`). Ranges `today`, `1h`, `12h`, `24h`, `2d`, `7d`, `30d` and `90d` are
 rolling windows `(from, now]`; `today` starts at 00:00 in `tz` and an empty range is `7d`. The half-open window counts
 a fact at the boundary once: at `from` in the window before, at now in this one.
@@ -339,7 +339,9 @@ one window; null before it), `dropped`, `created_at`, `merge_commit`, `merged_at
 `revert`), `parent` (the learn task a follow-up or revert answers) and `verdict` (`effective`, `ineffective` or
 `inconclusive`; absent until the fix was judged, see [learn](learn.md#did-the-fix-work-the-verdict)). An unreadable
 store is a 500. `fanin stats learn` prints the verdict at the end of each line and the Learning card shows it in its
-Verdict column (`pending` for a merged fix not judged yet).
+Verdict column (`pending` for a merged fix not judged yet). *Target: the rows also feed the list "Changes, and
+whether they helped" of `#report` ([target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)): `effective` reads "helped", `pending` and `inconclusive` "measuring", a
+reverted fix "taken back".*
 
 ## Prompt cache lost while waiting (SF-45 to SF-47)
 

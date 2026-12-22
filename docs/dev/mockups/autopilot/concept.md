@@ -1,5 +1,7 @@
 # Autopilot: fanin acts by itself by default
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): Settings is `#system/settings`, the digest is the block "What happened without you" of `#report`, the reason chip is the Inbox line "Why it is yours", and fanin's decisions are entries of `#report/log`. Where this text names another place, tab, menu or word, the target wins.
+
 Status: concept, spec and mockup, nothing built. The owner approves the mockup before a task of the list below starts.
 Spec of record: [autopilot](../../spec/autopilot.md) (classes, limits, away, digest, settings, AU-1 to AU-40).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark).
@@ -149,7 +151,8 @@ File names other plans build on ([operator run](../../spec/operator-run.md#slice
 [assistant](../../spec/assistant.md#slice-plan)): task 10 creates `internal/store/owner_setting.go` (the table
 `owner_settings` and its methods), `internal/owner/settings.go` (set, reset and the effective value) and
 `internal/api/settings_routes.go` (`/api/v1/settings`); task 12 creates the package `internal/daily`; task 14 creates
-`internal/api/web/settings.js` and `internal/api/web/settings.css`; task 16 creates `internal/api/web/digest.js`.
+`internal/api/web/settings.js` and `internal/api/web/settings.css`; task 16 creates
+`internal/api/web/report-digest.js` (the block "What happened without you" of Report; there is no Digest view).
 
 Tasks 1 to 5 change nothing the owner sees except the answers that exist today. The first new answer is possible
 after task 6: until then the scheduler offers only the `transient` stops, so the default `autopilot` behaves as
