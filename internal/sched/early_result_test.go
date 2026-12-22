@@ -11,14 +11,14 @@ import (
 
 // see SCENARIOS SP-38
 func TestResultBeforeTheStartIsRecorded(t *testing.T) {
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"}
 	cases := []struct {
 		name string
 		res  model.Result
 		want model.TaskState
 	}{
 		{"done_pr_is_gated_and_merged", donePR, model.TaskDone},
-		{"blocked_asks_the_owner", model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"},
-			model.TaskNeedsOwner},
+		{"blocked_asks_the_owner", blocked, model.TaskNeedsOwner},
 	}
 	for _, tc := range cases {
 		t.Run("SP-38_"+tc.name, func(t *testing.T) {
@@ -71,7 +71,6 @@ func TestResultBeforeTheStartIsRecorded(t *testing.T) {
 		}
 	})
 
-	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"}
 	// failedTake is a rig whose loop failed to take an early blocked result after the start was recorded.
 	failedTake := func(t *testing.T) *mergeRig {
 		t.Helper()
