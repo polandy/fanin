@@ -384,7 +384,7 @@ expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.
 
 # cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
 expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
-expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "for pkg in ./cmd/fanin"'
+expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "test-shards.sh regex ./cmd/fanin"'
 
 # test-shards
 sh=./scripts/testdata/shards
@@ -401,6 +401,162 @@ if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\n
 FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
+# run-parallel: FIFOs prove what overlaps; every wait is bounded only so that a broken helper fails instead of hanging
+rp=scripts/run-parallel.sh
+d="$tmp/rp"
+mkdir -p "$d"
+mkfifo "$d/r1" "$d/r2" "$d/r3"
+printf '%s\t%s\n' a "echo x >$d/r1; cat $d/r3" b "cat $d/r1; echo x >$d/r2" c "cat $d/r2; echo x >$d/r3" > "$d/ring"
+expect pass "run-parallel runs three jobs side by side" bash -c "timeout 30 $rp 3 < '$d/ring'"
+rp_pool() { # four gated jobs in two slots: the third starts only after the first ended, while the second still runs
+  local e i got="" gates=()
+  mkfifo "$d/events" "$d/g1" "$d/g2" "$d/g3" "$d/g4"
+  exec {ev}<>"$d/events"
+  for i in 1 2 3 4; do
+    exec {gate}<>"$d/g$i"
+    gates[i]=$gate
+    printf 'job %s\techo start %s >%s; read -r _ <%s; echo end %s >%s\n' "$i" "$i" "$d/events" "$d/g$i" "$i" "$d/events"
+  done > "$d/pool"
+  timeout 30 $rp 2 < "$d/pool" &
+  local pid=$!
+  next() { read -r -t 30 -u "$ev" e && got+="$e|"; }
+  next && next || return 1
+  [ "$got" = "start 1|start 2|" ] || [ "$got" = "start 2|start 1|" ] || return 1
+  got=""
+  for i in 1 2 3; do
+    echo go >&"${gates[i]}"
+    next || return 1
+    [ "$i" -eq 3 ] || next || return 1
+  done
+  echo go >&"${gates[4]}"
+  next || return 1
+  wait "$pid" && [ "$got" = "end 1|start 3|end 2|start 4|end 3|end 4|" ]
+}
+expect pass "run-parallel never runs more than N jobs at once and refills a free slot" rp_pool
+
+# the first job ends last, so only buffering prints it first
+mkfifo "$d/o1"
+printf '%s\t%s\n' one "echo 1a; cat $d/o1; echo 1b >&2" two "echo 2a; echo 2b; exit 3" three "echo 3a; echo mid >$d/o1" > "$d/order"
+timeout 30 $rp 3 < "$d/order" > "$d/order.out" 2>/dev/null
+expect pass "run-parallel exits 1 when a job fails" test $? -eq 1
+printf '%s\n' one 1a mid 1b two 2a 2b three 3a > "$d/order.want"
+expect pass "run-parallel prints each job whole, label first, in input order, and runs on after a failure" cmp "$d/order.out" "$d/order.want"
+expect pass "run-parallel names the failed job at the end" bash -c "printf 'a\ttrue\nb\texit 3\n' | $rp 1 2>&1 | tail -n 1 | grep -qx 'run-parallel: failed: b (exit 3)'"
+expect pass "run-parallel passes when every job passes" bash -c "printf 'a\ttrue\nb\ttrue\n' | $rp 2"
+expect error "run-parallel errors on no jobs at all" bash -c "$rp 2 < /dev/null"
+expect error "run-parallel errors on a line without a label" bash -c "echo true | $rp 2"
+expect error "run-parallel errors on zero slots" bash -c "printf 'a\ttrue\n' | $rp 0"
+
+# held <command...>: starts it, waits for $held_jobs start events, sends $held_sig to it alone, and passes when it fails
+# and no process it started is left: each inherits the write end of the fifo `alive`, which reads EOF once all are gone.
+held() {
+  local h ev alive hold pid i
+  h=$(mktemp -d -p "$tmp") && mkfifo "$h/events" "$h/hold" "$h/alive" || return 2
+  exec {ev}<>"$h/events" {hold}<>"$h/hold" {alive}<>"$h/alive"
+  HELD_DIR=$h setsid "$@" {ev}>&- {hold}>&- 8>"$h/alive" {alive}>&- &
+  pid=$!
+  exec 9<"$h/alive" {alive}>&-
+  for ((i = 0; i < held_jobs; i++)); do read -r -t 30 -u "$ev" _ || return 2; done
+  kill "-$held_sig" "$pid"
+  timeout 30 cat <&9 || return 2
+  exec 9<&-
+  ! wait "$pid"
+}
+# shellcheck disable=SC2016 # the jobs expand HELD_DIR themselves
+{
+  printf 'a\t(echo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :) | cat\n'
+  printf 'b\techo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :\n'
+} > "$d/hold"
+# shellcheck disable=SC2016
+printf 'a\ttrap "" TERM; echo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :\n' > "$d/stubborn"
+held_jobs=2 held_sig=TERM
+expect pass "run-parallel ends its jobs and their children on TERM" held bash -c "exec $rp 2 < '$d/hold'"
+held_sig=INT
+expect pass "run-parallel ends its jobs and their children on INT" held env --default-signal=INT bash -c "exec $rp 2 < '$d/hold'"
+held_jobs=1 held_sig=TERM
+expect pass "run-parallel kills a job that ignores TERM" held bash -c "exec $rp 2 < '$d/stubborn'"
+
+# The sharded make targets, with a fake go: test k of eight is alone in shard k.
+mkdir -p "$d/bin"
+cat > "$d/bin/go" <<'FAKE'
+#!/usr/bin/env bash
+all="$*" run="" profile=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    -list) printf 'Test%s\n' A B C D E F G H; exit 0 ;;
+    -run) run=$2; shift ;;
+    -coverprofile=*) profile=${1#*=} ;;
+    -sched.part=*) run=part${1#*=} ;;
+  esac
+  shift
+done
+echo "$all" >> "$FAKE_LOG"
+if [ "$run" = '^$' ]; then
+  [ -z "${FAKE_NO_COMPILE:-}" ] || { echo "a_test.go:1: syntax error"; exit 1; }
+  echo "ok  	ex/pkg	0.01s [no tests to run]"; exit 0
+fi
+if [ -n "${HELD_DIR:-}" ]; then echo start > "$HELD_DIR/events"; read -r _ < "$HELD_DIR/hold"; fi
+[ -z "$profile" ] || printf 'mode: set\nex/a.go:1.1,2.2 1 1\nex/%s.go:1.1,2.2 1 1\n' "${run//[^A-Za-z]/}" > "$profile"
+echo "ran $run"
+case $run in
+  *"${FAKE_FAIL:-none}"*) echo "--- FAIL: $run"; echo "FAIL	ex/pkg	1.0s"; exit 1 ;;
+  *"${FAKE_HANG:-none}"*) echo "panic: test timed out after 2m0s"; echo "FAIL	ex/pkg	120.0s"; exit 1 ;;
+  *"${FAKE_SLOW:-none}"*) echo "ok  	ex/pkg	91.0s"; exit 0 ;;
+esac
+echo "ok  	ex/pkg	1.0s"
+FAKE
+chmod +x "$d/bin/go"
+export FAKE_LOG="$d/go.log"
+fake_make() { env -u CI -u SHARD_JOBS -u MAKEFLAGS -u MFLAGS -u GITHUB_STEP_SUMMARY PATH="$d/bin:$PATH" "$@"; }
+labels() { grep -E '^(coverage )?(shard|crash replay part) ' "$1"; }
+shard_labels() { for i in 1 2 3 4 5 6 7 8; do echo "shard $i/8 of $1"; done; }
+
+expect pass "shards run one at a time outside CI" bash -c "env -u CI -u SHARD_JOBS -u MAKEFLAGS make -n test-shuffle-owner | grep -q 'run-parallel.sh 1 '"
+expect pass "shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-shuffle-owner | grep -q 'run-parallel.sh 3 '"
+expect pass "crash replay parts run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-crash | grep -q 'run-parallel.sh 3 '"
+expect pass "coverage shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n coverage | grep -q 'cover-sharded.sh 300 75 4 3 '"
+
+: > "$FAKE_LOG"
+fake_make make test-shuffle-owner SHARD_JOBS=3 > "$d/ok.out" 2>&1
+expect pass "a sharded target passes when every shard passes" test $? -eq 0
+expect pass "a sharded target labels every shard in order" cmp <(labels "$d/ok.out") <(shard_labels ./internal/owner)
+expect pass "a sharded target compiles once, first" bash -c "head -n 1 '$FAKE_LOG' | grep -qF -- \"-run ^\$ ./internal/owner\" && [ \$(grep -cF -- '-run ^\$ ' '$FAKE_LOG') -eq 1 ]"
+expect pass "every shard keeps its race, shuffle, count and timeout flags" test "$(grep -c -- '^test -race -count=1 .*-shuffle=on -timeout=120s -run ^(Test[A-H])\$ ./internal/owner$' "$FAKE_LOG")" -eq 8
+fake_make env FAKE_FAIL=TestB make test-shuffle-owner SHARD_JOBS=3 > "$d/fail.out" 2>&1
+expect fail "a sharded target fails when one shard fails" test $? -eq 0
+expect pass "a failing shard's output follows its label" bash -c "grep -A 2 -x 'shard 2/8 of ./internal/owner' '$d/fail.out' | grep -q -- '--- FAIL: ^(TestB)'"
+expect pass "the other shards still run and print" test "$(grep -c '^ok .*1.0s$' "$d/fail.out")" -eq 7
+fake_make env FAKE_HANG=TestC make test-shuffle-owner SHARD_JOBS=3 > "$d/hang.out" 2>&1
+expect fail "a sharded target fails when one shard times out" test $? -eq 0
+expect pass "a timeout is reported under its shard" bash -c "grep -A 2 -x 'shard 3/8 of ./internal/owner' '$d/hang.out' | grep -q 'test timed out'"
+fake_make env FAKE_SLOW=TestD make test-shuffle-owner SHARD_JOBS=3 > "$d/slow.out" 2>&1
+expect pass "a slow shard passes" test $? -eq 0
+expect pass "a slow shard still warns" test "$(grep -c '^::warning title=test time::ex/pkg took 91.0s' "$d/slow.out")" -eq 1
+: > "$FAKE_LOG"
+expect fail "a compile error fails the sharded target" bash -c "FAKE_NO_COMPILE=1 PATH='$d/bin:$PATH' make test-shuffle-owner; [ \$? -ne 0 ] && exit 1"
+expect pass "a compile error ends the target before any shard" test "$(wc -l < "$FAKE_LOG")" -eq 1
+fake_make env FAKE_FAIL=part1/4 make test-crash SHARD_JOBS=3 > "$d/crash.out" 2>&1
+expect fail "test-crash fails when one part fails" test $? -eq 0
+expect pass "test-crash labels every part in order" cmp <(labels "$d/crash.out") <(for i in 1 2 3 4; do echo "crash replay part $i/4"; done)
+held_jobs=3 held_sig=TERM
+expect pass "TERM to a sharded make target leaves no process" held env -u MAKEFLAGS PATH="$d/bin:$PATH" make test-shuffle-owner SHARD_JOBS=3
+
+# cover-sharded
+cover() { fake_make "$@" -shuffle=on; }
+cover scripts/cover-sharded.sh 300 75 4 1 "$d/seq.out" internal/sched > "$d/seq.log" 2>&1
+cover scripts/cover-sharded.sh 300 75 4 3 "$d/par.out" internal/sched > "$d/par.log" 2>&1
+{
+  echo 'mode: set'
+  printf 'ex/%s.go:1.1,2.2 1 %s\n' TestATestE 1 TestBTestF 1 TestCTestG 1 TestDTestH 1 a 4 | sort
+} > "$d/want.out"
+expect pass "cover-sharded merges every shard's profile" cmp "$d/seq.out" "$d/want.out"
+expect pass "cover-sharded writes the same bytes side by side" cmp "$d/par.out" "$d/want.out"
+expect pass "cover-sharded labels every shard in order" cmp <(labels "$d/par.log") <(for i in 1 2 3 4; do echo "coverage shard $i/4 of internal/sched"; done)
+expect fail "cover-sharded fails when one shard fails" cover env FAKE_FAIL=TestB scripts/cover-sharded.sh 300 75 4 3 "$d/red.out" internal/sched
+expect pass "cover-sharded writes no profile after a failure" test ! -e "$d/red.out"
+expect pass "TERM to cover-sharded leaves no process" held env PATH="$d/bin:$PATH" scripts/cover-sharded.sh 300 75 4 3 "$d/held.out" internal/sched
+unset FAKE_LOG
 
 # merge check: fixture repos with a clean merge, a merge committed with markers and a merge dropping a branch file
 mc=internal/mergecheck/check.sh
