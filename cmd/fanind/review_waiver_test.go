@@ -34,7 +34,7 @@ func TestReviewWaivers(t *testing.T) {
 	ask := func(t *testing.T, st *store.Store, q, answer string, by model.AnsweredBy) {
 		t.Helper()
 		err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
-			id, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "t1", Kind: model.QuestionTool, AllowText: true,
+			id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "t1", Kind: model.QuestionTool, AllowText: true,
 				Question: q, Options: []model.Option{{Label: "Waive it"}, {Label: "Fix it"}}})
 			if err != nil || answer == "" {
 				return err

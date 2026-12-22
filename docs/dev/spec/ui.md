@@ -654,7 +654,7 @@ render requirement and moves into `docs/dev/scenarios/UI-web-ui-render.md` under
 | **Inbox**, the start page on every device | `#inbox`, `#inbox/<item>` (the target of a push) | what waits for me, by when, at what cost | Now, Needs you, the review pass, the pending-confirmation cards in lists, the insight strip, the lane band |
 | **Work** | `#work` (Now), `#work/stuck`, `#work/next`, `#project/<name>`, `#task/<id>` | what is moving, what is not and who acts, what comes next | Pipeline, Projects, Queue |
 | **Report** | `#report`, `#report/causes`, `#report/numbers`, `#report/log` | what happened without me, what would make it faster, did the changes help, the numbers | Digest, Decisions, the operator-run list, Learning, Bottlenecks, Stats as a nav entry |
-| **Ask** | `#ask`, `#ask/about/<id>` | anything else, in the owner's words; proposals never act, they land in the Inbox | the "Ask" tab of the assistant concept, as the fourth tab (D42) |
+| **Ask** | `#ask` (the threads), `#ask/<thread id>` (one thread), `#ask/about/<id>` (a new thread with that object as its context) | anything else, in the owner's words; a proposal is acted on in its thread ([below](#proposals-of-the-assistant-in-the-inbox)) | the "Ask" tab of the [assistant](assistant.md), as the fourth tab (D42); its `#assistant` routes are not built |
 | **System**, behind the gear | `#system`, `#system/settings`, `#system/hosts`, `#system/deploy`, `#system/jobs` | settings, hosts, deploy, scheduled jobs, the build | the "⋯" menu, Settings, Hosts, Deploy and Jobs as entries of their own |
 
 - Phone and tablet: four tabs, Inbox (with the badge), Work, Report, Ask. From 1100 px the same four are the header
@@ -672,7 +672,8 @@ render requirement and moves into `docs/dev/scenarios/UI-web-ui-render.md` under
 ### Rules of the target
 
 1. **One actor per waiting thing** (D39): you, fanin, a worker, or nobody. "Nobody" is a defect and is shown as
-   yours. Only what is yours is an Inbox item and counts in the badge; it is listed nowhere else.
+   yours. Only what is yours is an Inbox item, and it is listed nowhere else. The badge counts the items that wait;
+   an expired approval and a thread with open proposals are shown and not counted.
 2. **Every Inbox item says four things**: what, why it is yours (one sentence from the daemon), what it costs (tasks
    it blocks, time waiting, money where known), and until when.
 3. **An approval names its object** (D40): action, task id and title, effect, who asked and when, and a countdown
@@ -695,8 +696,8 @@ Built by the daemon (`internal/api/inbox.go`) from the attention rules; the page
 
 | Field | Content |
 |---|---|
-| `count` | the number of `items` whose kind is not `expired`: the badge |
-| `items[]` | `{id, kind, actor, project, task?, title, detail?, why, blocks, since, usd?, expires_at?, confirmation?, question?, hold?, links[]}` |
+| `count` | the number of `items` whose kind is neither `expired` nor `proposals`: the badge |
+| `items[]` | `{id, kind, actor, project?, task?, title, detail?, why, blocks, since, usd?, expires_at?, confirmation?, question?, hold?, thread?, links[]}`; `project` is empty only for `proposals` |
 | `handled[]` | what does not move and is not the owner's: `{id, actor, project, task?, text, blocks, since}`, `actor` `fanin` or `worker` |
 | `pulse` | `{moving, handled, next, merged_today}`: tasks in the stages running, gating or merging without an attention; `len(handled)`; queued tasks; `snapshot.merged_today` |
 
@@ -719,6 +720,8 @@ the cost line from the numbers ("blocks 2 tasks · waits 25 min", "3 tasks wait 
 | `paused` | `pause-<project>` | a paused project without a `resume_at` in the future | "<project> is paused. <n> tasks wait." ("1 task waits.") | "You paused it, so only you resume it." |
 | `longrun` | `q-<question id>` | an open question of kind `long` ([long runs](#long-runs)) | the question | "fanin used up its own tries, so the next call is yours." |
 | `rescue` | `q-<question id>` | the open question of a rescue that handed over, failed or relapsed ([operator-run](operator-run.md), added by its build) | "<project>: <what stands still>" | the run's reason for handing over; its proposals are buttons "Do it…" (the one sheet), then "None of these" and "What fanin tried" |
+| `result` | `q-<question id>` | an open question of kind `analysis_result` ([assistant](assistant.md), added by its build) | the question | "An analysis you asked for is finished; its result waits for your decisions." It opens the result page |
+| `proposals` | `thread-<thread id>` | a thread with open proposals ([below](#proposals-of-the-assistant-in-the-inbox), added by the assistant's build) | "<n> proposals in “<thread title>”" ("1 proposal in …") | "The assistant proposed this. Nothing happens until you tap it." It opens `#ask/<thread id>` |
 
 `why` of a `question` by its kind: `plan` "A plan is never approved automatically."; `gated` "This pull request
 touches a guarded path, so the merge is yours."; `scope` "The task wants to change files outside its allowed
@@ -728,7 +731,14 @@ for your word."; every other and every unknown kind "A worker asked, and fanin d
 question." When the stop cause and class of the [autopilot](autopilot.md#classes) exist, their sentence replaces
 this table.
 
-An attention kind or question kind the table does not know is an item of kind `stuck` or `question` with the generic
+Three attention kinds are named here because they give no item of their own, and never the kind `stuck`:
+
+- `confirm`: the pending confirmation is the `approval` item.
+- `question`: the open question is the item, by its own kind.
+- `held`: a hold, a pause or the limit of open pull requests keeps the task; the task waits as planned. The `hold` or
+  `paused` item of the project covers it when the owner has to act, else nothing does.
+
+An attention kind or question kind that neither the table nor this list knows is an item of kind `stuck` or `question` with the generic
 sentence: never dropped (fail closed). An unreadable store fails the snapshot; it never yields an empty inbox.
 
 `handled[]` holds: a task whose attention is `conflict`, `review_open`, `ci_red` or `gate_red` (`text` is
@@ -738,14 +748,45 @@ working; merges continue after it."); a project paused until a time ("<project> 
 by itself."); a dead wait on a failed dependency ("Waits for <dependency>, which failed.").
 
 Order of `items`: approvals by `expires_at` ascending; then expired ones, newest first; then every other item by
-`blocks` descending, then `since` ascending, then `id`.
+`blocks` descending, then `since` ascending, then `id`; `proposals` last, newest first.
 
 `GET /api/v1/owner/acts?limit=&before=` (owner tier) lists what the owner decided, newest first:
-`{acts: [{at, text, task?, project?}], next_before}`, `limit` 1 to 100 (default 20). One act per event `owner_go`
-approved ("You approved the merge of <project> #<n>."), cancel approved ("You approved the cancel of <task>."),
-confirmation denied ("You denied the <action> of <task>."), answer ("You answered "<label>" for <task>."), project
-pause and resume, hold lift, task resume, release and repair. It feeds "Decided recently" and the "You" filter of
+`{acts: [{at, text, task?, project?}], next_before}`, `limit` 1 to 100 (default 20). An act is an event of an
+owner actor (not empty, not the queue token, not fanin itself) of one of these types, with this sentence:
+
+| Owner acts: event | Sentence |
+|---|---|
+| `owner_go` | "You approved the merge of <project> #<n>." (no pull request: "… of <task>.") |
+| `task_cancelled` | "You cancelled <task>." |
+| `confirmation_closed`, denied | "You denied the merge of <task>." or "You denied the cancel of <task>." |
+| `question_answered`, answered by the owner | "You answered "<first 60 characters>" for <task>." |
+| `project_paused`, `project_resumed` | "You paused <project>.", "You resumed <project>." |
+| `hold_lifted` | "You lifted the merge stop of <project>." |
+| `task_resumed`, `task_released` | "You resumed <task>.", "You released <task>." |
+| `driven` by a repair | "You repaired <task>." |
+| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." |
+| `owner_stopped`, `owner_note_sent` ([long runs](#long-runs), with their build) | "You stopped <task>." or "You stopped <task> and restarted it.", "You sent <task> a note." |
+
+A cancel the owner approved gives one act, the `task_cancelled` event; the approval itself gives none. The list feeds "Decided recently" and the "You" filter of
 `#report/log`.
+
+### Proposals of the assistant in the Inbox
+
+This is the one place for the rule; the other documents refer to it.
+
+- A proposal is acted on **in its thread, on its card**, exactly as [assistant](assistant.md#proposals) says. The
+  Inbox never draws a proposal's buttons.
+- The Inbox shows **one item per thread** that has open proposals (kind `proposals`), whatever their number; it opens
+  that thread. Open means a proposal of source `assistant_turn` in the state `open`, `stale` or `partly_applied`. The
+  item goes when none is left or the thread closes.
+- **Only go and cancel create an approval request**, because only they have one. The tap on such a card opens the
+  [one sheet](#approvals-d40-d41) (`origin: "web"`, `approves_now: true`); its verb approves. While the request is
+  pending the proposal is `pending` and the `approval` item stands for it, so the thread's item does not count it.
+- Decision (2026-12-22, with the review of this target): the thread's item is **shown and not counted**. It has
+  `blocks` 0, no push and the last place, and "Nothing waits for you" stays the headline when it is alone. Reason: a
+  proposal is a draft that nothing waits for, and a badge that counts drafts is not trusted (D39).
+- The proposals of an analysis are part of its `result` item, those of a rescue of its `rescue` item; neither gives a
+  thread item.
 
 ### Inbox view
 
@@ -756,7 +797,7 @@ pause and resume, hold lift, task resume, release and repair. It feeds "Decided 
   (`#work/stuck`), "next" (`#work/next`), "merged" (`#report`).
 - One list of cards. A closed card: the kind pill ("Approval", "Expired", "Mockup to approve", "Question", "Ready to
   merge", "Failed", "Stuck", "Waits for a cancelled task", "Paused task", "Merges stopped", "Paused by you", "Taking
-  too long"), for an approval "expires in <m:ss>" (red below 2 minutes), the project, the cost line, the title and,
+  too long", "Result", "Proposals"), for an approval "expires in <m:ss>" (red below 2 minutes), the project, the cost line, the title and,
   for an approval, "<task id> · <task title> · <effect>". The first card is open; `#inbox/<item>` opens that one; a
   card that is acted on closes and the next opens. An unknown or settled item id opens the list with the notice
   "This item is no longer waiting. It was decided or it expired."
@@ -778,29 +819,35 @@ pause and resume, hold lift, task resume, release and repair. It feeds "Decided 
   `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
   (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
   action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
-- The requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. "Asked by" reads "you, in the
+- The requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer carries
+  `created`: `true` when this request stored the row, `false` when an identical pending one was returned. "Asked by" reads "you, in the
   web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
 - **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
   <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
   "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task
   is cancelled" or "<n> tasks wait for <replacement> instead"; "Cancelled alone. The <n> tasks that wait for it stay
   in the queue."; "Cancelled. Nothing waits for it." Effect of a merge: "Pull request <project> #<n> merges" and "No
-  task is cancelled or replaced". The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
+  task is cancelled or replaced". The page words these itself until the daemon serves `effects` (UT-16); from then on
+  it draws `effects`, the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
   the page clock, and never below 0:00.
-- **Push.** A request without `approves_now` sends one high-priority note at once, "Approval needed: <action> <task
-  id> (<task title>). Valid until <HH:MM>.", and every request sends "5 min left: …" five minutes before it expires
-  (`model.ConfirmReminderLead`) while it is still pending. Both are sent while the owner is away. Their link is
-  `<ui_url>/#inbox/cf-<n>`.
+- **Push.** A request without `approves_now` sends one high-priority note at once, and every request sends a reminder
+  five minutes before it expires (`model.ConfirmReminderLead`) while it is still pending. The texts are in
+  [notify](notify.md#target-approvals-and-inbox-links-approved-2026-12-22-not-built) and nowhere else. The link is
+  `<ui_url>/#inbox/cf-<n>`. Decision (2026-12-22): both are sent while the owner is away too, because an approval
+  expires after 15 minutes and is lost if it waits for the daily summary.
 - **One sheet.** "Merge…" and "Cancel…" from the web ask and approve in sequence: the page asks (`origin: "web"`,
   `approves_now: true`), shows the sheet with the confirmation's `title` and `effects`, "This is the one
-  confirmation. It cannot be undone here.", "Keep as it is" and the `verb` (red when `danger`); the verb approves,
-  "Keep as it is", Escape and the scrim deny. Without the 8-hour approval cookie
+  confirmation. It cannot be undone here.", "Keep as it is" and the `verb` (red when `danger`); the verb approves.
+  Closing the sheet ("Keep as it is", Escape, the scrim) denies **only a request this very sheet created**: one its
+  own ask answered with `created: true`. On someone else's request, and on one that already existed, closing sends
+  nothing: the request stays pending with its countdown, and the page says "Nothing was changed. The approval still
+  waits in the Inbox." Only the button "Deny" on the card denies such a request. Without the 8-hour approval cookie
   (`GET /api/v1/confirmations/session` says `unlocked: false`) "Unlock approvals" comes first: "Merging and
   cancelling need your approval code. It is checked by the server, never stored in this browser and never shown to
   an assistant or worker.", the field "Approval code", "Stays unlocked on this device for 8 hours.", "Not now" and
   "Unlock for 8 hours". A request that is refused shows the API's message and no sheet; an approve that fails leaves
   the approval in the Inbox with its countdown and says "Not approved: <message>". An approval asked by anyone else
-  is an Inbox item; "Approve…" there opens the same sheet.
+  is an Inbox item; "Approve…" there opens the same sheet, and closing it leaves the request pending.
 - Every other armed button goes: hold "Lift…", "Repair…" and "Pause…" open a sheet with their consequence; project
   Resume acts at once with Undo.
 
@@ -884,13 +931,15 @@ The Work card and the project page print `text` for every kind but `none` and `e
   <time>."
 - **Question.** When a long task starts the last run its limits allow (`budgets.max_runs_per_task`), or its working
   time passes six times the usual time, fanind asks once, kind `long`: "<task id> has been working for <time>. How
-  should it end?", detail "Usual for a task like this: <time>.", options "Stop and restart with a note" (free text;
+  should it end?", detail "Usual for a task like this: <time>." (the Inbox item's `detail`), options "Stop and restart with a note" (free text;
   recommended), "Let it run one more hour" and "Stop it and keep the branch". The worker keeps working while the
   question is open. Answers: the first hands the task over to a fresh run with the note; the second closes the
   question and asks again after 60 minutes if the task still runs; the third ends the run and pauses the task.
 - **Commands.** `POST /api/v1/tasks/{id}/stop` (owner tier, body `{restart, note}`) does the first or third answer
   for any running task; `POST /api/v1/tasks/{id}/note` (owner tier, body `{text}`, 1 to 500 characters) hands a
-  sentence to the running worker at its next step. Both are refused (409) for a task that is not running.
+  sentence to the running worker at its next step. Both are refused (409) for a task that is not running. The
+  work is saved to the branch before anything ends; when that fails, nothing is stopped. A restart the owner asks for
+  works also when `budgets.max_runs_per_task` is used up: it gives one more run, as a resume does.
 
 ### Report
 
@@ -973,23 +1022,23 @@ project row.
 Amber is `--s-owner` with its ground and means only "waits for you". "fanin is handling it" is neutral:
 `--auto` `#4a5568` on `--auto-bg` `#eceef2` (dark `#b4bcc9` on `#262b34`); it has no warn colour. Red stays for
 failed, expired, offline and "longer than usual". `--muted` is `#5f636b` (dark `#a3a9b1`). A green pill uses the text
-colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. The display size `--fs-display` is
-24 px for a page title.
+colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. A page title uses `--fs-display`; its size is defined once, in the
+[type scale](../design-concept.md#type).
 
 ### Requirements of the target
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged | N2a |
+| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged and says that it created none | N2a |
 | UT-2 | The shown set: pending rows, and for 24 h after expiry each expired row that is not dismissed and has no newer row of the same action and task | N2a |
-| UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api` | N2b |
+| UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api`; the answer carries `created` | N2b |
 | UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |
 | UT-7 | A request without `approves_now` sends one high note at once; a failed send is `notify_failed` and the row stays; away does not hold it | N2e |
 | UT-8 | One reminder five minutes before expiry while the row is pending; none for an answered row; none twice after a restart; a request with less than five minutes left sends none | N2e |
 | UT-9 | `questions[].links` and `task.links` with the four kinds; no attachment gives no mockup link; an unreadable attachment list is an error | N3a |
-| UT-10 | `inbox.items`: one table row per attention kind and question kind; an unknown kind is yours with the generic sentence; `blocks` counts transitively | N4a |
+| UT-10 | `inbox.items`: one table row per attention kind and question kind; an unknown kind is yours with the generic sentence; `confirm`, `question` and `held` give no item of kind `stuck`; `blocks` counts transitively | N4a |
 | UT-11 | The order of `items`, and `count` without expired ones | N4a |
 | UT-12 | Project and hold items, `handled` and `pulse`; a hold with an open fix task is handled, without one it is yours | N4b |
 | UT-13 | An unreadable store fails the snapshot; it never serves an empty inbox | N4a |
@@ -1016,8 +1065,8 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T6 | "Decided recently" | N5d |
 | UI-T7 | The Inbox is the start page on every device; tab, nav, badge and title | N5e |
 | UI-T8 | Now and the review pass are gone; their hashes redirect | N5f, N5g |
-| UI-T9 | The one sheet for a merge, with the unlock first | N6b |
-| UI-T10 | The one sheet for a cancel and for "Approve…" | N6c |
+| UI-T9 | The one sheet for a merge, with the unlock first; closing it denies only a request it created | N6b |
+| UI-T10 | The one sheet for a cancel and for "Approve…"; closing it on someone else's or an existing request leaves it pending | N6c |
 | UI-T11 | No armed button is left | N6d |
 | UI-T12 | The target words in the task page, the queue, the detail statistics, hosts and deploy | N7a, N7b |
 | UI-T13 | Work, Now | N8b |
@@ -1035,7 +1084,7 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 | UI-T25 | Report is in the nav; Stats and Decisions leave it | N10e |
 | UI-T26 | System and the gear; no "⋯" menu | N11 |
 | UI-T27 | Scheduled jobs under System | with the build of the [scheduled jobs](../concepts/recurring-jobs.md) |
-| UI-T28 | Ask as the fourth tab, `#ask/about/<id>`, "Ask about this" | the assistant's UI slice, after N12 changed its text |
+| UI-T28 | Ask as the fourth tab, `#ask/<thread id>`, `#ask/about/<id>`, "Ask about this"; one uncounted Inbox item per thread with open proposals | the assistant's UI slices 13 and 14 |
 | UI-T29 | Offline banner, action controls off, the connection word | N13a |
 | UI-T30 | Read error card, skeletons, the unknown-route page | N13b |
 | UI-T31 | Every target route is in the overflow, axe and shot lists | N13c |
@@ -1073,17 +1122,20 @@ adds its scenario IDs to `docs/dev/scenarios/UI-web-ui-render.md`.
   drawn. `repo_url` is not in `project_info` yet and is added with the first build task that draws it.
 - **Project page (D26).** `#project/<name>` is the page of one project, as described under [Work](#work). The
   `#projects` list of collapsed cards is not built: Work, Now takes its place (D38).
-- **Tabs (D27).** Replaced by D38: Inbox, Work, Report, Ask; the gear opens System.
+- **Tabs (D27).** Replaced by D38: Inbox, Work, Report, Ask; the gear opens System. The fifth tab for the
+  [assistant](assistant.md) that the owner had first chosen on 2026-12-22 is this fourth tab, `#ask`. It comes with the
+  assistant's view (AS-52), whose slice adds it; until then the bar has three tabs. A tab is at least 64 px wide and
+  its label never wraps.
 - **Ready for go (D28).** Replaced by D39: a pull request that waits for the owner is an Inbox item; in Work its
   row carries "waits for you".
 - **Wrapping controls (D29).** Every segmented control wraps to a further row; nothing scrolls sideways.
 - **Insight strip (D30).** The strip goes with the pipeline (D38); the four glance numbers of the Inbox take its
   place.
 - **Decisions (D31, fanin-1063, built by fanin-1064).** `#decisions` is the read-only log and the task page holds the
-  Decisions section; see [Worker decisions](#worker-decisions-get-apiv1decisions-and-the-task-read). *Target (D38,
+  Decisions section; see [Worker decisions](#worker-decisions-get-apiv1decisions-and-the-task-read). The Overturn form
+  moved from the log row to the task, as a two-step form and confirm card. *Target (D38,
   D43): the log is `#report/log` "Everything decided", and a row offers "Change this…".*
 - **Being fixed (D32).** Replaced by D44: "fanin is handling it" is neutral, without a warn colour.
-
 
 ## Task view (task page and drawer, approved 2026-12-13)
 

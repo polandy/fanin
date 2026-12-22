@@ -95,7 +95,7 @@ func fillBoard(t *testing.T, e *env) {
 	step(create("w1", model.ShapePR))
 	step(move("w1", model.TaskRunning, model.TaskNeedsOwner))
 	step(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: "w1", Question: "ship?",
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "w1", Question: "ship?",
 			Options: []model.Option{{Label: "ship"}, {Label: "wait"}}})
 		return err
 	})

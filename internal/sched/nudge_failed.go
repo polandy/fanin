@@ -49,7 +49,7 @@ func (s *Scheduler) nudgeFailed(ctx context.Context, p config.Project, run model
 					return err
 				}
 			} else if task.State.CanTransition(model.TaskFailed) == nil {
-				if err := tx.SetTaskState(ctx, run.TaskID, model.TaskFailed, detail); err != nil {
+				if err := tx.SetTaskStateCause(ctx, run.TaskID, model.TaskFailed, model.StopWorker, detail); err != nil {
 					return err
 				}
 				if resume {

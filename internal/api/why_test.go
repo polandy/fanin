@@ -24,7 +24,7 @@ func whyOfTask(state model.TaskState) model.Task {
 // TestWhyOf covers each reason code of fanin why and its precedence (SCENARIOS BR-12).
 func TestWhyOf(t *testing.T) {
 	later := whyT0.Add(time.Hour)
-	q := &model.OwnerQuestion{ID: "q1", TaskID: "t1", AskedAt: later}
+	q := &model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1", AskedAt: later}
 	ciHold := model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldCI, Reason: whyHoldReason, CreatedAt: later}
 	mergeHold := model.Hold{ID: "h2", Project: projAlpha, Kind: model.HoldMerge, CreatedAt: later}
 	working := model.Run{ID: "r1", TaskID: "t1", State: model.RunWorking, StartedAt: later}

@@ -123,8 +123,8 @@ func TestForgeNetworkOutage(t *testing.T) {
 			t.Errorf("asked %s into the outage, want at the %s bound", got, outageBound)
 		}
 		q := r.stuckQuestion("a1")
-		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate || !q.Retryable {
-			t.Errorf("recommended %q retryable %v, want %q and retryable", got, q.Retryable, owner.StuckRetryGate)
+		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate || q.Cause != model.StopTransient {
+			t.Errorf("recommended %q retryable %v, want %q and retryable", got, (q.Cause == model.StopTransient), owner.StuckRetryGate)
 		}
 		if got := r.lastDetail("a1"); !strings.Contains(got, gate.ErrUnreachable.Error()) ||
 			!strings.Contains(got, forge.ErrNetwork.Error()) {
@@ -150,8 +150,8 @@ func TestForgeNetworkOutage(t *testing.T) {
 			t.Errorf("a gate_retry timer is armed, want none after an auth error")
 		}
 		q := r.stuckQuestion("a1")
-		if q.Retryable || !strings.Contains(q.Question, forge.ErrAuth.Error()) {
-			t.Errorf("question %q retryable %v, want the auth cause and not retryable", q.Question, q.Retryable)
+		if (q.Cause == model.StopTransient) || !strings.Contains(q.Question, forge.ErrAuth.Error()) {
+			t.Errorf("question %q retryable %v, want the auth cause and not retryable", q.Question, (q.Cause == model.StopTransient))
 		}
 		r.noMerge()
 	})

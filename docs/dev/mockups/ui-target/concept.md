@@ -7,7 +7,7 @@ D38 to D47 of the [design concept](../../design-concept.md); where this text and
 
 This file is the critical review the target came from. Scope of the review: the planned final web UI (every mockup
 and concept under `docs/dev/mockups/`, the design concept, `docs/dev/spec/ui.md` and the related specs, the assistant
-concept, which is an open pull request), the UI as built in `internal/api/web` (rendered against the repo's render
+concept, merged with #837), the UI as built in `internal/api/web` (rendered against the repo's render
 fixture at 412 px and 1440 px, light and dark), and the 119 open tasks of the project on 2026-12-22.
 
 Pictures of the mockup, in [`shots/`](shots/): the Inbox on a busy day
@@ -140,13 +140,13 @@ frequent jobs depend on the least reliable part.
 | **Inbox** (start page on every device) | What waits for me, by when, at what cost. One list: approvals with a live countdown first, then decisions, most costly first. The top item is open; finishing it opens the next. Below: "fanin is handling it (n), not counted" and "Decided recently". | Now, Needs you, the review pass, the pending-confirmation cards, the insight strip, the lane band |
 | **Work** | What is moving, what is not and why, what comes next. Three segments: Now (per project: working, checking and merging, next, merged today; a board on the desktop), Stuck (what does not move and is not the owner's, with who acts), Next (the order, with the stop line and "start now"). | Pipeline, Projects, Queue |
 | **Report** | What happened without me, what would make it faster, did the changes help, the numbers. | Digest, Decisions, Runs, Learning, Bottlenecks, Stats |
-| **Ask** | Anything else, in the owner's words; also "add as a task". Proposals never act: they land in the Inbox. | the "Ask" tab of the assistant concept, kept and narrowed |
+| **Ask** | Anything else, in the owner's words; also "add as a task". A proposal is acted on in its thread; the Inbox shows one uncounted item per thread with open ones ([rule](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox)). | the "Ask" tab of the assistant concept, kept as the fourth tab |
 | **System** (gear) | Settings, Hosts, Deploy, Scheduled jobs. | Settings, Hosts, Deploy, Jobs as separate entries |
 
 Task page and project page stay as link targets. Phone: four tabs. Desktop: the same four in the header; the Inbox
 has a side column. Routes: `#inbox`, `#inbox/<item>` (the push target), `#work`, `#work/stuck`, `#work/next`,
 `#project/<name>`, `#task/<id>`, `#report`, `#report/causes`, `#report/numbers`, `#report/log`, `#ask`,
-`#ask/about/<id>`, `#new`, `#system`, `#system/settings|hosts|deploy|jobs`.
+`#ask/<thread>`, `#ask/about/<id>`, `#new`, `#system`, `#system/settings|hosts|deploy|jobs`.
 
 ### Rules of the target
 
@@ -171,7 +171,8 @@ has a side column. Routes: `#inbox`, `#inbox/<item>` (the push target), `#work`,
 A merge and a cancel still need the approval tier. From the web the owner's one sheet asks and approves in sequence
 (owner session for the ask, the 8-hour approval cookie for the approve); without the cookie the unlock comes first.
 An approval asked for by an assistant, a worker or the command line appears as an Inbox item with a countdown: no
-agent can approve, and the assistant in the mockup says so. Mockups and plans are never approved automatically.
+agent can approve, and the assistant in the mockup says so. Closing the sheet denies only a request this very sheet
+created; someone else's request, or one that already existed, stays pending. Mockups and plans are never approved automatically.
 "What always waits for you" is listed in Settings and cannot be switched off.
 
 ### Words
@@ -313,12 +314,12 @@ the confirmation or the approval code is opus. The task texts are queued by the 
 | N9 | Long runs: usual time, the flag, the question, stop and note | N9a (sonnet), N9b (sonnet), N9d (opus), N9c (opus), N9e (sonnet), N9f (sonnet), N9g (sonnet) | F7; J4 |
 | N10 | Report: six numbers, all numbers, "Everything decided" with "Change this…", the changes list | N10a (sonnet), N10b (sonnet), N10c (sonnet), N10d (sonnet), N10e (sonnet) | J10, J11 |
 | N11 | System behind the gear: hosts, deploy, look; no "⋯" menu | N11 (sonnet) | F10 |
-| N12 | The assistant's spec and concept: fourth tab, `#ask`, proposals land in the Inbox (docs; after the assistant concept is merged). The tab itself is the assistant's UI slice | N12 (sonnet) | F11 |
+| N12 | The assistant's spec and concept take over the target in their slices: file names, routes, the Inbox item per thread (docs; the placement notes came with this target). The tab itself is the assistant's UI slice | N12 (sonnet) | F11 |
 | N13 | States: offline banner with actions off, read error, skeletons, unknown route; every route in the check lists | N13a (sonnet), N13b (sonnet), N13c (haiku) | F14 |
 | N14 | The step bar of the built task page on the phone | N14 (sonnet) | F15 |
 
-Queue order: N1, N14, N2a to N2e, N6a, N3, N4, N5, N6b to N6d, N2f, N7, N8, N9, N10, N11, N13; N12 when the
-assistant concept is merged. N1, N3a, N5c, N9a and N14 depend on nothing new and can start at once.
+Queue order: N1, N14, N2a to N2e, N6a, N3, N4, N5, N6b to N6d, N2f, N7, N8, N9, N10, N11, N13. N1, N3a, N5c, N9a, N12 and N14
+depend on nothing new and can start at once.
 
 Open tasks whose text changed with the target (each has a new full text):
 
@@ -358,3 +359,17 @@ Nothing is open. The owner approved the target and these six decisions:
 
 The decisions are recorded as D38 to D47 in [design-concept](../../design-concept.md#9-decisions-in-this-concept) and as rules in
 [ui.md](../../spec/ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built).
+
+## 13. Settled after the review (2026-12-22)
+
+The review of this target left these points open. They are settled here by recommendation and change none of the six
+decisions; the rules are in the linked documents.
+
+| Point | Decision | Why |
+|---|---|---|
+| Proposals of the assistant | Acted on in the thread, on the card. The Inbox shows one item per thread with open proposals; it is not counted, not pushed and last. Only go and cancel create an approval request ([rule](../../spec/ui.md#proposals-of-the-assistant-in-the-inbox)) | a proposal is a draft nothing waits for; a badge that counts drafts is not trusted |
+| Closing the one sheet | Denies only a request this very sheet created; the answer of the request says so with `created` ([approvals](../../spec/ui.md#approvals-d40-d41)) | looking at someone else's request must not decide it |
+| Approval pushes while away | Sent, the first and the reminder ([notify](../../spec/notify.md#target-approvals-and-inbox-links-approved-2026-12-22-not-built)) | an approval expires after 15 minutes |
+| Text of the push | One definition, in [notify](../../spec/notify.md#target-approvals-and-inbox-links-approved-2026-12-22-not-built) | two documents had two texts |
+| Tasks that are held, or whose question or approval is open | No item of kind "stuck" ([inbox data](../../spec/ui.md#inbox-data-snapshotinbox)) | the same thing would be listed twice, or a planned wait shown as a defect |
+| Display size | 24 px on every device, defined once in the [type scale](../../design-concept.md#type) | three documents had three sizes |

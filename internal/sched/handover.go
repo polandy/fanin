@@ -95,7 +95,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if fallback == model.TaskPaused {
 			prefix, attrs = PausedDetail, model.Attrs{model.AttrReason: string(why)}
 		}
-		_, err := s.toOwnerWith(ctx, p, run, fallback, attrs, fixedDetail(fmt.Sprintf("%s%s: %s; %s", prefix,
+		_, err := s.toOwnerWith(ctx, p, run, fallback, model.StopBudget, attrs, fixedDetail(fmt.Sprintf("%s%s: %s; %s", prefix,
 			run.Worker.Agent, reason, runsUsed(len(runs), limit))))
 		return err
 	}

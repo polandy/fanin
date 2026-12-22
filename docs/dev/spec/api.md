@@ -514,7 +514,7 @@ The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) a
 
 | Route | Tier | Does |
 |---|---|---|
-| `POST /api/v1/tasks/{id}/go`, `/cancel` | owner | accept `origin` and `approves_now` (UT-3) |
+| `POST /api/v1/tasks/{id}/go`, `/cancel` | owner | accept `origin` and `approves_now`; the 202 answer carries `created`, false when an identical pending request was returned (UT-3) |
 | `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
 | `GET /api/v1/confirmations/session` | owner | `{unlocked, until}` from the approval cookie (UT-17) |
 | `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |

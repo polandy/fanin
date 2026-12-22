@@ -93,7 +93,7 @@ func TestWidenScope(t *testing.T) {
 // scopeQuestion asks the scope question of task t1 with the worker's named globs.
 func (e *env) scopeQuestion(t *testing.T, globs ...string) string {
 	t.Helper()
-	return e.askRun(t, model.OwnerQuestion{TaskID: taskID, RunID: runID, Kind: model.QuestionScope,
+	return e.askRun(t, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID, Kind: model.QuestionScope,
 		Question: "alpha: fanin/scope is red; widen allowed_paths?", WidenPaths: globs,
 		Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}, {Label: "Override"}}})
 }
@@ -135,7 +135,7 @@ func TestAnswerScope(t *testing.T) {
 
 	t.Run("SC-3_a_scope_question_with_an_invalid_glob_is_not_stored", func(t *testing.T) {
 		e := newEnv(t)
-		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID,
 			Kind: model.QuestionScope, Question: "alpha: widen?", WidenPaths: []string{"../x"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
 		if !errors.Is(err, model.ErrInvalidQuestion) {
@@ -262,7 +262,7 @@ func TestScopeAnswerStands(t *testing.T) {
 		if _, err := e.svc.Answer(ctx, taskID, "2", Ref{}); err != nil {
 			t.Fatal(err)
 		}
-		again, err := e.svc.AskRun(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID, Kind: model.QuestionScope,
+		again, err := e.svc.AskRun(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID, Kind: model.QuestionScope,
 			Question: "alpha: widen again?", WidenPaths: []string{"playwright.config.ts"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
 		if err != nil {
@@ -298,7 +298,7 @@ func TestScopeAnswerUnreadable(t *testing.T) {
 		if err := e.st.Close(); err != nil {
 			t.Fatal(err)
 		}
-		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+		_, err := e.svc.AskRun(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID,
 			Kind: model.QuestionScope, Question: "alpha: widen?", WidenPaths: []string{"a/**"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: "Split"}}})
 		if err == nil || !strings.Contains(err.Error(), "recorded answers") {

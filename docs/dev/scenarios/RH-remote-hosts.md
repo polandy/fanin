@@ -198,7 +198,11 @@ and `git` on PATH in the integration tests.
 - `fanin_push` delivers only the run's registered branch: another branch, a refspec, a forced or full ref, and the
   run's own branch when it is the base, `main` or `master`, are 403 naming the branch and the fix; a `force`
   argument is invalid; none reaches the `sched.Deliverer`.
-- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
+- A local run has no registered branch before its result. Its push registers the named branch and delivers it only
+  when the run's own worktree has it checked out and it is not the base, `main` or `master`. A detached head, an
+  unreadable or missing worktree, or another checked-out branch is 403 naming the branch and telling the worker to
+  `git push` and report `done_pr`; nothing is stored. A remote run without a branch is refused.
+- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `TestRH36PushRegistersTheWorktreeBranchOfALocalRun`, `TestRH36PushNeverRegistersABranchOnTheWorkersWordAlone`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
 
 **RH-37**
 - `fanin_push` takes `branch` and optional `title` and `body`, hands them to the `sched.Deliverer` and answers its

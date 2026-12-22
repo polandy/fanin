@@ -263,6 +263,26 @@ func TestPlanFailed(t *testing.T) {
 		}
 	})
 
+	t.Run("AU-1_the_move_into_failed_names_its_cause", func(t *testing.T) {
+		h, _ := planHarness(t, &fakePlanner{err: errPlannerDown})
+		h.addTask(planTask("p1"))
+		h.until(h.taskIn("p1", model.TaskFailed))
+
+		events, err := h.st.Events(t.Context(), "p1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var causes []model.StopCause
+		for _, ev := range events {
+			if c, ok, err := model.StopCauseOf(ev.Attrs); ev.Type == model.EventTaskState && (ok || err != nil) {
+				causes = append(causes, c)
+			}
+		}
+		if diff := cmp.Diff([]model.StopCause{model.StopOther}, causes); diff != "" {
+			t.Errorf("recorded stop causes (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("PL-2_a_plan_task_the_config_refuses_fails_before_the_owner_sees_it", func(t *testing.T) {
 		h, _ := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: testPlan("gpt")}}})
 		h.addTask(planTask("p1"))

@@ -49,12 +49,12 @@ type gateHost interface {
 	alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string
 	arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error
 	askForeignHead(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) error
-	askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error
-	askOwnerErr(ctx context.Context, p config.Project, run model.Run, err error, detail string) error
-	askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error
+	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
+	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
+	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	bindReady(id model.TaskID, head string)
-	blockAnalysis(ctx context.Context, p config.Project, run model.Run, why string) error
+	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
 	blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
 	breakOrDiagnose(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
@@ -110,11 +110,11 @@ type gateHost interface {
 	openPushed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
 	opensBranch(p config.Project) bool
-	parkKeeping(ctx context.Context, p config.Project, run model.Run, build detailTx) error
+	parkKeeping(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	parkOnHold(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (bool, error)
 	parkRedOnReserve(ctx context.Context, p config.Project, run model.Run) (bool, error)
-	pauseReview(ctx context.Context, p config.Project, run model.Run, detail string) error
+	pauseReview(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	post(ctx context.Context, fn func(context.Context)) bool
 	project(name string) (config.Project, bool)
 	pushedReport(ctx context.Context, p config.Project, task model.Task, run model.Run) error
@@ -148,7 +148,7 @@ type gateHost interface {
 	takeLeaseAt(ctx context.Context, p config.Project, id model.TaskID, kind model.LeaseKind,
 		subject, result string, expired func(context.Context) error) (store.Lease, context.Context, error)
 	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-		detail string) error
+		cause model.StopCause, detail string) error
 	transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
 	treeFor(ctx context.Context, p config.Project, task model.Task, hint string) (worktree.Tree, bool, error)
 	triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,

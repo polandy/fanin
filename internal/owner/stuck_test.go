@@ -29,7 +29,7 @@ func (e *env) to(t *testing.T, detail string, states ...model.TaskState) {
 			if i == len(states)-1 {
 				d = detail
 			}
-			if err := tx.SetTaskStateRetryable(ctx, taskID, s, d, e.retryable); err != nil {
+			if err := tx.SetTaskStateCause(ctx, taskID, s, stopCause(e.retryable), d); err != nil {
 				return err
 			}
 		}
@@ -269,7 +269,7 @@ func TestAskStuck(t *testing.T) {
 		fn := &fakeNotifier{}
 		e.svc.SetNotifier(notify.Questions{N: fn})
 		e.to(t, failDetail, model.TaskFailed)
-		asked, err := e.svc.AskStuck(context.Background(), taskID)
+		asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther)
 		if err != nil || !asked {
 			t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 		}
@@ -293,7 +293,7 @@ func TestAskStuck(t *testing.T) {
 		if len(fn.got) != 1 || fn.got[0].TaskID != taskID {
 			t.Errorf("notes = %+v, want one for %s", fn.got, taskID)
 		}
-		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || asked {
+		if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || asked {
 			t.Errorf("second AskStuck = %v %v, want not asked", asked, err)
 		}
 		if qs := e.openOf(t, taskID); len(qs) != 1 {
@@ -304,7 +304,7 @@ func TestAskStuck(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.to(t, failDetail, model.TaskFailed)
-		if _, err := e.svc.AskStuck(context.Background(), taskID); err != nil {
+		if _, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil {
 			t.Fatal(err)
 		}
 		want := []string{StuckResume, StuckReleaseDependents, StuckCancel}
@@ -315,7 +315,7 @@ func TestAskStuck(t *testing.T) {
 	t.Run("OA-13_a_paused_task_is_asked", func(t *testing.T) {
 		e := newEnv(t)
 		e.to(t, "paused r1: token budget spent", model.TaskPaused)
-		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+		if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || !asked {
 			t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 		}
 		if qs := e.openOf(t, taskID); len(qs) != 1 || qs[0].Question != "t1 is paused: paused r1: token budget spent" {
@@ -324,7 +324,7 @@ func TestAskStuck(t *testing.T) {
 	})
 	t.Run("OA-13_a_running_task_is_not_stuck", func(t *testing.T) {
 		e := newEnv(t)
-		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || asked {
+		if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || asked {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
@@ -332,7 +332,7 @@ func TestAskStuck(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.to(t, "", model.TaskFailed)
-		if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || !asked {
+		if asked, err := e.svc.AskStuck(context.Background(), nextID, model.StopOther); err != nil || !asked {
 			t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 		}
 		qs := e.openOf(t, nextID)
@@ -350,13 +350,13 @@ func TestAskStuck(t *testing.T) {
 		e := newEnv(t)
 		e.dependent(t)
 		e.to(t, "", model.TaskPaused)
-		if asked, err := e.svc.AskStuck(context.Background(), nextID); err != nil || asked {
+		if asked, err := e.svc.AskStuck(context.Background(), nextID, model.StopOther); err != nil || asked {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
 	t.Run("OA-13_an_unknown_task", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.AskStuck(context.Background(), unknown); !errors.Is(err, store.ErrNotFound) {
+		if _, err := e.svc.AskStuck(context.Background(), unknown, model.StopOther); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("AskStuck = %v, want ErrNotFound", err)
 		}
 	})
@@ -369,7 +369,7 @@ func (e *env) askStuck(t *testing.T) (string, string) {
 	e.to(t, failDetail, model.TaskFailed)
 	ids := make([]string, 0, 2)
 	for _, id := range []model.TaskID{taskID, nextID} {
-		if _, err := e.svc.AskStuck(context.Background(), id); err != nil {
+		if _, err := e.svc.AskStuck(context.Background(), id, model.StopOther); err != nil {
 			t.Fatal(err)
 		}
 		qs := e.openOf(t, id)
@@ -506,7 +506,7 @@ func (e *env) ciHeld(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	e.to(t, "", model.TaskCanceled)
-	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+	if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || !asked {
 		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 	}
 	qs := e.openOf(t, taskID)
@@ -569,7 +569,7 @@ func TestStuckCIHold(t *testing.T) {
 	t.Run("MG-8_a_canceled_task_without_a_ci_hold_is_not_stuck", func(t *testing.T) {
 		e := newEnv(t)
 		e.to(t, "", model.TaskCanceled)
-		if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || asked {
+		if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || asked {
 			t.Errorf("AskStuck = %v %v, want not asked", asked, err)
 		}
 	})
@@ -596,8 +596,8 @@ func (e *env) ciNothing(t *testing.T) (string, string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	asked, err := e.svc.AskStuckWith(context.Background(), taskID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, taskID, model.TaskNeedsOwner, "ci fix found no code defect, hold stays", e.retryable)
+	asked, err := e.svc.AskStuckWith(context.Background(), taskID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, taskID, model.TaskNeedsOwner, stopCause(e.retryable), "ci fix found no code defect, hold stays")
 	})
 	if err != nil || !asked {
 		t.Fatalf("AskStuckWith = %v %v, want asked", asked, err)
@@ -712,7 +712,7 @@ func TestStuckCIFixNothing(t *testing.T) {
 func (e *env) setState(t *testing.T, id model.TaskID, state model.TaskState) {
 	t.Helper()
 	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, id, state, "", e.retryable)
+		return tx.SetTaskStateCause(ctx, id, state, stopCause(e.retryable), "")
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -766,7 +766,7 @@ func TestAnswerStuckNote(t *testing.T) {
 // recommendedOf asks t1's stuck question and returns the label of its recommended option.
 func (e *env) recommendedOf(t *testing.T) string {
 	t.Helper()
-	if asked, err := e.svc.AskStuck(context.Background(), taskID); err != nil || !asked {
+	if asked, err := e.svc.AskStuck(context.Background(), taskID, model.StopOther); err != nil || !asked {
 		t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 	}
 	qs := e.openOf(t, taskID)
@@ -803,7 +803,7 @@ func TestStuckRecommendation(t *testing.T) {
 		var id string
 		if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
 			var err error
-			id, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: taskID, RunID: runID,
+			id, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID,
 				Kind: model.QuestionBlocker, AllowText: true, Question: "alpha: the review of PR #42 needs your decision",
 				Options: []model.Option{{Label: model.BlockerFix}, {Label: model.BlockerAccept}}})
 			return err

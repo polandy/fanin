@@ -141,7 +141,7 @@ func hookFailedDetail(j mergeJob, why, stopped, hold string) string {
 // state is no verdict (SCENARIOS MG-8).
 func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	if s.d.CIFixes == nil {
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
@@ -155,11 +155,11 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 			}
 			switch {
 			case err != nil:
-				err = s.host.blockAnalysis(ctx, p, run, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+				err = s.host.blockAnalysis(ctx, p, run, model.StopGate, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
 			case merged:
 				err = s.mergedOutside(ctx, p, run, pr)
 			default:
-				err = s.host.blockAnalysis(ctx, p, run, why)
+				err = s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 			}
 			if err != nil {
 				s.host.fail(ctx, fmt.Errorf("sched: settle closed #%d of %s: %w", pr, run.TaskID, err))

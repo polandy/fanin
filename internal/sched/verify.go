@@ -250,7 +250,7 @@ func (s *Scheduler) skillBroken(ctx context.Context, p config.Project, run model
 	why := strings.Join(out.Reasons, "; ")
 	s.logFor(p.Name, run.TaskID, run.ID).ErrorContext(ctx, VerifySkillBroken, "pr", pr, "head", out.Head,
 		"skill", skill, "feature", feature)
-	return s.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	return s.askOwnerWith(ctx, p, run, model.StopOther, func(ctx context.Context, tx *store.Tx) (string, error) {
 		tasks, err := tx.ProjectTasks(ctx, p.Name)
 		if err != nil {
 			return "", err
