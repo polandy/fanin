@@ -14,6 +14,10 @@ const OVERFLOW_VIEWPORTS = [{ width: 360, height: 800 }, { width: 390, height: 8
 
 const health = (commit, version = 'v1') => ({ status: 200, body: { status: 'ok', version, commit } });
 
+// NO_DETAIL is a fanind without the owner route; TRIMMED is the public answer next to it.
+const NO_DETAIL = { status: 404, body: { error: { code: 'not_found', message: 'no such route' } } };
+const TRIMMED = { status: 200, body: { status: 'ok', version: 'v1' } };
+
 const snapshotOf = () => H.snapshotOf({
   tasks: [H.task('ask', 'p', 'needs_owner')],
   questions: [H.question('qq1', 'ask', { allow_text: true })],
@@ -23,20 +27,19 @@ async function setup(t) {
   const daemon = await H.startDaemon({ snapshot: snapshotOf });
   const browser = await chromium.launch();
   t.after(async () => { await browser.close(); daemon.close(); });
-  // stub is GET /api/v1/health of the pages: {status, body} or {abort: true}; reads counts the requests.
-  const stub = { answer: health('aaa'), reads: 0 };
-  return { daemon, browser, stub, serve: (a) => { stub.answer = a; } };
+  // stub is GET /api/v1/health (answer) and /health/detail (detail) of the pages: {status, body} or {abort: true};
+  // reads and detailReads count the requests for each.
+  const stub = { answer: health('aaa'), detail: NO_DETAIL, reads: 0, detailReads: 0 };
+  return { daemon, browser, stub, serve: (a) => { stub.answer = a; }, serveDetail: (a) => { stub.detail = a; } };
 }
 
 // withHealthPage opens a page with the health stub in place before its first read and a controlled clock.
 async function withHealthPage(browser, daemon, stub, { hash, ready, ...ctx }, fn) {
   const context = await browser.newContext({ reducedMotion: 'reduce', ...ctx });
   try {
-    await context.route('**/api/v1/health', (route) => {
-      stub.reads++;
-      const a = stub.answer;
-      return a.abort ? route.abort() : route.fulfill({ status: a.status, json: a.body });
-    });
+    const reply = (route, a) => (a.abort ? route.abort() : route.fulfill({ status: a.status, json: a.body }));
+    await context.route('**/api/v1/health', (route) => { stub.reads++; return reply(route, stub.answer); });
+    await context.route('**/api/v1/health/detail', (route) => { stub.detailReads++; return reply(route, stub.detail); });
     const page = await context.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
@@ -223,4 +226,74 @@ test('UI-R63 reconnects read the build at most once a minute and a hidden tab do
     await checked(page, 3);
     assert.strictEqual(stub.reads, 3);
   });
+});
+
+const footerOf = (page) => page.locator('#build-id').textContent();
+
+test('UI-R64 the footer shows the commit of the owner health route', async (t) => {
+  const { daemon, browser, stub, serve, serveDetail } = await setup(t);
+  serve(TRIMMED);
+  serveDetail(health('own'));
+  await open(browser, daemon, stub, async ({ page, errors }) => {
+    assert.strictEqual(await footerOf(page), 'build v1 own');
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R64 a build without a commit shows the version alone', async (t) => {
+  const { daemon, browser, stub, serve, serveDetail } = await setup(t);
+  serve(TRIMMED);
+  for (const detail of [TRIMMED, NO_DETAIL]) {
+    serveDetail(detail);
+    await open(browser, daemon, stub, async ({ page, errors }) => {
+      assert.strictEqual(await footerOf(page), 'build v1', `owner route ${detail.status}`);
+      assert.strictEqual(await page.locator('#update').isHidden(), true);
+      assert.deepStrictEqual(errors, []);
+    });
+  }
+});
+
+test('UI-R64 a failing owner route keeps the footer and shows no error', async (t) => {
+  const { daemon, browser, stub, serve, serveDetail } = await setup(t);
+  serve(TRIMMED);
+  serveDetail(health('own'));
+  await open(browser, daemon, stub, async ({ page, errors }) => {
+    let n = 1;
+    for (const fail of [{ status: 500, body: {} }, { abort: true }]) {
+      serveDetail(fail);
+      await nextCheck(page, ++n);
+      assert.strictEqual(await footerOf(page), 'build v1 own');
+      assert.strictEqual(await page.locator('#update').isHidden(), true);
+      assert.strictEqual(await page.locator('#loadnote').isHidden(), true);
+    }
+    assert.deepStrictEqual(errors, []);
+  });
+});
+
+test('UI-R64 a public answer with a commit causes no owner read', async (t) => {
+  const { daemon, browser, stub, serveDetail } = await setup(t);
+  serveDetail(health('own'));
+  await open(browser, daemon, stub, async ({ page }) => {
+    await nextCheck(page, 2);
+    assert.strictEqual(stub.reads, 2);
+    assert.strictEqual(stub.detailReads, 0);
+    assert.strictEqual(await footerOf(page), 'build v1 aaa');
+  });
+});
+
+test('UI-R64 a failed first owner read leaves the footer empty until a read succeeds', async (t) => {
+  const { daemon, browser, stub, serve, serveDetail } = await setup(t);
+  serve(TRIMMED);
+  for (const fail of [{ status: 500, body: {} }, { abort: true }]) {
+    serveDetail(fail);
+    await open(browser, daemon, stub, async ({ page, errors }) => {
+      assert.strictEqual(await footerOf(page), '');
+      assert.strictEqual(await page.locator('#update').isHidden(), true);
+      assert.strictEqual(await page.locator('#loadnote').isHidden(), true);
+      serveDetail(health('own'));
+      await nextCheck(page, 2);
+      assert.strictEqual(await footerOf(page), 'build v1 own');
+      assert.deepStrictEqual(errors, []);
+    });
+  }
 });
