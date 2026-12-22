@@ -4,13 +4,15 @@
 const FIELD = 'textarea[name=text][data-qid]';
 const PANE = '.split-detail';
 const SEARCH = 'input[type=search]';
+// FORM_FIELD are the typed-in fields of the New task form, repainted by its live intake check.
+const FORM_FIELD = '#newtask textarea, #newtask input[type=text]';
 
 // stateKey names a control so it survives a repaint: a free-text field by question, a search field by id, an insight item by data-key,
 // anything else with an id by that id.
 function stateKey(n) {
   if (!n || !n.matches) return null;
   if (n.matches(FIELD)) return { sel: FIELD + '[data-qid="' + CSS.escape(n.dataset.qid) + '"]', field: true };
-  if (n.matches(SEARCH) && n.id) return { sel: '#' + CSS.escape(n.id), field: true };
+  if ((n.matches(SEARCH) || n.matches(FORM_FIELD)) && n.id) return { sel: '#' + CSS.escape(n.id), field: true };
   if (n.closest('.insight') && n.dataset.key) return { sel: '.insight .ins[data-key="' + CSS.escape(n.dataset.key) + '"]' };
   if (n.id) return { sel: '#' + CSS.escape(n.id) };
   return null;

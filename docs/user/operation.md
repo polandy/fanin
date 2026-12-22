@@ -175,6 +175,16 @@ fanin milestone show alpha-m1                                       # the report
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
 
+**New task** in the web UI header (behind "⋯" on a phone) queues a task without the CLI: project, model (the
+project's worker models, or the project default), priority, shape (PR, Analyze, Plan), the text, allowed paths, lane
+(lanes projects only) and the tasks it waits for. Allowed paths suggests the folders and files of the project's
+repository as you type (↑↓ and Enter, a folder opens, a file or **Add** makes a chip; globs work); a project on
+another host has no tree to browse, so type its paths. While you type, the **Intake check** panel shows what intake
+says about the task: "Intake accepts this task", or each warning (`no_allowed_paths`, `short_text`, `no_tests`,
+`no_docs`, `no_recommended_model`) with its fix. **Queue task** works only when intake accepts the task; with warnings
+tick "Queue it with these N warnings" first. A project with `intake.strict: true` refuses a task with any warning, so
+fix them. A refused value (a path with `..`, an unknown waits-for task) shows at its field and nothing is queued.
+
 **Where to find and overturn a worker decision.** A worker decides a routine question with its own recommendation and
 writes the decision into the spec in the same PR; the merge of that PR confirms it, and a task that ends without a merge
 voids it. Nothing waits for you, so the web UI has no Decisions badge, tab or nav link. Open the **Decisions log** from the

@@ -207,7 +207,7 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
   const queueReads = [];
   const statsReads = [];
   const logins = [];
-  const state = { snapshot, command, whoami, stats, queue, deployMain, deployMainReads: 0, whoamiCalls: 0, decisions: [], decisionsAnswer: null, decisionReads: [], details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
+  const state = { snapshot, command, whoami, stats, queue, deployMain, deployMainReads: 0, whoamiCalls: 0, decisions: [], decisionsAnswer: null, decisionReads: [], details: {}, events: {}, evidence: {}, verify: { tasks: {}, projects: {}, history: {} }, formal: { projects: {}, runs: {} }, paths: null, pathReads: [], taskReads: [], snapshotReads: [], streamReqs: [], liveStatus: 200, liveOpens: 0, liveCloses: 0, snapshotStatus: 200, eventsStatus: 200, signedIn: true, loginSignsIn: true, logouts: 0 };
   const streams = new Set();
   const liveViews = new Set();
   // liveWaits are the liveUntil conditions not met yet; each open or close of a live view checks them.
@@ -252,6 +252,13 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
       const [kind, id] = req.url.split('?')[0].split('/').slice(3).map(decodeURIComponent);
       const body = (kind === 'projects' ? state.formal.projects : state.formal.runs)[id];
       if (body) json(res, 200, body); else json(res, 404, apiError('not_found', 'no such formal view'));
+    } else if (req.method === 'GET' && /^\/api\/v1\/projects\/[^/]+\/paths$/.test(req.url.split('?')[0])) {
+      // the repo tree: state.paths(project, prefix) answers a body or {status, body}; unset is an empty directory.
+      const u = new URL(req.url, 'http://x');
+      const read = { project: decodeURIComponent(u.pathname.split('/')[4]), prefix: u.searchParams.get('prefix') || '' };
+      state.pathReads.push(read);
+      const a = state.paths ? state.paths(read.project, read.prefix) : { entries: [], prefix: read.prefix, truncated: false };
+      if (a.status !== undefined && a.body !== undefined) json(res, a.status, a.body); else json(res, 200, a);
     } else if (req.method === 'GET' && req.url.startsWith('/api/v1/verify/runs/')) {
       // a verify evidence file: a 1x1 png, or the text in state.evidence.texts[name].
       const name = decodeURIComponent(req.url.split('?')[0].split('/').pop());
@@ -336,9 +343,11 @@ async function startDaemon({ snapshot = snapshotOf, command = null, whoami = nul
         Object.defineProperty(entry, 'auth', { value: req.headers.authorization || '' }); // not enumerable: tests compare {url, body}
         Object.defineProperty(entry, 'method', { value: req.method });
         posts.push(entry);
-        const answer = !state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null;
-        if (answer && answer.raw !== undefined) { res.writeHead(answer.status, { 'Content-Type': 'text/html' }); res.end(answer.raw); return; }
-        json(res, answer ? answer.status : 200, answer ? answer.body : { status: 'ok' });
+        // state.command may answer a promise, so a test holds a request open until it settles.
+        Promise.resolve(!state.signedIn && req.url.startsWith('/api/v1/') ? { status: 401, body: unauthorized } : state.command ? state.command(entry) : null).then((answer) => {
+          if (answer && answer.raw !== undefined) { res.writeHead(answer.status, { 'Content-Type': 'text/html' }); res.end(answer.raw); return; }
+          json(res, answer ? answer.status : 200, answer ? answer.body : { status: 'ok' });
+        });
       });
     } else {
       const file = path.join(WEB, req.url === '/' ? 'index.html' : req.url.split('?')[0]);

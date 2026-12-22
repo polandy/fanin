@@ -1000,15 +1000,51 @@ minutes later. A sign-in that returns within 30 seconds still unauthenticated is
 daemon still refuses. Without `oidc` the notice says no sign-in is configured; behind the trusted proxy the proxy's
 header is the login (PA-5). A refused or failed command shows the API's error message in the notice bar.
 
-## New task (SCENARIOS UI-R23)
+## New task (SCENARIOS UI-R23, UI-R60)
 
-`#new` (`newtask.js`) is a form that queues a task through `POST /api/v1/tasks`: project, shape (`pr` sends `task`;
-`analyze`; `plan`), text, priority and optional after-ids (suggestions from the snapshot's task ids, Enter or a comma
-makes a chip). The entry is the "New task" link in the header, behind "⋯" on the phone. It sends the session cookie like
-every command and holds no token: the queue route takes anything the owner route takes. A success shows "Task <id>
-queued" and opens `#task/<id>`. A refusal keeps every input and shows the API's message at its field (`fieldOf`: 404 is
-the project, an intake message by its first word: `after`, `no task text`, `priority`); any other refusal shows above
-the submit button. The form state outlives a live repaint.
+`#new` (`newtask.js`) is a form that queues a task through `POST /api/v1/tasks`: project, model, priority, shape
+(`pr` sends `task`; `analyze`; `plan`), text, allowed paths, lane and optional after-ids (suggestions from the
+snapshot's task ids, Enter or a comma makes a chip). The entry is the "New task" link in the header, behind "⋯" on the
+phone. It sends the session cookie like every command and holds no token: the queue route takes anything the owner
+route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the owner 2026-12-21).
+
+- **Fields.** Model lists `project_info.models` (the models of the project's worker kind) after "Project default",
+  which sends no model. Lane is shown only for a project with `lanes` in `project_info`: "From the paths (<lane>)"
+  sends none and names the lane the last check derived, or one of the lanes. Priority is `normal` or `high`. A
+  project change drops a model or lane the new project does not have. Empty optional fields are left out of the body.
+- **Allowed paths.** A combobox over the project's repo tree: about 150 ms after the last keystroke (and on focus) it
+  reads `GET /api/v1/projects/{p}/paths?prefix=<typed>` ([api](api.md), IN-25) and lists the answer, folders (ending
+  in `/`, with their file count) first. ↑↓ move the active option (`aria-activedescendant`), Enter or a tap on a
+  folder opens it in the field, on a file makes a chip; Enter with no active option, a comma or **Add** makes a chip
+  of the typed text, so globs (`*`, `**`) work; Esc closes the list. A project on another host (409) shows the API's
+  message under the field and the field takes typed paths. A newer read drops an older answer.
+- **Intake check.** About 400 ms after the last change of any field, the form sends the same body as the add to
+  `POST /api/v1/tasks/check`, intake's own dry run ([intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25)), so
+  the browser never re-implements a rule. The panel "Intake check" (under the text on the phone, a sticky column right
+  of the form from 1100 px) shows the answer: "Intake accepts this task." (`ok`); each finding with its code and
+  message (`warn`); under `intake.strict` the findings as refusals and "refuses thin tasks" (`strict`); a 400 or 404
+  at the field it names (`fieldOf`: 404 the project, an intake message by its first word: `after`, `no task text`,
+  `priority`, `allowed_paths`, `model`, `lane`; else in the panel) (`refused`); a 5xx, a 401 or no answer as "The
+  intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` notice is a note
+  under the panel, never a finding. A newer check drops an older answer; without a project or a text no check is sent
+  (`idle`). Each change paints the pending state at once (`data-pending`, "· checking…" in the head, Queue disabled);
+  the settled answer is spoken once through the polite status region `#nt-live` outside the repainted view ("Intake
+  accepts this task.", "Intake check: 2 warnings."); the view adds the region empty when it opens, so the first
+  answer is heard too. A project change stops a pending tree read.
+- **Queue.** The button is enabled only when the check of the current input answered `ok`, or `warn` and the owner
+  ticked "Queue it with these N warnings" (it then reads "Queue with N warnings"). Pending, `strict`, `refused` and
+  `failed` keep it disabled. The confirm is the form's step: `POST /api/v1/tasks` is unchanged and a non-strict
+  intake queues a task with findings and stores them (IN-14) whoever sends it. Any change that alters the list of
+  finding codes clears the tick. A path typed in the paths field but not added is not dropped: Queue chips it and
+  checks again, and the next press queues. A success shows "Task <id> queued" and opens `#task/<id>`; a refusal of the add keeps
+  every input and shows the API's message at its field, any other above the button.
+- **Layout.** One column up to 1099 px (project, model and priority stacked), the button full width;
+  targets 44 px; nothing scrolls sideways at 360, 390 and 1194 px with long paths, chips and warnings. The form state
+  outlives a live repaint, and the render shell gives focus and caret back to its text fields (`#newtask textarea`,
+  `#newtask input[type=text]`) and focus to the shape radio by its id (`nt-shape-<shape>`), so typing and arrow keys
+  continue through a check. The task textarea is one node for the view's life: a repaint while the form is shown
+  (a keystroke, a settled check, a live snapshot) rebuilds the form around it (`graft` in `newtask.js`) and never
+  detaches it, so undo, a hand resize (its inline style), its scroll and an IME composition survive.
 
 ## Edit a queued task (SCENARIOS IN-13)
 
@@ -1137,7 +1173,7 @@ CI renders every view from fixture data, so the review sees pictures of the page
 - **Shooter.** `scripts/render/shoot.js` (Playwright, version pinned in `package.json` with a lockfile) opens each
   view with the fixture token and writes `render/<view>-<viewport>.png` for 1280, 390, 360, 320 px and landscape
   844x390 (a phone layout; `#pipeline` only at 1280): `now` (phone), `decisions`,
-  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark), `task-edit` (`#task/fanin-cutover-3` with its edit history, IN-13), `queue` (`#queue`; the fixture serves `GET /api/v1/queue` from its tasks with `model.WaitingOf`; no mockup, but a dark shot, UI-R30). A view listed in `scripts/render/compare.txt` also gets
+  `task` (`#task/fanin-cutover-2`), `hosts` and `stats` (`#stats`; no mockup, but a dark shot), `stats-drill` (`#stats/cycle_time_p50`, light and dark), `task-edit` (`#task/fanin-cutover-3` with its edit history, IN-13), `queue` (`#queue`; the fixture serves `GET /api/v1/queue` from its tasks with `model.WaitingOf`; no mockup, but a dark shot, UI-R30), `new` (`#new`, the New task form at 390x844, 360x780 and 1194x834 in the light and the dark scheme; the fixture has no intake, so the form shows its idle check, UI-R60). A view listed in `scripts/render/compare.txt` also gets
   `<view>-dark-<viewport>.png` (dark colour scheme) and `mock-<view>-<viewport>.png` (1280 and 390 only), the approved mockup
   ([fanin-ui-v3.html](../mockups/fanin-ui-v3.html)) at the same hash. The list holds at most three views, so the
   artifact stays within the 20 files of the review's default.
