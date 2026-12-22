@@ -68,7 +68,7 @@ its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touc
 - Owner events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
   resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
 - **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by the owner) is counted apart in `owner_steers`
-  and is no touch.
+  and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
 - Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
   `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
   `question_answered`), else the touch kind.
