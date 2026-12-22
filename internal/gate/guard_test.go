@@ -199,11 +199,9 @@ func readList(r gate.Reader) (gate.Result, error) {
 
 // TestQL6GateSuppressions: a guarded suppression list is judged by its content at the merge base and the head.
 func TestQL6GateSuppressions(t *testing.T) {
-	t.Run("a_shrinking_list_stays_green_without_a_diff_read", func(t *testing.T) {
-		f := newListForge(bigList, lessList)
-		got, err := readList(f)
-		if err != nil || !got.Verdict.IsGreen() || f.calls != 0 {
-			t.Fatalf("Read = %v, %v, %d diff reads; want green without one", got, err, f.calls)
+	t.Run("a_shrinking_list_stays_green", func(t *testing.T) {
+		if got, err := readList(newListForge(bigList, lessList)); err != nil || !got.Verdict.IsGreen() {
+			t.Fatalf("Read = %v, %v; want green", got, err)
 		}
 	})
 	t.Run("a_deleted_list_stays_green", func(t *testing.T) {
@@ -231,6 +229,21 @@ func TestQL6GateSuppressions(t *testing.T) {
 	fresh := newListForge("", lessList)
 	delete(fresh.at, mergeSHA)
 	red("a_new_list_needs_the_owner", fresh, "guarded file "+listFile+`: exception added: "a.ts" "r": count 0 -> 2`)
+	// The fake answers the link's target, as the GitHub contents API does.
+	link := newListForge(bigList, lessList)
+	link.patches = []forge.FilePatch{{Path: listFile, Patch: "@@ -1 +0,0 @@\n-{}\n"},
+		{Path: listFile, Patch: "@@ -0,0 +1 @@\n+list.json\n", Irregular: true}}
+	red("a_list_replaced_by_a_symlink_is_ambiguous", link,
+		"guarded file "+listFile+": ambiguous change: the suppression list is or was no regular file")
+	dir := newListForge(bigList, "")
+	delete(dir.at, headSHA)
+	dir.files = append(dir.files, "quality")
+	red("a_list_whose_directory_became_a_file_is_ambiguous", dir,
+		"guarded file "+listFile+": ambiguous change: quality above the suppression list is now a file or symlink")
+	hidden := newListForge(bigList, lessList)
+	hidden.patches = onePatch(mainGo, "+a\n")
+	red("a_list_missing_from_the_diff_is_ambiguous", hidden,
+		"guarded file "+listFile+": ambiguous change: the suppression list is missing from the diff")
 	mixed := newListForge(bigList, lessList)
 	mixed.files = []string{listFile, guardFile}
 	mixed.patches = append(mixed.patches, onePatch(guardFile, "-max: 10\n+max: 12\n")...)
@@ -246,6 +259,7 @@ func TestQL6GateSuppressionsUnreadable(t *testing.T) {
 		brk  func(*listForge)
 		want error
 	}{
+		{"diff_fails", func(f *listForge) { f.err = forge.ErrNetwork }, forge.ErrNetwork},
 		{"merge_base_fails", func(f *listForge) { f.mergeErr = forge.ErrNetwork }, forge.ErrNetwork},
 		{"merge_base_rate_limited", func(f *listForge) { f.mergeErr = limited }, forge.ErrRateLimited},
 		{"before_fails", func(f *listForge) { f.fileErr = map[string]error{mergeSHA: forge.ErrNetwork} }, forge.ErrNetwork},
