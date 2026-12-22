@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bottlenecks mockup · fanin</title>
+<style>
+/* Tokens of docs/dev/design-concept.md section 3; no new one. */
+:root {
+  --bg: #fafafa; --card: #fff; --fg: #1a1a1a; --muted: #666; --line: #d8d8d8; --line-strong: #868b94;
+  --accent: #2557d6; --ok: #15803d; --warn: #b45309; --bad: #b91c1c;
+  --s-queued: #5b6472; --s-queued-bg: #eceef2; --s-owner: #9a5a00; --s-owner-bg: #fff1d6; --s-failed: #b4232a; --s-failed-bg: #fde3e3;
+  --pal-blue: #2f5bd8; --pal-violet: #8a46d9; --pal-teal: #0f8a7e;
+  --chart-1: #2557d6; --mark: #12141a; --brand-amber: #e8930c;
+  --font: system-ui, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px;
+  --r-1: 6px; --r-2: 10px; --r-3: 12px; --r-pill: 999px; --z-header: 30; --z-tabbar: 35; --dur-1: 120ms; --dur-2: 200ms;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14161a; --card: #1d2026; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+    --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+    --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+    --pal-blue: #7ea2ff; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+    --chart-1: #7aa2ff; --mark: #eceef2; --brand-amber: #ffb020; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14161a; --card: #1d2026; --fg: #e8e8e8; --muted: #9aa0a6; --line: #333842; --line-strong: #7a8294;
+  --accent: #7aa2ff; --ok: #6fcf97; --warn: #f0a04b; --bad: #f08080;
+  --s-queued: #aab2c0; --s-queued-bg: #252a33; --s-owner: #ffc565; --s-owner-bg: #3a2a0c; --s-failed: #ff8a8f; --s-failed-bg: #3d1a1d;
+  --pal-blue: #7ea2ff; --pal-violet: #b98af5; --pal-teal: #3cc4b4;
+  --chart-1: #7aa2ff; --mark: #eceef2; --brand-amber: #ffb020; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body, h1, h2, h3, p, ol, ul, dl, dd { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--fg); font: 400 15px/1.45 var(--font); }
+button, select { font: inherit; color: inherit; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Mockup chrome: not part of the design. */
+.mock { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 6px 16px; background: var(--s-queued-bg); border-bottom: 1px solid var(--line); font-size: 12px; }
+.mock label { display: inline-flex; gap: 6px; align-items: center; color: var(--s-queued); }
+.mock select { min-height: 32px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); color: var(--fg); padding: 0 6px; }
+.toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100vw - 32px); padding: 8px 14px; border-radius: var(--r-2); background: var(--fg); color: var(--bg); font-size: 13px; }
+
+/* The frame is the size container, so the size switch above shows the real 700 and 1100 px layouts. */
+.frame { container-type: inline-size; margin: 0 auto; }
+.frame[data-size="phone"], .frame[data-size="tablet"] { max-width: 100%; margin: 24px auto; border: 1px solid var(--line-strong); border-radius: var(--r-3); overflow: clip; }
+.frame[data-size="phone"] { width: 392px; } .frame[data-size="tablet"] { width: 836px; }
+.app { --fs-meta: .8125rem; --fs-sec: .875rem; --fs-body: 1rem; --fs-title: 1.25rem; --fs-display: 1.3125rem; --target: 44px;
+  min-height: calc(100dvh - 45px); display: flex; flex-direction: column; background: var(--bg); font-size: var(--fs-body); }
+
+.hdr { position: sticky; top: 0; z-index: var(--z-header); display: flex; align-items: center; gap: var(--sp-5); min-height: 48px; padding: 0 var(--sp-4); background: var(--bg); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; flex: none; }
+.bm { width: 28px; height: 28px; } .bw { display: none; width: 44.4px; height: 15px; }
+.brand .w, .bw path { fill: var(--mark); } .brand .d { fill: var(--brand-amber); }
+.views { display: none; gap: var(--sp-4); }
+.views a { padding: var(--sp-1) 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+.views a[aria-current] { color: var(--fg); border-color: var(--accent); }
+.live { margin-left: auto; color: var(--ok); font-size: var(--fs-meta); }
+.menu { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); cursor: pointer; }
+.upbar { display: flex; align-items: center; gap: var(--sp-3); min-height: 44px; padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); }
+.upbar a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; text-decoration: none; }
+.crumbs { display: none; font-size: var(--fs-sec); color: var(--muted); }
+.crumbs ol { display: flex; gap: var(--sp-2); }
+.tabs { position: sticky; bottom: 0; z-index: var(--z-tabbar); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: auto; background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs a { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; color: var(--muted); font-size: var(--fs-meta); text-decoration: none; border-top: 2px solid transparent; }
+.tabs a[aria-current] { color: var(--accent); border-color: var(--accent); }
+.tabs svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.badge { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: var(--r-pill); background: var(--s-owner-bg); color: var(--s-owner); font-size: var(--fs-meta); font-weight: 700; text-align: center; }
+
+main { width: 100%; max-width: 80rem; margin: 0 auto; padding: var(--sp-4) var(--sp-4) var(--sp-6); display: grid; gap: var(--sp-5); grid-template-columns: minmax(0, 1fr); align-content: start; }
+h1 { font-size: var(--fs-title); line-height: 1.3; }
+h2 { font-size: var(--fs-body); line-height: 1.3; }
+.sub, .note { color: var(--muted); font-size: var(--fs-sec); max-width: 44rem; }
+.tools { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+.range { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-2); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); min-height: var(--target); padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); color: var(--fg); font-size: var(--fs-sec); text-align: center; text-decoration: none; cursor: pointer; transition: border-color var(--dur-1); }
+.btn:hover { border-color: var(--accent); } .btn:active { background: var(--bg); }
+.btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.wide { display: none; }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-2); font-size: var(--fs-sec); background: var(--s-queued-bg); }
+.notice p { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.notice.bad { background: var(--s-failed-bg); } .notice.bad b { color: var(--s-failed); }
+.notice.warn { border: 1px solid var(--warn); background: var(--card); } .notice.warn b { color: var(--warn); }
+
+/* The ranked list. */
+.sec-head { display: grid; gap: var(--sp-1); margin-bottom: var(--sp-3); }
+.rank { display: grid; gap: var(--sp-2); }
+.item { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-2) var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); }
+.item > * { min-width: 0; }
+.no { grid-row: 1 / span 3; color: var(--muted); font-size: var(--fs-title); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); font-size: var(--fs-sec); color: var(--muted); }
+.proj { padding-left: var(--sp-2); border-left: 4px solid var(--pc); color: var(--fg); font-weight: 700; }
+.what h3 { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; margin: var(--sp-1) 0; }
+.facts { color: var(--muted); font-size: var(--fs-sec); }
+.pill { padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--s-owner-bg); color: var(--s-owner); font-size: var(--fs-meta); font-weight: 600; }
+.cost { grid-column: 2; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px var(--sp-2); }
+.cost b { font-size: var(--fs-display); line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cost span { font-size: var(--fs-meta); color: var(--muted); }
+.meter { grid-column: 1 / -1; height: 8px; border-radius: var(--r-pill); background: var(--s-queued-bg); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--chart-1); border-radius: var(--r-pill); }
+.help { grid-column: 2; display: grid; gap: var(--sp-2); justify-items: start; padding-top: var(--sp-2); border-top: 1px solid var(--line); font-size: var(--fs-sec); }
+.eyebrow { display: block; color: var(--muted); font-size: var(--fs-meta); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.more { margin-top: var(--sp-3); }
+
+/* The four inputs. */
+.inputs { display: grid; gap: var(--sp-3); grid-template-columns: minmax(0, 1fr); }
+.card { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); min-width: 0; }
+.card.warn { border-color: var(--warn); }
+.card > p { margin: 2px 0 var(--sp-2); color: var(--muted); font-size: var(--fs-sec); }
+.card > p.lost { color: var(--fg); overflow-wrap: anywhere; } .lost b { color: var(--warn); }
+.grp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--line); font-size: var(--fs-sec); }
+.grp dt { font-weight: 600; }
+.cells { display: grid; gap: 2px; }
+.cell { display: grid; grid-template-columns: minmax(0, 1fr) auto 2.4em; gap: var(--sp-2); align-items: baseline; }
+.cell .t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cell .r { color: var(--muted); font-size: var(--fs-meta); text-align: right; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--pc); }
+.empty { padding: var(--sp-5) var(--sp-4); border: 1px dashed var(--line-strong); border-radius: var(--r-2); text-align: center; }
+.empty p { margin: var(--sp-1) auto 0; color: var(--muted); font-size: var(--fs-sec); max-width: 34rem; }
+.sk { display: block; height: 14px; margin: var(--sp-1) 0; border-radius: var(--r-1); background: var(--s-queued-bg); animation: sk 1.4s ease-in-out infinite; }
+@keyframes sk { 50% { opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } .btn { transition: none; } }
+
+@container (min-width: 700px) {
+  .bw { display: block; }
+  .tools { display: flex; flex-wrap: wrap; } .range { display: flex; flex-wrap: wrap; } .narrow { display: none; } .wide { display: inline-flex; }
+  .item { grid-template-columns: 32px minmax(0, 1fr) 13rem; padding: var(--sp-4); gap: var(--sp-3) var(--sp-4); }
+  .no { grid-row: 1 / span 2; }
+  .cost { grid-column: 3; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .cost .meter { grid-row: 2; }
+  .help { grid-column: 2 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4); }
+  .inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (min-width: 1100px) {
+  .app { --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px; --fs-display: 26px; --target: 32px; }
+  .views { display: flex; } .crumbs { display: block; margin-bottom: var(--sp-1); } .upbar, .tabs { display: none; }
+  .item { grid-template-columns: 32px minmax(0, 1fr) 12rem minmax(0, 24rem); gap: var(--sp-5); }
+  .no { grid-row: 1; }
+  .help { grid-column: 4; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-2); padding: 0 0 0 var(--sp-5); border-top: 0; border-left: 1px solid var(--line); }
+  .grp { grid-template-columns: 11rem minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="mock" role="group" aria-label="Mockup controls">
+  <b>Mockup</b>
+  <label>State <select id="m-state"><option value="normal">Ranked list</option><option value="empty">Nothing to report</option><option value="loading">Loading</option><option value="missing">One input missing</option><option value="error">Error</option></select></label>
+  <label>Size <select id="m-size"><option value="full">This window</option><option value="tablet">Tablet 834</option><option value="phone">Phone 390</option></select></label>
+  <label>Theme <select id="m-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div>
+<div class="frame" id="frame"><div class="app">
+  <header class="hdr">
+    <a class="brand" href="#" data-to="the start view" aria-label="fanin"><svg class="bm" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><mask id="brand-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle cx="46" cy="32" r="11.5" fill="#000"/></mask><path class="w w1" mask="url(#brand-cut)" d="M8 8L46 32L8 21Z"/><path class="w w2" mask="url(#brand-cut)" d="M8 25.5L46 32L8 38.5Z"/><path class="w w3" mask="url(#brand-cut)" d="M8 43L46 32L8 56Z"/><circle class="d" cx="46" cy="32" r="7.5"/></svg><svg class="bw" viewBox="80 10 142 48" aria-hidden="true" focusable="false"><path d="M85.844 56.64V29.696H80.98V23.36H85.844V21.12Q85.844 16.512 88.436 13.856Q91.028 11.2 96.404 11.2H103.06V17.536H97.94Q94.1 17.536 94.1 21.568V23.36H102.612V29.696H94.1V56.64ZM115.476 57.408Q110.1 57.408 106.836 54.976Q103.572 52.544 103.572 48.064Q103.572 43.648 106.324 41.152Q109.076 38.656 114.708 37.568L126.036 35.328Q126.036 28.032 119.444 28.032Q116.5 28.032 114.772 29.408Q113.044 30.784 112.468 33.344L104.148 32.96Q105.172 27.584 109.14 24.64Q113.108 21.696 119.444 21.696Q126.74 21.696 130.484 25.376Q134.228 29.056 134.228 35.904V48.32Q134.228 49.664 134.708 50.176Q135.188 50.688 136.148 50.688H137.236V56.64Q136.148 56.896 134.228 56.896Q131.476 56.896 129.556 55.712Q127.636 54.528 127.124 51.392Q125.844 54.08 122.74 55.744Q119.636 57.408 115.476 57.408ZM117.14 51.456Q121.236 51.456 123.636 49.088Q126.036 46.72 126.036 42.816V40.896L117.204 42.688Q114.452 43.264 113.268 44.384Q112.084 45.504 112.084 47.296Q112.084 51.456 117.14 51.456ZM140.308 56.64V22.464H147.732L147.924 28.288Q149.332 24.768 152.052 23.232Q154.772 21.696 158.164 21.696Q163.796 21.696 166.804 25.312Q169.812 28.928 169.812 34.688V56.64H161.62V37.312Q161.62 32.96 160.308 30.656Q158.996 28.352 155.668 28.352Q152.34 28.352 150.42 30.656Q148.5 32.96 148.5 37.312V56.64ZM175.956 56.64V22.464H184.148V56.64ZM175.828 17.92V10.624H184.34V17.92ZM191.444 56.64V22.464H198.868L199.06 28.288Q200.468 24.768 203.188 23.232Q205.908 21.696 209.3 21.696Q214.932 21.696 217.94 25.312Q220.948 28.928 220.948 34.688V56.64H212.756V37.312Q212.756 32.96 211.444 30.656Q210.132 28.352 206.804 28.352Q203.476 28.352 201.556 30.656Q199.636 32.96 199.636 37.312V56.64Z"/></svg></a>
+    <nav class="views" aria-label="Views"><a href="#" data-to="Pipeline">Pipeline</a><a href="#" data-to="Queue">Queue</a><a href="#" data-to="Stats" aria-current="page">Stats</a><a href="#" data-to="Hosts">Hosts</a><a href="#" data-to="Needs you">Needs you <span class="badge">1</span></a></nav>
+    <span class="live" id="live">live</span>
+    <button class="menu" type="button" aria-label="More" data-to="the header menu">⋯</button>
+  </header>
+  <nav class="upbar" aria-label="Parent"><a href="#" data-to="Stats">‹ Stats</a></nav>
+  <main id="main"></main>
+  <nav class="tabs" aria-label="Tabs">
+    <a href="#" data-to="Now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg><span>Now <span class="badge">1</span></span></a>
+    <a href="#" data-to="Projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Projects</span></a>
+    <a href="#" data-to="Queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Queue</span></a>
+    <a href="#" data-to="Stats" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg><span>Stats</span></a>
+  </nav>
+</div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script>
+// Sample data, invented. Minutes of a 24 h range; every cell is one possible bottleneck.
+const RANGE_MIN = 1440, MIN_RANKED = 30, MAX_RANKED = 10, SHOWN = 5;
+const COLOR = { quill: 'var(--pal-blue)', atlas: 'var(--pal-teal)', harbor: 'var(--pal-violet)' };
+// A cell: project, lane, minutes, then for a ranked one the title, the facts, the action and its link.
+const keep = (t) => t && t.replace(/(\d) (?=(h|min|d)\b)/g, '$1\u00a0').replace(/(\u00a0h) (?=\d)/g, '$1\u00a0');
+const c = (project, lane, min, title, facts, help, link, open) => ({ project, lane, min, title, facts: keep(facts), help: keep(help), link, open });
+const N = 'normal lane', F = 'fix lane', B = 'both lanes';
+const INPUTS = [
+  { id: 'lane', name: 'Ready, but no worker', by: 'reason', about: 'Time a lane had a ready task and started none, by what stopped it.', none: 'No lane had a ready task without a worker.', groups: [
+    ['quill · normal lane', [
+      ['Every worker busy', c('quill', N, 462, 'Ready tasks waited while every worker was busy', '9 tasks waited, the longest 2 h 10 min. 2 of 2 workers in use.', 'Raise the worker limit of quill from 2 to 3. Its host had a free slot for 6 h 50 min of this time.', 'Open the quill queue')],
+      ['PR limit reached', c('quill', N, 96, 'Ready tasks waited for a place under the PR limit', '3 tasks waited, the longest 52 min. 4 of 4 PRs open.', 'Merge or close the PR of quill-38. It has been open for 2 d and holds one of the 4 places.', 'Open quill-38')]]],
+    ['quill · fix lane', [['Every worker busy', c('quill', F, 24)]]],
+    ['atlas · normal lane', [['PR limit reached', c('atlas', N, 228, 'Ready tasks waited for a place under the PR limit', '4 tasks waited, the longest 1 h 35 min. 2 of 2 PRs open.', 'Raise the PR limit of atlas from 2 to 3. A worker was free for all of this time.', 'Open the atlas queue')]]],
+    ['harbor · normal lane', [['Every worker busy', c('harbor', N, 8)]]]] },
+  { id: 'gate', name: 'Time by gate phase', by: 'project', about: 'Time at least one PR was in the phase. Fix rounds and waits for your go have their own cards.', none: 'No PR was in the gate.', groups: [
+    ['CI runs', [
+      ['quill', c('quill', B, 374, 'PRs waited for CI', '8 PRs, 14 CI runs, usually 26 min each.', 'Split the e2e check of quill. It takes 19 of the 26 min and finished last in 11 of 14 runs.', 'Open the 8 tasks')],
+      ['atlas', c('atlas', N, 141, 'PRs waited for CI', '5 PRs, 8 CI runs, usually 17 min each.', 'Shorten the build check of atlas. It takes 12 of the 17 min.', 'Open the 5 tasks')],
+      ['harbor', c('harbor', N, 52)]]],
+    ['Review runs', [
+      ['quill', c('quill', B, 118, 'PRs waited for a review', '8 reviews, usually 14 min each, the longest 41 min.', 'Look at the review of quill-52. It took 41 min; the others were close to 14 min.', 'Open quill-52')],
+      ['atlas', c('atlas', N, 77)], ['harbor', c('harbor', N, 21)]]],
+    ['Catching up with main', [['quill', c('quill', B, 64)], ['atlas', c('atlas', N, 12)]]],
+    ['Waits for merge turn', [['quill', c('quill', B, 47)]]],
+    ['Held', [['atlas', c('atlas', N, 35)]]]] },
+  { id: 'owner', name: 'Waits on you', by: 'project', about: 'Time at least one task could not go on without you.', none: 'Nothing waited on you.', groups: [
+    ['Your answer', [
+      ['harbor', c('harbor', N, 305, 'Workers waited for your answer', '3 questions, the longest open for 3 h 20 min.', 'Answer the question of harbor-14. It has been open for 1 h 12 min.', 'Open Needs you', '1 open now')],
+      ['quill', c('quill', N, 38, 'Workers waited for your answer', '1 question, open for 38 min. None is open now.', 'Nothing to change: one question, answered within the hour.', 'Open the quill decisions')]]],
+    ['Your go', [['atlas', c('atlas', N, 167, 'Green PRs waited for your go', '2 PRs, the longest 1 h 50 min. None is waiting now.', 'Let atlas merge green PRs without your go. You gave it both times.', 'Open the atlas project')]]],
+    ['A failed run', [['harbor', c('harbor', N, 19)]]]] },
+  { id: 'fix', name: 'Fix rounds', by: 'project', about: 'Time at least one PR was being fixed, by what turned it red.', none: 'No PR needed a fix round.', groups: [
+    ['Review not ready', [
+      ['quill', c('quill', B, 196, 'PRs were fixed after a review', '7 fix rounds on 4 PRs. 4 of the 7 were for missing docs.', 'Add a lesson to quill that docs ship in the same PR.', 'Open the quill lessons')],
+      ['atlas', c('atlas', N, 44, 'PRs were fixed after a review', '2 fix rounds on 2 PRs, each for a different cause.', 'Read the longer of the two reviews, on atlas-31. No cause came up twice.', 'Open atlas-31')]]],
+    ['CI red', [
+      ['quill', c('quill', N, 83, 'PRs were fixed after red CI', '3 fix rounds on 2 PRs. All 3 were for lint.', 'Add lint to the verify steps of quill, so a worker sees it before the push.', 'Open the quill verification')],
+      ['harbor', c('harbor', N, 26)]]],
+    ['Conflict', [['quill', c('quill', N, 31, 'PRs were fixed after a conflict', '1 fix round on 1 PR.', 'Chain quill-41 and quill-44 next time. Both changed the same files.', 'Open quill-44')]]]] },
+];
+const QUIET = { lane: [['quill · normal lane', [['Every worker busy', c('quill', N, 12)]]]], gate: [['CI runs', [['quill', c('quill', N, 26)], ['harbor', c('harbor', N, 18)]]], ['Review runs', [['quill', c('quill', N, 14)]]]], owner: [], fix: [] };
+
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, ...kids) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+const span = (min) => min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
+function btn(label, to, cls = '') { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.dataset.to = to || label; return b; }
+function link(label) { const a = el('a', 'btn', label); a.href = '#'; a.dataset.to = label.replace(/^Open /, ''); return a; }
+
+let more = false;
+function rank(inputs) {
+  const all = inputs.flatMap((i) => i.groups.flatMap(([, cells]) => cells.map(([, x]) => x))).filter((x) => x.min >= MIN_RANKED);
+  return all.sort((a, b) => b.min - a.min).slice(0, MAX_RANKED);
+}
+function item(x, i) {
+  const where = el('p', 'where', el('span', 'proj', x.project), el('span', '', x.lane), x.open ? el('span', 'pill', x.open) : null);
+  where.firstChild.style.setProperty('--pc', COLOR[x.project]);
+  const bar = el('span', 'meter', el('i')); bar.setAttribute('aria-hidden', 'true'); bar.firstChild.style.width = (100 * x.min / RANGE_MIN) + '%';
+  const no = el('span', 'no', String(i + 1)); no.setAttribute('aria-hidden', 'true');
+  return el('li', 'item', no, el('div', 'what', where, el('h3', '', x.title), el('p', 'facts', x.facts)),
+    el('p', 'cost', el('b', '', span(x.min)), el('span', '', Math.round(100 * x.min / RANGE_MIN) + '% of the 24 h'), bar),
+    el('div', 'help', el('p', '', el('span', 'eyebrow', 'What would help'), x.help), link(x.link)));
+}
+function head(state) {
+  const crumbs = el('nav', 'crumbs'); crumbs.setAttribute('aria-label', 'Breadcrumb');
+  const up = el('a', '', 'Stats'); up.href = '#'; up.dataset.to = 'Stats';
+  const here = el('li', '', 'Bottlenecks'); here.setAttribute('aria-current', 'page');
+  crumbs.append(el('ol', '', el('li', '', up), el('li', '', '/'), here));
+  const range = el('div', 'range'); range.setAttribute('role', 'group'); range.setAttribute('aria-label', 'Range');
+  for (const [l, cls] of [['Today', 'wide'], ['24h', ''], ['7d', ''], ['30d', ''], ['This month', 'wide'], ['Last month', 'wide'], ['90d', 'wide'], ['All', 'wide'], ['Custom', 'wide'], ['More', 'narrow']]) {
+    const b = btn(l, 'the range ' + l, cls); b.setAttribute('aria-pressed', String(l === '24h')); range.append(b);
+  }
+  return el('div', '', crumbs, el('h1', '', 'Bottlenecks'), el('p', 'sub', state === 'loading' || state === 'error' ? 'Last 24 hours · all projects' : '21 Dec 09:00 to 22 Dec 09:00 · all projects'),
+    el('div', 'tools', range, btn('All projects ▾', 'the project list')));
+}
+function notice(tone, word, text) { const n = el('div', 'notice ' + tone, el('p', '', el('b', '', word), ' ' + text), btn('Retry', 'a new read')); n.setAttribute('role', tone === 'bad' ? 'alert' : 'status'); return n; }
+function inputCard(input, ranked, lost) {
+  const card = el('section', 'card' + (lost ? ' warn' : ''), el('h2', '', input.name));
+  if (lost) { card.append(el('p', 'lost', el('b', '', 'Missing.'), ' The gate phases of this range could not be read: the stats are 3 h behind the event log.')); return card; }
+  card.append(el('p', '', input.groups.length ? input.about : input.none));
+  const dl = el('dl');
+  for (const [label, cells] of input.groups) {
+    const dd = el('dd', 'cells');
+    for (const [name, x] of cells) {
+      const who = el('span', '');
+      if (input.by === 'project') { const d = el('i', 'dot'); d.style.setProperty('--pc', COLOR[x.project]); who.append(d); }
+      who.append(name);
+      const at = ranked.indexOf(x);
+      const r = el('span', 'r', at < 0 ? '' : '#' + (at + 1)); if (at >= 0) r.title = 'Place in the ranking';
+      dd.append(el('span', 'cell', who, el('span', 't', span(x.min)), r));
+    }
+    dl.append(el('div', 'grp', el('dt', '', label), dd));
+  }
+  card.append(dl);
+  return card;
+}
+function skeleton() {
+  const bar = (w) => { const s = el('span', 'sk'); s.style.width = w; return s; };
+  const list = el('ol', 'rank');
+  for (let i = 0; i < 3; i++) list.append(el('li', 'item', el('span', 'no', bar('16px')), el('div', 'cells', bar('40%'), bar('80%'), bar('65%')), el('div', 'cost', bar('90px')), el('div', 'help', bar('75%'))));
+  const cards = el('div', 'inputs');
+  for (const i of INPUTS) cards.append(el('section', 'card', el('h2', '', i.name), el('div', 'cells', bar('90%'), bar('70%'), bar('80%'))));
+  const box = el('div', '', el('p', 'sr', 'Loading the bottlenecks…'), el('div', 'sec-head', el('h2', '', 'What cost the most time')), list);
+  box.setAttribute('aria-busy', 'true'); cards.setAttribute('aria-busy', 'true');
+  return [box, cards];
+}
+function draw() {
+  const state = $('m-state').value, main = $('main');
+  const theme = $('m-theme').value;
+  if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
+  $('frame').dataset.size = $('m-size').value;
+  main.replaceChildren(head(state));
+  if (state === 'loading') { main.append(...skeleton()); return; }
+  if (state === 'error') {
+    main.append(notice('bad', 'Not loaded.', 'The daemon could not read its stats: the store is locked by a rebuild. Nothing is shown, because old numbers could point at the wrong bottleneck. Try again in a minute.'));
+    return;
+  }
+  const lost = state === 'missing' ? 'gate' : '';
+  const inputs = state === 'empty' ? INPUTS.map((i) => ({ ...i, groups: QUIET[i.id] })) : INPUTS;
+  const ranked = rank(inputs.filter((i) => i.id !== lost));
+  if (lost) main.append(notice('warn', 'Incomplete.', 'Time by gate phase is missing, so this ranking uses 3 of 4 inputs. A slow CI or review would not show up in it.'));
+  const list = el('section', '');
+  if (ranked.length) {
+    list.append(el('div', 'sec-head', el('h2', '', 'What cost the most time'), el('p', 'note', 'Time on the clock while something held at least one task up. Two causes can hold work up at the same moment, so the times do not add up.')));
+    const ol = el('ol', 'rank'); ol.id = 'ranked';
+    ranked.slice(0, more ? MAX_RANKED : SHOWN).forEach((x, i) => ol.append(item(x, i)));
+    list.append(ol);
+    if (ranked.length > SHOWN) {
+      const b = el('button', 'btn more', more ? 'Show the top 5 only' : `Show ${ranked.length - SHOWN} more`);
+      b.type = 'button'; b.id = 'more'; b.setAttribute('aria-expanded', String(more)); b.setAttribute('aria-controls', 'ranked');
+      b.onclick = () => { more = !more; draw(); $('more').focus(); }; list.append(b);
+    }
+  } else list.append(el('div', 'empty', el('h2', '', 'Nothing to report'), el('p', '', 'Nothing held work up for 30 min or more in the last 24 hours. Pick a longer range to look for a pattern.')));
+  const cards = el('div', 'inputs'); for (const i of inputs) cards.append(inputCard(i, ranked, i.id === lost));
+  main.append(list, el('section', '', el('div', 'sec-head', el('h2', '', 'Where the time comes from'), el('p', 'note', ranked.length ? 'Every measured wait, also the short ones. #1 to #10 is the place in the ranking.' : 'Every measured wait, also the short ones.')), cards));
+}
+let timer;
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-to]'); if (!t) return;
+  e.preventDefault(); $('toast').textContent = 'Mockup: this leads to ' + t.dataset.to + '.'; $('toast').hidden = false;
+  clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; }, 2500);
+});
+const q = new URLSearchParams(location.search);
+for (const k of ['state', 'size', 'theme']) { const s = $('m-' + k); if ([...s.options].some((o) => o.value === q.get(k))) s.value = q.get(k); s.onchange = draw; }
+more = q.get('more') === '1';
+draw();
+</script>
+</body>
+</html>
