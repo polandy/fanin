@@ -387,3 +387,14 @@ type TaskDetail struct {
 	// DecisionsSummary is the one-line summary of Decisions, e.g. "2 decided · in the spec · confirmed on merge #812"; empty without any.
 	DecisionsSummary string `json:"decisions_summary,omitempty"`
 }
+
+// Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
+type Stack struct {
+	// On is the predecessor, PR its pull request.
+	On string `json:"on"`
+	PR int    `json:"pr"`
+	// Synced is the predecessor head the branch holds, Behind is true once the predecessor moved past it.
+	Synced string `json:"synced"`
+	Behind bool   `json:"behind"`
+	Text   string `json:"text"`
+}

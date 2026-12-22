@@ -121,8 +121,5 @@ func readLaneFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 	if f.laneOccupants, err = src.LaneOccupantsByProject(ctx, model.LaneFix); err != nil {
 		return fmt.Errorf("read the fix lane occupants: %w", err)
 	}
-	if f.stacks, err = src.StacksOf(ctx, ids); err != nil {
-		return fmt.Errorf("read the stacks of the open tasks: %w", err)
-	}
 	return nil
 }

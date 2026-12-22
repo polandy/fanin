@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
@@ -177,61 +177,48 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if f.gates, err = src.GateRecordsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate records of the open tasks: %w", err)
 	}
+	if f.stacks, err = src.StacksOf(ctx, ids); err != nil {
+		return f, fmt.Errorf("read the stacks of the open tasks: %w", err)
+	}
 	f.doneIDs, f.hooks, err = s.doneWaits(ctx, f)
 	return f, err
 }
 
-// taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
-func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFacts) (taskIndex, error) {
-	idx := taskIndex{projects: map[string]bool{}, used: map[string]int{}, live: map[string]bool{},
-		unparsed: map[string]string{}, open: map[string][]model.OpenPR{}, holding: map[string][]model.OpenPR{},
-		slots: map[string]int{}}
-	for _, t := range f.tasks {
-		dto := taskDTO(t)
-		dto.Prompt = ""
-		s.resolveAfter(ctx, t, &dto)
-		if ev, ok := f.verdicts[t.ID]; ok && !s.staleVerdict(ev, f.gateStarts[t.ID]) {
-			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
-				idx.unparsed[dto.ID] = reason
-			}
-		}
-		s.withTaskPR(ctx, t, &dto)
-		if ev, ok := f.triages[t.ID]; ok {
-			dto.Triage = ev.Attrs[model.AttrTriageClass]
-		}
-		dto.Undriven, dto.Stack = undrivenOf(f, t.ID), stackOf(f, t.ID)
-		dto.StartNow = f.startNow[t.ID]
-		snap.Tasks = append(snap.Tasks, dto)
-		idx.projects[t.Project] = true
-		idx.live[string(t.ID)] = true
-		runs := f.runs[t.ID]
-		if o, ok := model.HeldPR(t, runs); ok {
-			o.StackOn = f.stacks[t.ID].On
-			idx.open[t.Project] = append(idx.open[t.Project], o)
-		} else if o, ok := model.HeldOpen(t, runs, true); ok {
-			idx.holding[t.Project] = append(idx.holding[t.Project], o)
-		}
-		snap.Tasks[len(snap.Tasks)-1].Editable = model.EditableState(t.State) && len(runs) == 0
-		if n := len(runs); n > 0 && model.HoldsSlot(t, runs[n-1]) {
-			idx.slots[t.Project]++
-		}
-		for _, run := range runs {
-			rd := runDTO(run, t, s.cfg.Kinds)
-			rd.Nudges = f.nudges[run.ID]
-			if ev, ok := f.overBudget[t.ID]; ok && ev.RunID == run.ID {
-				rd.Budget.OverBudget = ev.Attrs[model.AttrBudgetLevel]
-				rd.Budget.TokenMedian, _ = strconv.ParseInt(ev.Attrs[model.AttrBudgetMedian], 10, 64)
-			}
-			snap.Runs = append(snap.Runs, rd)
-			if !run.State.Terminal() {
-				idx.live[string(run.ID)] = true
-				if run.Worker.Host != "" {
-					idx.used[run.Worker.Host]++
-				}
-			}
-		}
+// headSection sets the drains, leases, milestones and the deploy record.
+func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
+	src := s.Source()
+	deployDrain, on, err := src.DeployDrain(ctx)
+	if err != nil {
+		return fmt.Errorf("read the deploy drain: %w", err)
 	}
-	return idx, nil
+	if on {
+		snap.Drain.Deploy = &wire.DeployDrain{Since: deployDrain.Since, Until: deployDrain.Until}
+	}
+	leases, err := src.Leases(ctx)
+	if err != nil {
+		return fmt.Errorf("read leases: %w", err)
+	}
+	for _, l := range leases {
+		snap.Leases = append(snap.Leases, wire.Lease{Project: l.Project, TaskID: string(l.TaskID), Kind: string(l.Kind),
+			Subject: l.Subject, TakenAt: l.TakenAt, ExpiresAt: l.ExpiresAt})
+	}
+	if snap.Milestones, err = snapshotMilestones(ctx, s); err != nil {
+		return err
+	}
+	if s.cfg.StateDir == "" {
+		return nil
+	}
+	rec, err := deploy.Read(s.cfg.StateDir)
+	if err != nil {
+		return err
+	}
+	pending, err := pendingTasks(ctx, src, rec)
+	if err != nil {
+		return err
+	}
+	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
+		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
+	return nil
 }
 
 // recordSection lists the questions, holds, locks, latest events, token sums and worker decisions.

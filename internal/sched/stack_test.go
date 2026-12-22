@@ -576,10 +576,10 @@ func (r *stackRig) requeue(run model.Run) {
 		if err := disarm(ctx, tx, timers); err != nil {
 			return err
 		}
-		if err := tx.SetRunState(ctx, run.ID, model.RunCanceled, "paused"); err != nil {
+		if err := tx.SetRunState(ctx, run.ID, model.RunCanceled, "parked"); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, "a2", model.TaskPaused, "paused"); err != nil {
+		if err := tx.SetTaskState(ctx, "a2", model.TaskPaused, "parked"); err != nil {
 			return err
 		}
 		return tx.SetTaskState(ctx, "a2", model.TaskQueued, "resumed")
