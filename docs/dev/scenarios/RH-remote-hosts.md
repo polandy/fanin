@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -124,7 +124,8 @@ and `git` on PATH in the integration tests.
 **RH-22**
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
   nothing. A local run may call `fanin_push` too.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestRH22PushRunsTheGuardTierFirst`, `cmd/fanind` `TestRH22PushGuard`,
+  `internal/api` `TestRH35PushRoute` (`RH-22_refusing_guard_is_403_with_the_outcome`). Mark: CHANGES (new).
 
 **RH-23**
 - `fanin_push` fetches the run's branch from the remote worktree into `refs/fanin/remote/<branch>` of the mirror and

@@ -143,7 +143,7 @@ func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
 		{name: "guard_passes", checked: []string{pushTree}, deliveries: 1},
 		{name: "guard_refuses", guard: refusal, refused: true, mention: "verify fail at step test", checked: []string{pushTree}},
 		{name: "guard_fails", guard: broken, refused: true, mention: broken.Error(), checked: []string{pushTree}},
-		{name: "no_worktree", noTree: true, refused: true, mention: "no worktree"},
+		{name: "run_without_a_tree", noTree: true, refused: true, mention: "no worktree"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

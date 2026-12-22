@@ -138,7 +138,7 @@ func TestRH22PushGuard(t *testing.T) {
 				r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
 			}
 			v := tc.verify
-			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: "alpha", Host: tc.host}, "r1",
+			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
 				"run-secret", tree)
 			r.Done()
 			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
