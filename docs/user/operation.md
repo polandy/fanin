@@ -1111,7 +1111,9 @@ for each run; without them the command refuses to start and names the missing va
   ADR, which the spec links), and the PR description's `## Decisions (self)` section names every recorded decision with
   a link to the spec section it changed, or with `no spec impact: <reason>`. fanin's review blocks a decision whose
   link names no spec or concept document the PR changes (Markdown below `docs/`, `doc/`, `spec/` or `specs/`, or a
-  file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the run recorded.
+  file named `*spec*`, `*concept*` or `*requirements*`), and a PR that names fewer decisions than the worker recorded.
+  Only the worker's own decisions count, each question and choice once: what fanin recorded itself (a scope widening) is
+  left out. The blocker lists the recorded questions the description does not quote, as candidates.
   You do not review decisions: the merge of the PR confirms them (`resolved_by` `merge`, with the PR number), a task
   that ends without a merge voids them, and neither `fanin wait --owner`, the notifications nor `fanin overview`
   report them; read them in the spec. Decisions still open when this version first starts are confirmed once and
