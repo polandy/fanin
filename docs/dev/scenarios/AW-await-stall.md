@@ -561,3 +561,12 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   with the old run's fix rounds and review nudges, so every gate budget is reached at the same red. A wait within the
   TTL, a smaller context, an opencode run and a task that used `max_runs_per_task` runs get the warm nudge as before.
 - Source: owner task fanin-1136. Test: `internal/sched/cold_wait_test.go`, `internal/config/config_test.go`. Mark: NEW.
+
+**AW-65**
+- Given: a PR task pauses on a review verdict, and the save of its work (AW-51) leaves another head on `origin` than
+  the one the review judged.
+- Then: the task is gated on the saved head with no question, no live worker and its review nudges kept; a not-ready
+  verdict on that head pauses it with the normal question. Without a new head, with an unreadable one or with a worker
+  that cannot be stopped the question comes as before. A pause for the wall limit stays paused, and a task canceled
+  during the save starts nothing.
+- Source: owner task fanin-1144. Test: `internal/sched/review_pause_test.go`. Mark: NEW.

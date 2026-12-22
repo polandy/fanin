@@ -354,5 +354,5 @@ func firstGateStart(started, e model.Event) model.Event {
 
 // hasIntakeFinding reports whether ws holds a thin-task finding; the default-scope notice is none (IN-22).
 func hasIntakeFinding(ws []wire.IntakeWarning) bool {
-	return slices.ContainsFunc(ws, func(w wire.IntakeWarning) bool { return w.Code != intake.WarnDefaultScope })
+	return slices.ContainsFunc(ws, func(w wire.IntakeWarning) bool { return !intake.IsNotice(w.Code) })
 }

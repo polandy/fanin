@@ -50,7 +50,10 @@ type snapFacts struct {
 	runs        map[model.TaskID][]model.Run
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
-	triages     map[model.TaskID]model.Event
+	// states and suspects are each open task's newest task_state event and the tests whose fix it waits on (CH-77).
+	states   map[model.TaskID]model.Event
+	suspects map[model.TaskID][]string
+	triages  map[model.TaskID]model.Event
 	// gateStarts is the newest gate_started event of each open task.
 	gateStarts map[model.TaskID]model.Event
 	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
@@ -148,6 +151,9 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	if f.verdicts, err = src.LatestVerdictsOf(ctx, ids); err != nil {
 		return f, fmt.Errorf("read the gate verdicts of the open tasks: %w", err)
+	}
+	if err = readParkFacts(ctx, src, ids, &f); err != nil {
+		return f, err
 	}
 	if f.gateStarts, err = src.LatestEventsOf(ctx, model.EventGateStarted, ids); err != nil {
 		return f, fmt.Errorf("read the gate starts of the open tasks: %w", err)
@@ -321,6 +327,7 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 		snap.ProjectInfo = append(snap.ProjectInfo, info)
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
+	s.markOwnerWaits(ctx, f, open, snap.ProjectInfo)
 	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs, hooks: f.hooks,
 		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions,
 		laneHolders: laneHoldersOf(f.laneOccupants, f.tasks, f.holds)})

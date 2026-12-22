@@ -47,7 +47,8 @@ These scenarios cover how merges are serialised and what happens after one.
     trailer check that passed on the PR passes on the main commit.
   - A title without a Conventional Commit type merges nothing.
   - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
-    that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
+    that moved, seen before the merge or refused by the forge, merges nothing and is gated again. GitHub's refusal
+    is recognised with a straight apostrophe (`didn't`) and with the typographic one (`didn’t`, U+2019).
   - A merge command that fails is followed by a re-read of the PR: a PR that is merged is success whatever the exit
     said; only a PR still open (or an unreadable re-read) keeps the error. The forge's stderr in the error is
     printable and cut to 512 bytes.
@@ -457,3 +458,24 @@ These scenarios cover how merges are serialised and what happens after one.
   pushes ask the owner. fanind always syncs a stale head: it does not skip the sync when the forge would merge
   without it, because MG-29 gates what lands on the current base.
 - Source: owner task fanin-1080 (PR #783 parked after three own syncs). Test: `internal/sched/moved_rounds_test.go`. Mark: NEW.
+
+**MG-38**
+- Given: a project on GitHub whose bot PRs (opened by a GitHub App, such as Dependabot or Renovate) have the forge's
+  auto-merge on.
+- When: a `ci` or `release` hold opens, by itself or by hand.
+- Then:
+  - fanind switches auto-merge off on each open bot PR into the base branch and stores its setting (method, subject,
+    body) first. A PR switched off does not merge by auto-merge while the hold stands. fanind looks again every
+    `BotHoldRecheck` (2 min), so a bot PR opened or switched on during the hold is held from the next pass on; until
+    then it can merge. A bot that merges by its own API call is not stopped.
+  - The PR the hold waits for is spared: the release PR of a release hold, the fix task's PR of a ci hold. PRs of
+    people, PRs into another branch and the other hold kinds are left alone.
+  - Once no such hold stands, on every lift path and after a restart, each PR gets exactly its stored setting back; a
+    lift while a pass runs is followed by another pass. A PR that is no longer open, or whose auto-merge is on again,
+    gets no call.
+  - A refused read or switch changes nothing for good: the setting stays stored, the next pass tries again, and the
+    owner gets one note per project until a pass succeeds (none for a network failure or a rate limit).
+  - On Gitea nothing is switched: its API does not show the setting to restore.
+- Source: owner task fanin-1126 (four bot merges during one ci hold, one broke the verify skill). Test:
+  `internal/sched/bot_hold_test.go`, `internal/store/bot_hold_test.go`, `internal/forge/github/automerge_test.go`,
+  `cmd/fanind/bot_hold_test.go`. Mark: NEW.

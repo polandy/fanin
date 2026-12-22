@@ -204,7 +204,7 @@ func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 		if t.TaskID != "" {
 			pr.armed[t.TaskID] = append(pr.armed[t.TaskID], t)
 		}
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerBotHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}
@@ -271,7 +271,7 @@ func (s *Reconciler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer
 	}
 	g.noGate = s.gateStranded(t, kept, leased)
 	picking := s.host.isPicking(t.ID)
-	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
+	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID) && !s.host.awaitsHead(g.run))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.host.mergeErrs()[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))

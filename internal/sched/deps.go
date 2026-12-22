@@ -90,6 +90,8 @@ type Deps struct {
 	Triage Triager
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
+	// Bots switches the auto-merge of bot PRs off for a ci or release hold; nil leaves them merging (SCENARIOS MG-38).
+	Bots BotMerges
 	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
 	Quota *quota.Backoff
 	Usage UsageReader
