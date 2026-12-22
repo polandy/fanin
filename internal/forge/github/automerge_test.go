@@ -13,9 +13,10 @@ import (
 )
 
 const (
-	verbMerge = "merge"
-	flagAuto  = "--auto"
-	flagBody  = "--body"
+	verbMerge  = "merge"
+	flagSquash = "--squash"
+	flagAuto   = "--auto"
+	flagBody   = "--body"
 )
 
 var _ forge.AutoMerges = (*github.Client)(nil)
@@ -85,7 +86,7 @@ func TestSwitchAutoMerge(t *testing.T) {
 		args []string
 	}{
 		{"squash_with_its_message", forge.AutoMerge{Method: forge.MethodSquash, Subject: &headline, Body: &empty},
-			[]string{"--squash", flagAuto, "--subject", subject, flagBody, ""}},
+			[]string{flagSquash, flagAuto, "--subject", subject, flagBody, ""}},
 		{"merge_without_a_message", forge.AutoMerge{Method: forge.MethodMerge}, []string{"--merge", flagAuto}},
 		{"rebase", forge.AutoMerge{Method: forge.MethodRebase}, []string{"--rebase", flagAuto}},
 	} {

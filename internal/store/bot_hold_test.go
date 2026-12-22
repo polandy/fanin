@@ -9,9 +9,10 @@ import (
 )
 
 const (
-	botSquash = "SQUASH"
-	botMerge  = "MERGE"
-	botRebase = "REBASE"
+	botSquash  = "SQUASH"
+	botProject = "beta"
+	botMerge   = "MERGE"
+	botRebase  = "REBASE"
 )
 
 // see SCENARIOS MG-38
@@ -41,7 +42,7 @@ func TestBotHolds(t *testing.T) {
 
 	t.Run("MG-38_a_setting_is_read_back_exactly_and_an_unset_message_stays_unset", func(t *testing.T) {
 		s, _ := newStore(t)
-		save(t, s, BotHold{Project: cursorAlpha, PR: 9, Method: botMerge}, first, BotHold{Project: "beta", PR: 1, Method: botRebase})
+		save(t, s, BotHold{Project: cursorAlpha, PR: 9, Method: botMerge}, first, BotHold{Project: botProject, PR: 1, Method: botRebase})
 		first := first
 		first.HeldAt = t0
 		want := []BotHold{first, {Project: cursorAlpha, PR: 9, Method: botMerge, HeldAt: t0}}
