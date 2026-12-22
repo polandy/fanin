@@ -1571,7 +1571,7 @@ type QueueEntry struct {
 	Wait     *QueueWait `json:"wait,omitempty"`
 }
 
-// QueueOp QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom, or an undo's rank-only rank-top or rank-after; Ref names the other task), or both, priority first (SCENARIOS OA-61).
+// QueueOp QueueOp is one op of a queue batch: a priority change of Task, a move (Place before, after, top or bottom; Ref names the other task of before and after), or both, priority first (SCENARIOS OA-61).
 type QueueOp struct {
 	Place    *string `json:"place,omitempty"`
 	Priority *string `json:"priority,omitempty"`
