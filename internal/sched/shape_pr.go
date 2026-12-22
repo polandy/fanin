@@ -121,27 +121,42 @@ func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
 				return
 			}
-			if pushed.sha != "" {
-				s.expected[run.TaskID] = pushed
-			}
-			if err == nil {
-				err = s.expected[run.TaskID].behind(run.ID, head)
-			}
-			switch {
-			case pushErr != nil:
-				err = s.unpushedLeft(ctx, p, run, ref, pushErr)
-			case err != nil:
-				err = s.headUnreadable(ctx, p, run, ref, err)
-			default:
-				delete(s.headReads, run.TaskID)
-				err = s.headRead(ctx, p, run, pr, head)
-			}
+			err := s.headAnswered(ctx, p, run, pr, ref, headAnswer{pushed: pushed, pushErr: pushErr, head: head, err: err})
 			if err != nil {
 				s.host.fail(ctx, fmt.Errorf("sched: check the head of %s of %s: %w", ref, run.TaskID, err))
 			}
 		})
 	})
 	return nil
+}
+
+// headAnswer is what the background half of checkHead brought back: the push, then the PR read (err).
+type headAnswer struct {
+	pushed  expectedHead
+	pushErr error
+	head    forge.PR
+	err     error
+}
+
+// headAnswered takes the answer of checkHead on the loop: a failed push asks the owner, a failed read or a forge
+// behind the pushed head reads again, any other head goes to headRead (SCENARIOS GH-100).
+func (s *GateControl) headAnswered(ctx context.Context, p config.Project, run model.Run, pr int, ref string,
+	a headAnswer) error {
+	if a.pushErr != nil {
+		return s.unpushedLeft(ctx, p, run, ref, a.pushErr)
+	}
+	if a.pushed.sha != "" {
+		s.expected[run.TaskID] = a.pushed
+	}
+	err := a.err
+	if err == nil {
+		err = s.expected[run.TaskID].behind(run.ID, a.head)
+	}
+	if err != nil {
+		return s.headUnreadable(ctx, p, run, ref, err)
+	}
+	delete(s.headReads, run.TaskID)
+	return s.headRead(ctx, p, run, pr, a.head)
 }
 
 // headRead blocks a PR whose head is the base or another task's; else the run adopts the
