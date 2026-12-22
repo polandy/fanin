@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -19,7 +20,7 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 		return derr
 	}
 	s.headReads[run.TaskID]++
-	if forge.Transient(err) && s.headReads[run.TaskID] < gate.MaxReadErrors {
+	if (forge.Transient(err) || errors.Is(err, errHeadBehind)) && s.headReads[run.TaskID] < gate.MaxReadErrors {
 		due := s.d.Clock.Now().Add(gate.RetryInterval << (s.headReads[run.TaskID] - 1))
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: head read failed, reading again", "pr", ref,
 			"reads", s.headReads[run.TaskID], "err", err)

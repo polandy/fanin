@@ -22,6 +22,8 @@ type GateControl struct {
 	host gateHost
 	// headReads counts the failed reads of each task's reported PR head (SCENARIOS GH-28).
 	headReads map[model.TaskID]int
+	// expected is the head on origin each task's next head read must show (SCENARIOS GH-100, AW-65).
+	expected map[model.TaskID]expectedHead
 	// filesReads counts the failed changed-files reads of each gating task (SCENARIOS GH-29).
 	filesReads map[model.TaskID]int
 	// reviewed is the head each task's last review posted on, reviewFails the failed runs on it, nudgedReview the last review nudge of a run.
@@ -112,6 +114,7 @@ type gateHost interface {
 	parkOnHold(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (bool, error)
 	parkRedOnReserve(ctx context.Context, p config.Project, run model.Run) (bool, error)
+	pauseReview(ctx context.Context, p config.Project, run model.Run, detail string) error
 	post(ctx context.Context, fn func(context.Context)) bool
 	project(name string) (config.Project, bool)
 	pushedReport(ctx context.Context, p config.Project, task model.Task, run model.Run) error
@@ -130,6 +133,7 @@ type gateHost interface {
 		res gate.Result) error
 	repeatRed(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (repeated, parked bool, err error)
+	reportPushOf(ctx context.Context, p config.Project, run model.Run) (reportPush, error)
 	reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) string
 	reviewResultPath(run model.Run, head string) string
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
@@ -169,7 +173,7 @@ type gateHost interface {
 }
 
 func newGateControl(d *Deps, host gateHost) GateControl {
-	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, filesReads: map[model.TaskID]int{},
+	return GateControl{d: d, host: host, headReads: map[model.TaskID]int{}, expected: map[model.TaskID]expectedHead{}, filesReads: map[model.TaskID]int{},
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
 		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
