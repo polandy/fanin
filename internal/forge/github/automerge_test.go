@@ -12,11 +12,16 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+const (
+	verbMerge = "merge"
+	flagAuto  = "--auto"
+)
+
 var _ forge.AutoMerges = (*github.Client)(nil)
 
 // see SCENARIOS MG-38
 func TestBotPRs(t *testing.T) {
-	argv := []string{"gh", "pr", verbList, flagRepo, repo, "--state", "open", flagLimit, "1000", flagJSON,
+	argv := []string{"gh", "pr", verbList, flagRepo, repo, flagState, "open", flagLimit, "1000", flagJSON,
 		"number,author,baseRefName,autoMergeRequest"}
 	t.Run("MG-38_lists_only_bot_PRs_with_their_auto_merge", func(t *testing.T) {
 		c, r := newClient(t)
@@ -64,7 +69,7 @@ func TestBotPRs(t *testing.T) {
 // see SCENARIOS MG-38
 func TestSwitchAutoMerge(t *testing.T) {
 	ctx := context.Background()
-	merge := []string{"gh", "pr", "merge", "42", flagRepo, repo}
+	merge := []string{"gh", "pr", verbMerge, "42", flagRepo, repo}
 	headline, empty := subject, ""
 	t.Run("MG-38_disable", func(t *testing.T) {
 		c, r := newClient(t)
@@ -79,9 +84,9 @@ func TestSwitchAutoMerge(t *testing.T) {
 		args []string
 	}{
 		{"squash_with_its_message", forge.AutoMerge{Method: forge.MethodSquash, Subject: &headline, Body: &empty},
-			[]string{"--squash", "--auto", "--subject", subject, "--body", ""}},
-		{"merge_without_a_message", forge.AutoMerge{Method: forge.MethodMerge}, []string{"--merge", "--auto"}},
-		{"rebase", forge.AutoMerge{Method: forge.MethodRebase}, []string{"--rebase", "--auto"}},
+			[]string{"--squash", flagAuto, "--subject", subject, "--body", ""}},
+		{"merge_without_a_message", forge.AutoMerge{Method: forge.MethodMerge}, []string{"--merge", flagAuto}},
+		{"rebase", forge.AutoMerge{Method: forge.MethodRebase}, []string{"--rebase", flagAuto}},
 	} {
 		t.Run("MG-38_restore_"+tc.name, func(t *testing.T) {
 			c, r := newClient(t)

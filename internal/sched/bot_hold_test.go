@@ -21,6 +21,8 @@ const (
 	botPR    = 71
 	botOther = 72
 	botFixPR = 73
+
+	botHoldReason = "main red"
 )
 
 var errBots = errors.New("forge refused")
@@ -170,7 +172,7 @@ func (r *mergeRig) holdCI() string {
 	var id string
 	r.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "main red", FixTask: "f1"})
+		id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
 		return err
 	})
 	r.settled()
@@ -289,7 +291,7 @@ func TestBotHold(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
 		r := botRig(t, f)
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "hook"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: botHoldReason})
 			return err
 		})
 		r.settled()
@@ -333,7 +335,7 @@ func TestBotHold(t *testing.T) {
 		var id string
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			var err error
-			id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "red", FixTask: "f1"})
+			id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
 			return err
 		})
 		r.untilOff(func() bool {
@@ -443,9 +445,12 @@ func TestBotHoldFailures(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
 		s := wired(&Scheduler{d: Deps{Store: closedStore(t, h.clk), Clock: h.clk, Bots: f}})
 		p := h.cfg.Projects[0]
-		_, passErr := s.botPass(t.Context(), p)
-		_, holdErr := s.holdBot(t.Context(), p, f.prs[botPR])
-		_, restoreErr := s.restoreBot(t.Context(), p, store.BotHold{PR: botPR}, true, true)
+		refusedPass, passErr := s.botPass(t.Context(), p)
+		refusedOff, holdErr := s.holdBot(t.Context(), p, f.prs[botPR])
+		refusedOn, restoreErr := s.restoreBot(t.Context(), p, store.BotHold{PR: botPR}, true, true)
+		if err := errors.Join(refusedPass, refusedOff, refusedOn); err != nil {
+			t.Errorf("forge errors = %v, want none: the store failed", err)
+		}
 		for name, err := range map[string]error{"holdBots": s.holdBots(t.Context(), p),
 			"fireBotHold": s.fireBotHold(t.Context(), p, store.Timer{}), "botPass": passErr, "holdBot": holdErr,
 			"restoreBot": restoreErr} {
@@ -460,7 +465,7 @@ func TestBotHoldFailures(t *testing.T) {
 		r := botRig(t, f)
 		r.unchecked.Store(true)
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "red", FixTask: "f1"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
 			return err
 		})
 		r.until(func() bool { return strings.Contains(r.logs.String(), "bot hold of "+projAlpha) })

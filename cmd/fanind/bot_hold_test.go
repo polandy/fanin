@@ -61,7 +61,7 @@ func TestForgesBotMerges(t *testing.T) {
 	})
 	t.Run("MG-38_an_unknown_project_is_an_error", func(t *testing.T) {
 		fs, _ := assetRig(t, &autoForge{}, 0)
-		for _, err := range all(fs, config.Project{Name: "nope"}) {
+		for _, err := range all(fs, config.Project{Name: pushUnknown}) {
 			if !errors.Is(err, forge.ErrUnknownProject) {
 				t.Errorf("err = %v, want ErrUnknownProject", err)
 			}
