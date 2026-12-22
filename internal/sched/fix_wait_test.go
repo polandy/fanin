@@ -113,6 +113,24 @@ func TestVerifyRedWaitsForItsFix(t *testing.T) {
 		}
 	})
 
+	t.Run("BR-15_an_earlier_resume_for_another_reason_and_an_ended_task_do_not_stop_the_wait", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		run := r.startPR("a1", "")
+		r.addTask(model.Task{ID: "b1", Title: "ended", State: model.TaskCanceled, After: []model.TaskID{"a1"}})
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskResumed, Project: projAlpha, TaskID: "a1",
+				Detail: "resumed: by hand"})
+			return err
+		})
+		r.verifyRedTwice(run)
+		r.until(r.taskIn("a1", model.TaskQueued))
+		if diff := cmp.Diff([]model.TaskID{"x1"}, r.task("a1").After); diff != "" {
+			t.Errorf("after of a1 (-want +got):\n%s", diff)
+		}
+		r.noQuestions("a1")
+	})
+
 	t.Run("BR-15_an_analysis_task_waits_for_the_fix_too", func(t *testing.T) {
 		r := verifyRedRig(t)
 		r.openNaming("x1", model.TaskRunning)
@@ -412,6 +430,25 @@ func TestFixWaitUnreadableStore(t *testing.T) {
 			}
 			if got := h.task("a1").After; len(got) != 0 {
 				t.Errorf("after of a1 = %v, want none", got)
+			}
+		})
+	}
+}
+
+func TestLiveSuspectFixUnreadableStore(t *testing.T) {
+	for name, match := range map[string]string{"suspect_tests": "FROM suspect_tests", "project_tasks": "FROM tasks WHERE project"} {
+		t.Run("BR-15_unreadable_"+name+"_are_an_error_not_a_missing_fix_task", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.start()
+			h.quiet()
+			err := h.failedOn(q, match, 0, func(ctx context.Context) error {
+				return h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+					_, err := liveSuspectFix(ctx, tx, projAlpha, suspectPath)
+					return err
+				})
+			})
+			if !errors.Is(err, errStoreFault) {
+				t.Errorf("liveSuspectFix = %v, want the store fault", err)
 			}
 		})
 	}
