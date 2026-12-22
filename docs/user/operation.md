@@ -910,6 +910,23 @@ view lists the workers per host with its slots in use out of its capacity (the s
 its projects) and its projects; an unreachable host is marked stale with its warning and when it was last seen. The
 page updates live. A refused command stays on screen, at the question or in the banner, until you dismiss it.
 
+### Deploy status view
+
+**Deploy status** in the ⋯ menu opens `#deploy`, which answers whether main is deployed and whether it is healthy.
+It is read only and has no deploy button. It shows:
+
+- **Running fanind** and **Deployed**: the commit of the running build and the commit last recorded as deployed.
+- **Main head**: its commit and title, marked *up to date* or *behind* (*n merges behind* when the merges are known).
+- **CI of main**: `green`, `red` (with the failing checks), `running` or `unknown`. When the forge cannot be read it
+  shows `unknown` and the error.
+- **Last deploy**: when it happened, or "not recorded".
+- **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
+  (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
+- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+
+The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
+only says that self-deploy is off.
+
 ### Watching a worker live
 
 A running task's page has a **Live** button (with a green dot) in its action row. It shows what the worker's terminal
@@ -1359,6 +1376,15 @@ worktree with uncommitted files stays: the task's feed shows one `resource_kept`
 the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
+
+The same pass deletes `wip/<task>` branches on the forge: those of a `done`, `canceled`, superseded or finally
+`failed` task (no automatic resume pending) with no live run and no open PR, including branches left from earlier
+versions. This also removes the work fanind saved for a task you cancel without a replacement. To keep it, name a replacement
+in that same cancel (`fanin task cancel --replacement`): a task that is queued, has not run yet and names no `--branch`
+continues the saved branch, and one that names the canceled run's own branch gets the work pushed there. For a branch
+left by an earlier version, open a PR from it before you upgrade. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
+not know stay. The feed shows one `wip_branch_deleted` event per branch; a failed delete shows as a `resource_kept`
+event and is retried each pass.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
 uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
