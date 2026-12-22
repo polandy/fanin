@@ -10,7 +10,7 @@ interface, defined next to it and implemented by `Scheduler`; `New` binds each t
 
 | Component | Files | State it owns | Host |
 | --- | --- | --- | --- |
-| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds` | `mergeHost` |
+| `MergeQueue` (MG) | `merge_queue.go`, `merge_serial.go`, `merge_after.go`, `merge_ci.go`, `merge_policy.go`, `merge_regate.go`, `pre_go.go` | `goAgain`, `readyHead`, `goHead`, `mergeErr`, `policyRefused`, `movedRounds`, `syncs` | `mergeHost` |
 | `GateControl` (GH) | `gate_control.go`, `gated.go`, `gate_ungated.go`, `regate.go`, `broken_gate.go`, `review.go`, `review_record.go`, `review_blockers.go`, `review_nudge.go`, `shape_pr.go`, `shape_pr_red.go`, `shape_pr_read.go`, `head_retry.go`, `ci_hold.go`, `ci_adopt.go` | `headReads`, `filesReads`, `reviewed`, `reviewFails`, `nudgedReview`, `fresh`, `descOnly`, `reviewDrain`, `ciReading`, `ciUnread`, `sharedReds` | `gateHost` |
 | `Timers` (WD, AW) | `timers.go`, `timer.go`, `timer_fire.go`, `nudge.go`, `nudge_record.go`, `stalled.go`, `timeout.go`, `runaway.go`, `liveness.go`, `fix_waiters.go` | `stalled`, `stallCause`, `stallWake`, `deadlocked`, `fixBlocked` | `timerHost` |
 | `Reconciler` (RP, WD-8, WD-9, WD-16, WD-30) | `reconciler.go`, `progress.go`, `repairs.go`, `driver.go`, `reconcile_defer.go`, `restart.go`, `restart_result.go`, `restart_hook.go`, `resume.go`, `stuck.go`, `lease.go` | `reconcileAt`, `deferredSince`, `inflight`, `unreported`, `cutReviews`, `hookResults`, `repairs`, `quiet`, `gateSince`, `undriven`, `driverless`, `prReading`, `saving` | `reconcileHost` |
