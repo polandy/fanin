@@ -264,7 +264,7 @@ func TestSweepWipBranch(t *testing.T) {
 		r.quiet()
 		r.untilOff(func() bool { return r.s.background.Load() == 1 }) // only the held push is left
 		r.quiet()
-		r.until(func() bool {
+		r.untilOff(func() bool {
 			defer begin() // after a first check: the held push wakes no loop step
 			return len(r.bw.salvaged()) == 1
 		})

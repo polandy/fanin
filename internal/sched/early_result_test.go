@@ -56,7 +56,7 @@ func TestResultBeforeTheStartIsRecorded(t *testing.T) {
 			if err != nil {
 				t.Error(err)
 			}
-			r.s.started(ctx, r.alpha(), run, runtime.RunHandle{Agent: run.Worker.Agent, Pane: "pane-a1-1"}, nil)
+			r.s.started(ctx, r.alpha(), run, runtime.RunHandle{Agent: run.Worker.Agent, Pane: "pane-" + run.Worker.Agent}, nil)
 			if got := r.run(run.ID).State; got != model.RunWorking {
 				t.Errorf("run = %s after the start, want %s: the next step reads the result", got, model.RunWorking)
 			}
@@ -68,6 +68,23 @@ func TestResultBeforeTheStartIsRecorded(t *testing.T) {
 		}
 		if got := r.events("a1", model.EventGateStarted); len(got) != 1 {
 			t.Errorf("gate_started = %q, want one", got)
+		}
+	})
+
+	t.Run("SP-38_an_unreadable_result_order_is_a_failed_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.report(run, donePR)
+		h.quiet()
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			err = h.s.takeEarly(ctx, h.alpha(), run.ID)
+		})
+		if err == nil {
+			t.Error("takeEarly on an unreadable store = nil, want an error")
 		}
 	})
 }

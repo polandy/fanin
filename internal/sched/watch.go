@@ -89,6 +89,9 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 	}
 	if live {
 		s.watch(ctx, p.Name, run)
+		if err := s.takeEarly(ctx, p, run.ID); err != nil {
+			s.fail(ctx, err)
+		}
 	}
 	if cancelled {
 		s.closePane(ctx, p, run)

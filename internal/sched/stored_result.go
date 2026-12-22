@@ -29,6 +29,28 @@ func (s *Scheduler) takeStored(ctx context.Context, p config.Project, run model.
 	return true, err
 }
 
+// takeEarly takes the result a worker reported before its start was recorded: the loop read that event while the run
+// was starting and could not move it. A result past the cursor is left to the next step (SCENARIOS SP-38).
+func (s *Scheduler) takeEarly(ctx context.Context, p config.Project, id model.RunID) error {
+	run, err := s.d.Store.Run(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the started run %s: %w", id, err)
+	}
+	if run.Result == nil {
+		return nil
+	}
+	f, err := s.d.Store.RunDecisionFacts(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the facts of the started run %s: %w", id, err)
+	}
+	if f.ResultSeq > s.cursorOf(p.Name) {
+		return nil
+	}
+	s.logFor(p.Name, run.TaskID, id).InfoContext(ctx, "sched: the worker reported before its start was recorded, taking its result",
+		"kind", string(run.Result.Kind))
+	return s.onStoreEvent(ctx, model.Event{Type: model.EventResultReported, Project: p.Name, TaskID: run.TaskID, RunID: id})
+}
+
 // resumeBlocked moves a needs_owner task that was blocked as "no status" back to running and takes the stored
 // result of its live latest run, so a worker whose report was missed is gated without a new run (SCENARIOS AW-57);
 // one whose tail shows the usage limit is held until the reset instead (GH-70).

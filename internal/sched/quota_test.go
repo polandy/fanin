@@ -176,7 +176,6 @@ func TestQuotaReset(t *testing.T) {
 		if b := h.run(run.ID).Budget; b.ContinueNudges != 0 || b.FooterWaits != 0 {
 			t.Errorf("budget = %+v, want no ladder count", b)
 		}
-		h.until(func() bool { return len(h.nt.sent()) > 0 })
 		h.noBackground()
 		if got := h.nt.sent(); len(got) != 1 {
 			t.Errorf("notes = %d, want one per backoff episode", len(got))

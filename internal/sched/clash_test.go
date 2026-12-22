@@ -109,7 +109,7 @@ func clashRig(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
 	}
 	r.start()
 	runs := r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
-	r.quiet() // the background gate-time reads end before a test sets the clashing files
+	r.noBackground() // the background gate-time reads end before a test sets the clashing files
 	return r, runs
 }
 

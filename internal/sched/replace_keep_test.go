@@ -131,7 +131,7 @@ func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 		r.askScope(run, plainFiles)
 		repl := r.onlyReplacement()
 		r.quiet()
-		r.until(func() bool {
+		r.untilOff(func() bool {
 			defer begin() // after a first check: the held push wakes no loop step
 			return len(r.bw.salvaged()) == 1
 		})

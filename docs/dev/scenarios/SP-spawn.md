@@ -302,3 +302,11 @@ These scenarios cover starting a worker and handing it its prompt.
   task is cancelled and its work pushed (SP-36), it starts and SP-19 releases the old worktree.
 - Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).
   Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
+
+**SP-38**
+- Given: a worker reports its result (any kind) after its runtime started it and before fanind recorded that start, so
+  the loop reads `result_reported` while the run is still `starting`.
+- Then: once the start is recorded, the run moves to `working` and its result is taken at once like any report: a
+  `done_pr` is gated, a `blocked` asks the owner. A result the loop has not read yet is left to its event, so it is taken
+  once. An unreadable store is a failed step, never "no result".
+- Source: owner task fanin-1220. Test: `internal/sched/early_result_test.go`. Mark: NEW.
