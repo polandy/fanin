@@ -41,7 +41,7 @@ func (r *mergeRig) redAfter(run model.Run, wait time.Duration) {
 	r.t.Helper()
 	r.report(run, donePR)
 	r.until(r.taskIn(run.TaskID, model.TaskGating))
-	r.quiet()
+	r.noBackground()
 	prIs(buildRedPR("h1"))(r, nil)
 	r.advance(wait)
 }
