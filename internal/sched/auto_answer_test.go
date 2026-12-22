@@ -149,7 +149,7 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 					q.Options[q.Recommended].Label, owner.StuckCancel)
 			}
 		}
-		if !(routine.Cause == model.StopTransient) || routine.Options[routine.Recommended].Label != owner.StuckResume {
+		if routine.Cause != model.StopTransient || routine.Options[routine.Recommended].Label != owner.StuckResume {
 			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", (routine.Cause == model.StopTransient),
 				routine.Options[routine.Recommended].Label)
 		}

@@ -123,7 +123,7 @@ func TestForgeNetworkOutage(t *testing.T) {
 			t.Errorf("asked %s into the outage, want at the %s bound", got, outageBound)
 		}
 		q := r.stuckQuestion("a1")
-		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate || !(q.Cause == model.StopTransient) {
+		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate || q.Cause != model.StopTransient {
 			t.Errorf("recommended %q retryable %v, want %q and retryable", got, (q.Cause == model.StopTransient), owner.StuckRetryGate)
 		}
 		if got := r.lastDetail("a1"); !strings.Contains(got, gate.ErrUnreachable.Error()) ||

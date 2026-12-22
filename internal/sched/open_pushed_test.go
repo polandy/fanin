@@ -163,7 +163,7 @@ func TestOpenPushed(t *testing.T) {
 		if got := r.lastDetail("a1"); !strings.Contains(got, OpenBranchDetail+headBranch) {
 			t.Errorf("task detail = %q, want the open-PR failure", got)
 		}
-		if q := r.stuckQuestion("a1"); !(q.Cause == model.StopTransient) {
+		if q := r.stuckQuestion("a1"); q.Cause != model.StopTransient {
 			t.Errorf("question = %+v, want a retryable cause", q)
 		}
 		if n := len(r.rt.sent(run.Worker.Agent)); n != 0 {

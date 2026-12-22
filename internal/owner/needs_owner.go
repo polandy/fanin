@@ -26,7 +26,7 @@ func (s *Service) CloseStale(ctx context.Context, id model.TaskID) (closed bool,
 		if err != nil {
 			return err
 		}
-		if _, stuck, err := stuckQuestion(ctx, tx, task, model.StopOther); err != nil || stuck {
+		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || stuck {
 			return err
 		}
 		closed = true

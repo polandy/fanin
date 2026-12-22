@@ -124,7 +124,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if err != nil {
 			return err
 		}
-		if _, stuck, err := stuckQuestion(ctx, tx, task, model.StopOther); err != nil || !stuck {
+		if _, stuck, err := stuckQuestion(ctx, tx, task); err != nil || !stuck {
 			if err == nil {
 				note, err = closeStale(ctx, tx, q, task, auto, hand)
 			}
@@ -204,11 +204,10 @@ func releaseTx(ctx context.Context, tx *store.Tx, id, drop model.TaskID, reason 
 	return err
 }
 
-// stuckQuestion builds the stuck question of task; ok is false when the task is not stuck. cause is that of a
-// stop which recorded none.
-func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task, cause model.StopCause) (
-	q model.OwnerQuestion, ok bool, err error) {
-	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck, Cause: cause}
+// stuckQuestion builds the stuck question of task; ok is false when the task is not stuck.
+func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.OwnerQuestion, ok bool, err error) {
+	// Cause stays empty when the stop recorded none; askStuckTx fills it.
+	q = model.OwnerQuestion{TaskID: task.ID, Kind: model.QuestionStuck, Cause: ""}
 	switch task.State {
 	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
 		if parked, err := parkedOnCIHold(ctx, tx, task); err != nil || parked {
@@ -220,12 +219,8 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task, cause mod
 		switch {
 		case err == nil && ev.Detail != "":
 			q.Question += ": " + ev.Detail
-			recorded, has, err := model.StopCauseOf(ev.Attrs)
-			if err != nil {
+			if q.Cause, _, err = model.StopCauseOf(ev.Attrs); err != nil {
 				return q, false, fmt.Errorf("the cause of the last stop: %w", err)
-			}
-			if has {
-				q.Cause = recorded
 			}
 			resume = ev.Attrs[model.AttrResume] == model.AttrTrue
 		case err != nil && !errors.Is(err, store.ErrNotFound):

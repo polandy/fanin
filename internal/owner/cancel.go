@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -322,10 +323,11 @@ func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task, cause model.
 	if _, err := tx.OpenTaskQuestion(ctx, task.ID); !errors.Is(err, store.ErrNotFound) {
 		return askedQuestion{}, false, err
 	}
-	q, ok, err := stuckQuestion(ctx, tx, task, cause)
+	q, ok, err := stuckQuestion(ctx, tx, task)
 	if err != nil || !ok {
 		return askedQuestion{}, false, err
 	}
+	q.Cause = cmp.Or(q.Cause, cause)
 	id, err := tx.AskQuestion(ctx, q)
 	if err != nil {
 		return askedQuestion{}, false, err
