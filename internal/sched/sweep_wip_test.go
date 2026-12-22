@@ -14,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -252,6 +253,27 @@ func TestSweepWipBranch(t *testing.T) {
 		if got := f.heads; len(got) != 0 {
 			t.Errorf("heads = %v, want the delete tried", got)
 		}
+	})
+
+	t.Run("SW-21_the_branch_stays_while_its_salvage_push_runs", func(t *testing.T) {
+		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
+		hold := make(chan struct{})
+		r.bw.mu.Lock()
+		r.bw.pushed, r.bw.hold = true, hold
+		r.bw.mu.Unlock()
+		if err := r.questions.(*owner.Service).Cancel(t.Context(), run.TaskID, "", whyReplace); err != nil {
+			t.Fatal(err)
+		}
+		r.until(func() bool { return len(r.bw.salvaged()) == 1 })
+		f := &fakeWipForge{heads: []string{swWipA1, swWipM1}}
+		r.onLoop(func(context.Context) { r.s.d.WipBranches = f })
+		r.addTask(model.Task{ID: "m1", State: model.TaskDone})
+		pass(r.harness)
+		wantDeleted(t, f, swWipM1)
+		close(hold)
+		r.until(r.logged(SalvagedLog))
+		pass(r.harness)
+		wantDeleted(t, f, swWipA1, swWipM1)
 	})
 
 	t.Run("SW-21_one_pass_tries_at_most_ReapPerPass_branches", func(t *testing.T) {
