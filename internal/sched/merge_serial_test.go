@@ -988,7 +988,7 @@ func TestMergeFails(t *testing.T) {
 			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventOwnerGo, Project: projAlpha, TaskID: "a1"})
 			return err
 		})
-		r.quiet()
+		r.until(r.logged(NoMergePRLog))
 		if got := r.log.all(); len(got) != 0 {
 			t.Errorf("merges = %v, want none", got)
 		}
@@ -1246,6 +1246,163 @@ func TestMergeInFlight(t *testing.T) {
 		}
 		if got := r.task("a1").State; got != model.TaskNeedsOwner {
 			t.Errorf("task = %s, want needs_owner as the concurrent transition left it", got)
+		}
+	})
+}
+
+// blockedAfterPR reports a1's PR with pending checks, then ends that run for a second one that reported blocked: the
+// newest result of the gating task names no PR.
+func (r *mergeRig) blockedAfterPR() model.Run {
+	r.t.Helper()
+	r.f.answer(pendingPR())
+	first := r.startPR("a1", "")
+	r.report(first, donePR)
+	r.until(func() bool { return r.loopOf("a1").Gate != nil })
+	return r.blockedNext(first)
+}
+
+// blockedNext ends run first of a gating task and leaves its successor reported as blocked.
+func (r *mergeRig) blockedNext(first model.Run) model.Run {
+	r.t.Helper()
+	next := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: first.Slot, Branch: first.Branch, Token: "t2",
+		State: model.RunWorking, Worker: first.Worker}
+	var err error
+	r.onLoop(func(ctx context.Context) {
+		err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunState(ctx, first.ID, model.RunRolledOver, ""); err != nil {
+				return err
+			}
+			if err := tx.CreateRun(ctx, next); err != nil {
+				return err
+			}
+			return tx.SetRunResult(ctx, next.ID, blockedOutside)
+		})
+		r.s.watch(ctx, projAlpha, next)
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.until(r.runIn(next.ID, model.RunReported))
+	r.noBackground()
+	if got := r.task("a1").State; got != model.TaskGating {
+		r.t.Fatalf("a1 = %s, want %s", got, model.TaskGating)
+	}
+	return r.run(next.ID)
+}
+
+// blockedOutside is the report of a worker whose check is red for a cause outside its diff.
+var blockedOutside = model.Result{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff,
+	Test: "internal/sched/other_test.go", Text: "red outside the diff"}
+
+// see SCENARIOS MG-39
+func TestMergeAfterBlockedReport(t *testing.T) {
+	merges := []string{merged42, hooked42}
+	gateCfg := func() config.Config {
+		cfg := mergeConfig()
+		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+		return cfg
+	}
+
+	t.Run("MG-39_a_green_PR_of_an_earlier_run_merges_once_after_a_second_gate_read", func(t *testing.T) {
+		r := prRig(t, gateCfg())
+		var reads atomic.Int64
+		r.m.during = func() { reads.Store(int64(r.f.prReads())) }
+		r.start()
+		r.blockedAfterPR()
+		r.f.answer(greenPR())
+		before := int64(r.f.prReads())
+		r.armGateTimer("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if got := reads.Load() - before; got != 2 {
+			t.Errorf("PR reads before the merge = %d, want 2: the gate and the re-gate under the lock", got)
+		}
+	})
+
+	t.Run("MG-39_the_owners_go_merges_and_opens_no_second_question", func(t *testing.T) {
+		cfg := gateCfg()
+		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
+		r := prRig(t, cfg)
+		r.withOwner()
+		r.f.files = []string{guardedMakefile}
+		r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
+		r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
+		r.start()
+		r.blockedNext(r.readyPR())
+		r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+		if _, err := r.owner().Answer(t.Context(), "a1", "1", owner.Ref{}); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff(merges, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		r.advance(2 * stallLimit)
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+			t.Errorf("questions asked = %q, want only the first", got)
+		}
+	})
+
+	t.Run("MG-39_a_gating_task_without_a_PR_in_any_run_is_an_error_and_merges_nothing", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		run := r.startPR("a1", "")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, blockedOutside); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, GatingDetail)
+		})
+		r.quiet()
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.startMerge(ctx, r.alpha(), "a1", false) })
+		if !errors.Is(err, ErrNoMergePR) {
+			t.Errorf("startMerge = %v, want %v", err, ErrNoMergePR)
+		}
+		if n := strings.Count(r.logs.String(), NoMergePRLog); n != 1 {
+			t.Errorf("warnings = %d, want one", n)
+		}
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none", got)
+		}
+	})
+
+	t.Run("MG-39_the_error_names_the_newest_result", func(t *testing.T) {
+		q, _ := newUnitQueue(t, Deps{Merger: unitMerger{}})
+		cases := []struct {
+			name string
+			runs []model.Run
+			want string
+		}{
+			{"no_run", nil, "newest result " + noResultKind},
+			{"no_result", []model.Run{{ID: "r1"}}, "newest result " + noResultKind},
+			{"pushed", []model.Run{{ID: "r1", Result: &model.Result{Kind: model.ResultPushed}}}, "newest result pushed"},
+		}
+		for _, c := range cases {
+			t.Run(c.name, func(t *testing.T) {
+				err := q.noMergePR(t.Context(), config.Project{Name: projAlpha}, "a1", c.runs)
+				if !errors.Is(err, ErrNoMergePR) || !strings.Contains(err.Error(), c.want) {
+					t.Errorf("noMergePR = %v, want %v with %q", err, ErrNoMergePR, c.want)
+				}
+			})
+		}
+	})
+
+	t.Run("MG-39_a_red_second_read_merges_nothing_and_sends_the_worker_back", func(t *testing.T) {
+		r := prRig(t, gateCfg())
+		r.start()
+		run := r.blockedAfterPR()
+		r.f.answer(greenPR(), redPR())
+		r.armGateTimer("a1")
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.until(func() bool { return len(r.rt.sent(run.Worker.Agent)) > 0 })
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want %s", got, model.RunWorking)
+		}
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none", got)
 		}
 	})
 }
