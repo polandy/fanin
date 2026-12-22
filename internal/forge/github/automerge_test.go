@@ -15,13 +15,14 @@ import (
 const (
 	verbMerge = "merge"
 	flagAuto  = "--auto"
+	flagBody  = "--body"
 )
 
 var _ forge.AutoMerges = (*github.Client)(nil)
 
 // see SCENARIOS MG-38
 func TestBotPRs(t *testing.T) {
-	argv := []string{"gh", "pr", verbList, flagRepo, repo, flagState, "open", flagLimit, "1000", flagJSON,
+	argv := []string{"gh", "pr", verbList, flagRepo, repo, flagState, stateOpen, flagLimit, "1000", flagJSON,
 		"number,author,baseRefName,autoMergeRequest"}
 	t.Run("MG-38_lists_only_bot_PRs_with_their_auto_merge", func(t *testing.T) {
 		c, r := newClient(t)
@@ -84,7 +85,7 @@ func TestSwitchAutoMerge(t *testing.T) {
 		args []string
 	}{
 		{"squash_with_its_message", forge.AutoMerge{Method: forge.MethodSquash, Subject: &headline, Body: &empty},
-			[]string{"--squash", flagAuto, "--subject", subject, "--body", ""}},
+			[]string{"--squash", flagAuto, "--subject", subject, flagBody, ""}},
 		{"merge_without_a_message", forge.AutoMerge{Method: forge.MethodMerge}, []string{"--merge", flagAuto}},
 		{"rebase", forge.AutoMerge{Method: forge.MethodRebase}, []string{"--rebase", flagAuto}},
 	} {
