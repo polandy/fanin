@@ -21,7 +21,7 @@ func admitInLanes(t Task, prs []OpenPR, limits Limits) Admission {
 // serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
 // is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
 // holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69). A holder that waits on the owner
-// with no green gate is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
+// with no green gate or a given-up merge is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
 func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	lane := limits.LaneOf(t.Lane)
 	var parkable int
@@ -79,14 +79,19 @@ type OwnerWait struct {
 func OwnerWaitState(state TaskState) bool { return state == TaskNeedsOwner || state == TaskPaused }
 
 // AwaitsOwner reports whether a holder waits on the owner and frees its lane: it is needs_owner, or paused with a
-// cause that only the owner clears, and its newest gate verdict is not green. An unreadable verdict is an error
-// (SCENARIOS CH-77).
+// cause that only the owner clears, and its newest gate verdict is not green; a needs_owner whose merge fanind gave up
+// frees it whatever the verdict. An unreadable verdict or attribute is an error (SCENARIOS CH-77).
 func AwaitsOwner(w OwnerWait) (bool, error) {
 	if !OwnerWaitState(w.State) {
 		return false, nil
 	}
 	if w.State == TaskPaused && (w.Unpark != UnparkOwner || w.LastState.Attrs[AttrRetryable] == AttrTrue) {
 		return false, nil
+	}
+	givenUp, marked := w.LastState.Attrs[AttrMergeGivenUp]
+	if marked && givenUp != AttrTrue {
+		return false, fmt.Errorf("model: read the newest task state: %w: key %q has value %q; use %q", ErrInvalidAttrs,
+			AttrMergeGivenUp, givenUp, AttrTrue)
 	}
 	if w.Verdict.Seq == 0 {
 		return true, nil
@@ -95,5 +100,5 @@ func AwaitsOwner(w OwnerWait) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("model: read the newest gate verdict: %w", err)
 	}
-	return v.State != VerdictGreen, nil
+	return v.State != VerdictGreen || marked && w.State == TaskNeedsOwner, nil
 }
