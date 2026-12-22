@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	osexec "os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,6 +65,25 @@ func TestRemoteScripts(t *testing.T) {
 			}
 		}
 		gone(t, dir)
+	})
+
+	t.Run("SP-39_a_directory_another_call_made_first_is_taken", func(t *testing.T) {
+		d, root := setup(t)
+		mkdir, err := osexec.LookPath("mkdir")
+		if err != nil {
+			t.Fatal(err)
+		}
+		bin := t.TempDir()
+		// The other call wins between the check and this mkdir, so the real one answers "File exists".
+		racing := "#!/bin/sh\n" + mkdir + " \"$1\"\nexec " + mkdir + " \"$1\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "mkdir"), []byte(racing), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		want := filepath.Join(root, run1, VerifySub)
+		if got, err := d.Make(t.Context(), remoteHost, run1, VerifySub); err != nil || got != want {
+			t.Errorf("Make = %q, %v; want %q", got, err, want)
+		}
 	})
 
 	t.Run("SW-23_a_symlink_a_file_and_a_foreign_name_stay", func(t *testing.T) {
