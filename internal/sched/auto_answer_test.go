@@ -73,18 +73,14 @@ func TestAutoAnswer(t *testing.T) {
 			t.Errorf("open questions = %d, want the stuck question", got)
 		}
 	})
-	t.Run("OA-25_a_high_priority_task_waits_for_the_owner", func(t *testing.T) {
+	t.Run("OA-25_a_high_priority_task_is_answered_like_any_other", func(t *testing.T) {
 		h := autoHarness(t, true)
 		task := ownerTask("a1")
 		task.Priority = model.PriorityHigh
 		h.retryableQuestion(task)
-		h.advance(10 * autoGrace)
-		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
-			t.Errorf("auto_answered events = %v, want none", got)
-		}
-		if got := h.questionsOf("a1"); got != 1 {
-			t.Errorf("open questions = %d, want the stuck question", got)
-		}
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+		h.quiet()
 	})
 	t.Run("OA-50_a_task_waiting_on_a_hold_or_fix_is_not_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
@@ -178,5 +174,22 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 				t.Errorf("open questions of %s = %d, want the stuck question", id, got)
 			}
 		}
+	})
+}
+
+func TestAutoRefusalUnreadableTask(t *testing.T) {
+	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title TO title_gone`)
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			clear(h.s.autoRefused)
+			err = h.s.autoAnswerDue(ctx)
+		})
+		if err == nil || !strings.Contains(err.Error(), "record auto_refused for question") {
+			t.Errorf("autoAnswerDue = %v, want the unreadable task", err)
+		}
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
 	})
 }
