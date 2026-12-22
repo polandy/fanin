@@ -22,7 +22,7 @@ own() { [ ! -L "$1" ] && [ -d "$1" ] && [ -O "$1" ] || { echo "$1 is no director
 // MakeScript creates the root, the directory $1 below it and, when $2 is set, $2 below that, and prints the last.
 const MakeScript = scriptHead + `d="$r/$1"
 for p in "$r" "$d" "$d/$2"; do
-  [ -e "$p" ] || [ -L "$p" ] || mkdir "$p" || exit 1
+  [ -e "$p" ] || [ -L "$p" ] || mkdir "$p" || [ -d "$p" ] || exit 1
   own "$p"; chmod 700 "$p" || exit 1
 done
 printf %s "$d${2:+/$2}"`

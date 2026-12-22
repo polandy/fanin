@@ -1271,7 +1271,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
   (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
-  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
+  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). The `unit-tmp` row fails when the unit has a
+  private `/tmp`, which hides the [runs' temp directories](#temp-directories-of-runs) from the workers. A project whose workflows
   have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
   a hung job fails instead of keeping the gate pending. A local GitHub project whose repo has `.github/workflows`
   gets a `token-scope` row that fails when the token's `X-OAuth-Scopes` lack `workflow` (GitHub refuses to merge a
@@ -1439,6 +1440,28 @@ waiting for the next minute. A worktree that existed before the resource table h
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
 when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then
 remove trees by hand with `git worktree remove`.
+
+## Temp directories of runs
+
+Each run of a Claude worker has one temp directory, `/tmp/fanin-run-<uid>/<run id>`, where `<uid>` is the user fanind
+runs as. The worker, its reviews and its verify runs get it as `TMPDIR`, so their temp files and the session's scratchpad
+land there. When `TMPDIR` is set for fanind, that directory takes the place of `/tmp`. An opencode worker runs as
+another user and keeps the host's temp directory.
+
+fanind deletes the directory with all its content once the run has ended for good: its worker is closed, no review or
+verify of the task runs, and the task is `done`, `canceled` or `failed` or a newer run replaced this one. A paused run keeps its
+directory. At its start and once a day fanind also deletes every run directory there whose run has ended **or is not
+in its store**; age plays no role. Keep nothing in `fanin-run-<uid>` that you still need. A symlink, a file, a name that is no
+run ID and another user's directory are left alone and logged once. A failed removal is logged with its path and tried
+again by the next sweep.
+
+**A second fanind of the same user on one host** (a test instance, a second config) needs its own `TMPDIR`: it does not
+know the runs of the first one and would delete their directories while they work. Start it with, for example,
+`TMPDIR=/var/tmp/fanin-test`, a directory that exists. As a systemd unit it needs `Environment=TMPDIR=...` and the same path in
+`ReadWritePaths=`, because `ProtectSystem=strict` leaves everything else read-only.
+
+The herdr or hc server must see the same directory, so fanind's unit must not set `PrivateTmp=true` (see
+[Install](install.md#enable-the-unit)).
 
 ## The CLI never migrates the database
 

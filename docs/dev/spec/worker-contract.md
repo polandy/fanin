@@ -54,6 +54,10 @@ process runs on; it and the root have mode 0700 (SCENARIOS SP-39). `<temp>` is f
 before the process starts; a directory it cannot make, or a path that is a symlink, a file or another user's, stops
 that start with an error that names the path.
 
+fanind and the herdr and hc servers must see the same `<temp>`. The servers run outside fanind's unit, so the shipped
+unit sets `ReadWritePaths=/tmp` and no `PrivateTmp`: a private `/tmp` would hold directories no worker can see. `fanin
+doctor` fails its `unit-tmp` row for a unit that still has one (SCENARIOS SP-40).
+
 | Process | Gets |
 |---|---|
 | a claude worker | `TMPDIR` and `CLAUDE_CODE_TMPDIR`, set in its pane ([herdr](runtime-herdr.md), [hc](runtime-hc.md)) |

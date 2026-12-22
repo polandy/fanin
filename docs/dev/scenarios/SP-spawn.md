@@ -324,3 +324,10 @@ These scenarios cover starting a worker and handing it its prompt.
   `internal/runtime/herdr/start_test.go`, `internal/runtime/hc/start_test.go`, `internal/sched/run_temp_test.go`,
   `internal/review/tempdir_test.go`, `internal/verify/agent_test.go`, `internal/verify/verify_test.go`,
   `cmd/fanind/runtemp_test.go`. Mark: NEW.
+
+**SP-40**
+- Given: fanind runs under systemd and the herdr or hc server outside its unit.
+- Then: the shipped unit has no private `/tmp` and may write there (`ReadWritePaths=/tmp`), so a worker sees the directory
+  of SP-39. `fanin doctor` has a `unit-tmp` row that is FAIL with the fix for a loaded unit with `PrivateTmp=yes`, and
+  `skip`, never ok, when systemd does not answer, the unit is not loaded or the answer is odd.
+- Source: review of PR #873. Test: `internal/doctor/unit_tmp_test.go`. Mark: NEW.
