@@ -49,6 +49,16 @@ func TestDiffCR1(t *testing.T) {
 	}
 }
 
+// TestAU22ReloadLive covers SCENARIOS AU-22: a changed autonomy.policy is one live change.
+func TestAU22ReloadLive(t *testing.T) {
+	old, _ := mustLoad(t, baseTree())
+	next := sameDir(t, old, with(map[string]string{fileAlpha: alphaYAML + "autonomy: {policy: ask}\n"}))
+	want := []Change{{Key: "projects.alpha.autonomy", Class: ClassLive}}
+	if diff := cmp.Diff(want, Diff(old, next)); diff != "" {
+		t.Error(diff)
+	}
+}
+
 // TestDiffClassifiesEveryProjectKey covers SCENARIOS CR-4: a project key without a class would be reported as
 // restart-only by accident; every yaml key of Project has an explicit class.
 func TestDiffClassifiesEveryProjectKey(t *testing.T) {
