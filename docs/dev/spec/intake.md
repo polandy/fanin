@@ -153,7 +153,8 @@ A task's ID is `<project>-<file name without extension>-<line number>`, and each
 (CH-1). Importing a changed file again skips the IDs that exist and adds only the new lines (`intake.Import`
 counts `added` and `skipped`); an edited existing line is not updated. `intake.Import` first dry-runs every line
 (`intake.Lint`, a `after` on an earlier line that is not queued yet left out) and queues none when one is refused;
-the error names each refused line (IN-29). A daemon or store error during the dry runs queues nothing either; one
+the error names each refused line (IN-29). A line
+that names an earlier, not yet queued line it does not wait on is refused too. A daemon or store error during the dry runs queues nothing either; one
 while queuing stops there, and the next import skips the queued lines. `--check` stops after the dry runs. A line without `|` or without a task is a
 usage error naming the line.
 

@@ -52,7 +52,7 @@ func (t *repoTree) pathFindings(paths []string) []model.IntakeWarning {
 			continue
 		}
 		out = append(out, model.IntakeWarning{Code: WarnPathMissing, Message: fmt.Sprintf(
-			"allowed path %q matches no tracked file and its parent directory does not exist; fix --allow", p)})
+			"allowed path %q matches no tracked file and its parent directory does not exist; fix it in allowed_paths (--allow)", p)})
 	}
 	return out
 }

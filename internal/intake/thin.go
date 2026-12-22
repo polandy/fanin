@@ -47,7 +47,7 @@ func (r TaskRequest) findings(ic config.Intake) []model.IntakeWarning {
 		out = append(out, model.IntakeWarning{Code: code, Message: fmt.Sprintf(format, args...)})
 	}
 	if len(r.AllowedPaths) == 0 {
-		add(WarnNoScope, "no allowed_paths; name the files the task may change with --allow")
+		add(WarnNoScope, "no allowed_paths; name the files the task may change (allowed_paths, --allow)")
 	}
 	if n := utf8.RuneCountInString(text); ic.MinTextChars > 0 && n < ic.MinTextChars {
 		add(WarnShortText, "the text has %d characters; give the goal, the files and the behaviour, %d or more (intake.min_text_chars)",
@@ -79,9 +79,9 @@ func afterFinding(id model.TaskID, dep model.Task) (model.IntakeWarning, bool) {
 	var fix string
 	switch {
 	case dep.State == model.TaskDone && !earlierLine(dep.ID, id, dep.Project):
-		fix = "is done, so there is nothing to wait for; drop it from --after"
+		fix = "is done, so there is nothing to wait for; drop it from after"
 	case dep.State == model.TaskCanceled:
-		fix = "is canceled, so it never completes; drop it from --after or name its replacement"
+		fix = "is canceled, so it never completes; drop it from after or name its replacement"
 	default:
 		return model.IntakeWarning{}, false
 	}
@@ -119,7 +119,7 @@ func (e *ThinError) Error() string {
 	for i, w := range e.Warnings {
 		parts[i] = w.Code + ": " + w.Message
 	}
-	what, out := "intake refuses a task with findings", "fix them or pass --accept-warnings"
+	what, out := "intake refuses a task with findings", "fix them; the CLI can queue it anyway with --accept-warnings"
 	if e.Strict {
 		what, out = "intake.strict refuses a thin task", "fix them or set intake.strict to false"
 	}

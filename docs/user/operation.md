@@ -134,15 +134,16 @@ fanin verify status alpha      # one line per feature of alpha: verdict, short h
 fanin verify show a12          # task a12's newest verify run: touched and driven features, verdict, reasons, evidence (kind, name, URL); both take --json (the API's wire types)
 fanin config reload            # load the config directory again; prints what changed and when it takes effect
 fanin wait --owner             # block until something needs the owner; prints one event
-fanin task add --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
+# A short --task below is refused as written: complete the text and pass --allow, or add --accept-warnings.
+fanin task add --accept-warnings --project alpha --task "fix the build" --model opus   # queue an owner task; prints its ID
 fanin task add --project alpha --analyze "why is CI slow?"           # queue an owner question
 fanin task add --project alpha --plan "split the store by table"     # plan it first, queue on your approval
-fanin task add --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
-fanin task add --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
+fanin task add --accept-warnings --project alpha --task "fix the crash" --priority high  # starts before the queued normal tasks
+fanin task add --accept-warnings --project alpha --task "rework the gate" --label risky --upgrade  # input of the project's model_rules
 fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
 fanin task events t1                                                # the newest 50 events of t1 (--limit N), oldest first; "older events pruned: N" first when the output starts at the first event after retention pruned
-fanin task import batch.chain --project alpha                        # queue a chain file
+fanin task import batch.chain --project alpha --accept-warnings                      # queue a chain file
 fanin task add --check --project alpha --task "fix the build"        # print the findings and lane, queue nothing
 fanin task add --accept-warnings --project alpha --task "fix the build"  # queue a task despite its findings
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
@@ -150,13 +151,13 @@ fanin task cancel t1 --cascade                                    # cancel what 
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
-fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task add --accept-warnings --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
 fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
 fanin task priority t3 high                                         # let queued t3 overtake the normal tasks
-fanin task add --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
+fanin task add --accept-warnings --project alpha --task "restyle the queue" --lane ui  # queue a task in lane ui (serial_parallel lanes)
 fanin task lane t3 backend                                          # move queued t3 into lane backend
 fanin task edit t3 --task-file t3.md --priority high              # change queued t3 before its first run starts
 fanin task move t3 --before t1                                      # put queued t3 in front of t1 in its project
@@ -164,12 +165,12 @@ fanin task batch alpha t4=top t5=after:t4 t3=high                 # several move
 fanin task expedite t3 --reason "unblocks the release"              # start t3 now through the fix lane
 fanin task expedite t3 --reason "release blocker" --now            # ... and start it at the next pass, ahead of all
 fanin task scope t3 --add docs/dev/ --add "cmd/**"                  # widen t3's allowed_paths
-fanin task add --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
+fanin task add --accept-warnings --backlog --project alpha --task "try a faster index" # file an idea; it is never picked
 fanin task promote t9 --reason "worth doing now"                    # backlog -> queued, the next tick may pick it
 fanin task drop t9 --reason "not needed"                            # cancel a backlog idea
 fanin task repair t5                                                # confirm the repair an undriven task names
 fanin milestone add --project alpha --title "search" --goal "find any doc by a word"  # file a planned milestone
-fanin task add --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
+fanin task add --accept-warnings --project alpha --task "index the docs" --milestone alpha-m1 --size L  # a task of the milestone
 fanin task milestone t9 --milestone alpha-m1 --size S              # move t9 in (--none moves it out)
 fanin milestone propose alpha-m1                                    # ask yourself the start question
 fanin milestone list --project alpha                                # milestones with progress and forecast
@@ -369,7 +370,7 @@ and answer 410.
   not exist. `--accept-warnings` queues it anyway with the warnings stored (not under `intake.strict`). The examples
   above are short and need it. `--check` prints the findings and the lane, writes nothing and exits 2 when the add
   would be refused. Analyses, plans and tasks fanind queues itself (webhooks, cron, follow-ups) are never refused.
-  The MCP tools cannot accept warnings: complete the text, or use the CLI.
+  The MCP tools cannot accept warnings: complete the text and send `allowed_paths`, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
   branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
@@ -1057,7 +1058,7 @@ A failed call is a tool error with the status, code and message, or the daemon U
 ### Queue tool
 
 `fanin mcp --tier queue` serves only `fanin_task_add` (`project`, one of `task`, `analyze` or `plan`, optional
-`priority`, `after`, `model`), with the queue token from `FANIN_QUEUE_TOKEN` and no owner token. Without the variable
+`priority`, `after`, `model`, `allowed_paths`; a task with findings is refused, complete it), with the queue token from `FANIN_QUEUE_TOKEN` and no owner token. Without the variable
 the command exits 2. Setup: [API](api.md#mcp).
 
 ### Owner tools

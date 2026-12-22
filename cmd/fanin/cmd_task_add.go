@@ -83,10 +83,10 @@ func checkTaskAdd(ctx context.Context, c *client.Client, out cli.Output, req wir
 	if err != nil {
 		return taskError("task add --check", err)
 	}
+	out.Println("lane: " + laneText(got.Lane))
 	if err := got.Refusal(req.AcceptWarnings); err != nil {
 		return cli.Usagef("task add --check: %v", err)
 	}
-	out.Println("lane: " + laneText(got.Lane))
 	return nil
 }
 

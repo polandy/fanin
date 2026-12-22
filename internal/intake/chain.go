@@ -96,10 +96,29 @@ func Lint(ctx context.Context, e Linter, reqs []TaskRequest) (pending []TaskRequ
 		case err != nil:
 			return nil, skipped, fmt.Errorf("lint task %s: %w", r.ID, err)
 		}
+		if err := namesPending(r, pending); err != nil {
+			refused = append(refused, fmt.Errorf("task %s: %w", r.ID, err))
+		}
 		unqueued[r.ID] = true
 		pending = append(pending, r)
 	}
 	return pending, skipped, errors.Join(refused...)
+}
+
+// namesPending refuses a text that needs an earlier, not yet queued line that r does not wait on; the dry run
+// cannot see it, and Enqueue would refuse it after that line was queued (SCENARIOS IN-6).
+func namesPending(r TaskRequest, pending []TaskRequest) error {
+	tasks := make([]model.Task, len(pending))
+	for i, p := range pending {
+		tasks[i] = model.Task{ID: p.ID, Title: title(p.Task), State: model.TaskQueued}
+	}
+	for _, p := range model.NamedPredecessors(r.Task, tasks) {
+		if !slices.Contains(r.After, p.ID) {
+			return invalidf("the text needs task %s (%s), an earlier line it does not wait on; move it right after that line",
+				p.ID, p.Title)
+		}
+	}
+	return nil
 }
 
 // Import queues reqs in order and skips those already queued; it queues none when one fails the lint. An error
