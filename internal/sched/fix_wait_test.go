@@ -1,0 +1,370 @@
+package sched
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// fixWaitText is the task_resumed detail of a task parked on fixes for key.
+func fixWaitText(key, fixes string) string {
+	return "fix wait: " + key + " is red outside the diff; waits for fix task " + fixes +
+		" to merge, then merge origin/main, run verify and push"
+}
+
+// goFail is a red go test job in which each of tests fails.
+func goFail(tests ...string) string {
+	var b strings.Builder
+	for _, name := range tests {
+		fmt.Fprintf(&b, "test\tgo test\t2026-12-07T09:00:00Z --- FAIL: %s (0.01s)\n", name)
+	}
+	return b.String() + "test\tgo test\t2026-12-07T09:00:00Z FAIL\texample.com/p\t0.1s\n"
+}
+
+// verifyRedRig is a started rig with an owner service.
+func verifyRedRig(t *testing.T) *mergeRig {
+	t.Helper()
+	r := prRig(t, mergeConfig())
+	r.withOwner()
+	r.start()
+	return r
+}
+
+// verifyRedTwice reports the suspect test of run's task twice: the first report gets the nudge.
+func (r *mergeRig) verifyRedTwice(run model.Run) {
+	r.t.Helper()
+	r.report(run, verifyRed("12"))
+	r.nudgedWith(run, 1)
+	r.until(r.runIn(run.ID, model.RunWorking))
+	r.report(run, verifyRed("12"))
+}
+
+// parkedOn waits until id is queued behind fixes and checks its one task_resumed event and that nobody was asked.
+func (r *mergeRig) parkedOn(id model.TaskID, key string, fixes ...model.TaskID) {
+	r.t.Helper()
+	r.until(func() bool { return r.task(id).State != model.TaskRunning && r.task(id).State != model.TaskGating })
+	task := r.task(id)
+	if task.State != model.TaskQueued {
+		r.t.Fatalf("task %s = %s (%s), want queued behind %v", id, task.State, r.lastDetail(id), fixes)
+	}
+	if diff := cmp.Diff(fixes, task.After); diff != "" {
+		r.t.Errorf("after of %s (-want +got):\n%s", id, diff)
+	}
+	want := []string{fixWaitText(key, joinIDs(fixes, ", "))}
+	if diff := cmp.Diff(want, r.events(id, model.EventTaskResumed)); diff != "" {
+		r.t.Errorf("task_resumed of %s (-want +got):\n%s", id, diff)
+	}
+	r.noQuestions(id)
+}
+
+// asked waits until id stops in state with one open question and checks that it was resumed only resumed times.
+func (r *mergeRig) asked(id model.TaskID, state model.TaskState, resumed int) {
+	r.t.Helper()
+	r.until(func() bool { return r.task(id).State != model.TaskRunning && r.task(id).State != model.TaskGating })
+	if got := r.task(id).State; got != state {
+		r.t.Fatalf("task %s = %s, want %s with a question", id, got, state)
+	}
+	r.until(func() bool { return r.questionsOf(id) == 1 })
+	if got := r.events(id, model.EventTaskResumed); len(got) != resumed {
+		r.t.Errorf("task_resumed of %s = %q, want %d", id, got, resumed)
+	}
+}
+
+// mergeFix lets the first run of fix report PR pr green and waits for its merge.
+func (r *mergeRig) mergeFix(fix model.TaskID, pr int) {
+	r.t.Helper()
+	green := greenPR()
+	green.Number = pr
+	r.f.answerFor(green)
+	r.until(r.runIn(RunID(fix, 1), model.RunWorking))
+	r.report(r.run(RunID(fix, 1)), model.Result{Kind: model.ResultDonePR, PR: pr})
+	r.until(r.taskIn(fix, model.TaskDone))
+}
+
+func TestVerifyRedWaitsForItsFix(t *testing.T) {
+	t.Run("BR-15_a_second_report_with_a_queued_fix_task_parks_behind_it_without_a_question", func(t *testing.T) {
+		r := verifyRedRig(t)
+		run := r.startPR("a1", "")
+		r.verifyRedTwice(run)
+		r.until(func() bool { return len(r.fixTasks()) == 1 })
+		r.parkedOn("a1", suspectPath, r.fixTasks()[0].ID)
+		if got := r.run(run.ID).State; got != model.RunCanceled {
+			t.Errorf("run = %s, want %s", got, model.RunCanceled)
+		}
+	})
+
+	t.Run("BR-15_an_open_task_naming_the_test_is_the_fix_the_task_waits_for", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		r.verifyRedTwice(r.startPR("a1", ""))
+		r.parkedOn("a1", suspectPath, "x1")
+		if got := r.fixTasks(); len(got) != 0 {
+			t.Errorf("fix tasks = %v, want none", got)
+		}
+	})
+
+	t.Run("BR-15_an_analysis_task_waits_for_the_fix_too", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		r.nudgedOnce("a2")
+		r.report(r.startAnalysis("a1"), verifyRed("12"))
+		r.parkedOn("a1", suspectPath, "x1")
+	})
+
+	t.Run("BR-15_the_merge_of_the_fix_starts_a_new_run_that_merges_the_base", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		r.verifyRedTwice(r.startPR("a1", ""))
+		r.parkedOn("a1", suspectPath, "x1")
+		r.mergeFix("x1", prSecond)
+		if got := r.startedWith(RunID("a1", 2)); !strings.Contains(got, fixWaitText(suspectPath, "x1")) {
+			t.Errorf("next prompt lacks the fix wait:\n%s", got)
+		}
+		r.noQuestions("a1")
+	})
+
+	t.Run("BR-15_without_an_open_fix_task_the_report_pauses_with_a_question", func(t *testing.T) {
+		r := verifyRedRig(t)
+		run := r.startPR("a1", "")
+		r.report(run, verifyRed("12"))
+		r.nudgedWith(run, 1)
+		r.until(r.runIn(run.ID, model.RunWorking))
+		r.addTask(model.Task{ID: "f1", Title: SuspectFixTitle + suspectPath, State: model.TaskCanceled})
+		r.suspect("f1", suspectPath, "f1")
+		r.report(run, verifyRed("12"))
+		r.asked("a1", model.TaskPaused, 0)
+	})
+
+	t.Run("BR-15_the_same_test_red_after_its_fix_merged_asks_even_with_a_new_fix_task", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		r.verifyRedTwice(r.startPR("a1", ""))
+		r.parkedOn("a1", suspectPath, "x1")
+		r.mergeFix("x1", prSecond)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		r.nudgedOnce("a2")
+		r.report(r.run(RunID("a1", 2)), verifyRed("12"))
+		r.asked("a1", model.TaskPaused, 1)
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Errorf("fix tasks = %v, want the new one", got)
+		}
+	})
+
+	t.Run("BR-15_a_task_waits_only_once_for_one_fix_task", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		r.verifyRedTwice(r.startPR("a1", ""))
+		r.parkedOn("a1", suspectPath, "x1")
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskAfter(ctx, "a1", nil); err != nil {
+				return err
+			}
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskEdited, Project: projAlpha, TaskID: "a1"})
+			return err
+		})
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		r.report(r.run(RunID("a1", 2)), verifyRed("12"))
+		r.asked("a1", model.TaskPaused, 1)
+	})
+
+	t.Run("BR-15_a_failed_park_is_an_error_and_leaves_no_half_written_wait", func(t *testing.T) {
+		r := verifyRedRig(t)
+		r.openNaming("x1", model.TaskRunning)
+		run := r.startPR("a1", "")
+		r.sql(`CREATE TRIGGER fault_park BEFORE UPDATE OF state ON tasks WHEN NEW.id = 'a1' AND NEW.state = 'queued'
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+		r.verifyRedTwice(run)
+		r.until(func() bool { return r.logged("park a1 on fix task x1")() || r.task("a1").State != model.TaskRunning })
+		task := r.task("a1")
+		if task.State != model.TaskRunning || len(task.After) != 0 {
+			t.Errorf("a1 = %s after %v, want running without a wait", task.State, task.After)
+		}
+		if got := r.events("a1", model.EventTaskResumed); len(got) != 0 {
+			t.Errorf("task_resumed = %q, want none", got)
+		}
+		r.noQuestions("a1")
+	})
+}
+
+// nudgedOnce starts PR task id and reports the suspect test once.
+func (r *mergeRig) nudgedOnce(id model.TaskID) {
+	r.t.Helper()
+	run := r.startPR(id, "")
+	r.report(run, verifyRed("40"))
+	r.nudgedWith(run, 1)
+}
+
+// suspect records a report of test by task whose fix task is fix.
+func (r *mergeRig) suspect(task model.TaskID, test string, fix model.TaskID) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: test, TaskID: task, FixTask: fix})
+	})
+}
+
+func TestVerifyRedWaitCycleAsks(t *testing.T) {
+	const names = "make " + suspectPath + " deterministic"
+	for _, tc := range []struct {
+		name string
+		seed func(r *mergeRig)
+	}{
+		{"the_fix_waits_after_the_task", func(r *mergeRig) {
+			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"a1"}})
+		}},
+		{"the_fix_waits_through_a_chain", func(r *mergeRig) {
+			r.addTask(model.Task{ID: "b1", Title: "between", OwnerTask: true, After: []model.TaskID{"a1"}})
+			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"b1"}})
+		}},
+		{"the_fix_waits_through_a_superseded_task", func(r *mergeRig) {
+			r.addTask(model.Task{ID: "b1", Title: "old", OwnerTask: true, State: model.TaskCanceled})
+			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskSupersededBy(ctx, "b1", "a1") })
+			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"b1"}})
+		}},
+		{"the_fix_is_paused_on_a_test_the_task_fixes", func(r *mergeRig) {
+			r.suspect("x1", "TestOther", "a1")
+			r.openNaming("x1", model.TaskPaused)
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.AddSuspectWait(ctx, projAlpha, "TestOther", "x1")
+			})
+		}},
+		{"a_ci_hold_keeps_the_fix_until_the_task_merges", func(r *mergeRig) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: "red main", FixTask: "a1"})
+				return err
+			})
+			r.openNaming("x1", model.TaskQueued)
+		}},
+		{"the_task_is_the_fix_itself", func(r *mergeRig) {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, _, err := tx.EnterFixLane(ctx, "a1", true, model.FixCause{Tests: []string{suspectPath}}, true)
+				return err
+			})
+		}},
+	} {
+		t.Run("BR-16_"+tc.name+"_so_the_owner_is_asked", func(t *testing.T) {
+			r := verifyRedRig(t)
+			run := r.startPR("a1", "")
+			tc.seed(r)
+			r.verifyRedTwice(run)
+			r.asked("a1", model.TaskPaused, 0)
+			if got := r.task("a1").After; len(got) != 0 {
+				t.Errorf("after of a1 = %v, want none", got)
+			}
+		})
+	}
+}
+
+// laneFix is an open fix-lane task with title whose recorded cause is tests, none when empty.
+type laneFix struct {
+	id    model.TaskID
+	title string
+	tests []string
+}
+
+// repeatRed drives a1 to a second red on the same cause, logged as log, while fixes are open.
+func repeatRed(t *testing.T, log string, fixes ...laneFix) *mergeRig {
+	t.Helper()
+	r, _ := failuresRig(t, "", log)
+	run := r.startPR("a1", "")
+	for _, f := range fixes {
+		r.addTask(model.Task{ID: f.id, Title: f.title, Prompt: f.title, FixLane: true, OwnerTask: true})
+		if len(f.tests) > 0 {
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetFixCause(ctx, f.id, model.FixCause{Tests: f.tests})
+			})
+		}
+	}
+	r.causeRound(run, 1, "TestX")
+	r.f.answer(causePR("TestX", 2))
+	r.report(run, donePR)
+	return r
+}
+
+func TestBreakerWaitsForTheFix(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		log   string
+		fixes []laneFix
+		key   string
+		after []model.TaskID
+	}{
+		{"by_its_cause", goFail("TestX/sub"), []laneFix{{"f1", "make it stable", []string{"TestX"}}}, "TestX",
+			[]model.TaskID{"f1"}},
+		{"by_its_title", goFail("TestX"), []laneFix{{"f1", "after TestXtra, fix TestX.", []string{"TestOther"}}}, "TestX",
+			[]model.TaskID{"f1"}},
+		{"by_two_fix_tasks", goFail("TestX", "TestY"), []laneFix{{"f1", "fix TestX", nil}, {"f2", "fix TestY", nil}},
+			"TestX, TestY", []model.TaskID{"f1", "f2"}},
+		{"twice_by_one_fix_task", goFail("TestX", "TestY"), []laneFix{{"f1", "fix TestX and TestY", nil}},
+			"TestX, TestY", []model.TaskID{"f1"}},
+	} {
+		t.Run("GH-101_failing_tests_covered_"+tc.name+"_park_the_task", func(t *testing.T) {
+			r := repeatRed(t, tc.log, tc.fixes...)
+			r.parkedOn("a1", tc.key, tc.after...)
+			if got := r.events("a1", model.EventBreakerOpened); len(got) != 0 {
+				t.Errorf("breaker_opened = %q, want none for a wait", got)
+			}
+		})
+	}
+
+	many := make([]string, 25)
+	for i := range many {
+		many[i] = fmt.Sprintf("TestMany%02d", i)
+	}
+	for _, tc := range []struct {
+		name string
+		log  string
+		fix  laneFix
+	}{
+		{"one_uncovered_test", goFail("TestX", "TestY"), laneFix{"f1", "fix TestX", nil}},
+		{"a_name_that_only_starts_another_name", goFail("TestX"), laneFix{"f1", "fix TestXtra and MyTestX", nil}},
+		{"no_readable_test_name", lintLog, laneFix{"f1", "fix TestX", nil}},
+		{"a_red_job_without_test_names_beside_a_covered_one", goFail("TestX") + lintLog, laneFix{"f1", "fix TestX", nil}},
+		{"more_tests_than_the_digest_keeps", goFail(many...), laneFix{"f1", strings.Join(many[:20], " "), nil}},
+	} {
+		t.Run("GH-101_"+tc.name+"_asks_the_owner", func(t *testing.T) {
+			r := repeatRed(t, tc.log, tc.fix)
+			r.asked("a1", model.TaskNeedsOwner, 0)
+			if got := r.task("a1").After; len(got) != 0 {
+				t.Errorf("after of a1 = %v, want none", got)
+			}
+		})
+	}
+
+	t.Run("GH-101_a_naming_task_outside_the_fix_lane_covers_nothing", func(t *testing.T) {
+		r, _ := failuresRig(t, "", goFail("TestX"))
+		run := r.startPR("a1", "")
+		r.addTask(model.Task{ID: "x1", Title: "fix TestX", OwnerTask: true})
+		r.causeRound(run, 1, "TestX")
+		r.f.answer(causePR("TestX", 2))
+		r.report(run, donePR)
+		r.asked("a1", model.TaskNeedsOwner, 0)
+	})
+
+	t.Run("GH-101_the_same_cause_after_the_fix_merged_asks_the_owner", func(t *testing.T) {
+		r := repeatRed(t, goFail("TestX"), laneFix{"f1", "fix TestX", nil})
+		r.parkedOn("a1", "TestX", "f1")
+		r.mergeFix("f1", prSecond)
+		next := RunID("a1", 2)
+		r.until(r.runIn(next, model.RunWorking))
+		r.addTask(model.Task{ID: "f2", Title: "fix TestX again", FixLane: true, OwnerTask: true})
+		r.f.answer(causePR("TestX", 3))
+		r.report(r.run(next), donePR)
+		r.asked("a1", model.TaskNeedsOwner, 1)
+	})
+
+	t.Run("GH-101_a_fix_task_that_waits_on_the_task_asks_the_owner", func(t *testing.T) {
+		r, _ := failuresRig(t, "", goFail("TestX"))
+		run := r.startPR("a1", "")
+		r.addTask(model.Task{ID: "f1", Title: "fix TestX", FixLane: true, OwnerTask: true, After: []model.TaskID{"a1"}})
+		r.causeRound(run, 1, "TestX")
+		r.f.answer(causePR("TestX", 2))
+		r.report(run, donePR)
+		r.asked("a1", model.TaskNeedsOwner, 0)
+	})
+}
