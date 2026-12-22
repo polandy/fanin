@@ -1,7 +1,7 @@
-# Bottlenecks view: mockup for approval
+# Bottlenecks view: approved mockup
 
-Status: round 3, waits for the owner's approval; fanin-1141 builds the view only after it. [`index.html`](index.html)
-is one self-contained file built from the tokens and components of the [design concept](../../design-concept.md). The
+Status: approved by the owner on 2026-12-22 (round 3, with the [decisions](#decisions-of-the-owner-2026-12-22) below);
+nothing is built. [`index.html`](index.html) is one self-contained file built from the tokens and components of the [design concept](../../design-concept.md). The
 data is invented. The bar at the top and the messages after a click are mockup chrome; the same choices work in the URL:
 
 - `?state=normal|empty|loading|missing|error|old`, `&size=full|tablet|phone`, `&theme=system|light|dark`, `&more=1`
@@ -186,9 +186,7 @@ The facts behind the sentences: worker and PR limits from the config, free slots
 Every target is at least 44 px high on phone and tablet, nothing scrolls sideways at 360 px, and nothing needs a hover.
 After a tap the focus moves to the preview or the result of that row.
 
-## Proposed, waiting for the owner
-
-Designed like this; each one can still be overruled before the build.
+## Decisions of the owner, 2026-12-22
 
 1. **Limits of the ranking.** 30 min and ten rows for every range.
 2. **Rules.** One fixed rule per cause (the table above), and a neutral sentence when none fits.
@@ -196,7 +194,6 @@ Designed like this; each one can still be overruled before the build.
 4. **Old ranges.** A notice names the first day covered; no stored spans.
 5. **Night hours** count.
 6. **Way in.** Only the link in Stats.
-7. **Numbers of this round.** Watch 3 days, 25 % for a clear change, half as much time again to bring a left suggestion
-   back.
+7. **Thresholds.** Watch 3 days, 25 % for a clear change, half as much time again to bring a left suggestion back.
 
-Nothing is open beyond these.
+No question is open.
