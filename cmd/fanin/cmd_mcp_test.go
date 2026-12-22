@@ -56,6 +56,47 @@ func mcpCall(t *testing.T, url, tool string, args map[string]any) (string, bool)
 	return b.String(), res.IsError
 }
 
+// queueAdd calls fanin_task_add of the queue tier against url.
+func queueAdd(t *testing.T, url string, args map[string]any) (string, bool) {
+	t.Helper()
+	ctx := context.Background()
+	st, ct := mcp.NewInMemoryTransports()
+	ss, err := queuemcp.New(client.New(url, statusToken, nil), url, "test").Connect(ctx, st, nil)
+	if err != nil {
+		t.Fatalf("server connect: %v", err)
+	}
+	t.Cleanup(func() { _ = ss.Close() })
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
+	if err != nil {
+		t.Fatalf("client connect: %v", err)
+	}
+	t.Cleanup(func() { _ = cs.Close() })
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: queuemcp.ToolTaskAdd, Arguments: args})
+	if err != nil {
+		t.Fatalf("CallTool: %v", err)
+	}
+	var b strings.Builder
+	for _, c := range res.Content {
+		if tc, ok := c.(*mcp.TextContent); ok {
+			b.WriteString(tc.Text)
+		}
+	}
+	return b.String(), res.IsError
+}
+
+func TestQueueMCPTaskAddIN26(t *testing.T) {
+	st, url := startIntakeDaemon(t)
+	text, isErr := queueAdd(t, url, map[string]any{argProject: projAlpha, argTask: "fix it", "allowed_paths": []string{"a/"}})
+	if !isErr || !strings.Contains(text, intake.WarnNoTests) || len(queued(t, st)) != 0 {
+		t.Fatalf("IN-26 thin text: isError %v, text %q; want the refusal and nothing queued", isErr, text)
+	}
+	text, isErr = queueAdd(t, url, map[string]any{argProject: projAlpha, argTask: wholeTask, "allowed_paths": []string{"a/"}})
+	ts := queued(t, st)
+	if isErr || len(ts) != 1 || len(ts[0].AllowedPaths) != 1 || ts[0].AllowedPaths[0] != "a/" {
+		t.Errorf("IN-26 complete task: isError %v, text %q, tasks %+v; want it queued with its scope", isErr, text, ts)
+	}
+}
+
 // TestOwnerMCP runs the same cases through `fanin answer` and the MCP tool: one daemon route decides both.
 func TestOwnerMCP(t *testing.T) {
 	cases := []struct {

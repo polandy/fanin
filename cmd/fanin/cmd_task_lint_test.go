@@ -31,10 +31,14 @@ func TestTaskAddRefusesAThinTaskIN26(t *testing.T) {
 func TestTaskAddCheckIN27(t *testing.T) {
 	st, url := startIntakeDaemon(t)
 	code, _, errOut := taskRun(t, url, "task", "add", flagCheck, "--project", projAlpha, flagTask, "fix it")
-	if code == cli.ExitOK || !strings.Contains(errOut, "("+intake.WarnNoTests+")") {
-		t.Errorf("IN-27: exit %d, stderr %q; want non-zero and the findings", code, errOut)
+	if code != cli.ExitUsage || !strings.Contains(errOut, "("+intake.WarnNoTests+")") {
+		t.Errorf("IN-27: exit %d, stderr %q; want exit 2 and the findings", code, errOut)
 	}
-	code, out, errOut := taskRun(t, url, "task", "add", flagCheck, "--project", projAlpha, flagTask, wholeTask,
+	code, out, errOut := taskRun(t, url, "task", "add", flagCheck, projectFlag, projAlpha, flagTask, "fix it")
+	if code != cli.ExitUsage || !strings.Contains(out, "lane: ") {
+		t.Errorf("IN-27: exit %d, stdout %q, stderr %q; want the lane of a refused check", code, out, errOut)
+	}
+	code, out, errOut = taskRun(t, url, "task", "add", flagCheck, "--project", projAlpha, flagTask, wholeTask,
 		"--allow", "a/")
 	if code != cli.ExitOK {
 		t.Errorf("IN-27: exit %d, stdout %q, stderr %q; want a complete task accepted", code, out, errOut)

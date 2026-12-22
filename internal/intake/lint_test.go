@@ -257,6 +257,17 @@ func TestImportIN29(t *testing.T) {
 			t.Errorf("tasks = %v, events = %d; want none", ts, n)
 		}
 	})
+	t.Run("IN-29_a_line_naming_a_non_adjacent_earlier_line_queues_nothing", func(t *testing.T) {
+		svc, st := thinService(t, false)
+		file := "opus|Add the fetch retry\nopus|second\nopus|Needs Add the fetch retry on main\n"
+		added, _, err := Import(ctx, svc, chainOf(t, file, false))
+		if !errors.Is(err, ErrInvalid) || added != 0 || !strings.Contains(err.Error(), "alpha-batch-3") {
+			t.Fatalf("Import = %d, %v; want line 3 refused and nothing added", added, err)
+		}
+		if ts := openTasks(t, st); len(ts) != 0 {
+			t.Errorf("tasks = %v; want none", ts)
+		}
+	})
 	t.Run("IN-29_a_second_import_skips_and_a_done_earlier_line_is_no_finding", func(t *testing.T) {
 		svc, st := thinService(t, false)
 		file := "opus|" + oneLine + "\n"
