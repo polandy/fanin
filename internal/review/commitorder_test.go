@@ -31,13 +31,16 @@ func logOf(commits ...[]string) testutil.Reply {
 }
 
 // orderPrompt runs a review whose git log answers log and returns the first claude prompt.
-func orderPrompt(t *testing.T, log testutil.Reply) string {
+func orderPrompt(t *testing.T, log testutil.Reply, greps ...[]string) string {
 	t.Helper()
 	rr := testutil.NewRecordingRunner(t)
 	rr.Expect(fetchArgv, testutil.Reply{})
 	rr.Expect(parentsArgv, ownCommit)
 	rr.Expect(addArgv, testutil.Reply{})
 	rr.Expect(logArgv, log)
+	for _, argv := range greps {
+		rr.Expect(argv, pkgX)
+	}
 	rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 	rr.Expect(removeArgv, testutil.Reply{})
 	f := newForge(nil, []forge.Comment{comment(9, readyBody)})
@@ -55,26 +58,30 @@ func TestReviewTestFirstOrderOC60(t *testing.T) {
 		log     testutil.Reply
 		want    []string
 		notWant []string
+		greps   [][]string
 	}{
 		{"test_then_source_is_test_first", logOf([]string{testFile}, []string{srcFile, specFile}),
 			[]string{review.CommitOrderHeader, "oldest first", wantOK, testFile},
-			[]string{isBroken}},
+			[]string{isBroken}, nil},
 		{"source_then_test_is_broken", logOf([]string{srcFile}, []string{testFile}),
-			[]string{wantBroken, "source first changes in " + strings.Repeat("1", 12), isBroken}, nil},
+			[]string{wantBroken, "source first changes in " + strings.Repeat("1", 12), isBroken}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/")}},
 		{"one_commit_with_both_is_broken", logOf([]string{srcFile, testFile}),
-			[]string{wantBroken, "no commit of its own"}, nil},
+			[]string{wantBroken, "no commit of its own"}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/")}},
 		{"source_without_any_test_is_broken", logOf([]string{srcFile}),
-			[]string{wantBroken, "no commit changes test files"}, nil},
+			[]string{wantBroken, "no commit changes test files"}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/")}},
 		{"docs_only_is_not_applicable", logOf([]string{specFile, readmeFile}),
-			[]string{"Test-first order: not applicable"}, []string{isBroken}},
+			[]string{"Test-first order: not applicable"}, []string{isBroken}, nil},
 		{"a_merge_from_main_in_between_lists_no_files", logOf([]string{testFile}, nil, []string{srcFile}),
-			[]string{wantOK, "2. " + strings.Repeat("2", 16) + ": \n"}, []string{isBroken}},
+			[]string{wantOK, "2. " + strings.Repeat("2", 16) + ": \n"}, []string{isBroken}, nil},
 		{"docs_before_test_before_source_is_test_first", logOf([]string{specFile}, []string{"testdata/a.golden"},
-			[]string{"cmd/x/main.go"}), []string{wantOK}, nil},
+			[]string{"cmd/x/main.go"}), []string{wantOK}, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run("OC-60_"+tt.name, func(t *testing.T) {
-			p := orderPrompt(t, tt.log)
+			p := orderPrompt(t, tt.log, tt.greps...)
 			for _, w := range tt.want {
 				if !strings.Contains(p, w) {
 					t.Errorf("prompt lacks %q:\n%s", w, p)
