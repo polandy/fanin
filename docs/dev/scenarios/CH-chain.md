@@ -591,14 +591,15 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-64**
 - Given: a project with `serial: true`, `serial_parallel: lanes`, `lanes` ui (`paths: [internal/api/web/**]`) and
   backend (no `paths`, the default lane), `max_parallel` 2, and holders as in CH-58 (a live run or an open PR, parked
-  or not), each in its task's lane.
+  or not, except a holder that waits on the owner, CH-77), each in its task's lane.
 - Then: a ready task starts when no holder is in its lane, whatever the other lane holds (CH-69): a
   backend task starts beside a ui holder and a ui task beside a backend holder, while a second ui task stays queued,
   no `run_started` event, with the queue view's `lane ui busy` and the text `waits on <holder>: lane ui busy`, and
   starts on the next step after the holder's merge or cancel. A waiting task of one lane never holds back the other
   lane's highest-priority ready task. `allowed_paths` play no part: a shared path (`docs/**`) never makes a task
   wait. A task or holder without a lane, or with one the config no longer has, is in the default lane. A fix-lane
-  task neither waits on a lane nor holds one (CH-19); a plan task and a holder's continuation start as in CH-58.
+  task neither waits on a lane nor holds one (CH-19); a plan task starts as in CH-58, a resumed
+  holder as in CH-77.
 - Source: owner request 2026-12-19 (fanin-1068). Test: `internal/model/serial_lanes_test.go`,
   `internal/sched/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
 
@@ -720,12 +721,16 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1077. Test: `internal/sched/reserve_wait_test.go`. Mark: CHANGES (new).
 
 **CH-77**
-- Given: a `serial_parallel: lanes` project whose holder of the ui lane goes `needs_owner` (a scope question, say)
-  with no green gate verdict, and queued ui tasks behind it.
-- Then: the holder is parked and holds no lane: the next queued ui task starts without waiting for the answer.
-  When the owner answers, the holder continues its PR ahead of any new ui start, which waits on it again
-  (`lane ui busy`). Once more than `max_parked_prs` holders wait on the owner, each keeps its slot as before. A
-  holder whose newest gate verdict is green keeps its lane. A strictly serial project (`serial: true` without lanes)
-  keeps the holder and queues everything behind it.
+- Given: a `serial_parallel: lanes` project whose holder of the ui lane goes `needs_owner` or `paused` on an owner
+  question (a scope or review question, say) with no green gate verdict, and queued ui tasks behind it.
+- Then: the holder is parked and holds no lane: the next queued ui task starts without waiting for the answer, and
+  the snapshot no longer names the lane busy; the holder's branch and PR stay as they are. When the owner answers,
+  the holder is queued again: it does not start beside the lane's running task (`lane ui busy`) but is the next one
+  started in the lane after it, ahead of any new ui task. Another queued holder or one that waits on the owner never
+  makes it wait. Once more than `max_parked_prs` holders wait on the owner, each keeps its lane against new starts. A
+  holder whose newest gate verdict is green keeps its lane, and so does a pause that is retryable or waits on a fix
+  or a hold. An unreadable verdict is an error, never "not green": it is logged and the lane stays held. A strictly
+  serial project (`serial: true` without lanes) keeps the holder and queues everything behind it.
 - Source: owner task fanin-1091 (one scope question held the default lane for about 11 hours with about 70 tasks
-  queued). Test: `internal/sched/serial_lanes_test.go`. Mark: CHANGES (new).
+  queued), owner task fanin-1135 (a paused holder did the same). Test: `internal/sched/serial_lanes_test.go`,
+  `internal/model/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
