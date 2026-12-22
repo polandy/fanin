@@ -47,9 +47,11 @@ action says "No suggestion" and why.
 
 **Preview and confirm.** The preview replaces the suggestions inside the row; it is no dialog. It adds where the value is
 stored, what happens right after, how to undo it and the `fanin` command that does the same. One filled button named
-after the effect ("Set to 3") sends it. A task to queue shows its full text first; "Edit first" opens it in the New task
-form. A question shows its options, and "Send: …" is the confirm. "Give the go…" asks for the go as today and shows the
-[confirmation card](../../design-concept.md); Approve with the confirm token stays the only way to merge.
+after the effect ("Set to 3") sends it. That a list row sends a command is an exception of the design concept for this
+view only ([D37](../../design-concept.md#9-decisions-in-this-concept)). A task to queue shows its full text first;
+"Edit first" opens it in the New task form. A question shows its options, and "Send: …" is the confirm. "Give the go…"
+asks for the go as today and shows the [confirmation card](../../design-concept.md); Approve with the confirm token
+stays the only way to merge.
 
 **Leave as it is** folds the suggestions of that row for everybody who opens the view; the row stays in the ranking. They
 come back when one of these is true:
