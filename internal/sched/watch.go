@@ -65,7 +65,8 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
 	live, cancelled := false, false
-	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	// The cursor is saved with it: a restart reads an early result's first event or the second, never both.
+	err = s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		cur, err := tx.Run(ctx, run.ID)
 		if err != nil {
 			return err
@@ -76,6 +77,9 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		}
 		live = true
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, ""); err != nil {
+			return err
+		}
+		if err := reportAgain(ctx, tx, p.Name, cur, s.cursorOf(p.Name)); err != nil {
 			return err
 		}
 		return armTimers(ctx, tx, p, run.TaskID, now, TimerStall, TimerTimeout)
@@ -120,7 +124,11 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 		if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskStateRetryable(ctx, run.TaskID, model.TaskFailed, detail, network)
+		cause := model.StopWorker
+		if network {
+			cause = model.StopTransient
+		}
+		return tx.SetTaskStateCause(ctx, run.TaskID, model.TaskFailed, cause, detail)
 	})
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: record the failed spawn of %s: %w", run.ID, err))
@@ -164,15 +172,14 @@ func (s *Scheduler) requeueLocked(ctx context.Context, p config.Project, run mod
 
 // end moves a queued task through running to done, or to failed, with detail.
 func (s *Scheduler) end(ctx context.Context, task model.Task, detail string, failed bool) {
-	to := model.TaskDone
-	if failed {
-		to = model.TaskFailed
-	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskState(ctx, task.ID, to, detail)
+		if failed {
+			return tx.SetTaskStateCause(ctx, task.ID, model.TaskFailed, model.StopOther, detail)
+		}
+		return tx.SetTaskState(ctx, task.ID, model.TaskDone, detail)
 	})
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: end task %s: %w", task.ID, err))

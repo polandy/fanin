@@ -97,6 +97,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`VB`](scenarios/VB-deps-module.md): deps module
 - [`EX`](scenarios/EX-explore.md): Explore
 - [`AF`](scenarios/AF-analysis-file.md): Analysis file result
+- [`AU`](scenarios/AU-autopilot.md): Autopilot
 - [`FV`](scenarios/FV-formal-verification.md): Formal verification
 - [`VU`](scenarios/VU-verify-run-record.md): Verify run record
 - [`TR`](scenarios/TR-failure-triage.md): Failure triage

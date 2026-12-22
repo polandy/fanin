@@ -82,11 +82,14 @@ of a free lane starts and a waiting task of one lane never blocks the other. The
 holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
 A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
 `needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
-starts while the owner has not answered. A paused holder frees it only when the owner alone unparks it
-(`model.UnparkOwner`) and the pause is not retryable (attr `retryable` of its newest `task_state`); a pause that waits
+starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
+verdict: the `task_state` of that question carries the attr `merge_given_up` (`model.AttrMergeGivenUp`, set as the
+[merge](sched-merge.md) says), and no reader matches the detail text. A paused holder frees it only when the owner alone unparks it
+(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
 on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
 the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
-starts. A holder whose gate is green is about to merge and keeps its lane, and so does any other parked holder
+starts. Any other holder whose gate is green, such as one that waits for the owner's go, is about to merge and keeps
+its lane, and so does any other parked holder
 (failed, a hold, a fix, a reserve wait). The parked task's branch and PR are not touched.
 
 When the owner answers, the task is queued and holds its lane again, so no new task of the lane starts before it. It
@@ -97,8 +100,8 @@ to go on. An answer that only reads the gate of the open PR again starts no work
 
 A strictly serial project (`serial: true` without lanes) never parks a holder this way. `model.AwaitsOwner` and
 `model.UnparkOf` are the one rule for the scheduler (`openPRsOf`) and the API snapshot (`markOwnerWaits`), so the
-board names a lane busy exactly when the scheduler holds it. An unreadable verdict is an error, never "green" or
-"red": the scheduler's pass over the project fails, is logged and retried; the snapshot logs it and shows the lane
+board names a lane busy exactly when the scheduler holds it. An unreadable verdict or attribute is an error, never "green",
+"red" or "not given up": the scheduler's pass over the project fails, is logged and retried; the snapshot logs it and shows the lane
 busy.
 
 `config validate` refuses lanes that cannot run (CH-67): `lanes` without `serial_parallel: lanes` (an old list of
@@ -157,7 +160,7 @@ failed read logs a warning once. A task's `after` waits bind whatever its priori
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
-`hold_passed` once per task. Its merge stays under `MergeHold` (MG-8). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
+`hold_passed` once per task. Its merge passes a ci hold too (`merge_admitted`, MG-19); a merge or stop hold still holds it ([the rule](sched-merge.md)). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
 serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths

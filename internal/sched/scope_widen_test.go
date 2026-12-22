@@ -372,7 +372,7 @@ func TestScopeWorkerEntry(t *testing.T) {
 		svc := r.withOwner()
 		r.start()
 		run := r.startScoped("a1", widenBase)
-		if _, err := svc.AskRun(t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+		if _, err := svc.AskRun(t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: plainFiles,
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 			t.Fatal(err)
@@ -624,7 +624,7 @@ func (r *mergeRig) workerScopeQuestion(svc interface {
 	r.t.Helper()
 	r.start()
 	run := r.startScoped("a1", widenBase)
-	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 		Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: files,
 		Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 		r.t.Fatal(err)
@@ -734,7 +734,7 @@ func TestScopeImpliedSC24(t *testing.T) {
 // askScope has the worker of run ask a scope question with paths whose option rec is recommended.
 func (r *mergeRig) askRecScope(svc *owner.Service, run model.Run, paths []string, rec int) {
 	r.t.Helper()
-	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Project: projAlpha,
+	if _, err := svc.AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Project: projAlpha,
 		Kind: model.QuestionScope, Question: "alpha: the docs need a change too", WidenPaths: paths,
 		Recommended: rec,
 		Options:     []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {

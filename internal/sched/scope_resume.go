@@ -85,7 +85,7 @@ func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t m
 			return adoptReported(ctx, tx, run.ID, late.pr)
 		})
 	}
-	if err := s.askOwner(ctx, p, run, ReconcileLateAsked+what); err != nil {
+	if err := s.askOwner(ctx, p, run, model.StopOther, ReconcileLateAsked+what); err != nil {
 		return err
 	}
 	return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAsked+what, nil)

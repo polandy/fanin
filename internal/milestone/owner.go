@@ -90,7 +90,7 @@ func (s *Service) proposeTx(ctx context.Context, tx *store.Tx, m model.Milestone
 		return "", owner.Pending{}, err
 	}
 	pending, err := owner.AskTx(ctx, tx, model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: m.Project,
-		Kind: model.QuestionMilestone, Question: text, Options: []model.Option{
+		Kind: model.QuestionMilestone, Cause: model.StopApproval, Question: text, Options: []model.Option{
 			{Label: AnswerStart, Description: fmt.Sprintf("activate the milestone and queue its %d tasks", len(members))},
 			{Label: AnswerHold, Description: "keep it planned; propose it again later"},
 		}})

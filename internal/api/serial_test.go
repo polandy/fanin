@@ -140,6 +140,7 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 		name      string
 		state     model.TaskState
 		retryable bool
+		givenUp   bool
 		seed      func(context.Context, *store.Tx) error
 		want      string
 	}{
@@ -148,6 +149,10 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 			seed: verdict(model.VerdictRed)},
 		{name: "a_paused_holder_with_a_green_gate_keeps_its_lane", state: model.TaskPaused,
 			seed: verdict(model.VerdictGreen), want: busy},
+		{name: "a_needs_owner_holder_with_a_green_gate_keeps_its_lane", state: model.TaskNeedsOwner,
+			seed: verdict(model.VerdictGreen), want: busy},
+		{name: "a_given_up_merge_with_a_green_gate_frees_its_lane", state: model.TaskNeedsOwner, givenUp: true,
+			seed: verdict(model.VerdictGreen)},
 		{name: "a_retryable_pause_keeps_its_lane", state: model.TaskPaused, retryable: true,
 			seed: verdict(model.VerdictRed), want: busy},
 		{name: "a_pause_on_a_fix_keeps_its_lane", state: model.TaskPaused, want: busy,
@@ -168,7 +173,11 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 				if err := tc.seed(ctx, tx); err != nil {
 					return err
 				}
-				return tx.SetTaskStateRetryable(ctx, "a1", tc.state, "asks the owner", tc.retryable)
+				if tc.givenUp {
+					return tx.SetTaskStateAttrs(ctx, "a1", tc.state, "asks the owner", model.Attrs{
+						model.AttrMergeGivenUp: model.AttrTrue, model.AttrStopCause: string(model.StopOther)})
+				}
+				return tx.SetTaskStateCause(ctx, "a1", tc.state, stopCause(tc.retryable), "asks the owner")
 			})
 			got := ""
 			if w := waitingOf(t, snapshot(t, e), "a2"); w != nil {
@@ -179,4 +188,12 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stopCause is the cause of a stop a retry can or cannot clear.
+func stopCause(retryable bool) model.StopCause {
+	if retryable {
+		return model.StopTransient
+	}
+	return model.StopOther
 }

@@ -266,7 +266,7 @@ func (h *harness) askHolder(id model.TaskID) string {
 	var qid string
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: id, Project: projAlpha, Kind: model.QuestionBlocker,
+		qid, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: id, Project: projAlpha, Kind: model.QuestionBlocker,
 			Question: "blocked?", Options: []model.Option{{Label: "retry"}, {Label: "drop"}}})
 		return err
 	})

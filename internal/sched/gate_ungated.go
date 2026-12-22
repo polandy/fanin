@@ -25,10 +25,10 @@ func (s *GateControl) ungated(ctx context.Context, p config.Project, task model.
 	delete(s.host.gateStates(), task.ID)
 	switch {
 	case res == nil:
-		return s.host.blockAnalysis(ctx, p, run, GateNoPRDetail)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, GateNoPRDetail)
 	case res.Kind == model.ResultBlocked:
-		return s.host.askOwner(ctx, p, run, BlockedDetail+run.Worker.Agent+": "+res.Text)
+		return s.host.askOwner(ctx, p, run, blockedCause(res.Reason), BlockedDetail+run.Worker.Agent+": "+res.Text)
 	}
-	return s.host.blockAnalysis(ctx, p, run, fmt.Sprintf(gateNoPRResult, res.Kind,
+	return s.host.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf(gateNoPRResult, res.Kind,
 		model.ResultDonePR))
 }

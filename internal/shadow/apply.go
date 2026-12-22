@@ -124,7 +124,7 @@ func applyTask(ctx context.Context, tx *store.Tx, log *slog.Logger, label string
 		}
 	}
 	for _, s := range steps {
-		if err := tx.SetTaskState(ctx, t.ID, s, t.Line); err != nil {
+		if err := tx.SetTaskStateAttrs(ctx, t.ID, s, t.Line, mirroredAttrs(s)); err != nil {
 			return err
 		}
 	}
@@ -132,6 +132,15 @@ func applyTask(ctx context.Context, tx *store.Tx, log *slog.Logger, label string
 		return nil
 	}
 	return applyRun(ctx, tx, log, label, t, c)
+}
+
+// mirroredAttrs gives a mirrored stop its cause: the state file names none.
+func mirroredAttrs(s model.TaskState) model.Attrs {
+	switch s {
+	case model.TaskPaused, model.TaskNeedsOwner, model.TaskFailed:
+		return model.Attrs{model.AttrStopCause: string(model.StopOther)}
+	}
+	return nil
 }
 
 func applyRun(ctx context.Context, tx *store.Tx, log *slog.Logger, label string, t Task, c current) error {

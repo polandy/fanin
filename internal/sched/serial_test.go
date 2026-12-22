@@ -25,7 +25,7 @@ func serialHarness(t *testing.T, serial bool) *harness {
 func (h *harness) askOwner(svc *owner.Service, id model.TaskID) {
 	h.t.Helper()
 	run := h.run(RunID(id, 1))
-	if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: id, RunID: run.ID,
+	if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: id, RunID: run.ID,
 		Question: "widen the scope?", Options: []model.Option{{Label: "widen"}, {Label: "keep"}}}); err != nil {
 		h.t.Fatal(err)
 	}

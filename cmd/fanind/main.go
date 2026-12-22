@@ -265,7 +265,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	workers, err := workerServices(live, reports, svc, st, parts.forges, log)
+	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

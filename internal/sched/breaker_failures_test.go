@@ -130,7 +130,7 @@ func TestRepeatedRedFailures(t *testing.T) {
 		if strings.Contains(q.Question, DiagnosisFailedNote) {
 			t.Errorf("question = %q names a failed diagnosis, but the diagnosis run pushed", q.Question)
 		}
-		if q.Retryable {
+		if q.Cause == model.StopTransient {
 			t.Error("question is retryable; fanin must not auto-answer it")
 		}
 	})

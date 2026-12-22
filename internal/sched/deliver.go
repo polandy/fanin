@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -20,6 +21,16 @@ var protectedBranches = []string{"main", "master"}
 // PushRuns checks a run's token and answers the run and its task (internal/report).
 type PushRuns interface {
 	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
+}
+
+// PushHeads names the branch a worktree has checked out; GitBranchWork is the real one.
+type PushHeads interface {
+	Head(ctx context.Context, tree string) (string, error)
+}
+
+// PushStore records a run's branch; *store.Store is the real one.
+type PushStore interface {
+	Transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
@@ -53,6 +64,10 @@ type PusherDeps struct {
 	Runs      PushRuns
 	Config    config.Source
 	Deliverer Deliverer
+	// Worktree is the worktree path of a run of task with hint (WorktreeOf).
+	Worktree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+	Heads    PushHeads
+	Store    PushStore
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -62,8 +77,9 @@ type Pusher struct{ d PusherDeps }
 
 // NewPusher returns the Pusher; a missing collaborator is ErrPusherDeps.
 func NewPusher(d PusherDeps) (*Pusher, error) {
-	if d.Runs == nil || d.Config == nil || d.Deliverer == nil {
-		return nil, fmt.Errorf("%w: set Runs, Config and Deliverer on sched.PusherDeps", ErrPusherDeps)
+	if d.Runs == nil || d.Config == nil || d.Deliverer == nil || d.Worktree == nil || d.Heads == nil || d.Store == nil {
+		return nil, fmt.Errorf("%w: set Runs, Config, Deliverer, Worktree, Heads and Store on sched.PusherDeps",
+			ErrPusherDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -72,7 +88,8 @@ func NewPusher(d PusherDeps) (*Pusher, error) {
 }
 
 // Push checks the run token (RH-35) and that in.Branch is the run's own branch and neither the base, main nor
-// master (RH-36), then delivers it; a Deliverer error or an answer without a PR is faninmcp.ErrPushNotDelivered (RH-37).
+// master (RH-36), registering a local run's branch first if it has none, then delivers it; a Deliverer error or an
+// answer without a PR is faninmcp.ErrPushNotDelivered (RH-37).
 func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in faninmcp.Push) (faninmcp.PushAnswer, error) {
 	run, task, err := p.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -83,7 +100,11 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: project %q of task %q is not configured; report blocked "+
 			"env_broken", faninmcp.ErrPushRefused, task.Project, task.ID)
 	}
-	if err := checkPushBranch(in.Branch, run.Branch, proj.Base); err != nil {
+	if run.Branch == "" && !isRemote(proj) {
+		if run.Branch, err = p.register(ctx, proj, task, run, in.Branch); err != nil {
+			return faninmcp.PushAnswer{}, err
+		}
+	} else if err := checkPushBranch(in.Branch, run.Branch, proj.Base); err != nil {
 		return faninmcp.PushAnswer{}, err
 	}
 	log := p.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", proj.Name)
@@ -102,6 +123,41 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 	}
 	log.InfoContext(ctx, "sched: push delivered", "branch", run.Branch, "pr", res.PR, "opened", res.Opened)
 	return res, nil
+}
+
+// pushByHand is the way on for a local run whose branch cannot be registered.
+const pushByHand = "push with git push and report done_pr"
+
+// register stores named as the branch of a local run that has none, only when the run's worktree has it checked
+// out and it is pushable (RH-36); the worker's word alone never counts.
+func (p *Pusher) register(ctx context.Context, proj config.Project, task model.Task, run model.Run,
+	named string) (string, error) {
+	tree, ok, err := p.d.Worktree(ctx, proj, task, run.Hint)
+	if err != nil {
+		return "", fmt.Errorf("%w: branch %q: cannot resolve the run's worktree: %w; %s", faninmcp.ErrPushRefused,
+			named, err, pushByHand)
+	}
+	if !ok || tree == "" {
+		return "", fmt.Errorf("%w: branch %q: the run has no worktree; %s", faninmcp.ErrPushRefused, named, pushByHand)
+	}
+	found, err := p.d.Heads.Head(ctx, tree)
+	if err != nil {
+		return "", fmt.Errorf("%w: branch %q: no branch found in the run's worktree %s (detached head or unreadable): "+
+			"%w; %s", faninmcp.ErrPushRefused, named, tree, err, pushByHand)
+	}
+	if found != named {
+		return "", fmt.Errorf("%w: branch %q: the run's worktree %s has %q checked out; %s", faninmcp.ErrPushRefused,
+			named, tree, found, pushByHand)
+	}
+	if err := checkPushBranch(named, found, proj.Base); err != nil {
+		return "", err
+	}
+	if err := p.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunBranch(ctx, run.ID, found)
+	}); err != nil {
+		return "", fmt.Errorf("sched: register branch %s of run %s: %w", found, run.ID, err)
+	}
+	return found, nil
 }
 
 // checkPushBranch refuses every branch but the run's own, and the run's own when it is the base, main or master.

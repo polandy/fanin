@@ -108,7 +108,7 @@ func TestAsk(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := model.OwnerQuestion{ID: id, TaskID: taskID, RunID: runID, Project: proj, Kind: model.QuestionTool,
+		want := model.OwnerQuestion{Cause: model.StopRelease, ID: id, TaskID: taskID, RunID: runID, Project: proj, Kind: model.QuestionTool,
 			Question: "ship the cache now?", Recommended: 0, TaskRevision: q.TaskRevision, AskedAt: q.AskedAt,
 			Options: []model.Option{{Label: optShip, Description: "merge today"}, {Label: optWait}}}
 		if diff := cmp.Diff(want, q); diff != "" {
@@ -224,8 +224,8 @@ func TestAskClasses(t *testing.T) {
 			in := question(false)
 			in.Class = c.Key
 			id, ch := e.askAsync(t, in)
-			if q, err := e.st.Question(ctx, id); err != nil || q.Answer != "" {
-				t.Fatalf("question = %+v, %v; want it open", q, err)
+			if q, err := e.st.Question(ctx, id); err != nil || q.Answer != "" || q.Cause != model.StopCause(c.Key) {
+				t.Fatalf("question = %+v, %v; want it open with cause %q (AU-1)", q, err, c.Key)
 			}
 			if _, err := e.owner.Answer(ctx, taskID, "1", owner.Ref{QuestionID: id}); err != nil {
 				t.Fatalf("Answer: %v", err)

@@ -119,17 +119,17 @@ func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Ru
 		return err
 	} else if !fits {
 		text = fmt.Sprintf(ScopeOverflowText, p.Name, run.TaskID, strings.Join(files, ", "), scope.RefusedEntryCap)
-		return s.askOwner(ctx, p, run, text)
+		return s.askOwner(ctx, p, run, model.StopScope, text)
 	}
 	if s.d.Owner == nil {
-		return s.askOwner(ctx, p, run, text)
+		return s.askOwner(ctx, p, run, model.StopScope, text)
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: run.TaskID, RunID: run.ID, Project: p.Name,
-		Kind: model.QuestionScope, Question: text, Options: scopeOptions(), WidenPaths: files}
+		Kind: model.QuestionScope, Cause: model.StopScope, Question: text, Options: scopeOptions(), WidenPaths: files}
 	_, err = s.d.Owner.AskWith(ctx, q, func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {
@@ -138,7 +138,7 @@ func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Ru
 		if err := task.State.CanTransition(model.TaskNeedsOwner); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskNeedsOwner, widenAskDetail+string(refusal)); err != nil {
+		if err := tx.SetTaskStateCause(ctx, run.TaskID, model.TaskNeedsOwner, model.StopScope, widenAskDetail+string(refusal)); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)
@@ -279,7 +279,7 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 	case run.Result.Kind == model.ResultBlocked && widen:
 		return s.resumeWidened(ctx, p, run, q)
 	case run.Result.Kind == model.ResultBlocked:
-		return s.blockAnalysis(ctx, p, run, run.Result.Text)
+		return s.blockAnalysis(ctx, p, run, blockedCause(run.Result.Reason), run.Result.Text)
 	case run.Result.Kind == model.ResultDonePR && !widen:
 		return s.gateScopeRed(ctx, p, run, run.Result.PR)
 	}
@@ -295,7 +295,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -307,7 +307,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 			if err == nil {
 				err = s.startGate(ctx, p, run, pr, withScope(head, forge.StatusFailure, s.d.Clock.Now()))
 			} else {
-				err = s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: gate %s of %s with the scope left as is: %w", ref, run.TaskID, err))
@@ -332,7 +332,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return true, s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return true, s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -343,11 +343,11 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 			}
 			switch {
 			case err != nil:
-				err = s.askOwnerErr(ctx, p, run, err, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopOther, err, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
 			case len(outside) > 0:
 				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyBlocked, pr), entryBlocked)
 			default:
-				err = s.blockAnalysis(ctx, p, run, res.Text)
+				err = s.blockAnalysis(ctx, p, run, blockedCause(res.Reason), res.Text)
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: weigh the blocked report of %s against %s: %w", run.TaskID, ref, err))

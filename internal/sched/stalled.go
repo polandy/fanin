@@ -222,7 +222,7 @@ const recommendAct = 0
 // stalledQuestion builds a stalled-loop question; its text recommends the act option, so that option is recommended.
 func stalledQuestion(project string, task model.TaskID, text, action, keepHint string) model.OwnerQuestion {
 	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionStalled,
-		Question: text, Options: []model.Option{{Label: stalledAct, Description: action},
+		Cause: model.StopProject, Question: text, Options: []model.Option{{Label: stalledAct, Description: action},
 			{Label: stalledKeep, Description: keepHint}}, Recommended: recommendAct}
 }
 

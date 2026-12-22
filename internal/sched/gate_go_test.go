@@ -302,7 +302,7 @@ func TestGatedUnreadableStore(t *testing.T) {
 		}
 		p := config.Project{Name: projAlpha}
 		s.d.Owner = h.withOwner()
-		if err := s.askGated(t.Context(), p, "a1", "", "text"); err == nil {
+		if err := s.askGated(t.Context(), p, "a1", model.StopOther, "", "text"); err == nil {
 			t.Error("askGated on a closed store = nil, want an error")
 		}
 		if err := s.closeGated(t.Context(), "a1"); err == nil {

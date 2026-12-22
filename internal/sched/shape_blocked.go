@@ -69,7 +69,7 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if again {
 			lead = RepeatedEnvDetail
 		}
-		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
+		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopEnv, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
 			fixedDetail(PausedDetail+run.Worker.Agent+": "+lead+res.Text))
 		return err
 	case model.ReasonVerifyRedOutsideDiff:
@@ -91,8 +91,21 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
 		}
-		return s.blockAnalysis(ctx, p, run, res.Text)
+		return s.blockAnalysis(ctx, p, run, blockedCause(res.Reason), res.Text)
 	}
+}
+
+// blockedCause is the stop cause of a blocked result with reason.
+func blockedCause(reason model.BlockedReason) model.StopCause {
+	switch reason {
+	case model.ReasonNeedsDecision:
+		return model.StopUndecided
+	case model.ReasonNeedsSecret:
+		return model.StopSecret
+	case model.ReasonEnvBroken:
+		return model.StopEnv
+	}
+	return model.StopOther
 }
 
 // verifyRed records the suspect test and nudges a PR worker on, else pauses the task (SCENARIOS BR-2, BR-5).
@@ -134,7 +147,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 	}
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopOther, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
 		})
 		return err
@@ -170,7 +183,7 @@ func (s *Scheduler) faninFileRed(ctx context.Context, p config.Project, run mode
 		"path", path)
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + faninFileDetail + path + ": " + text
-		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+		return s.toOwner(ctx, p, run, model.TaskPaused, model.StopOther, detail)
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {

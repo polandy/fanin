@@ -37,6 +37,7 @@ func TestGatingStoresPR(t *testing.T) {
 func TestGateRefusesTaskWithoutPR(t *testing.T) {
 	t.Run("GH-80_a_gating_task_without_pr_is_refused_and_recorded", func(t *testing.T) {
 		r, _ := gatingRig(t, true)
+		r.noBackground() // the first gate read has armed its timer before the clock moves
 		r.sql(`UPDATE tasks SET pr = 0 WHERE id = 'a1'`)
 		r.advance(ReconcileEvery)
 		r.until(func() bool { return len(r.events("a1", model.EventGateRefused)) > 0 })

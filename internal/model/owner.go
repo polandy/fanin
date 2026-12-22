@@ -135,9 +135,9 @@ type OwnerQuestion struct {
 	Options  []Option
 	// WidenPaths are the globs the worker names on a scope question; the ScopeWiden option adds them.
 	WidenPaths []string
-	// Retryable says a retry can clear the cause the question is about (a transient forge read); fanin auto-answers
-	// only such a question, and never recommends a plain retry or resume for another.
-	Retryable bool
+	// Cause says why the task stops; fanin auto-answers only a StopTransient question, and never recommends a
+	// plain retry or resume for another.
+	Cause StopCause
 	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
 	Arbiter bool
 	// Head is the PR head a gated question was asked for; its GatedGo answer binds the go to it (SCENARIOS MG-34).
@@ -165,6 +165,9 @@ func (q OwnerQuestion) Binding() bool {
 func (q OwnerQuestion) Validate() error {
 	if _, err := ParseQuestionKind(string(q.Kind)); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidQuestion, err)
+	}
+	if _, err := ParseStopCause(string(q.Cause)); err != nil {
+		return fmt.Errorf("%w: %w; give the question the cause its task stops for", ErrInvalidQuestion, err)
 	}
 	if q.Kind == QuestionDialog && q.AllowText {
 		return fmt.Errorf("%w: a dialog takes only an option number; clear AllowText", ErrInvalidQuestion)

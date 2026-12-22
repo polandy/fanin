@@ -122,7 +122,7 @@ func (s *MergeQueue) nothingReported(ctx context.Context, p config.Project, run 
 		return s.host.closeAnalysis(ctx, p, run, IdleDetail+text)
 	}
 	if s.d.BaseCI == nil || h.Scope == model.HoldScopeBranches {
-		return s.host.askOwner(ctx, p, run, CIFixNothingDetail+text)
+		return s.host.askOwner(ctx, p, run, model.StopOther, CIFixNothingDetail+text)
 	}
 	return s.host.fixNothingRead(ctx, p, run, h, text)
 }

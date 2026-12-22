@@ -166,6 +166,9 @@ func TestMergeLeaseRetry(t *testing.T) {
 		if asked != 1 {
 			t.Errorf("owner asked %d times, want once", asked)
 		}
+		if got := r.lastStateAttrs("a1")[model.AttrMergeGivenUp]; got != model.AttrTrue {
+			t.Errorf("task_state %s = %q, want %q: the spent merge frees its lane", model.AttrMergeGivenUp, got, model.AttrTrue)
+		}
 		if got := r.stats.MergeRetries(string(model.RetryMergeLease)); got != retryAttempts {
 			t.Errorf("fanin_merge_retries_total{reason=merge_lease} = %d, want %d", got, retryAttempts)
 		}

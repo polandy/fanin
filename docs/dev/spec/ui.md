@@ -15,7 +15,7 @@ The start splash is [web-splash](web-splash.md) (UI-R25); the terminal client is
 
 ## Views
 
-The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts (Hosts only when the snapshot has hosts), and "Needs you (n)" replaces the inbox. The phone starts on `#now` with up to four tabs (Now with the one owner counter, Projects, Queue, Hosts; Hosts only when the snapshot has hosts), each with an icon and 13 px text, at least 44 px high and 64 px wide, label on one line. There is no Decisions nav link, tab or badge anywhere (UI-R19): the decisions log is the item "Decisions log" of the header "⋯" menu (a link beside "New task" on the desktop, an item of the menu on a phone). `#inbox` and `#board` are removed: they redirect to the start page of the device, as do `#now` on the desktop and `#pipeline` on a phone (`#projects`). The views are chosen by the URL hash; the task page is the link target for a task. *Target ([D27](#navigation-links-and-owner-decisions-of-2026-12-20-approved-not-built)): tabs Now, Projects, Queue, Stats; Decisions, Hosts, Learning and Settings in the header "⋯" menu; Decisions without a count badge (D31).*
+The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts (Hosts only when the snapshot has hosts), and "Needs you (n)" replaces the inbox. The phone starts on `#now` with up to four tabs (Now with the one owner counter, Projects, Queue, Hosts; Hosts only when the snapshot has hosts), each with an icon and 13 px text, at least 44 px high and 64 px wide, label on one line. There is no Decisions nav link, tab or badge anywhere (UI-R19): the decisions log is the item "Decisions log" of the header "⋯" menu (a link beside "New task" on the desktop, an item of the menu on a phone). `#inbox` and `#board` are removed: they redirect to the start page of the device, as do `#now` on the desktop and `#pipeline` on a phone (`#projects`). The views are chosen by the URL hash; the task page is the link target for a task. *Target ([D27](#navigation-links-and-owner-decisions-of-2026-12-20-approved-not-built)): tabs Now, Projects, Queue, Stats and, with the [assistant](assistant.md), Ask; Decisions, Hosts, Learning and Settings in the header "⋯" menu; Decisions without a count badge (D31).*
 
 **One owner view (UI-R13).** `needsItems(snapshot)` (`pipeline-review.js`) is the one function for what needs the owner: it feeds the counter, the card order of Now and the review pass. The daemon decides per task (`task.stage`, `task.attention` with kind, reason and owner) and per project (`slots_used`, `slots_note`); rules live in `internal/api/attention.go` and the browser only draws. `actions.js` has one function per owner action (request, confirmation, message), used by every view. The drawer's stage bar (U7) derives the stage from the last run and shows pause or failure as its own warning marker.
 
@@ -53,6 +53,9 @@ specified, not built: [autopilot](autopilot.md), views in its [concept](../mocku
 The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
 group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
 [concept](../mockups/operator-run/concept.md#what-the-owner-sees).
+
+The Bottlenecks view (`#stats/bottlenecks`: what cost the most time, a suggestion per cause to apply, and whether it
+helped) is specified, not built (approved by the owner 2026-12-22): [mockup and rules](../mockups/bottlenecks/README.md).
 
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
@@ -828,8 +831,11 @@ running code. Each build task updates the replaced text to the code as built and
   list switch, one list, the footer line; plus "Repository ↗" and the links Queue, Verification and Stats of the
   project, and "Project actions" (the "⋯" menu) in the page header. The sticky head band and the Collapse buttons go:
   the page header and the up bar take their place.
-- **Tabs (D27).** Phone and tablet tabs: Now, Projects, Queue, Stats. Decisions, Hosts, Learning and Settings are items
-  of the header "⋯" menu (Hosts only when the snapshot has hosts). The desktop nav lists every view.
+- **Tabs (D27, changed by the owner on 2026-12-22).** Phone and tablet tabs: Now, Projects, Queue, Stats, Ask. "Ask"
+  opens the [assistant](assistant.md) (`#assistant`) and comes with its view (AS-52), whose slice builds this bar;
+  until then the bar is today's (Now, Projects, Queue, Hosts). Five tabs of the minimum width of 64 px fill 320 px exactly, so no tab label may wrap or grow.
+  Decisions, Hosts, Learning and Settings are items of the header "⋯" menu (Hosts only when the snapshot has hosts).
+  The desktop nav lists every view, the assistant as "Assistant".
 - **Ready for go in the band (D28).** A PR that waits for the go is an owner card in its lane's Needs-you band with the
   amber pill "Waits for your go", not a card in Gate & merge.
 - **Wrapping controls (D29).** The Stats range and project switches and every other segmented control wrap to a
