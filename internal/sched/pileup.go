@@ -86,7 +86,7 @@ func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.T
 	waits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark, LastState: states[t.ID],
 		Verdict: verdicts[t.ID]})
 	if err != nil {
-		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
+		return false, fmt.Errorf("sched: read whether %s waits on the owner: %w", t.ID, err)
 	}
 	return waits, nil
 }

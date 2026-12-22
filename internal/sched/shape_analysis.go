@@ -205,6 +205,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	scopes := !s.scopeChecked[run.TaskID]
 	s.scopeChecked[run.TaskID] = true
+	sync := s.syncs[run.TaskID]
 	s.goCounted(actx, log, func(ctx context.Context) {
 		if scopes {
 			s.checkTokenScope(ctx, p, run, r, target)
@@ -215,6 +216,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		if err == nil && step.Final && step.Err == nil && needsFiles(p, task, step.Result.Verdict) {
 			files, filesErr = tap.Files(ctx, target.Repo, target.Number)
 		}
+		synced := s.readSync(ctx, p, run, sync, tap)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || !s.endLease(ctx, l) {
 				return
@@ -226,15 +228,19 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			}
 			s.recordCI(ctx, p, run, tap)
 			readErr := readFailure(step, err)
+			settled := false
 			if err == nil {
+				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
+			}
+			if err == nil && !settled {
 				step.Result = tap.stampRed(step)
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
-			if err == nil && !step.Final && tap.ok {
+			if err == nil && !settled && !step.Final && tap.ok {
 				err = s.reviewEarly(ctx, p, run, target, tap.pr)
 			}
 			if err == nil && again {
-				err = s.readAgain(ctx, p, run, pr, step.Final)
+				err = s.readAgain(ctx, p, run, pr, step.Final || settled)
 			}
 			err = cmp.Or(err, s.noteReading(ctx, p.Name, run.TaskID, pr, target.Base, tap, step, readErr))
 			if err != nil {

@@ -115,9 +115,13 @@ func TestMovedRoundsNoopSync(t *testing.T) {
 		r.baseSync = bs
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
-		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		start := r.clk.Now()
+		r.untilSynced(model.TaskNeedsOwner)
 		if got := len(bs.updated()); got != 2 {
 			t.Errorf("branch updates = %d, want 2 before the owner is asked", got)
+		}
+		if got := r.clk.Now().Sub(start); got < 2*SyncGrace {
+			t.Errorf("owner asked after %s, want both updates to wait out the grace of %s", got, SyncGrace)
 		}
 	})
 }

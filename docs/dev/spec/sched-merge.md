@@ -35,7 +35,21 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
   binds the merge to that head while it still has no checks (a different go head is a moved head).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
+  update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
+  scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
+  counts nothing. A go for the old head is dropped, as after any branch update. Once the head changed, `OnlyMerges`
+  from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
+  cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
+  base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
+  and the update may be sent again. An update refused as `forge.ErrHeadMoved` is judged the same way. The remembered
+  sync is in memory only: after a restart the update may be sent once more, and its answer is judged by comparing the
+  PR's head with the gated one, where a head that has not changed counts.
+  Every merge fanind gives up, whether for the moved heads, a refused or failed merge, an unreadable re-gate, the last
+  conflict run or a spent merge lease, asks the owner with the attr `merge_given_up` on the `task_state` event, which
+  frees the task's lane (CH-77). A failed pre-go check, a wait for the go and a failed post-merge hook do not carry it.
+  A PR the forge
   refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
   with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
   mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the

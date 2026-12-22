@@ -26,8 +26,8 @@ func (s *Scheduler) preMerge(ctx context.Context, j mergeJob, head string) (merg
 	return s.staleBackstop(ctx, j, head)
 }
 
-// staleBackstop never merges a head that lacks the current base: it updates the branch instead, and the new head is
-// gated again with CI and a fresh review (SCENARIOS MG-29).
+// staleBackstop never merges a head that lacks the current base: it updates the branch instead, once while an update
+// is still landing (MG-37), and the new head is gated again with CI and a fresh review (SCENARIOS MG-29).
 func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) (mergeEnd, bool) {
 	if s.d.BaseSync == nil {
 		return mergeEnd{}, false
@@ -40,16 +40,23 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 	if n == 0 {
 		return mergeEnd{}, false
 	}
+	switch {
+	case j.sync.head == head && !j.sync.lapsed:
+		return mergeEnd{sync: &j.sync}, true
+	case j.sync.head != "" && j.sync.head != head:
+		// The gate went past the sync before the loop judged it; unreadable counts as a worker's commit.
+		if own, err := s.onlyMerges(ctx, j.p, j.run, j.sync.head, head); err != nil || !own {
+			return mergeEnd{moved: true}, true
+		}
+	}
 	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).Info("head behind the base, updating the branch",
 		"pr", j.pr, "head", head, "behind", n)
 	err = s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
 	switch {
-	case err == nil:
-		end := s.movedEnd(ctx, j, head)
-		end.carry = ""
-		return end, true
+	case err == nil, errors.Is(err, forge.ErrHeadMoved) && j.sync.head == head:
+		return s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()}), true
 	case errors.Is(err, forge.ErrHeadMoved):
-		return mergeEnd{moved: true}, true
+		return s.syncEnd(ctx, j, head, ownSync{}), true
 	case errors.Is(err, forge.ErrNotMergeable):
 		return mergeEnd{conflict: true, owner: mergeFailDetail(j, err)}, true
 	default:

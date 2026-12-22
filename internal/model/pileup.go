@@ -59,8 +59,8 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
-	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on and whose gate is not green: a
-	// lanes project parks it and frees its lane (SCENARIOS CH-77).
+	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on, with no green gate or a
+	// merge fanind gave up: a lanes project parks it and frees its lane (SCENARIOS CH-77).
 	AwaitsOwner bool
 	// Queued marks a holder that waits for its own next run, such as a resumed one.
 	Queued bool
