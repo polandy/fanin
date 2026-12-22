@@ -1357,8 +1357,10 @@ that keeps failing.
 
 The same pass deletes `wip/<task>` branches on the forge: those of a `done`, `canceled`, superseded or finally
 `failed` task (no automatic resume pending) with no live run and no open PR, including branches left from earlier
-versions. This also removes the work fanind saved for a task you cancel without a replacement; to keep it, cancel with
-a replacement or open a PR from the branch first. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
+versions. This also removes the work fanind saved for a task you cancel without a replacement. To keep it, name a replacement
+in that same cancel (`fanin task cancel --replacement`): a task that is queued, has not run yet and names no `--branch`
+continues the saved branch, and one that names the canceled run's own branch gets the work pushed there. For a branch
+left by an earlier version, open a PR from it before you upgrade. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
 not know stay. The feed shows one `wip_branch_deleted` event per branch; a failed delete shows as a `resource_kept`
 event and is retried each pass.
 
