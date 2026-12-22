@@ -83,7 +83,7 @@ function summary(o) {
   const ref = o.ref ? ' ' + o.ref : '';
   const where = { top: 'to the front', bottom: 'to the end', before: 'before' + ref, after: 'after' + ref }[o.place];
   if (cur.fix_lane) return 'Move ' + o.id + ' ' + where + ' of the fix lane in ' + o.project + '? Tasks outside the fix lane keep their place.';
-  return 'Move ' + o.id + ' ' + where + ' of its priority lane in ' + o.project + '? It never passes the fix lane or a higher priority.';
+  return 'Move ' + o.id + ' ' + where + ' of its priority lane in ' + o.project + '? It never passes a higher priority.';
 }
 
 // request is the API call of the chosen command, or null while a choice is missing or changes nothing.

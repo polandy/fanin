@@ -355,8 +355,7 @@ function bar(r, project) {
     label + (disabled ? '' : to === r.position ? ' · stays #' + to : ' → #' + to));
   const kids = [];
   if (i >= 0) {
-    const prev = sameSide(r, ready.slice(Math.max(0, i - 1), i))[0];
-    const next = sameSide(r, ready.slice(i + 1, i + 2))[0];
+    const [prev, next] = neighbours(r, ready, i);
     const topC = moveCmd(r, PLACE_TOP, '', project);
     const upC = prev ? moveCmd(r, PLACE_BEFORE, prev.id, project) : null;
     const downC = next ? moveCmd(r, PLACE_AFTER, next.id, project) : null;
@@ -668,6 +667,9 @@ document.addEventListener('keydown', (ev) => {
   s.focus();
 });
 
+// neighbours are the rows Up and Down place a task before or after: the adjacent ready ones on its side of the fix lane.
+const neighbours = (r, ready, i) => [sameSide(r, ready.slice(Math.max(0, i - 1), i))[0], sameSide(r, ready.slice(i + 1, i + 2))[0]];
+
 // Keys on the Queue view: j/k select, Alt+up/down move, t top, p priority, Enter details, z undo, Right/Left chain.
 document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || !snap || route().view !== 'queue' || !cache.data) return;
@@ -686,7 +688,8 @@ document.addEventListener('keydown', (ev) => {
     const e = entry();
     const ready = readyOf(proj());
     const i = ready.findIndex((x) => x.id === e.id);
-    const to = ev.altKey && ev.key === 'ArrowUp' ? ready[i - 1] : ev.altKey && ev.key === 'ArrowDown' ? ready[i + 1] : null;
+    const [prev, next] = neighbours(e, ready, i);
+    const to = ev.altKey && ev.key === 'ArrowUp' ? prev : ev.altKey && ev.key === 'ArrowDown' ? next : null;
     if (to) go(() => run(e, proj(), moveCmd(e, ev.key === 'ArrowUp' ? PLACE_BEFORE : PLACE_AFTER, to.id, proj())));
     else if (!ev.altKey && ev.key === 't' && i > 0) go(() => run(e, proj(), moveCmd(e, PLACE_TOP, '', proj())));
     else if (!ev.altKey && ev.key === 'p') go(() => change(e, proj(), priorityCmd(e, e.priority === PRIORITY_HIGH ? PRIORITY_NORMAL : PRIORITY_HIGH)));
