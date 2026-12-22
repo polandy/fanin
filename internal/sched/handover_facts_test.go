@@ -45,7 +45,7 @@ type fakeBranchWork struct {
 	salvages   []savedWork
 	// hold, when set, keeps Salvage from answering until it is closed.
 	hold chan struct{}
-	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it.
+	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it and keeps tip.
 	tip      string
 	onPush   func()
 	pushErr  error
@@ -63,9 +63,12 @@ func (f *fakeBranchWork) PushUnpushed(_ context.Context, tree, branch string) (s
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.unpushed = append(f.unpushed, savedWork{tree: tree, branch: branch})
+	if f.pushErr != nil {
+		return f.tip, false, f.pushErr
+	}
 	head := f.tip
 	f.tip = ""
-	return head, head != "", f.pushErr
+	return head, head != "", nil
 }
 
 func (f *fakeBranchWork) RemoteHead(context.Context, string, string) (string, error) {
