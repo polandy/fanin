@@ -58,7 +58,9 @@ type touches struct {
 // note books ev on f: a touch, steering, or nothing.
 func (t *touches) note(f *TaskFacts, ev Event) {
 	if slices.Contains(steerEvents, ev.Type) && ev.Actor == ActorOwner {
-		f.OwnerSteers++
+		if ev.Attrs[AttrInheritedFrom] == "" {
+			f.OwnerSteers++
+		}
 		return
 	}
 	kind, ok := touchOf(ev)
