@@ -884,6 +884,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Then: `owner.ResumeWithoutNote` is stored as an `owner_note` event in the resume's transaction and reaches the next
   run's prompt as in OA-100: once, kept when a spawn fails, rolled back with the resume. A note or typed text replaces
   the sentence. fanind's own answers and resumes, a plan task, a task without a run, a run that did not report
-  `blocked` and every other option store none.
+  `blocked` and every other option store none. The `resume` option of a plan task's stuck question does not say that a
+  note reaches the run.
 - Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
   `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).

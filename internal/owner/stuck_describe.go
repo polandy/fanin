@@ -11,6 +11,8 @@ import (
 const (
 	// DescResume describes StuckResume.
 	DescResume = "Queue it for a fresh run; a note reaches that run"
+	// DescResumePlan describes StuckResume of a plan task, whose planner takes no note.
+	DescResumePlan = "Queue it for a fresh run"
 	// DescRelease describes StuckRelease with the dead task IDs it waits on.
 	DescRelease = "Start it without waiting for %s"
 	// DescReleaseDependents describes StuckReleaseDependents with the number of tasks it releases.
@@ -62,6 +64,7 @@ type stuckFacts struct {
 	dependents int
 	waiters    int
 	adoptPR    int
+	plan       bool
 }
 
 // describe returns the description of the stuck option label, filled from f.
@@ -71,6 +74,10 @@ func (f stuckFacts) describe(label string) string {
 		return fmt.Sprintf(DescAdopt, f.adoptPR)
 	}
 	switch label {
+	case StuckResume:
+		if f.plan {
+			return DescResumePlan
+		}
 	case StuckClosePR:
 		return fmt.Sprintf(DescClosePR, f.adoptPR)
 	case StuckRelease:

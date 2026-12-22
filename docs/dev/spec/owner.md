@@ -46,12 +46,15 @@ one its latest run reported as `done_pr`, and the question offers `retry gate` o
 done` ends it `done` and its open run `canceled` with `marked done by the owner` and logs `task_marked_done`
 (`RunID`: the run it ended). Either is `ErrNotWaiting` on a task that is not `needs_owner`, and `retry gate` also on
 a task with no PR (SCENARIOS OA-17). The command closes the question; a refused command is the
-answer's error and the question stays open (SCENARIOS OA-15). The steps below are for every other kind.
+answer's error and the question stays open (SCENARIOS OA-15).
 
 The owner's plain `resume` of a task whose latest run reported `blocked` also stores `owner.ResumeWithoutNote` as an
 `owner_note` in the same transaction, so the next run takes the option it recommended and does not ask again
 ([gate](gate.md), the owner's note for the next run). `ResumeTask` without a note does the same. A `--note` or typed
 text replaces the sentence, and fanind's own answer, a plan task and every other option store none (SCENARIOS OA-104).
+The `resume` option of a plan task does not promise a note (`owner.DescResumePlan`), since its planner takes none.
+
+The steps below are for every other kind than `stuck`.
 
 `Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
