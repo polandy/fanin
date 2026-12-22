@@ -25,7 +25,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 	now := s.d.Clock.Now()
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if ok && s.autoPolicy(p, q) && !q.Retryable {
+		if ok && s.autoPolicy(p, q) && q.Cause != model.StopTransient {
 			if err := s.refuseAuto(ctx, p, q); err != nil {
 				return err
 			}
@@ -59,7 +59,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 
 // autoCandidate reports whether fanin may consider answering q of project p after its grace period.
 func (s *Scheduler) autoCandidate(p config.Project, q model.OwnerQuestion) bool {
-	return s.autoPolicy(p, q) && q.Retryable
+	return s.autoPolicy(p, q) && q.Cause == model.StopTransient
 }
 
 // autoPolicy reports whether the auto answer is on for q, a stuck question not yet refused.

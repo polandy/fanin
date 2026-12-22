@@ -83,10 +83,11 @@ func (s *Scheduler) askRepeatedRed(ctx context.Context, p config.Project, run mo
 		parts = append(parts, AssertLead+strings.Join(lines[:min(len(lines), ownerAsserts)], " | "))
 	}
 	var attrs model.Attrs
+	cause := model.StopOther
 	if resume || ownCodeFailure(d, task.AllowedPaths) {
-		attrs = model.Attrs{model.AttrResume: model.AttrTrue}
+		attrs, cause = model.Attrs{model.AttrResume: model.AttrTrue}, model.StopOwnRed
 	}
-	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(model.CapField(strings.Join(parts, "; "))))
+	return s.askOwnerAttrs(ctx, p, run, cause, attrs, fixedDetail(model.CapField(strings.Join(parts, "; "))))
 }
 
 // causeLines are the error lines of every job of d; without any and without failing tests, the first error line of

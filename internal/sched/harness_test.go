@@ -188,6 +188,8 @@ type harness struct {
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
 	idle atomic.Bool
+	// past ends the calls late holds: noBackground, movedOn and stop set it.
+	past atomic.Bool
 	// onWait, when set, runs on the loop at each wait before the driver sees it.
 	onWait func()
 	// held says a failed step held the loop or a project at the loop's latest wait (crash_test.go).
@@ -344,6 +346,7 @@ func (h *harness) stop() {
 	}
 	// The steps after the test's last check never had the progress check: ctx ended with the test.
 	defer h.unchecked.Store(h.unchecked.Swap(true))
+	h.past.Store(true)
 	if err := h.endLoop(); err != nil {
 		h.t.Errorf("Run after cancel = %v, want nil", err)
 	}
@@ -381,6 +384,7 @@ func (h *harness) untilOff(cond func() bool) {
 // nothing and started nothing, so no step runs until the test moves the store, the clock or the loop.
 func (h *harness) noBackground() {
 	h.t.Helper()
+	h.past.Store(true)
 	for range parkSteps {
 		h.untilOff(func() bool { return h.s.background.Load() == 0 })
 		h.onLoop(func(context.Context) {})
@@ -390,6 +394,21 @@ func (h *harness) noBackground() {
 	}
 	h.t.Fatalf("%s: the loop still writes or starts work after %d empty steps; loop at its latest wait: %s",
 		h.t.Name(), parkSteps, h.last.Load())
+}
+
+// late holds a fake's background call until the driver waits for background work or moved on without it: the latest
+// answer the scheduler can get. A driver that skips noBackground then always meets the answer too late.
+func (h *harness) late() {
+	for !h.past.Load() {
+		goruntime.Gosched()
+	}
+}
+
+// movedOn ends the calls late holds and waits until the loop took their answers.
+func (h *harness) movedOn() {
+	h.t.Helper()
+	h.past.Store(true)
+	h.untilOff(func() bool { return h.s.background.Load() == 0 })
 }
 
 // parkSteps bounds the empty steps noBackground gives the loop to park.

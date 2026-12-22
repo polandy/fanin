@@ -12,7 +12,7 @@ import (
 
 // toolQuestion is a fanin_ask question of run r1 with ship (recommended) and wait.
 func toolQuestion(text bool) model.OwnerQuestion {
-	return model.OwnerQuestion{TaskID: taskID, RunID: runID, Kind: model.QuestionTool, AllowText: text,
+	return model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID, Kind: model.QuestionTool, AllowText: text,
 		Question: "alpha: ship the cache now?", Options: []model.Option{{Label: optShip}, {Label: optWait}}}
 }
 

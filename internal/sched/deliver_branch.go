@@ -24,7 +24,7 @@ const localHeads = "refs/heads/"
 var (
 	// ErrPushFetch is a run branch fanind could not read: no host, no worktree, a failed fetch or no commit.
 	ErrPushFetch = errors.New("sched: cannot fetch the run's branch")
-	// ErrPushRejected is a push origin refused, such as a non-fast-forward; it is never forced or retried.
+	// ErrPushRejected is a push origin refused, such as a non-fast-forward; it is never forced.
 	ErrPushRejected = errors.New("sched: push rejected")
 )
 

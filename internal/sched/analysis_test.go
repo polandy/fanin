@@ -44,10 +44,18 @@ type fakeNotifier struct {
 	mu    sync.Mutex
 	notes []notify.Note
 	err   error
+	// begin, when set, keeps Notify from recording its note until it is closed.
+	begin chan struct{}
 }
 
 func (f *fakeNotifier) Notify(_ context.Context, n notify.Note) error {
 	offLoop("Notifier.Notify")
+	f.mu.Lock()
+	begin := f.begin
+	f.mu.Unlock()
+	if begin != nil {
+		<-begin
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.notes = append(f.notes, n)

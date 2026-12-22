@@ -15,7 +15,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
   The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
   `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.
 - This repository's own PRs merge only on the owner's explicit go; the product merges green PRs by itself
-  (ADR-0014). Merge: squash, hand-written Conventional Commit subject
+  (ADR-0014). Exception: fanind merges PRs of learn and curate tasks (label `learn`) on a green gate; one that loosens
+  a guard or touches CI or secrets waits for the go. Merge: squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci), no attribution lines.
 - Any change to `.golangci.yml` counts as changing a quality guard and is called out in the PR description.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`

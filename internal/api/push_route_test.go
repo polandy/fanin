@@ -52,12 +52,13 @@ func (d *countingDeliverer) Deliver(context.Context, sched.PushRequest) (faninmc
 
 func newPushServer(t *testing.T, d sched.Deliverer) string {
 	t.Helper()
-	p, err := sched.NewPusher(sched.PusherDeps{Runs: tokenRuns{},
-		Config: config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
+	st := storetest.Open(t, clock.NewManual(t0))
+	p, err := sched.NewPusher(sched.PusherDeps{Runs: tokenRuns{}, Store: st, Heads: sched.GitBranchWork{},
+		Worktree: sched.WorktreeOf(st),
+		Config:   config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := storetest.Open(t, clock.NewManual(t0))
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,

@@ -27,7 +27,8 @@ type reviewPause struct {
 
 // pauseReview pauses run's task on a review verdict and saves its work like toOwner. A save that moves the PR head
 // past the reviewed one sends the task back to the gate instead of asking the owner (SCENARIOS AW-65).
-func (s *Scheduler) pauseReview(ctx context.Context, p config.Project, run model.Run, detail string) error {
+func (s *Scheduler) pauseReview(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	detail string) error {
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -43,13 +44,13 @@ func (s *Scheduler) pauseReview(ctx context.Context, p config.Project, run model
 	last, pr, ok := gatedPR(runs)
 	gated := s.heads.gated[run.TaskID]
 	if !ok || last.ID != run.ID || last.State != model.RunReported || gated == "" || run.Worker.Pane == "" {
-		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+		return s.toOwner(ctx, p, run, model.TaskPaused, cause, detail)
 	}
 	tree, ok := s.savingTree(ctx, p, run)
 	if !ok {
-		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+		return s.toOwner(ctx, p, run, model.TaskPaused, cause, detail)
 	}
-	if err := s.parkKeeping(ctx, p, run, fixedDetail(detail)); err != nil {
+	if err := s.parkKeeping(ctx, p, run, cause, fixedDetail(detail)); err != nil {
 		return err
 	}
 	s.saveClosed(ctx, p, run, tree, &reviewPause{pr: pr, gated: gated, detail: detail})

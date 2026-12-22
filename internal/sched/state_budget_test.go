@@ -386,7 +386,7 @@ func TestStateBudget(t *testing.T) {
 		r.sync()
 		r.state(model.TaskRunning)
 		r.do(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskStateRetryable(ctx, budgetTask, model.TaskNeedsOwner, "rate limited", true)
+			return tx.SetTaskStateCause(ctx, budgetTask, model.TaskNeedsOwner, model.StopTransient, "rate limited")
 		})
 		if !r.due().IsZero() {
 			t.Errorf("state_budget armed at %v for a retryable stop", r.due())

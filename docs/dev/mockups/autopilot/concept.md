@@ -1,5 +1,7 @@
 # Autopilot: fanin acts by itself by default
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): Settings is `#system/settings`, the digest is the block "What happened without you" of `#report`, the reason chip is the Inbox line "Why it is yours", and fanin's decisions are entries of `#report/log`. Where this text names another place, tab, menu or word, the target wins.
+
 Status: concept, spec and mockup, nothing built. The owner approves the mockup before a task of the list below starts.
 Spec of record: [autopilot](../../spec/autopilot.md) (classes, limits, away, digest, settings, AU-1 to AU-40).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark).
@@ -145,6 +147,13 @@ must hold; all are deterministic (manual clock, real SQLite, signalled completio
 | 16 | `feat(ui)`: Digest view | sonnet | one API answer, components of Stats and Decisions | empty and error states; counts equal the note's (36) |
 | 17 | `feat(stats)`: `auto_answers`, `auto_refusals` by class and limit, `owner_wait` by class | sonnet | counts over events with typed attrs, as Stats v2 task 10 | update equals rebuild (40) |
 
+File names other plans build on ([operator run](../../spec/operator-run.md#slice-plan),
+[assistant](../../spec/assistant.md#slice-plan)): task 10 creates `internal/store/owner_setting.go` (the table
+`owner_settings` and its methods), `internal/owner/settings.go` (set, reset and the effective value) and
+`internal/api/settings_routes.go` (`/api/v1/settings`); task 12 creates the package `internal/daily`; task 14 creates
+`internal/api/web/settings.js` and `internal/api/web/settings.css`; task 16 creates
+`internal/api/web/report-digest.js` (the block "What happened without you" of Report; there is no Digest view).
+
 Tasks 1 to 5 change nothing the owner sees except the answers that exist today. The first new answer is possible
 after task 6: until then the scheduler offers only the `transient` stops, so the default `autopilot` behaves as
 today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run beside them.
@@ -170,3 +179,8 @@ today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run besi
 11. Requirements live in the spec (AU-1 to AU-40) and move into `docs/dev/scenarios/AU.md` with their tests, as the
     agent-UI spec does; this PR adds no scenario without a test. No ADR in this PR: it ships with task 2.
 12. No limit can be set to "unlimited".
+13. A stop that no row of the spec's tables clearly names asks the cause `other`, so it stays the owner's
+    ([stop causes](../../spec/autopilot.md#stop-causes)).
+14. The cause travels on the move's `task_state` (attr `stop_cause`), so a stuck question asked later or after a
+    restart has it; `retryable` is only read on old events, and old open questions migrate to `transient` or `other`.
+15. The cause `AskStuck` takes counts only for a stop that recorded none.

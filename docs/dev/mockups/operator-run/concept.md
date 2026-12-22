@@ -1,5 +1,7 @@
 # Operator run: fanind calls a short, bounded model run when its own rules run out
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): a rescue is an entry of `#report/log` with its detail page `#report/log/<id>`, a run that handed over is an Inbox item, and its settings are the card "When fanin is stuck" of `#system/settings`; the UI says "rescue". Where this text names another place, tab, menu or word, the target wins.
+
 Status: approved by the owner 2026-12-21 (concept, mockup and the [decisions](#decisions-self) below); nothing built.
 Spec: [operator-run](../../spec/operator-run.md) (triggers, capability tier, budgets, OR-1 to OR-46, slices).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark);

@@ -68,3 +68,23 @@ ntfy; every other kind behaves as before.
 `hold/<project>/<hold id>`.
 
 `fanin doctor` has a `notify` row: `skip` ("off") without ntfy, ok with it, fail for an empty token variable.
+
+## Target: approvals and Inbox links (approved 2026-12-22, not built)
+
+From the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) (UT-7, UT-8, UT-15, UT-19):
+
+- **Approval notes.** `owner.Service` sends one `PriorityHigh` note when a go or cancel is asked without
+  `approves_now`: "Approval needed: merge <project> #<n> (<task title>). Valid until <HH:MM>." or "Approval needed:
+  cancel <task id> (<task title>). Valid until <HH:MM>."; a merge without a pull request number says "merge <task id>".
+  This is the only definition of the text. Key `confirm/<cf id>`, state `asked`. Five minutes before
+  `expires_at` every still pending request sends "5 min left: …" with the same text after the colon, state
+  `reminder`. They go out on every adapter, as question notes do. The outcome is the event `notified` or
+  `notify_failed`; the request stays either way.
+- **`Note.Always`.** A note with `Always` is sent while the owner is away ([autopilot](autopilot.md#owner-away));
+  only approval notes set it, the first one and the reminder. Decision (2026-12-22): an approval expires after 15
+  minutes, so a note held back until the owner returns would report only what is already lost.
+- **`Note.Path`.** A note may name the hash path of its target; the link is then `<ui_url>/#<path>` instead of the
+  task link. Approval notes use `inbox/cf-<n>`, question notes `inbox/q-<question id>`, the daily summary
+  `report?date=<yyyy-mm-dd>`. A note without a path keeps the task link.
+- **Words.** Texts use the [target words](ui.md#words-d43): "ready to merge" for "ready for your go", "merges are
+  stopped" for a hold, "stuck: nothing moves it" for undriven.

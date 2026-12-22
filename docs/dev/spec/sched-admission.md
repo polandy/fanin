@@ -85,7 +85,7 @@ A lane holder that waits on the owner is parked and frees its lane (CH-77): in a
 starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
 verdict: the `task_state` of that question carries the attr `merge_given_up` (`model.AttrMergeGivenUp`, set as the
 [merge](sched-merge.md) says), and no reader matches the detail text. A paused holder frees it only when the owner alone unparks it
-(`model.UnparkOwner`) and the pause is not retryable (attr `retryable` of its newest `task_state`); a pause that waits
+(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
 on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
 the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
 starts. Any other holder whose gate is green, such as one that waits for the owner's go, is about to merge and keeps
@@ -189,7 +189,15 @@ refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parall
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
 hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
-never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23).
+The owner's `task move` changes that order (OA-55): between two lane tasks, or with `--top` or `--bottom`, `Tx.MoveTask`
+permutes the existing `fix_lane_seq` values of the project's queued and paused lane tasks in the transaction of the rank
+write and bumps the queue revision. A move across the lane's edge is refused (`store.ErrMixedLane`, 409). Lane order is
+only one key of the pick order in a regular slot: `nextTask` sorts ready tasks by priority, open PR, milestone, owner
+task, overlap with an active PR, then lane order (which ties any pair with a task outside the lane), then rank, so a
+normal task can be picked before a lane task; the lane's extra slot (`fixLaneTask`) goes by `fix_lane_seq` alone. A
+batch undo restores the lane order first and then the rank order, using the rank-only placements `rank-top` and
+`rank-after` next to lane tasks, since a plain move would refuse the edge or change the lane (OA-61). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)

@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,7 +109,17 @@ func TestAutoAnswer(t *testing.T) {
 		h.retryableQuestion(ownerTask("a1"))
 		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
 		h.clk.Advance(autoGrace)
-		h.until(h.logged(stepFailed))
+		// The next-wake read logs the same failure before the due step runs, so each read is called here.
+		var due, wake error
+		h.onLoop(func(ctx context.Context) {
+			due = h.s.autoAnswerDue(ctx)
+			_, wake = h.s.nextAutoAnswer(ctx)
+		})
+		for name, err := range map[string]error{"due answer": due, "next wake": wake} {
+			if err == nil || !strings.Contains(err.Error(), "read the suspect waits of a1") {
+				t.Errorf("%s error = %v, want the unreadable suspect waits of a1", name, err)
+			}
+		}
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
 		}
@@ -120,8 +131,8 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 	h.t.Helper()
 	h.addTask(task)
 	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
-	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, task.ID, model.TaskNeedsOwner, "gate: forge read failed", true)
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, task.ID, model.TaskNeedsOwner, model.StopTransient, "gate: forge read failed")
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -144,13 +155,13 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 		h.rt.mu.Unlock()
 		routine := h.retryableQuestion(ownerTask("a3"))
 		for _, q := range []model.OwnerQuestion{budget, spawn} {
-			if q.Retryable || q.Options[q.Recommended].Label != owner.StuckCancel {
-				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, q.Retryable,
+			if (q.Cause == model.StopTransient) || q.Options[q.Recommended].Label != owner.StuckCancel {
+				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, (q.Cause == model.StopTransient),
 					q.Options[q.Recommended].Label, owner.StuckCancel)
 			}
 		}
-		if !routine.Retryable || routine.Options[routine.Recommended].Label != owner.StuckResume {
-			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", routine.Retryable,
+		if routine.Cause != model.StopTransient || routine.Options[routine.Recommended].Label != owner.StuckResume {
+			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", (routine.Cause == model.StopTransient),
 				routine.Options[routine.Recommended].Label)
 		}
 		h.advance(autoGrace)

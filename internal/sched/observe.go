@@ -121,7 +121,7 @@ func (s *Scheduler) askUnknown(ctx context.Context, w *watch, now time.Time) {
 		return
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: w.run.TaskID, RunID: w.run.ID, Project: w.project,
-		Kind: model.QuestionTool, Question: text,
+		Kind: model.QuestionTool, Cause: model.StopWorker, Question: text,
 		Options: []model.Option{
 			{Label: unknownKeepWaiting, Description: unknownKeepWaitingHint},
 			{Label: unknownCheckPane, Description: unknownCheckPaneHint + string(w.run.TaskID)},
