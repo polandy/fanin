@@ -347,7 +347,7 @@ func TestVerifyRedWaitCycleAsks(t *testing.T) {
 		t.Run("BR-16_"+tc.name+"_so_the_owner_is_asked", func(t *testing.T) {
 			r := verifyRedRig(t)
 			run := r.startPR("a1", "")
-			tc.seed(r)
+			r.onLoop(func(context.Context) { tc.seed(r) }) // no step may see a half-seeded wait
 			r.verifyRedTwice(run)
 			r.asked("a1", model.TaskPaused, 0)
 			if got := r.task("a1").After; len(got) != 0 {
