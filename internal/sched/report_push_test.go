@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -21,6 +22,7 @@ import (
 // The heads and the refused push of the unpushed-commit tests.
 const (
 	headOld     = "head1"
+	headNewer   = "head3"
 	pushRefused = "git push: rejected (non-fast-forward)"
 	badRevision = "git rev-list: bad revision"
 )
@@ -42,6 +44,12 @@ func (r *mergeRig) headDue() {
 	r.t.Helper()
 	due := r.clk.Now().Add(gate.RetryInterval)
 	r.until(func() bool { return r.timers("a1")[TimerHeadRetry].Equal(due) })
+}
+
+// onPRBranch puts run on the head branch of the PR it reports.
+func (r *mergeRig) onPRBranch(run model.Run) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunBranch(ctx, run.ID, headBranch) })
 }
 
 // startedOn is the details of gate starts on heads.
@@ -130,6 +138,47 @@ func TestReportWithUnpushedCommits(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("GH-100_a_newer_head_after_a_hygiene_nudge_on_the_pushed_head_is_gated", func(t *testing.T) {
+		r, bw := unpushedRig(t, greenPR())
+		bw.tip = headSecond
+		r.f.answer(headed(greenPR(), headSecond))
+		r.hygiene = &fakeHygiene{reps: []hygiene.Report{{Violations: []string{titleRule}}}}
+		r.start()
+		run := r.startPR("a1", "")
+		r.onPRBranch(run)
+		r.redRound(run, 1)
+		if got := r.events("a1", model.EventGateStarted); len(got) != 0 {
+			t.Errorf("gate starts before the correction = %q, want none", got)
+		}
+		r.f.answer(headed(greenPR(), headNewer))
+		r.report(run, donePR)
+		r.gateStarts(1)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if d := cmp.Diff(startedOn(headNewer), r.events("a1", model.EventGateStarted)); d != "" {
+			t.Errorf("gate starts (-want +got):\n%s", d)
+		}
+	})
+
+	t.Run("GH-100_a_newer_head_the_forge_shows_instead_of_the_first_pushed_one_is_gated", func(t *testing.T) {
+		r, bw := unpushedRig(t, greenPR())
+		bw.tip = headSecond
+		r.start()
+		run := r.startPR("a1", "")
+		r.onPRBranch(run)
+		r.report(run, donePR)
+		r.headDue()
+		if got := r.events("a1", model.EventGateStarted); len(got) != 0 {
+			t.Errorf("gate starts on the head from before the push = %q, want none", got)
+		}
+		r.f.answer(headed(greenPR(), headNewer))
+		r.advance(gate.RetryInterval)
+		r.gateStarts(1)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if d := cmp.Diff(startedOn(headNewer), r.events("a1", model.EventGateStarted)); d != "" {
+			t.Errorf("gate starts (-want +got):\n%s", d)
+		}
+	})
 
 	t.Run("GH-100_retry_gate_after_a_refused_push_pushes_again_and_gates_the_pushed_head", func(t *testing.T) {
 		r, bw := unpushedRig(t, greenPR())
@@ -263,7 +312,7 @@ func TestGitPushUnpushed(t *testing.T) {
 }
 
 // see SCENARIOS GH-100
-func TestReportPushReadFaults(t *testing.T) {
+func TestGH100ReportPushReadFaults(t *testing.T) {
 	st := openStore(t)
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
