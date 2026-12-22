@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,7 +87,15 @@ func TestGoAcrossMovedHead(t *testing.T) {
 // carryStore is a real store holding task a1 of projAlpha.
 func carryStore(t *testing.T, clk clock.Clock) *store.Store {
 	t.Helper()
-	st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clk, store.WithoutSync())
+	raw, err := migrated()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +114,7 @@ func carryStore(t *testing.T, clk clock.Clock) *store.Store {
 
 // Every return of baseMergedHead and the calls below it is driven here, so no run's coverage of them hangs on timing.
 func TestBaseMergedHead(t *testing.T) {
-	closed := greenPR()
+	closed := movedPR()
 	closed.State = forge.StateClosed
 	for _, tc := range []struct {
 		name       string
