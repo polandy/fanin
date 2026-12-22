@@ -1077,7 +1077,7 @@
 
 **UI-R61**
 - Given: an open page, with a dialog holding a half-written answer or not, at 1280x800, 360x800, 390x844 and 1194x834.
-- When: `GET /api/v1/health` reports another build than at load.
+- When: the build read (UI-R64) reports another build than at load.
 - Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
   reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
   scrolls sideways; the same build shows no banner.
@@ -1096,3 +1096,11 @@
 - Then: no banner and no error, and a later readable build still counts; the build is read at most once a minute, a
   reconnect after it reads again, and a hidden tab reads nothing.
 - Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R64**
+- Given: an open page; a fanind whose public `GET /api/v1/health` names the commit, or one whose public answer is
+  trimmed and whose owner route `GET /api/v1/health/detail` names it.
+- When: the page reads the build.
+- Then: the footer shows the version and commit; a public answer with a commit causes no owner read; without a commit
+  anywhere the footer shows the version alone; a failed read keeps the footer's text and shows no error.
+- Source: owner task fanin-1153. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
