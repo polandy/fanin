@@ -1074,3 +1074,25 @@
   typing and a settled check keep the same task textarea node with its scroll and a hand-resized height.
 - Source: owner task fanin-1139. Test: `scripts/render/newtask.test.js`, `scripts/render/a11y.test.js`,
   `scripts/render/shoot.js`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+
+**UI-R61**
+- Given: an open page, with a dialog holding a half-written answer or not, at 1280x800, 360x800, 390x844 and 1194x834.
+- When: `GET /api/v1/health` reports another build than at load.
+- Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
+  reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
+  scrolls sideways; the same build shows no banner.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R62**
+- Given: the update banner.
+- When: the owner presses **Dismiss**.
+- Then: it stays hidden for that build and shows again for a third one; a rollback to the page's build shows none. Focus on a button of a
+  banner that hides moves to `main`.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R63**
+- Given: a build read that fails (HTTP error, dropped connection) or names no commit or `unknown`; reconnects in a
+  row; a hidden tab.
+- Then: no banner and no error, and a later readable build still counts; the build is read at most once a minute, a
+  reconnect after it reads again, and a hidden tab reads nothing.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
