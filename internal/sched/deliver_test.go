@@ -52,8 +52,12 @@ func (f *fakeDeliverer) Deliver(_ context.Context, req PushRequest) (faninmcp.Pu
 
 func newPusher(t *testing.T, runs PushRuns, d Deliverer) *Pusher {
 	t.Helper()
-	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: runs, Config: config.Config{Projects: []config.Project{
-		{Name: pushProj, Base: pushBaseBr}}}, Deliverer: d}))
+	deps := PusherDeps{Runs: runs, Config: config.Config{Projects: []config.Project{
+		{Name: pushProj, Base: pushBaseBr}}}, Deliverer: d}
+	if f, ok := runs.(fakePushRuns); ok {
+		deps.Heads = &fakeHeads{branch: f.branch}
+	}
+	p, err := NewPusher(pusherDeps(t, deps))
 	if err != nil {
 		t.Fatal(err)
 	}

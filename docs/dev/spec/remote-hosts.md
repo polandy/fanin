@@ -228,7 +228,11 @@ step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    the merge check of a project on the local host, then `verify`, which checks the scope first, also in a project
    without steps. A project without verify steps passes. Anything else but `pass` is `faninmcp.ErrPushRefused` (403
    `forbidden`) with the outcome, as is a run without a readable worktree or a tier that cannot run; nothing is
-   fetched or pushed. A second push of the same head runs the tier again: the guard hook's memory of passed heads is
+   fetched or pushed. The tier checks the worktree while the delivery pushes the branch, so the worktree must have the
+   run's branch checked out at the same commit before and after the tier (read on the host for a remote run); a
+   detached head, another branch or a commit made meanwhile refuses the push. The push counts as a verify run in the
+   drain (RP-20, DP-6): it is listed in `drain.verifying` until it ends, and one that starts in a drain is 503
+   `draining`. A second push of the same head runs the tier again: the guard hook's memory of passed heads is
    not shared.
 
    The one MCP call lasts as long as the tier: every step has its own `verify_timeout`, so the whole can take far

@@ -214,6 +214,18 @@ func (g GitBranchWork) Head(ctx context.Context, tree string) (string, error) {
 	return strings.TrimSpace(out), nil
 }
 
+// gitVerify makes rev-parse fail on a ref that names no object.
+const gitVerify = "--verify"
+
+// HeadCommit is the commit tree has checked out (RH-22).
+func (g GitBranchWork) HeadCommit(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "rev-parse", gitVerify, "HEAD^{commit}")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // ContainsBase fetches the base and the branch in tree and reports whether origin's branch holds origin's base head.
 func (g GitBranchWork) ContainsBase(ctx context.Context, p config.Project, tree, branch string) (bool, error) {
 	if _, err := g.git(ctx, tree, "fetch", "origin", p.Base, branch); err != nil {

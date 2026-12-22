@@ -70,7 +70,7 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 		ref = RemoteRefPrefix + branch
 	}
 	git := func(ctx context.Context, args ...string) (string, error) { return gitAt(ctx, d.Local, dir, args...) }
-	sha, err := git(ctx, "rev-parse", "--verify", ref+"^{commit}")
+	sha, err := git(ctx, "rev-parse", gitVerify, ref+"^{commit}")
 	if err != nil {
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: rev-parse %s in %s: %w; commit on %s before calling %s",
 			ErrPushFetch, ref, dir, err, branch, PushToolName)

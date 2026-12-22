@@ -242,7 +242,7 @@ func TestGitTreeHead(t *testing.T) {
 
 // see SCENARIOS RH-22
 func TestRH22HeadCommitNamesTheCheckedOutCommit(t *testing.T) {
-	argv := []string{gitBin, "-C", treeA1, "rev-parse", "--verify", "HEAD^{commit}"}
+	argv := []string{gitBin, "-C", treeA1, rhRevParse, gitVerify, "HEAD^{commit}"}
 	r := testutil.NewRecordingRunner(t)
 	r.Expect(argv, testutil.Reply{Stdout: "c0ffee\n"})
 	r.Expect(argv, testutil.Reply{ExitCode: 128})

@@ -1174,7 +1174,11 @@ for each run; without them the command refuses to start and names the missing va
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. A remote worker must use it; a local one may. For a remote run fanind
+  failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
+  merge check (local projects only), the scope check and the verify steps. The run's worktree must have the branch
+  checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
+  nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
+  It counts as a verify run in a drain: `fanin deploy ready` names it, and a new push during a drain answers 503. A remote worker must use it; a local one may. For a remote run fanind
   fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
   control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
   a `delivery_failed` error and is never forced; a second call reuses the open PR.

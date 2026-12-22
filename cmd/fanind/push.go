@@ -83,6 +83,18 @@ func pushDelivery(live config.Source, st sched.OpenSource, fg *forges) sched.Bra
 	}
 }
 
+// pushHeads reads a worktree on a worker host, for sched.PusherDeps HostHeads.
+func pushHeads(live config.Source, base runtime.Runner) func(name string) (sched.PushHeads, error) {
+	hosts := pushHosts(live, base)
+	return func(name string) (sched.PushHeads, error) {
+		h, err := hosts(name)
+		if err != nil {
+			return nil, err
+		}
+		return sched.GitBranchWork{Runner: h.Runner}, nil
+	}
+}
+
 // pushHosts resolves a worker host of hosts.yaml to its address and ssh options; base runs the local ssh.
 func pushHosts(live config.Source, base runtime.Runner) func(name string) (mirror.Host, error) {
 	return func(name string) (mirror.Host, error) {

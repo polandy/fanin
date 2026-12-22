@@ -123,8 +123,10 @@ and `git` on PATH in the integration tests.
 
 **RH-22**
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
-  nothing. A local run may call `fanin_push` too.
-- Source: —. Test: `internal/sched` `TestRH22PushRunsTheGuardTierFirst`, `cmd/fanind` `TestRH22PushGuard`,
+  nothing. A local run may call `fanin_push` too. The run's worktree has the run's branch checked out at one commit
+  before and after the tier, else the push is refused. The push counts as a verify run in the drain (RP-20).
+- Source: —. Test: `internal/sched` `TestRH22PushRunsTheGuardTierFirst`, `TestRH22PushChecksTheCommitItDelivers`, `cmd/fanind` `TestRH22PushGuard`,
+  `internal/api` `TestRH22PushTierIsCountedInTheDrain`,
   `internal/api` `TestRH35PushRoute` (`RH-22_refusing_guard_is_403_with_the_outcome`). Mark: CHANGES (new).
 
 **RH-23**
