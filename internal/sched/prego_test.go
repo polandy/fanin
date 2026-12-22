@@ -167,7 +167,8 @@ func TestPreGo(t *testing.T) {
 }
 
 func TestPreGoRemote(t *testing.T) {
-	rig := func(fr *preGoRunner) *mergeRig {
+	rig := func(t *testing.T, fr *preGoRunner) *mergeRig {
+		t.Helper()
 		cfg := mergeConfig()
 		cfg.Projects[0].PreGoCheckHost = "nixos-box"
 		cfg.Projects[0].PreGoCheckTimeout = config.Duration(5 * time.Minute)
@@ -175,7 +176,7 @@ func TestPreGoRemote(t *testing.T) {
 	}
 	t.Run("GT-13_the_check_runs_on_the_host_with_the_PR_head_and_no_local_worktree", func(t *testing.T) {
 		fr := &preGoRunner{out: preGoOut, seen: greenPR().HeadSHA}
-		r := rig(fr)
+		r := rig(t, fr)
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.hasEvent("a1", model.EventGateVerdict))
@@ -189,7 +190,7 @@ func TestPreGoRemote(t *testing.T) {
 		}
 	})
 	t.Run("GT-13_a_result_for_another_head_asks_the_owner_and_never_merges", func(t *testing.T) {
-		r := rig(&preGoRunner{out: preGoOut, seen: movedHead})
+		r := rig(t, &preGoRunner{out: preGoOut, seen: movedHead})
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
