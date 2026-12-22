@@ -372,13 +372,16 @@ Notes on the targets:
   (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
   own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
   covered it), so the floor and the stable-coverage check still see the whole package.
-- **Shards side by side.** The tests of the sharded packages are serial, so one `go test` uses about one core and a
-  four-core CI runner idled while the shards ran in a row. The shards of `test-shuffle-*`, the parts of `test-crash`
-  and the shards of `cover-sharded.sh` now run through `scripts/run-parallel.sh <jobs>`, `SHARD_JOBS` at once: three
-  when `CI` is set (the fourth core stays free for the Go tool chain and the race runtime), one everywhere else,
-  because a local host is shared with other workers and shards timed out there under load. `SHARD_JOBS=3 make ...`
-  turns it on by hand. Packages still run one after the other; flags, regex and timeout per shard are unchanged. One
-  `go test -run '^$'` compiles the package before the fan-out, and a compile error ends the target there.
+- **Shards side by side.** The tests of `owner` and `cmd/fanin` are serial, so one `go test` uses about one core and a
+  four-core CI runner idled while the shards ran in a row; the tests of `sched` overlap within a shard, so it gains
+  less. The shards of `test-shuffle-*`, the parts of `test-crash` and the shards of `cover-sharded.sh` run through
+  `scripts/run-parallel.sh <jobs>`, `SHARD_JOBS` at once: three when `CI` is set (the fourth core stays free for the
+  Go tool chain and the race runtime), one everywhere else, because a local host is shared with other workers and
+  shards timed out there under load. `SHARD_JOBS=3 make ...` turns it on by hand. `test-crash` keeps one part at a
+  time (`CRASH_JOBS`): a part fills all four cores by itself, and with three at once each took 113 to 115s, past the
+  time warning, with no gain in total. Packages still run one after the other; flags, regex and timeout per shard are
+  unchanged. One `go test -run '^$'` compiles the package before the fan-out, and a compile error ends the target
+  there.
   - Output: each shard's output is buffered and printed whole, in shard order, under its `shard i/N of pkg` line. A
     red shard does not stop the others; the target fails at the end and names the failed shards.
   - Interrupt: INT, TERM or HUP ends every running shard with its children (TERM, then KILL after 2s). The helper

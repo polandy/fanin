@@ -110,12 +110,14 @@ endef
 
 # RP-12 at full size: TestCrashOrder replays every write index without -race or cover, part k of CRASH_PARTS per go test.
 CRASH_PARTS ?= 4
+# One part fills all cores by itself: three at once took 114s each instead of 38 to 48s and saved nothing.
+CRASH_JOBS ?= 1
 test-crash:
 	@go test -count=1 -run '^$$' ./internal/sched
 	@cmds=$$(for k in $$(seq 0 $$(($(CRASH_PARTS) - 1))); do \
 	    printf '%s\t%s\n' "crash replay part $$((k + 1))/$(CRASH_PARTS)" \
 	      "scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(SHUFFLE_TIMEOUT)s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/$(CRASH_PARTS)"; \
-	  done) && exec scripts/run-parallel.sh $(SHARD_JOBS) <<< "$$cmds"
+	  done) && exec scripts/run-parallel.sh $(CRASH_JOBS) <<< "$$cmds"
 
 # Every test of each sharded package runs in exactly one shard.
 check-test-shards:
