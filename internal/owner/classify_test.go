@@ -2,11 +2,16 @@ package owner
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -27,47 +32,52 @@ type classCase struct {
 
 var guardGlobs = []string{"quality/**"}
 
+const (
+	recYes    = "yes"
+	titleNext = "next"
+)
+
 // ownerOnlyCases are the rows of the owner-only table: one per class key and detector.
 var ownerOnlyCases = []classCase{
-	{name: "deploy_cause", kind: model.QuestionTool, cause: model.StopDeploy, rec: "yes", want: model.StopClassDeploy},
-	{name: "deploy_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"deploy"}, want: model.StopClassDeploy},
-	{name: "release_cause", kind: model.QuestionTool, cause: model.StopRelease, rec: "yes", want: model.StopClassRelease},
-	{name: "release_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"release"}, want: model.StopClassRelease},
-	{name: "release_pr_go", kind: model.QuestionGated, cause: model.StopRelease, rec: model.GatedGo, want: model.StopClassRelease},
-	{name: "milestone_release", kind: model.QuestionMilestone, cause: model.StopRelease, rec: "Release", want: model.StopClassRelease},
-	{name: "delete_cause", kind: model.QuestionTool, cause: model.StopDelete, rec: "yes", want: model.StopClassDelete},
-	{name: "deletion_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"deletion"}, want: model.StopClassDelete},
-	{name: "secret_cause", kind: model.QuestionStuck, cause: model.StopSecret, rec: StuckResume, want: model.StopClassSecret},
-	{name: "secrets_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"secrets"}, want: model.StopClassSecret},
-	{name: "irreversible_cause", kind: model.QuestionTool, cause: model.StopIrreversible, rec: "yes", want: model.StopClassIrreversible},
-	{name: "guard_cause", kind: model.QuestionTool, cause: model.StopGuard, rec: "yes", want: model.StopClassGuard},
-	{name: "guard_path_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"quality/baseline.json"}, want: model.StopClassGuard},
-	{name: "workflow_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{".github/workflows/ci.yml"}, want: model.StopClassGuard},
-	{name: "glob_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"internal/gate/*.go"}, want: model.StopClassGuard},
-	{name: "directory_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"internal/gate/"}, want: model.StopClassGuard},
-	{name: "scope_without_paths", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, want: model.StopClassGuard},
-	{name: "permission", kind: model.QuestionPermission, cause: model.StopOther, rec: "allow", want: model.StopClassGuard},
-	{name: "lift_ci_hold", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckLiftCIHold, want: model.StopClassGuard},
-	{name: "mark_done", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckMarkDone, want: model.StopClassGuard},
-	{name: "accept_blocker", kind: model.QuestionBlocker, cause: model.StopBlocker, rec: model.BlockerAccept, want: model.StopClassGuard},
-	{name: "guard_pr_go", kind: model.QuestionGated, cause: model.StopGuard, rec: model.GatedGo, want: model.StopClassGuard},
-	{name: "rework_cause", kind: model.QuestionTool, cause: model.StopRework, rec: "yes", want: model.StopClassRework},
-	{name: "cancel", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckCancel, want: model.StopClassRework},
-	{name: "release_wait", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckRelease, want: model.StopClassRework},
-	{name: "release_dependents", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckReleaseDependents, want: model.StopClassRework},
-	{name: "project_cause", kind: model.QuestionTool, cause: model.StopProject, rec: "yes", want: model.StopClassProject},
-	{name: "stalled", kind: model.QuestionStalled, cause: model.StopOther, rec: "yes", want: model.StopClassProject},
-	{name: "mockup", kind: model.QuestionMockup, cause: model.StopApproval, rec: "approve", want: model.StopClassApproval},
-	{name: "plan", kind: model.QuestionPlan, cause: model.StopOther, rec: "approve", want: model.StopClassApproval},
-	{name: "milestone_start", kind: model.QuestionMilestone, cause: model.StopApproval, rec: "start", want: model.StopClassApproval},
-	{name: "high_impact_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"high-impact"}, want: model.StopClassHighImpact},
-	{name: "other_cause", kind: model.QuestionStuck, cause: model.StopOther, rec: StuckResume, want: model.StopClassOther},
-	{name: "tool_question_no_row", kind: model.QuestionTool, cause: model.StopWorker, rec: "yes", want: model.StopClassOther},
-	{name: "learn", kind: model.QuestionLearn, cause: model.StopOther, rec: "ok", want: model.StopClassOther},
-	{name: "budget_question", kind: model.QuestionBudget, cause: model.StopOther, rec: "ok", want: model.StopClassOther},
-	{name: "adopt_branch", kind: model.QuestionStuck, cause: model.StopOther, rec: StuckAdoptPrefix + "b", want: model.StopClassOther},
-	{name: "failed_on_budget", kind: model.QuestionStuck, cause: model.StopBudget, rec: StuckResume, state: model.TaskFailed, want: model.StopClassOther},
-	{name: "stuck_on_a_queued_task", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, state: model.TaskQueued, want: model.StopClassOther},
+	{name: "AU-2_deploy_cause", kind: model.QuestionTool, cause: model.StopDeploy, rec: recYes, want: model.StopClassDeploy},
+	{name: "AU-2_deploy_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"deploy"}, want: model.StopClassDeploy},
+	{name: "AU-2_release_cause", kind: model.QuestionTool, cause: model.StopRelease, rec: recYes, want: model.StopClassRelease},
+	{name: "AU-2_release_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"release"}, want: model.StopClassRelease},
+	{name: "AU-2_release_pr_go", kind: model.QuestionGated, cause: model.StopRelease, rec: model.GatedGo, want: model.StopClassRelease},
+	{name: "AU-2_milestone_release", kind: model.QuestionMilestone, cause: model.StopRelease, rec: "Release", want: model.StopClassRelease},
+	{name: "AU-2_delete_cause", kind: model.QuestionTool, cause: model.StopDelete, rec: recYes, want: model.StopClassDelete},
+	{name: "AU-2_deletion_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"deletion"}, want: model.StopClassDelete},
+	{name: "AU-2_secret_cause", kind: model.QuestionStuck, cause: model.StopSecret, rec: StuckResume, want: model.StopClassSecret},
+	{name: "AU-2_secrets_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"secrets"}, want: model.StopClassSecret},
+	{name: "AU-2_irreversible_cause", kind: model.QuestionTool, cause: model.StopIrreversible, rec: recYes, want: model.StopClassIrreversible},
+	{name: "AU-2_guard_cause", kind: model.QuestionTool, cause: model.StopGuard, rec: recYes, want: model.StopClassGuard},
+	{name: "AU-31_guard_path_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"quality/baseline.json"}, want: model.StopClassGuard},
+	{name: "AU-31_workflow_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{".github/workflows/ci.yml"}, want: model.StopClassGuard},
+	{name: "AU-31_glob_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"internal/gate/*.go"}, want: model.StopClassGuard},
+	{name: "AU-31_directory_scope", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, paths: []string{"internal/gate/"}, want: model.StopClassGuard},
+	{name: "AU-31_scope_without_paths", kind: model.QuestionScope, cause: model.StopScope, rec: model.ScopeWiden, want: model.StopClassGuard},
+	{name: "AU-2_permission", kind: model.QuestionPermission, cause: model.StopOther, rec: "allow", want: model.StopClassGuard},
+	{name: "AU-2_lift_ci_hold", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckLiftCIHold, want: model.StopClassGuard},
+	{name: "AU-2_mark_done", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckMarkDone, want: model.StopClassGuard},
+	{name: "AU-32_accept_blocker", kind: model.QuestionBlocker, cause: model.StopBlocker, rec: model.BlockerAccept, want: model.StopClassGuard},
+	{name: "AU-2_guard_pr_go", kind: model.QuestionGated, cause: model.StopGuard, rec: model.GatedGo, want: model.StopClassGuard},
+	{name: "AU-2_rework_cause", kind: model.QuestionTool, cause: model.StopRework, rec: recYes, want: model.StopClassRework},
+	{name: "AU-2_cancel", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckCancel, want: model.StopClassRework},
+	{name: "AU-2_release_wait", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckRelease, want: model.StopClassRework},
+	{name: "AU-2_release_dependents", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckReleaseDependents, want: model.StopClassRework},
+	{name: "AU-2_project_cause", kind: model.QuestionTool, cause: model.StopProject, rec: recYes, want: model.StopClassProject},
+	{name: "AU-2_stalled", kind: model.QuestionStalled, cause: model.StopOther, rec: recYes, want: model.StopClassProject},
+	{name: "AU-2_mockup", kind: model.QuestionMockup, cause: model.StopApproval, rec: "approve", want: model.StopClassApproval},
+	{name: "AU-2_plan", kind: model.QuestionPlan, cause: model.StopOther, rec: "approve", want: model.StopClassApproval},
+	{name: "AU-2_milestone_start", kind: model.QuestionMilestone, cause: model.StopApproval, rec: "start", want: model.StopClassApproval},
+	{name: "AU-29_high_impact_label", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, labels: []string{"high-impact"}, want: model.StopClassHighImpact},
+	{name: "AU-2_other_cause", kind: model.QuestionStuck, cause: model.StopOther, rec: StuckResume, want: model.StopClassOther},
+	{name: "AU-2_tool_question_no_row", kind: model.QuestionTool, cause: model.StopWorker, rec: recYes, want: model.StopClassOther},
+	{name: "AU-2_learn", kind: model.QuestionLearn, cause: model.StopOther, rec: "ok", want: model.StopClassOther},
+	{name: "AU-2_budget_question", kind: model.QuestionBudget, cause: model.StopOther, rec: "ok", want: model.StopClassOther},
+	{name: "AU-2_adopt_branch", kind: model.QuestionStuck, cause: model.StopOther, rec: StuckAdoptPrefix + "b", want: model.StopClassOther},
+	{name: "AU-33_failed_on_budget", kind: model.QuestionStuck, cause: model.StopBudget, rec: StuckResume, state: model.TaskFailed, want: model.StopClassOther},
+	{name: "AU-2_stuck_on_a_queued_task", kind: model.QuestionStuck, cause: model.StopTransient, rec: StuckResume, state: model.TaskQueued, want: model.StopClassOther},
 }
 
 // routineCases are the rows of the routine table, each with the options fanin may pick.
@@ -95,6 +105,10 @@ var routineCases = []struct {
 func (c classCase) question(id model.TaskID) model.OwnerQuestion {
 	q := model.OwnerQuestion{TaskID: id, Project: proj, Kind: c.kind, Cause: c.cause, Question: "alpha: go on?",
 		Options: []model.Option{{Label: "leave it"}, {Label: c.rec}}, Recommended: 1, WidenPaths: c.paths}
+	// The store takes a scope question only with the widen option.
+	if c.kind == model.QuestionScope && c.rec != model.ScopeWiden {
+		q.Options[0].Label = model.ScopeWiden
+	}
 	if c.kind == model.QuestionDialog || c.kind == model.QuestionTranscript {
 		q.RunID = runID
 	}
@@ -111,7 +125,7 @@ func (c classCase) task() model.Task {
 
 func TestClassifyOwnerOnly(t *testing.T) {
 	for _, c := range ownerOnlyCases {
-		t.Run("AU-2_"+c.name, func(t *testing.T) {
+		t.Run(c.name, func(t *testing.T) {
 			got := Classify(c.question(taskID), c.task(), ClassProject{GuardPaths: guardGlobs})
 			if d := cmp.Diff(Classification{Class: c.want}, got); d != "" {
 				t.Errorf("Classify (-want +got):\n%s", d)
@@ -146,7 +160,7 @@ func TestClassifyRoutine(t *testing.T) {
 func (e *env) seedStop(t *testing.T, c classCase) string {
 	t.Helper()
 	e.edit(t, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.CreateTask(ctx, model.Task{ID: nextID, Project: proj, Title: "next", Shape: model.ShapePR,
+		if err := tx.CreateTask(ctx, model.Task{ID: nextID, Project: proj, Title: titleNext, Shape: model.ShapePR,
 			Labels: c.labels}); err != nil {
 			return err
 		}
@@ -214,16 +228,14 @@ func (e *env) assertRefused(t *testing.T, id string, class model.StopClass) {
 	}
 }
 
+// see SCENARIOS AU-2, AU-31, AU-32
 func TestAutoAnswerOwnerOnly(t *testing.T) {
-	ids := map[string]string{"guard_path_scope": "AU-31", "workflow_scope": "AU-31", "glob_scope": "AU-31",
-		"directory_scope": "AU-31", "scope_without_paths": "AU-31", "accept_blocker": "AU-32",
-		"high_impact_label": "AU-29", "failed_on_budget": "AU-33"}
 	for _, c := range ownerOnlyCases {
-		id := ids[c.name]
-		if id == "" {
-			id = "AU-2"
+		// The store refuses a scope question without paths, so only Classify covers that row.
+		if c.kind == model.QuestionScope && len(c.paths) == 0 {
+			continue
 		}
-		t.Run(id+"_"+c.name+"_is_refused_with_every_limit_unused", func(t *testing.T) {
+		t.Run(c.name+"_is_refused_with_every_limit_unused", func(t *testing.T) {
 			e := newEnv(t)
 			e.svc.SetGuardPaths(func(string) []string { return guardGlobs })
 			e.assertRefused(t, e.seedStop(t, c), c.want)
@@ -255,4 +267,46 @@ func TestAutoAnswerOtherRecommendation(t *testing.T) {
 			e.assertRefused(t, e.seedStop(t, tc.c), tc.class)
 		})
 	}
+}
+
+func TestAutoAnswerUnrecordedRefusal(t *testing.T) {
+	t.Run("AU-2_a_refusal_that_cannot_be_recorded_is_an_error_not_a_refusal", func(t *testing.T) {
+		ctx := context.Background()
+		path := filepath.Join(t.TempDir(), "fanin.db")
+		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := st.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
+		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
+		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: titleNext, Shape: model.ShapePR})
+		})
+		q := classCase{kind: model.QuestionStalled, cause: model.StopOther, rec: recYes}.question(taskID)
+		id, err := e.svc.AskNote(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", "file:"+path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := db.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
+		if _, err := db.ExecContext(ctx, `CREATE TRIGGER refusal_fault BEFORE INSERT ON events
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+			t.Fatal(err)
+		}
+		err = e.svc.AutoAnswer(ctx, id)
+		if err == nil || errors.Is(err, ErrAutoRefused) || !strings.Contains(err.Error(), "injected fault") {
+			t.Errorf("AutoAnswer = %v, want the store's error", err)
+		}
+	})
 }

@@ -184,3 +184,10 @@ today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run besi
 14. The cause travels on the move's `task_state` (attr `stop_cause`), so a stuck question asked later or after a
     restart has it; `retryable` is only read on old events, and old open questions migrate to `transient` or `other`.
 15. The cause `AskStuck` takes counts only for a stop that recorded none.
+16. The class table is in code before every row has a command: `AutoAnswer` answers every routine `stuck` row, a
+    failed task with a transient cause included, and refuses the other routine rows until fanin has a command for
+    them ([classes](../../spec/autopilot.md#classes)).
+17. A recommended option that fanin never picks sets an owner-only class, whatever the stop's cause
+    ([classes](../../spec/autopilot.md#classes)).
+18. Every refusal of an open question logs `auto_refused` with its `class`, from `AutoAnswer` or the scheduler
+    ([classes](../../spec/autopilot.md#classes)).

@@ -131,6 +131,7 @@ func TestAutoAnswerRefused(t *testing.T) {
 		setup func(t *testing.T, e *env) string
 	}{
 		{"OA-25_a_failed_task_stays_with_the_owner", func(t *testing.T, e *env) string {
+			e.retryable = false
 			e.to(t, failDetail, model.TaskFailed)
 			return e.stuckOf(t)
 		}},

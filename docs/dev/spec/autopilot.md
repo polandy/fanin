@@ -1,6 +1,7 @@
 # Autopilot spec
 
-Status: spec of record; only the [stop causes](#stop-causes) are implemented. Its requirements are AU-1 to AU-40; each moves into
+Status: spec of record; only the [stop causes](#stop-causes) and the [class table](#classes) are implemented
+([ADR-0029](../adr/0029-autopilot-is-the-default.md)). Its requirements are AU-1 to AU-40; each moves into
 [`scenarios.md`](../scenarios.md) (area `AU`) with the PR that implements it, together with its test.
 Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mockup:
 [`index.html`](../mockups/autopilot/index.html). Builds on
@@ -35,6 +36,17 @@ kind, its **cause**, its recommended option, the task's labels and the project's
 
 The owner-only rows are checked first. A stop that matches no routine row is the owner's: both lists are closed,
 and a new kind of stop waits for the owner until a row in code names it (AU-1, AU-2).
+
+The result is the class, whether it is routine and the options fanin may pick. `AutoAnswer` refuses a question whose
+class is owner-only or whose recommendation is none of those options, leaves it open and appends `auto_refused` with
+the attr `class`. A routine stop is picked only when fanin has a command for its question; today that is the
+`stuck` question, and the scheduler still offers only those with the cause `transient`. The other routine rows are
+classified and not yet answered. A `stuck` row needs a `paused` or `needs_owner` task, the `failed` row a `failed`
+one; on any other state the class is `other`. A recommended option that fanin never picks sets the class:
+`lift ci hold`, `mark done` and `Accept as it is` are `guard`; `cancel`, `release` and `release dependents` are
+`rework`. A `tool` question is a `scope` question only when it names paths. The path part of the SC-4 rule is exact
+files, none protected (a guard path, a workflow or CI directory, a verify script, lint or scope config, a secret-like
+file); no path at all fails it. Other tasks' scopes and the SC-4 caps are checked by the widening itself.
 
 ### Stop causes
 
@@ -253,9 +265,7 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 
 | ID | Requirement |
 |---|---|
-| AU-2 | For every owner-only class, under `autopilot`, with every limit unused: `AutoAnswer` is `ErrAutoRefused`, the question stays open, no command runs, `auto_refused` names the class. One table test row per class key and per detector in the table |
 | AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
-| AU-4 | A routine row whose question recommends another option than the row's is refused |
 | AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
 | AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
 | AU-7 | Counts come from events: after a restart the next answer sees the same counts |
@@ -280,11 +290,7 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
 | AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
 | AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |
-| AU-29 | A task with a high-impact label: no answer of any class, `fanin_decide` refused |
 | AU-30 | `pane`: one `nudge-decide` per run; a second dialog of the run waits; a dialog without a free-text option waits; fanin never presses an option |
-| AU-31 | `scope`: a path that fails the SC-4 rule is `guard` and waits |
-| AU-32 | `blocker`: `Accept as it is` recommended is refused |
-| AU-33 | A `failed` task with another cause than `worker` or `transient` waits |
 | AU-34 | Settings view (`#system/settings`): effective policy and source per project, change through the one confirmation, reset; read error shows no value |
 | AU-35 | The project page and the task page name the policy in one sentence; an Inbox item says why it is yours from its class or the limit that was hit |
 | AU-36 | Report, "What happened without you": the four numbers from the API answer; each links to its list; empty and error states |
