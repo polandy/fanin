@@ -78,8 +78,8 @@ through their merge` is the disjoint rule's and never names a lanes project's wa
 `docs/dev/openapi.yaml`) are allowed in both, and a conflict there goes through the usual base merge (GD-9, MG-7),
 never a hold. The picker tries tasks in the usual order and skips a refused one, so the highest-priority ready task
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
-(CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task and a holder's continuation pass as in
-CH-58. Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
+(CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task passes as in CH-58; a resumed
+holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
 A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
 `needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
 starts while the owner has not answered. A paused holder frees it only when the owner alone unparks it

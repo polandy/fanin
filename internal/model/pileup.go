@@ -237,25 +237,21 @@ func prLabels(prs []OpenPR) string {
 }
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
-// continues a held PR (its own, or one it names by PR or branch) start whatever the counts, but in a lanes project a
-// holder waits for its lane (resumeInLane, SCENARIOS CH-77). A high task passes the
-// parked ceiling but not the active limit. In a serial project any other open PR refuses it, whatever its class or
-// priority (SCENARIOS CH-58), unless limits.Disjoint lets serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer parked
-// ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
-// waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
+// continues a held PR (its own, or one it names by PR or branch) start whatever the counts; a lanes project has its
+// own rule (admitInLanes). A high task passes the parked ceiling but not the active limit. In a serial project any
+// other open PR refuses it, whatever its class or priority (SCENARIOS CH-58), unless limits.Disjoint lets
+// serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer
+// parked ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked;
+// one that waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
-	lanes := limits.Serial && len(limits.Lanes) > 0
-	if lanes && slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID }) {
-		return resumeInLane(t, prs, limits)
+	if limits.Serial && len(limits.Lanes) > 0 {
+		return admitInLanes(t, prs, limits)
 	}
 	if slices.ContainsFunc(prs, t.continues) {
 		return Admission{Admit: true}
-	}
-	if lanes && len(prs) > 0 {
-		return serialLanes(t, prs, limits)
 	}
 	if limits.Serial && len(prs) > 0 {
 		return serialDisjoint(t, prs, limits)
@@ -305,6 +301,18 @@ func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
 		return Admission{Wait: prs[0], Serial: true, Holders: len(prs)}
 	}
 	return Admission{Admit: true}
+}
+
+// admitInLanes decides for task t of a serial_parallel lanes project: a holder waits for its lane again, a task that
+// continues another holder's PR starts, and any other waits on its lane's holder (SCENARIOS CH-64, CH-77).
+func admitInLanes(t Task, prs []OpenPR, limits Limits) Admission {
+	switch {
+	case slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID }):
+		return resumeInLane(t, prs, limits)
+	case slices.ContainsFunc(prs, t.continues):
+		return Admission{Admit: true}
+	}
+	return serialLanes(t, prs, limits)
 }
 
 // serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
