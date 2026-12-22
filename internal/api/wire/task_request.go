@@ -33,6 +33,10 @@ type TaskRequest struct {
 	// Milestone names the milestone the task joins and Size its size class S, M or L (SCENARIOS MS-4, MS-12).
 	Milestone string `json:"milestone,omitempty"`
 	Size      string `json:"size,omitempty"`
+	// DryRun answers the TaskCheck of the request and queues nothing (SCENARIOS IN-27).
+	DryRun bool `json:"dry_run,omitempty"`
+	// AcceptWarnings queues the task despite its findings; intake.strict still refuses (SCENARIOS IN-26).
+	AcceptWarnings bool `json:"accept_warnings,omitempty"`
 }
 
 // VerifyInitRequest is the body of POST /api/v1/projects/{p}/verify/init.
