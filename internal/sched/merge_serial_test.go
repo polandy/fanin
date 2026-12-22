@@ -1378,7 +1378,8 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		}{
 			{"no_run", nil, "newest result " + noResultKind},
 			{"no_result", []model.Run{{ID: "r1"}}, "newest result " + noResultKind},
-			{"pushed", []model.Run{{ID: "r1", Result: &model.Result{Kind: model.ResultPushed}}}, "newest result pushed"},
+			{"other_result", []model.Run{{ID: "r1", Result: &model.Result{Kind: model.ResultPushed}}},
+				"newest result " + string(model.ResultPushed)},
 		}
 		for _, c := range cases {
 			t.Run(c.name, func(t *testing.T) {
