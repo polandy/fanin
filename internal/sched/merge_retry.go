@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -132,11 +133,17 @@ func (s *Scheduler) mergeExpired(ctx context.Context, j mergeJob) error {
 	if !live {
 		return ask(ctx)
 	}
+	giveUp := func(ctx context.Context) error {
+		if live, err := s.gatingRun(ctx, j.run); err != nil || !live {
+			return cmp.Or(err, ask(ctx))
+		}
+		return s.giveUpMerge(ctx, j.p, j.run, false, MergeErrorDetail+j.ref()+": "+ErrLeaseExpired.Error())
+	}
 	return s.retryStep(ctx, j.p, j.run, model.LeaseMerge, model.RetryMergeLease, ErrLeaseExpired.Error(),
 		func(ctx context.Context) error {
 			j.resume = resumeMerge
 			return s.mergeAgain(ctx, j)
-		}, ask)
+		}, giveUp)
 }
 
 // mergeStoreError retries a merge that ended in a store error: the whole merge before the forge merged, only the

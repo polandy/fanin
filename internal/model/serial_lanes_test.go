@@ -129,6 +129,8 @@ func TestAwaitsOwner(t *testing.T) {
 	}
 	retryable := Event{Seq: 1, Type: EventTaskState, Attrs: Attrs{AttrRetryable: AttrTrue}}
 	malformed := Event{Seq: 1, Type: EventGateVerdict, Detail: "garbage"}
+	givenUp := Event{Seq: 1, Type: EventTaskState, Attrs: Attrs{AttrMergeGivenUp: AttrTrue}}
+	garbled := Event{Seq: 1, Type: EventTaskState, Attrs: Attrs{AttrMergeGivenUp: "maybe"}}
 	for _, c := range []struct {
 		name string
 		in   OwnerWait
@@ -148,6 +150,14 @@ func TestAwaitsOwner(t *testing.T) {
 		{name: "needs_owner_red", in: OwnerWait{State: TaskNeedsOwner, Unpark: UnparkOwner, Verdict: verdict(VerdictRed)},
 			want: true},
 		{name: "needs_owner_green", in: OwnerWait{State: TaskNeedsOwner, Unpark: UnparkOwner,
+			Verdict: verdict(VerdictGreen)}},
+		{name: "needs_owner_green_given_up", in: OwnerWait{State: TaskNeedsOwner, Unpark: UnparkOwner, LastState: givenUp,
+			Verdict: verdict(VerdictGreen)}, want: true},
+		{name: "needs_owner_given_up_unreadable_verdict", in: OwnerWait{State: TaskNeedsOwner, Unpark: UnparkOwner,
+			LastState: givenUp, Verdict: malformed}, err: ErrMalformedVerdict},
+		{name: "needs_owner_unreadable_attribute", in: OwnerWait{State: TaskNeedsOwner, Unpark: UnparkOwner,
+			LastState: garbled, Verdict: verdict(VerdictRed)}, err: ErrInvalidAttrs},
+		{name: "paused_green_given_up", in: OwnerWait{State: TaskPaused, Unpark: UnparkOwner, LastState: givenUp,
 			Verdict: verdict(VerdictGreen)}},
 		{name: "failed", in: OwnerWait{State: TaskFailed, Unpark: UnparkOwner}},
 	} {

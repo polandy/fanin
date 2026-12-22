@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -33,6 +34,8 @@ type mergeJob struct {
 	diffKnown bool
 	// outside marks a PR somebody else merged: the record says so, the hook still runs.
 	outside bool
+	// sync is the task's remembered base sync when the merge began; the zero value is none (SCENARIOS MG-37).
+	sync ownSync
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -56,4 +59,34 @@ func (j mergeJob) mergedDetail() string {
 		return MergedOutsideDetail + strconv.Itoa(j.pr)
 	}
 	return MergedDetail + j.ref()
+}
+
+// mergeEnd is what a merge attempt left for the loop to do.
+type mergeEnd struct {
+	// held pauses the merge until the hold is lifted.
+	held bool
+	// red is a red re-gate: the worker gets a nudge.
+	red     *gate.Result
+	pending bool   // re-reads the gate; the merge follows its green
+	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
+	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
+	carry   string // the moved head the go still covers (MG-33)
+	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
+	// sync is the base sync the forge accepted while the PR still answers the old head: the gate reads on (MG-37).
+	sync *ownSync
+	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
+	policy bool
+	// head is the refused head of policy, or the merged head of a record retry (RP-27).
+	head string
+	// clashed are the clashes the merge would land: the worker renumbers and the standing go merges its next green.
+	clashed []clashNote
+	// conflict is a merge the forge refused as not mergeable: a fresh run merges the base in, owner is the detail if the owner is asked (MG-23).
+	conflict bool
+	// owner moves the task to needs_owner with this detail.
+	owner string
+	// merged ends the merged task done with this detail.
+	merged string
+	err    error
+	// retry is how a store error starts the merge again (SCENARIOS RP-27).
+	retry retryKind
 }
