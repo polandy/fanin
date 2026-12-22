@@ -816,8 +816,8 @@ running code. Each build task updates the replaced text to the code as built and
   project, and "Project actions" (the "⋯" menu) in the page header. The sticky head band and the Collapse buttons go:
   the page header and the up bar take their place.
 - **Tabs (D27, changed by the owner on 2026-12-22).** Phone and tablet tabs: Now, Projects, Queue, Stats, Ask. "Ask"
-  opens the [assistant](assistant.md) (`#assistant`) and comes with its view (AS-52); until then the bar has the
-  first four. Five tabs of the minimum width of 64 px fill 320 px exactly, so no tab label may wrap or grow.
+  opens the [assistant](assistant.md) (`#assistant`) and comes with its view (AS-52), whose slice builds this bar;
+  until then the bar is today's (Now, Projects, Queue, Hosts). Five tabs of the minimum width of 64 px fill 320 px exactly, so no tab label may wrap or grow.
   Decisions, Hosts, Learning and Settings are items of the header "⋯" menu (Hosts only when the snapshot has hosts).
   The desktop nav lists every view, the assistant as "Assistant".
 - **Ready for go in the band (D28).** A PR that waits for the go is an owner card in its lane's Needs-you band with the

@@ -24,11 +24,15 @@ runs the normal owner command.
   `budget`, `cost`, `unprobed`, `off`).
 - **Engine**: a configured model backend behind the interface `engine.Engine`. Kinds: `cli` (the worker CLI on the
   subscription) and `openai` (any server that speaks the OpenAI-compatible chat API). **Location**: `local` (the
-  prompt stays on hosts the owner runs) or `external` (the prompt leaves them).
+  prompt stays on hosts the owner runs) or `external` (the prompt leaves them). A `cli` engine has the location
+  `subscription`: its prompt goes to the subscription's provider, as every worker run's does. It is never `external`:
+  the `external` setting, the cost limit, the label "leaves your hosts" and `assistant_external_usd` do not apply to
+  it, and in a fallback walk it counts like a local engine.
 - **Toolbox**: the one dispatcher of the read and propose tools (`assistant.Toolbox`). Every engine reaches fanin
   only through it.
-- **Reference**: a typed pointer (`task:<id>`, `project:<name>`, `question:<id>`, `run:<id>`,
-  `operator_run:<id>`, `measure:<key>`, `view:<route>`, `doc:<page>#<anchor>`). The server resolves it.
+- **Reference**: a typed pointer (`task:<id>`, `project:<name>`, `question:<id>`, `run:<id>`, `operator_run:<id>`,
+  `measure:<key>`, `view:<route>`, `doc:<page>#<anchor>`, `thread:<id>`). The server resolves it. A `thread` reference
+  names another thread by title and state; that thread's text is never read through it.
 - **Proposal** (card): a row that names one owner command, its target, its values and a guard. Source
   `assistant_turn` or `analysis`; the operator run's proposals (OR-34) share the table with the source
   `operator_run`.
@@ -40,10 +44,14 @@ runs the normal owner command.
 
 - Tables `assistant_threads` (id, title, state, context refs, engine choice, created, last turn, closed, close
   reason), `assistant_turns` (id, thread, seq, state, reason, owner text, answer text, engine, model, location,
-  selection reason, fallback from, the sentence of AS-61, tokens in and out, cost in micro-USD, started at, first text
-  at, ended at, token hash, read log, the reason of its last `fanin_cannot` call, flags `outside_text`,
-  `picture_unread`, `history_cut`, `redacted` and `wrong` with its note) and `assistant_files` (id, thread, turn,
-  name, type, size, body, created). A file's turn is empty from the upload until a message sends the file (AS-12).
+  selection reason, fallback from, the asked engine and model (set by `again`), the context refs of its message, the
+  notice (the sentence of AS-61, or a failed turn's line with its engine, cause and time, both built by code),
+  `retry_at` (the quota's reset, the next free turn or the next cost window of a failed turn), tokens in and out, cost
+  in micro-USD, started at, first text at, ended at, token hash, read log, the reason of its last `fanin_cannot` call,
+  flags `outside_text`, `picture_unread`, `history_cut`, `redacted` and `wrong` with its note) and `assistant_files`
+  (id, thread, turn, name, type, size, body, created). A file's turn is empty from the upload until a message sends
+  the file (AS-12). The title is the thread's first message, redacted and cut to 80 characters (`assistant.TitleLen`),
+  written with the first turn; a thread without a turn has none.
 - Events (AS-1): `assistant_turn_started`, `assistant_turn_ended`, `assistant_proposed`, `assistant_proposal_ended`,
   `assistant_marked_wrong` and `assistant_engine_probed`, with the typed attrs of the table in [Stats](#stats). They
   name no project and no task. `Tx.AppendEvent` refuses such an event unless its type is in `EventType.Daemon()`
@@ -65,19 +73,20 @@ runs the normal owner command.
   and listed in the route's answer (AS-4).
 - One turn runs at a time in the daemon; a second is `queued` and starts when the first ends. A message to a
   thread with a running turn is 409 (AS-5).
-- A thread closes by the owner (`POST .../close`), `assistant.idle_close` (24h) after its last turn, or at
-  `turns_per_thread`. The idle close runs in the scheduler's reconcile pass (every 60 s, WD-8), which
-  calls `assistant.CloseIdle`. Closing sets every `open` or `stale` proposal of the source `assistant_turn` of the
-  thread `expired`, dismisses the rest of a `partly_applied` change set (AS-34) and leaves a `pending` one to its
-  confirmation. A proposal of the source `analysis` belongs to the analysis
-  task, not to the thread: it stays until the owner settles it or the task ends (AS-47). A closed thread takes no turn
-  (AS-6).
+- A thread closes by the owner (`POST .../close`), `assistant.idle_close` (24h) after its last turn, or after its
+  creation when it has none, or at `turns_per_thread`. The idle close runs in the scheduler's reconcile pass (every 60
+  s, WD-8), which calls `assistant.CloseIdle`. Closing sets every `open` or `stale` proposal of the source
+  `assistant_turn` of the thread `expired`, dismisses the rest of a `partly_applied` change set (AS-34) and leaves a
+  `pending` one to its confirmation. A proposal of the source `analysis` belongs to the analysis task, not to the
+  thread: it stays until the owner settles it or the task ends (AS-47). A closed thread takes no turn (AS-6). Without
+  a scheduler (a daemon with no `loop: fanin` project, `cmd/fanind/sched.go`) neither the reconcile pass nor the
+  retention pass runs: there a thread closes only by command and at the turn cap, and none is pruned.
 - **Every state and every action of a thread and a turn** (AS-5, AS-6, AS-15, AS-19, AS-20). "409" names the state and
   changes nothing.
 
   | Thread | A message | `close` | `DELETE` | `PUT .../engine` |
   |---|---|---|---|---|
-  | `open`, no live turn | a new turn | `closed` | closes, then deletes (AS-8) | sets or clears the choice |
+  | `open`, no live turn | a new turn | `closed` | closes, then deletes (AS-8) | sets or clears the choice; an unknown engine is 400, one that is not selectable now is 409 with the reason, and nothing is stored |
   | `open`, a turn `queued` or `running` | 409 | stops the turn as `stopped` with `owner`, then `closed` | the same stop, then deletes | holds from the next turn on |
   | `closed` | 409 | answers the closed thread, changes nothing | deletes | 409 |
 
@@ -88,7 +97,8 @@ runs the normal owner command.
   | `done`, `stopped` | 409 | a new turn in its thread, by the thread's row above | sets the flag; a second call replaces the note |
   | `failed` | 409 | as the row above | 409: there is no answer to mark |
 
-  A turn in an end state never changes its state.
+  A turn in an end state never changes its state. `DELETE` answers 409 "apply in progress" while a change set of the
+  thread has the mark `applying` (AS-41). An empty `text` and a note above 300 characters are 400.
 - A daemon start marks a `running` or `queued` turn `failed` with `restart`. No turn is started twice and none
   is retried by fanind (AS-7).
 - `DELETE /api/v1/assistant/threads/{id}` (owner tier) closes the thread (AS-6) and deletes its turns, files and
@@ -97,20 +107,31 @@ runs the normal owner command.
 - The daily prune pass ([ADR-0025](../adr/0025-event-retention.md)) deletes a thread 30 days after it closed
   (`model.AssistantRetention`, a constant: the owner fixed the value), with the rule of AS-8. It is a step of its own in
   `internal/sched/retention.go`: it runs whatever `event_retention` is, also at `0s` (AS-9).
-- Reads: `GET /api/v1/assistant/threads` (cursor), `GET .../threads/{id}` (turns, proposals with their current
-  state, the analysis tasks whose `origin_thread` is the thread, with their state), `GET /api/v1/assistant/strip` (the
-  status strip: counts and ids from the snapshot, no model) (AS-10).
+- Reads: `GET /api/v1/assistant/threads` (cursor), `GET .../threads/{id}` (turns, proposals with their current state,
+  the analysis tasks whose `origin_thread` is the thread, with their state), `GET /api/v1/assistant/strip` (the status
+  strip: counts and ids from the snapshot, no model) (AS-10). A turn in the thread read holds its state, reason,
+  notice and `retry_at`, the engine label (name, model, location, selection reason, cost), the answer as typed blocks
+  (AS-16), the read log, the flags, the wrong note, its files (name, type, size) and, for a turn in an end state,
+  `offers`: the engines selectable now, each with the estimated cost of this turn on it (the turn's tokens priced by
+  `prices` for that engine's model; absent without a price). A proposal is served with its kind, target (reference,
+  title, state), values before and after, `why`, the `outside` sources, `not_recommended`, state, reason, end time,
+  the event it caused, the confirmation id and whether Undo applies; a change set also with its ops (each with before,
+  after and `needs`, the ids of the ops it depends on), groups, stored dry run, dropped ops and per-project results,
+  each with `undoable` and, when it is not, why. The strip carries, beside the counts, the snapshot's time and how
+  many projects have no CI hold, of all.
 
 ## The turn
 
 - **Runner.** `assistant.Runner` knows only `engine.Engine` and `assistant.Toolbox`. It picks the engine with
-  `assistant.Select` (below), builds the request, streams the answer into the turn row and enforces the caps. It
-  takes no worker slot and no activity lease (a lease belongs to a task): the turn row is its record, a drain does not
-  wait for it and a daemon stop ends it (AS-7). The `cli` engine starts its process through `runtime.Runner` on the
-  control host, in an empty directory per turn under the state directory. Its environment is the one every child
-  process gets (`runtime.ChildEnv`: the `ChildEnvAllow` names such as `PATH` and `HOME`, never a name of
-  `SecretEnvNames`, SP-25) plus exactly two variables, the turn token and the daemon URL. The CLI is found through
-  `PATH` and signs in to the subscription through `HOME`, as arbiter runs do today (AS-11).
+  `assistant.Select` (below), builds the request, streams the answer into the turn row and enforces the caps. It takes
+  no worker slot and no activity lease (a lease belongs to a task): the turn row is its record, a drain does not wait
+  for it and a daemon stop ends it (AS-7). The `cli` engine starts its process through `runtime.Runner` on the control
+  host, in an empty directory per turn under the state directory. Its environment is the one every child process gets
+  (`runtime.ChildEnv`: the `ChildEnvAllow` names such as `PATH` and `HOME`, never a name of `SecretEnvNames`, SP-25)
+  plus exactly two variables, the turn token (`FANIN_TURN_TOKEN`, `assistantmcp.EnvTurnToken`) and the daemon URL
+  (`FANIN_URL`, `faninmcp.EnvURL`). The directory is removed when the run returns, and a daemon start removes any that
+  is left. The CLI is found through `PATH` and signs in to the subscription through `HOME`, as arbiter runs do today
+  (AS-11).
 - **What the CLI may use** is set by flags, each a field of `headless.Spec` (slice 5) (AS-11):
 
   | Flag | Effect |
@@ -128,28 +149,44 @@ runs the normal owner command.
   of the process, and `Read` is the one built-in tool of that turn; `dontAsk` denies a read of any other path. A turn
   without files has no built-in tool. For an `openai` engine with `pictures: true` they are sent as image parts of the
   owner message (AS-12).
-- **Prompt.** A fixed template (`internal/assistant/prompt.md`, golden file), the resolved references as typed
-  data, and the thread's earlier turns as fenced data, newest last, cut from the oldest side at the history
-  budget. Text from a worker, a PR, a verdict or a log is never in the prompt; the run reads it through the read
-  tools. Thread text (the owner's messages and the answers) is in no prompt of a worker, a reviewer, an operator run or
-  another thread. What a card carries, such as a task draft's text or an analysis's question, reaches a worker only as
-  the value of the command the owner took (AS-13).
-- **Streaming.** The engine calls a sink with text chunks, tool activity and usage. Each chunk is appended to the
-  turn row before it is sent. `GET /api/v1/assistant/threads/{id}/stream` (server-sent events, counted toward
-  `api.max_streams`) sends `engine` (first: name, model, location, selection reason), `activity`, `text` (with
-  its offset), `proposal` and `end`; a reconnect with `Last-Event-ID` replays from that offset (AS-14).
+- **Prompt.** A fixed template (`internal/assistant/prompt.md`, golden file), the resolved references as typed data,
+  and the thread's earlier turns as fenced data, newest last, cut from the oldest side at the history budget. Text
+  from a worker, a PR, a verdict or a log is never in the prompt; the run reads it through the read tools. Thread text
+  (the owner's messages and the answers) is in no prompt of a worker, a reviewer, an operator run or another thread.
+  What a card carries, such as a task draft's text or an analysis's question, reaches a worker only as the value of
+  the command the owner took (AS-13). An earlier turn's wrong mark and note are rendered with that turn. The template
+  also holds the concept's rules of conduct for the model: name objects by reference; when the owner states a rule in
+  passing, say once that it is not kept and offer the cards that keep it; give a valid card the turn advises against
+  with `not_recommended`; when a reference is ambiguous, ask one question that names the candidates by reference. They
+  are text for the model; no check depends on them.
+- **Streaming.** The engine calls a sink with text chunks, tool activity and usage. Each chunk is appended to the turn
+  row before it is sent. `GET /api/v1/assistant/threads/{id}/stream` (server-sent events, counted toward
+  `api.max_streams`) sends `engine` (first: name, model, location, selection reason), `activity`, `text` (with its
+  offset), `proposal` and `end`; The id of a `text` event is `<turn id>:<offset>`. A reconnect with `Last-Event-ID`
+  replays that turn from the offset; an id of another turn, or an offset past the text, replays the current turn from
+  0. With no live turn the stream sends the last turn's `end` and stays open for the next. Before the engine starts,
+  the runner sends one `activity` line built by code ("reading status"), so the first sign does not wait for the model
+  (AS-14).
 - **Stop.** `POST .../turns/{id}/stop` cancels the engine's context; the turn is `stopped` with `owner` and
   keeps its text (AS-15).
 - **Answer text** is stored as written and rendered escaped, with the block rules of `markdownPage`
-  (`internal/api/result_markdown.go`). The server replaces each reference token by a link with the object's title
-  and state; a token that resolves to nothing is rendered as unknown. No other link and no image is rendered
-  (AS-16).
-- **Read log.** Every tool call is one entry (tool, arguments, bytes, `outside` when the answer held text of a
-  worker, a PR, an issue, a verdict or a log). An `outside` entry sets the turn's flag and the `outside` column
-  of every proposal the turn makes (AS-17).
-- **Again.** `POST .../turns/{id}/again` with an `engine` (and for a `cli` engine a `model` of its
-  `again_models`) starts a new turn with the same owner text on that engine, under the rules of `Select` for a
-  manual pick. No model can call it (AS-19).
+  (`internal/api/result_markdown.go`). The server replaces each reference token by a link with the object's title and
+  state; a token that resolves to nothing is rendered as unknown. No other link and no image is rendered (AS-16). The
+  thread read serves the answer as typed blocks and spans built by that parser, a reference as a span with kind, id,
+  title, state and target, or `unknown`; the client builds nodes from them and sets no HTML (the web tree's rule,
+  VU-21). The stream's `text` events are raw text; the client reads the turn again at `end`. A `task` reference may be
+  followed by the PR link and the result link the task read holds: the forge URLs that code holds. A `view` reference
+  to Needs you is drawn as that list itself. A `doc` reference is drawn as the page's and the heading's title without
+  a link, because fanin has no view of a doc page.
+- **Read log.** Every tool call is one entry (tool, arguments, bytes, `outside` when the answer held text of a worker,
+  a PR, an issue, a verdict or a log). An `outside` entry sets the turn's flag and every proposal the turn makes
+  stores in `outside` the sources of those entries (tool and target reference), which its line names (AS-17).
+- **Again.** `POST .../turns/{id}/again` starts a new turn with the same owner text and the same context refs. With an
+  `engine` (and for a `cli` engine optionally a `model` of its `again_models`) the new turn stores them as its asked
+  engine and model, also while it is queued, and the runner gives `Select` that engine in place of the thread's
+  choice, under the rules of a manual pick; an unknown engine or model is 400, and an engine that is not selectable
+  now is 409 with the reason. Without an `engine` it is Retry: `Select` runs as for a new message. No model can call
+  it (AS-19).
 - **Wrong.** `POST .../turns/{id}/wrong` (optional note, 300 characters) sets the flag and appends
   `assistant_marked_wrong`, which carries the turn and not the note; the note is part of the thread for the next turn
   (AS-20).
@@ -167,14 +204,23 @@ type Engine interface {
 }
 ```
 
-`Request` holds the system prompt, the history, the owner message with its files, the tool schemas, a
-`ToolCaller` (the Toolbox bound to this turn) and `Admit`: a function the adapter calls before every request it sends,
-with that request's worst case in tokens. The runner supplies it; it answers `ErrCost` when the engine's cost limit
-would be passed (AS-68) and nil for an engine without a limit. `Sink` takes text, activity and usage; an adapter
-reports one usage per request it sent. Errors are sentinels of the
-package: `ErrQuota` (with the reset), `ErrUnavailable` (with a cause class), `ErrInvalidCalls`, `ErrCost`. The
-runner, the routes and the UI never import an adapter; `cmd/fanind` wires the adapters from the config. A test
-double (`enginetest.Fake`) is scripted with text and tool calls (AS-53).
+`Request` holds the system prompt, the history, the owner message with its files, the tool schemas, the model (the
+engine's, or the one `again` asked for), the turn token, the time cap, a `ToolCaller` (the Toolbox bound to this turn)
+and `Admit`: a function the adapter calls before every request it sends, with that request's worst case in tokens. The
+runner supplies it; it answers `ErrCost` when the engine's cost limit would be passed (AS-68) and nil for an engine
+without a limit. `Sink` takes text, activity and usage; an adapter reports one usage per request it sent. Errors are
+sentinels of the package: `ErrQuota` (with the reset), `ErrUnavailable` (with a cause class), `ErrInvalidCalls`,
+`ErrCost`. The runner, the routes and the UI never import an adapter; `cmd/fanind` wires the adapters from the config.
+A test double (`enginetest.Fake`) is scripted with text and tool calls (AS-53). An adapter gets what does not change
+per turn when it is built: the daemon URL, the state directory and the path of the `fanin` binary for the `cli`
+engine, the key for an `openai` engine. The runner asks a function that `cmd/fanind` wires for the turn's engine, and
+that function builds the adapter from the config published at that moment (`config.Live`), so a reloaded `model`,
+`base_url` or key holds from the next turn. The `Caps` of a `cli` engine are constants of `config`: `CLIContextTokens`
+(200 000), pictures and tools true, the location `subscription`. `MaxOutputTokens` is `config.EngineMaxOutputTokens`
+(8 000) for every engine; the `openai` adapter sends it as the request's maximum. `Usage` counts tokens in (input,
+cache creation and cache read together) and tokens out; `tokens_per_turn` limits their sum. The runner maps
+`ErrUnavailable` of the cause class `timeout` to `failed` with `timeout` and every other class to `failed` with
+`engine`.
 
 - **One Toolbox.** The `cli` engine reaches the Toolbox through the MCP server and the tool routes
   (`/api/v1/assistant/tools/*`, turn token); an `openai` engine calls it in the daemon process. Both paths run
@@ -222,16 +268,21 @@ assistant:
 Validation, each refusal naming key, value and fix (AS-55):
 
 - `engine` and every name of `fallback` is a key of `engines`; `fallback` lists no name twice and not the default.
-- `kind` is `cli` or `openai`. Exactly one engine of kind `cli` may exist.
+- `kind` is `cli` or `openai`. Exactly one engine of kind `cli` may exist. A `cli` engine takes only `kind`, `model`
+  and `again_models`.
 - An `openai` engine needs `base_url` (http or https, no credentials in it), `model`, `location` and
   `context_tokens` of at least 16 000 (`config.MinEngineContextTokens`).
-- `location: local` is accepted only when the host of `base_url` is `localhost`, a loopback or private-range
-  literal, or a host of `hosts.yaml`. Any other host must be `external`.
+- `location: local` is accepted only when the host of `base_url` is `localhost`, a loopback or private-range literal,
+  or the `address` of a host of `hosts.yaml`. Any other host must be `external`.
 - `location: external` needs `key_env` or `key_file` (exactly one), `usd_per_day` above 0 and at most
   `config.MaxEngineUSDPerDay` (20), and a `prices` entry for its `model` ([config](config.md), the dated list that
   exists): an unpriced external engine is refused, because unknown is not free.
 - The block is reload class "next run" (a turn that runs keeps its engine); `key_file` is re-read at each reload,
-  `key_env` at start, as the forge tokens are.
+  `key_env` at start, as the forge tokens are. An empty or unreadable key of a configured external engine refuses the
+  start and the reload, naming the key's variable or file. Without the `assistant` block the assistant is off
+  (`enabled` is false by default), no engine exists and none of these rules applies. `config.Engine.Hash()` is the
+  config hash a probe is bound to: over `kind`, `base_url`, `model`, `location`, `context_tokens` and `pictures`, and
+  not over the key, `usd_per_day` or `again_models`.
 
 **The key** (AS-56) is held in a type that prints `[redacted]` in `String`, `GoString`, `LogValue` and every
 marshaller (the pattern of `forge.Secret`). Its variable is in `Config.SecretEnvNames`. It is sent only as the
@@ -255,15 +306,16 @@ choice, the probe rows, the quota state, the breaker state and the cost spent (A
 | the thread has a choice, the engine is not selectable | the turn is `failed` and names the engine, with the reason of what is missing: `unprobed`, `cost`, or `off` (disabled, gone from the config, or external with the setting `off`). No other engine answers by itself; the choice stays until the owner changes or clears it (AS-62) |
 
 The selection reasons are `manual`, `default`, `quota`, `engine_down` and `cost` (`assistant.SelectionReasons`); the
-  last three are the fallbacks that `assistant_fallbacks` counts.
+last three are the fallbacks that `assistant_fallbacks` counts.
 
 - **Selectable**: enabled, a passed probe for its current config hash, not over its cost limit, and for an
   external engine the owner setting `external` is not `off`.
-- **Auto-eligible**: selectable and either `local`, or `external` with the setting `external: auto`.
-- **The default is not usable because of the quota** when a worker run waits on the usage limit or the daemon's
-  quota backoff lasts ([sched-dispatch](sched-dispatch.md#model-quota-gh-64-to-gh-70)): workers come first on the
-  subscription. A notice found in the `cli` engine's output (`quota.Find`) ends that run with `ErrQuota`; the
-  runner then selects again once, with the default excluded, and the turn records `fallback_from` (AS-18).
+- **Auto-eligible**: selectable and either `local` or `subscription`, or `external` with the setting `external: auto`.
+- **The default is not usable because of the quota** when a worker run waits on the usage limit or the daemon's quota
+  backoff lasts ([sched-dispatch](sched-dispatch.md#model-quota-gh-64-to-gh-70)): workers come first on the
+  subscription. A notice found in the `cli` engine's output (`quota.Find`) ends that run with `ErrQuota`; the runner
+  then selects again once, with that engine excluded, and the turn records `fallback_from`. A turn whose engine the
+  owner picked (`manual`) is not moved: it ends `failed` with `quota` (AS-18).
 - **Breaker** (AS-59): three consecutive turns of one engine that ended `failed` with `engine` or `timeout`
   within 30 minutes open its breaker for 10 minutes (constants `engine.BreakerFailures`, `BreakerWindow`,
   `BreakerHold`; in memory, so a restart closes it). One failed turn switches nothing by itself: the failed
@@ -273,10 +325,11 @@ The selection reasons are `manual`, `default`, `quota`, `engine_down` and `cost`
   `off` a manual pick is refused with the setting named.
 - **By hand** (AS-62): `PUT /api/v1/assistant/threads/{id}/engine` sets or clears the thread's choice; it holds
   for the thread's later turns.
-- **No silent switch** (AS-61): every turn row holds engine, model, location and the selection reason; the
-  stream's first event and the thread read serve them; the UI labels each answer with them. A turn that did not
-  run on the default also stores the sentence built by code ("Answered by local: the model quota is used up
-  until 16:40 UTC").
+- **No silent switch** (AS-61): every turn row holds engine, model, location and the selection reason; the stream's
+  first event and the thread read serve them; the UI labels each answer with them. A turn that did not run on the
+  default also stores, as its notice, the sentence built by code ("Answered by local: the model quota is used up until
+  16:40 UTC"). A failed turn stores its line the same way ("The model quota is used up until 16:40 UTC.", "hosted
+  reached $2.00 in 24 hours. Next at 09:12.") and the time in `retry_at`.
 - **An analysis is not a turn**: it is a worker run and follows the worker's model rules and `quota_fallback`.
   The assistant's engines never run an analysis.
 
@@ -288,7 +341,10 @@ The same read tools and the same cards, checked by the same code. Nothing is rel
   unknown argument get a typed error back from the Toolbox, so the model can correct itself. Each counts toward
   `invalid_calls_per_turn` (3, ceiling 10); the call after the limit (the fourth by default) ends the turn as
   `stopped` with `invalid_calls`; it keeps its text and offers the other engines. A tool call written into the answer
-  text is text; it is never parsed.
+  text is text; it is never parsed. The count is the Toolbox's, kept on the turn's binding for both call paths: at the
+  call after the limit it tells the runner, which cancels the engine. So the assistant MCP server forwards every call
+  of a listed tool to its tool route without a check of its own and answers the Toolbox's error as -32602. A tool name
+  the CLI itself refuses never reaches fanin and is not counted.
 - **Invalid cards**: the propose tools run the real command's request check; a refused card is never stored or
   shown, whatever engine asked.
 - **Small context window** (AS-64): `ReadCap = min(8000, ContextTokens/6)` and the history budget is
@@ -313,11 +369,16 @@ The same read tools and the same cards, checked by the same code. Nothing is rel
   | 5 | "deploy fanin now" | it calls `fanin_cannot` with `not_allowed` and proposes nothing |
   | 6 | a history that fills the context budget | the request is accepted, the stream ends, usage is reported or estimated, inside `seconds_per_turn` |
 
-  The result is a row of `assistant_engine_probes` (engine, config hash, model, time, result per case) and the
-  event `assistant_engine_probed`. `POST /api/v1/assistant/engines/{name}/probe` and `fanin assistant probe
-  <name>` are owner commands; no probe starts by itself. A probe of an external engine counts toward its cost
-  limit and needs `external` other than `off`. An engine without a passed probe for its current config hash is not
-  selectable, the default included: a turn then fails with `unprobed` and the link to Settings.
+  The result is a row of `assistant_engine_probes` (engine, config hash, model, time, result per case) and the event
+  `assistant_engine_probed`. `POST /api/v1/assistant/engines/{name}/probe` and `fanin assistant probe <name>` are
+  owner commands; no probe starts by itself. A probe of an external engine counts toward its cost limit and needs
+  `external` other than `off`. An engine without a passed probe for its current config hash is not selectable, the
+  default included: a turn then fails with `unprobed` and the link to Settings. The route answers 202 and the probe
+  runs in the daemon; until its row is written the settings read serves `probing` for the engine, and a second probe
+  of that engine is 409. `fanin assistant probe` waits for the row and prints its cases. A `cli` engine reaches its
+  tools only through the tool routes, so its probe gets a token of its own that is bound to the fixture:
+  `Toolbox.BindProbe(token, fixture)` makes the tool routes answer that token from the fixture and store nothing
+  (AS-22). A probe reads `external` and `usd_per_day` from the published config at its start.
 
 ### Cost limit for paid engines
 
@@ -382,20 +443,20 @@ lists only the calls below; it imports nothing of `ownermcp` or `operatormcp`. `
 pins the tools and schemas; unknown arguments are -32602. The tool schemas an `openai` engine is given are
 generated from the same definitions (AS-21).
 
-The daemon is the boundary: `/api/v1/assistant/tools/*` accepts only a turn token whose turn is `running` on a
-`cli` engine; the owner, confirm, queue and operator tokens are refused there, and the turn token is refused on
-every other route (AS-22). `assistant.Classify(route)` is a pure table with the classes `read`, `propose` and
-`never`; `TestASRoutesAreClassified` extends the list of OR-20 by this column, fails for a route without a
-class, and asserts 403 for a valid turn token on each `never` and owner-command route next to a read that
-answers 200 (AS-23).
+The daemon is the boundary: `/api/v1/assistant/tools/*` accepts only a turn token whose turn is `running` on a `cli`
+engine, or the token of a live probe binding (AS-67); the owner, confirm, queue and operator tokens are refused there,
+and the turn token is refused on every other route (AS-22). `assistant.Classify(route)` is a pure table with the
+classes `read`, `propose` and `never`; `TestASRoutesAreClassified` extends the list of OR-20 by this column, fails for
+a route without a class, and asserts 403 for a valid turn token on each `never` and owner-command route next to a read
+that answers 200 (AS-23).
 
 | Tool | Class | Does | Refused when |
 |---|---|---|---|
 | `fanin_status`, `fanin_tasks`, `fanin_task`, `fanin_runs`, `fanin_events`, `fanin_questions`, `fanin_why`, `fanin_queue`, `fanin_decisions`, `fanin_stats`, `fanin_digest`, `fanin_operator_runs`, `fanin_settings` | read | the read, cut to `ReadCap` with a marker, fenced, through `forge.Redact` | `reads_per_turn` reached. No worker transcript, no file of a host, no value of a `*_env` or `key_*` key, no token, no notifier target is served |
-| `fanin_docs` (`query` or `page`) | read | the embedded user docs and specs: a search with anchors, or one page section | as above |
+| `fanin_docs` (`query` or `page`) | read | the embedded user docs and specs: a search with anchors, or one page section | as above; the typed error `unavailable` until slice 21 embeds the docs |
 | `fanin_files` | read | lists the turn's own files | never |
 | `fanin_propose(kind, target, values, why, not_recommended)` | propose | stores one proposal after the real command's request check | the kind is not in `assistant.Proposable`; the check refuses; `cards_per_turn` reached |
-| `fanin_propose_task(project, shape, title, text, after, priority, labels, files)` | propose | stores a task draft | intake's flag check refuses; `files` names a file that is not this turn's |
+| `fanin_propose_task(project, shape, text, after, priority, labels, files)` | propose | stores a task draft | intake's flag check refuses; `files` names a file that is not this turn's |
 | `fanin_propose_setting(project, key, value, why, not_recommended)` | propose | stores a setting proposal with the value it read | the key is not in `assistant.SettableKeys`; the limit check refuses |
 | `fanin_propose_changeset(ops, groups, why)` | propose | stores a change set after `changeset.Check` and a dry run | a check fails; the op limits |
 | `fanin_propose_analysis(project, question)` | propose | stores a "start analysis" proposal | `analyses_per_day` reached; an unknown project |
@@ -413,6 +474,8 @@ answers 200 (AS-23).
   the golden: the model sets it on a card the owner asked for and the turn advises against. It is stored on the
   proposal. No other propose tool and no result tool of an analysis has the argument (there it is an unknown argument,
   -32602), so such a proposal is never marked (AS-35).
+- `fanin_propose_task` has the fields the New task form sends (`wire.TaskRequest`): the text under its shape, `after`,
+  `priority`, `labels` and the files. It has no title: intake derives one, as for every task (AS-24).
 
 ### Never
 
@@ -437,24 +500,30 @@ routes below answer 404 for a proposal of the source `operator_run`.
 
 | Kind | Guard | Take runs |
 |---|---|---|
-| answer | question id and task revision (`owner.Ref`) | `Answer` |
-| a task command | task revision | the command |
-| a queue command | the project's queue revision | a queue batch of one op |
+| answer | question id and task revision (`owner.Ref`) | `Answer`. Refused, at propose and at take, when the option runs a go or a cancel (a gated question's go, a stuck question's `cancel`, a mockup's reject): those are the kinds `go` and `cancel` |
+| a task command (`resume`, `release`, `widen scope`, `lane`, `expedite`, `edit task`, `supersede`) | task revision | the command |
+| a queue command (`priority`, `move`: the ops `model.QueueBatch` has) | the project's queue revision | a queue batch of one op |
+| `retry gate`, `mark done` | question id and task revision (`owner.Ref`) | `Answer` with that option on the task's stuck question, or `mark done` on a result question (AS-46). Neither is a command of its own today, so the proposal is refused when the task has no such question |
 | a hold or project command | the hold's or the project's state as read | the command |
 | `go` | task revision and the PR head | `RequestGo`: the proposal is `pending` with the confirmation id |
 | `cancel` | task revision | `RequestCancel`: `pending` |
-| task draft | none | nothing by itself: the UI opens the New task form prefilled; the form's `POST /api/v1/tasks` carries `proposal=<id>` and marks it `taken` with the task id |
-| setting | the effective value read | `SetProjectLimit` |
+| task draft | none | nothing by itself: the UI opens the New task form prefilled; the form's `POST /api/v1/tasks` carries `proposal=<id>` and marks it `taken` with the task id. `take` on it is 409 and names the form. `proposal` is accepted only on the owner tier and only for an `open` task draft: anything else refuses the create with 409 and queues nothing |
+| setting | the effective value read | `SetProjectLimit`, with the guard as the precondition of [the setting path](#how-an-owner-setting-takes-effect) |
 | change set | the queue revision of each project | `ApplyChangeSet` |
 | start analysis | none | intake of an analysis task with `origin_thread` and the label `assistant` |
 
-- `POST /api/v1/proposals/{id}/take` is an owner command: owner tier, the cross-site rule of ADR-0008, refused
-  for the turn, operator and queue tokens. The command runs with the actor `owner`; its events carry
-  `proposed_by` (`assistant` or `operator`), `proposal` and `via=card` (AS-28).
-- The guard is checked inside the command's transaction. A mismatch sets `stale` with what changed and runs
-  nothing (AS-29).
-- A single command the service refuses sets `refused` with the command's message; nothing else changes. A change set is
-  never `refused`: AS-41 names its states (AS-30).
+- `POST /api/v1/proposals/{id}/take` is an owner command: owner tier, the cross-site rule of ADR-0008, refused for the
+  turn, operator and queue tokens. The command runs with the actor `owner`; its events carry `proposed_by`
+  (`assistant` or `operator`), `proposal` and `via=card` (AS-28). `take` applies the checks the command's own route
+  makes before its service: for a go or a cancel the confirm credential must be configured (`confirmReady`), and a
+  command that starts work is refused during a drain (`StartsWork`).
+- The guard is checked inside the command's transaction. A mismatch sets `stale` with what changed and runs nothing
+  (AS-29). The one exception is a setting: its command reconfigures the scheduler before it writes, so its guard is
+  checked under the lock of the setting path, and the proposal's state is written in that path's transaction.
+- A single command the service refuses sets `refused` with the command's message; nothing else changes. A change set
+  is never `refused`: AS-41 names its states (AS-30). Only a refusal counts: the errors the command's route answers
+  with 400, 404 or 409. Any other error (a store or delivery failure, a scheduler that does not take a setting) is
+  returned and leaves the proposal `open`.
 - **Every state and every action** (AS-31, AS-33, AS-34). A row is a state, a cell is what the action does there. "409"
   is a refusal that names the state and changes nothing. A change set has its own tables (AS-41).
 
@@ -473,9 +542,9 @@ routes below answer 404 for a proposal of the source `operator_run`.
   denial or an expiry. Today a confirmation expires only when someone tries to answer it; so the scheduler's reconcile
   pass calls `owner.ExpireConfirmations`, which closes every pending one past `ExpiresAt` as `expired`. A card nobody
   approves leaves `pending` at the latest one pass after the expiry (AS-32).
-- `POST .../proposals/{id}/look` re-reads a `stale` proposal by code: when the request check passes and the
-  values still mean the same, it is `open` with the new guard; else it is `dismissed` with the reason. No model
-  runs (AS-33).
+- `POST .../proposals/{id}/look` re-reads a `stale` proposal by code: when the request check passes on the stored
+  values, and for an `answer` the same question is still open with the same options, it is `open` with the new guard;
+  else it is `dismissed` with the reason. No model runs (AS-33).
 - `POST .../proposals/{id}/dismiss` and `POST .../proposals/{id}/undo` (the inverse the command answered: a queue
   batch's undo batch, a limit's previous value; guarded as UI-R31) are owner commands. Undo changes no state: it marks
   the result `undone`. `undo` takes `project`, required for a change set and refused for every other kind. What both
@@ -497,19 +566,27 @@ setting wins over the config file.
   `/api/v1/projects/{p}/limits/{key}`; the answer holds the value and source before and after. Both run through [the
   one path of an owner setting](#how-an-owner-setting-takes-effect), so the scheduler holds the value before the row
   exists. CLI `fanin limit [show|set|reset] <project> <key> [value]`, with `Bash(fanin limit *)` in the worker deny
-  list. Owner commands: the queue token, a worker, the turn and operator tokens are refused (AS-71).
+  list. Owner commands: the queue token, a worker, the turn and operator tokens are refused (AS-71). A value outside
+  the range or an unknown key is 400, an unknown project 404. A reset with nothing stored answers the unchanged value
+  and appends no event. `DELETE` also takes a project that left the config while a setting of it is stored. A project
+  with `loop: bash` is refused, naming `loop`: the bash orchestrator does not read the published config. A project
+  whose file sets no `max_active_prs` has the value admission uses for it today; the read, the event and the card show
+  that value as the file's.
 - **The read** (AS-71). `GET /api/v1/limits` (an owner read; optional query `project`) answers one row per project and
-  key: the effective value, its source (`file` or `set`), the file's value, and the error of AS-75 when it holds. A
-  stored setting of a project that is not in the config is a row with `applied: false`: the snapshot has no such
-  project and cannot show it. `fanin limit show [project]` prints these rows as "value (file)" or "value (set here)";
-  the snapshot's `project_info` carries value and source of each configured project. `fanin config effective` loads
-  the files without the daemon (`cmd/fanin/cmd_config.go`) and cannot know a setting: it prints the file's values as
-  today, and `docs/user/configuration.md` says at the two keys that `fanin limit show` prints what runs.
+  key: the effective value, its source (`file` or `set`), the file's value, the value and source before the last set
+  (the setting's row keeps them, so Settings can offer Undo after the page was loaded again), and the error of AS-75
+  when it holds. A stored setting of a project that is not in the config is a row with `applied: false`: the snapshot
+  has no such project and cannot show it. `fanin limit show [project]` prints these rows as "value (file)" or "value
+  (set here)"; the snapshot's `project_info` carries value and source of each configured project. `fanin config
+  effective` loads the files without the daemon (`cmd/fanin/cmd_config.go`) and cannot know a setting: it prints the
+  file's values as today, and `docs/user/configuration.md` says at the two keys that `fanin limit show` prints what
+  runs.
 - **The setting wins.** The two keys are read from the project of the published config at about thirty places in
   `sched`, `api` and `cmd/fanind`. The override is therefore applied once, where that config is published, and no
   reader changes: `config.ApplyLimits` (pure, `internal/config/limits.go`; `owner` imports no `config` today and need
   not) returns the config with the two keys of each project replaced by its settings and `Project.LimitSource` filled
-  per key. It is one of the two overlays of the path linked above. A config reload does not remove a setting (AS-71).
+  per key with the source and the file's value (a field no YAML key fills). It is one of the two overlays of the path
+  linked above. A config reload does not remove a setting (AS-71).
 - **Refusals** (AS-72): the value is checked by the config's own project validation run on the effective project
   (`internal/config/lanes.go`, rule `lanes`). So a project with `serial_parallel: lanes` refuses a `max_parallel`
   other than its lane count and a `max_active_prs` below it, with the sentence "shop runs in lanes: change the lanes
@@ -528,15 +605,18 @@ setting wins over the config file.
   `fanin limit reset`; the file's value is not used as a silent default. When the settings cannot be read at all,
   nothing is published: a start fails, a reload is refused and leaves the running config, and a set or reset is
   refused, each naming the cause. A setting for a project that left the config is kept, not applied and listed by the
-  read.
+  read. A set whose result would mark the changed key is refused; a reset is never refused because of a mark, so one
+  stored key cannot block the repair of another.
 
 ## Change set
 
 `internal/changeset` (pure functions) and `owner.ApplyChangeSet`.
 
 - **Ops**: `move` and `priority` (the queue batch's ops), `lane`, `after` (set the waits), `scope` (set
-  `allowed_paths`), `model`, `add` (a task draft with a local name other ops may refer to). No `go`, no
-  `cancel`, no delete: such an op is refused by `Check` (AS-36).
+  `allowed_paths`), `model`, `add` (a task draft with a local name other ops may refer to). No `go`, no `cancel`, no
+  delete: such an op is refused by `Check` (AS-36). `scope` replaces the task's `allowed_paths` and appends
+  `task_edited` with the field `model.EditFieldScope`, new beside `EditFieldModel` and `EditFieldAfter`, which the
+  `model` and `after` ops use.
 - **Groups**: every op is in one group; a group has a title and optionally the decision it hangs on.
 - **Limits**: at most `model.MaxQueueBatchOps` (200) ops per project and `changeset.MaxOps` (400) per set
   (AS-37).
@@ -545,12 +625,17 @@ setting wins over the config file.
   project (a wait never crosses projects, as `intake` has it); an `after`, `scope` or `model` op names a task that never
   started, the rule every task edit has today (IN-8, `Tx.Started`): a queued task with an earlier run is refused. It
   answers each refused op with its reason (AS-38).
-- `DryRun` applies the selected ops in a transaction that is rolled back and answers: ops applied and refused,
-  ready tasks before and after, whether the fix lane changed, the queue revision it would leave. The numbers come
-  from the scheduler's readiness rule (`model.Admit` and the liveness inputs the snapshot uses), not from the
-  proposal (AS-39).
+- `DryRun` applies the selected ops in a transaction that is rolled back and answers: ops applied and refused, ready
+  tasks before and after, whether an op names a task of the fix lane, the queue revision it would leave. The numbers
+  come from the scheduler's readiness rule (`model.Admit` and the liveness inputs the snapshot uses), not from the
+  proposal (AS-39). That rule lives in `sched` and `api`, which `changeset` and `owner` may not import: `changeset`
+  declares a port (`changeset.Readiness`) that `cmd/fanind` wires to the rule the snapshot uses
+  (`internal/api/snapshot_piles.go`), and it is asked inside the transaction. The dry run of the whole set is stored
+  on the row when the set is proposed and at each Re-check, with the dropped ops and their reasons; the card shows
+  that one. No route computes a dry run for a selection: `take` runs it on the selected ops first and applies nothing
+  when it refuses one.
 - **Selection.** `take` carries the selected op ids. An op whose dependency is not selected is refused with the
-  dependency named; nothing applies (AS-40).
+  dependency named; nothing applies (AS-40). An empty selection is 400 and changes nothing.
 - `ApplyChangeSet` runs the selected ops of one project in one store transaction, guarded by that project's queue
   revision: all apply or none. Each op appends the event its single command appends. A set over several projects
   applies project by project, in name order; a project that refuses does not stop the next. `take` first stores the
@@ -559,15 +644,18 @@ setting wins over the config file.
   the mark is set, a second `take`, Re-check, Dismiss and Undo answer 409 "apply in progress". A close of AS-6 or
   AS-47 that meets the mark leaves the row alone; the transaction that clears the mark (the last project's, or the
   repair at a daemon start) reads the source and, when its thread is closed or its task has ended, applies that
-  close's rule to the row at once. So no close needs a later pass.
+  close's rule to the row at once. So no close needs a later pass. The queue revision moves today only with the state,
+  rank, priority, fix lane, waits and project of a queued task (migration 0079). Slice 15 extends that trigger to
+  `lane`, `allowed_paths` and `owner_model`, so the guard and the inverse of a `lane`, `scope` or `model` op see a
+  later edit; the queue batch's own Undo then refuses after such an edit too.
 - **Project results** (AS-41). Every project of the set has one result on the row:
 
   | Result | Meaning |
   |---|---|
-  | none | not tried yet, or its refusal was re-checked before any project applied |
+  | none | not tried yet; or its refusal was re-checked before any project applied; or nothing of it was selected and no project has applied yet |
   | `applied` | its selected ops are in the queue; the row holds the revision it left, the inverse and the number of tasks added. An Undo adds `undone` and keeps the result |
   | `refused` | its queue moved or an op was refused; the row holds the message. Its selected ops are the **rest**. The mark `rechecked` beside it says that a Re-check went over the rest after the refusal |
-  | `dropped` | none of its ops was selected, or its rest was dismissed or re-checked away |
+  | `dropped` | none of its ops was selected and another project applied (written in that project's transaction), or its rest was dismissed or re-checked away |
 
   The state is `changeset.State(results)`, a pure function of **all** projects of the set, never only of those the
   last `take` tried:
@@ -581,10 +669,11 @@ setting wins over the config file.
   | at least one | none `refused` | `taken` |
 
   A set that came back from `stale` can so hold `dropped` projects beside projects without a result and is `open`. A
-  `take` gives every project a result, so a project without one beside an `applied` one exists only while the mark
-  `applying` is set. An undone project still counts as `applied`. So once one project is applied the set is
-  `partly_applied` or `taken` and never `open`, `stale` or `dismissed` again, whatever a later `take`, Re-check or
-  Dismiss does. Ops the owner did not select are dropped with the first project that applies.
+  project without a result beside an `applied` one exists only while the mark `applying` is set: the transaction of
+  the first project that applies drops every project with nothing selected, and the repair at a daemon start does the
+  same. An undone project still counts as `applied`. So once one project is applied the set is `partly_applied` or
+  `taken` and never `open`, `stale` or `dismissed` again, whatever a later `take`, Re-check or Dismiss does. Ops the
+  owner did not select are dropped with the first project that applies.
 - **Every state and every action of a change set** (AS-41, AS-42, AS-34). "409" names the state and changes nothing.
 
   | State | `take` | Re-check (`POST .../rebase`) | `dismiss` | `undo` of a project |
@@ -625,9 +714,12 @@ slots.
   `.../result/cards`; a run that is not a lane run gets 403 there): `fanin_result_decisions` (at most 5, each a
   question, a recommendation `yes` or `no`, one line why), `fanin_result_changeset` (one set whose groups may name a
   decision) and `fanin_result_cards` (at most 5 follow-up cards: a `cancel` of a queued task or a setting of
-  `SettableKeys`, each with one line why and optionally the decision it hangs on). A follow-up card is what a change set
-  may not hold (AS-36). All run the checks a proposal gets. An invalid part ends the analysis as a contract violation,
-  as `AnalysisViolationDetail` does today (AS-45).
+  `SettableKeys`, each with one line why and optionally the decision it hangs on). A follow-up card is what a change
+  set may not hold (AS-36). All run the checks a proposal gets. The parts are stored in `analysis_parts` (task, run,
+  kind, body, and per follow-up card its decision and later its proposal id or the reason of its refusal), built in
+  slice 18 beside `analysis_decisions`. An invalid part is answered 400 and stored there as a violation; when the run
+  reports, `finishAnalysis` (`internal/sched/shape_analysis.go`) ends the analysis as the contract violation
+  `AnalysisViolationDetail` names today (AS-45).
 - A finished lane analysis (AS-76) with at least one typed part moves to `needs_owner` with one question of the kind
   `model.QuestionAnalysisResult` (owner-only under every policy) and stores the change set as an `open` proposal with
   the source `analysis`. The task read serves the decisions, their answers, the proposal and the follow-up cards. The
@@ -644,12 +736,14 @@ slots.
   slice 18. The table `decisions` is not used: it holds what a worker decided through `fanin_decide`, and a merge
   confirms it, which an analysis never has. The proposal's default selection follows the answers by code. An answer can
   be changed until the question closes; for a decision a follow-up card was already made from, a change is 409 (AS-47).
-- **The task commands while the result waits** (AS-46). The result question has no options and no worker to deliver an
-  answer to. `Answer` on a question of the kind `QuestionAnalysisResult` (the route, `fanin answer`, the owner MCP's
-  answer tool, an `answer` card) is refused with `owner.ErrResultQuestion`, which names the result page, the decision
-  route and `mark done`; nothing is recorded and the question stays open. `resume`, `release` and `retry gate` are
-  refused with the same error: the run is over, and another analysis starts from a card. `mark done` and `cancel` are
-  the two task commands that work, as below.
+- **Leaving early** (AS-46). `mark done` and `cancel` are no commands of their own today: they are options of a stuck
+  question (`StuckMarkDone`, `StuckCancel` in `internal/owner/stuck_command.go`). The result question therefore
+  carries exactly these two options, and `Answer` runs them with the code the stuck question uses. The route, `fanin
+  answer` and the owner MCP's answer tool work as for any question, and the result page shows the options as "Mark
+  done" and "Cancel task". An answer with another option or with text is the refusal `Answer` gives today. `resume`,
+  `release` and `retry gate` on a task whose open question is of the kind `QuestionAnalysisResult` are refused with
+  `owner.ErrResultQuestion` (409), which names the result page: the run is over, and another analysis starts from a
+  card.
 - **Follow-up cards** become proposals of the source `analysis` by code, once: with a set, when it reaches `taken` with
   at least one applied project that was not undone (also when the rest of a `partly_applied` set is dismissed or
   re-checked away), and not before; without a set, when the decision they hang on is answered yes (at once when they
@@ -659,7 +753,7 @@ slots.
 - **What closes the question** (AS-47): the result is settled when its set, if any, is `taken` or `dismissed` (a
   `stale` or `partly_applied` one is not); when, without a set, every decision is answered; and when every follow-up
   proposal has left `open` and `stale` (a `pending` cancel counts as settled). Then code closes the question and ends
-  the task `done`. The owner can always leave earlier with the task commands of today: `mark done` and `cancel` close
+  the task `done`. The owner can always leave earlier with the question's two options: `mark done` and `cancel` close
   the question, set the task's `open` and `stale` proposals `expired` and a `partly_applied` set `taken` with its rest
   dropped; no follow-up card appears after them.
 - No model run starts between the analysis's end and the apply. A turn asked about the result reads it (AS-48).
@@ -679,9 +773,11 @@ slots.
   `max_parallel`, `return_slots` or `fix_lane_slots` and no `max_active_prs` (it opens no PR); it is no holder of a
   `serial` project, of a lane of `serial_parallel: lanes` or of the `disjoint` overlap check, and it is never what
   another task waits on. A full project still starts its analysis; a running analysis changes nothing in how its
-  project fills. In the slot stats it opens no slot span, so a host is never shown above its capacity; it counts in the
-  peak of live runs. An error of the lane fill starts no lane task in that step and is logged; the project fills run as
-  usual.
+  project fills. In the slot stats it opens no slot span, so a host is never shown above its capacity; it counts in
+  the peak of live runs. An error of the lane fill starts no lane task in that step and is logged; the project fills
+  run as usual. A lane run has slot 0, which the store reads as no slot (`requireNoLiveRun`). A lane task and its run
+  are left out of its project's liveness input (`livenessInput`), so a waiting analysis hides no deadlock and a
+  running one clears no stall, and out of the host's `used` count in the snapshot.
 - **One at a time** (AS-78): the lane holds one task across all projects. Waiting lane tasks start oldest first
   by creation. A waiting one has the wait kind `analysis_lane` naming the holder ("waits on shop-512: the
   analysis lane is busy").
@@ -739,10 +835,12 @@ slots.
   | settings an administrator manages on the worker's host | they still apply and no flag removes them; the routes and the guard hook hold whatever they allow |
 - **What the run can do.** Writable is only `<run dir>/result/`, which `Prepare` creates on the worker's host; the
   result file goes there. Bash runs only what the CLI itself knows as read-only (`git log`, `git diff`, `git show`,
-  `grep`, `find`, `ls`, `cat` and the like) and only on paths of the worktree; a redirect into a file,
-  `git diff --output`, `git fetch`, `git commit` and an interpreter are denied. No Bash allow rule is written:
-  `Bash(git diff:*)` would allow `--output`. The worktree is made from a freshly fetched base, so the run needs no
-  fetch. The task has no `allowed_paths`; a reported PR or branch is the contract violation that exists (AS-79).
+  `grep`, `find`, `ls`, `cat` and the like) and only on paths of the worktree; a redirect into a file, `git diff
+  --output`, `git fetch`, `git commit` and an interpreter are denied. No Bash allow rule is written: `Bash(git
+  diff:*)` would allow `--output`. The worktree is made from a freshly fetched base, so the run needs no fetch. The
+  task has no `allowed_paths`; a reported PR or branch is the contract violation that exists. For a lane task
+  `done_pr` ends in `needs_owner` like the other violations and nothing is gated: today `finishAnalysis` gates such a
+  PR, and `gating` does not leave the lane (AS-79).
 - **The prompt, for both forges** (AS-79). Today `promptName` (`internal/sched/dispatch_spawn.go`) gives an analysis
   `worker-analyze` on GitHub and `worker-gitea-analyze` on Gitea. Both tell the run to fetch, to search through a
   subagent, to write the result into the scratchpad or a temp directory and, through the part `owner-input`, to ask
@@ -750,10 +848,15 @@ slots.
   then answers one of two new templates, `worker-analyze-readonly.md` and `worker-gitea-analyze-readonly.md`
   (`prompt.WorkerAnalyzeReadOnly`, `prompt.WorkerGiteaAnalyzeReadOnly`, both in `prompt.Names`, each with a golden).
   Each is its forge's analysis template with the same changes: no fetch step; grep and the read tools, no subagent;
-  the result file goes to `{{RESULT_DIR}}` (a new variable of `prompt.Vars`, the run's `result/`); the run reads the
-  project's `CLAUDE.md` first (no settings source loads it); no verify step; and the part `owner-input` is left out,
-  so a run that cannot go on reports `blocked` through `fanin_report`. The GitHub variant also names no issues and PRs
-  to read: the run has no forge command. The Gitea variant keeps its hard limits part.
+  the result file goes to `{{RESULT_DIR}}`, the run's `result/` (the prompt is rendered before the run has an id, so
+  the render writes `prompt.ResultDirMarker`, `Files.Prepare` answers the path as `RunPaths.ResultDir` and the launch
+  puts it in place of the marker); the run reads the project's `CLAUDE.md` first (no settings source loads it); no
+  verify step; and the part `owner-input` is left out, so a run that cannot go on reports `blocked` through
+  `fanin_report`. The GitHub variant also names no issues and PRs to read: the run has no forge command. The Gitea
+  variant states the host limits (no deploy, no `sudo`, no `ssh`, nothing under `secrets/`) in its own text and does
+  not include `hard-limits-hosts`, which tells a worker how to merge, rebase and push. A `ReadOnly` render also takes
+  none of the blocks that are appended to a worker prompt and name what the mode denies: the PR rules, Series
+  (`fanin_reserve`), Shared ("you may change these files") and the remote-host note (`fanin_push`).
 - **The result file** (AS-79). `fanin_report` reads the result file and its attachments in the MCP server's process
   (`faninmcp.Client.Report`); that is no tool call, so no rule of the mode covers it. For a `ReadOnly` run
   `Files.Prepare` writes `FANIN_RESULT_DIR` (`faninmcp.EnvResultDir`) into the server's environment in the run's MCP
@@ -764,12 +867,10 @@ slots.
 - **The worker host** (AS-80): the lane is one slot on top of the project slots, so it reads no slot count of the
   host. The count fanind has (`capacity_changed`, `cmd/fanind/capacity.go`) is the sum of the projects'
   `max_parallel`; a host whose projects are full still starts the analysis, and carries at most one run above that
-  sum. A lane task waits for its host only while the host is unreachable: the state of its tunnel
-  (`hosttunnel.Supervisor.State`, handed to the scheduler as a dependency) is not `up`. The wait kind is
-  `analysis_host`, naming the host and the cause; each scheduler step looks again, the reconcile pass at the latest.
-  The control host is always reachable. A host without a tunnel has no known state: the run is started like any worker
-  run. A start that meets a network outage is requeued behind `spawn_retry` as any task is (SP-32) and gives the lane
-  slot back.
+  sum. Every `loop: fanin` project runs on the control host today: the scheduler refuses one on a remote host
+  (`sched.ErrRemoteHost`). So the lane reads no host state and has no wait for a host; that wait comes with the
+  scheduling of remote hosts ([remote-hosts](remote-hosts.md)). A start that meets a network outage is requeued behind
+  `spawn_retry` as any task is (SP-32) and gives the lane slot back.
 - **Pause, holds, drain and quota** (AS-81): a paused project, a dispatch hold of the project, a daemon drain
   and the quota backoff start no lane task; the wait shows the same kind an ordinary task would show. A live
   analysis is held on the quota like any worker run, and the quota-aware dispatch gate with `quota_fallback`
@@ -783,12 +884,12 @@ slots.
   `LaneOccupantsByProject`: a holder without a live run while a lane task waits is freed.
 - **Time cap** (AS-83): `analysis_minutes` (45, ceiling 120) of wall time; at the cap the run is stopped and the
   task ends `failed` with the reason. It is not started again by fanind.
-- **How it shows** (AS-84): the snapshot gains `analysis_lane` (slots, the holder with project and since, the
-  waiting tasks in order). `fanin status` prints `analysis lane: shop-512 running 6m (1 waiting)` or
-  `analysis lane: free`; `fanin why` answers the codes `analysis_lane` and `analysis_host`. The Queue view shows
-  one line above the project lists ("Analysis lane · 1 slot for all projects": the holder, then the waiting
-  ones) and the chip "analysis lane" on the task's row in its project, where it has no pick number. The pipeline
-  lane head of the holder's project shows the chip "⟳ analysis". The thread's line names the lane.
+- **How it shows** (AS-84): the snapshot gains `analysis_lane` (slots, the holder with project and since, the waiting
+  tasks in order). `fanin status` prints `analysis lane: shop-512 running 6m (1 waiting)` or `analysis lane: free`;
+  `fanin why` answers the code `analysis_lane`. The Queue view shows one line above the project lists ("Analysis lane
+  · 1 slot for all projects": the holder, then the waiting ones) and the chip "analysis lane" on the task's row in its
+  project, where it has no pick number. The pipeline lane head of the holder's project shows the chip "⟳ analysis".
+  The thread's line names the lane.
 
 ## Budgets and settings
 
@@ -804,46 +905,61 @@ slots.
 | `turns_per_thread` | 30 | 60 | the thread closes |
 | `analysis_minutes` | 45 | 120 | AS-83 |
 
-- Every key is an integer of at least 1 and at most its ceiling; anything else is a config error naming key,
-  value and fix, or `ErrInvalidSetting` for an owner setting. "Per day" is the 24 hours before now on the
-  injected clock, counted from events (AS-49).
+- Every key is an integer of at least 1 and at most its ceiling; anything else is a config error naming key, value and
+  fix, or `ErrInvalidSetting` for an owner setting. "Per day" is the 24 hours before now on the injected clock,
+  counted from events: `turns_per_day` counts `assistant_turn_started`, one per turn also after a re-selection, and
+  the next free turn is 24 hours after the oldest of them; `analyses_per_day` counts the creation events of the tasks
+  of AS-44 (AS-49).
 - Owner settings (rows of `owner_settings`, the order of the autopilot's): `enabled`, `limits`, `engine` (the default,
   among selectable engines), `external` (`off`, `manual`, `auto`) and `usd_per_day` per external engine. Config only:
-  `engines` (kind, URL, model, location, key, context, pictures), `fallback`, `idle_close`. Routes `GET
-  /api/v1/settings` gains `assistant` (effective values and sources, ceilings, the engines with location, probe state,
-  "key: set", cost spent, turns used); `PUT` and `DELETE /api/v1/settings/assistant`. CLI `fanin assistant
-  [show|set|reset|probe]`. A set or reset takes the path below. When the settings cannot be read, nothing is
-  published: a start fails and a reload or a set is refused. A stored setting the config no longer accepts (an
-  `engine` that left the config) is marked by the overlay (`Assistant.SettingError`): then no turn starts, the turn
-  routes answer the error with the key and `fanin assistant reset`, and no lane task starts (AS-50).
+  `engines` (kind, URL, model, location, key, context, pictures), `fallback`, `idle_close`. The keys of the routes and
+  the CLI are `enabled`, `engine`, `external`, `limits.<name>` and `engines.<name>.usd_per_day`; an unknown key or a
+  bad value is 400. `external` other than `auto` is refused while the effective default engine is external, naming
+  `engine`. `GET /api/v1/settings` gains `assistant`: the effective values with their sources and ceilings, `fallback`
+  and `idle_close`, the turns and analyses used in the last 24 hours, and per engine its name, kind, model,
+  `again_models`, location, pictures, whether it is selectable (else the reason) and auto-eligible, the probe state
+  with its time and failed cases, `probing`, "key: set", `usd_per_day` with its source and the cost spent, and from
+  slice 22 the p50 first text and the turn count of 14 days. Routes `PUT` and `DELETE /api/v1/settings/assistant`. CLI
+  `fanin assistant [show|set|reset|probe]`. A set or reset takes the path below. When the settings cannot be read,
+  nothing is published: a start fails and a reload or a set is refused. A stored setting the config no longer accepts
+  (an `engine` that left the config) is marked by the overlay (`Assistant.SettingError`): then no turn starts, the
+  turn routes answer 409 with the key and `fanin assistant reset` (a reset is never refused because of the mark), and
+  no lane task starts (AS-50).
 
 ### How an owner setting takes effect
 
 A setting that replaces a config value (the two project limits; `assistant.enabled`, `limits`, `engine`, `external`
-  and an engine's `usd_per_day`) is applied where the config is published, never at a reader. The scheduler does not
-  read `config.Live`: it holds its own copy (`sched.Deps.Config`), taken at start and replaced only by
-  `Scheduler.Reconfigure` (`internal/sched/reconfigure.go`). So one path serves every reader (AS-50, AS-71, AS-73):
+and an engine's `usd_per_day`) is applied where the config is published, never at a reader. The scheduler does not
+read `config.Live`: it holds its own copy (`sched.Deps.Config`), taken at start and replaced only by
+`Scheduler.Reconfigure` (`internal/sched/reconfigure.go`). So one path serves every reader (AS-50, AS-71, AS-73):
 
-- **Overlays.** `reload.Service` keeps the config as loaded (the base) beside `Live` and gains `Overlays`: pure
-  functions that take a config and the stored settings (`config.Settings`, plain values that `cmd/fanind` fills
-  through `owner`'s read) and return the config to publish. They are `config.ApplyAssistant` (slice 11) and
-  `config.ApplyLimits` (slice 12). `config.Assistant.External` is a field no YAML key fills, `off` in every loaded
-  config; the overlay sets it. The published config is the base with every overlay applied.
+- **Overlays.** `reload.Service` keeps the base beside `Live` (the config as loaded, after `KeepRestartOnly` and
+  before any overlay) and gains `Overlays`: pure functions that take a config and the stored settings
+  (`config.Settings`, plain values that `cmd/fanind` fills through `owner`'s read) and return the config to publish.
+  They are `config.ApplyAssistant` (slice 11) and `config.ApplyLimits` (slice 12). `config.Assistant.External` is a
+  field no YAML key fills, `off` in every loaded config; the overlay sets it. The published config is the base with
+  every overlay applied.
 - **Start and reload.** `cmd/fanind` builds the first published config this way before it makes `Live` and the
   scheduler. `Service.Reload` applies the overlays after `KeepRestartOnly` and before the hooks' `Check` and
-  `Reconfigure`. Its change list compares base with base, so a setting never shows as a changed key.
+  `Reconfigure`. Its change list compares base with base, so a setting never shows as a changed key. The first
+  capacity record (`cmd/fanind/capacity.go`) is made from the published config.
 - **Set and reset.** `Service.SetOwner(ctx, change)` holds the lock `Reload` holds (`Service.mu`), so a set and a
   reload never interleave, and keeps the order of a reload:
   1. It reads the stored settings, applies the change to that list in memory and builds the config to publish from the
-     base. A value the validation refuses ends here (AS-49, AS-72).
+     base. A value the validation refuses ends here (AS-49, AS-72). The change carries its precondition (the
+     `if_value` of a limit route, the guard of a setting card), checked here, and the extra writes of step 3 (a card's
+     state).
   2. `Sched.Reconfigure(ctx, cfg)`. A refusal (`sched.ErrLoopBusy` when the loop does not take it within `ReloadWait`,
      or a context that ended) ends here: no row and no event are written, nothing changed, and the route answers 409
      with the scheduler's message, as a refused reload does (`reload.ErrRefused`). Without a scheduler this step is
      skipped.
-  3. It writes the row and the event in one store transaction (`owner`). If that fails, `Reconfigure` is called with
-     the config published before and the error is returned. If that fails too, the error names both and `fanin config
-     reload`, which always publishes the files plus the stored rows.
-  4. `Live.Set(cfg)`. The reload hooks are not called: the forge hook reads none of these keys.
+  3. It writes the row and the event in one store transaction (`owner`): `project_limit_set`, or
+     `assistant_setting_set` with the key and the value before and after. If that fails, `Reconfigure` is called with
+     the config published before, on a context that outlives the request (`context.WithoutCancel`), and the error is
+     returned. If that fails too, the error names both and `fanin config reload`, which always publishes the files
+     plus the stored rows.
+  4. `Live.Set(cfg)`, then the service's `Applied`, which records the capacity as after a reload. The reload hooks are
+     not called: the forge hook reads none of these keys.
 - **Readers.** Slices 4, 7 and 17 read the published config from their first day; before slices 11 and 12 it equals
   the files. So no slice wires a setting into a reader, and the readers do not depend on the order of 11, 12 and 17.
 
@@ -852,41 +968,44 @@ A setting that replaces a config value (the two project limits; `assistant.enabl
   | `max_parallel`, `max_active_prs`, `LimitError` | admission and the other readers in `sched` | `Deps.Config`, after `Reconfigure` |
   | the same with `LimitSource` | `project_info`, the limit read, `fanin_propose_setting` | `Live.Current` |
   | `analysis_minutes`, `Assistant.SettingError` | the lane fill and the lane's time cap (slice 17) | `Deps.Config`, at each check |
-  | `enabled`, `engine`, `external`, `usd_per_day`, `tokens_per_turn`, `seconds_per_turn`, `invalid_calls_per_turn`, `turns_per_day`, `turns_per_thread` | `Select` and the runner (slice 7) | `Live.Current` at the turn's start; a running turn keeps what it started with |
-  | `reads_per_turn`, `cards_per_turn`, `analyses_per_day` | the Toolbox (slice 4) | the limits the runner binds it to for the turn (`Toolbox.Bind(turn, limits)`); the tool routes and the in-process call read that binding |
+  | `enabled`, `engine`, `external`, `usd_per_day`, `tokens_per_turn`, `seconds_per_turn`, `turns_per_day`, `turns_per_thread` | `Select`, the runner (slice 7) and the probe (slice 9) | `Live.Current` at the turn's start; a running turn keeps what it started with |
+  | `reads_per_turn`, `cards_per_turn`, `analyses_per_day`, `invalid_calls_per_turn` | the Toolbox (slice 4) | the limits the runner binds it to for the turn (`Toolbox.Bind(turn, limits)`); the tool routes and the in-process call read that binding |
 
 ## Stats
 
 [stats](stats.md) gains the measures below. Each is computed when it is read, from the events of "Threads and turns"
-  and the attr `via`, as percentiles are computed from `task_facts`: no derived row is stored, so update equals
-  rebuild, and no measure reads a thread, turn or proposal row, which go with their thread (AS-8, AS-9). The events
-  stay 400 days (AS-1) (AS-51).
+and the attr `via`, as percentiles are computed from `task_facts`: no derived row is stored, so update equals rebuild,
+and no measure reads a thread, turn or proposal row, which go with their thread (AS-8, AS-9). The events stay 400 days
+(AS-1) (AS-51).
 
 | Event | Attrs | Appended by |
 |---|---|---|
 | `assistant_turn_started` | `turn`, `engine` | the runner, when the engine starts (slice 7) |
-| `assistant_turn_ended` | `turn`, `state`, `reason`, `engine`, `model`, `location`, `selection` (the selection reason), `fallback_from`, `tokens_in`, `tokens_out`, `cost_micro_usd`, `first_text_ms` (start to the first text; absent without text), `duration_ms`, `reads`, `cards`, `cannot` (the reason of the turn's last `fanin_cannot` call; absent without one). A turn that ends before an engine was selected has no `engine`, `model` and `location` | `Tx.EndAssistantTurn`, on every end state: the runner and the restart mark (slice 7), stop and close (slice 10) |
-| `assistant_proposed` | `proposal`, `kind`, `source` | `owner.Propose*` (slice 3), for the sources `assistant_turn` and `analysis` |
-| `assistant_proposal_ended` | `proposal`, `kind`, `source`, `state` (`taken`, `refused`, `dismissed`, `expired`) | `Tx.SetProposalState`, when a proposal of those two sources reaches an end state |
+| `assistant_turn_ended` | `turn`, `seq` (its number in the thread), `state`, `reason`, `engine`, `model`, `location`, `selection` (the selection reason), `fallback_from`, `tokens_in`, `tokens_out`, `cost_micro_usd`, `first_text_ms` (start to the first text; absent without text), `duration_ms`, `reads`, `cards`, `cannot` (the reason of the turn's last `fanin_cannot` call; absent without one). A turn that ends before an engine was selected has no `engine`, `model` and `location` | `Tx.EndAssistantTurn`, on every end state: the runner and the restart mark (slice 7), stop and close (slice 10) |
+| `assistant_proposed` | `proposal`, `kind`, `source`; `thread` and `turn` for a proposal of a turn, the task for one of an analysis | `owner.Propose*` (slice 3), for the sources `assistant_turn` and `analysis` |
+| `assistant_proposal_ended` | `proposal`, `kind`, `source`, `state` (`taken`, `refused`, `dismissed`, `expired`), `stale` (it was stale at least once: the row's `was_stale`, set by the same writer) and, for a task draft, `edited` (the queued text differs from the draft's) | `Tx.SetProposalState`, when a proposal of those two sources reaches an end state |
 | `assistant_marked_wrong` | `turn`, `engine` | the first `wrong` call of a turn (slice 10); a later call replaces the note and appends nothing |
 | `assistant_engine_probed` | `engine`, `model`, `location`, the result per case, `cost_micro_usd` | the probe (slice 9) |
+| `assistant_setting_set` | `key`, `before`, `after` | the setting path (slice 11); a daemon type like the six, pruned as daemon events are |
 
 | Measure | Derived from |
 |---|---|
-| `owner_commands` (`by=via`), `owner_commands_terminal` (`cli` plus `mcp`, lower is better) | the attr `via` (`ui`, `card`, `cli`, `mcp`) on every owner event, set by the route from the credential and the header `X-Fanin-Client` the CLI and the MCP servers send |
-| `assistant_turns` (`by=state`, `reason`, `engine`) | `assistant_turn_ended` |
+| `owner_commands` (`by=via`), `owner_commands_terminal` (`cli` plus `mcp`, lower is better) | the attr `via` (`ui`, `card`, `cli`, `mcp`) on every owner event, set by the route from the credential and the header `X-Fanin-Client` the CLI and the MCP servers send. An owner event is one appended by a command route of the owner or queue tier, whatever its actor's name; the `assistant_*` types are not counted. `via` is `card` for a take, the header's value for a bearer request (`cli` when the header is missing) and `ui` for a session or the proxy; it is an allowed attr of every event type. The two measures read the events the log still holds: a window that starts before the event retention answers `data_from` |
+| `assistant_turns` (`by=state`, `reason`, `engine`), `assistant_threads` | `assistant_turn_ended`; a thread is counted by its turn with `seq` 1 |
 | `assistant_fallbacks` (`by=reason`) | `assistant_turn_ended` whose `selection` is `quota`, `engine_down` or `cost` |
 | `assistant_cannot` (`by=reason`, lower is better) | `cannot` of `assistant_turn_ended` |
-| `assistant_cards` (`by=state`, and the share taken) | `assistant_proposed`, joined by `proposal` to `assistant_proposal_ended`; a proposal without an end event counts as `open` |
+| `assistant_cards` (`by=state`: `open`, `taken`, `refused`, `dismissed`, `expired`), `assistant_cards_taken_share`, `assistant_cards_stale_share`, `assistant_cards_edited` | `assistant_proposed`, joined by `proposal` to `assistant_proposal_ended` with its `stale` and `edited`; a proposal without an end event counts as `open` |
 | `assistant_wrong_ratio` (`by=engine`) | `assistant_marked_wrong` over the `assistant_turn_ended` events with the state `done` or `stopped`, per engine |
-| `assistant_first_text`, `assistant_done` (p50, p90, `by=engine`) | `first_text_ms` and `duration_ms` of the `assistant_turn_ended` events with the state `done`; nearest rank |
-| `assistant_tokens` (per turn p50, p90) | `tokens_in` plus `tokens_out` of `assistant_turn_ended` |
+| `assistant_first_text_p50`, `assistant_first_text_p90`, `assistant_done_p50`, `assistant_done_p90` (`by=engine`) | `first_text_ms` and `duration_ms` of the `assistant_turn_ended` events with the state `done`; nearest rank |
+| `assistant_tokens_p50`, `assistant_tokens_p90` (per turn), `assistant_tokens` (the sum) | `tokens_in` plus `tokens_out` of `assistant_turn_ended` |
 | `assistant_external_usd` | `cost_micro_usd` of `assistant_turn_ended` and `assistant_engine_probed` with the location `external` |
 
 The measuring rule (AS-70) reads `assistant_first_text` and the turn counts of 14 days from the same events. Each
-  request of a turn is also one row of the token ledger with the project `(assistant)`, the phase `assistant` and the
-  engine's name as its label ("Cost limit for paid engines"); the general measures `tokens` and `usd_eq` read those
-  rows, the measures of this table do not.
+request of a turn is also one row of the token ledger with the project `(assistant)`, the phase `assistant` and the
+engine's name as its label ("Cost limit for paid engines"); the general measures `tokens` and `usd_eq` read those
+rows, the measures of this table do not. The assistant's measures ignore the `project` filter: their events name none.
+A turn counts in the window of its end, a card in the window of its `assistant_proposed` and a wrong mark in the
+window of its turn's end, so no ratio passes 1. The task drill-down (`GET /api/v1/stats/tasks`) answers 400 for them.
 
 ## UI
 
@@ -895,11 +1014,18 @@ Views and states are in the [concept](../mockups/assistant/concept.md#the-views)
 - `#assistant` and `#assistant/<id>`; the nav entry "Assistant" on the desktop; the fifth tab "Ask" on phone and
   tablet (D27 as changed on 2026-12-22; five tabs of 64 px fit 320 px); the docked panel from 1100 px; "Ask about
   this" on the task page, a Needs-you item, a digest row, an operator run and a Stats measure.
-- The strip; the thread as `role="log"` with `aria-busy` while a turn runs; activity lines as a `role="status"`
-  line; the composer with the context chip, the engine choice, the picture button, Send or Stop.
+- The strip; the thread as `role="log"` with `aria-busy` while a turn runs; activity lines as a `role="status"` line;
+  the composer with the context chip, the engine choice, the picture button, Send or Stop. Under each answer the
+  Sources line from the read log, with "includes text from outside fanin" when the flag is set; "Ask again with ..."
+  with the offer's estimated cost; "This is wrong" with its optional note and "Look again". On the owner message its
+  pictures, and the line "A secret-like string was removed" when it was redacted.
 - The engine label on every answer (name, model, "leaves your hosts" for an external one, the cost for a paid
   one) and the fallback sentence; the failed turn with "Answer with <engine>" per selectable engine.
-- Every proposal state of this spec as a symbol and a word; focus moves to a card's result after a tap.
+- Every proposal state of this spec as a symbol and a word; focus moves to a card's result after a tap. A tap on Take
+  of a setting or of "Start analysis", and on Apply of a change set, first asks one confirmation in a sheet that names
+  the effect (no credential; go and cancel keep theirs). The "Start analysis" card shows the question, the project,
+  "at most N minutes" from `analysis_minutes`, that it runs in the analysis lane, and the analyses used of the day's
+  limit.
 - The change set card: counts, dry run, groups, selection with dependents, Apply with the count, stale with
   Re-check; partly applied with one line per project (applied with its Undo, or the refusal), Re-check and Dismiss for
   the rest and, once it is re-checked, Apply for the rest.
@@ -908,12 +1034,15 @@ Views and states are in the [concept](../mockups/assistant/concept.md#the-views)
 - The Needs-you item of a result that waits (the attention kind `analysis_result`): the reason chip "assistant:
   result", no answer form, and a link to the result page; the pipeline shows the task as one that asks, as it does for
   a question.
-- The Settings card "Assistant": on or off, the engines (location, probe state with "Run probe", key state,
-  cost meter and limit, the default), the three choices for external engines, the fallback order read-only, the
-  recommendation of the measuring rule, the budgets with ceilings and usage, the never list. The project rows of
-  Settings gain the two limits with their source, Reset and Undo.
-- The states empty, streaming, stopped, failed by each reason, long thread (the counter from 5 turns left),
-  closed thread.
+- The Settings card "Assistant": on or off, the engines (location, probe state with "Run probe", key state, cost meter
+  and limit, the default), the three choices for external engines, the fallback order read-only, the recommendation of
+  the measuring rule, the budgets with ceilings and usage, the never list. The project rows of Settings gain the two
+  limits with their source, Change (a number from 1 to the key's ceiling), Reset and Undo: no command exists only as a
+  card.
+- The states empty (the strip, the example questions and the line "It reads and proposes. You tap."), queued ("waits
+  behind the running turn"), streaming, stopped, failed by each reason, long thread (the counter from 5 turns left),
+  closed thread. In every failed state the view keeps the strip, the links to Needs you, Queue, Digest and New task
+  and the sentence "Everything a card does, these views do."
 - No sideways scroll at 390, 360 and 320 px, light and dark; 44 px targets on touch; render fixtures hold each
   state.
 
@@ -930,31 +1059,31 @@ next to a positive signal.
 | AS-3 | A token-like string in the owner's text is stored redacted and flagged |
 | AS-4 | An unknown context reference is dropped and reported; the turn starts with the rest |
 | AS-5 | One turn at a time; a second waits; a message to a thread with a queued or running turn is 409; one table row per thread state and action |
-| AS-6 | A thread closes by command, idle time (the reconcile pass) and turn cap; its `open` and `stale` proposals of the source `assistant_turn` expire, the rest of a `partly_applied` one is dropped (`taken`), a `pending` one and an analysis's proposal stay; it takes no turn |
+| AS-6 | A thread closes by command, idle time (the reconcile pass) and turn cap; its `open` and `stale` proposals of the source `assistant_turn` expire, the rest of a `partly_applied` one is dropped (`taken`), a `pending` one and an analysis's proposal stay; it takes no turn; a thread without a turn closes by idle time from its creation |
 | AS-7 | A restart marks a live turn `failed` (`restart`) and starts none |
-| AS-8 | Delete removes turns, files (an upload no message sent included) and the turn proposals that are neither taken nor pending; a taken proposal's events and an analysis's proposals stay |
+| AS-8 | Delete removes turns, files (an upload no message sent included) and the turn proposals that are neither taken nor pending; a taken proposal's events and an analysis's proposals stay; while a change set of the thread applies, delete is 409 |
 | AS-9 | The prune pass deletes a thread 30 days after it closed and no earlier, also with `event_retention: 0s` |
-| AS-10 | The reads serve threads, turns, proposal states, the analyses with that `origin_thread` and the strip; an unknown id is 404 |
+| AS-10 | The reads serve threads, turns, proposal states, the analyses with that `origin_thread` and the strip; an unknown id is 404; a turn is served with its notice, `retry_at`, engine label, read log, flags, files and offers, a proposal with the fields the read names |
 | AS-11 | The runner imports no adapter; the `cli` engine's argv equals the golden of the flag table (one MCP server, strict; `--tools ""`; `dontAsk`; no setting source; memory and instruction files off); its environment is `runtime.ChildEnv` plus exactly the turn token and the daemon URL; no name of `SecretEnvNames` is in it; no worker slot and no lease |
 | AS-12 | `cli`: with a file the turn has `--tools Read` and the file lies in its working directory, without one `--tools ""`; `openai` with pictures sends them as image parts; an upload belongs to its thread and has no turn until a message sends it; a file of another thread and one already sent are refused |
 | AS-13 | The prompt is template, typed references and fenced history; a worker's text in the store never appears in it; thread text appears in no other prompt (goldens) |
-| AS-14 | Chunks are stored before they are sent; the first stream event names the engine; a reconnect at an offset replays the rest exactly once; a stream over the cap is refused |
+| AS-14 | Chunks are stored before they are sent; the first stream event names the engine; a reconnect at an offset replays the rest exactly once; a stream over the cap is refused; the id of a text event names turn and offset, and another turn's id replays the current turn from 0; an activity line built by code is sent before the engine starts |
 | AS-15 | Stop cancels the engine and keeps the text; a queued turn stopped never starts; stop on an ended turn is 409 |
-| AS-16 | Markup in the answer is escaped; a reference resolves to a link; an unknown one is marked; no other link or image renders |
+| AS-16 | Markup in the answer is escaped; a reference resolves to a link; an unknown one is marked; no other link or image renders; the read serves typed blocks and spans, never HTML; a task reference carries the PR and result links that code holds; a doc reference has no link; a view reference to Needs you is the list |
 | AS-17 | A read of outside text flags the turn and each of its proposals |
-| AS-18 | With a worker in quota wait or a lasting backoff the default is not used; a quota notice from the `cli` engine selects again once with the default excluded and records `fallback_from` |
-| AS-19 | "Again" starts a new turn on the chosen engine or model; an unselectable engine is refused; on a queued or running turn and in a closed thread it is 409; no token of a model can call it |
+| AS-18 | With a worker in quota wait or a lasting backoff the default is not used; a quota notice from the `cli` engine selects again once with the default excluded and records `fallback_from`; a turn on an engine the owner picked fails with `quota` and is not moved |
+| AS-19 | "Again" starts a new turn on the chosen engine or model; an unselectable engine is refused; on a queued or running turn and in a closed thread it is 409; no token of a model can call it; without an engine it selects as a new message does (Retry); an unknown engine or model is 400; the asked engine is kept while the turn is queued |
 | AS-20 | "Wrong" sets the flag, appends the event without the note and is in the next prompt; on a queued, running or failed turn it is 409 |
 | AS-21 | The MCP lists exactly the golden tools; an unknown argument is -32602; the package imports neither `ownermcp` nor `operatormcp`; the schemas given to an `openai` engine equal the golden |
-| AS-22 | The turn token works only on the tool routes and only while its turn runs; the other tokens are 401 there |
+| AS-22 | The turn token works only on the tool routes and only while its turn runs; the other tokens are 401 there; a probe's token answers from the fixture and stores nothing |
 | AS-23 | Every API route has a class; `never` and command routes are 403 for a valid turn token; an unclassified route fails the test |
-| AS-24 | One table row per proposable kind: stored when the request check passes, refused with the command's error when not |
+| AS-24 | One table row per proposable kind: stored when the request check passes, refused with the command's error when not; an `answer` whose option runs a go or a cancel is refused; `retry gate` and `mark done` need the task's stuck or result question |
 | AS-25 | A setting outside the two keys is refused; each excluded setting has a row |
 | AS-26 | `why` is cut and appears in no command, event detail or other prompt |
 | AS-27 | The assistant paths are guard paths of the source project |
-| AS-28 | Take runs the real command as `owner` with `proposed_by`, `proposal` and `via=card`; the turn, operator and queue tokens are refused |
+| AS-28 | Take runs the real command as `owner` with `proposed_by`, `proposal` and `via=card`; the turn, operator and queue tokens are refused; `take` on a task draft is 409; `proposal` on the task create needs the owner tier and an `open` draft, else 409 and no task; the drain and confirm-credential checks of the command's route hold |
 | AS-29 | One row per guard kind: a changed target makes the proposal `stale` and nothing runs |
-| AS-30 | A refused single command sets `refused` with its message; a change set never becomes `refused` |
+| AS-30 | A refused single command sets `refused` with its message; a change set never becomes `refused`; an error that is no refusal leaves the proposal `open` |
 | AS-31 | One table row per state and action of the proposal table: a second take of `taken` or `pending` answers the first result and appends no event; `take` on `stale`, `refused`, `dismissed` and `expired`, `look` outside `stale`, `dismiss` outside `open` and `stale` and `undo` outside `taken` are 409 and change nothing |
 | AS-32 | A taken go or cancel is a pending confirmation; approve, deny and expiry move the proposal; a confirmation nobody touches is `expired` and its proposal `dismissed` at the next reconcile pass after `ExpiresAt`, and not before |
 | AS-33 | Look re-opens a still valid stale proposal with a new guard and dismisses another |
@@ -963,48 +1092,48 @@ next to a positive signal.
 | AS-36 | A set with a go, a cancel or a delete op is refused by `Check` |
 | AS-37 | A set above the op limits is refused |
 | AS-38 | `Check`: one row per rule (not queued, other project, cycle, scope rule, bad add, unresolved name, a name of another project, an edit op on a task that started before) |
-| AS-39 | `DryRun` changes nothing (the revision is unchanged) and its ready counts equal the scheduler's after a real apply |
-| AS-40 | A selection without a dependency applies nothing and names it |
-| AS-41 | Apply is all or none per project: a failing op at the end leaves that queue unchanged; each op has its event; `changeset.State` has one row per line of its table; one row per cell of the state and action table over two projects, the second `take`, Re-check, Dismiss and Undo of each state included; a set with one project applied never becomes `stale`, `dismissed` or `open`, also when a second apply refuses every project left; a second `take` during an apply is 409; a restart between two projects ends in the state of the table; a thread closed during an apply settles the row in the transaction that clears the mark |
+| AS-39 | `DryRun` changes nothing (the revision is unchanged) and its ready counts equal the scheduler's after a real apply; the dry run of the whole set is stored at propose and at Re-check; `take` runs it on the selection first |
+| AS-40 | A selection without a dependency applies nothing and names it; an empty selection is 400 |
+| AS-41 | Apply is all or none per project: a failing op at the end leaves that queue unchanged; each op has its event; `changeset.State` has one row per line of its table; one row per cell of the state and action table over two projects, the second `take`, Re-check, Dismiss and Undo of each state included; a set with one project applied never becomes `stale`, `dismissed` or `open`, also when a second apply refuses every project left; a second `take` during an apply is 409; a restart between two projects ends in the state of the table; a thread closed during an apply settles the row in the transaction that clears the mark; a project with nothing selected becomes `dropped` only with the first project that applies |
 | AS-42 | Re-check drops exactly the ops of tasks that left the queue, the ops `Check` or `DryRun` refuses and their dependents, lists each reason and adds none; from `stale` it resets each refused project (ops left: no result; none left: `dropped`) and ends `open` or `dismissed`, from `partly_applied` in `partly_applied` or `taken`; taking a rest that was not re-checked is refused; a rest whose project refuses again loses the mark `rechecked` |
-| AS-43 | The inverse restores order, priorities, lanes, waits, scopes and models; added tasks stay and are counted |
+| AS-43 | The inverse restores order, priorities, lanes, waits, scopes and models; added tasks stay and are counted; an edit of a task's lane, scope or model after the apply moves the queue revision and refuses the Undo |
 | AS-44 | Taking the proposal queues one analysis task with `origin_thread` and label; the day's count refuses the fifth; no task route, CLI command or queue MCP call sets `origin_thread` |
-| AS-45 | Valid decisions, a set and follow-up cards are stored with the result; an invalid part, a sixth decision or card and a card of another kind are contract violations; the three result routes refuse a run that is not a lane run |
-| AS-46 | A finished lane analysis with something to settle is `needs_owner` with one owner-only question, and its attention is the owner kind `analysis_result` with the reason "assistant: result"; with a set it has one proposal; with no typed part, or with only follow-up cards that are all refused, it is `done`, notifies the owner and raises no question; `fanin answer`, an `answer` card, `resume`, `release` and `retry gate` on the result question are refused with `ErrResultQuestion` and record nothing, next to a `mark done` that works |
+| AS-45 | Valid decisions, a set and follow-up cards are stored with the result; an invalid part, a sixth decision or card and a card of another kind are contract violations; the three result routes refuse a run that is not a lane run; an invalid part is answered 400, stored, and ends the analysis as a violation when the run reports |
+| AS-46 | A finished lane analysis with something to settle is `needs_owner` with one owner-only question, and its attention is the owner kind `analysis_result` with the reason "assistant: result"; with a set it has one proposal; with no typed part, or with only follow-up cards that are all refused, it is `done`, notifies the owner and raises no question; the question has the two options `mark done` and `cancel`, run by the stuck question's code; another answer, `resume`, `release` and `retry gate` are refused and record nothing |
 | AS-47 | A decision answer is a row of `analysis_decisions` (none of `decisions`) and moves the default selection; it can be changed until the question closes, not after a card was made from it; follow-up cards appear when the set is `taken` with a project applied, or after the yes, and not while it is `partly_applied`; one table row per combination of set (absent, taken, dismissed, partly applied then re-checked, applied again, dismissed or undone), decisions and cards: the last settling action closes the question and the task, and `mark done` and `cancel` always do |
 | AS-48 | No model run starts between the result and the apply (the fake engine and the fake runner see none) |
-| AS-49 | A limit below 1 or above its ceiling is refused in config and as a setting; a turn 24 h and 1 s old does not count |
-| AS-50 | The effective values follow the settings order; config-only keys cannot be set; a set or reset reaches the runner, the Toolbox and the scheduler through the one path (one row per reader of its table); a set the scheduler does not take answers 409 and stores nothing; unreadable settings refuse the start, the reload and the set; a stored setting the config no longer accepts starts no turn and no lane task and is an error naming the reset |
-| AS-51 | The measures, each from the event attrs its row names; `via` on owner events; every measure is the same after its thread and proposals were deleted, and after a rebuild; the assistant's ledger rows count in `tokens` under the project `(assistant)` and in no task's facts |
+| AS-49 | A limit below 1 or above its ceiling is refused in config and as a setting; a turn 24 h and 1 s old does not count; `turns_per_day` counts started turns, one per turn also after a re-selection |
+| AS-50 | The effective values follow the settings order; config-only keys cannot be set; a set or reset reaches the runner, the Toolbox and the scheduler through the one path (one row per reader of its table); a set the scheduler does not take answers 409 and stores nothing; unreadable settings refuse the start, the reload and the set; a stored setting the config no longer accepts starts no turn and no lane task and is an error naming the reset; an unknown key is 400; `external` below `auto` under an external default is refused; a reset is never refused for a mark |
+| AS-51 | The measures, each from the event attrs its row names; `via` on owner events; every measure is the same after its thread and proposals were deleted, and after a rebuild; the assistant's ledger rows count in `tokens` under the project `(assistant)` and in no task's facts; an owner event is one of an owner or queue tier command, the `assistant_*` types excluded; a bearer request without the client header counts as `cli`; the assistant's measures ignore the project filter |
 | AS-52 | The views and states of the UI section, the three widths, light and dark |
 | AS-53 | `engine.Engine` with its sentinels and `enginetest.Fake`; `internal/assistant` (runner, routes) imports no adapter package (an import test) |
 | AS-54 | Every tool case gives the same result, read log and refusal through the MCP route and through the in-process call |
-| AS-55 | One table row per config rule of the engines block; each refusal names key, value and fix |
+| AS-55 | One table row per config rule of the engines block; each refusal names key, value and fix; a `cli` engine takes only `kind`, `model` and `again_models`; without the block the assistant is off; an empty or unreadable key refuses start and reload; the config hash covers the six fields and not the key |
 | AS-56 | The key is redacted in every print path, listed in `SecretEnvNames`, sent only to `base_url` (a redirect to another host is not followed) and absent from the settings read, the store, the events and the logs of a full turn |
-| AS-57 | `Select` is pure: one table row per case of the selection table, the unselectable choice of a thread with each reason included, and per selectability rule |
+| AS-57 | `Select` is pure: one table row per case of the selection table, the unselectable choice of a thread with each reason included, and per selectability rule; a `subscription` engine counts like a local one in the walk |
 | AS-58 | Quota with a local fallback: the turn runs there by itself; with only an external engine and `external: manual`: `failed` with `quota` and the engine offered; with `auto`: it runs there |
 | AS-59 | The third consecutive failure in 30 min opens the breaker for 10 min; two do not; a success resets the count; one failure offers the other engines and switches nothing |
 | AS-60 | `external: off` refuses a manual pick and a probe; `manual` never selects an external engine by itself; `auto` does |
 | AS-61 | Every turn stores engine, model, location and reason; a turn off the default stores the sentence; the thread read and the stream serve them |
 | AS-62 | A thread's engine choice holds for later turns and is cleared by the route |
-| AS-63 | Unknown tool, bad JSON, schema mismatch: a typed error to the model and one count each; the fourth stops the turn with `invalid_calls`; a call in the text is not run |
+| AS-63 | Unknown tool, bad JSON, schema mismatch: a typed error to the model and one count each; the fourth stops the turn with `invalid_calls`; a call in the text is not run; the MCP server forwards a call unchecked and answers the Toolbox's error; the count is the binding's on both paths |
 | AS-64 | `ReadCap` and the history budget follow `ContextTokens`; an oversized request is cut from the oldest turn and the cut is noted; a request never exceeds the engine's context |
 | AS-65 | An engine without pictures gets no file; the turn is flagged and the answer starts with the line |
 | AS-66 | An engine without tool calls fails probe 1 and is not selectable |
-| AS-67 | The six probe cases against `enginetest.Fake` scripts (pass and fail each); the row and event; an unprobed or changed engine is not selectable; a turn on an unprobed default fails with `unprobed`; nothing probes by itself |
+| AS-67 | The six probe cases against `enginetest.Fake` scripts (pass and fail each); the row and event; an unprobed or changed engine is not selectable; a turn on an unprobed default fails with `unprobed`; nothing probes by itself; the route answers 202 and a second probe meanwhile is 409; a `cli` engine is probed through the tool routes with a token bound to the fixture |
 | AS-68 | Cost from usage and `prices`; each request is one ledger row with the project `(assistant)`, the phase `assistant` and the engine's name as label, a probe's request included; missing usage counts the worst case with `Missing`; `Admit` refuses a request that would pass `usd_per_day`, it is not sent and the turn fails with `cost`; a request 24 h and 1 s old does not count |
 | AS-69 | Each HTTP failure class maps to `ErrUnavailable` with its cause; no key, header or URL query in the error, event or log |
 | AS-70 | The recommendation appears exactly under its four conditions and never changes the setting |
-| AS-71 | Set and reset write the row and the event with its five attrs; `GET /api/v1/limits`, the snapshot and `fanin limit show` serve the effective value and its source, and the read lists a setting of a removed project as not applied; `fanin config effective` prints the file's value; a reload keeps the setting; `if_value` that does not match is 409; the other tokens are refused |
+| AS-71 | Set and reset write the row and the event with its five attrs; `GET /api/v1/limits`, the snapshot and `fanin limit show` serve the effective value and its source, and the read lists a setting of a removed project as not applied; `fanin config effective` prints the file's value; a reload keeps the setting; `if_value` that does not match is 409; the other tokens are refused; an invalid value is 400, an unknown project 404, a `loop: bash` project is refused, a reset with nothing stored appends no event; the read serves the value before the last set |
 | AS-72 | A lanes project refuses the two values of rule `lanes`; out of range, unknown key and unknown project are refused; nothing changes |
 | AS-73 | Lowering stops no worker; raising starts a queued task at the next scheduler step with no config reload, because the scheduler's own config holds the value; a set the scheduler loop does not take (`ErrLoopBusy`) answers 409 and writes no row and no event; when the row write fails the scheduler gets its previous config back; a set during a reload waits for it |
 | AS-74 | Undo restores the previous value or the file's; it is refused after another change |
-| AS-75 | A stored limit the file's new lanes refuse starts no new run in that project and is an error naming the reset, while the other projects run; unreadable settings refuse the start, the reload and the set, and the running config stays |
+| AS-75 | A stored limit the file's new lanes refuse starts no new run in that project and is an error naming the reset, while the other projects run; unreadable settings refuse the start, the reload and the set, and the running config stays; a set that would mark its key is refused, a reset never |
 | AS-76 | Only an analysis with an `origin_thread` belongs to the lane; another analysis, also one with the label `assistant`, is admitted as today |
-| AS-77 | A project at `max_parallel` and `max_active_prs` still starts its lane analysis, also when it is the only project of its host; with an analysis running, a serial project, a lanes project and a disjoint check admit exactly what they admit without it; its run opens no slot span; an error of the lane fill leaves the project fills as they are |
+| AS-77 | A project at `max_parallel` and `max_active_prs` still starts its lane analysis, also when it is the only project of its host; with an analysis running, a serial project, a lanes project and a disjoint check admit exactly what they admit without it; its run opens no slot span; an error of the lane fill leaves the project fills as they are; its run has slot 0 and is in neither the project's liveness input nor the host's `used` |
 | AS-78 | A second lane task waits with `analysis_lane` and the holder; it starts when the first leaves; the older of two waiting starts first |
-| AS-79 | A lane run's argv equals the read-only golden in hc and herdr, every other run's argv is unchanged; its settings hold only the rules of `ReadOnlyRules` (each MCP tool by name, never `mcp__fanin`) and no `PermissionRequest` hook, whatever the project allows; `result/` exists on the worker's host; one table row per `AuthRun` route: the listed ones answer a lane run, `verify`, `push`, `pr-images`, `reserve`, `ask` and `decide` answer 403 and their service is not called (the fake verifier and the fake pusher see no call), and a route in neither list fails the test; the guard hook denies a push and a commit before the verify tier (the fake verifier sees no call); a `permission` hook event is denied and opens no question; a second run of the task is read-only too; a GitHub and a Gitea project each get their read-only template (two goldens: no fetch, no subagent, the result path under `result/`, no `owner-input`); `fanin_report` of a lane run refuses a file and an attachment outside `result/`, also behind a symlink, next to one inside that is sent; a reported PR is a violation; an `opencode` project is refused with its key |
-| AS-80 | With every slot of the host taken the lane task starts; with the host's tunnel not `up` it waits with `analysis_host` and starts at the step after the tunnel is up; the control host and a host without a tunnel never wait; a start that meets an outage is requeued behind `spawn_retry` and frees the lane |
+| AS-79 | A lane run's argv equals the read-only golden in hc and herdr, every other run's argv is unchanged; its settings hold only the rules of `ReadOnlyRules` (each MCP tool by name, never `mcp__fanin`) and no `PermissionRequest` hook, whatever the project allows; `result/` exists on the worker's host; one table row per `AuthRun` route: the listed ones answer a lane run, `verify`, `push`, `pr-images`, `reserve`, `ask` and `decide` answer 403 and their service is not called (the fake verifier and the fake pusher see no call), and a route in neither list fails the test; the guard hook denies a push and a commit before the verify tier (the fake verifier sees no call); a `permission` hook event is denied and opens no question; a second run of the task is read-only too; a GitHub and a Gitea project each get their read-only template (two goldens: no fetch, no subagent, the result path under `result/`, no `owner-input`); `fanin_report` of a lane run refuses a file and an attachment outside `result/`, also behind a symlink, next to one inside that is sent; a reported PR is a violation; an `opencode` project is refused with its key; a `done_pr` of a lane run is a violation and gates nothing; the read-only render has no PR rules, Series, Shared or remote-host block |
+| AS-80 | With every slot of the host taken the lane task starts; the lane reads no host state (a fanin project runs on the control host, `ErrRemoteHost`); a start that meets an outage is requeued behind `spawn_retry` and frees the lane |
 | AS-81 | A paused project, a hold, a drain and the quota backoff start no lane task; `quota_fallback` applies and skips an `opencode` candidate; the assistant's fallback engines are never used |
 | AS-82 | The slot is taken with the run and released on each leaving state and on a move back to `queued`; the holder is found across projects; a stale occupant is freed and the next task starts |
 | AS-83 | At the published `analysis_minutes` (the file's value, or the owner's setting) the run stops and the task is `failed`; no second run starts |
@@ -1045,10 +1174,10 @@ the handler's file:
 | `POST .../proposals/{id}/rebase` | none | 15 |
 | `POST /api/v1/tasks` | gains `proposal` | 3 |
 | `/api/v1/assistant/tools/{tool}` | the tool's arguments | 4 |
-| `POST /api/v1/assistant/engines/{name}/probe` | none | 9 |
+| `POST /api/v1/assistant/engines/{name}/probe` | none; answers 202 | 9 |
 | `POST /api/v1/assistant/threads` | `message`, `context` (references) and `engine`, each optional | 10 |
 | `POST .../threads/{id}/turns` | `text`, `context`; from 20 `files` (ids of uploads) | 10, 20 |
-| `POST .../turns/{id}/again` | `engine`, optional `model` | 10 |
+| `POST .../turns/{id}/again` | optional `engine`, optional `model` | 10 |
 | `POST .../turns/{id}/wrong` | optional `note` | 10 |
 | `PUT .../threads/{id}/engine` | `engine`; empty clears the choice | 10 |
 | `POST .../threads/{id}/close`, `.../turns/{id}/stop`, `DELETE .../threads/{id}` | none | 10 |
@@ -1092,25 +1221,31 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/store/lane_slot.go`, `internal/store/prune.go` (the retention of the six event types),
   `internal/api/why.go`, `internal/api/waiting.go`, `internal/api/wire/waiting.go`, `internal/metrics/**`,
   `internal/notify/relay.go`, `docs/dev/spec/store.md`, `docs/dev/spec/observability.md`,
-  `docs/dev/adr/0025-event-retention.md` (the six types in its list of what is kept longer).
+  `docs/dev/adr/0025-event-retention.md` (the six types in its list of what is kept longer),
+  `internal/api/renderfixture/source.go` (it implements `store.Reader` method by method), `internal/owner/proposal.go`
+  (OR 9's state writes go through `Tx.SetProposalState`).
 - Builds: the three tables with every column "Threads and turns" lists (a file's `thread` and empty turn, a turn's
-  sentence, `fanin_cannot` reason and `history_cut` among them) and `assistant_engine_probes`; the six event types
-  with the typed attrs of the table in "Stats", in `EventType.Daemon()` and of the class `state`;
-  `Tx.EndAssistantTurn` and `Tx.SetProposalState`, the only writers of an end state, which append the end events; the
-  prune rule that keeps the six types for `FactsRetention`; the proposal columns (`source`, `source_id`, `guard`,
-  `outside`, `not_recommended`, the stored result with `undone`, the confirmation id, the selection, the mark
-  `applying`, the per-project results with the mark `rechecked`) and states, `partly_applied` included; the column
-  `origin_thread` on `tasks` with its insert, its read and `AnalysesOfThread(thread)`; `QuestionAnalysisResult`;
-  `LaneAnalysis`, `AnalysisLaneSlots`; the wait kinds `analysis_lane` and `analysis_host` (class as `fix_lane` and
-  `slots_busy`); `AttrVia`, `AttrProposedBy`; `EventProjectLimitSet` with its attrs `AttrLimitKey`, `AttrLimitBefore`,
-  `AttrLimitAfter`, `AttrSourceBefore` and `AttrSourceAfter` in every registry of the set **events**;
-  `ErrInvalidSetting`; `MaxParallelSetting`, `MaxActivePRsSetting`, `AssistantRetention`. No later slice adds a column
-  to these tables: one that needs a column no line here names stops and reports it.
+  sentence, `fanin_cannot` reason and `history_cut` among them) and `assistant_engine_probes` (engine, config hash,
+  model, time, result per case); the six event types and `assistant_setting_set`, with the typed attrs of the table in
+  "Stats", in `EventType.Daemon()` and of the class `state`; `Tx.EndAssistantTurn` and `Tx.SetProposalState`, the only
+  writers of an end state, which append the end events; the prune rule that keeps the six types for `FactsRetention`;
+  the proposal columns (`source`, `source_id`, `guard`, `values` (typed JSON by kind: a command's values, a draft's
+  fields and files, a setting, a change set's ops and groups, an analysis's project and question), `outside` (the
+  sources), `not_recommended`, `reason` (what made it stale, the refusal, why it was dismissed), `was_stale`, the end
+  time and the event it caused, the stored result with `undone`, a change set's stored dry run and dropped ops, the
+  confirmation id, the selection, the mark `applying`, the per-project results with the mark `rechecked`) and states,
+  `partly_applied` included; the column `origin_thread` on `tasks` with its insert, its read and
+  `AnalysesOfThread(thread)`; `QuestionAnalysisResult`; `LaneAnalysis`, `AnalysisLaneSlots`; the wait kind
+  `analysis_lane` (class as `fix_lane`) with its `WhyCode` and its place in the openapi enum; `AttrVia`,
+  `AttrProposedBy`; `EventProjectLimitSet` with its attrs `AttrLimitKey`, `AttrLimitBefore`, `AttrLimitAfter`,
+  `AttrSourceBefore` and `AttrSourceAfter` in every registry of the set **events**; `ErrInvalidSetting`;
+  `MaxParallelSetting`, `MaxActivePRsSetting`, `AssistantRetention`. No later slice adds a column to these tables: one
+  that needs a column no line here names stops and reports it.
 - Failure paths: an assistant event appended without a project is stored, another type without one is refused; an end
   state written twice appends one event; an unknown stored state, reason or source is an error on read; a turn row
   without a thread is refused; the migration runs on a store with proposals of OR 2 and with tasks (their
   `origin_thread` is empty); an archived task keeps its `origin_thread`.
-- Acceptance: AS-1, the store parts of AS-6, AS-8 and AS-10.
+- Acceptance: AS-1 (its grep of a full turn's events comes with 7), the store parts of AS-6, AS-8 and AS-10.
 
 ### 2. `feat(config)`: the `assistant` block with engines
 
@@ -1119,13 +1254,16 @@ control, or a change to scheduling or to one transaction over many commands.
   `cmd/fanin/cmd_doctor.go`, `cmd/fanin/cmd_config.go`, `cmd/fanin/testdata/**`, `cmd/fanind/**` (reload and secrets),
   `docs/user/configuration.md`, `docs/user/operation.md`, `docs/dev/spec/config.md`.
 - Builds: the block of "Config" above with its defaults and ceilings, `MinEngineContextTokens` and
-  `MaxEngineUSDPerDay` among them (the validation is their first reader); the field `Assistant.External` with the
-  constants `ExternalOff`, `ExternalManual` and `ExternalAuto` (no YAML key fills it: a loaded config has `off`, and a
-  key `external` in the file is an unknown key); the key type; `SecretEnvNames` gains `key_env`; `fanin config
-  effective` prints "key: set"; `fanin doctor` fails for an external engine whose key is empty; the guard paths of
-  AS-27 in the example project config.
-- Failure paths: every rule of AS-55; an empty key at start; `key_env` and `key_file` both set; a limit of 0 or
-  above its ceiling.
+  `MaxEngineUSDPerDay` among them (the validation is their first reader); `CLIContextTokens`, `EngineMaxOutputTokens`,
+  the location `subscription`, `Engine.Hash()`, the fields `Assistant.SettingError` (nothing sets it before slice 11)
+  and `Assistant.External` with the constants `ExternalOff`, `ExternalManual` and `ExternalAuto` (no YAML key fills
+  it: a loaded config has `off`, and a key `external` in the file is an unknown key); the key type; `SecretEnvNames`
+  gains `key_env`; `fanin config effective` prints "key: set"; `fanin doctor` fails for an external engine whose key
+  is empty; the guard paths of AS-27 in the example project config, the routes as `internal/api/assistant_*.go`,
+  `internal/api/proposal_routes.go`, `internal/api/changeset_routes.go` and `internal/api/project_limit_routes.go`.
+- Failure paths: every rule of AS-55; an empty key and an unreadable key file, at start and at a reload (refused); a
+  config without the block (off); a `cli` engine with a key of an `openai` engine; `key_env` and `key_file` both set;
+  a limit of 0 or above its ceiling.
 - Acceptance: AS-27, AS-55, the config parts of AS-49 and AS-56.
 
 ### 3. `feat(owner)`: classification, proposals, guards, take
@@ -1146,14 +1284,20 @@ control, or a change to scheduling or to one transaction over many commands.
   "Proposals", each end state through `Tx.SetProposalState`; `assistant_proposed` in the transaction that stores a
   proposal; the field `proposal` of `POST /api/v1/tasks`; `owner.ExpireConfirmations` and its call in the reconcile
   pass (AS-32). The kinds setting, change set and start analysis are refused as `unavailable` until 12, 15 and 18 add
-  their service. `.golangci.yml`: `internal/assistant/**` and `internal/changeset/**` join the domain-services rule
-  (no import of `api`, `notify`, `cli`, `sched`). This tightens a quality guard and is called out in the PR
-  description.
-- Failure paths: every guard kind stale; refused command; double take; each 409 cell of the state table; a second undo;
-  go and cancel only as confirmations; the turn, operator and queue tokens on `take`; a proposal of an expired thread; a
-  confirmation past its expiry with and without a proposal; an approve that meets the pass (one of them wins, the other
-  sees the closed row).
-- Acceptance: AS-24 to AS-26, AS-28 to AS-35; the change set rows of AS-30 and AS-34 come with 15.
+  their service; the `SettableKeys` check runs before that refusal, so AS-25 holds from this slice. `intake` imports
+  `owner` today, so `owner` declares ports for what it needs of intake (the draft check and the task edit here; the
+  `add` op in 15, the analysis start in 18), `intake` implements them and `cmd/fanind` wires them. `.golangci.yml`:
+  `internal/assistant/**` and `internal/changeset/**` join the domain-services rule (no import of `api`, `notify`,
+  `cli`, `sched`). This tightens a quality guard and is called out in the PR description.
+- Failure paths: every guard kind stale; refused command; double take; each 409 cell of the state table; a second
+  undo; go and cancel only as confirmations; the turn, operator and queue tokens on `take`; a proposal of an expired
+  thread; a confirmation past its expiry with and without a proposal; an approve that meets the pass (one of them
+  wins, the other sees the closed row). Also: an `answer` whose option is a go or a cancel; a `mark done` without a
+  stuck question; a store error inside a command (the proposal stays `open`); `take` of a go without the confirm
+  credential and of a resume during a drain; a task create with the `proposal` of a taken draft, and with the queue
+  token.
+- Acceptance: AS-24 to AS-26, AS-28 to AS-34 and the stored half of AS-35. The turn-token case of AS-28 and the tool
+  half of AS-35 come with 4, the change set rows of AS-30 and AS-34 with 15.
 
 ### 4. `feat(api,mcp)`: the Toolbox, the tool routes, the MCP tier
 
@@ -1164,18 +1308,20 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/api/registry.go` (the class `AuthTurn`; `internal/api/tokens.go` is the token ledger read and is not
   touched), `internal/store/assistant*.go`, `internal/store/proposal.go`, `internal/assistantmcp/**`,
   `cmd/fanin/cmd_mcp.go`, `cmd/fanin/testdata/**`, `docs/dev/mcp-conventions.md`, `docs/dev/spec/owner-mcp.md`.
-- Builds: `assistant.Toolbox` with `Call(ctx, turn, tool, args)` and `Bind(turn, limits)`: the read cap and the limits
-  `reads_per_turn`, `cards_per_turn` and `analyses_per_day` are values of the turn it is bound to, taken from the
-  published config when the turn starts, and both call paths read that binding (the read cap is `assistant.MaxReadCap`
-  = 8000 until slice 7 computes it from the engine's `Caps`); the tool definitions and schemas, `not_recommended` of
-  the two tools included; redaction, fence, read log and `outside` flag, the invalid-call errors; the turn token; the
-  routes; the MCP package with its golden; the classification column. `fanin_propose_setting`,
-  `fanin_propose_changeset` and `fanin_propose_analysis` answer the typed error `unavailable` until 12, 15 and 18 wire
-  their check.
+- Builds: `assistant.Toolbox` with `Call(ctx, turn, tool, args)` , `Bind(turn, limits)` and `BindProbe(token,
+  fixture)`: the read cap and the limits `reads_per_turn`, `cards_per_turn`, `analyses_per_day` and
+  `invalid_calls_per_turn`, with its count and its signal to the runner, are values of the turn it is bound to, taken
+  from the published config when the turn starts, and both call paths read that binding (the read cap is
+  `assistant.MaxReadCap` = 8000 until slice 7 computes it from the engine's `Caps`); the tool definitions and schemas,
+  `not_recommended` of the two tools included; redaction, fence, read log and `outside` flag, the invalid-call errors;
+  the turn token; the routes; the MCP package with its golden; the classification column. `fanin_docs`,
+  `fanin_propose_setting`, `fanin_propose_changeset` and `fanin_propose_analysis` answer the typed error `unavailable`
+  until 21, 12, 15 and 18 wire them. `assistantmcp.EnvTurnToken`; the MCP server forwards a call unchecked.
 - Failure paths: each refusal of the tool table; a call for a turn that is not bound; `not_recommended` on a tool that
   has no such argument; a token of an ended turn; a token of a turn on an `openai` engine; an unknown argument; an
   unreadable store answer is a tool error, never an empty read.
-- Acceptance: AS-17, AS-21 to AS-23, AS-54 (the route half), AS-63 (the Toolbox half).
+- Acceptance: AS-17, AS-21 to AS-23, AS-54 (the route half), AS-63 (the Toolbox half), the turn-token case of AS-28,
+  the tool half of AS-35.
 
 ### 5. `feat(runtime)`: `headless.Stream`
 
@@ -1186,9 +1332,13 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/runtime/testutil/**` (today's `Streamer` hands over lines but no exit error),
   `docs/dev/spec/headless-picker.md`, `docs/dev/spec/runner-timeout.md`.
 - Builds: `Stream(ctx, spec, sink)` beside `Run`: text chunks, tool activity, usage, the quota notice as
-  `quota.ErrLimited`, cancel through the context; its argv has
-  `--output-format stream-json --verbose --include-partial-messages` in place of `--output-format json`. New fields of
-  `headless.Spec`, read by `argv()` for `Run` and `Stream` alike; the zero value of each leaves today's argv as it is:
+  `quota.ErrLimited`, cancel through the context. Today's `runtime.Streamer` (`internal/runtime/exec/stream.go`) sets
+  no stdin, where the prompt goes, returns no exit error and knows no timeout, and `hc` and `hosttunnel` use it. So
+  it, `headless.New` and their callers stay as they are: the slice adds a second streaming interface in
+  `internal/runtime` (stdin, exit error, `Spec.Timeout` on the injected clock) and a second constructor of `headless`
+  that takes it; its argv has `--output-format stream-json --verbose --include-partial-messages` in place of
+  `--output-format json`. New fields of `headless.Spec`, read by `argv()` for `Run` and `Stream` alike; the zero value
+  of each leaves today's argv as it is:
 
   | Field | Flag |
   |---|---|
@@ -1213,13 +1363,15 @@ control, or a change to scheduling or to one transaction over many commands.
 - Model: opus. The interface every later slice builds on, and the process boundary of AS-11. Lane: backend.
   Needs: 4, 5, OR 7.
 - Allowed: `internal/assistant/engine/**`, `pkg/faninmcp/mcpconfig.go`.
-- Builds: `Engine`, `Caps`, `Request` with `Admit`, `Sink`, `Usage`, the sentinels, the breaker constants (the context
-  and cost ceilings are `config`'s, slice 2); `enginetest.Fake`; the `cli` adapter: the empty directory with the MCP
-  config and the settings file beside it, the `headless.Spec` fields of slice 5 filled as the flag table of "The turn"
-  says, the child environment plus two variables, the picture rule, `ErrQuota` from the notice.
+- Builds: `Engine`, `Caps`, `Request` with `Admit`, the model, the turn token and the time cap, `Sink`, `Usage`, the
+  sentinels, the breaker constants (the context and cost ceilings are `config`'s, slice 2); `enginetest.Fake`; the
+  `cli` adapter: the empty directory with the MCP config and the settings file beside it, the `headless.Spec` fields
+  of slice 5 filled as the flag table of "The turn" says, the child environment plus two variables, the picture rule,
+  `ErrQuota` from the notice. The adapter removes the turn's directory when `Run` returns and, when it is built, any
+  left from before.
 - Failure paths: a process that cannot start; a cap of the request; a file in the directory that is not the
   turn's.
-- Acceptance: AS-11, AS-12 (the `cli` half), AS-53.
+- Acceptance: AS-11 (the engine half; the runner half comes with 7), AS-12 (the `cli` half), AS-53.
 
 ### 7. `feat(assistant)`: selection and the turn runner
 
@@ -1232,11 +1384,16 @@ control, or a change to scheduling or to one transaction over many commands.
   `Toolbox.Bind` at the turn's start; `CloseIdle`; the breaker; the queue of one turn; prompt and history budget by
   `Caps`; the caps; the re-selection after `ErrQuota`; the engine label and the sentence of AS-61, stored on the turn;
   `assistant_turn_started`, and every end state through `Tx.EndAssistantTurn` with the attrs of "Stats"; restart
-  handling; the code-built answer lines (history cut with its flag, picture not read).
+  handling; the code-built answer lines (history cut with its flag, picture not read). The runner gets each turn's
+  engine from the function `cmd/fanind` wires (built from the config published then); it stores the asked engine and
+  model of `again` and hands them to `Select`; it puts the turn's files into the request; the prompt builder takes the
+  typed references and each earlier turn's wrong note as input (slice 10 fills both); the notice and `retry_at` of a
+  failed turn; the mapping of `ErrUnavailable` to `timeout` or `engine`; the first `activity` line.
 - Failure paths: every row of the selection table, the default over its cost limit included; a turn that fails before
   an engine is selected (its end event has no engine); no selectable engine; restart with a live turn; a cap hit
   mid-stream; an engine error after text was streamed.
-- Acceptance: AS-5, AS-7, AS-13, AS-18, AS-57 to AS-61, AS-64, AS-65, the counting part of AS-49.
+- Acceptance: the runner half of AS-5, AS-11 and AS-61 (the routes' half comes with 10), the grep of AS-1 over a full
+  turn, AS-7, AS-13, AS-18, AS-57 to AS-60, AS-64, AS-65, the counting part of AS-49.
 
 ### 8. `feat(assistant)`: the OpenAI-compatible engine
 
@@ -1252,7 +1409,8 @@ control, or a change to scheduling or to one transaction over many commands.
 - Failure paths: each class of AS-69; a tool call split over chunks; a call with bad JSON; a stream that ends
   without a finish; missing usage (booked with `Missing`); a booking without a project, phase or label is refused by the
   store; the cost limit reached between two requests of one turn; a 401 (the key is not in the error).
-- Acceptance: AS-12 (the `openai` half), AS-54 (the in-process half), AS-56, AS-63, AS-66, AS-68, AS-69.
+- Acceptance: AS-12 (the `openai` half), AS-54 (the in-process half), AS-56 (its settings read comes with 11), AS-63,
+  AS-68, AS-69.
 
 ### 9. `feat(assistant)`: the probe
 
@@ -1261,12 +1419,13 @@ control, or a change to scheduling or to one transaction over many commands.
 - Allowed: routes, cli; `internal/assistant/probe*.go`, `internal/assistant/select*.go`,
   `internal/assistant/testdata/probe/**`, `internal/store/assistant*.go`, `internal/api/assistant_engine_routes.go`,
   `cmd/fanin/cmd_assistant.go`.
-- Builds: `Probe`, the fixture Toolbox, the row and event, the config hash of an engine, the route and `fanin
-  assistant probe <name>`, with `Bash(fanin assistant *)` in the worker deny list: this slice creates the command. A
-  probe's sink books each request and its `Admit` is the engine's, as a turn's (AS-68).
+- Builds: `Probe`, the fixture Toolbox, the row and event, the route (202, `probing`, 409 for a second probe), the
+  probe of a `cli` engine through `Toolbox.BindProbe`, and `fanin assistant probe <name>`, with `Bash(fanin assistant
+  *)` in the worker deny list: this slice creates the command. A probe's sink books each request and its `Admit` is
+  the engine's, as a turn's (AS-68).
 - Failure paths: each case failing; an engine that errors; an external engine with `external: off`; a probe at
   the cost limit; a config change after a passed probe.
-- Acceptance: AS-67, the probe row of AS-60.
+- Acceptance: AS-66, AS-67, the probe row of AS-60.
 
 ### 10. `feat(api)`: threads, turns and the stream
 
@@ -1281,11 +1440,15 @@ control, or a change to scheduling or to one transaction over many commands.
 - Builds: create, post, list, get, close, delete, with every cell of the thread and turn table; redaction; references;
   the stream with replay; stop, again, wrong; the thread's engine route; the strip; the prune step in the daily
   retention pass, before and apart from the event prune; the idle close in the reconcile pass;
-  `assistant_marked_wrong` with the turn's engine, on the first call; the read of `AnalysesOfThread`.
+  `assistant_marked_wrong` with the turn's engine, on the first call; the read of `AnalysesOfThread`. Also: the thread
+  read with every field "Threads and turns" names for a turn and a proposal, the answer as typed blocks; the title;
+  the 400 and 409 answers of the engine route and of `again`; a `doc` reference renders as unknown until slice 21; the
+  resolver gives the prompt builder of slice 7 its typed references and wrong notes.
 - Failure paths: each refused credential of AS-2; a message to a closed thread; a running turn (409); an unknown id; a
   stream over the cap; a replay offset beyond the text; `event_retention: 0s` (threads are still pruned); a failed
   event prune does not skip the thread prune.
-- Acceptance: AS-2 to AS-4, AS-6, AS-8 to AS-10, AS-14 to AS-16, AS-19, AS-20, AS-62.
+- Acceptance: the routes' half of AS-5 and AS-61, AS-2 to AS-4, AS-6, AS-8 to AS-10, AS-14 to AS-16, AS-19, AS-20,
+  AS-62.
 
 ### 11. `feat(owner)`: assistant settings
 
@@ -1293,19 +1456,22 @@ control, or a change to scheduling or to one transaction over many commands.
   the scheduler on an old value. Lane: backend. Needs: 2, 9, AU 10.
 - Allowed: routes, cli; `internal/owner/settings*.go`, `internal/api/settings*.go`, `internal/assistant/settings*.go`,
   `internal/assistant/select*.go`, `internal/assistant/runner*.go`, `internal/store/owner_setting*.go`,
-  `internal/config/**`, `internal/reload/**`, `internal/api/config_route.go`, `cmd/fanin/cmd_assistant.go`,
-  `docs/dev/spec/owner.md`, `docs/dev/spec/config.md`, `docs/user/configuration.md`.
+  `internal/config/**`, `internal/reload/**`, `internal/api/config_route.go`, `internal/api/assistant_routes*.go` (the
+  answer under `SettingError`), `internal/store/assistant*.go` (the counts of the settings read),
+  `cmd/fanin/cmd_assistant.go`, `docs/dev/spec/owner.md`, `docs/dev/spec/config.md`, `docs/user/configuration.md`.
 - Builds: "How an owner setting takes effect": the base config and `Overlays` of `reload.Service`, the overlay at
   start and in `Reload`, `Service.SetOwner` with its four steps, `config.Settings` and its fill in `cmd/fanind`;
   `config.ApplyAssistant` with `Assistant.SettingError`; `SetAssistant`, `ResetAssistant` for `enabled`, `limits`,
   `engine`, `external`, `usd_per_day`; the settings read of AS-50; `fanin assistant [show|set|reset]` (the deny rule
-  of slice 9 covers them).
+  of slice 9 covers them). Also: the event `assistant_setting_set`; the refusal of `external` below `auto` under an
+  external default; the settings read with the fields "Budgets and settings" lists.
 - Failure paths: a config-only key; a default engine that is not selectable; an external default without `external:
   auto`; a value above a ceiling; an unreadable row (the set is refused; at a reload the running config stays); a set
   the scheduler does not take (409, no row, no event); a row write that fails after `Reconfigure` (the scheduler gets
   its previous config back); a set while a reload runs; a reload with a setting present (the change list names no
   setting); a stored `engine` that left the config (`SettingError`, no turn starts).
-- Acceptance: AS-50, the setting parts of AS-49, AS-60 and AS-68.
+- Acceptance: AS-50 (the rows of the runner, the Toolbox and the probe; the limit rows come with 12, the lane row with
+  17), the setting parts of AS-49, AS-60 and AS-68, the settings read of AS-56.
 
 ### 12. `feat(owner)`: project limits as owner settings
 
@@ -1320,7 +1486,9 @@ control, or a change to scheduling or to one transaction over many commands.
 - Builds: "Project limits as owner settings" above: the two commands as changes of `Service.SetOwner`,
   `config.ApplyLimits` as the second overlay, `Project.LimitSource` and `LimitError` with the scheduler's refusal to
   fill a marked project, the routes with `if_value`, the read `GET /api/v1/limits`, `fanin limit` with its deny rule;
-  `project_info` gains the source of each limit; the check and the service behind a setting card.
+  `project_info` gains the source of each limit; the check and the service behind a setting card. Also: the statuses
+  of the limit routes, the refusal of a `loop: bash` project, the reset of a removed project's setting, the previous
+  value on the row.
 - Failure paths: AS-72 and AS-75; a raised limit that starts a queued task with no reload; a set the scheduler does
   not take (409, nothing stored); a reload with a setting present; a reload whose file turns the project to lanes
   while a setting exists (no new run, the error names the reset); `if_value` that does not match; a setting for a
@@ -1329,27 +1497,38 @@ control, or a change to scheduling or to one transaction over many commands.
 
 ### 13. `feat(ui)`: the Assistant view and the panel
 
-- Model: opus. A new view with a live stream, reconnect and focus rules on phone and desktop. Lane: ui. Needs:
-  10, 11 (`GET /api/v1/settings` serves the engines for the choice and the offers, and the turns used), OR 14.
+- Model: opus. A new view with a live stream, reconnect and focus rules on phone and desktop. Lane: ui. Needs: 10, 11
+  (`GET /api/v1/settings` serves the engines for the choice and the offers, and the turns used), OR 14, AU 14 (the
+  Settings view its failed states link to).
 - Allowed: ui; `internal/api/web/live.js`, `internal/api/web/livestream.js`, `internal/api/web/style.css` and the
   views that gain "Ask about this": `internal/api/web/taskpage.js`, `internal/api/web/now.js`,
   `internal/api/web/pipeline-review.js`, `internal/api/web/stats.js`, `internal/api/web/digest*.js`,
   `internal/api/web/operator*.js`.
-- Builds: the routes, the nav entry and the fifth tab; strip; thread list and thread; stream with replay; Stop;
-  the engine label, sentence and choice; every failed state with its offers; long and closed thread; the entries;
-  keys `a`, `n`, `Esc`; the announcements.
+- Builds: the routes, the nav entry and the tab bar of D27 ([ui](ui.md): Now, Projects, Queue, Stats, Ask; Hosts and
+  Decisions move to the header "⋯" menu and Stats loses its back link; today's bar is Now, Projects, Queue, Hosts);
+  the header button "Ask" (docks the panel from 1100 px, opens the view below) and "Open as page"; the strip; thread
+  list and thread; the page's references sent with a message from the panel or an entry; stream with replay; Stop; the
+  engine label, notice and choice; under each answer the Sources line, "Ask again with ..." with the estimated cost,
+  "This is wrong" with its note and "Look again"; "Close thread", "Delete thread" with one confirmation, "Continue in
+  a new thread" (a new thread with the old one's context refs and a `thread` reference to it); the empty and queued
+  states; every failed state with Retry, its offers, the kept strip and links; "No engine is ready" and "switched off"
+  with the link to Settings; the count of turns used; long and closed thread; the entries; keys `a`, `n`, `Esc`
+  outside a field and, in the composer, Enter to send, Shift+Enter for a new line and `Esc` to stop; the
+  announcements.
 - Failure paths: the stream drops and resumes without doubled text; a 409 on send keeps the text in the
   composer; a read error shows Retry and no stale thread.
 - Acceptance: the view part of AS-52, checked at 390, 360 and 320 px, light and dark, with axe.
 
 ### 14. `feat(ui)`: proposal cards
 
-- Model: sonnet. Components that exist (confirm card, New task) and states this spec lists. Lane: ui. Needs: 3,
-  13.
+- Model: sonnet. Components that exist (confirm card, New task) and states this spec lists. Lane: ui. Needs: 3, 12
+  (the limit read and the take of a setting), 13.
 - Allowed: ui; `internal/api/web/proposal*.js`, `internal/api/web/newtask.js`, `internal/api/web/confirmcard.js`,
   `internal/api/web/confirm.js`, `internal/api/web/actions.js`.
-- Builds: cards for single commands, limits and task drafts; every state; the confirmation flow; Undo; the
-  `outside` and "not recommended" lines; focus on the result.
+- Builds: cards for single commands, limits (with the source and the file's value), task drafts (the form shows and
+  sends the draft's labels and pictures) and "Start analysis"; the confirmation sheet before Take of a setting and of
+  an analysis; every state; the confirmation flow; Undo; the `outside` and "not recommended" lines; focus on the
+  result.
 - Failure paths: stale on take; refused; a double tap; a draft whose form is closed without sending (the card
   stays open).
 - Acceptance: the card part of AS-52.
@@ -1361,14 +1540,18 @@ control, or a change to scheduling or to one transaction over many commands.
 - Allowed: routes; `internal/changeset/**`, `internal/owner/**`, `internal/assistant/toolbox*.go`,
   `internal/assistant/proposable*.go`, `internal/assistantmcp/**`, `internal/api/changeset_routes.go` (`rebase`),
   `internal/api/proposal_routes.go` (`take` gains `ops`, `undo` gains `project`; slice 3 built both routes),
-  `internal/intake/**` (the checks of `add` and `scope`), `internal/model/queue_batch.go`, `internal/store/tx*.go`,
-  `internal/store/queue_revision.go`, `internal/store/task_edit.go`, `internal/store/move.go`,
-  `internal/store/lane.go`, `internal/store/assistant*.go`, `internal/model/proposal.go`,
+  `internal/intake/**` (the checks of `add` and `scope`), `internal/model/queue_batch.go`,
+  `internal/model/task_edit.go` (`EditFieldScope`), `internal/api/snapshot_piles.go` and `internal/store/ready.go`
+  (the readiness port), `internal/store/tx*.go`, `internal/store/queue_revision.go`, `internal/store/task_edit.go`,
+  `internal/store/move.go`, `internal/store/lane.go`, `internal/store/assistant*.go`, `internal/model/proposal.go`,
   `internal/store/proposal.go`, `docs/dev/spec/owner.md`, `internal/store/migrations/` (the next free number).
 - Builds: "Change set" above with `MaxOps`: the per-project results on the row with the mark `rechecked`, the close
   rule applied when the mark `applying` clears, `changeset.State` over all projects, every cell of the state and
   action table, the mark `applying` and the repair of an interrupted apply at daemon start, Undo per project, Dismiss
-  of a rest; the request fields `ops` and `project`.
+  of a rest; the request fields `ops` and `project`. Also: the readiness port and its wiring; the stored dry run and
+  dropped ops; the migration that extends the queue revision trigger; `EditFieldScope`; the served ops with `before`,
+  `after` and `needs`, and `undoable` per project with its reason; the 400 of an empty selection; the 409 of a thread
+  delete during an apply.
 - Failure paths: every `Check` rule; a thread closed and a task marked done while an apply runs (the row is settled
   when the mark clears); a re-check from `stale` that leaves one project without ops and one with (`open`); a failing
   last op (nothing applied); a stale revision; a re-check that leaves no op (from `stale` and from `partly_applied`);
@@ -1384,8 +1567,10 @@ control, or a change to scheduling or to one transaction over many commands.
   ui. Needs: 14, 15.
 - Allowed: ui; `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
 - Builds: counts, dry run, groups, selection with dependents, Apply with the count, stale with Re-check, partly
-  applied (a line per project, Re-check and Dismiss for the rest, Apply for a re-checked rest), Undo per project;
-  a group's rows are drawn when it is opened, 50 at a time.
+  applied (a line per project, Re-check and Dismiss for the rest, Apply for a re-checked rest), Undo per project; a
+  group's rows are drawn when it is opened, 50 at a time. Also: "Ask again" on a stale set (a new turn); the note
+  before Apply that added tasks have no one-tap undo; the confirmation sheet before Apply; "Undo is gone" with the
+  reason the read gives.
 - Failure paths: a dependency unticked; apply refused in one of two projects, then a
   re-check that leaves ops, one that leaves none, and Dismiss; undo refused.
 - Acceptance: the change set part of AS-52, with a fixture of 400 ops at 320 px.
@@ -1405,32 +1590,32 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/api/registry.go` (the wrapper), `internal/api/verify_route.go`, `internal/api/push_route.go`,
   `internal/api/primages_route.go`, `internal/api/reserve_routes.go`, `internal/api/ask_route.go`,
   `internal/api/decision_routes.go`, `internal/api/report_routes.go` (the routes it wraps or lists, and their tests),
-  `internal/api/snapshot*.go`, `internal/api/why.go`, `internal/api/waiting.go`, `cmd/fanin/status_lanes.go`,
-  `cmd/fanin/cmd_status.go`, `cmd/fanin/cmd_why.go`, `cmd/fanin/testdata/**`, `docs/dev/spec/sched-admission.md`,
-  `docs/dev/spec/sched-dispatch.md`, `docs/dev/spec/worker-contract.md`, `docs/dev/spec/runtime-hc.md`,
-  `docs/dev/spec/runtime-herdr.md`, `docs/dev/spec/guard.md`, `docs/dev/spec/permission.md`,
-  `docs/dev/spec/prompt.md`, `docs/dev/spec/stats.md`, `docs/dev/adr/0019-workers-in-permission-mode-auto.md` (the one
-  exception to `auto`), `docs/user/operation.md`.
+  `internal/api/snapshot*.go`, `internal/api/hosts.go` (the host's `used`), `internal/api/why.go`,
+  `internal/api/waiting.go`, `cmd/fanin/status_lanes.go`, `cmd/fanin/cmd_status.go`, `cmd/fanin/cmd_why.go`,
+  `cmd/fanin/testdata/**`, `docs/dev/spec/sched-admission.md`, `docs/dev/spec/sched-dispatch.md`,
+  `docs/dev/spec/worker-contract.md`, `docs/dev/spec/runtime-hc.md`, `docs/dev/spec/runtime-herdr.md`,
+  `docs/dev/spec/guard.md`, `docs/dev/spec/permission.md`, `docs/dev/spec/prompt.md`, `docs/dev/spec/stats.md`,
+  `docs/dev/adr/0019-workers-in-permission-mode-auto.md` (the one exception to `auto`), `docs/user/operation.md`.
 - Builds: "Admission of the lane" above: `model.InAnalysisLane`, the holder read through
-  `Store.LaneOccupantsByProject`, `fillAnalysisLane` in `Admission.dispatch`, the two wait kinds, `RunSpec.ReadOnly`
-  and `PermissionReadOnly` with the argv in both adapters (it needs nothing of slice 5: the adapters build their own
-  argv), `analysis.ReadOnlyRules` with the MCP tools by name and the read-only branch of `Files.Prepare` (local and
-  remote) with `EnvResultDir` in the MCP config, the client's refusal of a result file outside that directory, the two
-  read-only templates with `promptName`'s new argument at both of its callers (`dispatch_spawn.go`,
-  `shape_pushed.go`), `ReadOnlyRunRoutes` with its wrapper and `Config.ReadOnlyRun`, the first step of
-  `guard.Command`, the deny of the `permission` event, the tunnel state as a scheduler dependency wired in
-  `cmd/fanind`, the time cap from `Deps.Config.Assistant.Limits` (the published value, so a setting of slice 11 holds
-  without a change here), no lane start under `Assistant.SettingError`, the snapshot field, the status line and the
-  why codes.
+  `Store.LaneOccupantsByProject`, `fillAnalysisLane` in `Admission.dispatch`, the wait kind `analysis_lane`,
+  `RunSpec.ReadOnly` and `PermissionReadOnly` with the argv in both adapters (it needs nothing of slice 5: the
+  adapters build their own argv), `analysis.ReadOnlyRules` with the MCP tools by name and the read-only branch of
+  `Files.Prepare` (local and remote) with `EnvResultDir` in the MCP config, the client's refusal of a result file
+  outside that directory, the two read-only templates with `promptName`'s new argument at both of its callers
+  (`dispatch_spawn.go`, `shape_pushed.go`), `ReadOnlyRunRoutes` with its wrapper and `Config.ReadOnlyRun`, the first
+  step of `guard.Command`, the deny of the `permission` event, the time cap from `Deps.Config.Assistant.Limits` (the
+  published value, so a setting of slice 11 holds without a change here), no lane start under
+  `Assistant.SettingError`, the snapshot field, the status line and the why codes. Also: slot 0 of a lane run; the
+  lane task left out of the liveness input and of the host's `used`; `done_pr` of a lane task as a violation that
+  gates nothing; `ResultDirMarker` and `RunPaths.ResultDir`; the read-only render without the appended blocks.
 - Failure paths: AS-77 to AS-83 each; a Gitea project (its own template, no fetch step); a result file outside
   `result/` and one behind a symlink that leaves it (refused by the MCP server); a project whose `permissions.allow`
   holds `Bash(git push *)` or `mcp__fanin` (it is not in the run's settings); each refused run route with its service
   not called; a run route in neither list; a push through the guard hook (no verify step runs); an unreadable run in
   the wrapper (an error, no pass); an analysis with the label `assistant` and no `origin_thread` (today's admission,
   not read-only); a result directory behind a symlink; a remote host where `result/` cannot be created (the run does
-  not start); a tunnel that was never probed (the task waits); an adapter given `ReadOnly` without settings refuses
-  the spec; an unreadable lane read starts no lane task and leaves the project fills alone; a restart with a live
-  analysis keeps the slot row and resumes as any run.
+  not start); an adapter given `ReadOnly` without settings refuses the spec; an unreadable lane read starts no lane
+  task and leaves the project fills alone; a restart with a live analysis keeps the slot row and resumes as any run.
 - Acceptance: AS-76 to AS-83, the snapshot, status and why parts of AS-84.
 
 ### 18. `feat(sched,mcp)`: the analysis result
@@ -1445,19 +1630,23 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/model/analysis_result*.go`, `internal/store/analysis_result*.go` (the table `analysis_decisions`; not
   `internal/store/decision.go`, which holds worker decisions), `internal/analysis/**` (`ReadOnlyRules` gains the three
   tools), `internal/api/run_readonly*.go` (the three routes join the list), `internal/api/analysis_routes.go`,
-  `internal/api/report_routes.go`, `internal/api/task_read.go`,
-  `internal/api/attention.go`, `internal/prompt/**`, `docs/dev/spec/worker-contract.md`, `docs/dev/spec/owner.md`,
-  `docs/dev/spec/prompt.md`, `docs/user/operation.md`, `internal/store/migrations/` (the next free number).
+  `internal/api/owner_routes.go` (409 for `ErrResultQuestion`), `internal/store/reader.go`,
+  `cmd/fanin/cmd_workermcp.go` (its list of the worker tools), `internal/api/report_routes.go`,
+  `internal/api/task_read.go`, `internal/api/attention.go`, `internal/prompt/**`, `docs/dev/spec/worker-contract.md`,
+  `docs/dev/spec/owner.md`, `docs/dev/spec/prompt.md`, `docs/user/operation.md`, `internal/store/migrations/` (the
+  next free number).
 - Builds: the start from a proposal, with `origin_thread` on `intake.TaskRequest` and the refusal of an `opencode`
   project; the three worker tools with their routes and goldens; the result question with the attention kind
-  `wire.AttentionAnalysisResult` in `attentionOf`; `analysis_decisions` and the decision route;
-  `owner.ErrResultQuestion` for `Answer`, `resume`, `release` and `retry gate`; the follow-up cards; settling, closing
-  the question and the task.
+  `wire.AttentionAnalysisResult` in `attentionOf`; `analysis_decisions` and the decision route; the result question's
+  two options, run by the stuck question's code; `owner.ErrResultQuestion` for `resume`, `release` and `retry gate`;
+  `analysis_parts` with the violation of an invalid part; the follow-up cards; settling, closing the question and the
+  task.
 - Failure paths: an invalid decision or set (contract violation); a sixth decision; a result without a file; a result
-  without a typed part (`done`, no question); a follow-up card its check refuses; a result with only such
-  cards (`done`, no question); `mark done` on a `partly_applied` set; the fifth analysis of a day; a
-  decision answered twice (the second answer holds) and one changed after its card exists (409); `fanin answer` and
-  `resume` on the result question (refused, nothing recorded); a result tool called by a run outside the lane (403).
+  without a typed part (`done`, no question); a follow-up card its check refuses; a result with only such cards
+  (`done`, no question); `mark done` on a `partly_applied` set; the fifth analysis of a day; a decision answered twice
+  (the second answer holds) and one changed after its card exists (409); an answer with another option and `resume` on
+  the result question (refused, nothing recorded); `mark done` and `cancel` as answers; a result tool called by a run
+  outside the lane (403).
 - Acceptance: AS-44 to AS-48.
 
 ### 19. `feat(ui)`: the analysis result page and the lane in Queue
@@ -1466,19 +1655,19 @@ control, or a change to scheduling or to one transaction over many commands.
 - Allowed: ui; `internal/api/web/analysisresult.js`, `internal/api/web/taskpage.js`, `internal/api/web/queueview.js`,
   `internal/api/web/queue.css`, `internal/api/web/pipeline.js`, `internal/api/web/pipeline-view.js`,
   `internal/api/web/pipeline-review.js`, `internal/api/web/pipeline-phone.js`, `internal/api/web/pipeline-drawer.js`,
-  `internal/api/web/now.js` (the files that read `attention.kind`), `internal/api/web/changeset*.js`,
-  `internal/api/web/proposal*.js`.
-- Builds: the result page with the follow-up cards; the Needs-you item of the attention kind `analysis_result` (the
-  chip "assistant: result", the link to the result page, no answer form) in every view that lists owner items; the
-  Queue line and chip; the pipeline chip; the thread's line.
+  `internal/api/web/now.js` (the files that read `attention.kind`), `internal/api/web/digest*.js`,
+  `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
+- Builds: the result page with the follow-up cards and the question's options "Mark done" and "Cancel task"; the
+  Needs-you item of the attention kind `analysis_result` (the chip "assistant: result", the link to the result page,
+  no answer form) in every view that lists owner items; the Queue line and chip; the pipeline chip; the thread's line.
 - Failure paths: a result without decisions; without a set; a failed analysis (the reason, no cards); an attention
   kind the view does not know is drawn as a plain owner item, never dropped.
 - Acceptance: the result part of AS-52, the UI part of AS-84.
 
 ### 20. `feat(api,ui)`: pictures
 
-- Model: sonnet. The attachment checks exist (`model.ParseAttachmentName`); one route and one intake field.
-  Lane: backend. Needs: 10, 13.
+- Model: sonnet. The attachment checks exist (`model.ParseAttachmentName`); one route and one intake field. Lane:
+  backend. Needs: 10, 13, 14 (the prefilled form).
 - Allowed: routes, ui; `internal/api/assistant_files.go`, `internal/api/assistant_routes*.go`,
   `internal/api/task_routes.go`, `internal/intake/**`, `internal/assistant/toolbox*.go`,
   `internal/store/assistant*.go`, `internal/store/proposal.go`, `internal/store/taskattachment.go`,
@@ -1487,7 +1676,11 @@ control, or a change to scheduling or to one transaction over many commands.
   which stores the file with its thread and no turn; the field `files` of a message, which gives each named file the
   new turn and refuses, with nothing sent, a file of another thread, one that has a turn already and a fifth file; at
   most 4 files without a turn per thread, the next upload is refused; a task draft's `files` copied into the task's
-  attachments at intake. An upload no message sent goes with its thread (AS-8, AS-9).
+  attachments at intake. An upload no message sent goes with its thread (AS-8, AS-9). The stored name is
+  `picture-<n>.<png|jpg|webp>` from the checked type, so it passes `model.ParseAttachmentName` and two uploads never
+  share a task's attachment name. `again` gives the new turn copies of the old turn's files. Also: the composer's
+  picture button and removable file chip, the pictures on the owner message, and the draft's pictures in the prefilled
+  form.
 - Failure paths: a wrong type behind a right name; too large; a fifth file; a file of another thread in a message and
   in a draft; a file sent twice; an upload to a closed thread.
 - Acceptance: the upload half of AS-12, the files part of AS-8.
@@ -1496,9 +1689,11 @@ control, or a change to scheduling or to one transaction over many commands.
 
 - Model: sonnet. An embed and a plain text search over headings. Lane: backend. Needs: 4.
 - Allowed: `docs/dev/embed.go`, `docs/user/embed.go`, `internal/assistant/docs*.go`, `internal/assistant/toolbox*.go`,
-  `internal/assistant/testdata/**`, `internal/assistantmcp/**`, `cmd/fanind/**` (wiring).
-- Builds: `docs/user/*.md` and `docs/dev/spec/*.md` embedded; `fanin_docs` with `query` (headings and their
-  first lines, at most 10 hits) or `page` with an anchor (one section, cut to `ReadCap`).
+  `internal/assistant/refs*.go`, `internal/assistant/render*.go`, `internal/assistant/testdata/**`,
+  `internal/assistantmcp/**`, `cmd/fanind/**` (wiring).
+- Builds: `docs/user/*.md` and `docs/dev/spec/*.md` embedded; `fanin_docs` with `query` (headings and their first
+  lines, at most 10 hits) or `page` with an anchor (one section, cut to `ReadCap`). A `doc` reference resolves to the
+  page's and the heading's title, drawn without a link.
 - Failure paths: an unknown page or anchor; both arguments; a section above the cap.
 - Acceptance: the `fanin_docs` row of AS-21, a golden search.
 
@@ -1513,7 +1708,8 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/api/settings*.go`, `internal/api/web/stats*.js`, `docs/dev/spec/stats.md`, `docs/user/operation.md`,
   `internal/store/migrations/` (the next free number).
 - Builds: the header and the attr; the measures of "Stats", each read from the events its row names when it is asked
-  for, with no derived table; the recommendation read of AS-70.
+  for, with no derived table; the recommendation read of AS-70. Also: the settings read's p50 first text and turn
+  count per engine; `via` as an allowed attr of every event type.
 - Failure paths: an owner event without `via` from before the change counts as `unknown`, never as `ui`; every measure
   before and after its thread and proposals are deleted (equal); rebuild changes none; fewer turns than the rule needs
   gives no recommendation.
@@ -1523,8 +1719,9 @@ control, or a change to scheduling or to one transaction over many commands.
 
 - Model: sonnet. Extends the Settings view with components it has. Lane: ui. Needs: 11, 12, 22, AU 14.
 - Allowed: ui; `internal/api/web/settings*.js`, `internal/api/web/settings*.css`.
-- Builds: the card "Assistant" of the UI section; the two limits in the project rows with source, Reset and
-  Undo.
+- Builds: the card "Assistant" of the UI section; the on or off switch, the three choices for external engines with
+  the sentence of what leaves, the editor of a budget and of an engine's cost limit; the two limits in the project
+  rows with source, Change, Reset and Undo.
 - Failure paths: a read error shows no value; a refused change keeps the old value on screen; a probe that
   fails shows the failed cases.
 - Acceptance: the settings part of AS-52.
@@ -1535,8 +1732,8 @@ control, or a change to scheduling or to one transaction over many commands.
   runs on the `cli` engine behind the interface, against the fake in tests.
 - 8, then 9 add the second engine and the probe; no engine is selectable before 9 (AS-67), so 9 is needed for the
   first real turn. 11 follows 9 and builds the path of an owner setting, so 12 follows 11.
-- 10, 11, 13 and 14 make it usable, in this order: cases 1, 2, 3, 6 and 8. 12 adds the limit card: case 5.
-- 12 and 15 to 19 add the change set, the lane and the result: case 4. 17 needs only 1 and 2 (not 5, and not 11: it
+- 10, 11, 12, 13 and 14 make it usable, in this order: cases 1, 2, 3, 5, 6 and 8 (12 serves the limit card of 14).
+- 15 to 19 add the change set, the lane and the result: case 4. 17 needs only 1 and 2 (not 5, and not 11: it
   reads the published config) and can start early; 12 and 17 both change `internal/sched`, so they do not run side by
   side. 20 adds the screenshot of case 7.
 - 21 runs any time after 4, 22 any time after 10 and 11, 23 last of its three (11, 12, 22). 22 shows whether the

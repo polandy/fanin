@@ -185,8 +185,8 @@ The operator run deliberately has no chat. That stays.
 
   The assistant keeps no memory of its own. When the owner states a rule in passing, the turn answers with the two
   cards that would keep it and says once that it is otherwise not kept.
-- **When a thread ends.** The owner closes it; or 24 hours pass without a turn; or it reaches 30 turns or the
-  history cap. A closed thread is read-only; its open cards become `expired`; the cards of an
+- **When a thread ends.** The owner closes it; or 24 hours pass without a turn; or it reaches 30 turns. A closed
+  thread is read-only; its open cards become `expired`; the cards of an
   analysis result stay with the analysis task. "Continue in a new thread" carries
   the context chips and a link to the old thread, not its text. A long thread is a cost and a drift risk, so the
   cap is a feature: turn 25 shows "5 turns left in this thread".
@@ -199,7 +199,8 @@ The operator run deliberately has no chat. That stays.
 - **Links** are built by code. The model names an object by a reference (`task:shop-431`, `view:queue?project=shop`,
   `measure:cycle_time_p50`, `doc:spec/sched-admission#fix-lane`); the server resolves it against the store or the
   embedded docs and renders the link with the object's real title and state. A reference that resolves to nothing
-  is drawn struck through with "unknown", so an invented id is visible.
+  is drawn struck through with "unknown", so an invented id is visible. A doc reference shows the page and the
+  heading without a link: fanin has no view of a doc page.
 - **Sources.** Under each answer: "Read: status 14:02 · 3 tasks · events of shop since 09:00 · spec sched-admission".
   It is the turn's tool log, written by code. A turn that read text written outside fanin (a PR body, an issue, a
   log, a worker's report) says so: "includes text from outside fanin".
@@ -319,7 +320,7 @@ Some questions do not fit a turn: they need a checkout, CI logs or half an hour.
 parallel?" and "why is CI slow?" are of that kind.
 
 - **Start.** The turn answers what it can see and adds the card "Start analysis": the question as it will be
-  queued, the project, the expected time and that it runs in the analysis lane. The tap queues a normal **analysis
+  queued, the project, the time cap and that it runs in the analysis lane. The tap queues a normal **analysis
   task** (`model.ShapeAnalysis`) with the label `assistant` and the thread as its origin.
 - **Its own lane** (owner decision 5). The analysis takes no project slot. It runs in the **analysis lane**: one
   slot for the whole daemon, on top of every project's slots.
@@ -330,7 +331,7 @@ parallel?" and "why is CI slow?" are of that kind.
   | Does it touch lane or overlap rules? | no: it is no holder of a serial project, of a path lane or of the disjoint check, and nothing waits on it |
   | How many at once? | one, across all projects; the next waits, oldest first, and says "waits on shop-512: the analysis lane is busy" |
   | What may it do? | read only: read and search the checkout, `git log`, `git diff`, `git show`, and report its result. The CLI denies every other call by its permission mode, not by the prompt; the one directory it can write to is that of its result file. A push is also refused by the hook and the route; a PR is a contract violation. It needs a Claude worker kind; the card is refused for an `opencode` project |
-  | All slots of the worker host are taken? | it starts all the same: fanind's count of a host is only the sum of its projects' slots, and the lane is one on top. It waits only while the host cannot be reached, and names the host |
+  | All slots of the worker host are taken? | it starts all the same: fanind's count of a host is only the sum of its projects' slots, and the lane is one on top. It waits only while the host cannot be reached, and names the host (every fanin project runs on the control host today, so this wait is built when remote hosts are scheduled) |
   | The project is paused, held, or fanind drains? | it does not start, and says the same reason an ordinary task would |
   | The model quota is used up? | no start during the backoff; a live analysis is held like any worker run; the worker's own quota fallback applies. The assistant's fallback engines never run an analysis |
   | How long? | at most 45 minutes of wall time (`analysis_minutes`), then it ends failed; fanin does not start it again |
@@ -502,8 +503,8 @@ of the project that holds fanin's source, as the operator's are (OR-21). A PR th
   worker run, a local engine on the owner's own hosts, or an external provider only under the owner's setting. The
   label on each answer says which.
 - **Retention** (owner decision 4). A closed thread is deleted 30 days after it closed, by the daily prune pass of
-  ADR-0025. A taken card outlives its thread as the owner event it caused; the event keeps the thread id
-  and no text. The owner can delete a thread at once ("Delete thread"): the one deletion in this concept, of the
+  ADR-0025. A taken card outlives its thread as the owner event it caused; the event keeps the card's id
+  and the card's own event the thread id; neither holds text. The owner can delete a thread at once ("Delete thread"): the one deletion in this concept, of the
   owner's own scratchpad, with one confirmation.
 - **No training, no profile:** marks of "wrong" are counted, the text is not reused.
 
@@ -515,12 +516,12 @@ The terminal agent works through the CLI and the owner MCP tier. So the headline
 |---|---|---|
 | `owner_commands_terminal` per week | owner events by a new attr `via`: `ui`, `card`, `cli`, `mcp` | falls to 0 |
 | `assistant_cannot` per week, by reason | turns that ended with the tool "cannot" and its closed reason (no view, no command, needs a checkout, needs the host, not allowed) | falls; each reason is a build task |
-| `assistant_cards`: taken, taken after an edit, dismissed, stale, expired | proposal rows | taken share high, stale share low |
+| `assistant_cards`: taken, taken after an edit, dismissed, stale, expired | proposal events | taken share high, stale share low |
 | `assistant_wrong_ratio` | answers marked wrong of those given | low and falling |
-| `assistant_latency`: first text and done, p50 and p90, by engine | turn rows | inside the targets above; feeds the measuring rule |
-| `assistant_fallbacks` by reason, and USD spent on external engines | turn rows, the ledger | rare; under the limit |
-| `assistant_tokens` per turn, p50 and p90, and per week; failures by reason | the ledger, turn rows | flat; quota failures rare |
-| `assistant_turns` and threads per week; turns answered by the strip alone | turn rows, strip opens without a message | context only: more is not better |
+| `assistant_latency`: first text and done, p50 and p90, by engine | turn events | inside the targets above; feeds the measuring rule |
+| `assistant_fallbacks` by reason, and USD spent on external engines | turn and probe events | rare; under the limit |
+| `assistant_tokens` per turn, p50 and p90, and per week; failures by reason | turn events | flat; quota failures rare |
+| `assistant_turns` and threads per week | turn events | context only: more is not better |
 
 Success after a month: no owner command by `mcp`, at most a handful by `cli`, and the "cannot" reasons turned into
 a short list of tasks.
@@ -551,7 +552,7 @@ a short list of tasks.
    Undo. Card two: a **spec task** for shop, "workers merge the base branch before each push", with the sentence
    for the project's instructions. Mockup: Rule.
 6. **A follow-up.** "And the other project?" The thread and its references are in the prompt; the turn reads the
-   same things for docs-site. If the reference is ambiguous it asks one question with the candidates as buttons.
+   same things for docs-site. If the reference is ambiguous it asks one question that names the candidates as links.
 7. **A bug in half a sentence, with a screenshot.** The picture is stored with the thread. The turn looks for an
    open task that matches, shows it if there is one, and drafts a bug task: what was seen, where (from the context
    chip), what is a guess (marked as a guess), the picture attached. The form opens prefilled.
