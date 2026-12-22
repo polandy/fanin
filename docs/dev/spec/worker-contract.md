@@ -89,6 +89,15 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
   gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
   before (AW-55).
+- The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
+  AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
+  While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit,
+  then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
+  refusal is a `progress` event with the attr `description_refused`, so it survives a restart, and the next `done_pr`
+  is accepted for the review to decide. A refusal the event write budget would drop is not made. A PR or file list
+  that fails, is rate limited or takes over 20 seconds accepts the report with a warning, and a project without
+  `loop: fanin` is not checked. A `result.json` has no answer channel: its refusal is only logged, the file stays and
+  the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
 - A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).

@@ -54,7 +54,7 @@ func TestPRDescriptionsAW66(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
 		forge     descForge
-		loop      config.Loop
+		loop      string
 		reads     int
 		wantItems int
 		wantErr   error
