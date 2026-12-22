@@ -1056,3 +1056,23 @@ func TestVF56_PromptNamesTheAllowedCallsFromVerifyTools(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS SP-39
+func TestVerifyRunsInTheRunsTempDir(t *testing.T) {
+	r := newRig(t)
+	r.req.TempDir = "/srv/tmp/fanin-run-1000/a1-run-1"
+	pass := r.runner.claude
+	var env []string
+	r.runner.claude = func(cmd runtime.Cmd) (runtime.Result, error) {
+		env = cmd.Env
+		return pass(cmd)
+	}
+	if _, err := r.verify(); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	want := []string{verify.LFSSkipEnv, verify.EvidenceEnv + "=" + r.req.Evidence, "TMPDIR=" + r.req.TempDir,
+		"CLAUDE_CODE_TMPDIR=" + r.req.TempDir}
+	if diff := cmp.Diff(want, env); diff != "" {
+		t.Errorf("claude env (-want +got):\n%s", diff)
+	}
+}
