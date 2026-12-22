@@ -134,3 +134,11 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   pause on a suspect test the task fixes.
 - Then: the task is not parked; it stops with the question of BR-5 or GH-33.
 - Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-17**
+- Given: a task about to wait on a fix task (BR-15, GH-101) that is outside the fix lane and has not started, while the
+  waiting task's open PR fills `max_active_prs` or holds a serial project.
+- Then: the fix task and every unfinished task it waits after join the fix lane, predecessors first, in the transaction
+  that writes the wait. They start whatever the PR limits say, and the merge of the fix resumes the waiting task. A
+  duplicate stays behind the lane task it duplicates. A failed lane write writes no wait either.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).

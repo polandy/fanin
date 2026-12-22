@@ -114,7 +114,7 @@ func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run
 			return true, s.openBreaker(ctx, p, run, BreakerDiagnosisDetail+key)
 		}
 	}
-	if parked, err := s.parkRedOnFix(ctx, p, run, pr); parked || err != nil {
+	if parked, err := s.parkRedOnFix(ctx, p, run, pr, res.Failed); parked || err != nil {
 		return parked, err
 	}
 	if err := s.openBreaker(ctx, p, run, BreakerPausedDetail+key); err != nil {

@@ -24,7 +24,8 @@ const (
 	fixWaitKeyMax = 120
 )
 
-// parkBehindFix queues task again behind the open fix tasks of its red key, without a question; false when one of them
+// parkBehindFix queues task again behind the open fix tasks of its red key, which join the fix lane, without a
+// question; false when one of them
 // waits on task, task waited for one of them before, or key is red again after its fix merged (SCENARIOS BR-15, BR-16).
 func (s *Scheduler) parkBehindFix(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	fixes []model.TaskID, key string) (bool, error) {
@@ -55,10 +56,53 @@ func (s *Scheduler) parkBehindFix(ctx context.Context, p config.Project, task mo
 	}
 	ids := joinIDs(fixes, ", ")
 	detail := FixWaitDetail + key + fixWaitRed + ids + fmt.Sprintf(fixWaitMerge, p.Base)
-	if err := s.parkAfter(ctx, p, task, run, after, detail); err != nil {
+	lane := func(ctx context.Context, tx *store.Tx) error { return joinFixLane(ctx, tx, fixes) }
+	if err := s.parkAfter(ctx, p, task, run, after, detail, lane); err != nil {
 		return false, fmt.Errorf("sched: park %s on fix task %s: %w", task.ID, ids, err)
 	}
 	return true, nil
+}
+
+// joinFixLane puts ids and every unfinished task they wait after in the fix lane, predecessors first, so the open PR of
+// the task that waits on them never keeps them from starting; a duplicate stays behind its lane task (SCENARIOS BR-17).
+func joinFixLane(ctx context.Context, tx *store.Tx, ids []model.TaskID) error {
+	seen := map[model.TaskID]bool{}
+	var join func(id model.TaskID) error
+	join = func(id model.TaskID) error {
+		if seen[id] {
+			return nil
+		}
+		seen[id] = true
+		t, err := tx.Task(ctx, id)
+		if err != nil {
+			return err
+		}
+		next := t.After
+		if t.Superseded() {
+			next = []model.TaskID{t.SupersededBy}
+		} else if t.State.Terminal() || t.State == model.TaskPostMerge {
+			return nil
+		}
+		if t.DuplicateOf != "" {
+			next = []model.TaskID{t.DuplicateOf}
+		}
+		for _, o := range next {
+			if err := join(o); err != nil {
+				return err
+			}
+		}
+		if t.State.Terminal() || t.FixLane || t.DuplicateOf != "" {
+			return nil
+		}
+		_, _, err = tx.EnterFixLane(ctx, id, t.Prompt != "", model.CauseOfText("", t.Title+"\n"+t.Prompt), true)
+		return err
+	}
+	for _, id := range ids {
+		if err := join(id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // waitedOnFix reports whether the events of task id hold a fix wait for one of fixes, or one for key whose fix merged.
@@ -128,7 +172,7 @@ func (s *Scheduler) waitersOf(ctx context.Context, p config.Project, tasks []mod
 	return out, nil
 }
 
-// waitsOf lists the tasks t waits on by its own row or the hold that keeps it queued; a superseded task stands for
+// waitsOf lists the tasks t waits on by its own row or the ci holds that keep it queued; a superseded task stands for
 // its replacement.
 func (s *Scheduler) waitsOf(ctx context.Context, p config.Project, t model.Task) ([]model.TaskID, error) {
 	if t.Superseded() {
@@ -144,12 +188,14 @@ func (s *Scheduler) waitsOf(ctx context.Context, p config.Project, t model.Task)
 	if t.State != model.TaskQueued {
 		return on, nil
 	}
-	h, held, err := s.d.Store.DispatchHold(ctx, p.Name, t.ID)
+	holds, err := s.d.Store.Holds(ctx, p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 	}
-	if held && h.FixTask != "" {
-		on = append(on, h.FixTask)
+	for _, h := range holds {
+		if h.Kind == model.HoldCI && h.FixTask != "" && h.FixTask != t.ID {
+			on = append(on, h.FixTask)
+		}
 	}
 	return on, nil
 }
@@ -173,9 +219,10 @@ func liveSuspectFix(ctx context.Context, tx *store.Tx, project, key string) ([]m
 }
 
 // parkRedOnFix parks the task of a repeated CI red behind the open fix-lane tasks that cover every failing test of
-// PR pr's failed log; it reports whether it parked (SCENARIOS GH-101).
-func (s *Scheduler) parkRedOnFix(ctx context.Context, p config.Project, run model.Run, pr int) (bool, error) {
-	tests := failingNames(s.ciDigest(ctx, p, run, pr))
+// PR pr's failed log, which must hold each of the failed checks; it reports whether it parked (SCENARIOS GH-101).
+func (s *Scheduler) parkRedOnFix(ctx context.Context, p config.Project, run model.Run, pr int,
+	failed []string) (bool, error) {
+	tests := failingNames(s.ciDigest(ctx, p, run, pr), failed)
 	if len(tests) == 0 {
 		return false, nil
 	}
@@ -195,15 +242,24 @@ func (s *Scheduler) parkRedOnFix(ctx context.Context, p config.Project, run mode
 	return s.parkBehindFix(ctx, p, task, run, fixes, strings.Join(tests, ", "))
 }
 
-// failingNames are the sorted top-level names of every failing test of d; nil when a failed job names none or the
-// digest may have cut the list, so a red nobody fixes never counts as covered.
-func failingNames(d digest.Digest) []string {
+// failingNames are the sorted top-level names of every failing test of d; nil when a job names none, the log or the
+// list may be cut, or d lacks one of the failed checks, so a red nobody fixes never counts as covered.
+func failingNames(d digest.Digest, failed []string) []string {
 	ids := d.Tests()
-	if len(ids) >= digest.MaxTests ||
+	if d.Cut || len(ids) >= digest.MaxTests || !holdsChecks(d, failed) ||
 		slices.ContainsFunc(d.Jobs, func(j digest.Job) bool { return len(j.Tests) == 0 }) {
 		return nil
 	}
 	return model.FixCause{}.WithTests(ids...).Tests
+}
+
+// holdsChecks reports whether d has a job for each of the failed checks; false for none and for a name that failed
+// twice, as in two workflows, since a job does not say which one it is.
+func holdsChecks(d digest.Digest, failed []string) bool {
+	names := slices.Compact(slices.Sorted(slices.Values(failed)))
+	return len(names) > 0 && len(names) == len(failed) && !slices.ContainsFunc(names, func(name string) bool {
+		return !slices.ContainsFunc(d.Jobs, func(j digest.Job) bool { return j.Name == name })
+	})
 }
 
 // laneFixesOf lists the open fix-lane tasks of project other than except that cover tests, one per test and without

@@ -338,14 +338,19 @@ func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, tas
 }
 
 // parkAfter queues task again with the waits after, ends run and records task_resumed with detail, in one
-// transaction, then closes the run's pane; a gating task passes through running.
+// transaction with also, then closes the run's pane; a gating task passes through running.
 func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.Task, run model.Run,
-	after []model.TaskID, detail string) error {
+	after []model.TaskID, detail string, also ...func(ctx context.Context, tx *store.Tx) error) error {
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
 		return err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		for _, write := range also {
+			if err := write(ctx, tx); err != nil {
+				return err
+			}
+		}
 		if err := tx.SetTaskAfter(ctx, task.ID, after); err != nil {
 			return err
 		}

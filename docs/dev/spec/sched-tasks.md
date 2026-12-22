@@ -73,6 +73,10 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   - the fix task is the task itself or waits on it (`waitersOf`): through `after` and `superseded_by`, as a duplicate,
     queued behind a ci hold the task lifts, or paused on a suspect test the task fixes.
 
+  The waiting task keeps its open PR, which would hold a fix task outside the fix lane back at `max_active_prs` or in a
+  serial project. So `joinFixLane` puts the awaited tasks and every unfinished task they wait after in the fix lane, in the
+  transaction that writes the wait (BR-17); a duplicate stays behind its lane task.
+
   The key in the detail is cut to 120 characters, so the capped event detail keeps the fix task IDs it is read back from.
 
 ### Parked on a ci hold (SCENARIOS GH-49, GH-50)

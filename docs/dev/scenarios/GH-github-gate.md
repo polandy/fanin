@@ -896,5 +896,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   for fix task <ids> to merge, ...`); no question and no `breaker_opened`. The limits of BR-15 (once per fix task, never
   again for the same tests after such a fix merged) and BR-16 (no wait cycle) hold.
 - One uncovered test, a failed job without a readable test name, an unreadable log, or as many tests as the digest keeps
-  at most (`digest.MaxTests`, so the list may be cut) asks the owner as GH-33 says.
-- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+  at most (`digest.MaxTests`, so the list may be cut) asks the owner as GH-33 says. So does a failed check of the gate
+  that is no job of the log (a second workflow run, a commit status), a check name that failed in two workflows, and a
+  log cut to `forge.FailLogMax`, which starts with `digest.CutMark`.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`, `internal/digest/digest_test.go`,
+  `internal/forge/github/workflows_test.go`. Mark: CHANGES (new).
