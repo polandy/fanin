@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,7 +109,17 @@ func TestAutoAnswer(t *testing.T) {
 		h.retryableQuestion(ownerTask("a1"))
 		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
 		h.clk.Advance(autoGrace)
-		h.until(h.logged(stepFailed))
+		// The next-wake read logs the same failure before the due step runs, so each read is called here.
+		var due, wake error
+		h.onLoop(func(ctx context.Context) {
+			due = h.s.autoAnswerDue(ctx)
+			_, wake = h.s.nextAutoAnswer(ctx)
+		})
+		for name, err := range map[string]error{"due answer": due, "next wake": wake} {
+			if err == nil || !strings.Contains(err.Error(), "read the suspect waits of a1") {
+				t.Errorf("%s error = %v, want the unreadable suspect waits of a1", name, err)
+			}
+		}
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
 		}

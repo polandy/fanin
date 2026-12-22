@@ -11,6 +11,13 @@ with the PR that implements it, together with its test. Concept, views, failure 
 [MCP tiers](owner-mcp.md), [sched-admission](sched-admission.md), [sched-dispatch](sched-dispatch.md),
 [stats](stats.md), [store](store.md), [config](config.md) and [ui](ui.md).
 
+**Placed by the [target of the web UI](../spec/ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built)
+(approved 2026-12-22, after this text): the assistant is "Ask", the fourth tab on phone and tablet and the fourth nav
+entry on the desktop, with the routes `#ask`, `#ask/<thread id>` and `#ask/about/<id>`.** The bar is Inbox, Work,
+Report, Ask. Read here "Needs you" as the Inbox, "Digest" as the block "What happened without you" of Report, "Queue"
+as Work, Next, and the operator run's list as entries of `#report/log`. How proposals show in the Inbox is one
+[rule in the UI spec](../spec/ui.md#proposals-of-the-assistant-in-the-inbox); how they are taken is unchanged.
+
 The assistant answers the owner's messages in the web UI. One message starts one bounded model run on an **engine**.
 The run reads fanin through a closed tool set and proposes changes as cards; it changes nothing. A tap by the owner
 runs the normal owner command.
@@ -1014,9 +1021,10 @@ window of its turn's end, so no ratio passes 1. The task drill-down (`GET /api/v
 
 Views and states are in the [concept](../mockups/assistant/concept.md#the-views) and the mockup (AS-52):
 
-- `#assistant` and `#assistant/<id>`; the nav entry "Assistant" on the desktop; the fifth tab "Ask" on phone and
-  tablet (D27 as changed on 2026-12-22; five tabs of 64 px fit 320 px); the docked panel from 1100 px; "Ask about
-  this" on the task page, a Needs-you item, a digest row, an operator run and a Stats measure.
+- `#ask` (the threads), `#ask/<id>` (one thread) and `#ask/about/<id>` (a new thread with that object as its context;
+  `about` is never a thread id); "Ask" as the fourth nav entry on the desktop and the fourth tab on phone and tablet
+  (D42); the docked panel from 1100 px; "Ask about this" on the task page, an Inbox item, a row of Report, a rescue
+  and a Stats measure. The Inbox shows one item per thread with open proposals ([rule](ui.md#proposals-of-the-assistant-in-the-inbox)).
 - The strip; the thread as `role="log"` with `aria-busy` while a turn runs; activity lines as a `role="status"` line;
   the composer with the context chip, the engine choice, the picture button, Send or Stop. Under each answer the
   Sources line from the read log, with "includes text from outside fanin" when the flag is set; "Ask again with ..."
@@ -1044,7 +1052,7 @@ Views and states are in the [concept](../mockups/assistant/concept.md#the-views)
   card.
 - The states empty (the strip, the example questions and the line "It reads and proposes. You tap."), queued ("waits
   behind the running turn"), streaming, stopped, failed by each reason, long thread (the counter from 5 turns left),
-  closed thread. In every failed state the view keeps the strip, the links to Needs you, Queue, Digest and New task
+  closed thread. In every failed state the view keeps the strip, the links to Inbox, Work, Report and Add a task
   and the sentence "Everything a card does, these views do."
 - No sideways scroll at 390, 360 and 320 px, light and dark; 44 px targets on touch; render fixtures hold each
   state.
@@ -1157,7 +1165,7 @@ own list needs. The file names this plan takes from them are pinned where those 
 | AU 10 | `internal/store/owner_setting.go`, `internal/owner/settings.go`, `internal/api/settings_routes.go` | 11, 12, 22 |
 | AU 12 | the package `internal/daily` (read only: `fanin_digest`) | 4 |
 | AU 14 | `internal/api/web/settings.js`, `internal/api/web/settings.css` | 23 |
-| AU 16 | `internal/api/web/digest.js` | 13 |
+| AU 16 | `internal/api/web/report-digest.js` (the block "What happened without you"; there is no Digest view) | 13 |
 | OR 2, OR 9 | `internal/model/proposal.go`, `internal/store/proposal.go`, `internal/owner/proposal.go` | 1, 3, 12, 15, 18 |
 | OR 6 | `internal/api/route_class.go` | the set **routes** |
 | OR 14 | `internal/api/web/operator.js` | 13 |
@@ -1530,11 +1538,11 @@ written.
   (`GET /api/v1/settings` serves the engines for the choice and the offers, and the turns used), OR 14, AU 14 (the
   Settings view its failed states link to).
 - Allowed: ui; `internal/api/web/live.js`, `internal/api/web/livestream.js`, `internal/api/web/style.css` and the
-  views that gain "Ask about this": `internal/api/web/taskpage.js`, `internal/api/web/now.js`,
-  `internal/api/web/pipeline-review.js`, `internal/api/web/stats.js`, `internal/api/web/digest*.js`,
-  `internal/api/web/operator*.js`.
-- Builds: the routes, the nav entry and the tab bar of D27 ([ui](ui.md): Now, Projects, Queue, Stats, Ask; Hosts and
-  Decisions move to the header "⋯" menu and Stats loses its back link; today's bar is Now, Projects, Queue, Hosts);
+  views that gain "Ask about this": `internal/api/web/taskpage.js`,
+  `internal/api/web/inbox*.js`, `internal/api/web/stats.js`, `internal/api/web/report*.js`,
+  `internal/api/web/operator*.js`; `internal/api/inbox*.go` for the item of a thread with open proposals.
+- Builds: the routes `#ask`, `#ask/<id>` and `#ask/about/<id>`; the fourth nav entry and tab "Ask" beside Inbox, Work
+  and Report ([ui](ui.md#places-and-routes-d38-d45)); the Inbox item of a thread with open proposals (kind `proposals`);
   the header button "Ask" (docks the panel from 1100 px, opens the view below) and "Open as page"; the strip; thread
   list and thread; the page's references sent with a message from the panel or an entry; stream with replay; Stop; the
   engine label, notice and choice; under each answer the Sources line, "Ask again with ..." with the estimated cost,
@@ -1689,7 +1697,8 @@ written.
 - Allowed: ui; `internal/api/web/analysisresult.js`, `internal/api/web/taskpage.js`, `internal/api/web/queueview.js`,
   `internal/api/web/queue.css`, `internal/api/web/pipeline.js`, `internal/api/web/pipeline-view.js`,
   `internal/api/web/pipeline-review.js`, `internal/api/web/pipeline-phone.js`, `internal/api/web/pipeline-drawer.js`,
-  `internal/api/web/now.js` (the files that read `attention.kind`), `internal/api/web/digest*.js`,
+  `internal/api/web/now.js` (the files that read `attention.kind`, as far as they still exist),
+  `internal/api/web/inbox*.js`, `internal/api/inbox*.go`, `internal/api/web/report*.js`,
   `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
 - Builds: the result page with the follow-up cards and the question's options "Mark done" and "Cancel task"; the
   Needs-you item of the attention kind `analysis_result` (the chip "assistant: result", the link to the result page,
