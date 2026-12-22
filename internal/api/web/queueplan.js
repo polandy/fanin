@@ -19,6 +19,7 @@ export const laneOf = (e) => (e.fix_lane ? LANE_FIX : e.priority === PRIORITY_OF
 
 // REFUSE holds the reasons a drop target is refused; each reads after "<id> stays where it was: ".
 export const REFUSE = {
+  laneEdge: 'fix lane tasks and other tasks keep separate orders',
   project: (p) => 'the order is per project and ' + p + ' is another one',
   running: 'running and gated tasks stay on top',
   chain: (head) => 'it waits in the chain of ' + head + ' and stays there',
@@ -36,6 +37,12 @@ export function dropLane(rest, slot, own) {
   return Math.max(up, down);
 }
 
+// sameSide are the tasks of list on the same side of the fix lane as me; no move crosses its edge.
+export const sameSide = (me, list) => list.filter((x) => !!x.fix_lane === !!me.fix_lane);
+
+// neighbours are the rows the buttons and Alt+Up/Down place ready[i] before and after: adjacent and on its side.
+export const neighbours = (me, ready, i) => [sameSide(me, ready.slice(Math.max(0, i - 1), i))[0], sameSide(me, ready.slice(i + 1, i + 2))[0]];
+
 // chainOps are the ops that keep a chain right behind its head, in the order given; a priority moves along.
 export function chainOps(head, kids, priority) {
   return kids.map((k, i) => ({ task: k.id, place: PLACE_AFTER, ref: i ? kids[i - 1].id : head, ...(priority ? { priority } : {}) }));
@@ -44,8 +51,9 @@ export function chainOps(head, kids, priority) {
 // planDrop plans a ready task dropped at slot of the ready order without it (0 = first). kids is the chain that
 // travels along. The plan names the positions (1-based), the lanes, the preview order and the batch ops; expedite
 // when it lands in the fix lane, noop when nothing changes, refused with a reason when it may not go there.
-export function planDrop(ready, id, slot, kids = []) {
+export function planDrop(ready, id, slot, chain = []) {
   const me = ready.find((e) => e.id === id);
+  const kids = sameSide(me, chain);
   const rest = ready.filter((e) => e.id !== id);
   const s = Math.max(0, Math.min(rest.length, slot));
   const own = laneOf(me);
@@ -87,7 +95,11 @@ export function planKidDrop(kids, id, slot, head) {
   const dep = rest.slice(0, s).find((k) => prereqs(kids, k.id).has(id));
   if (dep) return { ...plan, refused: REFUSE.dependent(dep.id) };
   if (plan.to === plan.from) return { ...plan, noop: true };
-  plan.ops = [{ task: id, ...(rest[s] ? { place: PLACE_BEFORE, ref: rest[s].id } : { place: PLACE_AFTER, ref: rest[s - 1].id }) }];
+  const me = kids[plan.from - 1];
+  const next = sameSide(me, rest.slice(s))[0];
+  const prev = sameSide(me, rest.slice(0, s)).pop();
+  if (!next && !prev) return { ...plan, refused: REFUSE.laneEdge };
+  plan.ops = [{ task: id, ...(next ? { place: PLACE_BEFORE, ref: next.id } : { place: PLACE_AFTER, ref: prev.id }) }];
   return plan;
 }
 
