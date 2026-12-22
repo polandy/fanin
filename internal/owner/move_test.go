@@ -259,4 +259,68 @@ func TestMoveLaneTask(t *testing.T) {
 			t.Errorf("sequences after the undo (-want +got):\n%s", d)
 		}
 	})
+
+	t.Run("OA-61_the_undo_restores_the_queue_with_normal_tasks_between_lane_tasks", func(t *testing.T) {
+		ctx := context.Background()
+		for _, moved := range []model.TaskID{"q1", "l2", "l3"} {
+			e := newEnv(t)
+			e.laneTasks(t)
+			// q1 ranks between l1 and l2.
+			if err := e.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskRank(ctx, "q1", e.rankBetween(ctx, t, tx, "l1", "l2"))
+			}); err != nil {
+				t.Fatal(err)
+			}
+			was, seqs := e.rankOrder(t, "l1", "l2", "l3", "q1"), e.laneSeqs(t)
+			res, err := e.svc.QueueBatch(ctx, proj, model.QueueBatch{Ops: []model.QueueOp{{Task: moved, Place: model.PlaceTop}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := cmp.Diff(was, e.rankOrder(t, "l1", "l2", "l3", "q1")); d == "" {
+				t.Fatalf("%s=top changed nothing", moved)
+			}
+			if _, err := e.svc.QueueBatch(ctx, proj, res.Undo); err != nil {
+				t.Fatalf("undo %v: %v", res.Undo.Ops, err)
+			}
+			if d := cmp.Diff(was, e.rankOrder(t, "l1", "l2", "l3", "q1")); d != "" {
+				t.Errorf("%s: rank order after the undo (-want +got):\n%s", moved, d)
+			}
+			if d := cmp.Diff(seqs, e.laneSeqs(t)); d != "" {
+				t.Errorf("%s: sequences after the undo (-want +got):\n%s", moved, d)
+			}
+		}
+	})
+
+	t.Run("OA-55_a_direct_move_takes_no_rank_only_placement", func(t *testing.T) {
+		e := newEnv(t)
+		e.laneTasks(t)
+		err := e.svc.MoveTask(context.Background(), "q1", "rank-after", "l1")
+		if !errors.Is(err, ErrInvalidPlacement) {
+			t.Fatalf("MoveTask = %v, want ErrInvalidPlacement", err)
+		}
+		if got := e.events(t, model.EventTaskMoved); len(got) != 0 {
+			t.Errorf("task_moved events %v, want none", got)
+		}
+	})
+}
+
+// rankBetween is a rank between the ranks of a and b.
+func (e *env) rankBetween(ctx context.Context, t *testing.T, tx *store.Tx, a, b model.TaskID) int64 {
+	t.Helper()
+	x, err := tx.Task(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, err := tx.Task(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return (x.Rank + y.Rank) / 2
+}
+
+// rankOrder lists ids by rank.
+func (e *env) rankOrder(t *testing.T, ids ...model.TaskID) []model.TaskID {
+	t.Helper()
+	slices.SortStableFunc(ids, func(a, b model.TaskID) int { return model.CompareRank(e.task(t, a), e.task(t, b)) })
+	return ids
 }
