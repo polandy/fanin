@@ -345,11 +345,14 @@ caps run as for any other file. The rules (`scope.WidenFacts.TakenCompanions`), 
 (`ClashChecks.BaseFiles`, after a fetch) and the owner-path list on `origin/<base>` off the loop and weighs the request
 again, before any replacement can cancel the task and before the `serial_parallel: disjoint` refusal
 (`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
-names each file with its rule. Overlapping edits are left to the base sync and the conflict round.
+names each file with its rule. Files the task came to own during the read pass with no write but the question's
+answer, so a blocked worker is still nudged. Overlapping edits are left to the base sync and the conflict round.
 
 A companion on the project's owner-path list, or that list, refuses with `scope.RefusedOwnerPath`: the owner gets the
 question and the task is not replaced. A base tree, owner-path list or review result that cannot be read refuses with
-`scope.RefusedUnreadable`: nothing is widened or replaced and the question stays open.
+`scope.RefusedUnreadable`: nothing is widened or replaced and the question stays open. With an unreadable base tree or
+list the rule without companions is applied once more, so files the task owns by then, or no started task holds any
+more, still pass.
 
 `config.validateCompanions` refuses an `allow` glob that can reach a workflow directory, a CI guard, verify script or
 protected path, a `quality.guard_paths` entry or an entry of the owner-path list (`pathglob.Intersects`,
@@ -365,7 +368,7 @@ already started a round, a ready or failed review and a verdict without a head s
 holds the task's newest event when a file was added, and the cap counts the files after the round's start, so a restart
 changes nothing. The cap of `scope.MaxPaths` entries is not per round.
 
-It runs at four entries:
+`scope.CheckWiden` runs at four entries:
 
 - The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
   outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.

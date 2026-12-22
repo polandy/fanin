@@ -117,7 +117,7 @@
             "type": "object", "additionalProperties": false, "required": ["when", "allow"],
             "properties": {
               "when": {"description": "glob of the task's own files, in allowed_paths syntax", "type": "string", "minLength": 1},
-              "allow": {"description": "glob of the companion files, in allowed_paths syntax, starting with a directory", "type": "string", "minLength": 1}
+              "allow": {"description": "glob of the companion files, in allowed_paths syntax", "type": "string", "minLength": 1}
             }
           }
         },

@@ -83,19 +83,23 @@ func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run m
 }
 
 // weighCompanions is the loop part of startCompanions; a run that ended or a question answered meanwhile drops it.
+// With unreadable facts only the rule without companions can still pass: the scope or its holders may have changed.
 func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run model.Run, w widening,
 	facts *scope.CompanionFacts, ferr error) error {
 	if gone, err := s.widenGone(ctx, run, w.question); err != nil || gone {
 		return err
 	}
 	if ferr != nil {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: companion facts unreadable; not widening",
-			"paths", w.files, "err", ferr)
-		return w.done(ctx, scope.RefusedUnreadable)
+		facts = nil
 	}
 	refusal, err := s.widenTx(ctx, p, run, w, facts)
 	if err != nil {
 		return err
+	}
+	if ferr != nil && refusal == scope.RefusedOtherTask {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: companion facts unreadable; not widening",
+			"paths", w.files, "err", ferr)
+		refusal = scope.RefusedUnreadable
 	}
 	return s.widenRefused(ctx, p, run, w, refusal)
 }
