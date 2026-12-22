@@ -6,8 +6,7 @@ const fs = require('fs');
 let s = fs.readFileSync(process.argv[2], 'utf8');
 const swap = (a, b) => { if (!s.includes(a)) { console.error('anchor not found: ' + a); process.exit(2); } s = s.split(a).join(b); };
 swap('.msg.short{min-height:44px}', '.msg.short{min-height:0}');                       // the hint slot grows with its text
-swap('.status .btn[data-off]{visibility:hidden}', '.status .btn[data-off]{display:none}'); // the button place is not reserved
-swap('.status .btn{min-width:176px}', '.status .btn{min-width:0}');                   // the button is as wide as its label
+swap('#notice{z-index:40}', '#notice{z-index:40;position:static;margin-top:12px}');   // the line for no connection takes a place in the page
 swap('.pv{border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;min-height:190px;', '.pv{border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;');
 swap(' .pv{min-height:172px}', ' .pv{min-height:0}');                                  // "What changes" grows with the verdict
 swap('.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--target-gap);margin-top:var(--sp-1)}', '.acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;margin-top:0}'); // 4 px between buttons

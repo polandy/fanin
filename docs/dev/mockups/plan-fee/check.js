@@ -48,7 +48,7 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
   res.gaps = [...new Set(res.gaps)]; return res; };
 (async () => {
   const browser = await chromium.launch(Object.assign({ args: ['--lang=en-GB'] }, process.env.CHROME ? { executablePath: process.env.CHROME } : {}));
-  const R = { file: FILE.split('/').pop(), scheme: SCHEME, moves: [], flow: [], help: [], gaps: [], overflow: [], targets: [], axe: [], requests: [], errors: [], samples: 0, qualityRuns: 0, helpOpened: 0, axeRuns: 0, viewports: {} };
+  const R = { file: FILE.split('/').pop(), scheme: SCHEME, moves: [], flow: [], help: [], gaps: [], overflow: [], targets: [], axe: [], requests: [], errors: [], heights: 0, samples: 0, qualityRuns: 0, helpOpened: 0, axeRuns: 0, viewports: {} };
   const open = async (w, hgt, q, scheme) => { const ctx = await browser.newContext({ viewport: { width: w, height: hgt }, hasTouch: true, colorScheme: scheme || SCHEME, reducedMotion: 'reduce', locale: 'en-GB' }); const page = await ctx.newPage();
     page.on('pageerror', (e) => R.errors.push(q + ': ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') R.errors.push(q + ': ' + m.text()); });
     page.on('request', (r) => { if (!r.url().startsWith('file:')) R.requests.push(r.url()); }); await page.goto(url(q)); return { ctx, page }; };
@@ -74,24 +74,27 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
     if (n > 1) { await page.locator(sel).nth(0).tap(); await page.locator(sel).nth(1).tap(); if (await tips(page) !== 1) R.help.push(tag + ': two bubbles at once'); await page.keyboard.press('Escape'); } };
   for (const [w, hgt] of VPS) { const vp = w + 'x' + hgt; const ax = w === 412 || w === 1280; const at = { samples: R.samples, moves: R.moves.length, flow: R.flow.length };
     // 1. the page with one list: every part, rows included, stays where it is
-    let base = null;
-    for (const s of ['owner', 'differs', 'offline', 'saved', 'refused']) { const { ctx, page } = await open(w, hgt, 'state=' + s); const p = await pos(page);
-      if (!base) base = p; else diff(base, p).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d));
+    let base = null, baseH = 0;
+    for (const s of ['owner', 'offline', 'saved', 'refused']) { const { ctx, page } = await open(w, hgt, 'state=' + s); const p = await pos(page);
+      // the line for no connection and for a refusal lies over the page: the page is as high as without it, and the line is on screen
+      const hh = await page.evaluate(() => document.documentElement.scrollHeight); R.heights++;
+      if (!base) { base = p; baseH = hh; } else { diff(base, p).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d)); if (Math.abs(hh - baseH) > TOL) R.moves.push(vp + ' page ' + s + ': the page is ' + hh + ' px high, ' + baseH + ' without the line'); }
+      if (s === 'offline' || s === 'refused') { const nb = await page.evaluate(() => { const n = document.querySelector('[data-pos=notice]'); if (!n) return null; const r = n.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vw: innerWidth, vh: innerHeight, btn: !!n.querySelector('button'), role: n.getAttribute('role') }; });
+        if (!nb || !nb.btn || nb.role !== 'alert') R.flow.push(vp + ' page ' + s + ': no line with its button'); else if (nb.top < 0 || nb.bottom > nb.vh || nb.left < 0 || nb.right > nb.vw) R.flow.push(vp + ' page ' + s + ': the line leaves the screen'); }
       await quality(page, vp + ' page ' + s); if (ax) { await axe(page, vp + ' page ' + s); const d = await open(w, hgt, 'state=' + s + '&theme=' + (SCHEME === 'dark' ? 'light' : 'dark')); await axe(d.page, vp + ' page ' + s + ' other look'); await d.ctx.close(); } await ctx.close(); }
     // 2. other data: the parts around the list stay, the list keeps its place
-    for (const s of ['file', 'gap', 'chf', 'mixed', 'empty', 'loading']) { const { ctx, page } = await open(w, hgt, 'state=' + s);
+    for (const s of ['single', 'gap', 'chf', 'mixed', 'empty', 'loading']) { const { ctx, page } = await open(w, hgt, 'state=' + s);
       diff(base, await pos(page), { skip: /^row-/, placeOnly: /^list$/ }).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d)); await quality(page, vp + ' page ' + s); if (ax) await axe(page, vp + ' page ' + s); await ctx.close(); }
     { const { ctx, page } = await open(w, hgt, 'state=error'); const p = await pos(page); diff({ up: base.up, h1: base.h1, intro: base.intro }, p).forEach((d) => R.moves.push(vp + ' page error: ' + d)); await quality(page, vp + ' page error'); if (ax) await axe(page, vp + ' page error'); await ctx.close(); }
     for (const v of ['where', 'where-chf']) { const { ctx, page } = await open(w, hgt, 'view=' + v); await quality(page, vp + ' ' + v); if (ax) await axe(page, vp + ' ' + v); await ctx.close(); }
     // 3. the editor: every state of the sheet has the same size and the same places
     let sb = null;
-    for (const q of ['state=owner&sheet=add', 'state=owner&sheet=valid', 'state=file&sheet=valid', 'state=owner&sheet=past', 'state=owner&sheet=overlap', 'state=owner&sheet=sameday', 'state=owner&sheet=zero', 'state=owner&sheet=saving', 'state=owner&sheet=soffline',
+    for (const q of ['state=owner&sheet=add', 'state=owner&sheet=valid', 'state=single&sheet=valid', 'state=owner&sheet=past', 'state=owner&sheet=overlap', 'state=owner&sheet=sameday', 'state=owner&sheet=zero', 'state=owner&sheet=saving', 'state=owner&sheet=soffline',
       'state=owner&sheet=chf', 'state=owner&sheet=norate', 'state=chf&sheet=add', 'state=chf&sheet=chf', 'state=chf&sheet=valid', 'state=mixed&sheet=valid', 'state=mixed&sheet=overlap']) {
       const { ctx, page } = await open(w, hgt, q); await page.locator('.sheet').waitFor(); const p = await pos(page);
       if (!sb) sb = p; else diff(sb, p).forEach((d) => R.moves.push(vp + ' ' + q + ': ' + d));
       await quality(page, vp + ' ' + q); if (ax) await axe(page, vp + ' ' + q); await ctx.close(); }
     for (const st of ['owner', 'chf']) { const { ctx, page } = await open(w, hgt, 'state=' + st + '&sheet=edit'); await page.locator('.sheet').waitFor(); diff(sb, await pos(page), { skip: /^sheet:size$/ }).forEach((d) => R.moves.push(vp + ' sheet edit ' + st + ': ' + d)); await quality(page, vp + ' sheet edit ' + st); if (ax) await axe(page, vp + ' sheet edit ' + st); await ctx.close(); }
-    { const { ctx, page } = await open(w, hgt, 'state=differs&sheet=reset'); await page.locator('.sheet').waitFor(); await quality(page, vp + ' sheet reset'); if (ax) await axe(page, vp + ' sheet reset'); await ctx.close(); }
     // 4. the live flow on one page: open, type, wait for the verdict, get refused, repair, save, undo
     const { ctx, page } = await open(w, hgt, 'x=1');
     const pb = await pos(page); diff(base, pb).forEach((d) => R.moves.push(vp + ' live start: ' + d));
