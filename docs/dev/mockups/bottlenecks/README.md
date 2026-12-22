@@ -1,8 +1,8 @@
 # Bottlenecks view: approved mockup
 
 Status: approved by the owner on 2026-12-22 (round 3, with the [decisions](#decisions-of-the-owner-2026-12-22) below);
-nothing is built. [`index.html`](index.html) is one self-contained file built from the tokens and components of the [design concept](../../design-concept.md). The
-data is invented. The bar at the top and the messages after a click are mockup chrome; the same choices work in the URL:
+nothing is built. [`index.html`](index.html) is one self-contained file built from the tokens and components of the
+[design concept](../../design-concept.md). The data is invented. The bar at the top and the messages after a click are mockup chrome; the same choices work in the URL:
 
 - `?state=normal|empty|loading|missing|error|old`, `&size=full|tablet|phone`, `&theme=system|light|dark`, `&more=1`
 - `&act=` puts one row into a state: `other`, `preview`, `applied`, `undone`, `helped`, `nochange`, `left`, `refused`,
