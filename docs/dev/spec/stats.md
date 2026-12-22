@@ -108,6 +108,8 @@ Scenarios SF-29 to SF-34. The derivation follows each task's state through its e
   again) counts once; a task that never waits has 0.
 - `queued_seconds`: creation to the first run start. `queued_by_kind`: each queued stretch summed under the kind the
   last `queue_waiting` event named (a JSON object); the kind stays across a requeue until an event names another.
+  A kind that returns within a minute of its last record appends no event yet (SF-31), so that time counts under the
+  last recorded kind.
 - `pr_opened_at` and `pr_open_seconds`: the first `done_pr` report and, for a merged task, the seconds from it to the
   merge.
 - Held spans (`slot_spans(run_id, task_id, project, host, class, started_at, ended_at)`): the task's latest run holds

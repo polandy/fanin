@@ -73,6 +73,7 @@ var archiveTables = []archiveTable{
 	{"task_gate", archiveTask, true},
 	{"number_reservations", archiveTask, true},
 	{"queue_wait", archiveTask, true},
+	{"queue_wait_at", archiveTask, true},
 	{"scope_self_widened", archiveTask, true},
 	{"budget_checks", archiveTask, true},
 	{"token_usage", archiveTask, false},
