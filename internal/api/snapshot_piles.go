@@ -85,7 +85,7 @@ func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 }
 
 // markOwnerWaits sets the unpark trigger and AwaitsOwner of the parked holders of each lanes project in open, by the
-// scheduler's rule. A malformed verdict is logged and keeps the lane held (SCENARIOS CH-77).
+// scheduler's rule. A malformed verdict or attribute is logged and keeps the lane held (SCENARIOS CH-77).
 func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
 	info []wire.ProjectInfo) {
 	tasks := map[model.TaskID]model.Task{}
@@ -106,7 +106,11 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 			awaits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark,
 				LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]})
 			if err != nil {
-				s.logUnparsed(ctx, f.verdicts[t.ID], err)
+				unread := f.verdicts[t.ID]
+				if errors.Is(err, model.ErrInvalidAttrs) {
+					unread = f.states[t.ID]
+				}
+				s.logUnparsed(ctx, unread, err)
 			}
 			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = unpark, awaits
 		}
