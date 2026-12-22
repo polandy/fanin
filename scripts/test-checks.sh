@@ -514,7 +514,7 @@ shard_labels() { for i in 1 2 3 4 5 6 7 8; do echo "shard $i/8 of $1"; done; }
 
 expect pass "shards run one at a time outside CI" bash -c "env -u CI -u SHARD_JOBS -u MAKEFLAGS make -n test-shuffle-owner | grep -q 'run-parallel.sh 1 '"
 expect pass "shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-shuffle-owner | grep -q 'run-parallel.sh 3 '"
-expect pass "crash replay parts run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-crash | grep -q 'run-parallel.sh 3 '"
+expect pass "crash replay parts run one at a time in CI too" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-crash | grep -q 'run-parallel.sh 1 '"
 expect pass "coverage shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n coverage | grep -q 'cover-sharded.sh 300 75 4 3 '"
 
 : > "$FAKE_LOG"
@@ -534,7 +534,8 @@ fake_make env FAKE_SLOW=TestD make test-shuffle-owner SHARD_JOBS=3 > "$d/slow.ou
 expect pass "a slow shard passes" test $? -eq 0
 expect pass "a slow shard still warns" test "$(grep -c '^::warning title=test time::ex/pkg took 91.0s' "$d/slow.out")" -eq 1
 : > "$FAKE_LOG"
-expect fail "a compile error fails the sharded target" bash -c "FAKE_NO_COMPILE=1 PATH='$d/bin:$PATH' make test-shuffle-owner; [ \$? -ne 0 ] && exit 1"
+fake_make env FAKE_NO_COMPILE=1 make test-shuffle-owner > /dev/null 2>&1
+expect fail "a compile error fails the sharded target" test $? -eq 0
 expect pass "a compile error ends the target before any shard" test "$(wc -l < "$FAKE_LOG")" -eq 1
 fake_make env FAKE_FAIL=part1/4 make test-crash SHARD_JOBS=3 > "$d/crash.out" 2>&1
 expect fail "test-crash fails when one part fails" test $? -eq 0
