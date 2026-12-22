@@ -1096,3 +1096,123 @@
 - Then: no banner and no error, and a later readable build still counts; the build is read at most once a minute, a
   reconnect after it reads again, and a hidden tab reads nothing.
 - Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-N1**
+- Given: `#new` opens.
+- Then: the title is "Add a task"; Project, "What you want back" (A change, An analysis, A plan) and Task come
+  first; "Files it may change", "Waits for", Model, Priority and "Work area" are inside the closed fold "More
+  settings", whose head names the current values; the request body is the one of UI-R60.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 05 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N2**
+- Given: a field of the form whose hint changes or which the daemon refuses.
+- Then: the field is label row, control and one message slot of fixed height that always holds text; the refusal
+  replaces the hint in the slot, sets `aria-invalid` and is tied by `aria-describedby`; the slot keeps its height.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 05 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N3**
+- Given: a "?" button of a label, by tap, click, Enter or Space.
+- Then: one bubble opens over the page above its field (below it when it would reach under the header), is
+  `role="status"`, covers neither its field nor moves or scrolls the page; Esc (focus back), a tap outside, its
+  button or another bubble close it; nothing opens on hover and the bubble holds nothing needed to act.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 04 of the build order adds it (`scripts/render/`: help.test.js). Mark: CHANGES (new).
+
+**UI-N4**
+- Given: the live check in any state (idle, pending, accepted, findings, refused, failed).
+- Then: "Can a worker finish it?" always shows five rows in a fixed order with a mark, a name, one line and a repair
+  button that keeps its space while hidden; the rows follow the daemon's finding codes, the count slot reads
+  "Checking…", "3 of 5" or "not checked", and a settled check is spoken once.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 06 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N5**
+- Given: a refusal or a finding that belongs to a field (`after_done`, `path_missing`, a refused path or wait).
+- Then: it sits in the slot of that field, the chip it names turns red and "Remove" removes it and checks again; the
+  head of the closed fold says "1 to fix".
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 06 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N6**
+- Given: a label, hint, refusal, count or check changes, or a help bubble or a picker list opens, at 360x800,
+  412x915, 744x1133, 1133x744 and 1280x800.
+- Then: no other element changes its position or size; the same check fails on a copy without the reserved heights.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 06 of the build order adds it (`scripts/render/`: newtask.test.js, help.test.js). Mark: CHANGES (new).
+
+**UI-N7**
+- Given: the form in each state (no project, no text, accepted, open points, complete tasks only, refused, check
+  failed, add refused).
+- Then: "What happens" shows the one sentence of the spec for that state in a box of fixed minimum height, and the
+  send button is described by it.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 07 of the build order adds it (`scripts/render/`: newtask-status.test.js). Mark: CHANGES (new).
+
+**UI-N8**
+- Given: the owner presses "Add to the queue" (or Ctrl+Enter in the text).
+- Then: the label never changes; the button is off, with the reason in "What happens", while the check runs, when a
+  field is refused, and in a project that takes only complete tasks with an open point; with open points elsewhere
+  one sheet lists them ("Keep editing" first, "Add as it is"), and only then the request carries `accept_warnings`.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 07 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N9**
+- Given: "Insert template" or "Show example".
+- Then: the template of the project guidelines fills an empty text, or the labelled lines a text lacks are appended;
+  the example of the chosen kind is shown in a sheet and can be taken over; both can be undone from the notice.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 08 of the build order adds it (`scripts/render/`: newtask-template.test.js, newtask.test.js). Mark: CHANGES
+  (new).
+
+**UI-N10**
+- Given: a reload with a typed draft; "Discard".
+- Then: every field of the draft is back from the device and one check runs; a successful add removes the draft;
+  "Discard" empties the form and offers Undo.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 08, 09 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N11**
+- Given: a task was added.
+- Then: the page stays on `#new` and shows "Added", the task number and title, "What happens next" in three lines
+  (now, then, you), "Open the task", "See the queue" and "Add another task"; focus is on the heading.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 09 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N12**
+- Given: focus or typing in "Files it may change" or "Waits for".
+- Then: a list lies over the page (arrow keys, Enter, Esc, tap); "Waits for" lists the open tasks of the chosen
+  project with number, title and state and filters by both; a typed value becomes a chip.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 10 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N13**
+- Given: `#new` with no project configured; `#new?project=<name>`; one project; a project used last on this device.
+- Then: without a project one card says "No project is set up yet" with "Open System" and "See what is moving" and
+  no form; else the project of the link, the only project or the last used one is chosen, and with several and no
+  memory the page asks.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 11 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).
+
+**UI-N14**
+- Given: the connection drops while `#new` is shown.
+- Then: the form stays editable and does not move, no banner is laid above it, "What happens" says "No connection
+  since <HH:MM>. Your text is kept on this device. Adding is off until the connection is back." with "Try again",
+  and no check is sent.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 11 of the build order adds it (`scripts/render/`: freshness.test.js). Mark: CHANGES (new).
+
+**UI-N15**
+- Given: `GET` of the snapshot's `project_info`.
+- Then: each project carries `default_model`, `default_allowed_paths` and `intake` (`min_text_chars`, `strict`); a
+  project the config no longer has carries none.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 03 of the build order adds it (`cmd/fanind/projectinfo_test.go`). Mark: CHANGES (new).
+
+**UI-N16**
+- Given: any state of `#new`, light and dark, at the five viewports of UI-N6.
+- Then: a row of buttons starts 12 px under its field, chip list or hint; neighbouring buttons, and a field and its
+  own button, are 8 px apart; the check fails on a copy with 2 px and 6 px.
+- Source: the approved target of "Add a task" (docs/dev/mockups/new-task/concept.md, section 5). Test: none yet;
+  slice 05 of the build order adds it (`scripts/render/`: newtask.test.js). Mark: CHANGES (new).

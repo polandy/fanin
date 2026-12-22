@@ -1327,7 +1327,8 @@ header is the login (PA-5). A refused or failed command shows the API's error me
 (`pr` sends `task`; `analyze`; `plan`), text, allowed paths, lane and optional after-ids (suggestions from the
 snapshot's task ids, Enter or a comma makes a chip). The entry is the "New task" link in the header, behind "⋯" on the
 phone. It sends the session cookie like every command and holds no token: the queue route takes anything the owner
-route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the owner 2026-12-21).
+route takes. The approved target of this page is the subsection [Target: Add a task](#target-add-a-task-approved-2026-12-22-not-built)
+below (SCENARIOS UI-N1 to UI-N16); its [mockup](../mockups/new-task/index.html) replaces the one of 2026-12-21.
 
 - **Fields.** Model lists `project_info.models` (the models of the project's worker kind) after "Project default",
   which sends no model. Lane is shown only for a project with `lanes` in `project_info`: "From the paths (<lane>)"
@@ -1366,6 +1367,104 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   continue through a check. The task textarea is one node for the view's life: a repaint while the form is shown
   (a keystroke, a settled check, a live snapshot) rebuilds the form around it (`graft` in `newtask.js`) and never
   detaches it, so undo, a hand resize (its inline style), its scroll and an IME composition survive.
+
+### Target: Add a task (approved 2026-12-22, not built)
+
+The owner approved the target of this page on 2026-12-22: [concept](../mockups/new-task/concept.md) (review of the
+built page and of the page in the UI target, the word list, what is removed, the build order) and
+[mockup](../mockups/new-task/index.html). It keeps everything the form above sends. The page shows Project, "What you
+want back" and Task first; "Files it may change", "Waits for", Model, Priority and "Work area" sit in one fold "More
+settings" whose head names the current values; the check is a fixed list of five points, "Can a worker finish it?";
+one sentence, "What happens", says what will happen or why not; after adding the page stays and names the task.
+Every label, hint and help text is in the [word list](../mockups/new-task/concept.md#6-word-list) and is taken over
+literally. Until a rule below is built, the text above describes the page.
+
+- **UI-N1 Names and order.** As listed above and in the word list. The values sent to the daemon do not change.
+- **UI-N2 A field is label, control, message slot.** The slot has a fixed height (40 px; 58 px for the two fields
+  with chips) and always holds text: the hint, or the refusal or finding in its place, clamped to the slot. A
+  refusal sets `aria-invalid` and is tied by `aria-describedby`.
+- **UI-N3 Help.** A "?" button (44 px) at the right of a label opens one bubble that explains what the thing is
+  and when to leave it alone. It never holds what is needed to act: the hint under the field does. One bubble at a
+  time. It opens by tap, click, Enter or Space, closes with Esc (focus returns to its button), with a tap outside,
+  with its own button or by opening another. It is `role="status"`, so a screen reader speaks it; the button has
+  `aria-expanded` and `aria-controls`. It lies over the page (absolute), above its field, or below the field when
+  it would reach under the header; it never covers its own field and never changes the layout or the scroll
+  position. Nothing opens on hover.
+- **UI-N4 The checklist.** Always five rows in this order: Enough detail, Says how it is tested, Says which docs
+  change, Recommends a model, Limits the files. Each row has a mark ("·" not checked yet, "✓" done, "!" open, "–" not
+  needed), its name, one line that says how to meet it, and a button that is shown only while the row is open and
+  keeps its space otherwise. The count slot at the right of the heading has a fixed width: "Checking…", "3 of 5",
+  "not checked" (an analysis or a plan), or empty. The rows are the daemon's findings by code; the page holds no
+  rule. A settled check is spoken once through the polite live region.
+- **UI-N5 A refusal or finding of a field sits at the field**, in its slot, with "Remove" when it names one of the
+  field's chips (the chip turns red). `after_done` and `path_missing` are shown this way and count as open points.
+- **UI-N6 Nothing moves.** A changed label, hint, refusal, count, check or an open bubble or list changes no
+  position and no size of any other element. The lists of the two pickers lie over the page. Checked at 360x800,
+  412x915, 744x1133, 1133x744 and 1280x800, and the check must fail on a copy without the reserved heights.
+- **UI-N7 "What happens"** is one sentence built from the form (table below). Its box has a fixed minimum height
+  (168 px under 400 px, 148 px from there). The send button is described by it (`aria-describedby`).
+- **UI-N8 Sending.** The button always reads "Add to the queue" ("Adding…" while it sends, same width). It is off
+  while the check runs, while offline, when a field is refused, and in a project that takes only complete tasks
+  while a point is open; "What happens" says which. With open points in any other project the press opens one
+  sheet, "Add it with 3 open points?", that lists them, with "Keep editing" first and "Add as it is"; only then
+  the request carries `accept_warnings`. Ctrl+Enter or Cmd+Enter in the text does the same as the button.
+- **UI-N9 Template and example.** "Insert template" puts the task template of the project guidelines into an empty
+  text, or appends the labelled lines the text does not have yet. "Show example" opens a sheet with one example for
+  the chosen kind and "Use this example" (or "Replace my text with it"). Both can be undone from the notice.
+- **UI-N10 The draft is kept on the device** (all fields) until the task is added or discarded. "Discard" empties
+  the form at once and offers Undo.
+- **UI-N11 After adding** the page shows "Added", the task number and title, "What happens next" in three lines
+  (now, then, you), "Open the task", "See the queue" and "Add another task" (keeps the project). Focus moves to the
+  heading. The page does not leave by itself.
+- **UI-N12 Pickers.** "Files it may change" and "Waits for" are text fields with a list over the page: ↑ ↓ move,
+  Enter picks, Esc closes, a tap picks; a typed value with Enter, a comma or "Add" becomes a chip. "Waits for"
+  lists the open tasks of the chosen project with number, title and state and filters by both.
+- **UI-N13 No project.** With no project configured the page shows one card, "No project is set up yet", what to
+  do, "Open System" and "See what is moving", and no form.
+- **UI-N14 Offline.** The header word says "Offline since 14:02". The form stays editable. "What happens" says "No
+  connection since 14:02. Your text is kept on this device. Adding is off until the connection is back." with "Try
+  again". No banner is laid above the form.
+- **UI-N15 Data.** `project_info` carries `default_model`, `default_allowed_paths` and `intake`
+  (`min_text_chars`, `strict`), so the page can name the defaults.
+- **UI-N16 Distances around buttons.** A row of buttons under a field, a chip list or a hint starts 12 px (`--sp-3`)
+  below it. Neighbouring buttons are 8 px (`--target-gap`) apart, side by side and when a row wraps; a field and the
+  button that belongs to it (the "Add" of a picker) are 8 px apart; a button beside a hint is 8 px from it. A chip
+  that can be removed and an option of a segmented control count as buttons. The "?" of a label counts by its drawn
+  circle, a fold head and a list row are not buttons here. The distances are the same in every state.
+
+**Sentences of "What happens" (UI-N7).**
+
+| State | Sentence |
+|---|---|
+| no project | Choose a project and write the task. Nothing is sent until you press “Add to the queue”. |
+| no text | Write the task. Nothing is sent until you press “Add to the queue”. |
+| accepted, a change | fanin adds this to harbor as a change. A worker (sonnet, the project default) starts it when one is free. It may change any file. You get a pull request; fanin checks it. Whatever needs you shows up in your Inbox. |
+| its parts | ", ahead of the normal tasks" after the kind for high priority; "after harbor-41 is merged" or "after a and b are merged" instead of "when one is free"; "only src/export/", "only 2 named paths" or "the project’s usual files" instead of "any file"; the chosen model, or "the project’s model" when the project names no default |
+| accepted, an analysis | … It reads the code and writes an answer; no file is changed. Whatever needs you shows up in your Inbox. |
+| accepted, a plan | … It writes a list of tasks; nothing starts until you approve the list. Whatever needs you shows up in your Inbox. |
+| open points | 3 points are open, so the worker will have to guess. Close them, or add the task as it is: fanin asks you once more. |
+| complete tasks only | harbor takes only complete tasks. 3 points are open; close them to add the task. |
+| refused | Cannot be added yet: <the daemon's sentence>. With the fold closed and the field inside it: the button "Show it". |
+| check failed | fanin could not check the task: <the daemon's sentence>. Adding is off until the check answers. Button "Check again". |
+| offline | No connection since 14:02. Your text is kept on this device. Adding is off until the connection is back. Button "Try again". |
+| add refused | fanin did not add it: <the daemon's sentence>. Nothing was queued; your input is kept. |
+
+Singular forms: "1 point is open … Close it", "Add it with 1 open point?".
+
+**The sheet for open points (UI-N8).**
+
+Title "Add it with 3 open points?"; one line per open point; then "The worker decides these by itself. You can edit
+the task until a worker starts it."; buttons "Keep editing" and "Add as it is".
+
+| Code | Line |
+|---|---|
+| short_text | The text is short: the worker has to guess goal, files or behaviour. |
+| no_tests | No line says how it is tested. |
+| no_docs | No line says which docs change. |
+| no_recommended_model | No model is recommended. |
+| no_allowed_paths | The files are not limited: the worker may change any file. |
+| after_done | It waits for a task that is already merged. |
+| path_missing | A named path matches no file. |
 
 ## Edit a queued task (SCENARIOS IN-13)
 
