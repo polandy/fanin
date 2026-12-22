@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -39,6 +40,8 @@ type fakeBots struct {
 	listed func()
 	// hide leaves the PRs out of the list, as a short answer does.
 	hide bool
+	// lists counts the BotPRs calls, one per pass.
+	lists atomic.Int32
 }
 
 func auto(method forge.MergeMethod) *forge.AutoMerge {
@@ -56,6 +59,7 @@ func newFakeBots(prs ...forge.BotPR) *fakeBots {
 
 func (f *fakeBots) BotPRs(context.Context, config.Project) ([]forge.BotPR, error) {
 	offLoop("Bots.BotPRs")
+	f.lists.Add(1)
 	if f.listed != nil {
 		f.listed()
 	}
@@ -160,6 +164,31 @@ func botRig(t *testing.T, f *fakeBots) *mergeRig {
 	})
 	r.start()
 	return r
+}
+
+// botRigInPass is a botRig with a ci hold whose first pass waits in BotPRs until release is called.
+func botRigInPass(t *testing.T, f *fakeBots) (r *mergeRig, hold string, release func()) {
+	t.Helper()
+	in, out := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.listed = func() { once.Do(func() { close(in); <-out }) }
+	r = botRig(t, f)
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		var err error
+		hold, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
+		return err
+	})
+	r.untilOff(func() bool {
+		select {
+		case <-in:
+			return true
+		default:
+			return false
+		}
+	})
+	release = sync.OnceFunc(func() { close(out) })
+	t.Cleanup(release)
+	return r, hold, release
 }
 
 func bot(n int, am *forge.AutoMerge) forge.BotPR {
@@ -328,24 +357,7 @@ func TestBotHold(t *testing.T) {
 	})
 	t.Run("MG-38_a_lift_while_a_pass_runs_is_followed_by_another_pass", func(t *testing.T) {
 		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
-		in, out := make(chan struct{}), make(chan struct{})
-		var once sync.Once
-		f.listed = func() { once.Do(func() { close(in); <-out }) }
-		r := botRig(t, f)
-		var id string
-		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			var err error
-			id, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: botHoldReason, FixTask: "f1"})
-			return err
-		})
-		r.untilOff(func() bool {
-			select {
-			case <-in:
-				return true
-			default:
-				return false
-			}
-		})
+		r, id, release := botRigInPass(t, f)
 		// An owed setting keeps the second pass needed after the lift.
 		r.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SaveBotHold(ctx, store.BotHold{Project: projAlpha, PR: botOther, Method: "SQUASH"}); err != nil {
@@ -355,11 +367,41 @@ func TestBotHold(t *testing.T) {
 		})
 		f.edit(func() { f.prs[botOther] = bot(botOther, nil) })
 		r.quiet()
-		close(out)
+		release()
 		r.settled()
 		wantCalls(t, f, "on 72")
 		if n := len(r.owed()); n != 0 {
 			t.Errorf("owed settings = %d, want none", n)
+		}
+	})
+	t.Run("MG-38_a_lift_while_a_pass_runs_is_followed_by_another_pass_with_no_setting_owed_yet", func(t *testing.T) {
+		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
+		r, id, release := botRigInPass(t, f)
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, id) })
+		r.quiet()
+		release()
+		r.settled()
+		if got := f.lists.Load(); got != 2 {
+			t.Errorf("passes = %d, want 2: the running one and one after the lift", got)
+		}
+		wantCalls(t, f)
+	})
+	t.Run("MG-38_the_timer_stays_armed_while_a_pass_runs_and_disarms_after_it", func(t *testing.T) {
+		f := newFakeBots(bot(botPR, auto(forge.MethodSquash)))
+		r, id, release := botRigInPass(t, f)
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, id) })
+		r.quiet()
+		before := r.timers("")[TimerBotHold]
+		r.clk.Advance(BotHoldRecheck)
+		r.untilOff(func() bool { return !r.timers("")[TimerBotHold].Equal(before) })
+		if !r.armedKind(TimerBotHold) {
+			t.Error("the timer is disarmed while a pass that may still store a setting runs")
+		}
+		release()
+		r.settled()
+		r.recheckBots()
+		if r.armedKind(TimerBotHold) {
+			t.Error("the timer is still armed with no hold and no setting owed")
 		}
 	})
 }
