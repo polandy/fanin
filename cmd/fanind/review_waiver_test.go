@@ -173,7 +173,11 @@ func TestReviewTaskDecisionsAfterCancelOA22(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = st.Close() })
+		t.Cleanup(func() {
+			if err := st.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
 		err = st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			for _, task := range []model.Task{
 				{ID: "t1", Project: "alpha", Title: "x", Shape: model.ShapePR},
