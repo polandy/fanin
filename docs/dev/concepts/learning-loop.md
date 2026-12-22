@@ -61,7 +61,7 @@ Taken on 2026-12-22. Nothing is open.
 |---|---|---|---|
 | Approve this concept and its task list | approve | approved | T1 to T8 are queued in the order of section 6 |
 | Switch the quick win on now, before T1 | yes, project B only | no: the quick win stays off | learning is switched on in project B only, and only after T1, T2 and T6 are deployed; no learn task runs on the present trigger, evidence and guard list |
-| Learn PRs in project A merge on green | confirm (it is the standing direction) | confirmed | learn and curate PRs in fanin's own repository merge on a green gate without the owner; guard and release PRs still wait for the owner's go |
+| Learn PRs in project A merge on green | confirm (it is the standing direction) | confirmed | learn and curate PRs in fanin's own repository merge on a green gate without the owner; one that loosens a guard or touches CI or secrets, and every release PR, still waits for the owner's go. Recorded in [ADR-0014](../adr/0014-fanin-merges-green-prs-itself.md), `CLAUDE.md` and the [guidelines](../guidelines.md) |
 
 Nothing else is the owner's on the happy path. A learn task that could only help by loosening a guard reports `blocked` with
 `needs_decision`, as today.
@@ -213,12 +213,12 @@ With the rule of T1 (10 distinct tasks) the same history gives 16 triggers, none
 
 ### Weekly figures
 
-The task named a fall of touch-free merges and of first reviews that are ready. From the store copy, merged tasks
-only:
+The task named a fall of touch-free merges and of first reviews that are ready. From the store copy, merged tasks of
+**all projects** (projects A and B hold 271 of the 272 in the week and 343 of the 369 in the week before):
 
 | Measure | Week | Week before |
 |---|---|---|
-| merged tasks | 271 | 366 |
+| merged tasks | 272 | 369 |
 | touch-free (`zero_touch`) | 32 % | 29 % |
 | first review ready | 58 % | 72 % |
 | fix rounds per merge | 1.27 | 1.42 |
@@ -254,7 +254,9 @@ A signal is `{project, key, tasks, evidence}`. The key is stable text; the count
 | `answer:<kind>:<answer>` | `question_answered` by the owner or by fanind itself | T7 |
 | `task_scope_add` and the other workaround kinds | `owner_intervened` | yes (the route changes in T7) |
 
-`infra` never is a signal. Learn and curate tasks are left out of every count, so the loop cannot feed itself.
+`infra` never is a signal. Learn and curate tasks (label `learn`) are left out of every count, so the loop cannot
+feed itself. Today only the denominator of the rate leaves them out; T1 does it for the signal count and the numerator,
+and T4 and T7 inherit it for their keys.
 
 Not signals in this build: global measures such as tokens per merge or cycle time. They move with the task mix,
 and "What can be measured" below shows that a change in them cannot be attributed at this volume. They stay guard
@@ -288,8 +290,17 @@ Operator config is not a route. A diagnosis that ends in "set this config key" i
 
 ### Effect and verdict
 
-The measure is the signal's own rate: tasks with the signal over tasks that reached the gate, the window before
-the merge against the time since. Three rules replace `learn.Evaluate` as built:
+The measure is the signal's own rate: tasks with the signal over tasks that reached the gate, before the merge against
+the time since. The two sides grow until they can carry a verdict:
+
+- **Before** starts as the window up to the merge and is extended back, one window at a time, until it holds the
+  sample floor, at most 4 windows.
+- **After** is the time since the merge. It grows by one window per evaluation, at most 3.
+
+Finished tasks leave the live store after `archive_after` (14 days by default), and their events with them. T1 therefore
+keeps a small history of the counted keys, or a span of more than two windows would read data that is gone.
+
+Three rules replace `learn.Evaluate` as built:
 
 1. A baseline of zero is `inconclusive`, never `effective`.
 2. A verdict needs a sample floor that depends on the baseline (below). Under the floor it is `inconclusive` and
@@ -300,19 +311,22 @@ the merge against the time since. Three rules replace `learn.Evaluate` as built:
 
 ### What can be measured at this volume, and what cannot
 
-Each project merges about 135 tasks a week. To see a rate fall by half with the usual error rates (5 % false
+Each project gates about 135 tasks a week (project B: 133 in the week, 272 in two weeks). To see a rate fall by half with the usual error rates (5 % false
 alarm, 80 % power, two-proportion test; own calculation):
 
-| Baseline: share of tasks with the signal | Tasks needed on each side | Time per side |
-|---|---|---|
-| 27 % (screenshots in B) | 140 | 1 week |
-| 15 % | 280 | 2 weeks |
-| 5 % | 900 | 7 weeks |
+| Baseline: share of tasks with the signal | Tasks needed on each side | Before span at 135 a week | Verdict after the merge |
+|---|---|---|---|
+| 27 % (screenshots in B) | 140 | 2 windows | 2 weeks (second evaluation) |
+| 15 % | 280 | 3 windows | 3 weeks (third evaluation) |
+| 5 % | 900 | 7 windows, over the cap | none |
+
+The caps set the smallest project that can get a verdict: about 47 gated tasks a week for a baseline of 25 % or more,
+about 94 for 15 % to 25 %. Below that every verdict is `inconclusive`, so a check stays and prose is removed.
 
 A move of "first review ready" from 62 % to 80 % needs about 100 tasks per side; a move by 10 points needs about
 360, which is five weeks of one project for one experiment. So:
 
-- Frequent signals (a quarter of the tasks or more) can be judged in a week. These are few: review as a whole,
+- Frequent signals (a quarter of the tasks or more) can be judged in two weeks. These are few: review as a whole,
   screenshots and e2e in project B.
 - Signals under 15 % cannot be judged in a useful time. For them the learn task may land **a check only**; when no
   check can hold the mistake it changes nothing. T1 puts the two floors into code.
@@ -370,7 +384,7 @@ merged and pruned hold up better ([arXiv 2510.04618](https://arxiv.org/abs/2510.
 | Risk | What holds it |
 |---|---|
 | A wrong lesson | it needs two tasks to become active; it expires; the scan and redaction of today; `fanin lessons rm` |
-| Self-reinforcement | learn and curate tasks count in no signal and no rate; the second hit must come from another task; the Lessons section of a learn PR is ignored |
+| Self-reinforcement | learn and curate tasks count in no signal and no rate; the second hit must come from another task; the Lessons section of a learn or curate PR is ignored (T1, T5) |
 | Instruction bloat | check before prose; unproven prose is reverted; the curate task and `learn.instruction_budget`; the active tier has a fixed budget |
 | Prompt injection through logs or review text | evidence is redacted, cut, fenced and introduced as data, as today; a review rule key must match `[a-z0-9-]{1,40}`; finding text passes the same excerpt rule; the fix-task block of a diagnosis passes the normal intake checks, and its scope may not hold a guarded path |
 | The loop loosens a guard | T6: a learn PR may add files and edit Markdown, nothing else; config refuses learn paths that reach a workflow, a CI guard, the review skill, worker settings, hooks, the Makefile or lint config; `blocked` for anything behind a guard |
@@ -469,6 +483,9 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
 - **Settled.**
   - The counter counts distinct task IDs with a red of the cause in the counted range. `learn.threshold` keeps its
     name and range; its default becomes 10.
+  - Tasks with label `learn` (learn and curate tasks) count in no signal, neither side of a rate and no evidence: the
+    trigger count, the numerator and the denominator, for red causes and owner workaround kinds. The filter sits in the
+    learn reads; the prompt checklist (RC-2) and the stats keep counting every task.
   - `learn.max_open` (default 1, range 1–5): open learn tasks per project over all causes, curate tasks included.
     When a red arrives and the limit is reached, nothing is queued. When a slot is free, all causes of the project
     are evaluated and the one with the most tasks is queued; ties go to the key that sorts first.
@@ -480,10 +497,25 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   - Breaker: when the two newest ended learn tasks of a project (kind fix or follow-up) are each `failed`,
     canceled or judged `ineffective`, no learn task is queued for 4 windows from the later end. One note of kind
     `learn` says so; no question. A revert task that merges writes one note too.
-  - `learn.Evaluate`: the rate is tasks with a red of the cause over tasks with any gate verdict in the span. A
-    baseline of 0 is `inconclusive`. The sample floor on each side is 140 tasks when the baseline rate is 25 % or
-    more and 280 when it is 15 % or more; below 15 % the verdict is always `inconclusive`. `learn.min_tasks` stays
-    as a lower bound of the floor. The floors are constants in `internal/learn`.
+  - `learn.Evaluate`: the rate is distinct tasks with a red of the cause over distinct tasks with any gate verdict in
+    the span. A baseline of 0 is `inconclusive`. The sample floor on each side is 140 tasks when the baseline rate is
+    25 % or more and 280 when it is 15 % or more; below 15 % the verdict is always `inconclusive`. `learn.min_tasks`
+    stays as a lower bound of the floor. The floors are constants in `internal/learn`.
+  - Before span: it starts as one window of the row up to the merge and is extended back by one window at a time until
+    its tasks reach the floor of the rate it then has (140 at 25 % or more, else 280), at most 4 windows
+    (`learn.MaxBeforeWindows`). It does not reach past an earlier merge of a learn fix of the same cause that was
+    judged `effective`. Under the floor at the cap the verdict is `inconclusive`.
+  - After span: from the merge to now, as built, so it grows by one window per evaluation, three at most. At 135 gated
+    tasks a week a baseline of 25 % or more gets its verdict at the second evaluation, one of 15 % to 25 % at the third.
+  - History: a finished task leaves the live store after `archive_after` (14 days by default), its events with it.
+    New table `learn_history` (`project`, `task_id`, `key`, `at`, `keys_version`; all but the version are the primary
+    key; migration with the next free number). The transaction that deletes a task's events, in `ArchiveTasks` and in
+    `PruneEvents`, first writes one row per gate verdict with the empty key (the task was gated), one per red with its
+    cause and one per owner workaround with its kind; tasks with label `learn` write none. One function in
+    `internal/store/learn*.go` derives the rows. Every learn count reads live events and history together, distinct by
+    task. `keys_version` is a constant, 1 here, that a later task raises when it adds a key family; a rate leaves out,
+    on both sides of the fraction, the rows below the version its key needs. The daily retention pass deletes rows older
+    than 90 days.
   - A fix that is still `inconclusive` after the third evaluation and whose merge changed only Markdown is treated
     as `ineffective` (it queues the follow-up of LR-12). The row keeps the verdict `inconclusive` and the reason
     `not_proven`.
@@ -492,26 +524,33 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   - Each skipped trigger logs its reason (`limit_open`, `limit_week`, `limit_tokens`, `breaker`) once per cause
     and day.
 - **Paths.** `internal/learn/**`, `internal/sched/learn*.go`, `internal/store/learn*.go`,
-  `internal/store/redcause*.go`, `internal/model/learn*.go`, `internal/config/**`, `docs/dev/spec/learn.md`,
-  `docs/dev/spec/config.md`,
-  `docs/dev/scenarios/LR-learning-loop.md`, `docs/user/configuration.md`.
+  `internal/store/redcause*.go`, `internal/store/statsquery*.go`, `internal/store/archive*.go`,
+  `internal/store/prune*.go`, `internal/store/migrations/**`, `internal/sched/retention*.go`,
+  `internal/model/learn*.go`, `internal/config/**`, `docs/dev/spec/learn.md`, `docs/dev/spec/config.md`,
+  `docs/dev/spec/store.md`, `docs/dev/scenarios/LR-learning-loop.md`, `docs/user/configuration.md`.
 - **Lane** core. **After** nothing.
 - **Acceptance tests.** Five reds of one task queue nothing; reds of ten tasks queue one task. With one learn task
   open, a second cause over the threshold queues nothing and logs `limit_open`. Two causes over the threshold and a
   free slot queue the one with more tasks. The fourth task of a week is refused. A token sum over the budget
   refuses; an unreadable sum refuses. Two ineffective fixes open the breaker and write one note; after 4 windows it
   queues again. `Evaluate`: a zero baseline, a sample under the floor and a baseline of 10 % are each
-  `inconclusive`; 30 % to 10 % on 140 tasks per side is `effective`. A Markdown-only fix that is inconclusive three
+  `inconclusive`; 30 % to 10 % on 140 tasks per side is `effective`. At 135 gated tasks a week, with every task archived
+  14 days after it finished: a fall from 27 % to 10 % is `inconclusive` at the first evaluation and `effective` at the
+  second, with a before span of 2 windows; a fall from 20 % to 8 % is `effective` at the third, with 3 windows; at 60
+  tasks a week the 20 % baseline stays `inconclusive`. The before span stops at 4 windows and at an earlier effective
+  merge. Reds of ten learn and curate tasks queue nothing, and the same reds after a merge move neither side of the
+  rate, before and after those tasks are archived. A Markdown-only fix that is inconclusive three
   times queues the follow-up; one that added a test file does not. The golden of the task text holds the check-only
   sentence.
-- **Model.** opus: the selection runs inside the creating transaction, and every limit has a failure path.
+- **Model.** opus: the selection runs inside the creating transaction, every limit has a failure path, and the history
+  is written in the transaction that deletes the events.
 
 ### T2 `feat(learn)`: evidence that says what went wrong
 
 - **Goal.** A learn task for `review` carries the findings, and every evidence block carries counts.
 - **Settled.**
   - For cause `review` the evidence is built from `review_finding` events of severity blocker or major in the
-    counted range: one line per rule key, most tasks first, at most `learn.evidence` lines, as
+    counted range, without those of tasks with label `learn`: one line per rule key, most tasks first, at most `learn.evidence` lines, as
     `- <rule> (<layer>, <n> tasks): <path of the newest finding>`. The verdict lines are left out.
   - For every other cause, equal excerpts are folded into one line that ends in `(×<n>)`, most frequent first.
   - Rule key and path pass `learn.Excerpt`. A key that does not match `[a-z0-9-]{1,40}` is dropped and counted as
@@ -530,7 +569,7 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
 - **Settled.**
   - The review prompt gains a block "Known rule keys of this project; reuse one when it fits, write a new key only
     for a new rule": the 40 keys with the most distinct tasks in the last 28 days, one per line with its layer,
-    ties by key. The block is data from the store, capped at 2000 bytes; an unreadable store renders no block.
+    ties by key. Archived tasks are not read, so with the default `archive_after` the block covers about 14 days. The block is data from the store, capped at 2000 bytes; an unreadable store renders no block.
   - On record, a key is lower-cased, every run of characters outside `[a-z0-9]` becomes one `-`, leading and
     trailing `-` are cut, and it is cut to 40 characters. An empty result becomes `unkeyed`.
   - No alias table and no model call. Old events keep their keys.
@@ -551,14 +590,16 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
     (distinct tasks with a red verdict of cause `other` whose first failed check is `<name>`, normalised like a
     rule key in T3).
   - They are evaluated where the cause is evaluated today: `review:<rule>` after a recorded review, `check:<name>`
-    after a red verdict. Threshold, window, open and cooldown rules, limits and breaker are those of T1.
+    after a red verdict. Threshold, window, open and cooldown rules, limits and breaker are those of T1,
+    and so is the rule that tasks with label `learn` count nowhere.
   - The plain cause `review` no longer queues a learn task; its rules do. Every other cause stays.
   - `learn_tasks.cause` holds the key. Titles: `learn: prevent the recurring review finding <rule>` and
     `learn: prevent recurring <name> reds`. The `Learned-Cause` trailer and the `Expected effect` line carry the
     key.
   - Evidence of `review:<rule>`: the newest findings of the rule as `- task <id>, PR #<n>: <path>`. Evidence of
     `check:<name>`: the verdict lines as in T2.
-  - The verdict of T1 uses the key's own task count as numerator.
+  - The verdict of T1 uses the key's own task count as numerator. The `learn_history` rows of T1 gain the two new keys,
+    and `keys_version` goes up by one: a rate of a new key leaves out the rows written before this change.
 - **Paths.** `internal/learn/**`, `internal/sched/learn*.go`, `internal/sched/review_record*.go`,
   `internal/store/learn*.go`, `internal/store/redcause*.go`, `internal/model/learn*.go`,
   `internal/model/redcause*.go`, `internal/gate/learned*.go`, `internal/api/stats_learn*.go`,
@@ -566,9 +607,10 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   `docs/dev/scenarios/LR-learning-loop.md`, `docs/dev/openapi.yaml`.
 - **Lane** core. **After** T2, T3.
 - **Acceptance tests.** Ten tasks with a blocker of one rule queue one task with the key in title, row and
-  evidence; ten tasks with ten different rules queue nothing; the plain cause `review` at any count queues nothing;
+  evidence; ten learn tasks with it queue none; ten tasks with ten different rules queue nothing; the plain cause `review` at any count queues nothing;
   ten tasks red on one `other` check queue `check:<name>`; a PR body with the trailer of another key is red by the
-  `learned` check; `fanin stats learn` prints the key.
+  `learned` check; `fanin stats learn` prints the key; the rate of a rule counts an archived task and leaves out, in
+  numerator and denominator, one archived under the older version.
 - **Model.** opus: it changes what a cause is across trigger, gate check, verdict and stats.
 
 ### T5 `feat(lessons)`: a lessons memory that lives
@@ -581,6 +623,8 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   - Entries of one cause with equal non-empty check commands, compared after trimming and folding white space,
     strengthen each other; so do equivalent rules, as today.
   - A hit from the entry's own source task does not count.
+  - The `Lessons` section of a merged PR whose task has label `learn` (learn and curate tasks) is ignored: it adds no
+    entry, strengthens none and counts in no outcome. The `Folded lessons` section of a curate PR still applies (LR-19).
   - Candidate cap 40 per project; past it the candidate with the oldest last hit goes first. Candidate expiry is
     one `lessons.window`, active expiry four. `lessons.memory_chars` counts the active tier only; past it the
     active entry with the oldest last hit goes first.
@@ -598,7 +642,8 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
 - **Acceptance tests.** A first entry is a candidate and in no worker prompt; a second entry of another task with
   the same check makes it active with 2 hits; the same task twice stays at 1; a candidate older than a window is
   dropped on the next store; an active entry without a hit for four windows is dropped; 41 candidates keep 40; the
-  nudge for an `e2e` red shows e2e candidates and no others; the sixth hit queues the learn task once; the
+  nudge for an `e2e` red shows e2e candidates and no others; a merged learn PR with a valid `Lessons` section leaves the
+  memory and the outcome counts as they were, and a curate PR with both sections only folds; the sixth hit queues the learn task once; the
   migration maps a 2-hit row to active. Goldens of worker prompt and nudge updated.
 - **Model.** opus: a migration, two render paths and the removal of a judged path, with update and expiry in one
   transaction.
@@ -610,22 +655,37 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   - Config refuses a `learn.allowed_paths` entry that reaches, besides today's list: `Makefile`, `.golangci*`,
     `.claude/settings*.json`, `.claude/hooks/`, `.claude/skills/pr-review/`, `.claude/overlay/pr-review.md` and
     `shared/claude/`. The error names the entry and the guarded path, as today.
-  - The gate check `learned` gains a rule for a PR of a task with label `learn`: a file that is modified, renamed
+  - `.claude/skills/` as a whole reaches the review skill, so it becomes a config error. The example `.claude/skills/` in
+    `docs/dev/spec/learn.md`, `docs/user/configuration.md` and the owner question of LR-6
+    (`internal/sched/learn_task.go`) becomes one named skill, `.claude/skills/<skill>/`.
+  - The rule goes by the task's label, not by its learn row, since a curate task has the label and no row.
+    `gate.Target` gains the field `LearnPR`, set in `cmd/fanind/required.go` from a new store lookup beside
+    `PRLearnCause`: is the open task of this PR labelled `learn`. A failed lookup is an error, as for `Learned`. The
+    check of the `Learned` section stays bound to the row.
+  - The gate check `learned` gains a rule for a PR with `LearnPR`: a file that is modified, renamed
     or deleted and does not end in `.md` makes the PR red with gate reason `learn_modifies_code` (red cause
     `other`). Added files of any type are allowed. The nudge names the files. An unreadable file list is an error,
     not a verdict.
+  - A rename is judged by its old and its new path, so a script renamed to `.md` is red. `forge.AddedFiles` does not
+    give the old path: the forge clients gain one read of the changed files with status and previous path, and the
+    scheduler's reader wrappers (`internal/sched/reader_forward.go`) forward it.
+  - The new gate cause is mapped in `gateReason` and handled in `redPR` like `gate.CauseLearned`.
   - The fix tasks of T7 carry another label and are not under this rule.
   - The learn task text says: add a new check file where the project runs such files by itself (a new test file, a
     new file in a lint directory); never edit an existing script, test or config.
-- **Paths.** `internal/gate/**`, `internal/config/**`, `internal/learn/**`,
-  `internal/model/gate*.go`, `internal/model/redcause*.go`, `docs/dev/spec/learn.md`, `docs/dev/spec/gate.md`,
-  `docs/dev/spec/config.md`, `docs/dev/scenarios/LR-learning-loop.md`, `docs/user/configuration.md`.
-- **Lane** backend. **After** nothing.
+- **Paths.** `internal/gate/**`, `internal/config/**`, `internal/learn/**`, `internal/forge/**`,
+  `cmd/fanind/required*.go`, `cmd/fanind/forge*.go`, `internal/store/learn*.go`, `internal/sched/learn*.go`,
+  `internal/sched/attrs*.go`, `internal/sched/shape_pr*.go`, `internal/sched/reader_*.go`,
+  `internal/model/learn*.go`, `internal/model/attrs*.go`, `internal/model/redcause*.go`, `docs/dev/spec/learn.md`,
+  `docs/dev/spec/gate.md`, `docs/dev/spec/config.md`, `docs/dev/scenarios/LR-learning-loop.md`,
+  `docs/user/configuration.md`.
+- **Lane** core. **After** nothing.
 - **Acceptance tests.** Each new guarded path is refused in config with its name in the error; a learn PR that edits
   an existing `.sh` file is red with the file named; one that adds a test file and edits `CLAUDE.md` passes this
-  rule; a rename of a script is red; a forge error on the file list is an error; a PR without the label is not
-  checked. Golden of the task text updated.
-- **Model.** sonnet: one more rule in a gate check that exists, and a longer guard list.
+  rule; a rename of a script is red, to `.md` too; a curate PR, which has no learn row, that edits a script is red; a
+  forge error on the file list and a store error on the label are errors; a PR without the label is not checked;
+  `.claude/skills/` is refused and `.claude/skills/<skill>/` passes. Golden of the task text updated.
+- **Model.** sonnet: one more rule in a gate check that exists, its two reads, and a longer guard list.
 
 ### T7 `feat(learn)`: the fix-project route
 
@@ -635,7 +695,7 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   - Config: the global key `operator.fix_project` (a project name; unset turns the route off). If
     `config.Operator` exists on main when the task starts, use it; otherwise add the struct with this one key,
     named as the operator-run spec names it.
-  - Signals, counted in distinct tasks over all projects in `lessons.window`, against the `learn.threshold` of the
+  - Signals, counted in distinct tasks over all projects in `lessons.window` without tasks with label `learn`, against the `learn.threshold` of the
     fix project: `answer:<kind>:<answer>` from `question_answered` events whose actor is the owner or fanind, where
     `<answer>` is the chosen option label normalised like a rule key in T3; the owner workaround kinds of LR-10;
     and any project-route key that is over its threshold in two or more projects (it is then not queued per
@@ -655,7 +715,8 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
     unparseable or refused block ends the row as `no_fix` with the reason, logged, with one note; nothing is
     retried before the cooldown.
   - Rows: `learn_tasks` gains the kind `diagnosis`. The fix task gets its own row of kind `fix` with the diagnosis
-    as `parent`. The verdict of the fix uses the key's task count over all projects, with the rules of T1.
+    as `parent`. The verdict of the fix uses the key's task count over all projects, with the rules of T1. The
+    `learn_history` rows of T1 gain the `answer:` keys, and `keys_version` goes up by one, as in T4.
   - Limits: 2 open tasks of this route in the fix project and 4 created per week, counted apart from the limits of
     T1; the token budget and the breaker of T1 apply to the fix project as a whole.
 - **Paths.** `internal/learn/**`, `internal/sched/learn*.go`, `internal/store/learn*.go`,
@@ -668,7 +729,8 @@ config key gets its schema entry and its row in `docs/dev/spec/config.md` and `d
   nothing is queued and nothing fails; a valid block queues the fix task with its paths and model; a block whose
   paths reach `internal/learn/**` or a workflow ends as `no_fix`; garbage ends as `no_fix`; a `no_fix:` line is
   recorded with its reason; a key over the threshold in two projects queues one diagnosis and no project learn
-  task; a workaround kind queues nothing in its own project; the third open task of the route is refused.
+  task; a workaround kind queues nothing in its own project; the third open task of the route is refused; answers on learn tasks queue nothing; the rate of an `answer:`
+  key counts an archived task.
 - **Model.** opus: a new task chain with a parsed contract, counting across projects and fail-closed paths.
 
 ### T8 `feat(stats)`: versions, the learn marker and what the owner reads
