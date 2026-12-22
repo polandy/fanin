@@ -314,7 +314,7 @@ type askedQuestion struct {
 
 // askStuckTx stores the stuck question of task unless it has an open question or is not stuck.
 func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuestion, bool, error) {
-	task, err := releaseCanceledTx(ctx, tx, task)
+	task, err := releaseSettledTx(ctx, tx, task)
 	if err != nil {
 		return askedQuestion{}, false, err
 	}
@@ -330,6 +330,16 @@ func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuesti
 		return askedQuestion{}, false, err
 	}
 	return askedQuestion{project: task.Project, id: id, q: q}, true, nil
+}
+
+// releaseSettledTx drops the waits of a queued task that no question can settle: those ending in a canceled task
+// (SCENARIOS OA-22) and a follow-up's last open wait on its failed source (OC-72). It returns the task as it is then.
+func releaseSettledTx(ctx context.Context, tx *store.Tx, task model.Task) (model.Task, error) {
+	task, err := releaseCanceledTx(ctx, tx, task)
+	if err != nil {
+		return task, err
+	}
+	return releaseFailedSourceTx(ctx, tx, task)
 }
 
 // releaseCanceledTx drops the waits of a queued task that end in a canceled task, as the answer release would,
@@ -356,17 +366,36 @@ func releaseCanceledTx(ctx context.Context, tx *store.Tx, task model.Task) (mode
 		ends = append(ends, string(d.end.ID))
 	}
 	detail := withReason(ReleaseDetail+strings.Join(ids, ", "), ReleaseDecisionWhy)
-	if err := tx.SetTaskAfter(ctx, task.ID, keep); err != nil {
-		return task, err
-	}
-	if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, detail); err != nil {
-		return task, err
-	}
 	opts, chosen := stuckFacts{dead: ends}.options(StuckRelease, StuckRelease, StuckCancel)
 	if _, err := tx.AddDecision(ctx, model.Decision{TaskID: task.ID,
 		Question: fmt.Sprintf("%s waits on canceled %s, which has no replacement: drop the wait?", task.ID,
 			strings.Join(ends, ", ")),
 		Options: opts, Chosen: chosen, Why: ReleaseDecisionWhy}); err != nil {
+		return task, err
+	}
+	return dropWaitsTx(ctx, tx, task, keep, detail)
+}
+
+// releaseFailedSourceTx releases a queued follow-up whose only open wait is on its failed source (OC-72).
+func releaseFailedSourceTx(ctx context.Context, tx *store.Tx, task model.Task) (model.Task, error) {
+	if task.State != model.TaskQueued {
+		return task, nil
+	}
+	wait, end, ok, err := sourceWait(ctx, tx, task)
+	if err != nil || !ok || end.State != model.TaskFailed {
+		return task, err
+	}
+	keep := slices.DeleteFunc(slices.Clone(task.After), func(a model.TaskID) bool { return a == wait })
+	return dropWaitsTx(ctx, tx, task, keep, withReason(ReleaseDetail+string(wait), ReleaseSourceWhy))
+}
+
+// dropWaitsTx sets task's waits to keep, closes its stuck question and appends task_released with detail.
+func dropWaitsTx(ctx context.Context, tx *store.Tx, task model.Task, keep []model.TaskID, detail string) (
+	model.Task, error) {
+	if err := tx.SetTaskAfter(ctx, task.ID, keep); err != nil {
+		return task, err
+	}
+	if err := tx.CloseTaskQuestions(ctx, task.ID, model.QuestionStuck, detail); err != nil {
 		return task, err
 	}
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project,

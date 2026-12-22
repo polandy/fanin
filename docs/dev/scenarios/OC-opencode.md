@@ -534,3 +534,24 @@ These scenarios cover sandboxed opencode workers and the PR review.
   blocker open the task is queued as in OC-50 and that blocker stays open. A failed write of the accept is a transition
   error, never a verdict; nothing merges.
 - Source: task fanin-937 (honeycomb-373, PR #816). Test: `internal/sched/blocker_accept_test.go`. Mark: CHANGES (new).
+
+**OC-70**
+- Given: a follow-up task a review round or the arbiter queued (OC-28, OC-32) from a PR that is not merged.
+- Then: it waits `after` its source task, set in the transaction that creates it: it starts once the source is done,
+  so on a base that holds the merge; a source already done holds nothing back. A queued follow-up holds no PR.
+- Source: owner task fanin-958. Test: `internal/store/blockers_test.go`, `internal/sched/followup_test.go`,
+  `internal/sched/arbiter_test.go`, `internal/model/pileup_test.go`. Mark: CHANGES (new).
+
+**OC-71**
+- Given: the source of a waiting follow-up is canceled.
+- Then: without a replacement the follow-up's wait is dropped and it starts; with one it waits on the replacement
+  (OA-22).
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES (new).
+
+**OC-72**
+- Given: the source of a waiting follow-up ends `failed`.
+- Then: when that is the follow-up's only open wait, the transaction that would ask its `stuck` question drops the
+  wait instead: `task_released` says `the source task failed`, the follow-up is ready, and no question is opened for
+  it. The source's question counts it neither as a waiter nor as a dependent to release. With another open wait the
+  follow-up is asked as any waiter (OA-14).
+- Source: the same task. Test: `internal/sched/followup_test.go`. Mark: CHANGES (new).

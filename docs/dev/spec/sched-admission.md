@@ -235,7 +235,7 @@ PRs), and one per fix-lane task that parks, naming the chain it blocks, unless t
 shows a waiting task under `next` with `blocked` and `waits (active PR #<n> of <task>)`. A `stop` hold (MG-9, GH-20)
 comes first: it keeps even the tasks the limits let through.
 
-- An owner task spawns at once and never runs the picker (PK-6). A review follow-up is one (OC-45).
+- An owner task spawns at once and never runs the picker (PK-6). A review follow-up is one (OC-45); it waits after its source task first (OC-70, OC-72).
 - Any other task first runs the picker in `internal/pick` ([headless picker](headless-picker.md)). Its slot is
   held in memory while the picker runs.
   - A pick spawns with the picked hint and model.

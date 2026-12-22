@@ -310,7 +310,13 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
   progress per PR and queues a task for each follow-up blocker, an owner task that spawns with its own prompt and
-  never runs the todo picker (OC-45). An owner-decision blocker pauses the task (a parked
+  never runs the todo picker (OC-45). It waits `after` its source task,
+  so it starts on a base that holds the source's merge; a done source holds nothing back (OC-70). Like any waiter it
+  follows a cancel of the source, is released without a replacement (OA-22) and is canceled with `--cascade` (OC-71).
+  A failed source releases it too, with a note and no question, when it is the only open wait; the source's `stuck`
+  question does not count it (`releaseFailedSourceTx` in `internal/owner`, OC-72). fanin knows a follow-up and its
+  source by the `follow-up:` title and the `(task <id>) as blocker` of its prompt (`store.FollowUpOf`); one whose
+  prompt the owner rewrote is asked as any waiter. An owner-decision blocker pauses the task (a parked
   PR, its run kept) and asks one `blocker` question with the options `Fix it in this PR` and `Accept as it is` (a
   follow-up is a free-text answer to queue by hand); the project keeps running. The answer ends the park
   (`sched.blockerAnswered`, OC-50): `Accept as it is` marks the parked blockers `accepted` (sticky; `ledger.Apply`

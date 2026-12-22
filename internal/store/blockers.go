@@ -6,12 +6,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
 // FollowUpTitle leads the title of the task a follow-up blocker queues.
 const FollowUpTitle = "follow-up: "
+
+// followUpOrigin names the source task in the prompt of a follow-up.
+const followUpOrigin = "(task %s) as blocker "
+
+// FollowUpOf reports whether t is a follow-up a review of task source queued.
+func FollowUpOf(t model.Task, source model.TaskID) bool {
+	return t.OwnerTask && strings.HasPrefix(t.Title, FollowUpTitle) &&
+		strings.Contains(t.Prompt, fmt.Sprintf(followUpOrigin, source))
+}
 
 // BlockerLedger reads the blocker ledger and review progress of a PR; a PR without one reads empty.
 func (s *Store) BlockerLedger(ctx context.Context, project string, pr int) ([]model.Blocker, model.BlockerProgress, error) {
@@ -42,8 +52,8 @@ func readBlockers(_ context.Context, row *sql.Row, project string, pr int) ([]mo
 }
 
 // SaveBlockers stores the ledger and progress of one review round of parent's PR and queues a PR task for each
-// follow-up blocker of the round, in this transaction, as an owner task that spawns with its own prompt; it returns
-// the new task IDs (see SCENARIOS OC-25, OC-28, OC-45).
+// follow-up blocker of the round, in this transaction, as an owner task that spawns with its own prompt after parent;
+// it returns the new task IDs (see SCENARIOS OC-25, OC-28, OC-45, OC-70).
 func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blockers, followUps []model.Blocker,
 	prog model.BlockerProgress) ([]model.TaskID, error) {
 	raw, err := json.Marshal(blockers)
@@ -57,10 +67,10 @@ func (t *Tx) SaveBlockers(ctx context.Context, parent model.Task, pr int, blocke
 			return nil, err
 		}
 		title := FollowUpTitle + b.Summary
-		text := fmt.Sprintf("%s\n\nRaised by the review of PR #%d (task %s) as blocker %s.\nEvidence: %s\nAcceptance: %s",
+		text := fmt.Sprintf("%s\n\nRaised by the review of PR #%d "+followUpOrigin+"%s.\nEvidence: %s\nAcceptance: %s",
 			title, pr, parent.ID, b.ID, b.Evidence, b.Acceptance)
 		if err := t.CreateTask(ctx, model.Task{ID: id, Project: parent.Project, Shape: model.ShapePR, Title: title,
-			Prompt: text, OwnerTask: true}); err != nil {
+			Prompt: text, OwnerTask: true, After: []model.TaskID{parent.ID}}); err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)

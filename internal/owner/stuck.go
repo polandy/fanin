@@ -23,6 +23,8 @@ const (
 	MarkDoneDetail = "marked done by the owner"
 	// ReleaseDecisionWhy is the why of the decision record of a wait dropped on a task canceled without replacement.
 	ReleaseDecisionWhy = "predecessor canceled without replacement"
+	// ReleaseSourceWhy is the reason of the release of a follow-up whose source task failed (OC-72).
+	ReleaseSourceWhy = "the source task failed"
 	// StaleAnswer starts the answer of a stuck question whose task is no longer stuck (OA-18).
 	StaleAnswer = "no longer stuck: "
 )
@@ -260,7 +262,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 			labels = append(labels, StuckMarkDone)
 		}
 		if task.State == model.TaskFailed {
-			deps, err := dependents(ctx, tx, task)
+			deps, err := stuckDependents(ctx, tx, task)
 			if err != nil {
 				return q, false, err
 			}

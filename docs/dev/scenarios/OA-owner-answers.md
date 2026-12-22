@@ -123,7 +123,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-14**
 - Given: a queued task waits (`after`) on a task that ended `failed` or `canceled`.
 - Then: the waiting task gets its own `stuck` question: `<task> waits on failed <id>` with the options `release`
-  (recommended; "Start it without waiting for <id>") and `cancel` (OA-13 descriptions). A wait on a paused task is not stranded: the paused task has its own question. Once
+  (recommended; "Start it without waiting for <id>") and `cancel` (OA-13 descriptions). A wait on a paused task is not stranded: the paused task has its own question. A review follow-up whose only open wait is its failed source is released instead (OC-72). Once
   the waiting task starts (the task it waited on got done), its open question closes with `task started`.
 - Source: owner addition 2026-11-29 (H6). Test: `internal/sched/stuck_test.go`, `internal/store/question_test.go`.
   Mark: CHANGES.
