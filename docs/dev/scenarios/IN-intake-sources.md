@@ -101,6 +101,24 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 - Then: the list is read live; an entry `--allow` would refuse (absolute, `..`, bad bracket) fails the load.
 - Source: owner task fanin-1046. Test: `internal/config/shared_test.go`. Mark: CHANGES (new).
 
+**IN-24**
+- Given: a task request sent to `POST /api/v1/tasks/check` (`intake.Service.Check`).
+- Then: every rule of `POST /api/v1/tasks` runs and nothing is queued: the answer lists the findings and the
+  `default_allowed_paths` notice the task would store and the lane it would take; under `intake.strict` the findings
+  come back with `strict` set instead of an error; a bad scope path (`..`, a bracket that matches no tracked file), an
+  unknown project or a bad `after` level is the 400 or 404 the add would answer; a store error is a 500.
+- Source: owner task fanin-1139. Test: `internal/intake/check_test.go`, `internal/api/task_check_test.go`.
+  Mark: CHANGES (new).
+
+**IN-25**
+- Given: `GET /api/v1/projects/{p}/paths?prefix=` (`intake.Service.Paths`) for a project.
+- Then: a local project answers the entries of the prefix's directory that start with the rest of the prefix,
+  directories (ending in `/`, with their file count) first, from `git ls-files`, at most 50 with `truncated`; a project
+  on another host, or a fanind without a lister, is a 409 naming the host; an unknown project a 404; a failed listing
+  a 500.
+- Source: owner task fanin-1139. Test: `internal/intake/check_test.go`, `internal/api/task_check_test.go`.
+  Mark: CHANGES (new).
+
 **IN-14**
 - Given: an owner task added through the API, CLI or chain import with no `allowed_paths`, a text under
   `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.

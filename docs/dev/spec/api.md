@@ -25,7 +25,7 @@ client for the CLI). Direction: [concept](../concept.md), owner UI. Rules: [guid
     `X-Gitlab-*`, `X-Hub-Signature*`): 403 `forbidden`. A webhook proves itself by its signature on its own intake
     route, never as the owner.
   - The body is capped at `api.MaxBodyBytes` (1 MiB).
-- A route with `Auth: api.AuthQueue` (only `POST /api/v1/tasks`) takes the queue token (`queue_token_env`, actor `queue`)
+- A route with `Auth: api.AuthQueue` (`POST /api/v1/tasks`, its dry run `POST /api/v1/tasks/check` and `PATCH /api/v1/tasks/{id}`) takes the queue token (`queue_token_env`, actor `queue`)
   or anything `AuthOwner` takes. The queue token is compared in constant time and never logged. An unset queue token
   matches nothing, not even an empty bearer: only the owner token works. The queue token on any other command
   route, or on a GET, is a wrong token: 401 (SCENARIOS AC-4, AC-5). The webhook-header 403 and the body cap apply.
@@ -118,6 +118,7 @@ none of the existing ones.
 | `GET /api/v1/tasks?state=&limit=&cursor=` | `wire.Tasks`: a page of the task history, see [Paged history](#paged-history) (AC-13) |
 | `GET /api/v1/tasks/{id}` | `wire.TaskDetail`: one task, open or closed, see [Task read](#task-read) (UI-10) |
 | `POST /api/v1/tasks` | body `wire.TaskRequest`; 201 `wire.Task`. 400 for a request that breaks an intake rule, 404 unknown project, 409 task ID exists, see [intake](intake.md) |
+| `POST /api/v1/tasks/check` | queue tier; body `wire.TaskRequest`; 200 `wire.TaskCheck` (`warnings`, always a list; `lane`; `strict`): intake's dry run, nothing queued. Refusals as `POST /api/v1/tasks` (400, 404, 409), see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-24) |
 | `PATCH /api/v1/tasks/{id}` | queue tier; body `wire.EditTaskRequest` (`task`, `title`, `model`, `priority`, `after`; an absent field keeps its value); `wire.EditedTask` (`task`, `fields`, `warnings`). 400 for a value that breaks an intake rule or a wait cycle, 403 `forbidden` for the queue token on a task it did not queue, 404 unknown, 409 `conflict` when the task is not queued or backlog or has a run, see [intake](intake.md#edit-a-queued-task-scenarios-in-7in-13) (SCENARIOS IN-7..IN-11) |
 | `POST /api/v1/tasks/{id}/answer` | body `wire.AnswerRequest` (`answer`, optional `question_id`, `revision` and `note` for the next run, OA-100..OA-102: 400 for a blank note, 409 `no next run`); `wire.Ack`. 400 with the options, 404 no open question, 409 `stale` for an answer bound to a closed question or a past revision (SCENARIOS OA-9), 409 `conflict` for an answer without `question_id` when the task has several open questions (OA-53), 502 `delivery_failed` |
 | `POST /api/v1/tasks/{id}/go` | owner tier; 202 `wire.Confirmation` (`id`, `action`, `task`, `expires_at`) and the event `confirmation_requested`: the task changes only when the confirm token approves it ([Confirmation](owner.md#confirmation-of-go-and-cancel), SCENARIOS OA-68). 409 `conflict` when the task is not in `gating`, 404 when unknown, 500 `internal` naming `owner_confirm_token_env` while no confirm token is configured, and nothing is stored (OA-73) |
@@ -136,6 +137,7 @@ none of the existing ones.
 | `POST /api/v1/holds/{id}/lift` | `wire.Ack`; 404 for no active hold |
 | `POST /api/v1/holds/{id}/fix` | body `wire.CIHoldRequest` (only `fix`); `wire.Ack`; 404 for an unknown hold or task, 400 for a bad fix task (SCENARIOS MG-8) |
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`, `scope` base or branches, `prs`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task or an unknown scope (SCENARIOS MG-8, FX-2) |
+| `GET /api/v1/projects/{p}/paths?prefix=` | `wire.PathList` (`prefix`, `entries` of `path`, `dir`, `files`, `truncated`): one directory of a local project's repo tree, at most 50 entries; 404 unknown project, 409 `conflict` for a project on another host or a fanind without a file lister, 500 when the listing fails, see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-25) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config; `pause` takes an optional body `wire.PauseRequest` (`for`, a Go duration above zero: the project resumes by itself then, FP-13), 400 for a bad duration |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
@@ -194,6 +196,7 @@ and web UI read a project's facts and colour instead of each deriving them (UI-6
 | `state_budgets` | `worker_max_wall` (running) and `review_timeout` (gating, post_merge), in seconds; absent when none is set | the UI marks a task `over` its budget (UI-R27); a task's `state_since` is when it entered its state (OB-37) |
 | `host`, `forge`, `worker_kind`, `max_parallel` | `projects/<name>.yaml` with defaults applied | `error` is set |
 | `runtime` | `runtime` of `worker_kind` in `worker-kinds.yaml` | the kind has no entry, or `error` is set |
+| `models` | `models` of `worker_kind` in `worker-kinds.yaml`, in config order; the New task form's model list (UI-R60) | the kind lists none or has no entry, or `error` is set |
 | `paused` | a row in `project_pauses`: a pause requested, or one a worker start consumed, until `project_resumed` | never; `false` when not paused |
 | `paused_since`, `resume_at` | `requested_at` and `resume_at` of that row; `resume_at` is absent for a pause without an end (FP-16) | absent when not paused |
 | `color` | the `color` override, else `PALETTE[fnv1a32(name) % 8]` (UI-4) | never |
