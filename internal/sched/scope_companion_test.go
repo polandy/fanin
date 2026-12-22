@@ -237,6 +237,9 @@ func TestScopeCoveredDuringReadSC37(t *testing.T) {
 			if _, err := r.st.OpenTaskQuestion(t.Context(), "a1"); !errors.Is(err, store.ErrNotFound) {
 				t.Errorf("open question: %v, want none", err)
 			}
+			if fail != nil && !strings.Contains(r.logs.String(), fail.Error()) {
+				t.Errorf("log lacks the read error %q:\n%s", fail, r.logs.String())
+			}
 		})
 	}
 }

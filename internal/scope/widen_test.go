@@ -127,6 +127,28 @@ func TestAddedSC4(t *testing.T) {
 	}
 }
 
+// see SCENARIOS SC-37
+func TestAddedPatternSC37(t *testing.T) {
+	const all, direct, dir = "docs/**", "docs/*", "docs/"
+	for _, tc := range []struct {
+		name, allowed, path string
+		added               bool
+	}{
+		{"SC-37_a_wider_glob_is_not_covered_by_a_narrower_one", direct, all, true},
+		{"SC-37_a_directory_is_not_covered_by_a_glob_of_its_direct_files", direct, dir, true},
+		{"SC-37_a_narrower_glob_is_covered", all, direct, false},
+		{"SC-37_the_same_glob_is_covered", direct, direct, false},
+		{"SC-37_the_same_character_class_is_covered", "docs/[ab].md", "docs/[ab].md", false},
+		{"SC-37_a_glob_below_an_owned_directory_is_covered", dir, all, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scope.Added([]string{tc.allowed}, []string{tc.path}); (len(got) == 1) != tc.added {
+				t.Errorf("Added(%s, %s) = %v, want added %v", tc.allowed, tc.path, got, tc.added)
+			}
+		})
+	}
+}
+
 // see SCENARIOS SC-30
 func TestProtectedSC30(t *testing.T) {
 	tests := []struct {
