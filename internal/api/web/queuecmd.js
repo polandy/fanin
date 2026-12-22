@@ -1,6 +1,7 @@
 // The owner queue commands of every view (docs/dev/spec/ui.md "Queue commands", SCENARIOS UI-R58): a "Queue…" button
 // and the one inline confirm under it that names what changes before it sends priority, move or lane.
 import { API, el, post, render, snap } from './app.js';
+import { sameSide } from './queueplan.js';
 
 // QCMD_STATES are the task states the commands are offered for: the API refuses all others with 409.
 export const QCMD_STATES = ['queued'];
@@ -45,7 +46,9 @@ async function readRefs(o) {
     if (!resp.ok) throw new Error('the queue answered ' + resp.status);
     const q = await resp.json();
     const p = (q.projects || []).find((x) => x.project === o.project);
-    o.refs = ((p && p.entries) || []).filter((e) => e.position > 0 && e.id !== o.id).map((e) => ({ id: e.id, position: e.position }));
+    const entries = (p && p.entries) || [];
+    const me = entries.find((e) => e.id === o.id) || taskOf(o.id);
+    o.refs = sameSide(me, entries).filter((e) => e.position > 0 && e.id !== o.id).map((e) => ({ id: e.id, position: e.position }));
     o.ref = o.refs.length ? o.refs[0].id : '';
   } catch (e) {
     o.error = o.id + ' cannot be placed: the queue could not be read (' + e.message + '). Cancel and retry.';
@@ -79,6 +82,7 @@ function summary(o) {
   if (o.cmd === CMD_LANE) return 'Move ' + o.id + ' to lane ' + (o.lane || '…') + (cur.lane ? ' (now ' + cur.lane + ')' : '') + '? One task per lane runs at a time.';
   const ref = o.ref ? ' ' + o.ref : '';
   const where = { top: 'to the front', bottom: 'to the end', before: 'before' + ref, after: 'after' + ref }[o.place];
+  if (cur.fix_lane) return 'Move ' + o.id + ' ' + where + ' of the fix lane in ' + o.project + '? Tasks outside the fix lane keep their place.';
   return 'Move ' + o.id + ' ' + where + ' of its priority lane in ' + o.project + '? It never passes the fix lane or a higher priority.';
 }
 

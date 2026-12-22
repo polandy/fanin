@@ -101,4 +101,24 @@ func TestMoveLaneOrder(t *testing.T) {
 			t.Errorf("lane order (-want +got):\n%s", d)
 		}
 	})
+
+	t.Run("OA-61_a_rank_only_place_crosses_the_lane_edge_and_leaves_the_lane", func(t *testing.T) {
+		s := laneStore(t)
+		if err := move(t, s, "q1", model.PlaceRankAfter, "t1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := move(t, s, "t3", model.PlaceRankTop, ""); err != nil {
+			t.Fatal(err)
+		}
+		if d := cmp.Diff([]model.TaskID{"t3", "t1", "q1", "t2"}, queueIDs(t, s)); d != "" {
+			t.Errorf("rank order (-want +got):\n%s", d)
+		}
+		order, _ := laneState(t, s)
+		if d := cmp.Diff([]model.TaskID{"t1", "t2", "t3"}, order); d != "" {
+			t.Errorf("lane order (-want +got):\n%s", d)
+		}
+		if err := move(t, s, "q1", model.PlaceRankAfter, "nope"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("unknown reference: %v, want ErrNotFound", err)
+		}
+	})
 }

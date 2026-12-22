@@ -562,7 +562,9 @@ along (see "Chains travel along" below), as further ops of the same batch.
 The toolbar has a checkbox **Chains travel along** (`#qv-travel`, on by default, kept for the page session). While it is
 on, every move of a ready task (Top, Up, Down, Move before, `Alt+↑/↓`, `t`, a drop) takes the waiting tasks folded under
 it along: the batch holds the task's op, then one op per chained task, `after` the previous one in fold order, so the
-chain stays right behind its head by rank. A drop into another lane gives the chained tasks the new priority too; the
+chain stays right behind its head by rank. A chained task on the other side of the fix lane's edge from its head is left
+out and keeps its place; no move crosses that edge, so Up, Down, Move before, the Queue… confirm's task list and a drop
+inside a chain offer only tasks on the same side. A drop into another lane gives the chained tasks the new priority too; the
 priority toggle (High/Normal, `p`) changes the task alone. The effect line ends "with its n chained task(s)"; Undo
 sends back the inverse batch the API answered, which puts every moved task back. Off, a move sends the task's op alone.
 
@@ -658,7 +660,8 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   field, one sentence naming what changes and **Apply** and Cancel. Priority: a select of high, normal and low, "Set q1
   from normal to low? It is picked after every high and normal task of p."; Move: Place (Top, Bottom, Before…, After…) and,
   for the last two, the other ready tasks of the project from `GET /api/v1/queue` as "id · #pick", "Move q1 after q3 of its
-  priority lane in p? It never passes the fix lane or a higher priority."; Lane: a select of the project's lanes, "Move q3
+  priority lane in p? It never passes the fix lane or a higher priority." (for a fix-lane task: "Move f2 before f1 of the fix
+  lane in p? Tasks outside the fix lane keep their place."); Lane: a select of the project's lanes, "Move q3
   to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
   current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
 - **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While

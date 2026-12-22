@@ -293,14 +293,18 @@ and answer 410.
   start order with priority, position and, for a task that waits, why ("waits on t1"); the order includes the
   milestone, owner-task and fix-lane keys but not the overlap with an active PR, which the scheduler ranks after the
   owner-task key; `--after` waits are not changed by a move.
-  A task in the fix lane moves within the lane: `--before`, `--after`, `--top` and `--bottom` change which fix task
-  starts next. The fix lane always runs before the normal queue, so a move between a lane task and another task is
-  refused and nothing changes.
+  A task in the fix lane moves within the lane: `--before`, `--after`, `--top` and `--bottom` change the order of the
+  fix tasks, and a move between a lane task and another task is refused and nothing changes. The lane order decides
+  which fix task takes the lane's extra slot. In a regular slot the pick goes by priority, open PR, milestone, owner
+  task, overlap with an active PR, then lane order, then the queue order: a higher-priority task outside the lane is
+  picked first, and a lane task moved to `--top` still waits behind a lane task with a stronger key there.
   `task batch <project> <task>=top|bottom|before:<t>|after:<t>|high|normal ...` applies several moves and priority
   changes of one project at once, all or none (a chain moves as one block: its head first, then each kid
-  `after:<the one before>`), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
+  `after:<the one before>`; leave out a kid on the other side of the fix lane's edge from the head, it keeps its
+  place), and prints an `undo:` line: the `fanin task batch` command that puts the queue back. That
   undo carries `--revision N` and is refused ("the queue changed") once anything else changed the project's queue,
-  for example a task started or was added; read the queue again and move from there.
+  for example a task started or was added; read the queue again and move from there. An `undo:` line can
+  carry `rank-top` or `rank-after:<t>`: they restore the queue order around fix-lane tasks without touching the lane.
   `task priority` changes it on a queued task only; a running or finished task is refused. A plan's tasks take the
   plan task's priority. `task list` and `fanin overview` mark the high and low tasks.
 - `task edit <task>` changes the text (`--task` or `--task-file`), `--title`, `--model`, `--priority` or the waits

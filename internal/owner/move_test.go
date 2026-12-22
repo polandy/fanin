@@ -191,7 +191,7 @@ func TestMoveLaneTask(t *testing.T) {
 			if !errors.Is(err, ErrMixedLane) || !errors.Is(err, store.ErrMixedLane) {
 				t.Fatalf("MoveTask = %v, want ErrMixedLane", err)
 			}
-			for _, part := range []string{string(tc.id), string(tc.ref), "fix lane always runs before the normal queue"} {
+			for _, part := range []string{string(tc.id), string(tc.ref), "fix lane keeps its own order"} {
 				if !strings.Contains(err.Error(), part) {
 					t.Errorf("error %q lacks %q", err, part)
 				}

@@ -191,10 +191,13 @@ hold answer fails the step and starts nothing (CH-29). A lane task that fixes a 
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
 never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23).
 The owner's `task move` changes that order (OA-55): between two lane tasks, or with `--top` or `--bottom`, `Tx.MoveTask`
-permutes the existing `fix_lane_seq` values of the project's queued and paused lane tasks (the sequence has no gaps) in
-the transaction of the rank write and bumps the queue revision. A move across the lane's edge is refused
-(`store.ErrMixedLane`, 409): the lane always runs before the normal queue. A batch undo therefore restores the lane and
-the rest of the queue each against its own old order. `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+permutes the existing `fix_lane_seq` values of the project's queued and paused lane tasks in the transaction of the rank
+write and bumps the queue revision. A move across the lane's edge is refused (`store.ErrMixedLane`, 409). Lane order is
+only one key of the pick order in a regular slot: `nextTask` sorts ready tasks by priority, open PR, milestone, owner
+task, overlap with an active PR, then lane order (which ties any pair with a task outside the lane), then rank, so a
+normal task can be picked before a lane task; the lane's extra slot (`fixLaneTask`) goes by `fix_lane_seq` alone. A
+batch undo restores the lane order first and then the rank order, using the rank-only placements `rank-top` and
+`rank-after` next to lane tasks, since a plain move would refuse the edge or change the lane (OA-61). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)

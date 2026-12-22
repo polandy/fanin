@@ -10,7 +10,7 @@ import (
 )
 
 // ErrMixedLane is a move between a fix-lane task and a task outside the lane (SCENARIOS OA-55).
-var ErrMixedLane = errors.New("store: the fix lane always runs before the normal queue")
+var ErrMixedLane = errors.New("store: the fix lane keeps its own order, apart from the normal queue")
 
 // movable are the states of a task the owner can move in the queue.
 var movable = []model.TaskState{model.TaskQueued, model.TaskPaused}
@@ -29,6 +29,14 @@ func (t *Tx) MoveTask(ctx context.Context, id model.TaskID, place model.Placemen
 	task, err := readTask(ctx, t.tx, id)
 	if err != nil {
 		return err
+	}
+	if plain, ok := place.RankOnly(); ok {
+		if ref != "" {
+			if _, err := readTask(ctx, t.tx, ref); err != nil {
+				return err
+			}
+		}
+		return t.moveRank(ctx, task.Project, id, plain, ref)
 	}
 	inLane := task.FixLaneSeq != 0
 	if ref != "" {
