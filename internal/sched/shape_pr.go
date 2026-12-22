@@ -91,7 +91,8 @@ func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.E
 		model.ResultDonePR))
 }
 
-// checkHead reads the PR once in the background; headRead checks its head before the gate (SCENARIOS GH-14).
+// checkHead pushes the commits the worker left unpushed, then reads the PR once, both in the background; headRead
+// checks its head before the gate (SCENARIOS GH-14, GH-100).
 func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	if s.d.Gates == nil {
 		return s.host.startGate(ctx, p, run, pr, nil)
@@ -104,18 +105,36 @@ func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model
 	if err != nil {
 		return s.host.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
 	}
+	push, err := s.host.reportPushOf(ctx, p, run)
+	if err != nil {
+		return err
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
-		head, err := r.PR(ctx, target.Repo, target.Number)
+		var head forge.PR
+		var err error
+		pushed, pushErr := push(ctx)
+		if pushErr == nil {
+			head, err = r.PR(ctx, target.Repo, target.Number)
+		}
 		s.host.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
 				return
 			}
+			if pushed.sha != "" {
+				s.expected[run.TaskID] = pushed
+			}
 			if err == nil {
+				err = s.expected[run.TaskID].behind(run.ID, head)
+			}
+			switch {
+			case pushErr != nil:
+				err = s.unpushedLeft(ctx, p, run, ref, pushErr)
+			case err != nil:
+				err = s.headUnreadable(ctx, p, run, ref, err)
+			default:
 				delete(s.headReads, run.TaskID)
 				err = s.headRead(ctx, p, run, pr, head)
-			} else {
-				err = s.headUnreadable(ctx, p, run, ref, err)
 			}
 			if err != nil {
 				s.host.fail(ctx, fmt.Errorf("sched: check the head of %s of %s: %w", ref, run.TaskID, err))

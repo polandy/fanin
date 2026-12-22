@@ -201,5 +201,5 @@ func (s *GateControl) nudgesSpent(ctx context.Context, p config.Project, run mod
 	if b := s.host.openBlockers(ctx, p, run, pr); b != "" {
 		detail += "; open blockers: " + b
 	}
-	return s.host.toOwner(ctx, p, run, model.TaskPaused, detail)
+	return s.host.pauseReview(ctx, p, run, detail)
 }

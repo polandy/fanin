@@ -271,7 +271,7 @@ func (s *Reconciler) gapsOf(t model.Task, runs []model.Run, timers []store.Timer
 	}
 	g.noGate = s.gateStranded(t, kept, leased)
 	picking := s.host.isPicking(t.ID)
-	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID))
+	g.noRun = t.State == model.TaskRunning && !picking && (!live || s.paneGone(g.run.ID) && !s.host.awaitsHead(g.run))
 	g.postMerge = t.State == model.TaskPostMerge && !leased && !s.prReading[t.ID]
 	g.mergeErr = s.host.mergeErrs()[t.ID] && !g.noGate && s.idleGating(t, kept, leased)
 	g.unasked = !asked && !s.saving[t.ID] && (t.State == model.TaskQueued || slices.Contains(stopStates, t.State))

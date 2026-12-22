@@ -13,7 +13,16 @@ the picked hint; words of 4 letters or more, generic ones aside) still ends the 
 has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
 timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.
 
-On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
+On `done_pr` fanind first pushes what the worker left behind (GH-100): off the loop it counts the commits of the run's
+worktree that no `origin` ref has and pushes them to the run's branch, never forced and without committing uncommitted
+files. The PR is read only after that push, so the gate judges the head the worker finished. A forge that still shows
+the head gated before the push is read again on the `head_retry` timer (`gate.MaxReadErrors` reads, then the owner is
+asked); the old head is never gated for it. A scan or push that fails starts no gate and never counts as nothing
+unpushed: the task goes to `needs_owner` with one question, `unpushed commits of #<n>: <git error>`, whose `retry gate`
+pushes again; the run stays `reported` and its worker open. A task that ended while git ran starts nothing. A run
+without an open worktree (opencode) has nothing to push.
+
+Then the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
 
 - it heads the base branch, or no branch: `#<n> heads the base branch <base>; push a feature branch …`;
 - the task names a `pr` or `branch` and the PR is another or heads another (GH-15): `#<n> is not the task's PR
@@ -191,6 +200,24 @@ read or a gate read in flight is read by the next pass.
 dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
 report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
+
+### A review pause whose save moves the head (AW-65)
+
+A pause on a review verdict (review nudges spent, a fresh review still not ready, a nudged review without news) stops
+the worker and saves its work like any pause ([handover](handover.md), AW-51), but its run stays `reported` until
+the save is recorded. fanind then asks `origin` itself for the branch head (`git ls-remote`, no tracking ref and no
+cached PR view) and compares it with `gated_head`:
+
+- another head: in the transaction of `work_saved` the task goes back to `running` with `gate_retried`, no question is
+  asked, and the gate starts on the saved head the `done_pr` way, with no live worker (as after OC-69). The run and its
+  `review_nudges` are kept, so a not-ready verdict on that head pauses again, now with the question. The worker is
+  closed by then and nothing is saved twice, so each saved head is gated at most once.
+- the same head, an unreadable head (named in `work_saved`) or a worker that cannot be stopped: the run ends
+  `canceled` and the stuck question is asked as before.
+
+While the forge still shows the reviewed head, the missing worker is no gap the reconcile pass repairs. A task or run
+that moved on during the save is left alone. Pauses for another cause (wall time, budgets, environment) never gate
+again. A restart during the save leaves the task paused with its reported run and asks the question.
 
 ## Review run (OC-3, concept D5)
 
