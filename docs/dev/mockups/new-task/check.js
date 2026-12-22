@@ -1,7 +1,7 @@
 'use strict';
-// Proof for mockup.html: nothing jumps, help bubbles behave, button distances hold (UI-N16), no sideways scroll,
+// Proof for index.html: nothing jumps, help bubbles behave, button distances hold (UI-N16), no sideways scroll,
 // 44 px targets, axe clean, no request. SCHEME=dark runs the whole proof in the dark look (default light).
-// Usage (Playwright container, no network): node check.js <file.html> <result.json>   exit 0 = all green, 1 = a finding
+// Usage (Playwright container, no network): node check.js index.html result.json   exit 0 = all green, 1 = a finding
 const { chromium } = require(process.env.PW || 'playwright');
 const fs = require('fs');
 const FILE = process.argv[2], RESULT = process.argv[3];

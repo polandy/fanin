@@ -297,6 +297,12 @@ option "Project default (sonnet)" or "Project default"; the area option "Chosen 
 picker placeholders "src/export/" and "task number or title"; the notices "Template inserted.", "Missing lines
 added at the end.", "Example taken over." and "Draft discarded.", each with "Undo".
 
+Texts for screen readers only: a repair button adds ": " and what it repairs, "insert the missing lines" (Template),
+"“Tests:”", "“Docs:”", "“Recommended model:”" (Add line) or "the files it may change" (Choose); a settled check says
+"The task can be added.", "3 points are open. The task can still be added.", "3 points are open. This project takes
+only complete tasks." or "The task cannot be added yet: " with the refusal (one: "1 point is open."); a sent task says
+"Added: " with its id.
+
 Words that are not on this page, and where they live:
 
 | Word | Where |
