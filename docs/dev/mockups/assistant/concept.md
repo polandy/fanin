@@ -186,7 +186,8 @@ The operator run deliberately has no chat. That stays.
   The assistant keeps no memory of its own. When the owner states a rule in passing, the turn answers with the two
   cards that would keep it and says once that it is otherwise not kept.
 - **When a thread ends.** The owner closes it; or 24 hours pass without a turn; or it reaches 30 turns or the
-  history cap. A closed thread is read-only; its open cards become `expired`. "Continue in a new thread" carries
+  history cap. A closed thread is read-only; its open cards become `expired`; the cards of an
+  analysis result stay with the analysis task. "Continue in a new thread" carries
   the context chips and a link to the old thread, not its text. A long thread is a cost and a drift risk, so the
   cap is a feature: turn 25 shows "5 turns left in this thread".
 - **Threads do not read each other.** A new thread knows fanin's state, not what was said yesterday.
@@ -246,7 +247,8 @@ Case 4 ends in about 80 queue changes. One card carries them.
 - **What it holds.** Ops of a closed list: move, priority, lane (the three queue commands of the UI), change the waits (`after`), change the scope
   (`allowed_paths`), change the model, add a task. Grouped by project and by purpose; a group can hang on a
   decision of the analysis ("only if you said yes to 2").
-- **No go and no cancel inside.** A cancel is its own card under the set, each with the second confirmation. A set
+- **No go and no cancel inside.** A cancel is its own card under the set (a follow-up card of the
+  analysis), each with the second confirmation. A set
   that needed the confirm credential once for 80 changes would turn ADR-0023 into a formality.
 - **Preview.** The head says what it is in numbers: "82 changes in shop: 31 moves, 22 waits, 18 scopes, 6 new
   tasks, 5 priorities". Then the **dry run, computed by code** in a transaction that is rolled back: "82 apply, 0
@@ -299,8 +301,9 @@ Two further rules:
   inside the daemon. Both paths run the same table, caps, redaction and request checks, and a test compares them
   case by case. A weaker model gets the same tools and the same cards, not a looser set.
 - **The CLI process.** Started through `runtime.Runner` on the control host, outside the worker slots, in an empty
-  directory, with the built-in tools off and one MCP server. Its environment holds the turn token and the daemon
-  URL. The one exception: when the owner attached a picture, the directory holds that file and the process may read
+  directory, with the built-in tools off and one MCP server. Its environment is that of every child process of fanind
+  (`PATH`, `HOME` and the like, no secret) plus the turn token and the daemon URL. The one
+  exception: when the owner attached a picture, the directory holds that file and the process may read
   files of that directory, nothing else.
 
 "Never" is the absence of a tool and a route, not a sentence in the prompt. The prompt carries no permission.
@@ -330,14 +333,18 @@ parallel?" and "why is CI slow?" are of that kind.
 
   Analyses queued another way (the New task form, a milestone) stay in the project slots as today; only what a card
   started uses the lane.
-- **Contract.** The worker ends with the result file that exists today (a page or Markdown), and may add two typed
-  parts through a tool: up to five **decisions** (a yes/no question, its recommendation, one line why) and one
-  **change set** whose groups can hang on a decision. Both are checked when reported, with the same check a card
+- **Contract.** The worker ends with the result file that exists today (a page or Markdown), and may add three typed
+  parts through tools: up to five **decisions** (a yes/no question, its recommendation, one line why) and one
+  **change set** whose groups can hang on a decision, and up to five **follow-up cards** for what a set may not hold: a
+  cancel or a limit of the project. All are checked when reported, with the same check a card
   gets; an invalid part ends the analysis with a contract violation, as a missing result file does today.
 - **Result.** The task moves to "needs you" with one owner question ("Analysis ready"), which frees the lane. It
-  is in Needs you and pushes. The result page (`#task/<id>?section=result`) shows, in this order: the summary and
+  is in Needs you and pushes. A result with none of the three parts is a report only: the task is done and the owner
+  gets the link, nothing waits. The result page (`#task/<id>?section=result`) shows, in this order: the summary and
   the report (the sandboxed result page), the decisions with Yes and No and the recommendation marked, then the
-  change set card. Answering a decision ticks or unticks its groups, by code. No model runs between the decisions
+  change set card. Answering a decision ticks or unticks its groups, by code. The follow-up cards appear under the set
+  once it is applied. The question closes when set, decisions and follow-up cards are settled, or by Mark done.
+  No model runs between the decisions
   and Apply.
 - **In the thread** one line follows the task: "Analysis shop-512 · running 6 min in the analysis lane" and later
   "Result ready". It is a join on the task's state when the thread is drawn. No model is called for it and no
@@ -465,8 +472,8 @@ carry instructions.
 | use a weaker engine to get past the rules | the rules are not in the model: every engine has the same tools, and every card passes the same checks in code |
 | pass through a card into a worker | only text the owner submitted through a form reaches a worker; a card of a turn that read outside text carries the line "This turn read text from outside fanin (PR #212). Check the target." |
 
-**Secrets.** The CLI process has no shell, no file access beyond an attached picture and no environment beyond its
-token; a local or hosted model has no process on the owner's hosts at all. The key of a hosted engine is a daemon
+**Secrets.** The CLI process has no shell, no file access beyond an attached picture and none of fanind's secrets in its
+environment, only its own turn token; a local or hosted model has no process on the owner's hosts at all. The key of a hosted engine is a daemon
 secret and is in no read. Read tools serve no value of a `*_env` key, no token and no notifier target. The owner's own message runs
 through the redaction before it is stored: a token-like string is replaced and the composer says "A secret-like
 string was removed".

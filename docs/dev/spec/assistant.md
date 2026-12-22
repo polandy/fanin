@@ -55,12 +55,15 @@ runs the normal owner command.
 - One turn runs at a time in the daemon; a second is `queued` and starts when the first ends. A message to a
   thread with a running turn is 409 (AS-5).
 - A thread closes by the owner (`POST .../close`), `assistant.idle_close` (24h) after its last turn, or at
-  `turns_per_thread`. Closing sets every `open` proposal of the thread `expired`. A closed thread takes no turn
+  `turns_per_thread`. Closing sets every `open` or `stale` proposal of the source `assistant_turn` of the thread
+  `expired`; a `pending` one follows its confirmation. A proposal of the source `analysis` belongs to the analysis
+  task, not to the thread: it stays until the owner settles it or the task ends (AS-47). A closed thread takes no turn
   (AS-6).
 - A daemon start marks a `running` or `queued` turn `failed` with `restart`. No turn is started twice and none
   is retried by fanind (AS-7).
-- `DELETE /api/v1/assistant/threads/{id}` (owner tier) deletes the thread's turns, files and non-taken
-  proposals. A taken proposal keeps its row without the reason text; the events it caused stay (AS-8).
+- `DELETE /api/v1/assistant/threads/{id}` (owner tier) deletes the thread's turns, files and proposals of the source
+  `assistant_turn`, except the `taken` and `pending` ones: those keep their row without the reason text, and the
+  events they caused stay. Proposals of the source `analysis` are not touched (AS-8).
 - The daily prune pass ([ADR-0025](../adr/0025-event-retention.md)) deletes a thread 30 days after it closed
   (`model.AssistantRetention`, a constant: the owner fixed the value), with the rule of AS-8 (AS-9).
 - Reads: `GET /api/v1/assistant/threads` (cursor), `GET .../threads/{id}` (turns, proposals with their current
@@ -73,8 +76,11 @@ runs the normal owner command.
   `assistant.Select` (below), builds the request, streams the answer into the turn row and enforces the caps. It
   takes no worker slot and holds an activity lease. The `cli` engine starts its process through `runtime.Runner`
   on the control host, in an empty directory under the state directory, with every built-in tool disabled and one
-  MCP server (`fanin mcp --tier assistant`); its environment holds the turn token and the daemon URL and nothing
-  else of fanind's environment (AS-11).
+  MCP server (`fanin mcp --tier assistant`). Its environment is the one every child process gets (`runtime.ChildEnv`:
+  the `ChildEnvAllow` names such as `PATH` and `HOME`, never a name of `SecretEnvNames`, SP-25) plus exactly two
+  variables, the turn token and the daemon URL. The CLI is found through `PATH` and signs in to the subscription
+  through `HOME`, as arbiter runs do today. The owner's own CLI settings, hooks, memory files and MCP servers under
+  `HOME` are switched off by flags, so the one MCP server is the only tool source (AS-11).
 - **Pictures.** For the `cli` engine the turn's files are written into its directory and only that directory is
   readable. For an `openai` engine with `pictures: true` they are sent as image parts of the owner message (AS-12).
 - **Prompt.** A fixed template (`internal/assistant/prompt.md`, golden file), the resolved references as typed
@@ -223,8 +229,9 @@ The same read tools and the same cards, checked by the same code. Nothing is rel
 
 - **Invalid tool calls** (AS-63): an unknown tool, arguments that are not JSON or do not match the schema, or an
   unknown argument get a typed error back from the Toolbox, so the model can correct itself. Each counts toward
-  `invalid_calls_per_turn` (3, ceiling 10); at the limit the turn is `stopped` with `invalid_calls`, keeps its
-  text and offers the other engines. A tool call written into the answer text is text; it is never parsed.
+  `invalid_calls_per_turn` (3, ceiling 10); the call after the limit (the fourth by default) ends the turn as
+  `stopped` with `invalid_calls`; it keeps its text and offers the other engines. A tool call written into the answer
+  text is text; it is never parsed.
 - **Invalid cards**: the propose tools run the real command's request check; a refused card is never stored or
   shown, whatever engine asked.
 - **Small context window** (AS-64): `ReadCap = min(8000, ContextTokens/6)` and the history budget is
@@ -412,7 +419,8 @@ setting wins over the config file.
   dependency named; nothing applies (AS-40).
 - `ApplyChangeSet` runs the selected ops of one project in one store transaction, guarded by that project's
   queue revision: all apply or none. Each op appends the event its single command appends. A set over several
-  projects applies project by project, in name order, and answers per project (AS-41).
+  projects applies project by project, in name order, and answers per project. When some projects refuse, the
+  proposal is `stale` and holds only their ops, so Re-check and Dismiss stay possible (AS-41).
 - **Stale.** A changed revision sets `stale` with the tasks that left `queued` since. `POST .../rebase` drops
   the ops whose task is no longer queued and those that depend on them, runs `Check` and `DryRun` and re-opens
   the proposal with the new revisions and the dropped ops listed. It adds and alters no op (AS-42).
@@ -429,16 +437,29 @@ slots.
 
 - Taking a "start analysis" proposal queues a task of shape `analysis` with `origin_thread` and the label
   `assistant`, by the normal intake. `analyses_per_day` is counted from those tasks' creation events (AS-44).
-- The worker's contract gains two optional typed parts, reported through the worker MCP before the result
-  (`fanin_result_decisions`: at most 5, each a question, a recommendation `yes` or `no`, one line why;
-  `fanin_result_changeset`: one set whose groups may name a decision). Both run the checks a proposal gets. An
-  invalid part ends the analysis as a contract violation, as `AnalysisViolationDetail` does today (AS-45).
-- A finished analysis with the label moves to `needs_owner` with one question of the kind
-  `model.QuestionAnalysisResult` (owner-only under every policy) and stores the change set as a proposal with the
-  source `analysis`. The task read serves the decisions, their answers and the proposal (AS-46).
+- The worker's contract gains three optional typed parts, reported through the worker MCP before the result:
+  `fanin_result_decisions` (at most 5, each a question, a recommendation `yes` or `no`, one line why),
+  `fanin_result_changeset` (one set whose groups may name a decision) and `fanin_result_cards` (at most 5 follow-up
+  cards: a `cancel` of a queued task or a setting of `SettableKeys`, each with one line why and optionally the
+  decision it hangs on). A follow-up card is what a change set may not hold (AS-36). All run the checks a proposal
+  gets. An invalid part ends the analysis as a contract violation, as `AnalysisViolationDetail` does today (AS-45).
+- A finished analysis with the label and at least one typed part moves to `needs_owner` with one question of the kind
+  `model.QuestionAnalysisResult` (owner-only under every policy) and stores the change set as an `open` proposal with
+  the source `analysis`. The task read serves the decisions, their answers, the proposal and the follow-up cards. An
+  analysis with no typed part has nothing to settle: it ends `done` at once and notifies the owner with the link to
+  the result, as every analysis does today, and raises no question (AS-46).
 - `POST /api/v1/tasks/{id}/decisions/{n}` (owner command) stores the owner's yes or no as a decision row. The
-  proposal's default selection follows the answers by code. Applying or dismissing the set, or answering every
-  decision of a result without a set, closes the question and ends the task `done` (AS-47).
+  proposal's default selection follows the answers by code (AS-47).
+- **Follow-up cards** become proposals of the source `analysis` by code once the change set is applied, or, without a
+  set, once the decision they hang on is answered yes (at once when they hang on none). Each gets its guard and
+  request check at that moment; one the check refuses is listed with the reason and is no proposal. A card is dropped
+  when the set is dismissed or its decision is not answered yes when the set is applied (AS-47).
+- **What closes the question** (AS-47): the result is settled when its set, if any, is `taken` or `dismissed` (a
+  re-check that leaves no op dismisses it); when, without a set, every decision is answered; and when every follow-up
+  proposal has left `open` and `stale` (a `pending` cancel counts as settled). Then code closes the question and ends
+  the task `done`. A set the service refuses goes back to `open` with the message, never to `refused`. The owner can
+  always leave earlier with the task commands of today: `mark done` and `cancel` close the question and set the task's
+  `open` and `stale` proposals `expired`.
 - No model run starts between the analysis's end and the apply. A turn asked about the result reads it (AS-48).
 
 ### Admission of the lane
@@ -447,12 +468,13 @@ slots.
   `model.AnalysisLaneSlots` = 1 for the whole daemon, a constant. Only tasks of shape `analysis` with the label
   `assistant` belong to it. An analysis queued any other way (the New task form, a milestone) keeps today's
   admission.
-- **Beside the projects** (AS-77): a lane task is skipped by the project fill and started by
-  `fillAnalysisLane`, which runs once per scheduler step after all project fills. Its run counts toward no
-  `max_parallel`, `return_slots` or `fix_lane_slots` and no `max_active_prs` (it opens no PR); it is no holder
-  of a `serial` project, of a lane of `serial_parallel: lanes` or of the `disjoint` overlap check, and it is never
-  what another task waits on. A full project still starts its analysis; a running analysis changes nothing in
-  how its project fills.
+- **Beside the projects** (AS-77): a lane task is skipped by the project fill and started by `fillAnalysisLane`, which
+  runs once per scheduler step at the start of `dispatch`, before the first project fill. Its run counts toward no
+  `max_parallel`, `return_slots` or `fix_lane_slots` and no `max_active_prs` (it opens no PR); it is no holder of a
+  `serial` project, of a lane of `serial_parallel: lanes` or of the `disjoint` overlap check, and it is never what
+  another task waits on. A full project still starts its analysis; a running analysis changes nothing in how its
+  project fills. An error of the lane fill starts no lane task in that step and is logged; the project fills run as
+  usual.
 - **One at a time** (AS-78): the lane holds one task across all projects. Waiting lane tasks start oldest first
   by creation. A waiting one has the wait kind `analysis_lane` naming the holder ("waits on shop-512: the
   analysis lane is busy").
@@ -460,11 +482,12 @@ slots.
   `git show`; the pattern of `arbiter.ReadOnlyTools`) and the worker MCP. The task has no `allowed_paths`. The
   push hook and `POST /api/v1/runs/{id}/push` refuse every push of its run; a reported PR or branch is the
   contract violation that exists.
-- **The worker host at its limit** (AS-80): "on top of the project slots" is not "on top of the host". The lane
-  starts a run only while the project's host is reachable and, when the fleet reports a slot count for it
-  (`capacity_changed`), fewer live runs than that count are on it. Else the task waits with the wait kind
-  `analysis_host` naming the host. When a host slot frees, a waiting lane task takes it after fix-lane tasks and
-  before ordinary queued tasks.
+- **The worker host at its limit** (AS-80): "on top of the project slots" is not "on top of the host". The lane starts
+  a run only while the project's host is reachable and, when the fleet reports a slot count for it
+  (`capacity_changed`), a slot of it is left after its live runs and after one slot for each fix-lane task that is
+  ready to start on that host. Else the task waits with the wait kind `analysis_host` naming the host. So a freed host
+  slot goes to a ready fix-lane task first, then to the lane task, and, because the lane fill runs before the project
+  fills, only then to an ordinary task. The project fills do not read the host's count, today or with this change.
 - **Pause, holds, drain and quota** (AS-81): a paused project, a dispatch hold of the project, a daemon drain
   and the quota backoff start no lane task; the wait shows the same kind an ordinary task would show. A live
   analysis is held on the quota like any worker run, and the quota-aware dispatch gate with `quota_fallback`
@@ -489,7 +512,7 @@ slots.
 | `seconds_per_turn` | 120 | 300 | the same, `time` |
 | `reads_per_turn` | 12 | 30 | the next read is refused; the turn goes on |
 | `cards_per_turn` | 4 | 8 | the next proposal is refused |
-| `invalid_calls_per_turn` | 3 | 10 | the turn is `stopped` with `invalid_calls` |
+| `invalid_calls_per_turn` | 3 | 10 | the next invalid call ends the turn: `stopped` with `invalid_calls` |
 | `turns_per_day` | 100 | 500 | a new turn is `failed` with `budget` and the time of the next free turn |
 | `analyses_per_day` | 4 | 12 | the proposal is refused |
 | `turns_per_thread` | 30 | 60 | the thread closes |
@@ -530,7 +553,8 @@ Views and states are in the [concept](../mockups/assistant/concept.md#the-views)
 - Every proposal state of this spec as a symbol and a word; focus moves to a card's result after a tap.
 - The change set card: counts, dry run, groups, selection with dependents, Apply with the count, stale with
   Re-check, Undo.
-- The result page of an analysis: summary, report link, decisions, change set; the analysis lane line in Queue.
+- The result page of an analysis: summary, report link, decisions, change set, follow-up cards; the analysis lane line
+  in Queue.
 - The Settings card "Assistant": on or off, the engines (location, probe state with "Run probe", key state,
   cost meter and limit, the default), the three choices for external engines, the fallback order read-only, the
   recommendation of the measuring rule, the budgets with ceilings and usage, the never list. The project rows of
@@ -553,12 +577,12 @@ next to a positive signal.
 | AS-3 | A token-like string in the owner's text is stored redacted and flagged |
 | AS-4 | An unknown context reference is dropped and reported; the turn starts with the rest |
 | AS-5 | One turn at a time; a second waits; a message to a thread with a running turn is 409 |
-| AS-6 | A thread closes by command, idle time and turn cap; its open proposals expire; it takes no turn |
+| AS-6 | A thread closes by command, idle time and turn cap; its `open` and `stale` proposals of the source `assistant_turn` expire, a `pending` one and an analysis's proposal stay; it takes no turn |
 | AS-7 | A restart marks a live turn `failed` (`restart`) and starts none |
-| AS-8 | Delete removes turns, files and non-taken proposals; a taken proposal's events stay |
+| AS-8 | Delete removes turns, files and the turn proposals that are neither taken nor pending; a taken proposal's events and an analysis's proposals stay |
 | AS-9 | The prune pass deletes a thread 30 days after it closed and no earlier |
 | AS-10 | The reads serve threads, turns, proposal states, origin analyses and the strip; an unknown id is 404 |
-| AS-11 | The runner imports no adapter; the `cli` engine starts with one MCP server, no built-in tool and an environment of two variables; no worker slot |
+| AS-11 | The runner imports no adapter; the `cli` engine starts with one MCP server, no built-in tool and the environment of `runtime.ChildEnv` plus exactly the turn token and the daemon URL; no name of `SecretEnvNames` is in it; no worker slot |
 | AS-12 | `cli`: with a file only the turn directory is readable, without one nothing is; `openai` with pictures sends them as image parts |
 | AS-13 | The prompt is template, typed references and fenced history; a worker's text in the store never appears in it; thread text appears in no other prompt (goldens) |
 | AS-14 | Chunks are stored before they are sent; the first stream event names the engine; a reconnect at an offset replays the rest exactly once; a stream over the cap is refused |
@@ -588,13 +612,13 @@ next to a positive signal.
 | AS-38 | `Check`: one row per rule (not queued, other project, cycle, scope rule, bad add, unresolved name) |
 | AS-39 | `DryRun` changes nothing (the revision is unchanged) and its ready counts equal the scheduler's after a real apply |
 | AS-40 | A selection without a dependency applies nothing and names it |
-| AS-41 | Apply is all or none per project: a failing op at the end leaves the queue unchanged; each op has its event |
+| AS-41 | Apply is all or none per project: a failing op at the end leaves the queue unchanged; each op has its event; a project that refuses leaves the proposal `stale` with only its ops |
 | AS-42 | Rebase drops exactly the ops of tasks that left the queue and their dependents and adds none |
 | AS-43 | The inverse restores order, priorities, lanes, waits, scopes and models; added tasks stay and are counted |
 | AS-44 | Taking the proposal queues one analysis task with origin and label; the day's count refuses the fifth |
-| AS-45 | Valid decisions and a set are stored with the result; an invalid part is a contract violation |
-| AS-46 | A finished analysis is `needs_owner` with one owner-only question and one proposal |
-| AS-47 | A decision answer is a decision row and moves the default selection; apply or dismiss closes the question and the task |
+| AS-45 | Valid decisions, a set and follow-up cards are stored with the result; an invalid part, a sixth decision or card and a card of another kind are contract violations |
+| AS-46 | A finished analysis with a typed part is `needs_owner` with one owner-only question; with a set it has one proposal; with no typed part it is `done`, notifies the owner and raises no question |
+| AS-47 | A decision answer is a decision row and moves the default selection; follow-up cards appear after the apply or the yes; one table row per combination of set, decisions and cards (each present or absent): the last settling action closes the question and the task, and `mark done` and `cancel` always do |
 | AS-48 | No model run starts between the result and the apply (the fake engine and the fake runner see none) |
 | AS-49 | A limit below 1 or above its ceiling is refused in config and as a setting; a turn 24 h and 1 s old does not count |
 | AS-50 | The effective values follow the settings order; config-only keys cannot be set; an unreadable setting starts no turn |
@@ -624,10 +648,10 @@ next to a positive signal.
 | AS-74 | Undo restores the previous value or the file's; it is refused after another change |
 | AS-75 | An unreadable limit setting starts no new run in that project and is an error |
 | AS-76 | Only labelled analyses belong to the lane; another analysis is admitted as today |
-| AS-77 | A project at `max_parallel` and `max_active_prs` still starts its lane analysis; with an analysis running, a serial project, a lanes project and a disjoint check admit exactly what they admit without it |
+| AS-77 | A project at `max_parallel` and `max_active_prs` still starts its lane analysis; with an analysis running, a serial project, a lanes project and a disjoint check admit exactly what they admit without it; an error of the lane fill leaves the project fills as they are |
 | AS-78 | A second lane task waits with `analysis_lane` and the holder; it starts when the first leaves; the older of two waiting starts first |
 | AS-79 | The run has the read-only tool rules; a push is refused by the hook and the route; a reported PR is a violation |
-| AS-80 | An unreachable or full host makes the task wait with `analysis_host`; a freed host slot goes to a fix-lane task first, then to the lane task, then to an ordinary task |
+| AS-80 | An unreachable or full host makes the task wait with `analysis_host`; with one freed host slot, a ready fix-lane task gets it and the lane task waits; without one, the lane task starts in the same step before an ordinary task |
 | AS-81 | A paused project, a hold, a drain and the quota backoff start no lane task; `quota_fallback` applies; the assistant's fallback engines are never used |
 | AS-82 | The slot is taken with the run and released on each leaving state; a stale occupant is freed and the next task starts |
 | AS-83 | At `analysis_minutes` the run stops and the task is `failed`; no second run starts |
@@ -640,27 +664,37 @@ next to a positive signal.
 proposals table, `Allowed` and the closed-tier ADR, run token with the route classification test and the MCP
 package pattern, the headless runner, proposals and `take`).
 
-**Rules for every slice.** One PR, branch `<type>/as-<nn>-<slug>`. Test-first: the failing tests are their own
-`test:` commit. The PR starts with its spec change: it moves its AS rows from this file's table into
-`docs/dev/scenarios/AS-assistant.md` (and the index line in `docs/dev/scenarios.md` with the first slice), test
-names cite the AS id, and the text of this spec that the slice implements changes from "specified" to the code as
-built. Go files stay under 400 lines (`make check-file-size`). A new or changed route is added to
-`docs/dev/openapi.yaml` first, then `make gen` (`internal/api/gen/**`, `internal/api/client/**`), then to the
-classification list of AS-23. A config key is added to `config/schema/fanin.schema.json` or
-`project.schema.json`, `docs/user/configuration.md` and the reload table of [config](config.md). Paths named
-"allowed" are the task's `allowed_paths`; every slice also has `docs/dev/spec/assistant.md`,
-`docs/dev/scenarios/AS-assistant.md` and `docs/dev/scenarios.md`. "Lane" is `ui` for `internal/api/web/**` and
-`scripts/render/**`, else `backend`. Sonnet takes a slice whose shape this spec and an existing pattern fix; opus
-takes a security boundary, process or protocol control, or a change to scheduling or to one transaction over many
-commands.
+**Rules for every slice.** One PR, branch `<type>/as-<nn>-<slug>`. Test-first: the failing tests are their own `test:`
+commit. The PR starts with its spec change: it moves its AS rows from this file's table into
+`docs/dev/scenarios/AS-assistant.md` (and the index line in `docs/dev/scenarios.md` with the first slice), test names
+cite the AS id, and the text of this spec that the slice implements changes from "specified" to the code as built. Go
+files stay under 400 lines (`make check-file-size`). A new or changed route is added to `docs/dev/openapi.yaml` first,
+then `make gen` (`internal/api/gen/**`, `internal/api/client/**`), then to the classification list of AS-23. A config
+key is added to `config/schema/fanin.schema.json` or `project.schema.json`, `docs/user/configuration.md` and the
+reload table of [config](config.md). Paths named "allowed" are the task's `allowed_paths`; every slice also has
+`docs/dev/spec/assistant.md`, `docs/dev/scenarios/AS-assistant.md` and `docs/dev/scenarios.md`. A test file beside an
+allowed file is implied (SC-21). A set named in an "Allowed" line stands for its paths in the table below; the task
+gets them written out. "Lane" is `ui` for `internal/api/web/**` and `scripts/render/**`, else `backend`. Sonnet takes
+a slice whose shape this spec and an existing pattern fix; opus takes a security boundary, process or protocol
+control, or a change to scheduling or to one transaction over many commands.
+
+| Set | Paths | Why |
+|---|---|---|
+| **routes** | `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`, `internal/api/wire/**`, `internal/api/api.go`, `internal/api/owner_iface.go`, `internal/api/testdata/**`, `internal/api/renderfixture/**`, `internal/api/route_class*.go`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/api.md`, `docs/user/api.md` | the document and what is generated from it, the registration and wiring, the goldens, and both classification lists: OR-20's in `internal/api/route_class.go` with its test (`TestASRoutesAreClassified` joins it) and `assistant.Classify` |
+| **events** | `internal/model/event*.go`, `internal/model/attrs*.go`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/testdata/**`, `scripts/render/stream-types.json`, `docs/dev/spec/model.md` | a new event type or attr is in each registry of SC-23 |
+| **cli** | `cmd/fanin/testdata/**`, `internal/sched/files.go`, `docs/dev/cli.md`, `docs/user/operation.md` | the command surface golden, the worker deny list (`deniedClaude`), the docs |
+| **ui** | `internal/api/web/assistant*.js`, `internal/api/web/assistant.css`, `internal/api/web/app.js`, `internal/api/web/shell.js`, `internal/api/web/index.html`, `internal/api/renderfixture/**`, `internal/api/testdata/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/design-concept.md`, `docs/dev/design-concept/**`, `docs/dev/scenarios/UI-web-ui-render.md` | the thread that draws the part, the fixtures, `a11y.test.js`, `overflow.test.js` (`ROUTES`), `helpers.js`, `shoot.js` and `package.json`, and the design concept with its reference page |
 
 ### 1. `feat(model)`: assistant rows, events, lane and limit constants
 
 - Model: sonnet. Constants, one migration and store methods in the pattern of `confirmations`. Lane: backend.
   Needs: OR 2.
-- Allowed: `internal/model/assistant*.go`, `internal/model/attrs.go`, `internal/model/lane_slot.go`,
-  `internal/model/wait_class.go`, `internal/store/migrations/` (the next free number), `internal/store/assistant*.go`,
-  `docs/dev/spec/store.md`, `docs/dev/spec/model.md`.
+- Allowed: events; `internal/model/assistant*.go`, `internal/model/owner.go`, `internal/model/lane_slot.go`,
+  `internal/model/wait_class.go`, `internal/model/waiting.go`, `internal/model/liveness.go`,
+  `internal/model/stats_stats.go`, `internal/store/migrations/` (the next free number),
+  `internal/store/assistant*.go`, `internal/store/lane_slot.go`, `internal/api/why.go`, `internal/api/waiting.go`,
+  `internal/api/wire/waiting.go`, `internal/metrics/**`, `internal/notify/relay.go`, `docs/dev/spec/store.md`,
+  `docs/dev/spec/observability.md`.
 - Builds: the three tables and `assistant_engine_probes`; the event types with typed attrs; the proposal columns
   and states; `QuestionAnalysisResult`; `LaneAnalysis`, `AnalysisLaneSlots`; the wait kinds `analysis_lane` and
   `analysis_host` (class as `fix_lane` and `slots_busy`); `AttrVia`, `AttrProposedBy`;
@@ -672,9 +706,9 @@ commands.
 ### 2. `feat(config)`: the `assistant` block with engines
 
 - Model: sonnet. Schema and validation in the pattern of the `operator` block. Lane: backend. Needs: AU 3.
-- Allowed: `internal/config/assistant*.go`, `internal/config/secrets.go`, `internal/config/diff.go`,
-  `internal/config/effective.go`, `config/schema/fanin.schema.json`, `docs/user/configuration.md`,
-  `docs/dev/spec/config.md`.
+- Allowed: `internal/config/**`, `internal/reload/**`, `config/schema/**`, `config/examples/**`, `internal/doctor/**`,
+  `cmd/fanin/cmd_doctor.go`, `cmd/fanin/cmd_config.go`, `cmd/fanin/testdata/**`, `cmd/fanind/**` (reload and secrets),
+  `docs/user/configuration.md`, `docs/user/operation.md`, `docs/dev/spec/config.md`.
 - Builds: the block of "Config" above with its defaults and ceilings; the key type; `SecretEnvNames` gains
   `key_env`; `fanin config effective` prints "key: set"; `fanin doctor` fails for an external engine whose key
   is empty; the guard paths of AS-27 in the example project config.
@@ -686,10 +720,12 @@ commands.
 
 - Model: opus. The security boundary: an exhaustive table per kind and per guard, and the tie into ADR-0023.
   Lane: backend. Needs: 1, OR 5, OR 9.
-- Allowed: `internal/assistant/classify*.go`, `internal/assistant/proposable*.go`, `internal/owner/proposal*.go`,
-  `internal/api/proposal_routes.go`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`,
-  `docs/dev/adr/` (the next free number: "The assistant proposes, the owner taps"), `.golangci.yml`,
-  `docs/dev/guidelines.md`, `docs/dev/spec/owner.md`.
+- Allowed: routes, events; `internal/assistant/proposable*.go`, `internal/owner/**` (the guard runs inside each
+  command's transaction), `internal/store/assistant*.go`, `internal/store/confirmation.go`, `internal/store/tx*.go`,
+  `internal/model/actor.go`, `internal/model/assistant*.go`, `internal/intake/**` (a draft's `proposal`),
+  `internal/api/proposal_routes.go`, `internal/api/confirm_routes.go`, `internal/api/task_routes.go`, `docs/dev/adr/`
+  (the next free number: "The assistant proposes, the owner taps"), `.golangci.yml`, `docs/dev/guidelines.md`,
+  `docs/dev/spec/owner.md`, `docs/dev/spec/intake.md`, `internal/store/migrations/` (the next free number).
 - Builds: `Classify`, `Proposable`, `SettableKeys`; `owner.Propose*` with the request checks; guards; `take`,
   `look`, `dismiss`, `undo` for the sources `assistant_turn` and `analysis`. `.golangci.yml`: `internal/assistant/**`
   and `internal/changeset/**` join the domain-services rule (no import of `api`, `notify`, `cli`, `sched`). This
@@ -701,13 +737,14 @@ commands.
 ### 4. `feat(api,mcp)`: the Toolbox, the tool routes, the MCP tier
 
 - Model: opus. An auth tier; the deny test must cover every route and fail closed. Lane: backend. Needs: 3, OR 6.
-- Allowed: `internal/assistant/toolbox*.go`, `internal/assistant/readlog.go`, `internal/api/assistant_tools*.go`,
-  `internal/api/auth.go`, `internal/assistantmcp/**`, `cmd/fanin/cmd_mcp.go`, `docs/dev/openapi.yaml`,
-  `internal/api/gen/**`, `internal/api/client/**`, `docs/dev/spec/owner-mcp.md`, `docs/dev/spec/api.md`,
-  `docs/user/api.md`.
+- Allowed: routes; `internal/assistant/toolbox*.go`, `internal/assistant/readlog*.go`,
+  `internal/assistant/testdata/**`, `internal/api/assistant_tools*.go`, `internal/api/auth.go`,
+  `internal/api/tokens.go`, `internal/store/assistant*.go`, `internal/assistantmcp/**`, `cmd/fanin/cmd_mcp.go`,
+  `cmd/fanin/testdata/**`, `docs/dev/mcp-conventions.md`, `docs/dev/spec/owner-mcp.md`.
 - Builds: `assistant.Toolbox` with `Call(ctx, turn, tool, args)`, the tool definitions and schemas, the caps,
   redaction, fence, read log and `outside` flag, the invalid-call errors; the turn token; the routes; the MCP
-  package with its golden; the classification column.
+  package with its golden; the classification column. `fanin_propose_setting`, `fanin_propose_changeset` and
+  `fanin_propose_analysis` answer the typed error `unavailable` until 12, 15 and 18 wire their check.
 - Failure paths: each refusal of the tool table; a token of an ended turn; a token of a turn on an `openai`
   engine; an unknown argument; an unreadable store answer is a tool error, never an empty read.
 - Acceptance: AS-17, AS-21 to AS-23, AS-54 (the route half), AS-63 (the Toolbox half).
@@ -716,7 +753,9 @@ commands.
 
 - Model: opus. Process control on a streamed protocol with timeouts and partial output. Lane: backend. Needs:
   none.
-- Allowed: `internal/runtime/headless/stream*.go`, `internal/runtime/headless/testdata/**`,
+- Allowed: `internal/runtime/headless/**`, `internal/runtime/quota/**`, `internal/runtime/runtime.go`,
+  `internal/runtime/timed.go`, `internal/runtime/exec/**`, `internal/runtime/sshexec/**`,
+  `internal/runtime/testutil/**` (today's `Streamer` hands over lines but no exit error),
   `docs/dev/spec/runtime-hc.md`.
 - Builds: `Stream(ctx, spec, sink)` beside `Run`: text chunks, tool activity, usage, the quota notice as
   `quota.ErrLimited`, cancel through the context. The implementer reads the CLI's current documentation of its
@@ -729,11 +768,10 @@ commands.
 
 - Model: opus. The interface every later slice builds on, and the process boundary of AS-11. Lane: backend.
   Needs: 4, 5, OR 7.
-- Allowed: `internal/assistant/engine/*.go`, `internal/assistant/engine/enginetest/**`,
-  `internal/assistant/engine/cli/**`.
-- Builds: `Engine`, `Caps`, `Request`, `Sink`, `Usage`, the sentinels, `MinContextTokens`, `MaxUSDPerDay`, the
-  breaker constants; `enginetest.Fake`; the `cli` adapter (empty directory, one MCP server, two environment
-  variables, the picture rule, `ErrQuota` from the notice).
+- Allowed: `internal/assistant/engine/**`, `pkg/faninmcp/mcpconfig.go`.
+- Builds: `Engine`, `Caps`, `Request`, `Sink`, `Usage`, the sentinels, `MinContextTokens`, `MaxUSDPerDay`, the breaker
+  constants; `enginetest.Fake`; the `cli` adapter (empty directory, one MCP server, the child environment plus two
+  variables, the owner's CLI settings switched off, the picture rule, `ErrQuota` from the notice).
 - Failure paths: a process that cannot start; a cap of the request; a file in the directory that is not the
   turn's.
 - Acceptance: AS-11, AS-12 (the `cli` half), AS-53.
@@ -742,8 +780,8 @@ commands.
 
 - Model: opus. Caps, restart safety and the selection rules under the injected clock; failure paths dominate.
   Lane: backend. Needs: 2, 6.
-- Allowed: `internal/assistant/select*.go`, `internal/assistant/runner*.go`, `internal/assistant/prompt*.go`,
-  `internal/assistant/prompt.md`, `internal/assistant/testdata/**`, `cmd/fanind/**` (wiring).
+- Allowed: `internal/assistant/*.go`, `internal/assistant/prompt.md`, `internal/assistant/testdata/**`,
+  `internal/store/assistant*.go`, `cmd/fanind/**` (wiring).
 - Builds: `Select`; the breaker; the queue of one turn; prompt and history budget by `Caps`; the caps; the
   re-selection after `ErrQuota`; the engine label and sentence; restart handling; the code-built answer lines
   (history cut, picture not read).
@@ -754,8 +792,9 @@ commands.
 ### 8. `feat(assistant)`: the OpenAI-compatible engine
 
 - Model: opus. A protocol client with a tool loop, a secret and a money stop. Lane: backend. Needs: 6, 7.
-- Allowed: `internal/assistant/engine/openai/**`, `internal/assistant/cost*.go`, `internal/ledger/**`,
-  `cmd/fanind/**` (wiring), `docs/user/operation.md`.
+- Allowed: `internal/assistant/engine/**`, `internal/assistant/cost*.go`, `internal/assistant/runner*.go`,
+  `internal/assistant/select*.go`, `internal/ledger/**`, `internal/model/usage.go`, `internal/store/usage.go`,
+  `internal/store/assistant*.go`, `cmd/fanind/**` (wiring), `docs/user/operation.md`.
 - Builds: streaming chat requests with tool calls, the in-process tool loop on the Toolbox, picture parts,
   usage and its estimate, the cost check before each request, the ledger booking, the failure classes, no
   redirect to another host.
@@ -767,9 +806,9 @@ commands.
 ### 9. `feat(assistant)`: the probe
 
 - Model: sonnet. Six scripted cases over an interface that exists. Lane: backend. Needs: 7.
-- Allowed: `internal/assistant/probe*.go`, `internal/assistant/testdata/probe/**`,
-  `internal/api/assistant_engine_routes.go`, `cmd/fanin/cmd_assistant.go`, `docs/dev/openapi.yaml`,
-  `internal/api/gen/**`, `internal/api/client/**`, `docs/dev/cli.md`, `docs/user/operation.md`.
+- Allowed: routes, cli; `internal/assistant/probe*.go`, `internal/assistant/select*.go`,
+  `internal/assistant/testdata/probe/**`, `internal/store/assistant*.go`, `internal/api/assistant_engine_routes.go`,
+  `cmd/fanin/cmd_assistant.go`.
 - Builds: `Probe`, the fixture Toolbox, the row and event, the config hash of an engine, the route and
   `fanin assistant probe <name>`.
 - Failure paths: each case failing; an engine that errors; an external engine with `external: off`; a probe at
@@ -780,10 +819,10 @@ commands.
 
 - Model: sonnet. Routes in the pattern of the task and live routes; the rules are this spec's. Lane: backend.
   Needs: 7.
-- Allowed: `internal/api/assistant_routes*.go`, `internal/api/assistant_stream.go`, `internal/assistant/refs*.go`,
-  `internal/assistant/render*.go`, `internal/store/prune.go`, `internal/api/wire/assistant.go`,
-  `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`, `docs/dev/spec/api.md`,
-  `docs/user/api.md`.
+- Allowed: routes; `internal/api/assistant_routes*.go`, `internal/api/assistant_stream.go`, `internal/api/streams.go`,
+  `internal/api/result_markdown.go`, `internal/assistant/refs*.go`, `internal/assistant/render*.go`,
+  `internal/assistant/runner*.go`, `internal/assistant/testdata/**`, `internal/store/assistant*.go`,
+  `internal/store/prune.go`, `docs/user/operation.md`.
 - Builds: create, post, list, get, close, delete; redaction; references; the stream with replay; stop, again,
   wrong; the thread's engine route; the strip; the prune rule.
 - Failure paths: each refused credential of AS-2; a message to a closed thread; a running turn (409); an unknown
@@ -793,9 +832,9 @@ commands.
 ### 11. `feat(owner)`: assistant settings
 
 - Model: sonnet. The pattern of autopilot task 10. Lane: backend. Needs: 2, 9, AU 10.
-- Allowed: `internal/owner/settings_assistant*.go`, `internal/api/settings_assistant_route.go`,
-  `cmd/fanin/cmd_assistant.go`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`,
-  `docs/dev/cli.md`, `docs/user/operation.md`.
+- Allowed: routes, cli; `internal/owner/settings*.go`, `internal/api/settings*.go`, `internal/assistant/settings*.go`,
+  `internal/assistant/select*.go`, `internal/assistant/runner*.go`, `internal/store/owner_setting*.go`,
+  `cmd/fanin/cmd_assistant.go`, `docs/dev/spec/owner.md`, `docs/user/configuration.md`.
 - Builds: `SetAssistant`, `ResetAssistant` for `enabled`, `limits`, `engine`, `external`, `usd_per_day`; the
   settings read of AS-50; `fanin assistant [show|set|reset]`; the worker deny list.
 - Failure paths: a config-only key; a default engine that is not selectable; an external default without
@@ -805,12 +844,13 @@ commands.
 ### 12. `feat(owner)`: project limits as owner settings
 
 - Model: opus. It changes what admission reads for every project; a wrong effective value starts or starves
-  workers. Lane: backend. Needs: 1, AU 10.
-- Allowed: `internal/owner/settings_limits*.go`, `internal/config/effective.go`, `internal/config/live.go`,
-  `internal/sched/**` (the readers of the two keys), `internal/api/project_limit_routes.go`,
-  `internal/api/snapshot*.go`, `internal/api/wire/project_info.go`, `cmd/fanin/cmd_limit.go`,
-  `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`, `docs/dev/spec/config.md`,
-  `docs/dev/spec/sched-admission.md`, `docs/dev/cli.md`, `docs/user/operation.md`, `docs/user/configuration.md`.
+  workers. Lane: backend. Needs: 1, 4, AU 10.
+- Allowed: routes, cli; `internal/owner/settings*.go`, `internal/owner/proposal*.go`,
+  `internal/assistant/toolbox*.go`, `internal/store/owner_setting*.go`, `internal/config/**`, `internal/reload/**`,
+  `internal/sched/**` (the readers of the two keys), `internal/pick/**`, `internal/api/project_limit_routes.go`,
+  `internal/api/snapshot*.go`, `internal/api/board.go`, `cmd/fanin/cmd_limit.go`, `cmd/fanin/cmd_config.go`,
+  `docs/dev/spec/config.md`, `docs/dev/spec/sched-admission.md`, `docs/dev/spec/owner.md`,
+  `docs/user/configuration.md`.
 - Builds: "Project limits as owner settings" above; `project_info` gains the source of each limit.
 - Failure paths: AS-72 and AS-75; a reload with a setting present; a setting for a project removed from the
   config (kept, not applied, listed by `fanin limit show`).
@@ -820,10 +860,10 @@ commands.
 
 - Model: opus. A new view with a live stream, reconnect and focus rules on phone and desktop. Lane: ui. Needs:
   10.
-- Allowed: `internal/api/web/assistant*.js`, `internal/api/web/assistant.css`, `internal/api/web/app.js`,
-  `internal/api/web/shell.js`, `internal/api/web/index.html`, `internal/api/web/taskpage.js` and the other
-  views that gain "Ask about this", `internal/api/renderfixture/**`, `scripts/render/assistant*.test.js`,
-  `scripts/render/package.json`, `scripts/render/shoot.js`, `docs/dev/spec/ui.md`, `docs/dev/design-concept.md`.
+- Allowed: ui; `internal/api/web/live.js`, `internal/api/web/livestream.js`, `internal/api/web/style.css` and the
+  views that gain "Ask about this": `internal/api/web/taskpage.js`, `internal/api/web/now.js`,
+  `internal/api/web/pipeline-review.js`, `internal/api/web/stats.js`, `internal/api/web/digest*.js`,
+  `internal/api/web/operator*.js`.
 - Builds: the routes, the nav entry and the fifth tab; strip; thread list and thread; stream with replay; Stop;
   the engine label, sentence and choice; every failed state with its offers; long and closed thread; the entries;
   keys `a`, `n`, `Esc`; the announcements.
@@ -835,9 +875,8 @@ commands.
 
 - Model: sonnet. Components that exist (confirm card, New task) and states this spec lists. Lane: ui. Needs: 3,
   13.
-- Allowed: `internal/api/web/proposal*.js`, `internal/api/web/newtask.js`, `internal/api/web/confirmcard.js`,
-  `internal/api/web/assistant.css`, `internal/api/renderfixture/**`, `scripts/render/proposal*.test.js`,
-  `scripts/render/package.json`, `docs/dev/spec/ui.md`.
+- Allowed: ui; `internal/api/web/proposal*.js`, `internal/api/web/newtask.js`, `internal/api/web/confirmcard.js`,
+  `internal/api/web/confirm.js`, `internal/api/web/actions.js`.
 - Builds: cards for single commands, limits and task drafts; every state; the confirmation flow; Undo; the
   `outside` and "not recommended" lines; focus on the result.
 - Failure paths: stale on take; refused; a double tap; a draft whose form is closed without sending (the card
@@ -847,10 +886,13 @@ commands.
 ### 15. `feat(owner)`: the change set
 
 - Model: opus. Many commands in one transaction, a dry run that must equal the scheduler's rule, an inverse.
-  Lane: backend. Needs: 3.
-- Allowed: `internal/changeset/**`, `internal/owner/changeset*.go`, `internal/api/changeset_routes.go`,
-  `internal/store/queue_revision.go`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`,
-  `docs/dev/spec/owner.md`, `docs/dev/spec/api.md`.
+  Lane: backend. Needs: 4.
+- Allowed: routes; `internal/changeset/**`, `internal/owner/**`, `internal/assistant/toolbox*.go`,
+  `internal/assistant/proposable*.go`, `internal/assistantmcp/**`, `internal/api/changeset_routes.go`,
+  `internal/intake/**` (the checks of `add` and `scope`), `internal/model/queue_batch.go`, `internal/store/tx*.go`,
+  `internal/store/queue_revision.go`, `internal/store/task_edit.go`, `internal/store/move.go`,
+  `internal/store/lane.go`, `internal/store/assistant*.go`, `docs/dev/spec/owner.md`, `internal/store/migrations/`
+  (the next free number).
 - Builds: "Change set" above with `MaxOps`.
 - Failure paths: every `Check` rule; a failing last op (nothing applied); a stale revision; a rebase that leaves
   no op (the proposal is dismissed); an undo after the queue moved; a set over two projects where one refuses.
@@ -860,8 +902,7 @@ commands.
 
 - Model: opus. Selection state with dependencies, three result states and hundreds of rows on a phone. Lane:
   ui. Needs: 14, 15.
-- Allowed: `internal/api/web/changeset*.js`, `internal/api/web/assistant.css`, `internal/api/renderfixture/**`,
-  `scripts/render/changeset*.test.js`, `scripts/render/package.json`, `docs/dev/spec/ui.md`.
+- Allowed: ui; `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
 - Builds: counts, dry run, groups, selection with dependents, Apply with the count, stale with Re-check, Undo;
   a group's rows are drawn when it is opened, 50 at a time.
 - Failure paths: a dependency unticked; apply refused in one of two projects; undo refused.
@@ -870,39 +911,44 @@ commands.
 ### 17. `feat(sched)`: the analysis lane
 
 - Model: opus. Admission: a wrong rule starves a project or starts a second analysis. Lane: backend. Needs: 1.
-- Allowed: `internal/sched/analysis_lane*.go`, `internal/sched/**` (the fill and the invariant check),
-  `internal/model/admit*.go`, `internal/model/waiting*.go`, `internal/store/lane_slot.go`, `internal/hook/**`,
-  `internal/api/push_route.go`, `internal/api/snapshot*.go`, `internal/api/why.go`, `internal/api/wire/*.go`,
-  `cmd/fanin/status_lanes.go`, `internal/prompt/**` (the read-only analysis part), `docs/dev/openapi.yaml`,
-  `internal/api/gen/**`, `internal/api/client/**`, `docs/dev/spec/sched-admission.md`,
-  `docs/dev/spec/worker-contract.md`, `docs/user/operation.md`.
+- Allowed: routes, events; `internal/sched/**`, `internal/analysis/**`, `internal/model/lane_slot.go`,
+  `internal/model/waiting.go`, `internal/model/wait_class.go`, `internal/model/liveness.go`,
+  `internal/model/admit*.go`, `internal/store/lane_slot.go`, `internal/store/tx*.go`, `internal/store/slots.go`,
+  `internal/hook/**`, `internal/prompt/**` (the read-only analysis part), `internal/api/push_route.go`,
+  `internal/api/snapshot*.go`, `internal/api/why.go`, `internal/api/waiting.go`, `cmd/fanin/status_lanes.go`,
+  `cmd/fanin/cmd_status.go`, `cmd/fanin/cmd_why.go`, `cmd/fanin/testdata/**`, `docs/dev/spec/sched-admission.md`,
+  `docs/dev/spec/sched-dispatch.md`, `docs/dev/spec/worker-contract.md`, `docs/user/operation.md`.
 - Builds: "Admission of the lane" above: `fillAnalysisLane`, the two wait kinds, `analysis.ReadOnlyTools`, the
   push refusals, the time cap, the snapshot field, the status line and the why codes.
-- Failure paths: AS-77 to AS-83 each; an unreadable lane read fails the step and starts nothing; a restart with
-  a live analysis keeps the slot row and resumes as any run.
+- Failure paths: AS-77 to AS-83 each; an unreadable lane read starts no lane task and leaves the project fills alone;
+  a restart with a live analysis keeps the slot row and resumes as any run.
 - Acceptance: AS-76 to AS-83, the snapshot, status and why parts of AS-84.
 
 ### 18. `feat(sched,mcp)`: the analysis result
 
 - Model: opus. It touches how an analysis ends and the worker contract; a wrong end strands a task. Lane:
   backend. Needs: 15, 17.
-- Allowed: `internal/sched/shape_analysis*.go`, `pkg/faninmcp/**`, `internal/report/**`,
-  `internal/owner/analysis*.go`, `internal/api/analysis_routes.go`, `internal/api/task_read.go`,
-  `internal/prompt/**`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/client/**`,
-  `docs/dev/spec/worker-contract.md`, `docs/dev/spec/owner.md`.
-- Builds: the start from a proposal; the two worker tools with their goldens; the result question; the decision
-  route; closing the question and the task.
-- Failure paths: an invalid decision or set (contract violation); a sixth decision; a result without a file;
-  the fifth analysis of a day; a decision answered twice.
+- Allowed: routes, events; `internal/sched/**`, `pkg/faninmcp/**`, `internal/report/**`, `internal/owner/**`,
+  `internal/ask/**`, `internal/notify/**`, `internal/intake/**`, `internal/assistant/toolbox*.go`,
+  `internal/model/assistant*.go`, `internal/model/owner.go`, `internal/store/assistant*.go`,
+  `internal/store/question.go`, `internal/store/decision.go`, `internal/api/analysis_routes.go`,
+  `internal/api/report_routes.go`, `internal/api/task_read.go`, `internal/api/attention.go`, `internal/prompt/**`,
+  `docs/dev/spec/worker-contract.md`, `docs/dev/spec/owner.md`, `docs/dev/spec/prompt.md`, `docs/user/operation.md`,
+  `internal/store/migrations/` (the next free number).
+- Builds: the start from a proposal; the three worker tools with their goldens; the result question; the decision
+  route; the follow-up cards; settling, closing the question and the task.
+- Failure paths: an invalid decision or set (contract violation); a sixth decision; a result without a file; a result
+  without a typed part (`done`, no question); a follow-up card its check refuses; the fifth analysis of a day; a
+  decision answered twice.
 - Acceptance: AS-44 to AS-48.
 
 ### 19. `feat(ui)`: the analysis result page and the lane in Queue
 
 - Model: sonnet. One read, components of 14 and 16. Lane: ui. Needs: 16, 18.
-- Allowed: `internal/api/web/analysisresult.js`, `internal/api/web/taskpage.js`, `internal/api/web/queueview.js`,
-  `internal/api/web/pipeline-view.js`, `internal/api/web/assistant.css`, `internal/api/renderfixture/**`,
-  `scripts/render/analysis*.test.js`, `scripts/render/package.json`, `docs/dev/spec/ui.md`.
-- Builds: the result page; the Queue line and chip; the pipeline chip; the thread's line.
+- Allowed: ui; `internal/api/web/analysisresult.js`, `internal/api/web/taskpage.js`, `internal/api/web/queueview.js`,
+  `internal/api/web/queue.css`, `internal/api/web/pipeline-view.js`, `internal/api/web/pipeline-review.js`,
+  `internal/api/web/now.js`, `internal/api/web/changeset*.js`, `internal/api/web/proposal*.js`.
+- Builds: the result page with the follow-up cards; the Queue line and chip; the pipeline chip; the thread's line.
 - Failure paths: a result without decisions; without a set; a failed analysis (the reason, no cards).
 - Acceptance: the result part of AS-52, the UI part of AS-84.
 
@@ -910,9 +956,10 @@ commands.
 
 - Model: sonnet. The attachment checks exist (`model.ParseAttachmentName`); one route and one intake field.
   Lane: backend. Needs: 10, 13.
-- Allowed: `internal/api/assistant_files.go`, `internal/intake/**`, `internal/api/task_routes.go`,
-  `internal/api/web/assistant*.js`, `internal/api/web/newtask.js`, `docs/dev/openapi.yaml`, `internal/api/gen/**`,
-  `internal/api/client/**`, `scripts/render/assistant*.test.js`, `docs/dev/spec/intake.md`.
+- Allowed: routes, ui; `internal/api/assistant_files.go`, `internal/api/assistant_routes*.go`,
+  `internal/api/task_routes.go`, `internal/intake/**`, `internal/assistant/toolbox*.go`,
+  `internal/store/assistant*.go`, `internal/store/taskattachment.go`, `internal/api/web/newtask.js`,
+  `docs/dev/spec/intake.md`, `docs/user/operation.md`.
 - Builds: `POST .../threads/{id}/files` (png, jpeg, webp; at most 5 MB each and 4 per message; the type is
   checked from the bytes); a task draft's `files` copied into the task's attachments at intake.
 - Failure paths: a wrong type behind a right name; too large; a fifth file; a file of another thread in a draft.
@@ -921,8 +968,8 @@ commands.
 ### 21. `feat(docs)`: the docs tool
 
 - Model: sonnet. An embed and a plain text search over headings. Lane: backend. Needs: 4.
-- Allowed: `docs/dev/embed.go`, `docs/user/embed.go`, `internal/assistant/docs*.go`,
-  `internal/assistant/toolbox*.go`.
+- Allowed: `docs/dev/embed.go`, `docs/user/embed.go`, `internal/assistant/docs*.go`, `internal/assistant/toolbox*.go`,
+  `internal/assistant/testdata/**`, `internal/assistantmcp/**`, `cmd/fanind/**` (wiring).
 - Builds: `docs/user/*.md` and `docs/dev/spec/*.md` embedded; `fanin_docs` with `query` (headings and their
   first lines, at most 10 hits) or `page` with an anchor (one section, cut to `ReadCap`).
 - Failure paths: an unknown page or anchor; both arguments; a section above the cap.
@@ -931,10 +978,12 @@ commands.
 ### 22. `feat(stats)`: `via` and the measures
 
 - Model: sonnet. Counts over typed events, as autopilot task 17. Lane: backend. Needs: 1, 10.
-- Allowed: `internal/api/auth.go`, `internal/api/client/**`, `internal/ownermcp/**`, `internal/queuemcp/**`,
-  `internal/model/stats*.go`, `internal/store/rollup.go` and the stats files it needs, `internal/api/stats*.go`,
-  `internal/api/web/stats*.js`, `scripts/render/stats*.test.js`, `docs/dev/openapi.yaml`, `internal/api/gen/**`,
-  `docs/dev/spec/stats.md`.
+- Allowed: routes, events, ui; `internal/api/auth.go`, `internal/model/actor.go`, `internal/store/tx.go`,
+  `internal/ownermcp/**`, `internal/queuemcp/**`, `internal/apimcp/**`, `cmd/fanin/**` (the header and the report),
+  `internal/model/stats*.go`, `internal/store/rollup.go`, `internal/store/stats*.go`, `internal/store/assistant*.go`,
+  `internal/assistant/recommend*.go`, `internal/api/stats*.go`, `internal/api/settings*.go`,
+  `internal/api/web/stats*.js`, `docs/dev/spec/stats.md`, `docs/user/operation.md`, `internal/store/migrations/` (the
+  next free number).
 - Builds: the header and the attr; the measures of "Stats"; the recommendation read of AS-70.
 - Failure paths: an owner event without `via` from before the change counts as `unknown`, never as `ui`;
   rebuild equals update; fewer turns than the rule needs gives no recommendation.
@@ -943,8 +992,7 @@ commands.
 ### 23. `feat(ui)`: the Settings cards
 
 - Model: sonnet. Extends the Settings view with components it has. Lane: ui. Needs: 11, 12, 22, AU 14.
-- Allowed: `internal/api/web/settings*.js`, `internal/api/web/assistant.css`, `internal/api/renderfixture/**`,
-  `scripts/render/settings*.test.js`, `scripts/render/package.json`, `docs/dev/spec/ui.md`.
+- Allowed: ui; `internal/api/web/settings*.js`, `internal/api/web/settings*.css`.
 - Builds: the card "Assistant" of the UI section; the two limits in the project rows with source, Reset and
   Undo.
 - Failure paths: a read error shows no value; a refused change keeps the old value on screen; a probe that
