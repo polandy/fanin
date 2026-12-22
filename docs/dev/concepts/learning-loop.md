@@ -1,6 +1,7 @@
 # Learning loop: how fanin learns best and improves itself
 
-Status: concept, 2026-12-22. Nothing of it is built; the owner approves it before a task of the list starts.
+Status: approved by the owner on 2026-12-22, with the tasks T1 to T8 and the three
+[decisions](#decisions-of-the-owner) below. Nothing of it is built yet.
 
 This concept **replaces** the loop design and the task list of the first learning concept
 ([mockups/learning/concept.md](../mockups/learning/concept.md)): its sections 1 to 3, "API sketch" and
@@ -44,23 +45,25 @@ the loop says "not proven" instead of guessing, and unproven prose is removed.
 itself. Eight tasks. Not the full experiment machine of the first concept: at about 135 merged tasks per project
 and week its statistics cannot carry it.
 
-**Quick win.** Switch learning on for project B only, instructions only, threshold 50. Expect three learn tasks
-within a day (review, e2e, screenshots) and little lasting effect; the value is the first real run of trigger,
-gate check and verdict. Config, risk and the way back: [quick win](#4-quick-win).
+**Quick win.** Offered: switch learning on for project B only, instructions only, threshold 50, for three learn
+tasks within a day and little lasting effect. The owner decided against it: learning stays off until T1, T2 and T6
+are deployed. The option and its numbers: [quick win](#4-quick-win).
 
 **Tasks.** T1 the trigger counts tasks, has limits, and the verdict is honest · T2 evidence with content ·
 T3 stable review rule keys · T4 signals below the cause · T5 a lessons memory that lives · T6 a learn PR adds files
 and never edits code · T7 the fix-project route · T8 versions, marker, report line. Details: [tasks](#6-tasks).
 
-**Open for the owner.**
+### Decisions of the owner
 
-| Item | Recommendation | Consequence |
-|---|---|---|
-| Approve this concept and its task list | approve | T1 to T8 are queued in the order of section 6 |
-| Switch the quick win on now, before T1 | yes, project B only | up to 3 worker runs on a strictly serial project; likely "ineffective" verdicts in a week; nothing else changes |
-| Learn PRs in project A merge on green | confirm (it is the standing direction) | fanin's own repository rule says its PRs wait for the owner's go; learn and curate PRs become the exception, guard and release PRs do not |
+Taken on 2026-12-22. Nothing is open.
 
-Nothing else is the owner's. A learn task that could only help by loosening a guard reports `blocked` with
+| Item | Recommendation | Decision | Consequence |
+|---|---|---|---|
+| Approve this concept and its task list | approve | approved | T1 to T8 are queued in the order of section 6 |
+| Switch the quick win on now, before T1 | yes, project B only | no: the quick win stays off | learning is switched on in project B only, and only after T1, T2 and T6 are deployed; no learn task runs on the present trigger, evidence and guard list |
+| Learn PRs in project A merge on green | confirm (it is the standing direction) | confirmed | learn and curate PRs in fanin's own repository merge on a green gate without the owner; guard and release PRs still wait for the owner's go |
+
+Nothing else is the owner's on the happy path. A learn task that could only help by loosening a guard reports `blocked` with
 `needs_decision`, as today.
 
 ## 1. Current state
@@ -403,6 +406,10 @@ smallest design that reaches the costs of section 2.
 
 ## 4. Quick win
 
+**Not taken.** The owner decided on 2026-12-22 that the quick win stays off. Learning is switched on in project B
+only, once T1, T2 and T6 are deployed, with the block below and `threshold: 10` (T1 makes it count tasks). The rest
+of this section records the option as it was offered.
+
 A task never changes the live config. This block is for the owner or the orchestrator.
 
 Project B, appended to its project file:
@@ -433,8 +440,8 @@ learn:
   over three weeks if the fixes do not hold. A learn PR can only touch `CLAUDE.md` and passes review.
 - **Off again.** Remove the block or set `learn.enabled: false`, then `fanin config reload` (`learn` is a live
   key). Cancel a queued learn task with `fanin task cancel`. A merged learn PR is reverted like any PR.
-- **After T1.** Change `threshold` to 10 (it then counts tasks) and add project A with
-  `allowed_paths: [CLAUDE.md]`. After T6 the paths may grow by a directory for new check files.
+- **After T1.** Change `threshold` to 10 (it then counts tasks). After T6 the paths may grow by a directory for
+  new check files. Project A is switched on by a later decision of the owner, not by this concept.
 
 ## 5. Fit with what is queued and planned
 
@@ -706,7 +713,7 @@ T3 ──┼────────┘        └── T8
 T6 (independent)
 ```
 
-The quick win can be switched on before T1. After T1 and T6 the config of section 4 is widened as said there.
+Learning is switched on in project B once T1, T2 and T6 are deployed (owner decision), with the config of section 4.
 
 ## Not checked
 
