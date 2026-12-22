@@ -82,6 +82,13 @@ func (f *fakeBranchWork) answerPush(tip string, pushErr error, remote string) {
 	f.tip, f.pushErr, f.remote = tip, pushErr, remote
 }
 
+// failRemote makes the next reads of origin's head fail with err, nil lets them answer.
+func (f *fakeBranchWork) failRemote(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.remoteErr = err
+}
+
 // onPRBranch puts run on the head branch of the PR it reports.
 func (r *mergeRig) onPRBranch(run model.Run) {
 	r.t.Helper()
@@ -354,6 +361,53 @@ func TestRefusedPushOfAReport(t *testing.T) {
 		if got := r.events("a1", model.EventGateStarted); len(got) != 0 {
 			t.Errorf("gate starts on the old head = %q, want none", got)
 		}
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(gate.RetryInterval << 1)
+		gatedOnceOnTheNewHead(t, r)
+	})
+
+	for _, tc := range []struct {
+		name string
+		lags bool
+	}{{"at_once", false}, {"after_the_forge_lagged", true}} {
+		t.Run("GH-100_behind_a_newer_head_on_origin_gates_that_head_"+tc.name, func(t *testing.T) {
+			r, bw := reported(t, headNewer)
+			r.pushTryDue(1)
+			bw.answerPush("", nil, headNewer)
+			if !tc.lags {
+				r.f.answer(headed(greenPR(), headNewer))
+			}
+			r.advance(gate.RetryInterval)
+			if tc.lags {
+				r.pushTryDue(2)
+				if got := r.events("a1", model.EventGateStarted); len(got) != 0 {
+					t.Errorf("gate starts on the old head = %q, want none", got)
+				}
+				r.f.answer(headed(greenPR(), headNewer))
+				r.advance(gate.RetryInterval << 1)
+			}
+			r.until(r.taskIn("a1", model.TaskDone))
+			if d := cmp.Diff(startedOn(headNewer), r.events("a1", model.EventGateStarted)); d != "" {
+				t.Errorf("gate starts (-want +got):\n%s", d)
+			}
+			if n := r.questionsOf("a1"); n != 0 {
+				t.Errorf("questions = %d, want none", n)
+			}
+		})
+	}
+
+	t.Run("GH-100_with_nothing_left_and_an_unread_origin_is_tried_again", func(t *testing.T) {
+		r, bw := reported(t, headNewer)
+		r.pushTryDue(1)
+		bw.answerPush("", nil, "")
+		bw.failRemote(errors.New(noRoute))
+		r.advance(gate.RetryInterval)
+		r.pushTryDue(2)
+		if got := r.f.prReads(); got != 0 {
+			t.Errorf("forge reads while origin is unread = %d, want none", got)
+		}
+		bw.failRemote(nil)
+		bw.answerPush("", nil, headSecond)
 		r.f.answer(headed(greenPR(), headSecond))
 		r.advance(gate.RetryInterval << 1)
 		gatedOnceOnTheNewHead(t, r)
