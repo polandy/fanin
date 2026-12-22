@@ -11,6 +11,9 @@ import (
 // botFields are the fields BotPRs reads of each open PR.
 const botFields = "number,author,baseRefName,autoMergeRequest"
 
+// flagRepo names the repo of a gh call.
+const flagRepo = "--repo"
+
 // methodFlags are gh's flags of the merge methods.
 var methodFlags = map[forge.MergeMethod]string{
 	forge.MethodSquash: "--squash", forge.MethodMerge: "--merge", forge.MethodRebase: "--rebase",
@@ -32,7 +35,7 @@ type botJSON struct {
 // BotPRs lists the open pull requests of repo a GitHub App opened, with their auto-merge setting; an entry without
 // its number, base or author, or with an unknown merge method, is forge.ErrUnreadable.
 func (c *Client) BotPRs(ctx context.Context, repo string) ([]forge.BotPR, error) {
-	out, err := c.gh(ctx, nil, "pr", "list", "--repo", repo, "--state", "open", "--limit", strconv.Itoa(ListLimit),
+	out, err := c.gh(ctx, nil, "pr", "list", flagRepo, repo, "--state", "open", "--limit", strconv.Itoa(ListLimit),
 		"--json", botFields)
 	if err != nil {
 		return nil, err
@@ -68,7 +71,7 @@ func (c *Client) DisableAutoMerge(ctx context.Context, repo string, number int) 
 	if repo == "" || number <= 0 {
 		return fmt.Errorf("%w: disable auto-merge of repo %q PR %d; set both", forge.ErrInvalidRequest, repo, number)
 	}
-	_, err := c.ghWrite(ctx, nil, "pr", "merge", strconv.Itoa(number), "--repo", repo, "--disable-auto")
+	_, err := c.ghWrite(ctx, nil, "pr", "merge", strconv.Itoa(number), flagRepo, repo, "--disable-auto")
 	return err
 }
 
@@ -80,7 +83,7 @@ func (c *Client) RestoreAutoMerge(ctx context.Context, repo string, number int, 
 		return fmt.Errorf("%w: restore auto-merge of repo %q PR %d method %q; set all three", forge.ErrInvalidRequest,
 			repo, number, am.Method)
 	}
-	args := []string{"pr", "merge", strconv.Itoa(number), "--repo", repo, flag, "--auto"}
+	args := []string{"pr", "merge", strconv.Itoa(number), flagRepo, repo, flag, "--auto"}
 	if am.Subject != nil {
 		args = append(args, "--subject", *am.Subject)
 	}
