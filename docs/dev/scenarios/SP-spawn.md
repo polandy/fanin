@@ -311,3 +311,16 @@ These scenarios cover starting a worker and handing it its prompt.
   its event, so it is taken once. A failed take is retried after `RetryAfter`, and a restart before the take still takes
   it.
 - Source: owner task fanin-1220. Test: `internal/sched/early_result_test.go`. Mark: NEW.
+
+**SP-39**
+- Given: fanind starts a claude worker, a review, a verify run or a `fanin_verify` step of a run, on its own host or
+  over the runner of a remote one.
+- Then: the run's directory `<temp>/fanin-run-<uid>/<run id>` exists before the start, mode 0700 like its root, and the
+  process has it as `TMPDIR` in place of the inherited one, a claude process as `CLAUDE_CODE_TMPDIR` too; a `fanin_verify` step gets the
+  sub-directory `verify`. An opencode worker, which runs as another user, gets none. A directory that cannot be made, or
+  a symlink, a file or another user's directory in its place, stops that start with an error that names the path.
+- Source: owner task fanin-1238 (2026-12-22: a full temp quota failed every worker's verify). Test:
+  `internal/runtime/runtmp/runtmp_test.go`, `internal/runtime/runtmp/remote_integration_test.go`, `internal/runtime/tempdir_test.go`,
+  `internal/runtime/herdr/start_test.go`, `internal/runtime/hc/start_test.go`, `internal/sched/run_temp_test.go`,
+  `internal/review/tempdir_test.go`, `internal/verify/agent_test.go`, `internal/verify/verify_test.go`,
+  `cmd/fanind/runtemp_test.go`. Mark: NEW.

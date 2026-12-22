@@ -22,6 +22,8 @@ type verifyRuns struct {
 	events  verify.Events
 	locks   verify.Locks
 	runsDir string
+	// temp makes the run's temp directory; nil leaves the verify run fanind's TMPDIR.
+	temp sched.RunTemp
 }
 
 var _ sched.PRVerifier = (*verifyRuns)(nil)
@@ -58,8 +60,12 @@ func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run
 	if err != nil {
 		return sched.VerifyOutcome{}, err
 	}
+	tmp, err := agentTemp(ctx, v.temp, run.ID)
+	if err != nil {
+		return sched.VerifyOutcome{}, err
+	}
 	res, err := verify.NewVerifier(v.rt, v.runner, f, v.events, v.locks, cfg).Verify(ctx, verify.Request{
-		Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Dir: p.Path,
+		Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Dir: p.Path, TempDir: tmp,
 		Evidence: dir})
 	if err != nil {
 		return sched.VerifyOutcome{}, fmt.Errorf("fanind: verify PR #%d of project %s: %w", pr, p.Name, err)

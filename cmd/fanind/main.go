@@ -99,6 +99,7 @@ type deps struct {
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
+	tempBase     string         // the temp directory of the runs' root; main sets it, empty keeps no run directories (SP-39)
 	forgeLimiter *forge.Limiter // the one limiter of every gh call of the process; serveDaemon sets it (GH-98)
 }
 
@@ -116,7 +117,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
-	err := run(ctx, os.Args[1:], deps{getenv: os.Getenv, logOut: os.Stderr, clock: clock.Real{}, ready: func(string) {}, hangups: hup})
+	err := run(ctx, os.Args[1:], deps{getenv: os.Getenv, logOut: os.Stderr, clock: clock.Real{}, ready: func(string) {}, hangups: hup, tempBase: os.TempDir()})
 	signal.Stop(hup)
 	stop()
 	if err != nil {
@@ -302,7 +303,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book, Temp: verifyTemp(runTempOf(cfg, d))})
 }
 
 // fanin names the projects with loop: fanin.
