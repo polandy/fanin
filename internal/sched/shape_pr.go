@@ -138,11 +138,14 @@ type headAnswer struct {
 	err     error
 }
 
-// headAnswered takes the answer of checkHead on the loop: a failed push asks the owner, a failed read or a forge
-// behind the pushed head reads again, any other head goes to headRead (SCENARIOS GH-100).
+// headAnswered takes the answer of checkHead on the loop: a refused push is tried again, any other failed push
+// asks the owner, a failed read or a forge behind the pushed head reads again, any other head goes to headRead (SCENARIOS GH-100).
 func (s *GateControl) headAnswered(ctx context.Context, p config.Project, run model.Run, pr int, ref string,
 	a headAnswer) error {
 	if a.pushErr != nil {
+		if again, err := s.pushAgain(ctx, p, run, ref, a.pushed, a.pushErr); again || err != nil {
+			return err
+		}
 		return s.unpushedLeft(ctx, p, run, ref, a.pushErr)
 	}
 	if a.pushed.sha != "" {
