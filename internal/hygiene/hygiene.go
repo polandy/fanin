@@ -1,5 +1,5 @@
 // Package hygiene checks and repairs in Go what a PR needs before any review or nudge and takes no judgement: a
-// conventional title and a branch that is not behind its base (SCENARIOS PH-1 to PH-4). No LLM is called.
+// conventional title and a branch that is not behind its base (SCENARIOS PH-1 to PH-24). No LLM is called.
 package hygiene
 
 import (
@@ -25,7 +25,6 @@ const (
 	headsRef     = "refs/heads/"
 	keyWorktree  = "worktree "
 	keyBranch    = "branch "
-	mergeHeadRef = "MERGE_HEAD"
 )
 
 var (
@@ -83,6 +82,9 @@ type Report struct {
 	Conflict bool
 	// Violations are the broken pr_title_pattern and commit_trailers rules, each with its correction (PH-10).
 	Violations []string
+	// InUse is set when the base was not merged because the worktree holds uncommitted work; nothing was changed in
+	// it and the head was not checked further (SCENARIOS PH-21 to PH-23).
+	InUse *InUse
 }
 
 // Changed reports whether the PR head moved or its title changed, so the PR must be read again.
@@ -99,7 +101,8 @@ type Tidy struct {
 }
 
 // Run fixes the title and merges the base into the branch when it is behind. A conflicting merge is aborted and
-// reported as Conflict; a push refused twice is ErrPush.
+// reported as Conflict, a worktree with uncommitted work is left alone and reported as InUse; a push refused twice is
+// ErrPush.
 func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 	var rep Report
 	if !ConventionalTitle(req.Head.Title) {
@@ -110,9 +113,9 @@ func (t Tidy) Run(ctx context.Context, req Request) (Report, error) {
 		}
 		rep.Title = title
 	}
-	merged, conflict, err := t.catchUp(ctx, req)
-	rep.Merged, rep.Conflict = merged, conflict
-	if err != nil {
+	got, err := t.catchUp(ctx, req)
+	rep.Merged, rep.Conflict, rep.InUse = got.Merged, got.Conflict, got.InUse
+	if err != nil || rep.InUse != nil {
 		return rep, err
 	}
 	title := req.Head.Title
@@ -138,65 +141,57 @@ const pushAttempts = 2
 // catchUp merges origin/<base> into the worktree of the task that owns the PR when the remote head lacks it and
 // pushes the merge. The local branch first takes the remote head in by merge. A branch without a worktree (an
 // opencode sandbox) is left alone.
-func (t Tidy) catchUp(ctx context.Context, req Request) (merged, conflict bool, err error) {
+func (t Tidy) catchUp(ctx context.Context, req Request) (Report, error) {
 	for attempt := 1; ; attempt++ {
-		merged, conflict, err = t.attempt(ctx, req)
+		rep, err := t.attempt(ctx, req)
 		if !errors.Is(err, ErrPush) || attempt >= pushAttempts {
-			return merged, conflict, err
+			return rep, err
 		}
 	}
 }
 
-func (t Tidy) attempt(ctx context.Context, req Request) (merged, conflict bool, err error) {
+func (t Tidy) attempt(ctx context.Context, req Request) (Report, error) {
 	p, branch := req.Project, req.Head.HeadBranch
 	dir, err := t.worktreeOf(ctx, p, branch, req.TaskID)
 	if err != nil || dir == "" {
-		return false, false, err
+		return Report{}, err
 	}
 	if _, err := t.git(ctx, dir, "fetch", remote, p.Base, branch); err != nil {
-		return false, false, err
+		return Report{}, err
 	}
 	base, head := remote+"/"+p.Base, remote+"/"+branch
 	out, err := t.git(ctx, dir, "rev-list", "--count", head+".."+base)
 	if err != nil {
-		return false, false, err
+		return Report{}, err
 	}
 	if n, convErr := strconv.Atoi(strings.TrimSpace(out)); convErr != nil {
-		return false, false, fmt.Errorf("%w: git rev-list --count in %s answered %q, want a number", ErrGit, dir, out)
+		return Report{}, fmt.Errorf("%w: git rev-list --count in %s answered %q, want a number", ErrGit, dir, out)
 	} else if n == 0 {
-		return false, false, nil
+		return Report{}, nil
+	}
+	if use, err := t.inUse(ctx, dir); err != nil || use != nil {
+		return Report{InUse: use}, err
 	}
 	orig, err := t.git(ctx, dir, "rev-parse", "HEAD")
 	if err != nil {
-		return false, false, err
+		return Report{}, err
 	}
 	for _, ref := range []string{head, base} {
 		if _, err := t.git(ctx, dir, "merge", "--no-edit", ref); err != nil {
-			return false, true, t.abort(ctx, dir, err)
+			return t.mergeFailed(ctx, dir, err)
 		}
 	}
 	if err := mergecheck.Check(ctx, t.Runner, dir, mergecheck.All); err != nil {
-		if _, resetErr := t.git(ctx, dir, "reset", "--hard", strings.TrimSpace(orig)); resetErr != nil {
+		if _, resetErr := t.git(ctx, dir, "reset", "--keep", strings.TrimSpace(orig)); resetErr != nil {
 			err = errors.Join(err, resetErr)
 		}
-		return false, false, fmt.Errorf("%s of %s not pushed: %w", branch, p.Name, err)
+		return Report{}, fmt.Errorf("%s of %s not pushed: %w", branch, p.Name, err)
 	}
 	if _, err := t.git(ctx, dir, "push", remote, "HEAD:"+headsRef+branch); err != nil {
-		return false, false, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
+		return Report{}, fmt.Errorf("%w: %s of %s: %w; push it by hand or merge %s again", ErrPush, branch, p.Name,
 			err, base)
 	}
-	return true, false, nil
-}
-
-// abort leaves a failed merge: a conflict is aborted and is no error; any other merge failure is.
-func (t Tidy) abort(ctx context.Context, dir string, mergeErr error) error {
-	if _, err := t.git(ctx, dir, "rev-parse", "-q", "--verify", mergeHeadRef); err != nil {
-		return fmt.Errorf("%w: merge in %s: %w", ErrGit, dir, mergeErr)
-	}
-	if _, err := t.git(ctx, dir, "merge", "--abort"); err != nil {
-		return fmt.Errorf("%w: abort the conflicting merge in %s: %w; run git merge --abort there", ErrGit, dir, err)
-	}
-	return nil
+	return Report{Merged: true}, nil
 }
 
 // worktreeOf is the path of the worktree that has branch checked out, or "" when none has; when the task's own

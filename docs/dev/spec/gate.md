@@ -539,7 +539,7 @@ within 30 s. A PENDING read after the wait has run out opens the next wait.
 An invalid target is final at once with `forge.ErrInvalidRequest`; a read refused as `forge.ErrAuth` or
 `forge.ErrNotFound` is final at once with that error, since no retry can help (GH-57).
 
-## PR hygiene (SCENARIOS PH-1 to PH-20)
+## PR hygiene (SCENARIOS PH-1 to PH-24)
 
 `internal/hygiene` and `sched.PRHygiene` run on every reported PR head after the head check and before the scope
 check and the gate, so no review or nudge is spent on what needs no judgement and no LLM is called:
@@ -555,6 +555,23 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   before it is an error (PH-7). A branch without a worktree (an opencode sandbox) is skipped. A conflict, with the
   remote head or the base, is aborted and left to the gate, which reads `CONFLICTING` and sends the conflict nudge
   (CF-1, CF-2, CF-5, CF-6); this is the only repair that ends in a worker nudge.
+- **Tree in use (PH-21 to PH-24).** The merge runs in the task's own worktree, guarded in place rather than in a
+  throwaway worktree: the smaller change, and both callers (`hygieneHead` and `catchUpThen`) get it from
+  `hygiene.Tidy`. Before any merge it reads `git status --porcelain --untracked-files=no` (without the optional index
+  lock, so the read never blocks the worker's git) and `MERGE_HEAD`. A changed tracked file or an open merge is
+  `Report.InUse`, with the worktree and the files: no merge, abort or reset follows. Untracked files do not count,
+  since git never overwrites them in a merge and workers keep scratch files such as PR images there. `git merge
+  --abort` runs only on a conflict of the merge this call started (exit code 1 with `MERGE_HEAD`); a merge git refused
+  is checked again and is `InUse` when work appeared meanwhile. The reset after a failed merge check (PH-17) is `git
+  reset --keep`, which never drops an uncommitted change. On `InUse` the scheduler asks the runtime's newest event of
+  the run's worker (`watch.working`): working, answered in its pane, held by its own background work, or a status not
+  read or lost is at work; idle, quiet, in a dialog or gone is not, so a reported worker idle in its pane ends the
+  wait. At work: no question, and hygiene waits behind a timer of `gate.RetryInterval`, looking only at the worker
+  until it stops. The timer is `head_retry` for a reported head and `gate_retry` for the catch-up before a review or
+  verify, whose task is gating: `head_retry` drives only a running task. Not at work: one question,
+  `PR hygiene #n: uncommitted work in the worktree: …`, that names the worktree, the files (ten at most) and an open
+  merge, recommends `retry gate` and lists `cancel` last; it is not auto-answered. A clean tree is merged whether or
+  not the worker works.
 - **Project rules.** With `pr_title_pattern` or `commit_trailers` set, `hygiene.Check` runs on the head after the
   repairs (the commits come from `Forge.Commits`; a key counts when any commit carries it as a trailer). A broken rule
   is `Report.Violations`: the scheduler sends one `nudge-hygiene` with the exact corrections, sets the task back to
@@ -574,7 +591,8 @@ check and the gate, so no review or nudge is spent on what needs no judgement an
   any CI check PENDING `no checks`, never green.
 
 A repair that moved the head or the title makes the scheduler read the PR again, so scope and gate see the new
-head. A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
+head. An unreadable worktree (`git status` or `MERGE_HEAD`) is `hygiene.ErrStatus`, never clean: both callers try again
+with the backoff of PH-14 until `gate.network_outage` is spent, then ask the owner (PH-24). A failed title, fetch, merge (not a conflict) or push is `hygiene.ErrTitle`, `ErrGit` or
 `ErrPush` (a push refused twice); the scheduler reads the PR once more: merged (the owner's squash merge deleted the
 branch), it ends the task through the merge path with `merged outside fanind: #<n>` and runs the post-merge hook
 (PH-8); otherwise it asks the owner once (`PR hygiene #n: …`) and gates nothing.

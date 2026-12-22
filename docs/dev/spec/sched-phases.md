@@ -44,7 +44,7 @@ read a value one flush old within the step and a store read per check. Each one 
 - the in-process source of a loop column or the phase: `held`, `goAgain`, `busy`, `gates`, `readyHead`, `goHead`,
   `reviewed`, `reviewFails`, `repairs`, `inflight` (and `heads.gated`, the retries, outside the struct);
 - a fact the phase does not hold, a head, count, outage or marker of work this process runs off the loop: `errHold`,
-  `watched`, `spawning`, `closing`, `saving`, `salvaging`, `picking`, `headReads`, `netDown`, `hygieneDown`,
+  `watched`, `spawning`, `closing`, `saving`, `salvaging`, `picking`, `headReads`, `netDown`, `hygieneDown`, `treeWaits`,
   `filesReads`, `slotWaits`, `drainHeld`, `mergeErr`, `prReading`, `stuckReads`, `policyRefused`, `scopeChecked`,
   `unreported`, `hookResults`, `nudgedReview`, `descReview`, `descOnly`, `accepting`, `catchingUp`, `reviewDrain`,
   `verified`, `verifyFails`, `verifyOut`, `verifyWaits`, `quiet`, `ciReading`, `ciUnread`, `releaseReading`,

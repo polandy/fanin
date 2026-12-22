@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -33,6 +34,9 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		return err
 	}
 	ref := "#" + strconv.Itoa(pr)
+	if waits, err := s.awaitTree(ctx, p, run, ref, gate.TimerRetry); waits || err != nil {
+		return err
+	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
 		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
@@ -47,12 +51,23 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
+			delete(s.treeWaits, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
+			if err == nil {
+				delete(s.hygieneDown, run.TaskID)
+			}
 			switch {
+			case errors.Is(err, hygiene.ErrStatus):
+				var retried bool
+				if retried, err = s.retryHygieneOutage(ctx, p, run, ref, gate.TimerRetry, err); !retried {
+					err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+				}
 			case err != nil:
 				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+			case rep.InUse != nil:
+				err = s.treeInUse(ctx, p, run, ref, gate.TimerRetry, *rep.InUse)
 			case rep.Merged:
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
