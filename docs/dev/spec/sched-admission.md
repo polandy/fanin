@@ -160,7 +160,7 @@ failed read logs a warning once. A task's `after` waits bind whatever its priori
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
-`hold_passed` once per task. Its merge stays under `MergeHold` (MG-8). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
+`hold_passed` once per task. Its merge passes a ci hold too (`merge_admitted`, MG-19); a merge or stop hold still holds it ([the rule](sched-merge.md)). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
 serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths
