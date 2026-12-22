@@ -3,7 +3,6 @@ package owner
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // queueTasks adds the queued tasks q1, q2, q3 of alpha and the task o1 of another project.
@@ -210,14 +210,9 @@ func TestMoveLaneTask(t *testing.T) {
 
 	t.Run("OA-55_the_lane_order_survives_a_reopen", func(t *testing.T) {
 		ctx := context.Background()
-		path := filepath.Join(t.TempDir(), "fanin.db")
-		open := func() *store.Store {
-			st, err := store.Open(ctx, path, clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return st
-		}
+		path := storetest.Path(t)
+		clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
+		open := func() *store.Store { return storetest.OpenFile(t, path, clk, nil) }
 		e := &env{st: open()}
 		e.laneTasks(t)
 		if err := New(e.st, &fakeDeliverer{}, nil).MoveTask(ctx, "l3", model.PlaceTop, ""); err != nil {
@@ -227,11 +222,6 @@ func TestMoveLaneTask(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.st = open()
-		t.Cleanup(func() {
-			if err := e.st.Close(); err != nil {
-				t.Error(err)
-			}
-		})
 		if d := cmp.Diff([]model.TaskID{"l3", "l1", "l2"}, e.laneOrder(t, "l1", "l2", "l3")); d != "" {
 			t.Errorf("lane order (-want +got):\n%s", d)
 		}
