@@ -193,7 +193,7 @@ func TestReconcile(t *testing.T) {
 		h.startOwner("a1")
 		h.fault("owner_questions", "UPDATE")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionStuck,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", Kind: model.QuestionStuck,
 				Question: "a1 is failed: what now?", Options: []model.Option{{Label: "resume"}, {Label: "cancel"}}})
 			return err
 		})

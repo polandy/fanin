@@ -81,7 +81,7 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 		return nil
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: t.TaskID, Project: p.Name, Kind: model.QuestionBudget,
-		Question:    text + " Recommended: " + advice + ".",
+		Cause: model.StopOther, Question: text + " Recommended: " + advice + ".",
 		Options:     []model.Option{{Label: budgetDoLabel, Description: advice}, {Label: budgetAck, Description: budgetAckHint}},
 		Recommended: recommendAct}
 	if phase == model.PhaseCIBacklog {

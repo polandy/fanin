@@ -59,6 +59,6 @@ func (s *Scheduler) afterScan(ctx context.Context, p config.Project, h runtime.R
 			return err
 		}
 	}
-	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, fixedDetail(detail))
+	_, err = s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, model.StopWorker, attrs, fixedDetail(detail))
 	return err
 }

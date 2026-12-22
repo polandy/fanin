@@ -38,7 +38,7 @@ func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run
 	return false, nil
 }
 
-func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ error, detail string) error {
+func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ model.StopCause, _ error, detail string) error {
 	f.asked = append(f.asked, detail)
 	return nil
 }

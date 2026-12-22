@@ -94,14 +94,14 @@ func (s *Scheduler) finishAnalysis(ctx context.Context, p config.Project, ev mod
 			return s.startGate(ctx, p, cur, res.PR, nil)
 		})
 	case model.ResultIssue:
-		return s.blockAnalysis(ctx, p, run, fmt.Sprintf("%s%s; an analysis ends in a file result (kind %s), never in a "+
+		return s.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s; an analysis ends in a file result (kind %s), never in a "+
 			"repo or a tracker", AnalysisViolationDetail, res.Kind, model.ResultFile))
 	case model.ResultNothing:
 		return s.nothingReported(ctx, p, run, res.Text)
 	case model.ResultBlocked:
 		return s.blocked(ctx, p, task, run, res)
 	}
-	return s.blockAnalysis(ctx, p, run, fmt.Sprintf("analysis reported %s; it ends with %s, %s or %s",
+	return s.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf("analysis reported %s; it ends with %s, %s or %s",
 		res.Kind, model.ResultFile, model.ResultNothing, model.ResultBlocked))
 }
 
@@ -137,20 +137,22 @@ func (s *Scheduler) closeAnalysis(ctx context.Context, p config.Project, run mod
 }
 
 // blockAnalysis moves the task to needs_owner and notifies the owner; the pane stays open.
-func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run model.Run, why string) error {
-	return s.askOwner(ctx, p, run, BlockedDetail+run.Worker.Agent+": "+why)
+func (s *Scheduler) blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	why string) error {
+	return s.askOwner(ctx, p, run, cause, BlockedDetail+run.Worker.Agent+": "+why)
 }
 
 // askOwner moves the task to needs_owner with detail; without an owner channel it sends detail as a note, else the
 // stuck question's note carries it (OA-16). A failed note is recorded and never undoes the move.
-// The question is not retryable: a retry would end the same way.
-func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error {
-	return s.askOwnerWith(ctx, p, run, fixedDetail(detail))
+func (s *Scheduler) askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	detail string) error {
+	return s.askOwnerWith(ctx, p, run, cause, fixedDetail(detail))
 }
 
 // askOwnerWith is askOwner whose detail build writes first in the move's transaction.
-func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
-	return s.askOwnerRetry(ctx, p, run, false, build)
+func (s *Scheduler) askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	build detailTx) error {
+	return s.askOwnerAttrs(ctx, p, run, cause, nil, build)
 }
 
 // gateTurn reads the gate once in the background; gated applies the answer on the loop.
@@ -182,7 +184,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	}
 	r, target, err := s.gateTarget(ctx, p, run.TaskID, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	if head != nil {
 		r = &headReader{Reader: r, head: head}
@@ -292,7 +294,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Err == nil && s.reviewable(run.TaskID, step.Result):
 		return s.catchUpThenReview(ctx, p, run, task, pr, step.Result.Head)
 	case step.Err != nil:
-		return s.askOwnerErr(ctx, p, run, step.Err, GateErrorDetail+ref+": "+step.Err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, step.Err, GateErrorDetail+ref+": "+step.Err.Error())
 	case task.Shape == model.ShapePR:
 		return s.gatedPR(ctx, p, run, task, greenVerdict(target, step.Result), step.Result, files, filesErr)
 	case step.Result.Cause == gate.CauseUnposted:
@@ -300,7 +302,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	case step.Result.Cause == gate.CauseOutage:
 		return s.forgeOutage(ctx, p, run, pr, step.Result)
 	case !step.Result.Verdict.IsGreen():
-		return s.blockAnalysis(ctx, p, run, ref+" "+step.Result.String())
+		return s.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+step.Result.String())
 	}
 	docs := step.Result.Verdict == gate.GreenDocs ||
 		(step.Result.Verdict == gate.Green && filesErr == nil && gate.DocsOnly(files))

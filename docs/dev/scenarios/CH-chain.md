@@ -729,7 +729,7 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   started in the lane after it, ahead of any new ui task. Another queued holder or one that waits on the owner never
   makes it wait. Once more than `max_parked_prs` holders wait on the owner, each keeps its lane against new starts. A
   holder whose newest gate verdict is green keeps its lane, such as one that waits for the owner's go, and so does a
-  pause that is retryable or waits on a fix or a hold. A `needs_owner` holder whose merge fanind gave up (attr
+  pause whose cause is transient or that waits on a fix or a hold. A `needs_owner` holder whose merge fanind gave up (attr
   `merge_given_up` of its newest `task_state`) frees its lane whatever the verdict. An unreadable verdict or
   attribute is an error, never "not green": it is logged and the lane stays held. A strictly
   serial project (`serial: true` without lanes) keeps the holder and queues everything behind it.

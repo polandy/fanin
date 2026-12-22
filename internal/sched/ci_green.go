@@ -117,10 +117,10 @@ func (s *Scheduler) fixNothingEnd(ctx context.Context, p config.Project, run mod
 	}
 	if readErr != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, CIUnreadLog, "err", readErr)
-		return s.askOwnerErr(ctx, p, cur, readErr, fmt.Sprintf("%s%s; CI of %s unreadable: %v", CIFixNothingDetail,
+		return s.askOwnerErr(ctx, p, cur, model.StopOther, readErr, fmt.Sprintf("%s%s; CI of %s unreadable: %v", CIFixNothingDetail,
 			text, p.Base, readErr))
 	}
-	return s.askOwner(ctx, p, cur, CIFixNothingDetail+text)
+	return s.askOwner(ctx, p, cur, model.StopOther, CIFixNothingDetail+text)
 }
 
 // redGoneDetail is the done detail of fix task id that reported text, naming its open PR.

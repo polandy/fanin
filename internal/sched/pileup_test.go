@@ -670,7 +670,7 @@ func TestFixParkOnCIHold(t *testing.T) {
 func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
 	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
 		h.t.Helper()
-		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{ID: "q-" + string(kind), TaskID: fixID,
+		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, ID: "q-" + string(kind), TaskID: fixID,
 			Project: projAlpha, Kind: kind, Question: "widen the scope?", WidenPaths: []string{"docs/dev/spec/sweep.md"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {

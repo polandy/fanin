@@ -26,7 +26,7 @@ const (
 func (s *GateControl) gateBroken(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	ref := "#" + strconv.Itoa(pr)
 	var id string
-	err := s.host.askOwnerWith(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	err := s.host.askOwnerWith(ctx, p, run, model.StopGate, func(ctx context.Context, tx *store.Tx) (string, error) {
 		var err error
 		if id, err = stopHold(ctx, tx, p.Name, BrokenGateReason+ref+": "+why); err != nil {
 			return "", err

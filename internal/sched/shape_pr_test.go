@@ -1265,7 +1265,7 @@ func TestPRForeignBranchIsAdoptedOrRefused(t *testing.T) {
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("options (-want +got):\n%s", diff)
 		}
-		if q.Retryable {
+		if q.Cause == model.StopTransient {
 			t.Errorf("question is retryable, want a refusal no retry clears")
 		}
 		if q.Options[q.Recommended].Label != want[0] {

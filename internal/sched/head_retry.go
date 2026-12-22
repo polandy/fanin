@@ -25,7 +25,7 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 		}
 	}
 	delete(s.headReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
 }
 
 // headAgain counts a failed try at run's head and arms the head retry after a doubling gate.RetryInterval; it reports
@@ -83,5 +83,5 @@ func (s *GateControl) filesUnreadable(ctx context.Context, p config.Project, run
 		})
 	}
 	delete(s.filesReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, FilesUnreadDetail+ref+": "+err.Error())
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, FilesUnreadDetail+ref+": "+err.Error())
 }

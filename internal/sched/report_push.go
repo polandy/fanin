@@ -149,5 +149,5 @@ func (s *GateControl) unpushedLeft(ctx context.Context, p config.Project, run mo
 	if err != nil || task.State != model.TaskRunning {
 		return err
 	}
-	return s.host.askOwnerErr(ctx, p, run, cause, UnpushedDetail+ref+": "+cause.Error())
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, cause, UnpushedDetail+ref+": "+cause.Error())
 }

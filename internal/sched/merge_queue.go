@@ -37,11 +37,11 @@ type MergeQueue struct {
 // loop state it reads.
 type mergeHost interface {
 	admitFixLane(ctx context.Context, j mergeJob, h model.Hold) (admitted bool, end mergeEnd)
-	askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error
+	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	awaitSync(ctx context.Context, p config.Project, run model.Run, sync ownSync) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error
-	blockAnalysis(ctx context.Context, p config.Project, run model.Run, why string) error
+	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
 	clashTell(ctx context.Context, p config.Project, notes []clashNote, force bool) error
 	closeAnalysis(ctx context.Context, p config.Project, run model.Run, detail string) error
 	closeGated(ctx context.Context, id model.TaskID) error
@@ -54,7 +54,7 @@ type mergeHost interface {
 	flushLoop(ctx context.Context) error
 	freezeOnGo(ctx context.Context, p config.Project, task model.Task) error
 	gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error
-	giveUpMerge(ctx context.Context, p config.Project, run model.Run, retryable bool, detail string) error
+	giveUpMerge(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	goBackground(ctx context.Context, j mergeJob, res gate.Result) error
 	goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context))
 	gone(ctx context.Context, id model.TaskID) bool

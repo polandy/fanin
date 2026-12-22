@@ -242,14 +242,14 @@ func TestCancelDeadDependency(t *testing.T) {
 			if err := tx.SetTaskState(ctx, taskID, model.TaskCanceled, cancelWhy); err != nil {
 				return err
 			}
-			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: nextID, Kind: model.QuestionStuck,
+			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: nextID, Kind: model.QuestionStuck,
 				Question: "t2 waits on canceled t1", Options: []model.Option{{Label: StuckRelease}, {Label: StuckCancel}}})
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 		for range 2 {
-			if _, err := e.svc.AskStuck(context.Background(), nextID); err != nil {
+			if _, err := e.svc.AskStuck(context.Background(), nextID, model.StopOther); err != nil {
 				t.Fatal(err)
 			}
 		}

@@ -120,8 +120,8 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 	h.t.Helper()
 	h.addTask(task)
 	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
-	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, task.ID, model.TaskNeedsOwner, "gate: forge read failed", true)
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, task.ID, model.TaskNeedsOwner, model.StopTransient, "gate: forge read failed")
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -144,13 +144,13 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 		h.rt.mu.Unlock()
 		routine := h.retryableQuestion(ownerTask("a3"))
 		for _, q := range []model.OwnerQuestion{budget, spawn} {
-			if q.Retryable || q.Options[q.Recommended].Label != owner.StuckCancel {
-				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, q.Retryable,
+			if (q.Cause == model.StopTransient) || q.Options[q.Recommended].Label != owner.StuckCancel {
+				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, (q.Cause == model.StopTransient),
 					q.Options[q.Recommended].Label, owner.StuckCancel)
 			}
 		}
-		if !routine.Retryable || routine.Options[routine.Recommended].Label != owner.StuckResume {
-			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", routine.Retryable,
+		if routine.Cause != model.StopTransient || routine.Options[routine.Recommended].Label != owner.StuckResume {
+			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", (routine.Cause == model.StopTransient),
 				routine.Options[routine.Recommended].Label)
 		}
 		h.advance(autoGrace)

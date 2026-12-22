@@ -87,7 +87,7 @@ func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.E
 		}
 		return s.host.pushedReport(ctx, p, task, run)
 	}
-	return s.host.blockAnalysis(ctx, p, run, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
+	return s.host.blockAnalysis(ctx, p, run, model.StopOther, fmt.Sprintf("reported %s without a PR; a PR task ends with %s", res.Kind,
 		model.ResultDonePR))
 }
 
@@ -103,7 +103,7 @@ func (s *GateControl) checkHead(ctx context.Context, p config.Project, run model
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.host.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	push, err := s.host.reportPushOf(ctx, p, run)
 	if err != nil {
@@ -177,7 +177,7 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 		return s.host.askForeignHead(ctx, p, run, pr, head.HeadBranch, why)
 	}
 	if why != "" {
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	if err := s.host.adoptHead(ctx, p, run, task, head.HeadBranch); err != nil {
 		return err
@@ -210,11 +210,11 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		return err
 	}
 	if res.Draft {
-		return s.awaitGo(ctx, p, run, v, res, res.String()+"; "+DraftNote)
+		return s.awaitGo(ctx, p, run, v, res, model.StopOther, res.String()+"; "+DraftNote)
 	}
 	auto, note, ok := mergeRule(p, task, res.Verdict)
 	if !ok {
-		return s.host.blockAnalysis(ctx, p, run, ref+" "+res.String())
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+res.String())
 	}
 	if auto && (IsReleaseBranch(p, run.Branch) || model.MilestoneRole(task) == model.LabelMilestoneRelease) {
 		auto, note = false, ReleaseNote
@@ -281,10 +281,10 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 		if s.host.verifySettling(run.TaskID, res) {
 			return s.host.awaitVerifyStatus(ctx, p, run, pr, res)
 		}
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseOwner:
 		s.host.bindReady(run.TaskID, res.Head)
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseClash:
 		return s.host.clashRed(ctx, p, cur, pr, res)
 	case gate.CauseUnposted:
@@ -292,7 +292,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 	case gate.CauseOutage:
 		return s.host.forgeOutage(ctx, p, run, pr, res)
 	default:
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	return s.fixRed(ctx, p, run, cur, pr, res, redWhy{why: why, paused: paused})
 }

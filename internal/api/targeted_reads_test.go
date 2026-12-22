@@ -47,7 +47,7 @@ func fillTargeted(t *testing.T) *env {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t2", Project: projGamma, Title: "second", Shape: model.ShapePR}); err != nil {
 			return err
 		}
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q3", TaskID: "t2", Question: "gamma: which?",
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, ID: "q3", TaskID: "t2", Question: "gamma: which?",
 			Options: []model.Option{{Label: "a"}, {Label: "b"}}})
 		return err
 	})

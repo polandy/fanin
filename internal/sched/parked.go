@@ -210,7 +210,8 @@ func (s *Admission) askParked(ctx context.Context, p config.Project, task model.
 
 // parkedQuestion builds the parked-PR question; its text recommends the act option, so that option is recommended.
 func parkedQuestion(project string, task model.TaskID, text, act string) model.OwnerQuestion {
-	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Question: text,
+	return model.OwnerQuestion{ID: rand.Text(), TaskID: task, Project: project, Kind: model.QuestionParked, Cause: model.StopParked,
+		Question:    text,
 		Options:     []model.Option{{Label: act, Description: "see the question"}, {Label: parkedKeep, Description: "the project waits"}},
 		Recommended: recommendAct}
 }

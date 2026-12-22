@@ -153,7 +153,7 @@ func idleFixture(t *testing.T, opts ...store.Option) *idleRig {
 	}
 	r.tasks = len(open)
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a4", Project: projAlpha, Question: "alpha: which base?",
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a4", Project: projAlpha, Question: "alpha: which base?",
 			Options: []model.Option{{Label: baseMain}, {Label: "next"}}})
 		return err
 	})
