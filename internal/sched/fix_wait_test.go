@@ -435,7 +435,7 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 	}
 
 	for name, extra := range map[string]string{
-		"another_failed_check":                 "lint",
+		"another_failed_check":                 verifyLint,
 		"another_workflow_s_check_of_one_name": redJob,
 	} {
 		t.Run("GH-101_"+name+"_absent_from_the_log_asks_the_owner", func(t *testing.T) {
@@ -444,7 +444,7 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 			r.addTask(model.Task{ID: "f1", Title: fixRedTestX, FixLane: true, OwnerTask: true})
 			red := func(n int) forge.PR {
 				pr := causePR(redJob, n)
-				pr.Checks = append(pr.Checks, forge.Check{Name: extra, Workflow: "other", State: forge.CheckFailure})
+				pr.Checks = append(pr.Checks, forge.Check{Name: extra, Workflow: otherCase, State: forge.CheckFailure})
 				return pr
 			}
 			r.f.answer(red(1))
