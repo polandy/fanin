@@ -315,7 +315,7 @@ and answer 410.
   required). The task stays in the lane for good: it passes `max_active_prs` and `max_parked_prs` and takes the lane's
   slot past `max_parallel`, so the next dispatch pass spawns it. A paused task is queued again. It does not pass a
   stop hold or a merge hold and never takes a running task's slot. It does start while a `ci` hold stands (fanind
-  logs it and records `hold_passed` once for the task), but its merge waits until that hold lifts. With every `fix_lane_slots` slot taken, the
+  logs it and records `hold_passed` once for the task), and its merge passes the `ci` hold too. With every `fix_lane_slots` slot taken, the
   expedite is accepted and the task waits in lane order (the order of the expedites, kept across a daemon restart);
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
@@ -530,8 +530,8 @@ branch of one of its runs. It is closed when every task that owns it is `cancele
 replacement keeps its PR, because it can still be retried. A PR stays open while any live task owns it: a
 replacement that adopts the same PR number or branch keeps it.
 
-The comment reads `Closed by fanin: task <id> ended as <state> (<reason>). Replaced by task <id>. The branch <branch>
-is kept.`; the reason and the replacement are left out when there are none. The branch is never deleted. A close the
+The comment reads `Closed by fanin: task <id> ended as <state> without a merge
+(<reason>). Replaced by task <id>. The branch <branch> is kept.`; the reason and the replacement are left out when there are none. The branch is never deleted. A close the
 forge refuses is logged (`prclose: sweep failed`) and tried again at the next sweep.
 
 ## Claude usage limit
@@ -597,8 +597,9 @@ each project that has no ci hold and opens one on a red head, with the same fix 
 none for a head whose hold you lifted, for a red only on `merge.head_only_checks`, or for a green or still-running
 head. If the base cannot be read, you get one note per project until a read works again, and no hold.
 While a ci hold stands, only its fix task and expedited fix-lane tasks (`fanin task expedite`) start; the expedited
-ones still need a free `fix_lane_slots` slot, and only the fix task merges before the hold lifts. A fix lane task
-that was not expedited (e.g. `task add --fix-for`) waits for the lift.
+ones still need a free `fix_lane_slots` slot. A fix lane task that was not expedited (e.g. `task add --fix-for`) does
+not start before the lift. The fix task and every fix lane task merge through the ci hold; a `merge` or `stop` hold
+still holds them.
 
 A `release` hold freezes a project for its release PR (MG-31). On a busy project every merge to main regenerates the
 release-please PR, so its CI never finishes on a stable head. `fanin hold add release --project <p> --pr <n>
