@@ -164,7 +164,8 @@ credentials, query or fragment and an empty token are refused.
 
 The Gitea client does not implement `forge.AutoMerges` (MG-38): the API can cancel a scheduled merge but does not show
 its style or message, so it could not be restored exactly. fanind answers `forge.ErrNoAutoMerges` for such a project.
-Bot PRs there merge through fanind's own gate ([ADR-0011](../adr/0011-input-modules.md)), which honours every hold.
+Bot PRs on Gitea are therefore not held: one with a scheduled merge still merges during a `ci` or `release` hold. The
+deps module of [ADR-0011](../adr/0011-input-modules.md), which is to gate bot PRs, is designed but not built.
 
 `OpenBranch(repo, base, branch)` handles a `PUSHED <branch>` (SCENARIOS GT-1): a branch outside
 `[A-Za-z0-9._/-]`, with `..`, a leading `-` or `/`, a trailing `/`, or the base itself is refused before any call.

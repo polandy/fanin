@@ -59,6 +59,9 @@ func mark(m *map[string]bool, project string) {
 // holdBots brings the auto-merge of the project's bot PRs in line with its holds: it arms the timer and starts a
 // pass off the loop while a ci or release hold stands or a setting is still owed.
 func (s *Scheduler) holdBots(ctx context.Context, p config.Project) error {
+	if s.bots.running[p.Name] {
+		mark(&s.bots.again, p.Name) // it may have read the holds before this change and store a setting yet
+	}
 	needed, err := s.botsNeeded(ctx, p.Name)
 	if err != nil || !needed {
 		return err
@@ -85,13 +88,13 @@ func (s *Scheduler) holdBots(ctx context.Context, p config.Project) error {
 	return nil
 }
 
-// fireBotHold runs another pass, or disarms the timer once no hold stands and no setting is owed.
+// fireBotHold runs another pass, or disarms the timer once no hold stands, no setting is owed and no pass runs.
 func (s *Scheduler) fireBotHold(ctx context.Context, p config.Project, t store.Timer) error {
 	needed, err := s.botsNeeded(ctx, p.Name)
 	if err != nil {
 		return err
 	}
-	if !needed {
+	if !needed && !s.bots.running[p.Name] {
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	if err := s.rearm(ctx, t, s.d.Clock.Now().Add(BotHoldRecheck), nil); err != nil {

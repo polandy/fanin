@@ -269,8 +269,10 @@ answers `forge.ErrNoAutoMerges` and nothing is switched ([forge](forge.md)).
 
 A refused forge call is logged (`BotHoldFailedLog`), keeps its row and is tried again on the timer. The owner gets one
 note per project until a pass succeeds; a network failure or a rate limit is only logged. The timer disarms once no
-hold stands and no setting is owed. Two gaps stay: a bot PR can still merge between the hold's opening and the first
-pass, and auto-merge that a person switches off during the hold comes back on the lift.
+hold stands, no setting is owed and no pass runs. These gaps stay: a bot PR can still merge before the first pass that
+sees its auto-merge on (at most `BotHoldRecheck` for one opened or switched on during the hold); a bot that merges by
+its own API call, without the forge's auto-merge, is not stopped; and auto-merge that a person switches off during the
+hold comes back on the lift.
 
 ## Cleanup after the merge (MG-7)
 

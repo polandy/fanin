@@ -464,12 +464,14 @@ These scenarios cover how merges are serialised and what happens after one.
 - When: a `ci` or `release` hold opens, by itself or by hand.
 - Then:
   - fanind switches auto-merge off on each open bot PR into the base branch and stores its setting (method, subject,
-    body) first. No bot PR merges by auto-merge while the hold stands. It looks again every `BotHoldRecheck` (2 min),
-    so a bot PR opened or switched on during the hold is held too.
+    body) first. A PR switched off does not merge by auto-merge while the hold stands. fanind looks again every
+    `BotHoldRecheck` (2 min), so a bot PR opened or switched on during the hold is held from the next pass on; until
+    then it can merge. A bot that merges by its own API call is not stopped.
   - The PR the hold waits for is spared: the release PR of a release hold, the fix task's PR of a ci hold. PRs of
     people, PRs into another branch and the other hold kinds are left alone.
-  - Once no such hold stands, on every lift path and after a restart, each PR gets exactly its stored setting back. A
-    PR that is no longer open, or whose auto-merge is on again, gets no call.
+  - Once no such hold stands, on every lift path and after a restart, each PR gets exactly its stored setting back; a
+    lift while a pass runs is followed by another pass. A PR that is no longer open, or whose auto-merge is on again,
+    gets no call.
   - A refused read or switch changes nothing for good: the setting stays stored, the next pass tries again, and the
     owner gets one note per project until a pass succeeds (none for a network failure or a rate limit).
   - On Gitea nothing is switched: its API does not show the setting to restore.

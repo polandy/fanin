@@ -600,10 +600,11 @@ minutes and lifts at once when it merged the PR itself) and the held merges star
 `fanin hold lift <id>` ends it early. With `merge.release_freeze: auto` your go on a release PR opens the hold by
 itself. A PR that cannot be read keeps the hold.
 
-While a `ci` or `release` hold stands on a GitHub project, fanind also keeps dependency bots from moving main (MG-38):
+While a `ci` or `release` hold stands on a GitHub project, fanind also stops the auto-merge of dependency bots (MG-38):
 it switches auto-merge off on every open PR a GitHub App opened (Dependabot, Renovate) into the base branch, and sets
 it again as it was once the last such hold lifts. The release PR or fix PR the hold waits for is spared, and so are PRs of people. New bot
-PRs are picked up within 2 minutes. If GitHub refuses a switch, fanind keeps trying and sends you one note. A bot PR
+PRs are picked up within 2 minutes and can merge until then. A bot that merges by its own API call instead of GitHub's
+auto-merge (Renovate without `platformAutomerge`) is not stopped. If GitHub refuses a switch, fanind keeps trying and sends you one note. A bot PR
 whose auto-merge you want off for good needs that set again after the lift. A bot that runs under a normal user
 account is not recognised, and on Gitea nothing is switched.
 
