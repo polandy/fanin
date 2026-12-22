@@ -23,6 +23,14 @@ const (
 	RankKeptDetail = "; replaced task has no rank, replacement keeps its own place"
 )
 
+// The expedite a replacement takes over (SCENARIOS OA-103).
+const (
+	// ExpediteFromDetail ends the copied task_expedited detail; the replaced task follows.
+	ExpediteFromDetail = " from "
+	// ExpediteInheritedDetail joins the replacement and the replaced task in the task_superseded detail.
+	ExpediteInheritedDetail = " inherited the expedite of "
+)
+
 // Supersede points the failed or canceled task old at by, which takes over every wait on old: the stuck questions
 // of the tasks that no longer are stranded close and task_superseded is appended with the actor of ctx. A bad pair
 // is ErrBadReplacement naming the rule and changes nothing (see SCENARIOS OA-48).
@@ -49,11 +57,15 @@ func SupersedeTx(ctx context.Context, tx *store.Tx, old, by model.TaskID, reason
 	if err := inheritFixTx(ctx, tx, old, by); err != nil {
 		return err
 	}
-	note, err := inheritRankTx(ctx, tx, old, by)
+	expedite, err := inheritExpediteTx(ctx, tx, old, by)
 	if err != nil {
 		return err
 	}
-	detail := withReason(string(old)+SupersededDetail+string(by), reason) + note
+	rank, err := inheritRankTx(ctx, tx, old, by)
+	if err != nil {
+		return err
+	}
+	detail := withReason(string(old)+SupersededDetail+string(by), reason) + expedite + rank
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskSuperseded, Project: task.Project, TaskID: old,
 		Detail: detail}); err != nil {
 		return err
@@ -71,6 +83,38 @@ func inheritFixTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) error
 		return nil
 	}
 	return tx.InheritFix(ctx, old, by)
+}
+
+// inheritExpediteTx copies the task_expedited of old to by while by is open and in the fix lane, without start_now
+// (OA-103). It returns the detail note.
+func inheritExpediteTx(ctx context.Context, tx *store.Tx, old, by model.TaskID) (string, error) {
+	repl, err := tx.Task(ctx, by)
+	if err != nil {
+		return "", err
+	}
+	if repl.State.Terminal() || repl.State == model.TaskPostMerge || !repl.FixLane {
+		return "", nil
+	}
+	ev, err := tx.LastTaskEvent(ctx, old, model.EventTaskExpedited)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	detail := ev.Detail
+	if ev.Attrs[model.AttrStartNow] == model.AttrTrue {
+		detail = strings.TrimSuffix(detail, model.ExpediteNowSuffix)
+	}
+	if from := ev.Attrs[model.AttrInheritedFrom]; from != "" {
+		detail = strings.TrimSuffix(detail, ExpediteFromDetail+from)
+	}
+	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskExpedited, Project: repl.Project, TaskID: by,
+		Detail: detail + ExpediteFromDetail + string(old),
+		Attrs:  model.Attrs{model.AttrInheritedFrom: string(old)}}); err != nil {
+		return "", err
+	}
+	return "; " + string(by) + ExpediteInheritedDetail + string(old), nil
 }
 
 // inheritRankTx gives an open by the rank of old so the tasks ranked behind old stay behind by (OA-67). It returns
