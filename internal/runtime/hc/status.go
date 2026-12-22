@@ -86,12 +86,13 @@ func limit(s string) string {
 var otherWord = regexp.MustCompile(`\bOther\b`)
 
 // questionOptions are the labels of the trailing "(Red · Green)" group of a question, or after its last question
-// mark when there is none. A question that names "Other" gets claude's auto-added free-text row last.
+// mark when there is no balanced one; a label may hold parentheses itself. A question that names "Other" gets
+// claude's auto-added free-text row last.
 func questionOptions(msg string) []string {
 	msg = strings.TrimSpace(msg)
 	head, rest := "", ""
-	if i := strings.LastIndex(msg, " ("); i >= 0 && strings.HasSuffix(msg, ")") {
-		head, rest = msg[:i], msg[i+2:len(msg)-1]
+	if i := groupStart(msg); i >= 0 {
+		head, rest = msg[:i-1], msg[i+1:len(msg)-1]
 	} else if i := strings.LastIndex(msg, "?"); i >= 0 {
 		head, rest = msg[:i+1], strings.Trim(msg[i+1:], " ()")
 	}
@@ -103,6 +104,29 @@ func questionOptions(msg string) []string {
 		opts = append(opts, model.FreeTextLabels[0])
 	}
 	return opts
+}
+
+// groupStart is the index of the "(" that the final ")" of msg closes, -1 when there is none after a space.
+func groupStart(msg string) int {
+	if !strings.HasSuffix(msg, ")") {
+		return -1
+	}
+	depth := 0
+	for i := len(msg) - 1; i >= 0; i-- {
+		switch msg[i] {
+		case ')':
+			depth++
+		case '(':
+			depth--
+		}
+		if depth == 0 {
+			if i > 0 && msg[i-1] == ' ' {
+				return i
+			}
+			return -1
+		}
+	}
+	return -1
 }
 
 // settle reads a done claude's screen: Enter on fanin's unsent input, a hold on a live footer, else idle.

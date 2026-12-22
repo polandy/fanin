@@ -233,13 +233,13 @@ func TestDecide(t *testing.T) {
 		_ = ch
 	})
 	t.Run("PM-9_question_tool_prompt_returns_no_verdict_and_opens_no_question", func(t *testing.T) {
-		for name, allow := range map[string][]string{"unlisted": nil, "listed": {"AskUserQuestion"}} {
+		for name, allow := range map[string][]string{"unlisted": nil, "listed": {toolAskUserQuestion}} {
 			t.Run(name, func(t *testing.T) {
 				e := newEnv(t, allow...)
 				asks := &recordingQuestions{Questions: e.svc.d.Questions, refuse: true}
 				e.svc.d.Questions = asks
 				a, err := e.svc.Decide(t.Context(), runID, testToken,
-					faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "AskUserQuestion"})
+					faninmcp.Hook{Event: faninmcp.HookPermission, Tool: toolAskUserQuestion})
 				if err != nil || a != (faninmcp.HookAnswer{}) {
 					t.Fatalf("Decide = %+v, %v; want the empty answer", a, err)
 				}
@@ -256,7 +256,7 @@ func TestDecide(t *testing.T) {
 	})
 	t.Run("PM-9_question_tool_with_a_wrong_token_is_refused", func(t *testing.T) {
 		e := newEnv(t)
-		h := faninmcp.Hook{Event: faninmcp.HookPermission, Tool: "AskUserQuestion"}
+		h := faninmcp.Hook{Event: faninmcp.HookPermission, Tool: toolAskUserQuestion}
 		if a, err := e.svc.Decide(t.Context(), runID, "wrong", h); err == nil {
 			t.Errorf("Decide with a wrong token = %+v, nil; want an error", a)
 		}
