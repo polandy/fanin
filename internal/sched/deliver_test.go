@@ -144,7 +144,7 @@ func TestRH36PushRefusesEveryBranchButTheRunsOwn(t *testing.T) {
 		{"run_on_the_base", pushBaseBr, pushBaseBr, []string{pushBaseBr, "project's base", "a branch of its own"}},
 		{"run_on_main", baseMain, baseMain, []string{`"main"`, "protected"}},
 		{"run_on_master", "master", "master", []string{`"master"`, "protected"}},
-		{"run_without_branch", "", "", []string{"git push", "done_pr"}},
+		{"run_without_branch", "", "", []string{"no branch"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -180,7 +180,7 @@ func TestRH36PushRefusesEveryBranchButTheRunsOwn(t *testing.T) {
 func branchlessStore(t *testing.T) *store.Store {
 	t.Helper()
 	st := openStore(t)
-	seedTask(t, st, model.Task{ID: "t1", Project: pushProj, Title: "push", Shape: model.ShapePR, State: model.TaskRunning})
+	seedTask(t, st, model.Task{ID: "t1", Project: pushProj, Title: "local push", Shape: model.ShapePR, State: model.TaskRunning})
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateRun(ctx, model.Run{ID: "r1", TaskID: "t1", Number: 1, Slot: 1, State: model.RunWorking})
 	}); err != nil {
@@ -244,13 +244,13 @@ func TestRH36PushNeverRegistersABranchOnTheWorkersWordAlone(t *testing.T) {
 			want: append([]string{pushRunBr, "detached"}, fallback...), cause: detached},
 		{name: "unreadable_worktree", branch: pushRunBr, head: fakeHeads{err: gone},
 			want: append([]string{pushRunBr, pushTree}, fallback...), cause: gone},
-		{name: "no_worktree", branch: pushRunBr, head: fakeHeads{branch: pushRunBr}, tree: fixedTree("", false, nil),
+		{name: "run_without_worktree", branch: pushRunBr, head: fakeHeads{branch: pushRunBr}, tree: fixedTree("", false, nil),
 			want: append([]string{pushRunBr}, fallback...)},
 		{name: "worktree_lookup_fails", branch: pushRunBr, head: fakeHeads{branch: pushRunBr},
 			tree: fixedTree("", false, broken), want: append([]string{pushRunBr}, fallback...), cause: broken},
-		{name: "base", branch: pushBaseBr, head: fakeHeads{branch: pushBaseBr}, want: []string{"project's base"}},
-		{name: "main", branch: baseMain, head: fakeHeads{branch: baseMain}, want: []string{"protected"}},
-		{name: "master", branch: "master", head: fakeHeads{branch: "master"}, want: []string{"protected"}},
+		{name: "on_the_base", branch: pushBaseBr, head: fakeHeads{branch: pushBaseBr}, want: []string{"project's base"}},
+		{name: "on_main", branch: baseMain, head: fakeHeads{branch: baseMain}, want: []string{"protected"}},
+		{name: "on_master", branch: "master", head: fakeHeads{branch: "master"}, want: []string{"protected"}},
 		{name: "remote_run", branch: pushRunBr, head: fakeHeads{branch: pushRunBr}, host: "builder",
 			want: []string{"no branch"}},
 	}
