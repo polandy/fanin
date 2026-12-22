@@ -317,6 +317,9 @@ and answer 410.
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+  A replacement keeps the expedite: when an expedited task is superseded (`task supersede`, `--replaces`,
+  `task cancel --replacement`, or a scope answer that replaces the task) and the open replacement gets the fix lane,
+  it starts past a `ci` hold like the old task did. `start now` is not carried over.
 - `task expedite --now` also starts the task at the next dispatch pass, ahead of every other queued task, even past
   `max_parallel`, a full fix lane, a serial project's open task and a pause; only a stop hold still stops it, and a
   task that waits on `after` still waits for its dependency. It works on a task already in the fix lane too. The
