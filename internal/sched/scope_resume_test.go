@@ -368,3 +368,21 @@ func TestGatingTaskLateResult(t *testing.T) {
 		}
 	})
 }
+
+// lateStepRig is a PR rig whose gating task a1 has a late done_pr no pass has decided on.
+func lateStepRig(t *testing.T) (*mergeRig, func() model.Run) {
+	r := prRig(t, guardConfig())
+	return r, func() model.Run { return r.gatingLate(donePR) }
+}
+
+// see SCENARIOS SC-37
+func TestGatingTaskLateResultFaults(t *testing.T) {
+	t.Run("SC-37_each_unreadable_or_unwritable_store_call_of_the_adoption_fails_the_pass", func(t *testing.T) {
+		n := stepSweep(t, lateStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
+			return r.s.reconcileGaps(ctx, r.alpha(), a.task, a.runs, nil, false, false)
+		})
+		if n < 3 {
+			t.Errorf("store calls = %d, want the two event reads and the adoption", n)
+		}
+	})
+}
