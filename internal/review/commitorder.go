@@ -31,6 +31,8 @@ const (
 type commit struct {
 	sha   string
 	files []string
+	// helpers are the files of test-only helper packages.
+	helpers map[string]bool
 }
 
 // orderVerdict is the test-first order of commits, oldest first: the first commit touching source against the first
@@ -39,7 +41,11 @@ func orderVerdict(commits []commit) (verdict, reason string) {
 	firstTest, firstSource := -1, -1
 	for i, c := range commits {
 		for _, f := range c.files {
-			switch kindOf(f) {
+			kind := kindOf(f)
+			if c.helpers[f] {
+				kind = kindTest
+			}
+			switch kind {
 			case kindTest:
 				if firstTest < 0 {
 					firstTest = i
@@ -140,6 +146,9 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]c
 	if len(commits) == 0 {
 		return nil, model.Fact{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
+	}
+	if commits, err = r.helperVerdict(ctx, req, commits); err != nil {
+		return nil, model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)
 	return commits, model.Fact{Name: model.FactTestFirst, Pass: verdict != orderBroken, Reason: reason}, nil

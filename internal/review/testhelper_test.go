@@ -19,7 +19,8 @@ const (
 var (
 	modReply   = testutil.Reply{Stdout: helperSHA + ":go.mod:module example.com/m\n"}
 	noMatch    = testutil.Reply{ExitCode: 1}
-	gitFailure = testutil.Reply{ExitCode: 128, Stderr: "fatal: bad object"}
+	pkgX       = testutil.Reply{Stdout: "package x\n"}
+	gitFailure = testutil.Reply{ExitCode: 128, Stderr: "fatal: unable to read tree"}
 )
 
 func grepArgv(args ...string) []string {
@@ -48,7 +49,7 @@ func TestTestHelperPackageOC70(t *testing.T) {
 		reply testutil.Reply
 	}
 	helperFirst := logOf([]string{helperFile, "internal/x/x_test.go"}, []string{srcFile})
-	xIsSource := call{packagesArgv(sourceSHA, "internal/x/"), testutil.Reply{Stdout: "package x\n"}}
+	xIsSource := call{packagesArgv(sourceSHA, "internal/x/"), pkgX}
 	helperCalls := []call{{modulesArgv(helperSHA), modReply}, {importsArgv(helperSHA, imp), noMatch}, xIsSource}
 	tests := []struct {
 		name   string

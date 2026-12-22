@@ -534,3 +534,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
   blocker open the task is queued as in OC-50 and that blocker stays open. A failed write of the accept is a transition
   error, never a verdict; nothing merges.
 - Source: task fanin-937 (honeycomb-373, PR #816). Test: `internal/sched/blocker_accept_test.go`. Mark: CHANGES (new).
+
+**OC-70**
+- Given: a PR whose test commit also adds a Go package named like test code (package or directory name ending in `test`
+  or `testutil`, such as `internal/logmsgtest`), with the source in a later commit.
+- Then: the package counts as test code when no non-test Go file at that commit imports it, so the order is
+  `test first`. Imported by production code, it stays source. When the import graph cannot be read (a failing git
+  query, no `go.mod` above the package) the strict path verdict stands and fanind logs it.
+- Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
+  owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
+  (new).
