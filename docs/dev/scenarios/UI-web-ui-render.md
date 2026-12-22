@@ -1048,7 +1048,7 @@
   `GET /api/v1/deploy/main` green, red or failing.
 - Then: `#deploy` shows the running and deployed commit, the main head with *up to date* or *n merges behind*, the CI chip
   (red names the failing checks, a forge error shows `unknown` with its message), the last deploy time, the drain state
-  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links; it has no button;
+  (not draining, draining with n in flight, ready) and the merged-not-deployed list with task links and titles (none for an empty title; a long one wraps); it has no button;
   without self-deploy it says so; nothing scrolls sideways at 360x800, 390x844 and 1194x834.
 - Source: owner task fanin-1140. Test: `scripts/render/deploy.test.js`, `scripts/render/overflow.test.js`. Mark: CHANGES (new).
 

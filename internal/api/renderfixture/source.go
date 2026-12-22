@@ -42,6 +42,11 @@ func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	return model.Task{}, fmt.Errorf("%w: task %q is not in the fixture", store.ErrNotFound, id)
 }
 
+// Tombstone knows no archived task: the fixture has none.
+func (s *source) Tombstone(_ context.Context, id model.TaskID) (store.Tombstone, error) {
+	return store.Tombstone{}, fmt.Errorf("%w: archived task %q", store.ErrNotFound, id)
+}
+
 func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
 	var out []model.OwnerQuestion
 	for _, q := range s.f.Questions {

@@ -128,9 +128,9 @@ The self-deploy record, the drift it shows and the deploy drain.
   `activity`), also when the task is done. It is ready once those runs ended. A live run of any other task does
   not block: it survives the restart and is adopted (DP-9, RP-1 to RP-7). An unreadable record is an error, never
   ready. A drained self-deploy waits on it like on any other blocker: its `deploy_waiting` event names the run
-  (`reason` `activity`). The snapshot's `deploy.pending` lists each pending task with its commit and `live_runs`.
+  (`reason` `activity`). The snapshot's `deploy.pending` lists each pending task with its title (also of an archived task, empty for an unknown one), commit and `live_runs`.
 - Source: —. Test: `internal/deploy/deploy_test.go`, `internal/deploy/blockers_test.go`,
-  `internal/selfdeploy/selfdeploy_test.go`, `cmd/fanin/cmd_deploy_test.go`. Mark: CHANGES (new).
+  `internal/selfdeploy/selfdeploy_test.go`, `cmd/fanin/cmd_deploy_test.go`, `internal/api/deploy_pending_test.go`. Mark: CHANGES (new).
 
 **DP-17**
 - A deploy drain is one stored row (`deploy_drain`: start and deadline), so a restart keeps it. `StartDeployDrain`

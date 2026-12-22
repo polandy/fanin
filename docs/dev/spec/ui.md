@@ -201,7 +201,7 @@ Mockup: [deploy-status](../mockups/deploy-status/index.html). The view `#deploy`
 - **Last deploy**: `snapshot.deploy.deployed_at` as local time and "n h ago"; "not recorded" before the first deploy that stamped it.
 - **Self-deploy**: from `snapshot.drain`: *Not draining*; *Draining* with "waiting on n in flight" (the verifying runs and the activity leases) and the drain's `until`; *Ready* when it drains and nothing is in flight, the state `fanin deploy ready` answers ready for.
 
-A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its merge commit and its live runs; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
+A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the task (link `#task/<id>`), its title (`pending[].title`: also of an archived task; a task the store does not know has none and the row shows nothing in its place), its merge commit and its live runs; a long title wraps; empty it says "Nothing waits for a deploy.". Without `self_deploy` (404) the view says self-deploy is off and how to set it. The main read is repeated at most every 30 seconds while the view is open. No element scrolls sideways at 360, 390 and 1194 px (UI-R45).
 
 ### Hosts (`snapshot.hosts`)
 

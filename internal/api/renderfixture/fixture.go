@@ -238,8 +238,8 @@ func (f *Fixture) deployState() (string, error) {
 	}
 	steps := []error{
 		deploy.Mark(dir, fixtureDeployed, true, f.clock.Now().Add(-deployAge)),
-		deploy.MarkMerged(dir, "7be2f0a91c44", "fixture-task-1"),
-		deploy.MarkMerged(dir, fixtureHead, "fixture-task-2"),
+		deploy.MarkMerged(dir, "7be2f0a91c44", "fanin-relay-6"),
+		deploy.MarkMerged(dir, fixtureHead, "fanin-cutover-2"),
 	}
 	if err := errors.Join(steps...); err != nil {
 		return "", fmt.Errorf("renderfixture: deploy record: %w", err)

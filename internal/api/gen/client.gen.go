@@ -1410,6 +1410,9 @@ type PendingTask struct {
 	Commit   string   `json:"commit"`
 	LiveRuns []string `json:"live_runs"`
 	Task     string   `json:"task"`
+
+	// Title Title is the task's title, also of an archived task; empty when the task is not known.
+	Title string `json:"title"`
 }
 
 // PriorityRequest PriorityRequest is the body of POST /api/v1/tasks/{id}/priority: high, normal or low (SCENARIOS OA-20).

@@ -922,7 +922,8 @@ It is read only and has no deploy button. It shows:
 - **Last deploy**: when it happened, or "not recorded".
 - **Self-deploy**: *Not draining*, *Draining* (with the number of verify runs and activities in flight) or *Ready*
   (draining with none of those in flight). Before a restart by hand, still check `fanin deploy ready`.
-- **Merged, not deployed**: each merged task that no deploy has built, with its merge commit and live runs.
+- **Merged, not deployed**: each merged task that no deploy has built, with its title, merge commit and
+  live runs.
 
 The main head and its CI are read again at most every 30 seconds. Without `self_deploy` in `fanin.yaml` the view
 only says that self-deploy is off.

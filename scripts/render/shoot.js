@@ -38,6 +38,8 @@ const VIEWS = [
   ...[['merged', 'fanin-relay-6'], ['pr-blocked', 'stella-review-5'], ['void', 'stella-astro5-1'], ['overturned', 'fanin-cutover-3'], ['none', 'hc-seed-1']]
     .map(([name, id]) => ({ name: 'task-decisions-' + name, hash: '#task/' + id + (name === 'none' ? '' : '?section=decisions'), ready: name === 'none' ? '.tp-sec' : '.tp-sec.open .dtask', viewports: DEC_VIEWPORTS, schemes: true })),
   { name: 'task', hash: '#task/fanin-cutover-2' },
+  // The deploy view with its merged, not deployed tasks and their titles (UI-R59).
+  { name: 'deploy', hash: '#deploy', ready: '.deploy-pending .deploy-title', viewports: DISC_VIEWPORTS },
   // A queued task that never started: the Edit action and its edit history (SCENARIOS IN-13).
   { name: 'task-edit', hash: '#task/fanin-cutover-3?section=text', ready: '.tp-edits' },
   { name: 'hosts', hash: '#hosts' },

@@ -59,7 +59,7 @@ function drainRow(s) {
 }
 
 function pendingItem(p) {
-  return el('li', {}, taskLink(p.task), el('code', {}, short(p.commit)),
+  return el('li', {}, taskLink(p.task), p.title ? el('span', { class: 'deploy-title' }, p.title) : null, el('code', {}, short(p.commit)),
     p.live_runs && p.live_runs.length ? el('span', { class: 'muted' }, plural(p.live_runs.length, 'live run', 'live runs')) : null);
 }
 

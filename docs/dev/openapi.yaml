@@ -4353,10 +4353,13 @@ components:
       type: object
       description: >-
         PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.
-      required: [task, commit, live_runs]
+      required: [task, title, commit, live_runs]
       properties:
         task:
           type: string
+        title:
+          type: string
+          description: 'Title is the task''s title, also of an archived task; empty when the task is not known.'
         commit:
           type: string
         live_runs:

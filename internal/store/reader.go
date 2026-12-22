@@ -25,6 +25,8 @@ type Reader interface {
 	TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error)
 	// Task reads one task in any state; a missing one is ErrNotFound.
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
+	// Tombstone reads what stays live of an archived task; a task that was never archived is ErrNotFound.
+	Tombstone(ctx context.Context, id model.TaskID) (Tombstone, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)
 	// Run reads one run; a missing one is ErrNotFound.
 	Run(ctx context.Context, id model.RunID) (model.Run, error)

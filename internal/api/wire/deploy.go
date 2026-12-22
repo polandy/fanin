@@ -17,7 +17,9 @@ type Deploy struct {
 
 // PendingTask is a merged task that is not deployed yet, with its merge commit and its runs that are not over.
 type PendingTask struct {
-	Task     string   `json:"task"`
+	Task string `json:"task"`
+	// Title is the task's title, also of an archived task; empty when the task is not known.
+	Title    string   `json:"title"`
 	Commit   string   `json:"commit"`
 	LiveRuns []string `json:"live_runs"`
 }
