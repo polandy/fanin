@@ -515,7 +515,7 @@ The terminal agent works through the CLI and the owner MCP tier. So the headline
 | Measure | Reads | Good |
 |---|---|---|
 | `owner_commands_terminal` per week | owner events by a new attr `via`: `ui`, `card`, `cli`, `mcp` | falls to 0 |
-| `assistant_cannot` per week, by reason | turns that ended with the tool "cannot" and its closed reason (no view, no command, needs a checkout, needs the host, not allowed) | falls; each reason is a build task |
+| `assistant_cannot` per week, by reason | turns that ended with the tool "cannot" and its closed reason (no view, no command, needs a checkout, needs the host, not allowed, unavailable) | falls; each reason is a build task |
 | `assistant_cards`: taken, taken after an edit, dismissed, stale, expired | proposal events | taken share high, stale share low |
 | `assistant_wrong_ratio` | answers marked wrong of those given | low and falling |
 | `assistant_latency`: first text and done, p50 and p90, by engine | turn events | inside the targets above; feeds the measuring rule |

@@ -111,7 +111,7 @@ runs the normal owner command.
   the analysis tasks whose `origin_thread` is the thread, with their state), `GET /api/v1/assistant/strip` (the status
   strip: counts and ids from the snapshot, no model) (AS-10). A turn in the thread read holds its state, reason,
   notice and `retry_at`, the engine label (name, model, location, selection reason, cost), the answer as typed blocks
-  (AS-16), the read log, the flags, the wrong note, its files (name, type, size) and, for a turn in an end state,
+  (AS-16), the read log, the flags, the wrong note, its files (id, name, type, size) and, for a turn in an end state,
   `offers`: the engines selectable now, each with the estimated cost of this turn on it (the turn's tokens priced by
   `prices` for that engine's model; absent without a price). A proposal is served with its kind, target (reference,
   title, state), values before and after, `why`, the `outside` sources, `not_recommended`, state, reason, end time,
@@ -375,8 +375,10 @@ The same read tools and the same cards, checked by the same code. Nothing is rel
   `external` other than `off`. An engine without a passed probe for its current config hash is not selectable, the
   default included: a turn then fails with `unprobed` and the link to Settings. The route answers 202 and the probe
   runs in the daemon; until its row is written the settings read serves `probing` for the engine, and a second probe
-  of that engine is 409. `fanin assistant probe` waits for the row and prints its cases. A `cli` engine reaches its
-  tools only through the tool routes, so its probe gets a token of its own that is bound to the fixture:
+  of that engine is 409. `fanin assistant probe` waits for the event
+  `assistant_engine_probed` of its engine, which it reads through `GET /api/v1/events/log`, and prints its cases. A
+  `cli` engine reaches its tools only through the tool routes, so its probe gets a token of its own that is bound to
+  the fixture:
   `Toolbox.BindProbe(token, fixture)` makes the tool routes answer that token from the fixture and store nothing
   (AS-22). A probe reads `external` and `usd_per_day` from the published config at its start.
 
@@ -510,7 +512,7 @@ routes below answer 404 for a proposal of the source `operator_run`.
 | task draft | none | nothing by itself: the UI opens the New task form prefilled; the form's `POST /api/v1/tasks` carries `proposal=<id>` and marks it `taken` with the task id. `take` on it is 409 and names the form. `proposal` is accepted only on the owner tier and only for an `open` task draft: anything else refuses the create with 409 and queues nothing |
 | setting | the effective value read | `SetProjectLimit`, with the guard as the precondition of [the setting path](#how-an-owner-setting-takes-effect) |
 | change set | the queue revision of each project | `ApplyChangeSet` |
-| start analysis | none | intake of an analysis task with `origin_thread` and the label `assistant` |
+| start analysis | the day's count is below the published `analyses_per_day`; at the limit the take is `refused` (AS-30), not `stale` | intake of an analysis task with `origin_thread` and the label `assistant`, in the transaction that counts |
 
 - `POST /api/v1/proposals/{id}/take` is an owner command: owner tier, the cross-site rule of ADR-0008, refused for the
   turn, operator and queue tokens. The command runs with the actor `owner`; its events carry `proposed_by`
@@ -901,7 +903,7 @@ slots.
 | `cards_per_turn` | 4 | 8 | the next proposal is refused |
 | `invalid_calls_per_turn` | 3 | 10 | the next invalid call ends the turn: `stopped` with `invalid_calls` |
 | `turns_per_day` | 100 | 500 | a new turn is `failed` with `budget` and the time of the next free turn |
-| `analyses_per_day` | 4 | 12 | the proposal is refused |
+| `analyses_per_day` | 4 | 12 | the proposal is refused; the take of an open card too |
 | `turns_per_thread` | 30 | 60 | the thread closes |
 | `analysis_minutes` | 45 | 120 | AS-83 |
 
@@ -970,6 +972,7 @@ read `config.Live`: it holds its own copy (`sched.Deps.Config`), taken at start 
   | `analysis_minutes`, `Assistant.SettingError` | the lane fill and the lane's time cap (slice 17) | `Deps.Config`, at each check |
   | `enabled`, `engine`, `external`, `usd_per_day`, `tokens_per_turn`, `seconds_per_turn`, `turns_per_day`, `turns_per_thread` | `Select`, the runner (slice 7) and the probe (slice 9) | `Live.Current` at the turn's start; a running turn keeps what it started with |
   | `reads_per_turn`, `cards_per_turn`, `analyses_per_day`, `invalid_calls_per_turn` | the Toolbox (slice 4) | the limits the runner binds it to for the turn (`Toolbox.Bind(turn, limits)`); the tool routes and the in-process call read that binding |
+  | `analyses_per_day`, again | the take of a "start analysis" card (slice 18) | `Live.Current` at the take |
 
 ## Stats
 
@@ -1065,7 +1068,7 @@ next to a positive signal.
 | AS-9 | The prune pass deletes a thread 30 days after it closed and no earlier, also with `event_retention: 0s` |
 | AS-10 | The reads serve threads, turns, proposal states, the analyses with that `origin_thread` and the strip; an unknown id is 404; a turn is served with its notice, `retry_at`, engine label, read log, flags, files and offers, a proposal with the fields the read names |
 | AS-11 | The runner imports no adapter; the `cli` engine's argv equals the golden of the flag table (one MCP server, strict; `--tools ""`; `dontAsk`; no setting source; memory and instruction files off); its environment is `runtime.ChildEnv` plus exactly the turn token and the daemon URL; no name of `SecretEnvNames` is in it; no worker slot and no lease |
-| AS-12 | `cli`: with a file the turn has `--tools Read` and the file lies in its working directory, without one `--tools ""`; `openai` with pictures sends them as image parts; an upload belongs to its thread and has no turn until a message sends it; a file of another thread and one already sent are refused |
+| AS-12 | `cli`: with a file the turn has `--tools Read` and the file lies in its working directory, without one `--tools ""`; `openai` with pictures sends them as image parts; an owner read serves a file's bytes by its id with the checked type; an upload belongs to its thread and has no turn until a message sends it; a file of another thread and one already sent are refused |
 | AS-13 | The prompt is template, typed references and fenced history; a worker's text in the store never appears in it; thread text appears in no other prompt (goldens) |
 | AS-14 | Chunks are stored before they are sent; the first stream event names the engine; a reconnect at an offset replays the rest exactly once; a stream over the cap is refused; the id of a text event names turn and offset, and another turn's id replays the current turn from 0; an activity line built by code is sent before the engine starts |
 | AS-15 | Stop cancels the engine and keeps the text; a queued turn stopped never starts; stop on an ended turn is 409 |
@@ -1097,7 +1100,7 @@ next to a positive signal.
 | AS-41 | Apply is all or none per project: a failing op at the end leaves that queue unchanged; each op has its event; `changeset.State` has one row per line of its table; one row per cell of the state and action table over two projects, the second `take`, Re-check, Dismiss and Undo of each state included; a set with one project applied never becomes `stale`, `dismissed` or `open`, also when a second apply refuses every project left; a second `take` during an apply is 409; a restart between two projects ends in the state of the table; a thread closed during an apply settles the row in the transaction that clears the mark; a project with nothing selected becomes `dropped` only with the first project that applies |
 | AS-42 | Re-check drops exactly the ops of tasks that left the queue, the ops `Check` or `DryRun` refuses and their dependents, lists each reason and adds none; from `stale` it resets each refused project (ops left: no result; none left: `dropped`) and ends `open` or `dismissed`, from `partly_applied` in `partly_applied` or `taken`; taking a rest that was not re-checked is refused; a rest whose project refuses again loses the mark `rechecked` |
 | AS-43 | The inverse restores order, priorities, lanes, waits, scopes and models; added tasks stay and are counted; an edit of a task's lane, scope or model after the apply moves the queue revision and refuses the Undo |
-| AS-44 | Taking the proposal queues one analysis task with `origin_thread` and label; the day's count refuses the fifth; no task route, CLI command or queue MCP call sets `origin_thread` |
+| AS-44 | Taking the proposal queues one analysis task with `origin_thread` and label; the day's count refuses the fifth, at propose and at the take of a card proposed before; no task route, CLI command or queue MCP call sets `origin_thread` |
 | AS-45 | Valid decisions, a set and follow-up cards are stored with the result; an invalid part, a sixth decision or card and a card of another kind are contract violations; the three result routes refuse a run that is not a lane run; an invalid part is answered 400, stored, and ends the analysis as a violation when the run reports |
 | AS-46 | A finished lane analysis with something to settle is `needs_owner` with one owner-only question, and its attention is the owner kind `analysis_result` with the reason "assistant: result"; with a set it has one proposal; with no typed part, or with only follow-up cards that are all refused, it is `done`, notifies the owner and raises no question; the question has the two options `mark done` and `cancel`, run by the stuck question's code; another answer, `resume`, `release` and `retry gate` are refused and record nothing |
 | AS-47 | A decision answer is a row of `analysis_decisions` (none of `decisions`) and moves the default selection; it can be changed until the question closes, not after a card was made from it; follow-up cards appear when the set is `taken` with a project applied, or after the yes, and not while it is `partly_applied`; one table row per combination of set (absent, taken, dismissed, partly applied then re-checked, applied again, dismissed or undone), decisions and cards: the last settling action closes the question and the task, and `mark done` and `cancel` always do |
@@ -1187,6 +1190,7 @@ the handler's file:
 | `POST /api/v1/runs/{id}/result/decisions`, `.../changeset`, `.../cards` | the part, by the tool's schema | 18 |
 | `POST /api/v1/tasks/{id}/decisions/{n}` | `answer` | 18 |
 | `POST .../threads/{id}/files` | one multipart `file` | 20 |
+| `GET .../threads/{id}/files/{file}` | none; answers the picture's bytes | 20 |
 
 **Rules for every slice.** One PR, branch `<type>/as-<nn>-<slug>`. Test-first: the failing tests are their own `test:`
 commit. The PR starts with its spec change: it moves its AS rows from this file's table into
@@ -1198,7 +1202,8 @@ key is added to `config/schema/fanin.schema.json` or `project.schema.json`, `doc
 reload table of [config](config.md). Paths named "allowed" are the task's `allowed_paths`; every slice also has
 `docs/dev/spec/assistant.md`, `docs/dev/scenarios/AS-assistant.md` and `docs/dev/scenarios.md`. A test file beside an
 allowed file is implied (SC-21). A set named in an "Allowed" line stands for its paths in the table below; the task
-gets them written out. "Lane" is `ui` for `internal/api/web/**` and `scripts/render/**`, else `backend`. Sonnet takes
+gets them written out. A task takes at most 20 paths (`pathglob.MaxPaths`); a longer list is folded as the second table
+says. "Lane" is `ui` for `internal/api/web/**` and `scripts/render/**`, else `backend`. Sonnet takes
 a slice whose shape this spec and an existing pattern fix; opus takes a security boundary, process or protocol
 control, or a change to scheduling or to one transaction over many commands.
 
@@ -1209,10 +1214,32 @@ control, or a change to scheduling or to one transaction over many commands.
 | **cli** | `cmd/fanin/testdata/**`, `internal/sched/files.go`, `docs/dev/cli.md`, `docs/user/operation.md` | the command surface golden, the worker deny list (`deniedClaude`), the docs |
 | **ui** | `internal/api/web/assistant*.js`, `internal/api/web/assistant.css`, `internal/api/web/app.js`, `internal/api/web/shell.js`, `internal/api/web/index.html`, `internal/api/renderfixture/**`, `internal/api/testdata/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/design-concept.md`, `docs/dev/design-concept/**`, `docs/dev/scenarios/UI-web-ui-render.md` | the thread that draws the part, the fixtures, `a11y.test.js`, `overflow.test.js` (`ROUTES`), `helpers.js`, `shoot.js` and `package.json`, and the design concept with its reference page |
 
+**Folded `allowed_paths`.** Written out with its sets and the three files every slice has, the list of these slices is
+longer than 20, so intake would refuse it. Their task gets the globs below, which cover every path of the slice. The
+"Allowed" line stays the narrower rule: a change outside it is a finding of the review. Every other slice fits as
+written.
+
+| Slice | `allowed_paths` of the task |
+|---|---|
+| 1 | `internal/model/**`, `docs/dev/openapi.yaml`, `internal/api/gen/**`, `internal/api/testdata/**`, `scripts/render/stream-types.json`, `docs/dev/spec/**`, `internal/store/**`, `internal/api/why.go`, `internal/api/waiting.go`, `internal/api/wire/waiting.go`, `internal/metrics/**`, `internal/notify/relay.go`, `docs/dev/adr/0025-event-retention.md`, `internal/api/renderfixture/source.go`, `internal/owner/proposal.go`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 3 | `docs/dev/**`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/user/api.md`, `internal/model/**`, `scripts/render/stream-types.json`, `internal/assistant/proposable*.go`, `internal/store/proposal.go`, `internal/sched/progress.go`, `internal/sched/reconciler.go`, `internal/sched/deps.go`, `internal/owner/**`, `internal/store/assistant*.go`, `internal/store/confirmation.go`, `internal/store/tx*.go`, `internal/intake/**`, `.golangci.yml`, `internal/store/migrations/**` |
+| 4 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/api.md`, `internal/assistant/toolbox*.go`, `internal/assistant/readlog*.go`, `internal/assistant/testdata/**`, `internal/store/assistant*.go`, `internal/store/proposal.go`, `internal/assistantmcp/**`, `cmd/fanin/cmd_mcp.go`, `cmd/fanin/testdata/**`, `docs/dev/mcp-conventions.md`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 9 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/api.md`, `cmd/fanin/testdata/**`, `internal/sched/files.go`, `docs/dev/cli.md`, `docs/user/operation.md`, `internal/assistant/probe*.go`, `internal/assistant/select*.go`, `internal/assistant/testdata/probe/**`, `internal/store/assistant*.go`, `cmd/fanin/cmd_assistant.go`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 10 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/api.md`, `internal/assistant/refs*.go`, `internal/assistant/render*.go`, `internal/assistant/runner*.go`, `internal/assistant/testdata/**`, `internal/store/assistant*.go`, `internal/store/proposal.go`, `internal/sched/retention.go`, `internal/sched/progress.go`, `internal/sched/deps.go`, `docs/user/operation.md`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 11 | `docs/dev/**`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/user/api.md`, `cmd/fanin/testdata/**`, `internal/sched/files.go`, `docs/user/operation.md`, `internal/owner/settings*.go`, `internal/assistant/settings*.go`, `internal/assistant/select*.go`, `internal/assistant/runner*.go`, `internal/store/owner_setting*.go`, `internal/config/**`, `internal/reload/**`, `internal/store/assistant*.go`, `cmd/fanin/cmd_assistant.go`, `docs/user/configuration.md` |
+| 12 | `docs/dev/**`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/user/**`, `internal/model/event*.go`, `internal/model/attrs*.go`, `scripts/render/stream-types.json`, `cmd/fanin/**`, `internal/owner/settings*.go`, `internal/owner/limit*.go`, `internal/owner/proposal*.go`, `internal/assistant/proposable*.go`, `internal/assistant/toolbox*.go`, `internal/store/owner_setting*.go`, `internal/config/**`, `internal/reload/**`, `internal/sched/**`, `internal/pick/**`, `internal/store/migrations/**` |
+| 13 | `internal/api/web/**`, `internal/api/renderfixture/**`, `internal/api/testdata/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/design-concept.md`, `docs/dev/design-concept/**`, `docs/dev/scenarios/UI-web-ui-render.md`, `docs/dev/spec/assistant.md`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 15 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/api.md`, `internal/changeset/**`, `internal/owner/**`, `internal/assistant/toolbox*.go`, `internal/assistant/proposable*.go`, `internal/assistantmcp/**`, `internal/intake/**`, `internal/model/queue_batch.go`, `internal/model/task_edit.go`, `internal/store/**`, `internal/model/proposal.go`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 17 | `docs/dev/**`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/user/api.md`, `internal/model/**`, `scripts/render/stream-types.json`, `internal/sched/**`, `internal/analysis/**`, `internal/store/**`, `internal/runtime/worker.go`, `internal/runtime/hc/**`, `internal/runtime/herdr/**`, `internal/guard/**`, `internal/report/**`, `internal/prompt/**`, `pkg/faninmcp/**`, `cmd/fanin/**`, `docs/user/operation.md` |
+| 18 | `docs/dev/**`, `internal/api/**`, `internal/assistant/**`, `cmd/fanind/**`, `docs/user/api.md`, `internal/model/**`, `scripts/render/stream-types.json`, `internal/sched/**`, `pkg/faninmcp/**`, `internal/report/**`, `internal/owner/**`, `internal/ask/**`, `internal/notify/**`, `internal/intake/**`, `internal/assistantmcp/**`, `internal/store/**`, `internal/analysis/**`, `cmd/fanin/cmd_workermcp.go`, `internal/prompt/**`, `docs/user/operation.md` |
+| 19 | `internal/api/web/**`, `internal/api/renderfixture/**`, `internal/api/testdata/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/design-concept.md`, `docs/dev/design-concept/**`, `docs/dev/scenarios/UI-web-ui-render.md`, `docs/dev/spec/assistant.md`, `docs/dev/scenarios/AS-assistant.md`, `docs/dev/scenarios.md` |
+| 20 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/api.md`, `scripts/render/**`, `docs/dev/design-concept.md`, `docs/dev/design-concept/**`, `docs/dev/scenarios/**`, `internal/intake/**`, `internal/assistant/toolbox*.go`, `internal/store/assistant*.go`, `internal/store/proposal.go`, `internal/store/taskattachment.go`, `docs/user/operation.md`, `docs/dev/scenarios.md` |
+| 22 | `docs/dev/**`, `internal/api/**`, `internal/assistant/classify*.go`, `cmd/fanind/**`, `docs/user/api.md`, `internal/model/event*.go`, `internal/model/attrs*.go`, `scripts/render/**`, `internal/model/actor.go`, `internal/store/**`, `internal/ownermcp/**`, `internal/queuemcp/**`, `internal/apimcp/**`, `cmd/fanin/**`, `internal/model/stats*.go`, `internal/assistant/recommend*.go`, `docs/user/operation.md` |
+
 ### 1. `feat(model)`: assistant rows, events, lane and limit constants
 
 - Model: sonnet. Constants, one migration and store methods in the pattern of `confirmations`. Lane: backend.
-  Needs: OR 2.
+  Needs: OR 2, OR 9 (`internal/owner/proposal.go`).
 - Allowed: events; `internal/model/assistant*.go`, `internal/model/proposal.go`, `internal/model/task.go`,
   `internal/model/owner.go`, `internal/model/lane_slot.go`, `internal/model/wait_class.go`,
   `internal/model/waiting.go`, `internal/model/liveness.go`, `internal/model/stats_stats.go`,
@@ -1420,9 +1447,9 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/assistant/testdata/probe/**`, `internal/store/assistant*.go`, `internal/api/assistant_engine_routes.go`,
   `cmd/fanin/cmd_assistant.go`.
 - Builds: `Probe`, the fixture Toolbox, the row and event, the route (202, `probing`, 409 for a second probe), the
-  probe of a `cli` engine through `Toolbox.BindProbe`, and `fanin assistant probe <name>`, with `Bash(fanin assistant
-  *)` in the worker deny list: this slice creates the command. A probe's sink books each request and its `Admit` is
-  the engine's, as a turn's (AS-68).
+  probe of a `cli` engine through `Toolbox.BindProbe`, and `fanin assistant probe <name>` (it reads the result from
+  the event log), with `Bash(fanin assistant *)` in the worker deny list: this slice creates the command. A probe's
+  sink books each request and its `Admit` is the engine's, as a turn's (AS-68).
 - Failure paths: each case failing; an engine that errors; an external engine with `external: off`; a probe at
   the cost limit; a config change after a passed probe.
 - Acceptance: AS-66, AS-67, the probe row of AS-60.
@@ -1441,7 +1468,8 @@ control, or a change to scheduling or to one transaction over many commands.
   the stream with replay; stop, again, wrong; the thread's engine route; the strip; the prune step in the daily
   retention pass, before and apart from the event prune; the idle close in the reconcile pass;
   `assistant_marked_wrong` with the turn's engine, on the first call; the read of `AnalysesOfThread`. Also: the thread
-  read with every field "Threads and turns" names for a turn and a proposal, the answer as typed blocks; the title;
+  read with every field "Threads and turns" names for a turn and a proposal, except those of a change set (ops, groups,
+  dry run, dropped ops, per-project results), which slice 15 adds; the answer as typed blocks; the title;
   the 400 and 409 answers of the engine route and of `again`; a `doc` reference renders as unknown until slice 21; the
   resolver gives the prompt builder of slice 7 its typed references and wrong notes.
 - Failure paths: each refused credential of AS-2; a message to a closed thread; a running turn (409); an unknown id; a
@@ -1453,7 +1481,7 @@ control, or a change to scheduling or to one transaction over many commands.
 ### 11. `feat(owner)`: assistant settings
 
 - Model: opus. It builds the path every owner setting takes into the scheduler and the runner; a wrong order leaves
-  the scheduler on an old value. Lane: backend. Needs: 2, 9, AU 10.
+  the scheduler on an old value. Lane: backend. Needs: 2, 9, 10 (the turn routes that answer 409), AU 10.
 - Allowed: routes, cli; `internal/owner/settings*.go`, `internal/api/settings*.go`, `internal/assistant/settings*.go`,
   `internal/assistant/select*.go`, `internal/assistant/runner*.go`, `internal/store/owner_setting*.go`,
   `internal/config/**`, `internal/reload/**`, `internal/api/config_route.go`, `internal/api/assistant_routes*.go` (the
@@ -1481,7 +1509,8 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/owner/proposal*.go`, `internal/assistant/proposable*.go`, `internal/assistant/toolbox*.go`,
   `internal/store/owner_setting*.go`, `internal/config/**`, `internal/reload/**`, `internal/sched/**` (the readers of
   the two keys), `internal/pick/**`, `internal/api/project_limit_routes.go`, `internal/api/snapshot*.go`,
-  `internal/api/board.go`, `cmd/fanin/cmd_limit.go`, `cmd/fanin/cmd_config.go`, `docs/dev/spec/config.md`,
+  `internal/api/board.go`, `internal/store/migrations/` (the next free number: the previous value on the row),
+  `cmd/fanin/cmd_limit.go`, `cmd/fanin/cmd_config.go`, `docs/dev/spec/config.md`,
   `docs/dev/spec/sched-admission.md`, `docs/dev/spec/owner.md`, `docs/user/configuration.md`.
 - Builds: "Project limits as owner settings" above: the two commands as changes of `Service.SetOwner`,
   `config.ApplyLimits` as the second overlay, `Project.LimitSource` and `LimitError` with the scheduler's refusal to
@@ -1536,10 +1565,11 @@ control, or a change to scheduling or to one transaction over many commands.
 ### 15. `feat(owner)`: the change set
 
 - Model: opus. Many commands in one transaction, a dry run that must equal the scheduler's rule, an inverse.
-  Lane: backend. Needs: 4 (2 and 3 through it).
+  Lane: backend. Needs: 4 (2 and 3 through it), 10 (the thread read that serves the set).
 - Allowed: routes; `internal/changeset/**`, `internal/owner/**`, `internal/assistant/toolbox*.go`,
   `internal/assistant/proposable*.go`, `internal/assistantmcp/**`, `internal/api/changeset_routes.go` (`rebase`),
   `internal/api/proposal_routes.go` (`take` gains `ops`, `undo` gains `project`; slice 3 built both routes),
+  `internal/api/assistant_routes*.go` (the change set fields of the thread read, the 409 of a thread delete),
   `internal/intake/**` (the checks of `add` and `scope`), `internal/model/queue_batch.go`,
   `internal/model/task_edit.go` (`EditFieldScope`), `internal/api/snapshot_piles.go` and `internal/store/ready.go`
   (the readiness port), `internal/store/tx*.go`, `internal/store/queue_revision.go`, `internal/store/task_edit.go`,
@@ -1549,8 +1579,9 @@ control, or a change to scheduling or to one transaction over many commands.
   rule applied when the mark `applying` clears, `changeset.State` over all projects, every cell of the state and
   action table, the mark `applying` and the repair of an interrupted apply at daemon start, Undo per project, Dismiss
   of a rest; the request fields `ops` and `project`. Also: the readiness port and its wiring; the stored dry run and
-  dropped ops; the migration that extends the queue revision trigger; `EditFieldScope`; the served ops with `before`,
-  `after` and `needs`, and `undoable` per project with its reason; the 400 of an empty selection; the 409 of a thread
+  dropped ops; the migration that extends the queue revision trigger; `EditFieldScope`; the change set fields of the
+  thread read: the ops with `before`, `after` and `needs`, the groups, the stored dry run, the dropped ops and the
+  per-project results, each with `undoable` and its reason; the 400 of an empty selection; the 409 of a thread
   delete during an apply.
 - Failure paths: every `Check` rule; a thread closed and a task marked done while an apply runs (the row is settled
   when the mark clears); a re-check from `stale` that leaves one project without ops and one with (`open`); a failing
@@ -1616,7 +1647,8 @@ control, or a change to scheduling or to one transaction over many commands.
   not read-only); a result directory behind a symlink; a remote host where `result/` cannot be created (the run does
   not start); an adapter given `ReadOnly` without settings refuses the spec; an unreadable lane read starts no lane
   task and leaves the project fills alone; a restart with a live analysis keeps the slot row and resumes as any run.
-- Acceptance: AS-76 to AS-83, the snapshot, status and why parts of AS-84.
+- Acceptance: AS-76 to AS-83 (AS-79 without the refusal of an `opencode` project, which comes with 18), the snapshot,
+  status and why parts of AS-84.
 
 ### 18. `feat(sched,mcp)`: the analysis result
 
@@ -1635,19 +1667,21 @@ control, or a change to scheduling or to one transaction over many commands.
   `internal/api/task_read.go`, `internal/api/attention.go`, `internal/prompt/**`, `docs/dev/spec/worker-contract.md`,
   `docs/dev/spec/owner.md`, `docs/dev/spec/prompt.md`, `docs/user/operation.md`, `internal/store/migrations/` (the
   next free number).
-- Builds: the start from a proposal, with `origin_thread` on `intake.TaskRequest` and the refusal of an `opencode`
-  project; the three worker tools with their routes and goldens; the result question with the attention kind
+- Builds: the start from a proposal, with `origin_thread` on `intake.TaskRequest`, the check of the published
+  `analyses_per_day` in the take's transaction and the refusal of an `opencode` project at propose and take; the
+  three worker tools with their routes and goldens; the result question with the attention kind
   `wire.AttentionAnalysisResult` in `attentionOf`; `analysis_decisions` and the decision route; the result question's
   two options, run by the stuck question's code; `owner.ErrResultQuestion` for `resume`, `release` and `retry gate`;
   `analysis_parts` with the violation of an invalid part; the follow-up cards; settling, closing the question and the
   task.
 - Failure paths: an invalid decision or set (contract violation); a sixth decision; a result without a file; a result
   without a typed part (`done`, no question); a follow-up card its check refuses; a result with only such cards
-  (`done`, no question); `mark done` on a `partly_applied` set; the fifth analysis of a day; a decision answered twice
+  (`done`, no question); `mark done` on a `partly_applied` set; the fifth analysis of a day, at propose and by taking a
+  fifth open card; a decision answered twice
   (the second answer holds) and one changed after its card exists (409); an answer with another option and `resume` on
   the result question (refused, nothing recorded); `mark done` and `cancel` as answers; a result tool called by a run
   outside the lane (403).
-- Acceptance: AS-44 to AS-48.
+- Acceptance: AS-44 to AS-48, the `opencode` refusal of AS-79.
 
 ### 19. `feat(ui)`: the analysis result page and the lane in Queue
 
@@ -1680,14 +1714,17 @@ control, or a change to scheduling or to one transaction over many commands.
   `picture-<n>.<png|jpg|webp>` from the checked type, so it passes `model.ParseAttachmentName` and two uploads never
   share a task's attachment name. `again` gives the new turn copies of the old turn's files. Also: the composer's
   picture button and removable file chip, the pictures on the owner message, and the draft's pictures in the prefilled
-  form.
+  form. Both load from `GET .../threads/{id}/files/{file}`, an owner read by the file's id with the checked type as
+  `Content-Type`; the draft's `files` are served with their ids. The page's CSP (`img-src 'self'`) covers it.
 - Failure paths: a wrong type behind a right name; too large; a fifth file; a file of another thread in a message and
-  in a draft; a file sent twice; an upload to a closed thread.
-- Acceptance: the upload half of AS-12, the files part of AS-8.
+  in a draft; a file sent twice; an upload to a closed thread; a read of an unknown file or one of another thread (404)
+  and with the turn, operator or queue token (refused).
+- Acceptance: the upload and read half of AS-12, the files part of AS-8.
 
 ### 21. `feat(docs)`: the docs tool
 
-- Model: sonnet. An embed and a plain text search over headings. Lane: backend. Needs: 4.
+- Model: sonnet. An embed and a plain text search over headings. Lane: backend. Needs: 4, 10 (the reference resolver
+  and the renderer).
 - Allowed: `docs/dev/embed.go`, `docs/user/embed.go`, `internal/assistant/docs*.go`, `internal/assistant/toolbox*.go`,
   `internal/assistant/refs*.go`, `internal/assistant/render*.go`, `internal/assistant/testdata/**`,
   `internal/assistantmcp/**`, `cmd/fanind/**` (wiring).
@@ -1731,10 +1768,10 @@ control, or a change to scheduling or to one transaction over many commands.
 - 5 has no predecessor. 1 and 2 follow their OR and AU predecessors. Then 3, 4, 6, 7 in a row: after 7 a turn
   runs on the `cli` engine behind the interface, against the fake in tests.
 - 8, then 9 add the second engine and the probe; no engine is selectable before 9 (AS-67), so 9 is needed for the
-  first real turn. 11 follows 9 and builds the path of an owner setting, so 12 follows 11.
+  first real turn. 11 follows 9 and 10 and builds the path of an owner setting, so 12 follows 11.
 - 10, 11, 12, 13 and 14 make it usable, in this order: cases 1, 2, 3, 5, 6 and 8 (12 serves the limit card of 14).
-- 15 to 19 add the change set, the lane and the result: case 4. 17 needs only 1 and 2 (not 5, and not 11: it
+- 15 to 19 add the change set (after 10), the lane and the result: case 4. 17 needs only 1 and 2 (not 5, and not 11: it
   reads the published config) and can start early; 12 and 17 both change `internal/sched`, so they do not run side by
   side. 20 adds the screenshot of case 7.
-- 21 runs any time after 4, 22 any time after 10 and 11, 23 last of its three (11, 12, 22). 22 shows whether the
+- 21 runs any time after 10, 22 any time after 10 and 11, 23 last of its three (11, 12, 22). 22 shows whether the
   terminal agent is replaced and feeds the measuring rule; it should not wait for the UI slices.
