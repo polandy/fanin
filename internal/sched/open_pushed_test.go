@@ -9,7 +9,9 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -170,4 +173,114 @@ func TestOpenPushed(t *testing.T) {
 			t.Errorf("prompts = %d, want none: the worker is never nudged", n)
 		}
 	})
+}
+
+// see SCENARIOS MG-39, GT-1
+func TestPushedPRMerges(t *testing.T) {
+	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
+	rig := func(t *testing.T) *mergeRig {
+		t.Helper()
+		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{"feat: first\n"}))
+	}
+	merged := func(t *testing.T, r *mergeRig) {
+		t.Helper()
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if r.logged(stepFailed)() {
+			t.Errorf("a step failed, want none:\n%s", r.logs.String())
+		}
+	}
+
+	t.Run("MG-39_the_PR_fanind_opened_for_a_pushed_branch_merges_after_a_second_gate_read", func(t *testing.T) {
+		r := rig(t)
+		var gated, atMerge atomic.Int64
+		r.m.during = func() { atMerge.Store(int64(r.f.prReads())) }
+		r.start()
+		run := r.startPR("a1", "")
+		held, release := r.f.holdRead(func(forge.PR) bool { return true })
+		r.report(run, pushed)
+		r.await(held)
+		gated.Store(int64(r.f.prReads()))
+		release()
+		r.until(r.taskIn("a1", model.TaskDone))
+		merged(t, r)
+		if got := atMerge.Load() - gated.Load(); got != 1 {
+			t.Errorf("PR reads between the head check and the merge = %d, want 1: the re-gate", got)
+		}
+	})
+
+	t.Run("MG-39_a_pushed_PR_whose_checks_were_pending_merges_once_green", func(t *testing.T) {
+		r := rig(t)
+		r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
+		r.f.answer(pendingPR())
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, pushed)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.f.answer(greenPR())
+		r.armGateTimer("a1")
+		r.until(r.taskIn("a1", model.TaskDone))
+		merged(t, r)
+	})
+
+	t.Run("MG-39_a_restart_resumes_the_merge_of_a_pushed_PR", func(t *testing.T) {
+		r := rig(t)
+		r.questions = nil
+		r.start()
+		run := r.startPR("a1", "")
+		r.stop()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, pushed); err != nil {
+				return err
+			}
+			if err := tx.SetRunState(ctx, run.ID, model.RunReported, ""); err != nil {
+				return err
+			}
+			if err := tx.SetTaskPR(ctx, "a1", prNumber); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskGating, GatingDetail)
+		})
+		r.restartWith(func(*fakeRuntime) {})
+		r.until(r.taskIn("a1", model.TaskDone))
+		merged(t, r)
+	})
+}
+
+// see SCENARIOS MG-39
+func TestMergePR(t *testing.T) {
+	run := func(id model.RunID, kind model.ResultKind, pr int) model.Run {
+		r := model.Run{ID: id, TaskID: "a1"}
+		if kind != "" {
+			r.Result = &model.Result{Kind: kind, PR: pr}
+		}
+		return r
+	}
+	cases := []struct {
+		name   string
+		taskPR int
+		runs   []model.Run
+		want   int
+	}{
+		{"MG-39_a_done_pr_wins_over_the_task_PR", prSecond, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prNumber},
+		{"MG-39_a_pushed_run_takes_the_task_PR", prNumber, []model.Run{run("r1", model.ResultPushed, 0)}, prNumber},
+		{"MG-39_a_blocked_run_after_a_pushed_one_takes_the_task_PR", prNumber,
+			[]model.Run{run("r1", model.ResultPushed, 0), run("r2", model.ResultBlocked, 0)}, prNumber},
+		{"MG-39_a_run_without_a_result_takes_the_task_PR", prNumber, []model.Run{run("r1", "", 0)}, prNumber},
+		{"MG-39_a_blocked_run_alone_names_no_PR", prNumber, []model.Run{run("r1", model.ResultBlocked, 0)}, 0},
+		{"MG-39_a_pushed_run_without_a_task_PR_names_none", 0, []model.Run{run("r1", model.ResultPushed, 0)}, 0},
+		{"MG-39_a_task_without_a_run_names_none", prNumber, nil, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, pr, ok := mergePR(model.Task{ID: "a1", PR: c.taskPR}, c.runs)
+			if pr != c.want || ok != (c.want > 0) {
+				t.Fatalf("mergePR = #%d, %t, want #%d", pr, ok, c.want)
+			}
+			if ok && got.ID != c.runs[len(c.runs)-1].ID {
+				t.Errorf("run = %s, want the newest", got.ID)
+			}
+		})
+	}
 }
