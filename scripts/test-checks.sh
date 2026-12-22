@@ -607,8 +607,13 @@ expect_out "start-ready: a server that exits at start fails fast with its exit s
   "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
 expect_out "start-ready: a server that exits at start shows its log" "bind: address already in use" \
   "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
-expect_out "start-ready: a server that never listens times out with its log" "still starting" \
-  "$sr" 1 "listening on" "$tmp/hang.log" sh -c 'echo still starting; exec tail -f /dev/null'
+# The first look at the log waits for the server's line: the 1 s deadline can pass at once, SECONDS counts whole seconds.
+mkdir -p "$tmp/sr-bin" && mkfifo "$tmp/sr-printed"
+printf '#!/bin/sh\n[ -e "%s/sr-seen" ] || { read -r _ < "%s/sr-printed"; : > "%s/sr-seen"; }\nexec "%s" "$@"\n' \
+  "$tmp" "$tmp" "$tmp" "$(type -P grep)" > "$tmp/sr-bin/grep"
+chmod +x "$tmp/sr-bin/grep"
+expect_out "start-ready: a server that never listens times out with its log" "still starting" env PATH="$tmp/sr-bin:$PATH" \
+  "$sr" 1 "listening on" "$tmp/hang.log" sh -c "echo still starting; echo > '$tmp/sr-printed'; exec tail -f /dev/null"
 if pid=$("$sr" 50 "listening on" "$tmp/up.log" sh -c 'echo "listening on http://127.0.0.1:1/ui/"; exec tail -f /dev/null') && kill -0 "$pid" 2>/dev/null; then
   echo "ok   start-ready: a listening server is ready and keeps running"
   kill "$pid"
