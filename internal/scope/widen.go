@@ -209,6 +209,9 @@ func (f WidenFacts) checkCaps() Refusal {
 	return ""
 }
 
+// ExactFile reports whether p names one file: no glob and no directory.
+func ExactFile(p string) bool { return exactFile(p) }
+
 // Added lists the files of paths no entry of allowed holds yet, each once, in input order.
 func Added(allowed, paths []string) []string {
 	var out []string
