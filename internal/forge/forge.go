@@ -191,6 +191,44 @@ type PRCloser interface {
 	ClosePR(ctx context.Context, repo string, number int, comment string) error
 }
 
+// ErrNoAutoMerges is a project whose forge cannot read and restore a PR's auto-merge setting (SCENARIOS MG-38).
+var ErrNoAutoMerges = errors.New("forge: forge cannot restore a PR's auto-merge")
+
+// MergeMethod is how a forge lands a PR.
+type MergeMethod string
+
+// The merge methods.
+const (
+	MethodSquash MergeMethod = "SQUASH"
+	MethodMerge  MergeMethod = "MERGE"
+	MethodRebase MergeMethod = "REBASE"
+)
+
+// AutoMerge is the auto-merge setting of a PR.
+type AutoMerge struct {
+	Method MergeMethod
+	// Subject and Body are the commit message it was set with; nil leaves it to the forge.
+	Subject, Body *string
+}
+
+// BotPR is an open pull request a bot opened.
+type BotPR struct {
+	Number     int
+	BaseBranch string
+	// Auto is the auto-merge setting; nil when auto-merge is off.
+	Auto *AutoMerge
+}
+
+// AutoMerges switches the auto-merge of bot PRs off and restores it (see SCENARIOS MG-38).
+type AutoMerges interface {
+	// BotPRs lists the open pull requests of repo that a bot opened.
+	BotPRs(ctx context.Context, repo string) ([]BotPR, error)
+	// DisableAutoMerge switches auto-merge off on one PR.
+	DisableAutoMerge(ctx context.Context, repo string, number int) error
+	// RestoreAutoMerge sets am on one PR again; the forge merges at once when the PR's requirements are met.
+	RestoreAutoMerge(ctx context.Context, repo string, number int, am AutoMerge) error
+}
+
 // Workflows reads a repo's CI workflow runs (see SCENARIOS DR-1).
 type Workflows interface {
 	// LatestRun returns the newest run of the workflow file on sha; ErrNotFound when it has none yet.

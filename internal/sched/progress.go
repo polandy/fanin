@@ -204,7 +204,7 @@ func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 		if t.TaskID != "" {
 			pr.armed[t.TaskID] = append(pr.armed[t.TaskID], t)
 		}
-		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
+		if t.Kind != TimerCIHold && t.Kind != TimerBaseWatch && t.Kind != TimerReleaseHold && t.Kind != TimerBotHold && t.Kind != TimerAutoResume && t.Kind != TimerSpawnRetry && t.Kind != TimerStateBudget && ownTimer(t.Kind) {
 			pr.timers[t.TaskID] = append(pr.timers[t.TaskID], t)
 		}
 	}

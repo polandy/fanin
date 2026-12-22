@@ -18,6 +18,9 @@ with `net/http` (see Gitea below).
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
 | `EnableAutoMerge(req)` | `gh pr merge n --repo R --squash --auto --subject S --body B --match-head-commit SHA` |
+| `BotPRs(repo)` | `gh pr list --repo R --state open --limit 1000 --json number,author,baseRefName,autoMergeRequest`, the entries with `author.is_bot`. GitHub only, with the next two: optional interface `forge.AutoMerges`, for the bot hold (MG-38) |
+| `DisableAutoMerge(repo, n)` | `gh pr merge n --repo R --disable-auto` |
+| `RestoreAutoMerge(repo, n, am)` | `gh pr merge n --repo R --squash\|--merge\|--rebase --auto [--subject S] [--body B]`; no head is bound, as in the setting it restores, and gh merges at once when the requirements are met |
 | `Comments(repo, n)` | `gh api --paginate repos/R/issues/n/comments --jq '.[] \| {id, body, html_url} \| @json'`, one JSON object per line; GitHub only, for the review |
 | `PostStatus(st)` | `gh api --method POST repos/R/statuses/SHA -f state= -f context= -f description= [-f target_url=]` |
 | `SquashMerge(req)` | view, then `gh pr merge n --repo R --squash --subject S --body B --match-head-commit SHA` |
@@ -158,6 +161,11 @@ credentials, query or fragment and an empty token are refused.
 - HTTP 404 wraps `ErrNotFound`; transport failures and HTTP 429, 502, 503 and 504 wrap `ErrNetwork`; 401 and
   403 point at the token. Gitea merges are not retried (MG-6 retries on GitHub only); the merge always sets
   `delete_branch_after_merge`.
+
+The Gitea client does not implement `forge.AutoMerges` (MG-38): the API can cancel a scheduled merge but does not show
+its style or message, so it could not be restored exactly. fanind answers `forge.ErrNoAutoMerges` for such a project.
+Bot PRs on Gitea are therefore not held: one with a scheduled merge still merges during a `ci` or `release` hold. The
+deps module of [ADR-0011](../adr/0011-input-modules.md), which is to gate bot PRs, is designed but not built.
 
 `OpenBranch(repo, base, branch)` handles a `PUSHED <branch>` (SCENARIOS GT-1): a branch outside
 `[A-Za-z0-9._/-]`, with `..`, a leading `-` or `/`, a trailing `/`, or the base itself is refused before any call.
