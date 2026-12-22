@@ -1,5 +1,6 @@
 // The update banner (docs/dev/spec/ui.md "Update banner"): offers a reload when the daemon's build is not the page's.
 const CHECK_MS = 60 * 1000;
+const NOT_FOUND = 404;
 // UNKNOWN_COMMIT is version.CommitUnknown: a build that cannot be told apart from another one.
 const UNKNOWN_COMMIT = 'unknown';
 
@@ -31,7 +32,7 @@ export function buildWatch(url) {
       if (!h.commit) {
         resp = await fetch(url + '/detail');
         if (resp.ok) h = await resp.json();
-        else if (resp.status !== 404) return;
+        else if (resp.status !== NOT_FOUND) return;
       }
       if (!footer.textContent) footer.textContent = ['build', h.version, h.commit].filter(Boolean).join(' ');
       if (!h.commit || h.commit === UNKNOWN_COMMIT) return;
