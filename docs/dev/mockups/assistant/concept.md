@@ -235,7 +235,9 @@ labelled "why the assistant suggests it". The reason cannot change the line that
 - `stale`: the guard no longer holds. The card names what changed ("shop-431 was resumed by fanin at 14:05") and
   runs nothing. "Look again" re-reads by code and either re-opens the card with the new guard (the command is still
   valid and means the same) or closes it as "no longer needed".
-- `refused`: the command's own check refused; its message, unchanged.
+- `partly applied` (change set only): applied in some projects, refused in others, one line per project. The applied
+  ones keep their Undo; for the rest there are Re-check and Dismiss.
+- `refused` (single commands): the command's own check refused; its message, unchanged.
 - `dismissed`, `expired` (the thread closed).
 
 A second tap on a taken card answers the first result: taking is idempotent.
@@ -244,9 +246,9 @@ A second tap on a taken card answers the first result: taking is idempotent.
 
 Case 4 ends in about 80 queue changes. One card carries them.
 
-- **What it holds.** Ops of a closed list: move, priority, lane (the three queue commands of the UI), change the waits (`after`), change the scope
-  (`allowed_paths`), change the model, add a task. Grouped by project and by purpose; a group can hang on a
-  decision of the analysis ("only if you said yes to 2").
+- **What it holds.** Ops of a closed list: move, priority, lane (the three queue commands of the UI), change the waits
+  (`after`), change the scope (`allowed_paths`), change the model, add a task. Grouped by project and by purpose; a
+  group can hang on a decision of the analysis ("only if you said yes to 2").
 - **No go and no cancel inside.** A cancel is its own card under the set (a follow-up card of the
   analysis), each with the second confirmation. A set
   that needed the confirm credential once for 80 changes would turn ADR-0023 into a formality.
@@ -258,12 +260,14 @@ Case 4 ends in about 80 queue changes. One card carries them.
   follows it: unticking the one unticks its dependents and says so. The button always names the count: "Apply 61
   of 82". The dry run is run again for the ticked part before it applies.
 - **Apply** is one transaction per project: all ticked ops of a project apply or none does. A set over two projects
-  says "applied in shop, refused in docs-site: ..." when they differ; it never reports a mixed project.
+  says "applied in shop, refused in docs-site: ..." when they differ; it never reports a mixed project. The card is then
+  "partly applied" until the owner re-checks and applies the rest, or dismisses it; what was applied stays applied
+  and keeps its Undo.
 - **Stale.** The card stores each project's queue revision. When a queue moved, the card goes stale and names the
   difference: "The queue of shop moved since 14:02: 2 tasks started, 1 merged. 79 of 82 changes still apply."
-  **Re-check** is code, not the model: it drops the ops whose task left the queue, runs the dry run again and
-  re-opens the card with the new revision and the dropped ops listed. It never invents an op. "Ask again" starts a
-  turn instead.
+  **Re-check** is code, not the model: it drops the ops whose task left the queue and those the check still refuses,
+  each with its reason, runs the dry run again and re-opens the card with the new revision and the dropped ops listed.
+  It never invents an op. "Ask again" starts a turn instead.
 - **Undo.** Moves, priorities, lanes, waits, scopes and models have an inverse; it is guarded by the revision the
   apply left, as the queue's Undo is today (UI-R31). The card shows "Undo (the queue is unchanged since)" until the
   queue moves, then "Undo is gone: a task started at 14:20". Added tasks have no one-tap undo: undoing them is a
@@ -301,10 +305,11 @@ Two further rules:
   inside the daemon. Both paths run the same table, caps, redaction and request checks, and a test compares them
   case by case. A weaker model gets the same tools and the same cards, not a looser set.
 - **The CLI process.** Started through `runtime.Runner` on the control host, outside the worker slots, in an empty
-  directory, with the built-in tools off and one MCP server. Its environment is that of every child process of fanind
-  (`PATH`, `HOME` and the like, no secret) plus the turn token and the daemon URL. The one
-  exception: when the owner attached a picture, the directory holds that file and the process may read
-  files of that directory, nothing else.
+  directory, with the built-in tools off and one MCP server. A call outside that is denied, not asked for, and none of
+  the owner's own CLI settings, hooks or memory files is loaded. Its environment is that of every child process of
+  fanind (`PATH`, `HOME` and the like, no secret) plus the turn token and the daemon URL. The one exception: when the
+  owner attached a picture, the directory holds that file and the process may read files of that directory, nothing
+  else.
 
 "Never" is the absence of a tool and a route, not a sentence in the prompt. The prompt carries no permission.
 
@@ -324,8 +329,8 @@ parallel?" and "why is CI slow?" are of that kind.
   | What does it count against? | nothing of a project: not `max_parallel`, not `max_active_prs` (it opens no PR), not the fix lane |
   | Does it touch lane or overlap rules? | no: it is no holder of a serial project, of a path lane or of the disjoint check, and nothing waits on it |
   | How many at once? | one, across all projects; the next waits, oldest first, and says "waits on shop-512: the analysis lane is busy" |
-  | What may it do? | read only: read and search the checkout, `git log`, `git diff`, `git show`, and report its result. A push is refused by the hook and the route; a PR is a contract violation |
-  | The worker host is at its limit? | "on top of the project slots" is not "on top of the host": it waits ("waits for a free slot on the host") and takes the next free host slot after fix-lane tasks and before ordinary tasks |
+  | What may it do? | read only: read and search the checkout, `git log`, `git diff`, `git show`, and report its result. The CLI denies every other call by its permission mode, not by the prompt; the one directory it can write to is that of its result file. A push is also refused by the hook and the route; a PR is a contract violation. It needs a Claude worker kind; the card is refused for an `opencode` project |
+  | All slots of the worker host are taken? | it starts all the same: fanind's count of a host is only the sum of its projects' slots, and the lane is one on top. It waits only while the host cannot be reached, and names the host |
   | The project is paused, held, or fanind drains? | it does not start, and says the same reason an ordinary task would |
   | The model quota is used up? | no start during the backoff; a live analysis is held like any worker run; the worker's own quota fallback applies. The assistant's fallback engines never run an analysis |
   | How long? | at most 45 minutes of wall time (`analysis_minutes`), then it ends failed; fanin does not start it again |
@@ -338,14 +343,13 @@ parallel?" and "why is CI slow?" are of that kind.
   **change set** whose groups can hang on a decision, and up to five **follow-up cards** for what a set may not hold: a
   cancel or a limit of the project. All are checked when reported, with the same check a card
   gets; an invalid part ends the analysis with a contract violation, as a missing result file does today.
-- **Result.** The task moves to "needs you" with one owner question ("Analysis ready"), which frees the lane. It
-  is in Needs you and pushes. A result with none of the three parts is a report only: the task is done and the owner
-  gets the link, nothing waits. The result page (`#task/<id>?section=result`) shows, in this order: the summary and
-  the report (the sandboxed result page), the decisions with Yes and No and the recommendation marked, then the
-  change set card. Answering a decision ticks or unticks its groups, by code. The follow-up cards appear under the set
-  once it is applied. The question closes when set, decisions and follow-up cards are settled, or by Mark done.
-  No model runs between the decisions
-  and Apply.
+- **Result.** The task moves to "needs you" with one owner question ("Analysis ready"), which frees the lane. It is in
+  Needs you and pushes. A result with none of the three parts is a report only: the task is done and the owner gets
+  the link, nothing waits. The result page (`#task/<id>?section=result`) shows, in this order: the summary and the
+  report (the sandboxed result page), the decisions with Yes and No and the recommendation marked, then the change set
+  card. Answering a decision ticks or unticks its groups, by code. The follow-up cards appear under the set once it is
+  applied; after a partial apply, once the rest is applied or dismissed. The question closes when set, decisions and
+  follow-up cards are settled, or by Mark done. No model runs between the decisions and Apply.
 - **In the thread** one line follows the task: "Analysis shop-512 · running 6 min in the analysis lane" and later
   "Result ready". It is a join on the task's state when the thread is drawn. No model is called for it and no
   thread is updated by a timer.
@@ -472,11 +476,11 @@ carry instructions.
 | use a weaker engine to get past the rules | the rules are not in the model: every engine has the same tools, and every card passes the same checks in code |
 | pass through a card into a worker | only text the owner submitted through a form reaches a worker; a card of a turn that read outside text carries the line "This turn read text from outside fanin (PR #212). Check the target." |
 
-**Secrets.** The CLI process has no shell, no file access beyond an attached picture and none of fanind's secrets in its
-environment, only its own turn token; a local or hosted model has no process on the owner's hosts at all. The key of a hosted engine is a daemon
-secret and is in no read. Read tools serve no value of a `*_env` key, no token and no notifier target. The owner's own message runs
-through the redaction before it is stored: a token-like string is replaced and the composer says "A secret-like
-string was removed".
+**Secrets.** The CLI process has no shell, no file access beyond an attached picture and none of fanind's secrets in
+its environment, only its own turn token; a local or hosted model has no process on the owner's hosts at all. The key
+of a hosted engine is a daemon secret and is in no read. Read tools serve no value of a `*_env` key, no token and no
+notifier target. The owner's own message runs through the redaction before it is stored: a token-like string is
+replaced and the composer says "A secret-like string was removed".
 
 **A tap on a card that changed underneath.** The guard is checked inside the command's transaction, not in the
 browser. A mismatch is `stale` and runs nothing. A card that was open for an hour behaves like one opened a second
@@ -536,11 +540,11 @@ a short list of tasks.
    answers with a position first, then the reasons for and against, what exists already, and what it would cost.
    If the owner keeps the idea: a card "New task: concept for X" with a draft that states the question, the
    constraints said in the thread and what to deliver. The form opens prefilled. Mockup: Idea.
-4. **A process question.** The turn says what the queue shows today (which tasks collide on paths, by the scope
-   and conflict data it can read) and that a real answer needs the repository: card "Start analysis". The analysis
-   runs in the analysis lane, beside the project's slots. Its result waits in Needs you: a report page, three yes/no decisions with recommendations, and one
-   change set of 82 ops whose groups follow the decisions. Apply, partial approval, stale and Undo as above.
-   Mockup: Analysis, Result, Stale card.
+4. **A process question.** The turn says what the queue shows today (which tasks collide on paths, by the scope and
+   conflict data it can read) and that a real answer needs the repository: card "Start analysis". The analysis runs in
+   the analysis lane, beside the project's slots. Its result waits in Needs you: a report page, three yes/no decisions
+   with recommendations, and one change set of 82 ops whose groups follow the decisions. Apply, partial approval,
+   stale and Undo as above. Mockup: Analysis, Result, Stale card.
 5. **A rule in passing.** "At most two tasks at once in shop, and branches stay in sync with main." The turn
    answers the question at hand and adds: "That sounds like two rules. They are not kept unless you keep them."
    Card one: a **limit**, `shop: max parallel 3 → 2`, an owner setting that wins over the config file and has
@@ -551,9 +555,10 @@ a short list of tasks.
 7. **A bug in half a sentence, with a screenshot.** The picture is stored with the thread. The turn looks for an
    open task that matches, shows it if there is one, and drafts a bug task: what was seen, where (from the context
    chip), what is a guess (marked as a guess), the picture attached. The form opens prefilled.
-8. **Disagreement.** Owner wrong: "Cancel shop-431, it is stuck" while it is gating and green. The answer says so
-   with the gate link, then gives the go card it recommends and the cancel card marked "not recommended". Assistant wrong: the owner taps "This is wrong", writes "the hold was lifted
-   yesterday"; the turn reads again, corrects itself, and both answers stay visible.
+8. **Disagreement.** Owner wrong: "Cancel shop-431, it is stuck" while it is gating and green. The answer says so with
+   the gate link, then gives the go card it recommends and the cancel card marked "not recommended". Assistant wrong:
+   the owner taps "This is wrong", writes "the hold was lifted yesterday"; the turn reads again, corrects itself, and
+   both answers stay visible.
 
 ## The views
 
@@ -565,8 +570,9 @@ All follow the UI rules: tokens and type scale of `style.css`, 44 px targets on 
   proposes. You tap."
 - **Thread** (`#assistant/<id>`): the turns; the composer at the bottom with the context chip, "Attach picture"
   and Send; while a turn runs, Stop in place of Send.
-- **States**: empty; streaming (activity lines, then text, `aria-busy`); done; stopped; error and quota with the
-  kept message, Retry and the offered engine; an answer by a fallback engine with its sentence; stale card; long thread (the counter, then the closed composer); closed thread.
+- **States**: empty; streaming (activity lines, then text, `aria-busy`); done; stopped; error and quota with the kept
+  message, Retry and the offered engine; an answer by a fallback engine with its sentence; stale card; long thread
+  (the counter, then the closed composer); closed thread.
 - **Result page** of an analysis: summary, report, decisions, change set.
 - **Every answer** carries its engine label; the composer has the engine choice of the thread.
 - **Queue**: the line of the analysis lane above the projects.
@@ -634,9 +640,10 @@ moves are in the markup and described above; they need a hand test when the view
    command the owner can read.
 3. **A permanent assistant that speaks up** when it sees something. Dropped by the frame: no polling, no second
    inbox, unbounded cost. What should speak up by itself is a trigger in code: the operator run and Needs you.
-4. **One long-lived model session per thread.** Faster follow-ups and a warm cache. Dropped for now: the thread
-   would live in a session file on the host, a restart or deploy would lose it, and it could not be capped,
-   redacted or pruned by the store. A faster first text is now the job of another engine behind the interface, by the measuring rule.
+4. **One long-lived model session per thread.** Faster follow-ups and a warm cache. Dropped for now: the thread would
+   live in a session file on the host, a restart or deploy would lose it, and it could not be capped, redacted or
+   pruned by the store. A faster first text is now the job of another engine behind the interface, by the measuring
+   rule.
 5. **Give the operator run a chat.** One model surface instead of two. Dropped: its count has the target 0 and it
    may act; a chat on it mixes an acting tier with free text from a person.
 6. **Let a turn apply "safe" changes itself** (a priority, a move). Fewer taps. Dropped by the frame, and because
@@ -688,8 +695,9 @@ moves are in the markup and described above; they need a hand test when the view
 22. A paid engine has a hard limit per 24 hours, checked before each request with the request's worst case.
     Unknown price or missing usage never counts as free.
 23. One engine failure switches nothing; three in a row within 30 minutes do, for 10 minutes.
-24. The analysis lane is beside the project slots, not beside the worker host's limit: on a full host it waits,
-    ahead of ordinary tasks and behind fix-lane tasks.
+24. The analysis lane is one slot on top of the project slots (owner decision 5) and reads no slot count of the host: at
+    most one run above it, one analysis at a time. Only an unreachable host, a pause, a hold, a drain or the quota
+    holds it.
 25. Only analyses a card started use the lane; other analysis tasks keep today's admission.
 26. A project that runs in path lanes refuses a limit setting that its lanes rule forbids; the card says so.
 
@@ -714,12 +722,13 @@ written to that rule: paths, order, names, limits, failure paths, acceptance che
 Each of these is settled in the spec by the recommendation, so no slice waits. The owner can overrule any of
 them before its slice is built.
 
-1. **A full worker host.** The lane is "on top of the project slots". Recommendation, as specified: it does not
-   exceed the host's own slot count; the analysis waits and goes ahead of ordinary tasks (slice 17). The other
-   reading, one more run than the host's limit, would be a constant in the same slice.
-2. **The ceiling of the daily cost limit** for a paid engine: 20 USD per engine in code, 2 USD in the example
+1. **The ceiling of the daily cost limit** for a paid engine: 20 USD per engine in code, 2 USD in the example
    config (slices 2 and 8).
-3. **Which analyses use the lane.** Recommendation, as specified: only those a card started. Sending every
+2. **Which analyses use the lane.** Recommendation, as specified: only those a card started. Sending every
    analysis task to the lane would change admission for milestones and the New task form (slice 17).
-4. **The default for external engines** is "Never"; the owner turns it on in Settings once an engine is
+3. **The default for external engines** is "Never"; the owner turns it on in Settings once an engine is
    configured (slice 11).
+4. **Forge reads in an analysis.** "Why is CI slow?" needs CI logs, but the approved list of what an analysis may do is
+   the checkout and three git commands. Recommendation, as specified: keep the list; the turn itself can read fanind's
+   CI statistics. If the first weeks show that logs are missing, add a read tool to the worker MCP
+   server, not a forge command to the shell (slice 17).

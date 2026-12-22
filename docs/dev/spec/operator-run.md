@@ -294,6 +294,11 @@ pattern; opus takes one that is a security boundary or changes scheduler behavio
 | 14 | `feat(ui)`: run list and run detail, the digest group, the reason and the chips | opus | a new view with a live state, proposals through the confirmation, four fixtures, phone and desktop | 10, 12, AU 16 | 44 to 46 |
 | 15 | `feat(stats)`: the measures and the Autonomy rows | sonnet | counts over typed events, as autopilot task 17 | 8, AU 17 | 42 |
 
+File names other plans build on ([assistant](assistant.md#slice-plan)): slice 2 creates `internal/model/proposal.go`
+(the type and its states) and `internal/store/proposal.go` (the table `proposals` and its methods) for the proposals
+and `internal/model/operator_run.go` and `internal/store/operator_run.go` for the runs; slice 9 creates
+`internal/owner/proposal.go` (propose and take).
+
 Slices 1 to 4 and 11 change nothing the owner did not have: 4 only records. The first model run is possible after
 7, in mode `propose` after 9. Slices 10 to 15 can run beside 8 and 9.
 
