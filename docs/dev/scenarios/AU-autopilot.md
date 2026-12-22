@@ -8,4 +8,5 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
   an error. A stop whose cause is `other` is the owner's: fanin does not answer it.
 - Source: —. Test: `internal/model/stopcause_test.go`, `internal/store/stop_cause_test.go`,
   `internal/owner/stop_cause_test.go`, `internal/sched/stopcause_lint_test.go`,
-  `internal/sched/ask_retryable_test.go`, `internal/ask/ask_test.go`. Mark: CHANGES (new).
+  `internal/sched/ask_retryable_test.go`, `internal/sched/plan_test.go`, `internal/shadow/apply_test.go`,
+  `internal/ask/ask_test.go`. Mark: CHANGES (new).
