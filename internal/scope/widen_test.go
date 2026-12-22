@@ -68,7 +68,7 @@ func TestCheckWidenSC4(t *testing.T) {
 		{"SC-5 directory", func(f *scope.WidenFacts) { f.Paths = []string{"docs/"} }, scope.RefusedNotFile},
 		{"SC-5 invalid path", func(f *scope.WidenFacts) { f.Paths = []string{"../a.go"} }, scope.RefusedNotFile},
 		{"SC-5 guard path", func(f *scope.WidenFacts) { f.GuardPaths = []string{"docs/user/**"} }, scope.RefusedGuard},
-		{"SC-5 workflow file", func(f *scope.WidenFacts) { f.Paths = []string{".github/workflows/ci.yml"} },
+		{"SC-5 workflow file", func(f *scope.WidenFacts) { f.Paths = []string{workflowFile} },
 			scope.RefusedWorkflow},
 		{"SC-5 gitea workflow file", func(f *scope.WidenFacts) { f.Paths = []string{".gitea/workflows/ci.yml"} },
 			scope.RefusedWorkflow},
@@ -127,6 +127,28 @@ func TestAddedSC4(t *testing.T) {
 	}
 }
 
+// see SCENARIOS SC-37
+func TestAddedPatternSC37(t *testing.T) {
+	const all, direct, dir = "docs/**", "docs/*", "docs/"
+	for _, tc := range []struct {
+		name, allowed, path string
+		added               bool
+	}{
+		{"SC-37_a_wider_glob_is_not_covered_by_a_narrower_one", direct, all, true},
+		{"SC-37_a_directory_is_not_covered_by_a_glob_of_its_direct_files", direct, dir, true},
+		{"SC-37_a_narrower_glob_is_covered", all, direct, false},
+		{"SC-37_the_same_glob_is_covered", direct, direct, false},
+		{"SC-37_the_same_character_class_is_covered", "docs/[ab].md", "docs/[ab].md", false},
+		{"SC-37_a_glob_below_an_owned_directory_is_covered", dir, all, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scope.Added([]string{tc.allowed}, []string{tc.path}); (len(got) == 1) != tc.added {
+				t.Errorf("Added(%s, %s) = %v, want added %v", tc.allowed, tc.path, got, tc.added)
+			}
+		})
+	}
+}
+
 // see SCENARIOS SC-30
 func TestProtectedSC30(t *testing.T) {
 	tests := []struct {
@@ -136,7 +158,7 @@ func TestProtectedSC30(t *testing.T) {
 		want  []string
 	}{
 		{"plain files", []string{aGo, "docs/dev/x.md"}, nil, nil},
-		{"workflow", []string{".github/workflows/ci.yml"}, nil, []string{".github/workflows/ci.yml"}},
+		{"workflow", []string{workflowFile}, nil, []string{workflowFile}},
 		{"gitea directory", []string{".gitea/"}, nil, []string{".gitea/"}},
 		{"verify script", []string{"scripts/verify.sh"}, nil, []string{"scripts/verify.sh"}},
 		{"check script", []string{"scripts/check-no-sleeps.sh"}, nil, []string{"scripts/check-no-sleeps.sh"}},
@@ -144,7 +166,7 @@ func TestProtectedSC30(t *testing.T) {
 		{"lint config", []string{".golangci.yml"}, nil, []string{".golangci.yml"}},
 		{"secret", []string{"secrets/a.yaml", "deploy/server.pem", ".env.prod"}, nil,
 			[]string{"secrets/a.yaml", "deploy/server.pem", ".env.prod"}},
-		{"scope config", []string{".claude/settings.json"}, nil, []string{".claude/settings.json"}},
+		{"scope config", []string{claudeSettings}, nil, []string{claudeSettings}},
 		{"guard glob over a directory", []string{"docs/"}, []string{"docs/user/**"}, []string{"docs/"}},
 		{"guard file", []string{codecov}, []string{codecov}, []string{codecov}},
 		{"feature map", []string{".claude/skills/verify-honeycomb/features/cull-grid.md"}, nil, nil},

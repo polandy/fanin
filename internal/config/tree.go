@@ -385,6 +385,9 @@ func (t tree) build() (Config, error) {
 		if err := validateShared(d.path, p.ScopeSharedPaths, p.DefaultAllowedPaths); err != nil {
 			return Config{}, err
 		}
+		if err := validateCompanions(d.path, p); err != nil {
+			return Config{}, err
+		}
 		p.Name = projectName(d.path)
 		p.applyRoles()
 		cfg.Projects = append(cfg.Projects, p)

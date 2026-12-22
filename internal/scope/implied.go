@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/loosen"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // Rule names why a file outside allowed_paths counts as in scope (SCENARIOS SC-21..SC-23).
@@ -38,7 +39,7 @@ const (
 )
 
 // ProtectedPaths are never implied, besides the project's guard paths, WorkflowDirs and CIGuardPaths.
-var ProtectedPaths = []string{".github/", ".gitea/", ".forgejo/", ".claude/", "Makefile", "secrets/", ".golangci*"}
+var ProtectedPaths = pathglob.ProtectedPaths
 
 // Registry maps an enum to the fixtures that list each of its values: a diff that adds a value to Type in File
 // implies Fixtures.

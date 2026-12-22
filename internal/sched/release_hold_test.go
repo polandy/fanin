@@ -115,7 +115,9 @@ func TestReleaseHold(t *testing.T) {
 		r, _, _ := releaseHoldRig(t, releasePR)
 		r.heldGreen()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold", hs)
 		}
@@ -130,7 +132,12 @@ func TestReleaseHold(t *testing.T) {
 		views.err = errPRView
 		views.mu.Unlock()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
 		r.advance(ReleaseHoldRecheck)
+		r.noBackground()
+		if !r.logged(ReleaseUnreadLog)() {
+			t.Errorf("log lacks %q", ReleaseUnreadLog)
+		}
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold: an unreadable PR is no verdict", hs)
 		}
