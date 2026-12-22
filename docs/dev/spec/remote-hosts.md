@@ -206,7 +206,15 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
 2. The branch must be exactly the run's registered branch: another branch, a refspec (`a:b`), a forced one (`+a`)
    or a full ref is `faninmcp.ErrPushRefused` (403 `forbidden`) naming the given and the run's branch and the
    fix. The run's own branch is refused the same way when it is the project's base, `main` or `master`, and so is a
-   run without a branch or of an unconfigured project. The Deliverer only ever gets the registered branch (RH-36).
+   remote run without a branch or a run of an unconfigured project. The Deliverer only ever gets the registered
+   branch (RH-36).
+
+   A local run's branch is otherwise stored only with its result, so a push of a local run without one reads the
+   branch checked out in the run's own worktree (`sched.WorktreeOf`). When it is exactly the named branch and not the
+   base, `main` or `master`, `sched.Pusher` stores it as the run's branch and delivers it. A detached head, an
+   unreadable or missing worktree, or another checked-out branch is refused, naming the named and the found branch
+   and telling the worker to push with `git push` and report `done_pr`. The worker's word alone never registers a
+   branch (RH-36).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
    A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
    (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`
