@@ -154,3 +154,19 @@ func TestRH22PushGuard(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS RH-22
+func TestRH22PushHeadsReadTheWorktreeOnItsHost(t *testing.T) {
+	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: pushAddr}}}
+	heads := pushHeads(cfg, testutil.NewRecordingRunner(t))
+	h, err := heads(hostBox)
+	if err != nil {
+		t.Fatalf("host box: %v", err)
+	}
+	if g, ok := h.(sched.GitBranchWork); !ok || g.Runner == nil {
+		t.Errorf("heads = %T, want sched.GitBranchWork with the host's runner", h)
+	}
+	if _, err := heads("gone"); !errors.Is(err, errNoPushHost) {
+		t.Errorf("unknown host: err = %v, want errNoPushHost", err)
+	}
+}
