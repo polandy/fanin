@@ -136,3 +136,14 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
 - Then: the reaper removes the run directory `RunDirRetain` after the task's last change, and the tail goes with it;
   the store holds no tail of the run.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/sched/runtail_test.go`. Mark: NEW.
+
+**SW-21**
+- Given: a branch `wip/<task>` on the project's origin whose task is `done`, `canceled`, superseded, or `failed` with no
+  automatic resume armed, with no live run.
+- Then: the reaper pass deletes the branch and appends one `wip_branch_deleted` event (a branch already gone records
+  nothing). An open PR on the branch, an open task that continues it (`branch: wip/<task>`), a `paused` or `needs_owner`
+  task, or a branch of no known task (logged once) keeps it. An unreadable branch or PR list deletes nothing; a failed
+  delete is logged and appends one `resource_kept` event per distinct error; the next pass tries again. No forge call
+  runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project.
+- Source: owner task fanin-1127 (2026-12-21): a replaced task's wip branch stayed on the forge. Test:
+  `internal/sched/sweep_wip_test.go`, `cmd/fanind/wipheads_test.go`. Mark: NEW.
