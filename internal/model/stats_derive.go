@@ -242,7 +242,10 @@ func runFacts(project string, task TaskID, ri RunInfo, ledger []LedgerRow) RunFa
 		}
 		b := row.Count.Billable()
 		r.BillableTokens += b
-		byModel[row.Model] += b
+		// Review and arbiter rows share the worker's run id and never name its model (SF-62).
+		if row.Phase.worker() {
+			byModel[row.Model] += b
+		}
 		switch row.Phase {
 		case PhaseImplementation:
 			r.Implementation += b

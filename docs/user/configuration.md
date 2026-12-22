@@ -43,10 +43,11 @@ redaction:                          # optional; added to the built-in filter of 
     - {match: 'ticket-(\d+)', replace: 'T-$1'}
 models:
   aliases:                          # optional; name a worker reports -> canonical model name
-    opus: claude-opus-5-5
+    opus: claude-opus-5-6
 prices:                             # optional; dated USD per million tokens, for the USD-eq
   - {model: claude-opus-5-5, from: 2026-11-01, input: 4, cache_write: 5, cache_read: 0.2, output: 20,
      checked: 2026-12-05}           # checked: optional; the day you last compared the price with the provider
+  - {model: claude-opus-5-6, from: 2026-12-21, input: 4, cache_write: 5, cache_read: 0.2, output: 20}
 subscription:                       # optional; the monthly fee you pay, prorated per day in Stats > Cost
   - {from: 2026-11-01, monthly_usd: 200}   # holds from its day until the next entry's; fee above 0, one per day
 stats:                              # optional; what the stats API judges against, every key optional

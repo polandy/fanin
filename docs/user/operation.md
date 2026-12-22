@@ -149,6 +149,7 @@ fanin task cancel t1 --replacement t7                               # tasks that
 fanin task cancel t1 --reason "obsolete" --confirm                  # ask and approve at once ($FANIN_CONFIRM_TOKEN)
 fanin task supersede t1 t7 --reason "redo"                         # failed or canceled t1 is replaced by t7
 fanin task add --project alpha --task "redo the gate" --replaces t1 # the new task supersedes t1
+fanin task resume t1 --note "the stub is the cause" # also hand the next run a note (once, in its prompt)
 fanin task resume t1 --reason "budget raised"                       # queue a paused, blocked or failed task again
 fanin task release t2 --reason "t1 is obsolete"                     # drop t2's waits on failed or canceled tasks
 fanin task release t2 --drop-after t1                               # drop only the wait on t1
@@ -173,6 +174,16 @@ fanin milestone list --project alpha                                # milestones
 fanin milestone show alpha-m1                                       # the report, the retro and the tasks
 fanin milestone close alpha-m1 --reason "goal dropped"             # close it and write the retrospective
 ```
+
+**New task** in the web UI header (behind "⋯" on a phone) queues a task without the CLI: project, model (the
+project's worker models, or the project default), priority, shape (PR, Analyze, Plan), the text, allowed paths, lane
+(lanes projects only) and the tasks it waits for. Allowed paths suggests the folders and files of the project's
+repository as you type (↑↓ and Enter, a folder opens, a file or **Add** makes a chip; globs work); a project on
+another host has no tree to browse, so type its paths. While you type, the **Intake check** panel shows what intake
+says about the task: "Intake accepts this task", or each warning (`no_allowed_paths`, `short_text`, `no_tests`,
+`no_docs`, `no_recommended_model`) with its fix. **Queue task** works only when intake accepts the task; with warnings
+tick "Queue it with these N warnings" first. A project with `intake.strict: true` refuses a task with any warning, so
+fix them. A refused value (a path with `..`, an unknown waits-for task) shows at its field and nothing is queued.
 
 **Where to find and overturn a worker decision.** A worker decides a routine question with its own recommendation and
 writes the decision into the spec in the same PR; the merge of that PR confirms it, and a task that ends without a merge
@@ -247,6 +258,13 @@ and answer 410.
   changes. `task add --replaces <old>`, `replaces` in an import and a last `|replaces=<id>` segment on a chain line
   do the same when the new task is queued. A chain that cannot be resolved (a cycle) shows that task's own waits
   with `after unresolved: <error>` in `fanin task list`; the other tasks are listed as usual.
+- `fanin answer <task> <n> --note TEXT` and `fanin task resume <task> --note TEXT` hand the task's next run a note:
+  it is stored as an `owner_note` event (visible in `task events`) and the next run's prompt carries it once under
+  `Note from the owner:`; the runs after it do not. The note is allowed on every question whose answer queues the
+  task for a fresh run (a stuck question's resume, redirect or open pr, any question of a task without a live run),
+  whatever `allow_text` says; `allow_text` still governs the free-text answer. An empty note is refused, and so is a
+  note where no next run follows (cancel, release dependents, a worker's live question, a parked, milestone, gated
+  or mockup answer): the command then changes nothing. The API takes it as `note` of the answer and resume bodies.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
@@ -299,6 +317,9 @@ and answer 410.
   it starts as soon as a lane task finishes or parks. A running, gating,
   finished or unknown task is refused. It also re-marks an old task that is really a fix, so no separate edit is needed.
   The event is `task_expedited`; `fanin overview`, the board and the snapshot show the task as `fix lane`.
+  A replacement keeps the expedite: when an expedited task is superseded (`task supersede`, `--replaces`,
+  `task cancel --replacement`, or a scope answer that replaces the task) and the open replacement gets the fix lane,
+  it starts past a `ci` hold like the old task did. `start now` is not carried over.
 - `task expedite --now` also starts the task at the next dispatch pass, ahead of every other queued task, even past
   `max_parallel`, a full fix lane, a serial project's open task and a pause; only a stop hold still stops it, and a
   task that waits on `after` still waits for its dependency. It works on a task already in the fix lane too. The
@@ -1268,6 +1289,11 @@ workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks the owner never touched (an answer, go, resume, retry, release,
 mark-done, scope widening, edit or workaround; events within 15 s are one touch, steering is not a touch) and
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
+To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
+and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
+Routing card). Tokens count for the model of the run that used them, review and
+arbiter tokens of that run included (they count for the worker's model, not the reviewer's); first review and runs count for the model the task
+started on.
 How often the owner follows the arbiter (duty 10: switching it from `recommend` to `decide` waits on this) shows in the
 Stats view's Arbiter card and per project through `arbiter_rulings` (questions raised from an arbiter ruling),
 `arbiter_answered`, `arbiter_agreed` and `arbiter_agreement` (agreed over answered): `fanin stats breakdown --metric

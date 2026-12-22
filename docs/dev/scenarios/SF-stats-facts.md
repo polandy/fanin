@@ -435,3 +435,12 @@
 - `breakdown --metric owner_touches` takes `by=cause`, `by=kind` and `by=project`; `by=cause` is refused for any other
   measure. `fanin stats report` prints one line with the touches, the touch-free share and the touches by cause.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).
+
+**SF-62**
+- `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` take `by=model` (the worker model) and
+  `by=size` (the task size class). For tokens a merged task counts in every model that ran it, with the tokens of that
+  model's runs; the other two count the task under the model of its first run that names one. A run's model comes from its worker
+  rows only; review and arbiter tokens count in that run's tokens. A project set keeps
+  other projects' tokens and runs out. The Stats view's Routing card shows both splits.
+- Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
+  `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).

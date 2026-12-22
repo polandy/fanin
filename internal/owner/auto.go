@@ -55,7 +55,7 @@ func (s *Service) AutoAnswer(ctx context.Context, id string) error {
 	}
 	label := q.Options[q.Recommended].Label
 	if _, err := s.answerStuck(ctx, q, Delivery{Question: q, Mode: DeliverPrompt, Option: q.Recommended + 1, Text: label},
-		true); err != nil {
+		true, ""); err != nil {
 		return err
 	}
 	return nil

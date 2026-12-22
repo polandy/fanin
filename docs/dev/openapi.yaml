@@ -497,6 +497,39 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/tasks/check:
+    post:
+      summary: Check a task request without queuing it
+      description: >-
+        A dry run of POST /api/v1/tasks: every intake rule runs and nothing is queued. The answer lists the thin-task
+        findings and the default scope notice in warnings, the lane the task would take and whether the project's
+        intake is strict; a refusal is the 400, 404 or 409 that POST /api/v1/tasks would answer (SCENARIOS IN-24).
+      operationId: post_tasks_check
+      x-fanin-auth: queue
+      security:
+        - ownerToken: []
+        - queueToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskRequest'
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCheck'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/tasks/{id}:
     get:
       summary: One task with its runs, questions and events
@@ -2188,7 +2221,7 @@ paths:
           $ref: '#/components/responses/Error500'
   /api/v1/stats/breakdown:
     get:
-      summary: One stats metric per project, host or model
+      summary: One stats metric per project, host, model or size class
       description: >-
         The metric split by a dimension over the range, groups sorted by key; a project with finished but unmerged tasks shows merged 0 (SCENARIOS SF-21).
       operationId: get_stats_breakdown
@@ -2203,7 +2236,7 @@ paths:
         - name: by
           in: query
           required: true
-          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.'
+          description: 'project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.'
           schema:
             type: string
         - name: range
@@ -2910,6 +2943,42 @@ paths:
           $ref: '#/components/responses/Error500'
         '503':
           $ref: '#/components/responses/Error503'
+  /api/v1/projects/{p}/paths:
+    get:
+      summary: One directory of a project's repo tree
+      description: >-
+        The entries of the prefix's directory (up to its last slash) whose name starts with the rest of the prefix,
+        directories (ending in a slash, with their file count) first, from the files git tracks in the project's clone;
+        at most 50, truncated says when more exist. A project on another host, or a fanind without a file lister, is a
+        409 (SCENARIOS IN-25).
+      operationId: get_projects_p_paths
+      x-fanin-auth: read
+      parameters:
+        - name: p
+          in: path
+          required: true
+          description: Project name.
+          schema:
+            type: string
+        - name: prefix
+          in: query
+          required: false
+          description: The typed path; empty lists the repo root.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PathList'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/projects/{p}/verify/init:
     post:
       summary: Queue the task that writes the project verify skill
@@ -3672,6 +3741,9 @@ components:
           type: string
         revision:
           type: integer
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the task''s next run once; it must not be blank (SCENARIOS OA-101).'
     BoardDone:
       type: object
       description: >-
@@ -4575,6 +4647,55 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskCheck:
+      type: object
+      description: >-
+        TaskCheck is the answer of POST /api/v1/tasks/check: what intake would store for the request, nothing queued
+        (SCENARIOS IN-24).
+      required: [warnings]
+      properties:
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/IntakeWarning'
+          description: The thin-task findings and the default scope notice; empty when intake accepts the task.
+        lane:
+          type: string
+          description: The lane the task would take in a serial_parallel lanes project; empty elsewhere.
+        strict:
+          type: boolean
+          description: True when the project's intake.strict refuses a task with any finding.
+    PathList:
+      type: object
+      description: >-
+        PathList is one directory of a project's repo tree, the answer of GET /api/v1/projects/{p}/paths (SCENARIOS
+        IN-25).
+      required: [prefix, entries, truncated]
+      properties:
+        prefix:
+          type: string
+          description: The prefix the listing answers.
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PathEntry'
+          description: The directories (ending in a slash) first, then the files, each sorted.
+        truncated:
+          type: boolean
+          description: True when the directory has more entries than the answer carries.
+    PathEntry:
+      type: object
+      description: PathEntry is one file or directory of a PathList.
+      required: [path]
+      properties:
+        path:
+          type: string
+        dir:
+          type: boolean
+          description: True for a directory.
+        files:
+          type: integer
+          description: The tracked files below a directory.
     IntakeWarning:
       type: object
       description: >-
@@ -4908,6 +5029,11 @@ components:
         serial_parallel:
           type: string
           description: 'SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).'
+        models:
+          type: array
+          items:
+            type: string
+          description: Models are the models the project's worker kind takes, in config order (SCENARIOS UI-R60).
         lanes:
           type: array
           items:
@@ -5177,6 +5303,9 @@ components:
         now:
           type: boolean
           description: 'Now makes /expedite start the task at the next dispatch pass, ahead of every queued task (SCENARIOS OA-95).'
+        note:
+          type: string
+          description: 'Note, when set, goes into the prompt of the resumed task''s next run once; it must not be blank (SCENARIOS OA-100).'
     ReleaseRequest:
       type: object
       description: >-

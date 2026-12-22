@@ -675,6 +675,10 @@ input, textarea, select { font-size: max(16px, 1rem); }
 .stats-arbiter { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); }
 .stats-arbiter th, .stats-arbiter td { padding: var(--sp-1) var(--sp-2); text-align: right; }
 .stats-arbiter th:first-child { text-align: left; }
+.stats-routing-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sec); table-layout: fixed; }
+.stats-routing-table th, .stats-routing-table td { padding: var(--sp-1) var(--sp-2); text-align: right; font-variant-numeric: tabular-nums; }
+.stats-routing-table th:first-child { text-align: left; overflow-wrap: anywhere; }
+@media (min-width: 700px) { .stats-routing-table th:first-child { width: 40%; } }
 .stats-coverage dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .stats-scrim { position: fixed; inset: 0; z-index: 39; background: rgba(10, 12, 16, .4); }
 .stats-drawer { position: fixed; right: 16px; top: 60px; bottom: 16px; width: 480px; max-width: calc(100vw - 32px); z-index: 40;
@@ -736,6 +740,38 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .nt-chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding-left: var(--sp-3); border: 1px solid var(--line); border-radius: 999px; overflow-wrap: anywhere; }
 .nt-chip button { min-width: var(--target); min-height: var(--target); background: none; border: 0; color: inherit; font-size: var(--fs-title); cursor: pointer; }
 .newtask button.send { align-self: flex-start; padding: 0 var(--sp-5); }
+/* the New task form (UI-R60): fields in one column, the intake check under the text; beside the form on a wide screen */
+.nt-form { max-width: 62rem; }
+.nt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: var(--sp-3); }
+.nt-chip span { min-width: 0; overflow-wrap: anywhere; }
+.nt-chip { max-width: 100%; }
+.nt-pathrow { display: flex; gap: var(--sp-2); min-width: 0; }
+.nt-pathrow input { flex: 1; min-width: 0; }
+.nt-pathrow button { flex: none; min-height: var(--target); padding: 0 var(--sp-4); }
+.nt-tree { list-style: none; margin: 0; padding: var(--sp-1) 0; border: 1px solid var(--line); border-radius: var(--r-1); background: var(--card); }
+.nt-tree li { display: flex; justify-content: space-between; gap: var(--sp-2); align-items: center; min-height: var(--target); padding: 0 var(--sp-3);
+  font-size: var(--fs-sec); font-family: var(--mono); cursor: pointer; min-width: 0; }
+.nt-tree li[aria-selected="true"], .nt-tree li:hover { background: var(--accent-bg); }
+.nt-tree-path { min-width: 0; overflow-wrap: anywhere; }
+.nt-tree-kind { flex: none; font: var(--fs-meta) system-ui, sans-serif; color: var(--muted); }
+.nt-check { border: 1px solid var(--line); border-radius: var(--r-2); padding: var(--sp-3); background: var(--bg); min-width: 0; }
+.nt-check h3 { margin: 0 0 var(--sp-2); font-size: var(--fs-meta); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+.nt-check ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.nt-check p { margin: 0; font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.nt-w { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: var(--sp-1); font-size: var(--fs-sec); overflow-wrap: anywhere; }
+.nt-w.warn b { color: var(--warn); }
+.nt-w.bad b { color: var(--bad); }
+.nt-ok b { color: var(--ok); }
+.nt-note { color: var(--muted); margin-top: var(--sp-2) !important; }
+.nt-acts { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); align-items: center; border-top: 1px solid var(--line); padding-top: var(--sp-3); }
+.nt-acts .field-err { flex: 1 1 100%; }
+.nt-confirm { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--target); font-size: var(--fs-sec); }
+.nt-confirm input { width: 22px; height: 22px; margin: 0; }
+.newtask button.send.warn { background: var(--warn); border-color: var(--warn); }
+.newtask button.send:disabled { opacity: .5; cursor: not-allowed; }
+.nt-form { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; column-gap: var(--sp-5); }
+.nt-form > * { grid-column: 1; }
+.nt-form > .nt-check { grid-column: 2; grid-row: 1 / span 8; position: sticky; top: 5rem; }
 .te { margin-top: .6rem; display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .te .newtask { max-width: none; }
 .te .acts { display: flex; flex-wrap: wrap; gap: var(--target-gap, 6px); }
@@ -750,7 +786,13 @@ details.more > .menu button { min-height: var(--target); text-align: left; }
 .tp-edits summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .te-before { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-1) var(--sp-3); margin: var(--sp-2) 0; }
 .te-before dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 1099px) { .newtask button.send { align-self: stretch; } }
+@media (max-width: 1099px) {
+  .newtask button.send { align-self: stretch; }
+  .nt-acts .send { flex: 1 1 100%; }
+  .nt-form { display: flex; }
+  .nt-form > .nt-check { position: static; }
+  .nt-row { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* evidence panel of the task page */
 .tp-evidence { margin-top: 1rem; padding: .8rem 1rem; }

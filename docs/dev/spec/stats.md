@@ -68,7 +68,7 @@ its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touc
 - Owner events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
   resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
 - **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by the owner) is counted apart in `owner_steers`
-  and is no touch.
+  and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
 - Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
   `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
   `question_answered`), else the touch kind.
@@ -228,12 +228,13 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `red_causes` | count | red `gate_verdict` events in the window, read from the event log at query time with their cause key (`red_cause` attr, or derived for an older verdict; [prompt](prompt.md#lessons), RC-6); `infra` included; lower is better, no target |
 
 The project set filters every metric but slot utilisation and peak workers, which belong to hosts. `breakdown` takes
-`by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens), `class` (slot
+`by=project` (all but those two), `host` (slot utilisation, peak workers), `model` (tokens and the split measures),
+`size` (the split measures, [below](#split-by-worker-model-and-size-class-sf-62)), `class` (slot
 occupancy: `fresh`, `gate_return`, `fix_lane`) or `kind` (queued wait: the mean seconds per wait kind over the tasks
 that waited that kind; owner interventions: the count per kind key such as `task_resume`, `hold_add` or
 `answer_off_recommendation`, see [owner](owner.md); red causes: the count per cause key such as `lint`, `coverage` or
 `infra`, RC-6). The arbiter measures break down by project only; the Stats view's
-Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|kind] [--range R]
+Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R]
 [--project P]` prints it, by default the owner interventions per project. `tasks` lists the tasks behind a metric, worst first, optionally for one series `bucket`;
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
@@ -242,12 +243,35 @@ none. `health` reports the watermark against the newest event, the facts version
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
 `GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the
-breakdowns the view shows (slot utilisation by host, tokens by model, red CI, the four arbiter measures and merged by
-project), each equal to its own route's answer (SF-44). It reads the store once over the widest window its parts
+breakdowns the view shows (slot utilisation by host, tokens by model, red CI, the four arbiter measures, merged by
+project and the three split measures by model and by size), each equal to its own route's answer (SF-44). It reads the store once over the widest window its parts
 need (the previous window of the range or the 30 days of `health`, whichever starts earlier) and cuts each part's
 window from that read. It also carries `cost`, the answer of `GET /api/v1/stats/cost` (cut from the same read, before
 the project set narrows it), and `data_from`. The single routes stay for the drill-downs, the phone's Today section and
 the CLI.
+
+### Split by worker model and size class (SF-62)
+
+`tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by `model` and `size`, so model routing
+can be tightened on data.
+
+- **Run model.** The model with the most billable tokens among the run's worker rows (phases `implementation`, `fix`,
+  `nudge`). Review and arbiter tokens are booked on the worker's run and never name its model. A task whose events are
+  pruned keeps the run model derived before (facts version 7 changed it, so the first start rebuilds).
+- **Model, tokens.** Tokens are attributed per run, to the run's model; they include the run's review and arbiter
+  tokens, so the rows stay comparable with the overall `tokens_per_merge`.
+  A merged task counts in every model that ran it, with the tokens and `usd_eq` of that model's runs, so a task that
+  escalated counts in both rows. Ledger rows without a run are no worker's and are left out, so the rows need not add
+  up to the overall figure.
+- **Model, first review and runs.** The task counts once, under the model it started on: that of its first run that
+  names a model. Its escalations show as runs of the starting model.
+- `unknown` is a task or run that names no model.
+- **Size.** The task's size class `S`, `M` or `L`, an unset size counting as `M` (MS-12); `unknown` for a task whose
+  row is gone (archived).
+
+The read attaches the run models from `run_facts` and the size from `tasks`; nothing new is stored, so older tasks
+split too. `fanin stats breakdown --metric runs_per_merge --by model [--project P]` prints a split, and the Stats
+view's Routing card shows both.
 
 ### Latency and the read cache
 
