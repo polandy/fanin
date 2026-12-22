@@ -47,7 +47,8 @@ These scenarios cover how merges are serialised and what happens after one.
     trailer check that passed on the PR passes on the main commit.
   - A title without a Conventional Commit type merges nothing.
   - The merge is bound to the gated head with `--match-head-commit` (GitHub) or `head_commit_id` (Gitea); a head
-    that moved, seen before the merge or refused by the forge, merges nothing and is gated again.
+    that moved, seen before the merge or refused by the forge, merges nothing and is gated again. GitHub's refusal
+    is recognised with a straight apostrophe (`didn't`) and with the typographic one (`didn’t`, U+2019).
   - A merge command that fails is followed by a re-read of the PR: a PR that is merged is success whatever the exit
     said; only a PR still open (or an unreadable re-read) keeps the error. The forge's stderr in the error is
     printable and cut to 512 bytes.
