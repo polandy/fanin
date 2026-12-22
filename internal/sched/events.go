@@ -269,6 +269,9 @@ func (s *Scheduler) applyStoreEvent(ctx context.Context, ev model.Event) error {
 		}
 		return s.retryFixHeld(ctx, ev.TaskID)
 	case model.EventHoldLifted:
+		if err := s.holdBots(ctx, p); err != nil {
+			return err
+		}
 		if err := s.retryHeld(ctx, ev.Project); err != nil {
 			return err
 		}
