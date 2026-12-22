@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/clock"
@@ -83,15 +84,19 @@ func TestGoAcrossMovedHead(t *testing.T) {
 func TestBaseMergedHeadTaskUnreadable(t *testing.T) {
 	t.Run("MG-33_an_unreadable_task_carries_no_go", func(t *testing.T) {
 		clk := clock.NewManual(epoch)
+		var log strings.Builder
 		s := &Scheduler{d: Deps{
 			Store:    closedStore(t, clk),
 			Gates:    unitGates{},
 			Branches: &mergeOnlyBranches{only: true},
-			Log:      slog.New(slog.DiscardHandler),
+			Log:      slog.New(slog.NewTextHandler(&log, nil)),
 		}}
 		j := mergeJob{run: model.Run{ID: "r1", TaskID: "a1"}}
 		if got := s.baseMergedHead(t.Context(), j, "a1"); got != "" {
 			t.Errorf("baseMergedHead = %q, want none for an unreadable task", got)
+		}
+		if !strings.Contains(log.String(), "read task a1") {
+			t.Errorf("log = %q, want the unreadable task named", log.String())
 		}
 	})
 }
