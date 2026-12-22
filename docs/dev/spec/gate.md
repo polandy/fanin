@@ -296,8 +296,8 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29), the task's self-widened files
-stay at most `scope.MaxSelfWidened` (10, summed over the task's life in `scope_self_widened`) and `allowed_paths`
+directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
+of the current fix round stay at most `scope.MaxSelfWidened` (10, SC-39) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
 `docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
 the first rule even where `scope_auto_widen` is off (as does an exact feature map file, SC-33), for every project and every task including fix-lane tasks (SC-32);
@@ -322,7 +322,53 @@ so `cmd/fanin/*.go` holds no `cmd/fanin/testdata/` file and neither refuses nor 
 holders are left out before the rule runs, a widening they alone held passes, and the replacement (which refuses a
 high-priority task, a task with a branch or a PR) is never tried for it.
 
-It runs at four entries:
+#### Companions another started task holds (SCENARIOS SC-37, SC-38)
+
+A file another started task holds passes when it is an exact file and a rule makes it a companion of what the task
+owns: a file of the base branch inside its `allowed_paths`, or an entry of them. Every held file of a request needs a
+rule; one without refuses the request as before. The guard, workflow and protected rules, exact files only and both
+caps run as for any other file. The rules (`scope.WidenFacts.TakenCompanions`), the first that matches is cited:
+
+- A project's `scope_companions` pair `{when, allow}`: the file matches `allow` and the task owns a file matching
+  `when` (SC-37).
+- `review_blocker`: an open blocker of the newest review of the task's own PR names the file in its summary, evidence
+  or acceptance. The text comes from the stored blocker ledger, taken on the head of the newest `review_result`, never
+  from the worker's request; a follow-up, a done blocker, one kept from an older review and a newer ready review name
+  nothing. A failed review run is no review.
+- `test_sibling`: the test file of a file the task owns, as `scope.Resolve` pairs them (SC-21). A glob pair cannot say
+  "sibling", and an `allow` of `**/*_test.go` would reach guarded paths, so this is no config rule.
+- `new_file`: the base branch lacks the file, and the task owns an existing file in the same directory.
+- `own_docs`: a file under `docs/user/`, `docs/dev/spec/` or `docs/dev/scenarios/`, and the task owns a code file
+  (a source extension outside `docs/`).
+
+`sched.autoWiden` first applies the rule without companions. On `scope.RefusedOtherTask` it reads the base tree
+(`ClashChecks.BaseFiles`, after a fetch) and the owner-path list on `origin/<base>` off the loop and weighs the request
+again, before any replacement can cancel the task and before the `serial_parallel: disjoint` refusal
+(`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
+names each file with its rule. Files the task came to own during the read (a glob only when an entry covers all it may name) pass with no write but the question's
+answer, so a blocked worker is still nudged. Overlapping edits are left to the base sync and the conflict round.
+
+A companion on the project's owner-path list, or that list, refuses with `scope.RefusedOwnerPath`: the owner gets the
+question and the task is not replaced. A base tree, owner-path list or review result that cannot be read refuses with
+`scope.RefusedUnreadable`: nothing is widened or replaced and the question stays open. With an unreadable base tree or
+list the rule without companions is applied once more, so files the task owns by then, or no started task holds any
+more, still pass.
+
+`config.validateCompanions` refuses an `allow` glob that can reach a workflow directory, a CI guard, verify script or
+protected path, a `quality.guard_paths` entry or an entry of the owner-path list (`pathglob.Intersects`,
+`config.ErrCompanion`). It reads that list from the project's checkout and skips a checkout or file that does not
+exist; the list of the base branch is checked at each widening either way. Secret-like patterns match in every
+directory, so they are refused per file, not per glob.
+
+#### The cap counts per fix round (SCENARIOS SC-39)
+
+A round starts with the task and again at the first red gate verdict or not-ready review on a head
+(`owner.roundStart`, from the recorded `gate_verdict` and `review_result` events). A later verdict on a head that
+already started a round, a ready or failed review and a verdict without a head start none. `scope_self_widened.seq`
+holds the task's newest event when a file was added, and the cap counts the files after the round's start, so a restart
+changes nothing. The cap of `scope.MaxPaths` entries is not per round.
+
+`scope.CheckWiden` runs at four entries:
 
 - The head check: when `fanin/scope` posts red and the PR's files leave the scope, `sched.widenOrAsk` takes the
   outside files instead of the gate. A pass is reposted and gated as above, no worker run and no question.
