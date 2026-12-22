@@ -30,6 +30,8 @@ const (
 	AttrSource = "source"
 	// AttrKind is the kind of a nudge or the class of a question.
 	AttrKind = "kind"
+	// AttrClass is the StopClass of an auto_refused event.
+	AttrClass = "class"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
 	AttrEffort = "effort"
 	// AttrStopCause is the StopCause of a task_state into an owner wait.
@@ -319,6 +321,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
+	EventAutoRefused:  {AttrClass: {values: valueSet(AllStopClasses).values}},
 	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
