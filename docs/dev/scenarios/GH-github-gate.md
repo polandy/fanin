@@ -886,3 +886,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   try asks the owner once with the git error. An unreadable scan or any other git error starts no gate and asks at once.
   A task canceled or moved on while git ran or between the tries starts and asks nothing.
 - Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.
+
+**GH-101**
+- Given: a GitHub head whose rollup holds the cancelled check of a matrix job that was never expanded (its name keeps
+  the literal `${{`), such as the first of two CI runs that concurrency cancelled, beside another run of the same
+  workflow with a higher run id.
+- Then: the forge read drops that check, so the gate, the review evidence and the deploy route do not see it. The run
+  id comes from the check run's details url (`.../actions/runs/<run id>/job/<job id>`); without it the id is zero. A
+  literal name that failed, one of the newest run, one without a run id and a cancelled check with an ordinary name
+  are judged as before.
+- Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
+  `internal/forge/github/branch_test.go`. Mark: NEW.
