@@ -118,9 +118,15 @@ derivation counts a repeat inside an open wait once. `returnMax` lets a gate ret
 (plus `fix_lane_slots` for a fix-lane task), while `fill` starts new work only below `max_parallel`, so the
 `return_slots` are for returns alone; with the default 0 a return waits as above (CH-54). The wait ends at the task's next state change (SF-29). The
 liveness check of every project, paused ones too, appends `queue_waiting` (attr `kind`, a `model.WaitKind` from
-`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31). The last recorded kind is the `queue_wait` row of the task: the store upserts it and appends the event in one
-transaction only when the kind differs, and deletes the row once the task leaves `queued`. A pass over one project
-never touches another's rows, and a restart records nothing again. The fix lane returns through the extra slot. The counts come
+`model.WaitingOf`) when the dominant wait kind of a queued task changes (SF-31), at most once per kind and task in
+`queueWaitWindow` (one minute). A kind the task did not have recorded within that window is recorded at once; one it
+did is skipped, row and event together, and recorded at the first pass after the window if it still holds. So a kind
+that alternates writes at most two events a minute, while the queue view shows the current reason. An alternation
+still records one of the two every minute, so it still restarts the `queued_blocked` budget, once a minute instead of
+on every pass. The last recorded kind is the `queue_wait` row of the task, the time each kind was recorded its
+`queue_wait_at` row: the store writes both and appends the event in one transaction, and deletes them once the task
+leaves `queued`, so a requeued task starts a new window. A pass over one project never touches another's rows, and a
+restart records nothing again. The fix lane returns through the extra slot. The counts come
 from the stored task and run states, so a restart keeps them (CH-11). Lanes are gone: neither the
 agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
