@@ -165,6 +165,9 @@ func TestCancelDeadDependency(t *testing.T) {
 		if got := ds[0].Options[ds[0].Chosen].Label; got != StuckRelease || ds[0].Why != ReleaseDecisionWhy {
 			t.Errorf("decision = %+v, want chosen %q why %q", ds[0], StuckRelease, ReleaseDecisionWhy)
 		}
+		if ds[0].DecidedBy != model.ActorFanind {
+			t.Errorf("decided by %q, want %q", ds[0].DecidedBy, model.ActorFanind)
+		}
 		if evs := e.events(t, model.EventTaskReleased); len(evs) != 1 {
 			t.Errorf("task_released events = %v, want one", evs)
 		}
