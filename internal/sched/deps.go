@@ -75,6 +75,8 @@ type Deps struct {
 	Merger Merger
 	// Cleaner removes a merged PR's branches and worktree; nil leaves them (SCENARIOS MG-7).
 	Cleaner Cleaner
+	// WipBranches deletes the wip branch of an ended task on the forge; nil leaves them (SCENARIOS SW-21).
+	WipBranches WipForge
 	// Hook runs the post-merge hook in StateDir; both are needed with a Merger.
 	Hook     PostMerge
 	StateDir string
