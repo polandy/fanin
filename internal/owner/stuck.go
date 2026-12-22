@@ -133,7 +133,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, by); err != nil {
 			return err
 		}
-		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand); err != nil {
+		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand, auto); err != nil {
 			return err
 		}
 		if !auto {

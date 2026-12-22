@@ -10,7 +10,7 @@ import (
 // The descriptions of the stuck options, in the owner's terms; the verbs are filled when the question is built.
 const (
 	// DescResume describes StuckResume.
-	DescResume = "Queue it for a fresh run"
+	DescResume = "Queue it for a fresh run; a note reaches that run"
 	// DescRelease describes StuckRelease with the dead task IDs it waits on.
 	DescRelease = "Start it without waiting for %s"
 	// DescReleaseDependents describes StuckReleaseDependents with the number of tasks it releases.

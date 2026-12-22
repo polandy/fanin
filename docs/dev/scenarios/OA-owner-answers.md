@@ -845,7 +845,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   `note`).
 - Then: the note is trimmed and stored as an `owner_note` event on the task in the resume's transaction, and the task's
   next run's prompt carries it once under "Note from the owner:", the runs after it do not; an empty or blank note is
-  refused with a bad request before anything changes; without `--note` no event is stored.
+  refused with a bad request before anything changes; without `--note` no event is stored, unless the latest run
+  reported `blocked` (OA-104).
 - Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`,
   `internal/sched/hand_note_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (new).
@@ -876,3 +877,13 @@ These scenarios cover how owner answers reach workers and what the owner session
   inherits nothing, and a store error rolls back the whole supersede.
 - Source: owner task fanin-1128. Test: `internal/sched/hold_expedite_test.go`, `internal/owner/inherit_test.go`,
   `internal/model/stats_touch_test.go`. Mark: CHANGES (new).
+
+**OA-104**
+- Given: a task whose latest run reported `blocked`, and the owner answers its stuck question `resume` without a note
+  or typed text, or runs `fanin task resume` without `--note`.
+- Then: `owner.ResumeWithoutNote` is stored as an `owner_note` event in the resume's transaction and reaches the next
+  run's prompt as in OA-100: once, kept when a spawn fails, rolled back with the resume. A note or typed text replaces
+  the sentence. fanind's own answers and resumes, a plan task, a task without a run, a run that did not report
+  `blocked` and every other option store none.
+- Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
+  `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).
