@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/apimcp"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/ownermcp"
 	"github.com/polandy/fanin/internal/queuemcp"
@@ -169,6 +170,11 @@ func TestOwnerMCP(t *testing.T) {
 	t.Run("OA-30_task_add_and_task_list_match_the_cli", func(t *testing.T) {
 		st, url := startIntakeDaemon(t)
 		text, isErr := mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: "fix it"})
+		if !isErr || !strings.Contains(text, intake.WarnNoTests) || len(queued(t, st)) != 0 {
+			t.Fatalf("IN-26 task_add of a thin text: isError %v, text %q; want the refusal and nothing queued", isErr, text)
+		}
+		text, isErr = mcpCall(t, url, ownermcp.ToolTaskAdd, map[string]any{argProject: projAlpha, argTask: wholeTask,
+			"allowed_paths": []string{"a/"}})
 		if isErr || !strings.Contains(text, projAlpha) {
 			t.Fatalf("task_add: isError %v, text %q; want the queued task", isErr, text)
 		}

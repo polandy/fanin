@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -70,9 +71,45 @@ type Enqueuer interface {
 	Enqueue(ctx context.Context, r TaskRequest) (model.Task, error)
 }
 
-// Import queues reqs in order and skips those already queued. It stops at the first other error.
-func Import(ctx context.Context, e Enqueuer, reqs []TaskRequest) (added, skipped int, err error) {
+// Linter is an Enqueuer that can dry-run a request.
+type Linter interface {
+	Enqueuer
+	// Lint is the error Enqueue would answer for r; it queues nothing.
+	Lint(ctx context.Context, r TaskRequest) error
+}
+
+// Lint dry-runs every request and returns those still to queue and the count already queued. It names every refused
+// line in one error and stops at the first error that is no refusal (SCENARIOS IN-29).
+func Lint(ctx context.Context, e Linter, reqs []TaskRequest) (pending []TaskRequest, skipped int, err error) {
+	var refused []error
+	unqueued := map[model.TaskID]bool{}
 	for _, r := range reqs {
+		probe := r
+		// An earlier line that is not queued yet is no task the dry run could find.
+		probe.After = slices.DeleteFunc(slices.Clone(r.After), func(id model.TaskID) bool { return unqueued[id] })
+		switch err := e.Lint(ctx, probe); {
+		case errors.Is(err, ErrExists):
+			skipped++
+			continue
+		case errors.Is(err, ErrInvalid):
+			refused = append(refused, fmt.Errorf("task %s: %w", r.ID, err))
+		case err != nil:
+			return nil, skipped, fmt.Errorf("lint task %s: %w", r.ID, err)
+		}
+		unqueued[r.ID] = true
+		pending = append(pending, r)
+	}
+	return pending, skipped, errors.Join(refused...)
+}
+
+// Import queues reqs in order and skips those already queued; it queues none when one fails the lint. An error
+// after the lint stops it, and the next import skips what was queued.
+func Import(ctx context.Context, e Linter, reqs []TaskRequest) (added, skipped int, err error) {
+	pending, skipped, err := Lint(ctx, e, reqs)
+	if err != nil {
+		return 0, skipped, err
+	}
+	for _, r := range pending {
 		switch _, err := e.Enqueue(ctx, r); {
 		case err == nil:
 			added++

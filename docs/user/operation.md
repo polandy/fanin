@@ -143,6 +143,8 @@ fanin task list --project alpha  # open tasks, with their `after` dependencies
 fanin task list --state done --project alpha  # finished tasks, newest first; also failed or canceled
 fanin task events t1                                                # the newest 50 events of t1 (--limit N), oldest first; "older events pruned: N" first when the output starts at the first event after retention pruned
 fanin task import batch.chain --project alpha                        # queue a chain file
+fanin task add --check --project alpha --task "fix the build"        # print the findings and lane, queue nothing
+fanin task add --accept-warnings --project alpha --task "fix the build"  # queue a task despite its findings
 fanin task cancel t1 --reason "merged outside fanind"                # end a stale task for good
 fanin task cancel t1 --cascade                                    # cancel what waits on t1 too
 fanin task cancel t1 --replacement t7                               # tasks that waited on t1 wait on t7
@@ -361,6 +363,13 @@ and answer 410.
 - `task add` takes exactly one of `--task`, `--analyze` and `--plan`, plus `--model`, `--worker`, `--fix-for <task|pr|hold>`, `--after <id>` and `--allow <path>` (both repeatable). An
   unknown model or worker, `--worker opencode` for an analysis, a plan or a Gitea project, `--allow` on a plan, or an unknown `--after` task is a
   usage error (exit 2) and queues nothing.
+- A task should be complete when it is created, so `task add`, `task import`, the web form and the MCP tools refuse
+  a task text with findings and name each with its fix: no `--allow`, a short text, no line naming tests or docs, no
+  `Recommended model:` line, an `--after` task that is done or canceled, an allowed path whose parent directory does
+  not exist. `--accept-warnings` queues it anyway with the warnings stored (not under `intake.strict`). The examples
+  above are short and need it. `--check` prints the findings and the lane, writes nothing and exits 2 when the add
+  would be refused. Analyses, plans and tasks fanind queues itself (webhooks, cron, follow-ups) are never refused.
+  The MCP tools cannot accept warnings: complete the text, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
   branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
@@ -403,7 +412,8 @@ and answer 410.
   checks. `fanin answer <id> 1` (approve) queues them as `<id>-<key>`, `2` (drop) ends the plan, and any other text
   is feedback for a revised plan. A plan the planner cannot produce fails the task and notifies you.
 - `task import` reads one `model|task` per line; `#` lines and blank lines are skipped but counted. Each task waits
-  for the one before it. Importing a changed file again adds only the new lines.
+  for the one before it. Importing a changed file again adds only the new lines. Every line is checked first: one
+  refused line queues none, and the error names each. `--check` and `--accept-warnings` work as on `task add`.
 - `go` records the go as an `owner_go` event; a task outside its gates is refused.
 - Lanes (`serial_parallel: lanes`): `task add --lane <name>` puts the task in that lane of the project; without it
   fanind picks the first lane whose `paths` cover all the task's `allowed_paths` apart from `docs/**`,

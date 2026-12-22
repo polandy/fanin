@@ -36,8 +36,8 @@ func TestTaskAddCheckIN27(t *testing.T) {
 	}
 	code, out, errOut := taskRun(t, url, "task", "add", flagCheck, "--project", projAlpha, flagTask, wholeTask,
 		"--allow", "a/")
-	if code == cli.ExitOK {
-		t.Errorf("IN-27: exit %d, stdout %q; want the short text refused", code, out)
+	if code != cli.ExitOK {
+		t.Errorf("IN-27: exit %d, stdout %q, stderr %q; want a complete task accepted", code, out, errOut)
 	}
 	code, out, errOut = taskRun(t, url, "task", "add", flagCheck, flagAccept, "--project", projAlpha, flagTask, "fix it")
 	if code != cli.ExitOK || !strings.Contains(out, "lane: ") {
@@ -55,7 +55,7 @@ func TestTaskImportLintIN29(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{nil, {flagCheck}} {
-		code, _, errOut := taskRun(t, url, append([]string{"task", "import", file, "--project", projAlpha}, args...)...)
+		code, _, errOut := taskRun(t, url, append([]string{"task", "import", file, projectFlag, projAlpha}, args...)...)
 		if code == cli.ExitOK || !strings.Contains(errOut, "alpha-batch-1") || !strings.Contains(errOut, "alpha-batch-2") {
 			t.Errorf("IN-29 %v: exit %d, stderr %q; want both lines named", args, code, errOut)
 		}

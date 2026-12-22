@@ -85,6 +85,10 @@ func registerTasks(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
+			if req.DryRun {
+				writeTaskCheck(s, w, r, in)
+				return
+			}
 			t, err := s.cfg.Intake.Enqueue(r.Context(), in)
 			if err != nil {
 				writeTaskError(s, w, r, err)
@@ -218,6 +222,7 @@ func intakeRequest(req wire.TaskRequest) (intake.TaskRequest, error) {
 		Branch: req.Branch, PR: req.PR, Priority: model.Priority(req.Priority), Labels: req.Labels,
 		Upgrade: req.Upgrade, FixFor: req.FixFor, Force: req.Force, Backlog: req.Backlog, Replaces: req.Replaces,
 		Milestone: model.MilestoneID(req.Milestone), Size: model.Size(req.Size), Check: true,
+		AcceptWarnings: req.AcceptWarnings,
 	}, nil
 }
 

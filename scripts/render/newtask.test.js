@@ -92,7 +92,7 @@ test('UI-R60 a task intake accepts queues with model, paths, lane and waits', as
   await page.locator('#done').getByText('p-new').waitFor();
 });
 
-test('UI-R60 the warnings show live while typing and queue only after the owner confirms them', async (t) => {
+test('UI-R60 IN-26 the warnings show live while typing and queue only after the owner confirms them, with accept_warnings', async (t) => {
   const { daemon, page } = await setup(t, answer());
   await page.locator('#newtask [name=project]').selectOption('q');
   await page.locator('#newtask [name=text]').fill('do it');
@@ -114,7 +114,7 @@ test('UI-R60 the warnings show live while typing and queue only after the owner 
   await page.locator('#nt-confirm').check();
   await submit(page).click();
   await page.waitForFunction(() => location.hash === '#task/p-new');
-  assert.deepStrictEqual(adds(daemon), [{ project: 'q', task: 'do it\nTests: e2e', priority: 'normal' }]);
+  assert.deepStrictEqual(adds(daemon), [{ project: 'q', task: 'do it\nTests: e2e', priority: 'normal', accept_warnings: true }]);
 });
 
 test('UI-R60 a strict project shows the findings as refusals with nothing to confirm', async (t) => {
@@ -207,7 +207,7 @@ test('UI-R23 the shape picks the body key and the after field suggests the snaps
   await page.locator('#nt-confirm').check();
   await submit(page).click();
   await page.waitForFunction(() => location.hash === '#task/p-ask');
-  assert.deepStrictEqual(adds(daemon), [{ project: 'q', analyze: 'why is it slow?', priority: 'normal' }]);
+  assert.deepStrictEqual(adds(daemon), [{ project: 'q', analyze: 'why is it slow?', priority: 'normal', accept_warnings: true }]);
 });
 
 test('UI-R23 an unknown project is shown at the project field and keeps the text', async (t) => {

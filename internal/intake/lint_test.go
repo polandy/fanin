@@ -36,6 +36,11 @@ func lintService(t *testing.T, strict bool, listErr error, files ...string) (*Se
 func endTask(t *testing.T, st *store.Store, id model.TaskID, state model.TaskState) {
 	t.Helper()
 	if err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if state == model.TaskDone {
+			if err := tx.SetTaskState(ctx, id, model.TaskRunning, "test"); err != nil {
+				return err
+			}
+		}
 		return tx.SetTaskState(ctx, id, state, "test")
 	}); err != nil {
 		t.Fatalf("SetTaskState: %v", err)
@@ -134,14 +139,16 @@ func TestAfterDoneIN28(t *testing.T) {
 	}
 }
 
+const gateFile = "internal/gate/g.go"
+
 func TestPathMissingIN28(t *testing.T) {
 	ctx := context.Background()
-	files := []string{"README.md", "internal/gate/g.go", "cmd/x/testdata/a.golden", "web/[id]/page.js"}
+	files := []string{fileReadme, gateFile, "cmd/x/testdata/a.golden", "web/[id]/page.js"}
 	for _, tc := range []struct {
 		name, path string
 		missing    bool
 	}{
-		{"tracked_file", "internal/gate/g.go", false},
+		{"tracked_file", gateFile, false},
 		{"directory", "internal/gate", false},
 		{"directory_slash", "internal/", false},
 		{"new_file_in_a_directory", "internal/gate/new.go", false},
@@ -226,6 +233,8 @@ func chainOf(t *testing.T, text string, check bool) []TaskRequest {
 	return reqs
 }
 
+const secondLine = "alpha-batch-2"
+
 func TestImportIN29(t *testing.T) {
 	ctx := context.Background()
 	oneLine := strings.ReplaceAll(fullText, "\n", " ")
@@ -239,7 +248,7 @@ func TestImportIN29(t *testing.T) {
 		if !errors.Is(err, ErrInvalid) || added != 0 {
 			t.Fatalf("Import = %d, %v; want 0 and ErrInvalid", added, err)
 		}
-		for _, id := range []string{"alpha-batch-2", "alpha-batch-3"} {
+		for _, id := range []string{secondLine, "alpha-batch-3"} {
 			if !strings.Contains(err.Error(), id) {
 				t.Errorf("error %q does not name %s", err, id)
 			}
@@ -267,7 +276,7 @@ func TestImportIN29(t *testing.T) {
 	})
 	t.Run("IN-29_a_store_error_in_the_lint_queues_nothing", func(t *testing.T) {
 		broken := errors.New("disk full")
-		f := &fakeEnqueuer{lintErr: map[model.TaskID]error{"alpha-batch-2": broken}}
+		f := &fakeEnqueuer{lintErr: map[model.TaskID]error{secondLine: broken}}
 		added, _, err := Import(ctx, f, chainOf(t, "opus|a\nopus|b\nopus|c\n", false))
 		if !errors.Is(err, broken) || added != 0 || len(f.lints) != 2 || len(f.queues) != 0 {
 			t.Errorf("Import = %d, %v, lints %v, queues %v; want the error, two lints, no queue", added, err, f.lints, f.queues)
