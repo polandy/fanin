@@ -20,7 +20,7 @@ type guardForge struct {
 
 func (f *guardForge) PR(context.Context, string, int) (forge.PR, error) {
 	return forge.PR{Repo: prRepo, Number: 7, State: forge.StateOpen, Mergeable: forge.MergeableYes,
-		HeadBranch: ghHeadBranch, HeadSHA: guardedHead, BaseBranch: "main", Checks: []forge.Check{
+		HeadBranch: ghHeadBranch, HeadSHA: guardedHead, BaseBranch: baseBranch, Checks: []forge.Check{
 			{Name: checkVet, State: forge.CheckSuccess}, {Name: gate.ReviewContext, State: forge.CheckSuccess}}}, nil
 }
 
