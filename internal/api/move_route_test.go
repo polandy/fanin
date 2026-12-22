@@ -79,7 +79,7 @@ func TestMoveTaskRoute(t *testing.T) {
 		e := newOwnerEnv(t)
 		queuedTasks(t, e, projAlpha, "t2")
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "f1", Project: projAlpha, Title: "fix", Shape: model.ShapePR, FixLane: true, OwnerTask: true})
+			return tx.CreateTask(ctx, model.Task{ID: "f1", Project: projAlpha, Title: titleFix, Shape: model.ShapePR, FixLane: true, OwnerTask: true})
 		})
 		_, err := e.c.MoveInQueue(ctx, "f1", string(model.PlaceBefore), "t2")
 		wantAPIError(t, err, http.StatusConflict, wire.CodeConflict)
