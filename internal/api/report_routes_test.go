@@ -146,6 +146,15 @@ func TestReportRoutes(t *testing.T) {
 			t.Errorf("error = %v, want the hint to report done_pr", err)
 		}
 	})
+	t.Run("AW-66_a_refused_done_pr_is_a_400_that_carries_the_list", func(t *testing.T) {
+		e := newReportEnv(t, true)
+		e.svc.CheckDescriptions(missingCheck{"keep the flag"})
+		err := e.client(t, "r2", runToken).Report(ctx, faninmcp.Report{Kind: faninmcp.KindDonePR, PR: 42})
+		wantWorkerError(t, err, http.StatusBadRequest, wire.CodeBadRequest)
+		if err == nil || !strings.Contains(err.Error(), "keep the flag") {
+			t.Errorf("error = %v, want the missing decision", err)
+		}
+	})
 	t.Run("GH-14_AW-1_current_run_reports_its_PR", func(t *testing.T) {
 		e := newReportEnv(t, true)
 		c := e.client(t, "r2", runToken)
@@ -366,3 +375,8 @@ func TestReportRouteTakesTheAttachmentLimit(t *testing.T) {
 		t.Errorf("status = %d, want 413 for a body over %d bytes", status, MaxReportBodyBytes)
 	}
 }
+
+// missingCheck is a description check that always misses the same items.
+type missingCheck []string
+
+func (m missingCheck) Missing(context.Context, model.Run, int) ([]string, error) { return m, nil }
