@@ -4,12 +4,15 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // mergeOnlyBranches answers OnlyMerges with only and records the heads it was asked about.
@@ -80,18 +83,73 @@ func TestGoAcrossMovedHead(t *testing.T) {
 	})
 }
 
-func TestBaseMergedHeadTaskUnreadable(t *testing.T) {
-	t.Run("MG-33_an_unreadable_task_carries_no_go", func(t *testing.T) {
-		clk := clock.NewManual(epoch)
-		s := &Scheduler{d: Deps{
-			Store:    closedStore(t, clk),
-			Gates:    unitGates{},
-			Branches: &mergeOnlyBranches{only: true},
-			Log:      slog.New(slog.DiscardHandler),
-		}}
-		j := mergeJob{run: model.Run{ID: "r1", TaskID: "a1"}}
-		if got := s.baseMergedHead(t.Context(), j, "a1"); got != "" {
-			t.Errorf("baseMergedHead = %q, want none for an unreadable task", got)
-		}
-	})
+// carryStore is a real store holding task a1 of projAlpha.
+func carryStore(t *testing.T, clk clock.Clock) *store.Store {
+	t.Helper()
+	st := storetest.Open(t, clk)
+	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR, Title: "carry"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// Every return of baseMergedHead and the calls below it is driven here, so no run's coverage of them hangs on timing.
+func TestBaseMergedHead(t *testing.T) {
+	closed := movedPR()
+	closed.State = forge.StateClosed
+	for _, tc := range []struct {
+		name       string
+		noGates    bool
+		gatesErr   error
+		pr         forge.PR
+		prErr      error
+		branches   BranchWork
+		noTask     bool
+		workerKind string
+		want       string
+		wantLog    string
+	}{
+		{name: "MG-33_a_base_only_move_carries_the_new_head", pr: movedPR(), want: movedHead},
+		{name: "MG-33_without_a_gate_nothing_is_carried", noGates: true},
+		{name: "MG-33_an_unreadable_forge_carries_no_go", gatesErr: errUnitForge, wantLog: errUnitForge.Error()},
+		{name: "MG-33_an_unreadable_PR_carries_no_go", prErr: errUnitForge, wantLog: "read the head"},
+		{name: "MG-33_a_closed_PR_carries_no_go", pr: closed},
+		{name: "MG-33_an_unmoved_head_carries_nothing", pr: greenPR()},
+		{name: "MG-33_branch_work_that_cannot_compare_carries_no_go", pr: movedPR(), branches: &fakeBranchWork{},
+			wantLog: "more than a base merge"},
+		{name: "MG-33_an_unreadable_task_carries_no_go", pr: movedPR(), noTask: true, wantLog: "read task a1"},
+		{name: "MG-33_a_task_without_a_worktree_carries_no_go", pr: movedPR(), workerKind: kindOC,
+			wantLog: "more than a base merge"},
+		{name: "MG-33_an_unreadable_history_carries_no_go", pr: movedPR(),
+			branches: &mergeOnlyBranches{err: errUnitForge}, wantLog: errUnitForge.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := clock.NewManual(epoch)
+			var st *store.Store
+			if tc.noTask {
+				st = closedStore(t, clk)
+			} else {
+				st = carryStore(t, clk)
+			}
+			var log strings.Builder
+			d := Deps{Store: st, Branches: tc.branches, Log: slog.New(slog.NewTextHandler(&log, nil))}
+			if !tc.noGates {
+				d.Gates = &fakeGates{forge: &fakeForge{prs: []forge.PR{tc.pr}, errs: []error{tc.prErr}}, err: tc.gatesErr}
+			}
+			if d.Branches == nil {
+				d.Branches = &mergeOnlyBranches{only: true}
+			}
+			s := &Scheduler{d: d}
+			j := mergeJob{p: config.Project{Name: projAlpha, Path: pathAlpha, WorkerKind: tc.workerKind},
+				run: model.Run{ID: "r1", TaskID: "a1"}, pr: prNumber}
+			if got := s.baseMergedHead(t.Context(), j, greenPR().HeadSHA); got != tc.want {
+				t.Errorf("baseMergedHead = %q, want %q", got, tc.want)
+			}
+			if !strings.Contains(log.String(), tc.wantLog) {
+				t.Errorf("log = %q, want %q", log.String(), tc.wantLog)
+			}
+		})
+	}
 }
