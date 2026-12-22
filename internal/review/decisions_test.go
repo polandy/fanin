@@ -348,6 +348,26 @@ func TestReviewRecordedDecisionsOC68(t *testing.T) {
 		}
 		r.rr.Done()
 	})
+	t.Run("OC-68_the_comment_names_the_unnamed_decisions_as_candidates", func(t *testing.T) {
+		body := "## Decisions (self)\n\n1. " + recordedQ + " One: no spec impact: the spec names neither\n"
+		r := decisionSetup(t, body, []string{"internal/owner/policy.go"}, nil,
+			[]forge.Comment{comment(9, readyBody)})
+		r.script(testutil.Reply{Stdout: okJSON})
+		got, err := r.reviewDecided(recordedQ, "Keep the flag?")
+		if err != nil || got.Verdict != review.NotReady || got.Own == nil {
+			t.Fatalf("Review = %+v, %v; want not ready with fanind's blocker", got, err)
+		}
+		r.rr.Done()
+		const want = "not found there (candidates): Keep the flag?"
+		for name, text := range map[string]string{
+			"comment": review.BlockerComment(*got.Own, got.OwnMissing),
+			"summary": got.Own.Summary,
+		} {
+			if !strings.Contains(text, want) || strings.Contains(text, recordedQ) {
+				t.Errorf("%s = %q, want only %q as candidate", name, text, want)
+			}
+		}
+	})
 	t.Run("OC-68_a_requirements_document_counts_as_spec", func(t *testing.T) {
 		if !review.IsSpecDoc(requirementsMD) || !review.IsSpecDoc("REQUIREMENTS.md") {
 			t.Errorf("IsSpecDoc(%q) = false, want a requirements document to count", requirementsMD)
