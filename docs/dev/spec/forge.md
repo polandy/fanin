@@ -207,7 +207,7 @@ PR belongs to a task when its number is the task's `pr`, or its head branch is t
 its runs. It is closed when every task that owns it is cancelled, done or superseded and none is live; a failed task
 without replacement may be retried and keeps its PR. A replacement (the end of the `superseded_by` chain) that owns
 the same PR or branch is live, so the PR stays open. The comment reads `Closed by fanin: task <id> ended as <state>
-(<reason>). Replaced by task <id>. The branch <branch> is kept.`
+without a merge (<reason>). Replaced by task <id>. The branch <branch> is kept.`
 
 The owner service runs the sweep for the task's project right after a cancel; fanind also sweeps every
 `loop: fanin` project at start and every 10 minutes, which closes the PRs of tasks that ended before, or that fanind
