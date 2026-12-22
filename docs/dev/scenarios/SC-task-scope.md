@@ -330,3 +330,10 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-1101. Test: `internal/scenariocheck/prune_test.go`,
   `internal/scenariocheck/prune_integration_test.go`, `cmd/scenariocheck/main_test.go`,
   `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-37**
+- Given: a gating task whose live run is `reported`, with no open question and a `late_result` newer than its report.
+- Then: the reconciliation pass adopts a late `done_pr` once (as SC-20 does for a running task), so the PR merges once
+  its gate is green. A late result of any other kind asks nobody and changes nothing. A store error while adopting is
+  returned and leaves the run's result as it was.
+- Source: owner task fanin-1234. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).

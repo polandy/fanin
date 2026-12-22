@@ -38,10 +38,18 @@ const (
 	CleanupFailed = "sched: cleanup after the merge left something behind; remove it by hand"
 	// liftNote leads the part of a merged detail that names a lifted CI hold and its nudges.
 	liftNote = "; ci hold "
+	// noResultKind names the missing result of a run that reported none.
+	noResultKind = "none"
 )
 
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
+
+// ErrNoMergePR is a gating task whose merge was asked for while no run of it reported a PR (SCENARIOS MG-39).
+var ErrNoMergePR = errors.New("sched: no run of the gating task reported a PR")
+
+// NoMergePRLog is the warning of a merge refused with ErrNoMergePR.
+const NoMergePRLog = "sched: gating task has no PR to merge"
 
 // Merger squash-merges one green PR bound to head; a moved head is forge.ErrHeadMoved, an empty one forge.ErrNoHead.
 type Merger interface {
@@ -100,8 +108,8 @@ func checkMergeDeps(d Deps) error {
 	return nil
 }
 
-// startMerge begins the merge of a gating task whose latest run reported a PR; a task already merging, or no
-// Merger, merges nothing. regate reads the gate again under the lock.
+// startMerge begins the merge of the PR a gating task's runs last reported; a task already merging, or no Merger,
+// merges nothing. regate, or a newest result other than done_pr, reads the gate again under the lock (SCENARIOS MG-39).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
@@ -126,14 +134,30 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s for its merge: %w", id, err)
 	}
-	if task.State != model.TaskGating || len(runs) == 0 {
+	if task.State != model.TaskGating {
 		return nil
 	}
-	run := runs[len(runs)-1]
-	if run.Result == nil || run.Result.Kind != model.ResultDonePR {
-		return nil
+	run, pr, ok := gatedPR(runs)
+	if !ok {
+		return s.noMergePR(ctx, p, id, runs)
 	}
-	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
+	regate = regate || !holdsPR(run)
+	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
+}
+
+// noMergePR logs and returns ErrNoMergePR for gating task id with the kind of its newest run's result.
+func (s *MergeQueue) noMergePR(ctx context.Context, p config.Project, id model.TaskID, runs []model.Run) error {
+	var run model.RunID
+	kind := noResultKind
+	if len(runs) > 0 {
+		last := runs[len(runs)-1]
+		run = last.ID
+		if last.Result != nil {
+			kind = string(last.Result.Kind)
+		}
+	}
+	s.logFor(p.Name, id, run).WarnContext(ctx, NoMergePRLog, "result", kind)
+	return fmt.Errorf("%w: task %s, newest result %s; report done_pr with the PR number", ErrNoMergePR, id, kind)
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease

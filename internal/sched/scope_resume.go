@@ -55,11 +55,12 @@ func adoptReported(ctx context.Context, tx *store.Tx, id model.RunID, pr int) er
 	return tx.SetRunResult(ctx, id, model.Result{Kind: model.ResultDonePR, PR: pr})
 }
 
-// adoptReportedLate is the safety net for a running task whose live run is reported, no question is open and a
-// late result came after the report: a done_pr is adopted, anything else asks the owner once (SCENARIOS SC-20).
+// adoptReportedLate is the safety net for a running or gating task whose live run is reported, no question is open
+// and a late result came after the report: a done_pr is adopted, anything else asks the owner of a running
+// task once and is left alone on a gating one (SCENARIOS SC-20, SC-37).
 func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	asked bool) error {
-	if asked || t.State != model.TaskRunning || len(runs) == 0 {
+	if asked || t.State != model.TaskRunning && t.State != model.TaskGating || len(runs) == 0 {
 		return nil
 	}
 	run := runs[len(runs)-1]
@@ -69,6 +70,10 @@ func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t m
 	late, err := s.lateOfReport(ctx, run)
 	if err != nil || late.kind == "" {
 		return err
+	}
+	adopt := late.kind == model.ResultDonePR && late.pr > 0
+	if t.State == model.TaskGating && !adopt {
+		return nil
 	}
 	evs, err := s.d.Store.Events(ctx, t.ID)
 	if err != nil {
@@ -80,7 +85,7 @@ func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t m
 		}
 	}
 	what := fmt.Sprintf("%s (%s)", run.ID, late.kind)
-	if late.kind == model.ResultDonePR && late.pr > 0 {
+	if adopt {
 		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAdopted+what, func(ctx context.Context, tx *store.Tx) error {
 			return adoptReported(ctx, tx, run.ID, late.pr)
 		})

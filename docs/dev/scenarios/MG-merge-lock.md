@@ -488,3 +488,13 @@ These scenarios cover how merges are serialised and what happens after one.
 - Source: owner task fanin-1126 (four bot merges during one ci hold, one broke the verify skill). Test:
   `internal/sched/bot_hold_test.go`, `internal/store/bot_hold_test.go`, `internal/forge/github/automerge_test.go`,
   `cmd/fanind/bot_hold_test.go`. Mark: NEW.
+
+**MG-39**
+- Given: a gating task whose newest run reported something other than `done_pr` (e.g. `blocked`) while another run of
+  the task reported the PR.
+- Then: once the gate is green, or on the owner's go, that PR merges exactly once, after the gate was read again under
+  the merge lock; no second `gated` question opens. A red second read merges nothing and sends the worker back (MG-2).
+- A gating task with no PR in any run merges nothing: one warning names the task and the newest result's kind, and the
+  step fails with `ErrNoMergePR`.
+- Source: owner task fanin-1234 (a green PR never merged, and the go changed nothing). Test:
+  `internal/sched/merge_serial_test.go`. Mark: NEW.

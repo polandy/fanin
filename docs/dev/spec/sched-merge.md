@@ -2,12 +2,17 @@
 
 The serial merge, the CI hold, the gated question and its go, and the release hold (component `MergeQueue`). Index and shared context: [sched](sched.md).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, RP-27, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-39, RP-27, LN-6)
 
-The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
+The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
 runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
+- The merged PR is the one the newest `done_pr` result of the task's runs names (`gatedPR`, as after a restart), also
+  when a later run reported something else, such as `blocked`. When the newest run's own result is not `done_pr`, the
+  gate is read again under the lock before the merge (MG-39). A gating task whose runs name no PR merges nothing:
+  `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
+  `ErrNoMergePR`.
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
   `ERROR #<n>: merge lock of project <p> held for over <wait> by <holder>`. An expired lease of a dead holder is
