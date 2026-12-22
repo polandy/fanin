@@ -1,6 +1,6 @@
 # ADR-0018: Automatic owner answers and "workers never ask"
 
-Status: accepted
+Status: accepted, amended by [ADR-0029](0029-autopilot-is-the-default.md)
 
 ## Context
 

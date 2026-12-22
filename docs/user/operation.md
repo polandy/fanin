@@ -763,7 +763,7 @@ closes on its own. `fanin overview` lists them under waiting for owner with the 
 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
 with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
-release, mark done, a failed task, a high-priority task, one labelled `release`, `high-impact`, `secrets`,
+release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
 `deletion` or `deploy`, every other kind of question and a task fanind already answered twice stay with you.
 
 fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
