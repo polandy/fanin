@@ -1,7 +1,7 @@
 # Permission allowlist
 
-A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question
-(SCENARIOS PM-1 to PM-8). Approval stays the owner's: nothing outside the list is approved on its own.
+A worker's permission prompts are answered by a per-project allowlist; every other prompt is an owner question,
+except one for claude's question tool `AskUserQuestion` (SCENARIOS PM-1 to PM-9). Approval stays the owner's: nothing outside the list is approved on its own.
 
 ## Config
 
@@ -19,6 +19,10 @@ calls it does not, and those that the allowlist missed.
 ## Decision
 
 `report.Service.Hook` routes the `permission` signal to `permission.Service.Decide`:
+
+A prompt for the tool `AskUserQuestion` comes first, after the run and token check and whatever the allowlist says:
+the hook answers nothing, never a deny, with no owner question and no `permission_asked` event, because the dialog is
+relayed as the worker's own question (PM-9). Every other prompt:
 
 1. A call that an entry covers (`allowrule.Rule.Match`) is approved and logged as `permission_approved` (`Tool: input`).
 2. Any other call first records `permission_asked` (`Tool: input`; one per dialog, so the rate per task is countable), then asks one owner question of kind `permission` (options Allow, Deny; Deny recommended) with the exact
