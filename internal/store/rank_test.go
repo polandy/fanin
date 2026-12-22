@@ -209,6 +209,37 @@ func TestMoveTask(t *testing.T) {
 		}
 	})
 
+	t.Run("OA-55_a_failed_lane_write_keeps_the_old_order", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1", "t2", "t3")
+		for i, id := range []model.TaskID{"t1", "t2", "t3"} {
+			if _, err := s.db.ExecContext(context.Background(), `UPDATE tasks SET fix_lane_seq = ? WHERE id = ?`,
+				i+1, string(id)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rank := rankOf(t, s, "t3")
+		if _, err := s.db.ExecContext(context.Background(), `CREATE TRIGGER fail_lane BEFORE UPDATE OF fix_lane_seq ON tasks
+			WHEN NEW.id = 't2' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := move(t, s, "t3", model.PlaceTop, ""); err == nil {
+			t.Fatal("move succeeded, want the write error")
+		}
+		for i, id := range []model.TaskID{"t1", "t2", "t3"} {
+			got, err := s.Task(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.FixLaneSeq != int64(i+1) {
+				t.Errorf("%s fix_lane_seq = %d, want the old %d", id, got.FixLaneSeq, i+1)
+			}
+		}
+		if got := rankOf(t, s, "t3"); got != rank {
+			t.Errorf("t3 rank = %d, want the old %d", got, rank)
+		}
+	})
+
 	t.Run("OA-55_unknown_task_and_reference_are_not_found", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
