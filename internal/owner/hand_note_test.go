@@ -272,7 +272,7 @@ func TestNoteForBlocked(t *testing.T) {
 			const id = model.TaskID("t9")
 			var got string
 			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
-				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: proj, Title: "other", Shape: tc.shape}); err != nil {
+				if err := tx.CreateTask(ctx, model.Task{ID: id, Project: proj, Title: string(id), Shape: tc.shape}); err != nil {
 					return err
 				}
 				if tc.run {
@@ -303,7 +303,7 @@ func TestResumeWithoutNoteRollsBack(t *testing.T) {
 		st := storetest.OpenFile(t, path, clock.NewManual(time.Unix(0, 0)), nil)
 		e := &env{st: st, svc: New(st, &fakeDeliverer{}, nil)}
 		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
+			if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: string(taskID), Shape: model.ShapePR}); err != nil {
 				return err
 			}
 			if err := tx.SetTaskState(ctx, taskID, model.TaskRunning, ""); err != nil {
