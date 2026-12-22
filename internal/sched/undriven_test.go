@@ -158,7 +158,7 @@ func TestUndriven(t *testing.T) {
 			r.advance(ReconcileEvery)
 			r.drained()
 		}
-		if _, err := svc.Ask(context.Background(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+		if _, err := svc.Ask(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
 			Kind: model.QuestionDialog, Question: "go on?", Options: []model.Option{{Label: "yes"}, {Label: "no"}}}); err != nil {
 			t.Fatal(err)
 		}

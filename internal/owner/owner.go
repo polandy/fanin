@@ -189,7 +189,7 @@ func (s *Service) AskDialog(ctx context.Context, d Dialog) (string, error) {
 		opts = append(opts, model.Option{Label: o, FreeText: slices.Contains(model.FreeTextLabels, o)})
 	}
 	q := model.OwnerQuestion{TaskID: d.TaskID, RunID: d.RunID, Kind: model.QuestionDialog, Question: text,
-		Options: opts}
+		Cause: model.StopPane, Options: opts}
 	id, err := s.askOnce(ctx, q, SupersededAnswer)
 	if err != nil {
 		return "", fmt.Errorf("owner: ask the dialog of task %q: %w", d.TaskID, err)

@@ -269,7 +269,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		before := len(h.rt.sent(run.Worker.Agent))
-		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, AllowText: true,
+		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, AllowText: true,
 			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +323,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.start()
 		run := h.startOwner("a1")
 		before := len(h.rt.sent(run.Worker.Agent))
-		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
+		if _, err := svc.AskRun(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool,
 			AllowText: true, Question: "release when?", Options: []model.Option{{Label: "today"}, {Label: "tomorrow"}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -347,7 +347,7 @@ func TestOwnerDelivery(t *testing.T) {
 			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
 		})
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
-			Question: model.OwnerQuestion{ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
+			Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
 			Mode:     owner.DeliverPrompt, Text: "x"})
 		if !errors.Is(err, ErrNoWorker) {
 			t.Fatalf("Deliver = %v, want ErrNoWorker", err)
@@ -412,7 +412,7 @@ func TestOwnerDelivery(t *testing.T) {
 	t.Run("OA-3_a_question_without_a_run_cannot_be_delivered", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(),
-			owner.Delivery{Question: model.OwnerQuestion{ID: "q1", TaskID: "a1"}, Mode: owner.DeliverPrompt, Text: "x"})
+			owner.Delivery{Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1"}, Mode: owner.DeliverPrompt, Text: "x"})
 		if !errors.Is(err, ErrNoWorker) {
 			t.Errorf("Deliver = %v, want ErrNoWorker", err)
 		}

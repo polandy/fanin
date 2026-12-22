@@ -246,8 +246,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
   `keep ci hold`); a stuck question of a `failed` task; a task with `priority: high` or a label `release`,
   `high-impact`, `secrets`, `deletion` or `deploy`; a task fanind already answered twice; or a question no retry
-  can help (`Question.Retryable` false: a spent run budget, a spawn failure, a branch identity block, a worktree in
-  use, a history rewrite, a blocked worker; only a transient forge read error is retryable).
+  can help (its cause is not `transient`: a spent run budget, a spawn failure, a branch identity block, a worktree in
+  use, a history rewrite, a blocked worker; only a failed read a retry can clear is `transient`).
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
   scheduler does not offer it again; the refusal is logged, and for a non-retryable question `auto_refused` is
   recorded once. The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
@@ -486,7 +486,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
 
 **OA-54**
-- Given: a `stuck` question whose cause no retry helps (`Retryable` false), for a task that open tasks wait on
+- Given: a `stuck` question whose cause no retry helps (its cause is not `transient`), for a task that open tasks wait on
   (`after`, also through another waiter), or for a task whose newest answered question is a `blocker` question the
   owner answered `Accept as it is`.
 - Then: the question recommends `resume` (or `retry gate` where OA-13 offers it), never `cancel`: canceling would
@@ -531,7 +531,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner task fanin-802 (2026-12-10). Test: `internal/owner/blocker_text_test.go`. Mark: CHANGES (new).
 
 **OA-59**
-- Given: a `stuck` question for a fix-lane task (`fix_lane`) whose cause no retry helps (`Retryable` false), with no
+- Given: a `stuck` question for a fix-lane task (`fix_lane`) whose cause no retry helps (its cause is not `transient`), with no
   waiters and no accepted blocker.
 - Then: the question recommends `retry gate` where OA-13 offers it (a PR exists and only the gate is pending), else
   `resume`, never `cancel`: the fix lane is stuck until the owner unparks it, which is what the parked question's
@@ -540,7 +540,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `cancel`). Test: `internal/owner/stuck_test.go` (`TestStuckFixLaneRecommendation`). Mark: CHANGES (new).
 
 **OA-60**
-- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (`Retryable` false)
+- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (its cause is not `transient`)
   and that has an open PR (the task's `pr` or the last run's reported PR) or dependents.
 - Then: the question recommends `resume`, never `cancel`. A task with neither still recommends `cancel` (OA-54).
 - Source: owner task fanin-921. Test: `internal/owner/stuck_test.go` (`TestStuckOpenPRRecommendation`). Mark: NEW.

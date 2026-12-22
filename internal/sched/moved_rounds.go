@@ -32,20 +32,17 @@ func (s *Scheduler) countMove(ctx context.Context, p config.Project, run model.R
 		return false, nil
 	}
 	s.forgetMoves(id)
-	return true, s.giveUpMerge(ctx, p, run, false, fmt.Sprintf("%s#%s: the head moved in %d consecutive gate rounds; "+
+	return true, s.giveUpMerge(ctx, p, run, model.StopOther, fmt.Sprintf("%s#%s: the head moved in %d consecutive gate rounds; "+
 		"nothing merged; retry the gate once the branch stops moving", MergeErrorDetail, strconv.Itoa(pr),
 		p.Merge.MovedRounds))
 }
 
 // giveUpMerge asks the owner about a merge fanind gave up; the marked question frees the task's lane whatever its
 // gate verdict (SCENARIOS CH-77).
-func (s *Scheduler) giveUpMerge(ctx context.Context, p config.Project, run model.Run, retryable bool,
+func (s *Scheduler) giveUpMerge(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
 	detail string) error {
 	attrs := model.Attrs{model.AttrMergeGivenUp: model.AttrTrue}
-	if retryable {
-		attrs[model.AttrRetryable] = model.AttrTrue
-	}
-	return s.askOwnerAttrs(ctx, p, run, attrs, fixedDetail(detail))
+	return s.askOwnerAttrs(ctx, p, run, cause, attrs, fixedDetail(detail))
 }
 
 // forgetMoves drops the counted moves and the remembered base sync of task id.

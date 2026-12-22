@@ -38,7 +38,7 @@ func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*mode
 // askScope raises the worker's scope question on files for run.
 func (r *mergeRig) askScope(run model.Run, files []string) {
 	r.t.Helper()
-	if _, err := r.questions.(*owner.Service).AskRun(r.t.Context(), model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID,
+	if _, err := r.questions.(*owner.Service).AskRun(r.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: run.TaskID, RunID: run.ID,
 		Project: projAlpha, Kind: model.QuestionScope, Question: "alpha: may I touch these files?",
 		WidenPaths: files, Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}); err != nil {
 		r.t.Fatal(err)

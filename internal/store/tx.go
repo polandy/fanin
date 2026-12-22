@@ -165,7 +165,7 @@ func (t *Tx) CreateTask(ctx context.Context, task model.Task) error {
 // SetTaskState moves a task to state to, if the model allows it, and appends task_state with both states and
 // detail.
 func (t *Tx) SetTaskState(ctx context.Context, id model.TaskID, to model.TaskState, detail string) error {
-	return t.SetTaskStateRetryable(ctx, id, to, detail, false)
+	return t.SetTaskStateAttrs(ctx, id, to, detail, nil)
 }
 
 // SetTaskStateAt is SetTaskState at revision rev; a task written since is a *StaleRevisionError (OA-10).

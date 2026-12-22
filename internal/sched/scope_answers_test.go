@@ -21,7 +21,7 @@ func (h *harness) answerScope(answer string, by model.AnsweredBy) {
 	h.t.Helper()
 	h.addTask(ownerTask("a1"))
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: "a1", Kind: model.QuestionScope, Question: ffQuestion,
+		id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", Kind: model.QuestionScope, Question: ffQuestion,
 			WidenPaths: []string{"playwright.config.ts"},
 			Options:    []model.Option{{Label: model.ScopeWiden}, {Label: ffDrop}}})
 		if err != nil {
