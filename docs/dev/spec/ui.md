@@ -356,7 +356,8 @@ one action bar under it, a second press closes it. A ready row's bar has Top, Up
 Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
 offered) and Details; a running, gated or waiting row has Details only. Every command is a queue batch,
 `POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-61), of one op: a move (`top`; `before` the ready task
-above for Up; `after` the one below for Down; `before` the chosen one) or a priority. A move takes the task's chain
+above for Up; `after` the one below for Down; both are the nearest ready task on the same side of the fix lane edge
+("Chains travel along" below), stepping past a task of the other side; `before` the chosen one) or a priority. A move takes the task's chain
 along (see "Chains travel along" below), as further ops of the same batch.
 
 - **Preview.** Each button names the pick position it leads to ("Top → #2", "Down · stays #3"; a button with no
@@ -494,7 +495,12 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   priority lane in p? It never passes a higher priority." (for a fix-lane task: "Move f2 before f1 of the fix
   lane in p? Tasks outside the fix lane keep their place."); Lane: a select of the project's lanes, "Move q3
   to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
-  current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
+  current priority or lane, no task to place by). Before… and After… list only tasks on the same side of the fix lane
+  edge. While there is none, a status line (`role=status`) stands in place of the task select and the move sentence:
+  "Reading the queue…" until the queue is read, then "No other ready task of p in the fix lane to place it by." for a
+  fix-lane task and "No other ready task of p outside the fix lane to place it by." for any other. After a failed read
+  neither line shows; the bar says "<id> cannot be placed: the queue could not be read (<cause>). Cancel and retry.",
+  again after switching back to Move. Nothing is sent before Apply; Cancel sends nothing.
 - **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While
   it is in flight the bar is disabled. A refusal (409 not queued, 400 invalid lane or place, 403 owner only, an unreachable
   daemon) stays in the bar as "<id> was not changed: <API message>" and Apply can be pressed again; a 401 opens the
