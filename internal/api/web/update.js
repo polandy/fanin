@@ -1,5 +1,6 @@
 // The update banner (docs/dev/spec/ui.md "Update banner"): offers a reload when the daemon's build is not the page's.
 const CHECK_MS = 60 * 1000;
+const NOT_FOUND = 404;
 // UNKNOWN_COMMIT is version.CommitUnknown: a build that cannot be told apart from another one.
 const UNKNOWN_COMMIT = 'unknown';
 
@@ -24,10 +25,16 @@ export function buildWatch(url) {
 
   async function read() {
     try {
-      const resp = await fetch(url);
+      let resp = await fetch(url);
       if (!resp.ok) return;
-      const h = await resp.json();
-      if (!footer.textContent) footer.textContent = 'build ' + h.version + ' ' + h.commit;
+      let h = await resp.json();
+      // A public answer without a commit is trimmed: the owner route names the build, where there is one.
+      if (!h.commit) {
+        resp = await fetch(url + '/detail');
+        if (resp.ok) h = await resp.json();
+        else if (resp.status !== NOT_FOUND) return;
+      }
+      if (!footer.textContent) footer.textContent = ['build', h.version, h.commit].filter(Boolean).join(' ');
       if (!h.commit || h.commit === UNKNOWN_COMMIT) return;
       offered = h.version + ' ' + h.commit;
       loaded = loaded || offered;
