@@ -74,6 +74,7 @@
     "/settings/budgets/state/queued_blocked": "default",
     "/settings/budgets/state/reported": "default",
     "/settings/budgets/state/review_start": "default",
+    "/settings/chain/stack": "default",
     "/settings/fix_lane_slots": "default",
     "/settings/fix_lint_lines": "default",
     "/settings/forge": "projects/beta.yaml:3",
@@ -164,6 +165,9 @@
         "reported": "2m0s",
         "review_start": "10m0s"
       }
+    },
+    "chain": {
+      "stack": false
     },
     "fix_lane_slots": 2,
     "fix_lint_lines": 60,

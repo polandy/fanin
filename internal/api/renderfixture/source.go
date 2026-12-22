@@ -76,6 +76,10 @@ func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.Task
 	return map[model.TaskID][]string{}, nil
 }
 
+func (s *source) StacksOf(context.Context, []model.TaskID) (map[model.TaskID]model.RunStack, error) {
+	return map[model.TaskID]model.RunStack{}, nil
+}
+
 func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error) {
 	out := map[model.TaskID]model.GateRecord{}
 	for _, r := range s.f.GateRecords {

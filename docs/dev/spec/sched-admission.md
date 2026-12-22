@@ -144,6 +144,20 @@ agent name nor any other identifier carries a lane (LN-1 to LN-4).
 When every slot is used, the fix task of a ci hold still starts, on slot `max_parallel + 1`: the runs that fill
 the slots may be the very runs the hold blocks, and they free no slot until it is lifted (MG-8).
 
+### Overlap in a serial project
+
+With `chain.stack: true` a `serial: true` project may overlap by one task (one in review, the next in progress):
+
+1. At most two tasks are in progress or in review.
+2. Tasks without shared files run independently from the base and need no sync
+   ([disjoint](#disjoint-tasks-beside-the-holder-ch-60-to-ch-62) or lanes).
+3. Tasks with shared files or a dependency are stacked: queue the later one with `after`, and it starts from the earlier
+   one's PR head once that PR is in its gate. Without `after` a task with shared files waits for the merge.
+4. Sync is one-way, the later branch takes over the earlier one: at once for shared files, otherwise once before done.
+5. A stacked task opens its PR only after the predecessor's merge.
+
+The mechanics are in [stacked tasks](sched-stack.md).
+
 ## Choosing a task
 
 `fill` takes the project's ready tasks in order: `high` priority first, then tasks that continue an open PR (`pr`

@@ -92,6 +92,8 @@ type WhyInput struct {
 	Timers []ArmedTimer
 	// Undriven is the task's open undriven episode; nil for none.
 	Undriven *UndrivenFlag
+	// Stack is the task's active stack relation; nil for none (SCENARIOS CH-89).
+	Stack *model.RunStack
 }
 
 // UndrivenFlag is an open undriven episode: since when, and the repair it names.
@@ -107,8 +109,18 @@ type Why struct {
 	Since    time.Time
 }
 
-// WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12).
+// WhyOf names the first reason in AllWhyCodes order that holds in.Task (SCENARIOS BR-12); the sentence of a stacked task
+// ends with its relation (SCENARIOS CH-89).
 func WhyOf(in WhyInput) Why {
+	w := reasonOf(in)
+	if in.Stack != nil {
+		w.Sentence = strings.TrimSuffix(w.Sentence, ".") + "; it is " + in.Stack.Text() + "."
+	}
+	return w
+}
+
+// reasonOf is WhyOf without the stack relation.
+func reasonOf(in WhyInput) Why {
 	t := in.Task
 	if t.State.Terminal() {
 		return newWhy(WhyTerminal, t.UpdatedAt, "task %s is %s, a terminal state: nothing moves it any more", t.ID, t.State)
@@ -156,6 +168,10 @@ func driverWhy(in WhyInput) Why {
 		}
 		return newWhy(WhyLease, l.TakenAt, "fanind runs %s%s for task %s since %s", l.Kind, on, t.ID,
 			l.TakenAt.UTC().Format(time.RFC3339))
+	}
+	if n := len(in.Runs); in.Stack != nil && t.State == model.TaskRunning && n > 0 && in.Runs[n-1].State == model.RunReported {
+		return newWhy(WhyAfterTasks, in.Runs[n-1].StartedAt, "task %s is finished and opens its PR once PR #%d of task %s has merged",
+			t.ID, in.Stack.PR, in.Stack.On)
 	}
 	if t.State == model.TaskGating {
 		return gateWhy(t, in.Verdict, in.GateHead)

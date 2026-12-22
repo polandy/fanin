@@ -92,6 +92,9 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 	if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool { return q.TaskID == t.ID }); i >= 0 {
 		in.Question = &f.questions[i]
 	}
+	if st, ok := f.stacks[t.ID]; ok {
+		in.Stack = &st
+	}
 	in.Holds = f.holds
 	if p := pauseOf(f.pauses, t.Project); p != nil {
 		in.Paused, in.PausedSince = true, p.RequestedAt

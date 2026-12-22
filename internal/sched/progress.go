@@ -57,6 +57,8 @@ type progress struct {
 	// armed are all armed timers of each task, whatever their kind; open marks the open tasks (SCENARIOS WD-30).
 	armed map[model.TaskID][]store.Timer
 	open  map[model.TaskID]bool
+	// stacked are the runs with an active stack relation (SCENARIOS CH-84).
+	stacked map[model.RunID]bool
 }
 
 // reconcileAll repairs every open task of a scheduled project that has no driver and closes the timers and
@@ -181,7 +183,8 @@ func (s *Reconciler) observeGates() {
 // readProgress reads the open tasks, their runs, the armed timers and the open questions.
 func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 	pr := progress{runs: map[model.TaskID][]model.Run{}, timers: map[model.TaskID][]store.Timer{},
-		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{}}
+		leased: map[model.TaskID]bool{}, armed: map[model.TaskID][]store.Timer{}, open: map[model.TaskID]bool{},
+		stacked: map[model.RunID]bool{}}
 	var err error
 	if pr.tasks, err = s.d.Store.OpenTasks(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the open tasks: %w", err)
@@ -210,6 +213,15 @@ func (s *Reconciler) readProgress(ctx context.Context) (progress, error) {
 	}
 	if pr.leases, err = s.d.Store.Leases(ctx); err != nil {
 		return pr, fmt.Errorf("sched: reconcile: read the leases: %w", err)
+	}
+	for _, p := range s.host.projectList() {
+		active, err := s.d.Store.ActiveStacks(ctx, p.Name)
+		if err != nil {
+			return pr, fmt.Errorf("sched: reconcile: %w", err)
+		}
+		for _, st := range active {
+			pr.stacked[st.RunID] = true
+		}
 	}
 	now := s.d.Clock.Now()
 	for _, l := range pr.leases {

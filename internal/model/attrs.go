@@ -150,12 +150,14 @@ const (
 	NudgeKindEffort    NudgeKind = "effort"
 	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
 	NudgeKindQuota NudgeKind = "quota"
+	// NudgeKindStack keeps a stacked branch in step with its predecessor (SCENARIOS CH-80, CH-83, CH-85).
+	NudgeKindStack NudgeKind = "stack"
 )
 
 // AllNudgeKinds lists every NudgeKind.
 var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
 	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
-	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort}
+	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindStack}
 
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
 type MergeRetryReason string
@@ -294,6 +296,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
 		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
+	EventStackChanged:  {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}},
 	EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
 	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},

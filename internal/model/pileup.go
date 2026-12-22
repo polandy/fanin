@@ -62,6 +62,8 @@ type OpenPR struct {
 	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on and whose gate is not green: a
 	// lanes project parks it and frees its lane (SCENARIOS CH-77).
 	AwaitsOwner bool
+	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-78).
+	StackOn TaskID
 	// Queued marks a holder that waits for its own next run, such as a resumed one.
 	Queued bool
 }
@@ -244,6 +246,7 @@ func prLabels(prs []OpenPR) string {
 // parked ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked;
 // one that waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
+	prs = withoutStackPartners(t.ID, prs)
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}

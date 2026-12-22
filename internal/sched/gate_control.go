@@ -137,6 +137,7 @@ type gateHost interface {
 	setCIHold(ctx context.Context, p config.Project, red []string, head forge.BranchHead,
 		fix model.TaskID) (model.TaskID, error)
 	sharedRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
+	stackHeld(ctx context.Context, run model.Run, res model.Result) (bool, error)
 	startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error
 	startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error
 	takeLatePR(ctx context.Context, p config.Project, task model.Task, run model.Run,

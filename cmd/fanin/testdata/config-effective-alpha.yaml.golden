@@ -37,6 +37,8 @@ settings:
   return_slots: 0 # default
   serial: false # default
   serial_parallel: "off" # default
+  chain:
+    stack: false # default
   fix_lint_lines: 60 # default
   shared_red_min_prs: 2 # default
   budgets:

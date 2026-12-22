@@ -23,6 +23,8 @@ type driverInput struct {
 	// mergeHeld marks a gating task whose merge a hold stops, ready a green verdict waiting for the go, afterOpen a
 	// queued task with an open after task.
 	mergeHeld, ready, afterOpen bool
+	// stacked marks a reported run that waits for its predecessor's merge (SCENARIOS CH-84).
+	stacked bool
 }
 
 // ownerStates are the states the owner holds a task in.
@@ -46,6 +48,8 @@ func driverOf(in driverInput) model.DriverKind {
 	case in.state == model.TaskGating && in.ready:
 		return model.DriverGo
 	case in.state == model.TaskQueued && in.afterOpen:
+		return model.DriverDependency
+	case in.state == model.TaskRunning && in.stacked && in.run.State == model.RunReported:
 		return model.DriverDependency
 	case in.state == model.TaskQueued:
 		return model.DriverQueue
@@ -146,6 +150,7 @@ func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driver
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]
 		in.paneGone = s.paneGone(in.run.ID)
+		in.stacked = pr.stacked[in.run.ID]
 	}
 	stale := s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID]).stale
 	for _, tm := range pr.armed[t.ID] {

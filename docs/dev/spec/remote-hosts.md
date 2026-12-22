@@ -207,6 +207,7 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    or a full ref is `faninmcp.ErrPushRefused` (403 `forbidden`) naming the given and the run's branch and the
    fix. The run's own branch is refused the same way when it is the project's base, `main` or `master`, and so is a
    run without a branch or of an unconfigured project. The Deliverer only ever gets the registered branch (RH-36).
+   A run stacked on an unmerged PR is refused too, with the hint to push with git and report `pushed` (CH-84).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
    A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
    (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`

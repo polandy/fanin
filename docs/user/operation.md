@@ -80,6 +80,9 @@ answers `{reason_code, sentence, since}`. The first reason that applies wins:
 11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
 12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
 
+The sentence of a stacked task (`chain.stack`) ends with `stacked on <task>, in sync with <short head>` or
+`behind <task>`. A finished one shows `after_tasks` until the earlier PR has merged.
+
 An unknown task answers 404 (exit 1); a store that cannot be read answers 500, never a guessed reason. The owner MCP
 tool `fanin_why` (`task`) answers the same JSON.
 

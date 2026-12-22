@@ -103,5 +103,8 @@ func (s *Admission) heldBack(ctx context.Context, p config.Project, t model.Task
 	if held {
 		return true, nil
 	}
+	if unlanded, err := s.stackUnlanded(ctx, p, t); err != nil || unlanded {
+		return unlanded, err
+	}
 	return s.host.branchWait(ctx, p, t)
 }

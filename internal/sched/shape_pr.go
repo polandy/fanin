@@ -64,6 +64,9 @@ func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.E
 		}
 	}
 	res := *run.Result
+	if held, err := s.host.stackHeld(ctx, run, res); err != nil || held {
+		return err
+	}
 	switch res.Kind {
 	case model.ResultDonePR:
 		return s.host.clashHold(ctx, p, task, run, res.PR, func(cur model.Run) error { return s.checkHead(ctx, p, cur, res.PR) })

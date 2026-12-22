@@ -234,8 +234,10 @@ type Project struct {
 	// further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64).
 	SerialParallel string `yaml:"serial_parallel"`
 	// Lanes are the lanes of serial_parallel lanes; the lane without paths is the default lane (CH-64, CH-67).
-	Lanes        []Lane `yaml:"lanes,omitempty"`
-	FixLintLines int    `yaml:"fix_lint_lines"`
+	Lanes []Lane `yaml:"lanes,omitempty"`
+	// Chain is how tasks with an after task start (CH-78).
+	Chain        Chain `yaml:"chain"`
+	FixLintLines int   `yaml:"fix_lint_lines"`
 	// SharedRedMinPRs is how many open PRs red on one cause open a branches ci hold with one fix; 0 is off (FX-3).
 	SharedRedMinPRs int      `yaml:"shared_red_min_prs"`
 	Budgets         Budgets  `yaml:"budgets"`

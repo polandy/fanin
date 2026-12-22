@@ -62,8 +62,15 @@ type Deps struct {
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 	// PRs lets a run stop behind its base when the PR does not overlap it; nil means every behind branch refuses.
 	PRs PRs
+	// Stacks reads a run's stack relation, which keeps it from opening a PR (SCENARIOS CH-84); nil has none.
+	Stacks Stacks
 	// Log defaults to slog.Default.
 	Log *slog.Logger
+}
+
+// Stacks reads the stack relation of a run.
+type Stacks interface {
+	RunStack(ctx context.Context, id model.RunID) (model.RunStack, bool, error)
 }
 
 // mark is the state of a worktree whose verify tier passed.
@@ -106,6 +113,11 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 		case c.sub == subCommit:
 			commit = true
 			all = all || c.has("--all") || c.hasShort('a')
+		}
+	}
+	if opensPR(command) {
+		if ans, deny, err := s.checkStacked(ctx, id); err != nil || deny {
+			return ans, err
 		}
 	}
 	links := dependencyLinks(command)

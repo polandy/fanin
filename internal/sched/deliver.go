@@ -53,8 +53,15 @@ type PusherDeps struct {
 	Runs      PushRuns
 	Config    config.Source
 	Deliverer Deliverer
+	// Stacks reads a run's stack relation: a stacked run gets no PR before its predecessor merged (CH-84); nil has none.
+	Stacks PushStacks
 	// Log defaults to slog.Default.
 	Log *slog.Logger
+}
+
+// PushStacks reads the stack relation of a run.
+type PushStacks interface {
+	RunStack(ctx context.Context, id model.RunID) (model.RunStack, bool, error)
 }
 
 // Pusher serves fanin_push: it checks the run token and the branch, then hands the push to the Deliverer.
@@ -85,6 +92,16 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 	}
 	if err := checkPushBranch(in.Branch, run.Branch, proj.Base); err != nil {
 		return faninmcp.PushAnswer{}, err
+	}
+	if p.d.Stacks != nil {
+		st, ok, err := p.d.Stacks.RunStack(ctx, id)
+		if err != nil {
+			return faninmcp.PushAnswer{}, fmt.Errorf("sched: %w", err)
+		}
+		if ok && st.Ended == "" {
+			return faninmcp.PushAnswer{}, fmt.Errorf("%w: fanin_push opens a PR, but %s is stacked on PR #%d of task %s, "+
+				"which has not merged; push with git push and report pushed", faninmcp.ErrPushRefused, in.Branch, st.PR, st.On)
+		}
 	}
 	log := p.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", proj.Name)
 	res, err := p.d.Deliverer.Deliver(ctx, PushRequest{Project: proj, Task: task, Run: run, Branch: run.Branch,

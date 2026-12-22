@@ -42,7 +42,7 @@ func workerServices(live config.Source, reports *report.Service, svc *owner.Serv
 	if w.prImages, err = primages.New(primages.Deps{Runs: reports, Config: live, Forge: fg, Log: log}); err != nil {
 		return workerSvcs{}, err
 	}
-	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg), Log: log}); err != nil {
+	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg), Stacks: st, Log: log}); err != nil {
 		return workerSvcs{}, err
 	}
 	return w, nil

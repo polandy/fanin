@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
-	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
@@ -66,6 +65,8 @@ type snapFacts struct {
 	undriven, driven map[model.TaskID]model.Event
 	// gates is the stored gate record of each open task that has one (SCENARIOS GH-84).
 	gates map[model.TaskID]model.GateRecord
+	// stacks are the active stack relations of the open tasks (SCENARIOS CH-89).
+	stacks map[model.TaskID]model.RunStack
 	// startNow are the open tasks the owner starts now (SCENARIOS OA-95).
 	startNow map[model.TaskID]bool
 }
@@ -180,43 +181,6 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	return f, err
 }
 
-// headSection sets the drains, leases, milestones and the deploy record.
-func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
-	src := s.Source()
-	deployDrain, on, err := src.DeployDrain(ctx)
-	if err != nil {
-		return fmt.Errorf("read the deploy drain: %w", err)
-	}
-	if on {
-		snap.Drain.Deploy = &wire.DeployDrain{Since: deployDrain.Since, Until: deployDrain.Until}
-	}
-	leases, err := src.Leases(ctx)
-	if err != nil {
-		return fmt.Errorf("read leases: %w", err)
-	}
-	for _, l := range leases {
-		snap.Leases = append(snap.Leases, wire.Lease{Project: l.Project, TaskID: string(l.TaskID), Kind: string(l.Kind),
-			Subject: l.Subject, TakenAt: l.TakenAt, ExpiresAt: l.ExpiresAt})
-	}
-	if snap.Milestones, err = snapshotMilestones(ctx, s); err != nil {
-		return err
-	}
-	if s.cfg.StateDir == "" {
-		return nil
-	}
-	rec, err := deploy.Read(s.cfg.StateDir)
-	if err != nil {
-		return err
-	}
-	pending, err := pendingTasks(ctx, src, rec)
-	if err != nil {
-		return err
-	}
-	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
-		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
-	return nil
-}
-
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
 func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFacts) (taskIndex, error) {
 	idx := taskIndex{projects: map[string]bool{}, used: map[string]int{}, live: map[string]bool{},
@@ -235,13 +199,14 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		if ev, ok := f.triages[t.ID]; ok {
 			dto.Triage = ev.Attrs[model.AttrTriageClass]
 		}
-		dto.Undriven = undrivenOf(f, t.ID)
+		dto.Undriven, dto.Stack = undrivenOf(f, t.ID), stackOf(f, t.ID)
 		dto.StartNow = f.startNow[t.ID]
 		snap.Tasks = append(snap.Tasks, dto)
 		idx.projects[t.Project] = true
 		idx.live[string(t.ID)] = true
 		runs := f.runs[t.ID]
 		if o, ok := model.HeldPR(t, runs); ok {
+			o.StackOn = f.stacks[t.ID].On
 			idx.open[t.Project] = append(idx.open[t.Project], o)
 		} else if o, ok := model.HeldOpen(t, runs, true); ok {
 			idx.holding[t.Project] = append(idx.holding[t.Project], o)

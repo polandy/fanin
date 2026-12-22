@@ -66,6 +66,10 @@ const (
 	NudgeHygiene Name = "nudge-hygiene"
 	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
 	NudgeQuotaResumed Name = "nudge-quota-resumed"
+	// NudgeStackSync asks a stacked worker to bring its branch up to its predecessor's (SCENARIOS CH-80, CH-83).
+	NudgeStackSync Name = "nudge-stack-sync"
+	// NudgeStackLanded tells a stacked worker that its branch now sits on the base and gets its PR (SCENARIOS CH-85).
+	NudgeStackLanded Name = "nudge-stack-landed"
 )
 
 // Names lists every shipped worker template.
@@ -73,7 +77,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed, NudgeStackSync, NudgeStackLanded}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

@@ -34,7 +34,7 @@ func (s *Admission) handoverDoc(ctx context.Context, p config.Project, task mode
 
 // writeRun creates task's next run in slot, sets the task running and closes its stuck questions.
 func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint, branch string,
-	choice config.ModelChoice) (model.Run, error) {
+	choice config.ModelChoice, st model.RunStack) (model.Run, error) {
 	n, err := nextRunNumber(ctx, tx, task.ID)
 	if err != nil {
 		return model.Run{}, err
@@ -55,7 +55,10 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint
 	if err := tx.SetTaskModelChoice(ctx, task.ID, choice.Model, choice.Rule); err != nil {
 		return model.Run{}, err
 	}
-	return run, tx.CreateRun(ctx, run)
+	if err := tx.CreateRun(ctx, run); err != nil {
+		return model.Run{}, err
+	}
+	return run, writeStack(ctx, tx, run, st)
 }
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends

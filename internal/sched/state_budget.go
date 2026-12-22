@@ -41,8 +41,10 @@ type budgetFacts struct {
 	reportedAt time.Time
 	// verdict is the newest gate verdict when hasVerdict; retriedAt the newest gate_retried; reviewFailAt the
 	// newest review_failed or review_timed_out.
-	verdict      model.GateVerdict
-	hasVerdict   bool
+	verdict    model.GateVerdict
+	hasVerdict bool
+	// stacked marks a reported run that waits for its predecessor's merge (SCENARIOS CH-84).
+	stacked      bool
 	retriedAt    time.Time
 	reviewFailAt time.Time
 	// leased says a driving lease is held; ciWait that a gate timer waits on pending checks.
@@ -70,7 +72,7 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 	since := stateSince(f.task)
 	switch f.task.State {
 	case model.TaskRunning:
-		if f.run == model.RunReported {
+		if f.run == model.RunReported && !f.stacked {
 			return model.PhaseReported, later(since, f.reportedAt)
 		}
 	case model.TaskGating:
@@ -258,6 +260,11 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		}
 		if len(runs) > 0 {
 			f.run = runs[len(runs)-1].State
+			st, ok, serr := s.d.Store.RunStack(ctx, runs[len(runs)-1].ID)
+			if serr != nil {
+				return f, fmt.Errorf("sched: %w", serr)
+			}
+			f.stacked = ok && st.Ended == ""
 		}
 		if f.reportedAt, err = at(model.EventResultReported); err != nil {
 			return f, err

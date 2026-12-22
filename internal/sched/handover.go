@@ -162,7 +162,10 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 				return err
 			}
 		}
-		return tx.CreateRun(ctx, next)
+		if err := tx.CreateRun(ctx, next); err != nil {
+			return err
+		}
+		return tx.CarryStack(ctx, next)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: hand run %s over: %w", run.ID, err)
@@ -256,6 +259,11 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		return
 	}
 	spec.MCPConfig, spec.Settings, spec.OpencodeConfig = paths.MCPConfig, paths.Settings, paths.OpencodeConfig
+	stack, err := s.stackSpec(ctx, run, &spec)
+	if err != nil {
+		s.spawnFailed(ctx, p, run, err)
+		return
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: spawning", "agent", spec.Agent, "slot", run.Slot, "model", spec.Model,
 		"worktree", spec.Worktree)
@@ -265,6 +273,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		defer cancel()
 		err := s.prepareTree(sctx, p, &spec)
 		if err == nil {
+			s.stackPrompt(sctx, p, stack, &spec)
 			s.removeLegacySkills(sctx, log, spec)
 			spec.SkillDir, err = s.provisionSkills(sctx, task, spec)
 		}

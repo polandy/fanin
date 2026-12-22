@@ -1778,6 +1778,22 @@ type Snapshot struct {
 	WorkerDecisionsTotal int `json:"worker_decisions_total"`
 }
 
+// Stack Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
+type Stack struct {
+	// Behind Behind is true once that PR moved past the synced head.
+	Behind bool `json:"behind"`
+
+	// On On is the task the branch builds on.
+	On string `json:"on"`
+	Pr int    `json:"pr"`
+
+	// Synced Synced is the head of that PR the branch holds.
+	Synced string `json:"synced"`
+
+	// Text Text says it in one phrase: stacked on <task>, in sync with <short head>, or behind <task>.
+	Text string `json:"text"`
+}
+
 // StatsAfterWindowEdge StatsAfterWindowEdge is the overlap window of one after-edge: the time from the parent's first green gate verdict to its merge (SCENARIOS SF-42).
 type StatsAfterWindowEdge struct {
 	Child          string     `json:"child"`
@@ -2473,6 +2489,9 @@ type Task struct {
 	Revision int     `json:"revision"`
 	Shape    string  `json:"shape"`
 	Size     *string `json:"size,omitempty"`
+
+	// Stack Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
+	Stack *Stack `json:"stack,omitempty"`
 
 	// Stage Stage is the pipeline stage of the task: queued, owner, running, gating, merging or done (SCENARIOS UI-R13).
 	Stage string `json:"stage"`

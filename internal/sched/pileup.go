@@ -55,7 +55,7 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 		}
 		open = append(open, o)
 	}
-	return open, nil
+	return s.markStacks(ctx, p, open)
 }
 
 // parkOpen sets the reason, the unpark trigger and AwaitsOwner of parked PR o of task t.
@@ -159,7 +159,8 @@ func (s *Admission) admit(ctx context.Context, p config.Project, task model.Task
 	if err != nil {
 		return model.Admission{}, err
 	}
-	return model.Admit(task, open, limits(p), fixes[task.ID]), nil
+	open, err = s.withoutPredecessor(ctx, p, task, open)
+	return model.Admit(task, open, limits(p), fixes[task.ID]), err
 }
 
 // fixLane returns the project's unfinished tasks marked as fix lane; a ci hold marks its fix task for good.

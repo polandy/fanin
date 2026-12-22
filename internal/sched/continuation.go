@@ -42,7 +42,7 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
 	}
 	reason, ship := ResumedReason, false
-	note := clashNoteOf(evs)
+	note, stackNote := clashNoteOf(evs), stackNoteOf(evs)
 	for _, ev := range evs {
 		if ev.Type == model.EventTaskResumed || ev.Type == model.EventAutoResumed {
 			reason = cmp.Or(ev.Detail, ResumedReason)
@@ -59,6 +59,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	}
 	if note != "" {
 		ho.Open = append(ho.Open, note)
+	}
+	if stackNote != "" {
+		ho.Open = append(ho.Open, stackNote)
 	}
 	if pr := reportedPROf(task, last); pr != 0 && resumedOwnFailure(evs) {
 		ho.Failures = s.ciDigest(ctx, p, last, pr).Render(digest.MaxBytes)

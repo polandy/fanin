@@ -293,7 +293,7 @@ var AllEventTypes = []EventType{
 	EventOwnerIntervened, EventNothingOffTopic, EventDrainEnded, EventRateExceeded, EventForgeOutage,
 	EventSuppressed, EventTaskEdited, EventWorkSaved, EventTriaged, EventFixOrigin,
 	EventFixQueued, EventFixAdmitted, EventFixBlocked, EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded,
-	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase, EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed,
+	EventSharedRedOpened, EventSharedRedLifted, EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase, EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
@@ -362,7 +362,7 @@ var EventClasses = map[EventType]EventClass{
 	EventSharedRedOpened:        EventClassState, EventSharedRedLifted: EventClassState, EventSharedRedUnreadable: EventClassState,
 	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
 	EventVerifyMaintainSkipped: EventClassState, EventSkippedPrecheck: EventClassState, EventCronMissed: EventClassState,
-	EventUndriven: EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState,
+	EventUndriven: EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState, EventStackChanged: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

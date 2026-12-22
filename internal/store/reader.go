@@ -53,6 +53,8 @@ type Reader interface {
 	SuspectWaitsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]string, error)
 	// GateRecordsOf returns the gate record of each task of ids in one read; a task without one is absent (GH-84).
 	GateRecordsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error)
+	// StacksOf returns the active stack relations of the tasks ids (SCENARIOS CH-89).
+	StacksOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.RunStack, error)
 	// CIGreenSpans returns the CI times of the newest green heads of a project, at most limit (SCENARIOS GH-90).
 	CIGreenSpans(ctx context.Context, project string, limit int) ([]time.Duration, error)
 	// VerifyRunsByProject returns the newest verify runs of a project, at most limit.

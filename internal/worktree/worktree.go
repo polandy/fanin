@@ -150,6 +150,9 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 		return err
 	}
 	from := p.Base
+	if t.From != "" {
+		from = t.FromBranch
+	}
 	if t.Adopt {
 		from = t.Branch
 		if err := m.onRemote(ctx, p, t.Branch); err != nil {
@@ -163,7 +166,11 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	} else if _, err := m.git(ctx, p, "fetch", "--quiet", remote, from); err != nil {
 		return err
 	}
-	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, remote+"/"+from)
+	start := remote + "/" + from
+	if t.From != "" && !t.Adopt {
+		start = t.From
+	}
+	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, start)
 	return err
 }
 

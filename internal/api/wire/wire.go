@@ -132,6 +132,8 @@ type Task struct {
 	Attention *Attention `json:"attention,omitempty"`
 	// Undriven is set while nothing drives the open task (SCENARIOS WD-30).
 	Undriven *Undriven `json:"undriven,omitempty"`
+	// Stack is set while the task's branch builds on another task's open PR (SCENARIOS CH-89).
+	Stack *Stack `json:"stack,omitempty"`
 	// Gate is what a gating task waits on; set on every gating task, nil on the others (SCENARIOS GH-84).
 	Gate *Gate `json:"gate,omitempty"`
 	// Editable marks a queued or backlog task without a run: PATCH /api/v1/tasks/{id} may change it (SCENARIOS IN-7).

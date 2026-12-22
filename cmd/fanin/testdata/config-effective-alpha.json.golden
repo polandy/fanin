@@ -68,6 +68,7 @@
     "/settings/budgets/state/queued_blocked": "default",
     "/settings/budgets/state/reported": "default",
     "/settings/budgets/state/review_start": "default",
+    "/settings/chain/stack": "default",
     "/settings/fallback": "projects/alpha.yaml:5",
     "/settings/fix_lane_slots": "default",
     "/settings/fix_lint_lines": "default",
@@ -164,6 +165,9 @@
         "reported": "2m0s",
         "review_start": "10m0s"
       }
+    },
+    "chain": {
+      "stack": false
     },
     "fallback": "opencode",
     "fix_lane_slots": 2,

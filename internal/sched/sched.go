@@ -108,6 +108,7 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
+	stacks     stackPass  // the stacked tasks (SCENARIOS CH-78 to CH-88)
 	quota      quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
 }
 
@@ -122,6 +123,7 @@ func New(d Deps) (*Scheduler, error) {
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
 		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
+	s.stacks = newStackPass()
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)

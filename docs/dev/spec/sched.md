@@ -14,6 +14,7 @@ The spec is one file per scheduler component, each under 300 lines. A non-testab
 | --- | --- | --- |
 | Reactor | [sched-reactor](sched-reactor.md) | components, required dependencies, the event loop |
 | Admission | [sched-admission](sched-admission.md) | slots, serial projects and lanes, choosing a task, budgets |
+| Stacked tasks | [sched-stack](sched-stack.md) | start on a predecessor's PR branch, sync, replay after its merge |
 | Dispatch | [sched-dispatch](sched-dispatch.md) | spawn, model quota, quota-aware dispatch, clashes |
 | Timers and nudges | [sched-timers](sched-timers.md) | watchdog timers, owner dialogs, the nudge ladder |
 | Task kinds | [sched-tasks](sched-tasks.md) | analysis and plan tasks, blocked reasons, opencode delivery, learn trigger |

@@ -106,6 +106,14 @@
             }
           }
         },
+        "chain": {
+          "description": "how a task with an after task starts (CH-78)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "stack": {"description": "a task whose only unfinished after task is gating with an open PR starts on that PR's head and is kept in sync with it, also in a serial project; at most one stacked task per project, and its PR opens only after the predecessor's merge (CH-78 to CH-89)", "type": "boolean", "default": false}
+          }
+        },
         "return_slots": {"description": "slots past max_parallel that only a gate return (a fix, review, conflict or regate nudge of a gating task) may use; new work never takes them; size it from return_slot_wait_p50/p85 (CH-54)", "type": "integer", "minimum": 0, "default": 0},
         "loop_stall_after": {"description": "a project with ready tasks, no worker and no event for this long logs why each task was skipped and opens one owner question (WD-13)", "$ref": "#/$defs/duration", "default": "30m"},
         "default_allowed_paths": {"description": "allowed_paths of an owner task added without --allow; an explicit --allow replaces it, never merges; without it the task has the no_allowed_paths finding (IN-22, IN-23)", "type": "array", "uniqueItems": true, "maxItems": 50, "items": {"type": "string", "minLength": 1}},

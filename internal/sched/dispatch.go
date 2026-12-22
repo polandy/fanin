@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
@@ -119,6 +120,11 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	stacks, err := s.stackReady(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	ready = append(ready, stacks.tasks...)
 	overlap := s.host.overlapping(ctx, p, ready, open, fixes)
 	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
@@ -126,7 +132,7 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.host.quotaSkips(t.ID) || s.host.freshHeld(t.ID) {
 			continue
 		}
-		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
+		if adm := model.Admit(t, model.WithoutHolder(open, stacks.on[t.ID]), limits(p), fixes[t.ID]); !adm.Admit {
 			if adm.Ceiling && ceiling == "" {
 				ceiling = t.ID
 			}
@@ -273,6 +279,14 @@ func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
+	stack, refused, err := s.stackStart(ctx, p, task)
+	if err != nil {
+		return err
+	}
+	if refused {
+		log.InfoContext(ctx, "sched: not started, its after task moved on since the pick")
+		return nil
+	}
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return err
@@ -298,10 +312,14 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice, stack)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) {
+		return nil
+	}
+	if errors.Is(err, errStackMoved) {
+		log.InfoContext(ctx, "sched: not started", "err", err)
 		return nil
 	}
 	if err != nil {

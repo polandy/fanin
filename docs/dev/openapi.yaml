@@ -5723,6 +5723,9 @@ components:
         undriven:
           $ref: '#/components/schemas/Undriven'
           description: 'Undriven is set while nothing drives the open task (SCENARIOS WD-30).'
+        stack:
+          $ref: '#/components/schemas/Stack'
+          description: 'Stack is set while the branch of the task builds on the open PR of another task (SCENARIOS CH-89).'
         gate:
           $ref: '#/components/schemas/Gate'
           description: 'Gate is what a gating task waits on; set on every gating task, absent on the others (SCENARIOS GH-84).'
@@ -6159,6 +6162,26 @@ components:
           type: string
         detail:
           type: string
+    Stack:
+      type: object
+      description: >-
+        Stack is the relation of a task whose branch builds on the open PR of another task (SCENARIOS CH-89).
+      required: ['on', pr, synced, behind, text]
+      properties:
+        'on':
+          type: string
+          description: 'On is the task the branch builds on.'
+        pr:
+          type: integer
+        synced:
+          type: string
+          description: 'Synced is the head of that PR the branch holds.'
+        behind:
+          type: boolean
+          description: 'Behind is true once that PR moved past the synced head.'
+        text:
+          type: string
+          description: 'Text says it in one phrase: stacked on <task>, in sync with <short head>, or behind <task>.'
     Gate:
       type: object
       description: >-
