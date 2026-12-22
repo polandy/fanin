@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -28,20 +29,36 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 			}
 		}
 	}
-	var found []loosen.Finding
-	if len(lists) > 0 {
-		var err error
-		if found, err = guardLists(ctx, r, fr, t, res.Head, lists); err != nil {
-			return Result{}, err
-		}
+	if len(changed) == 0 {
+		return res, nil
 	}
-	if len(changed) > len(lists) {
-		byLine, err := guardDiff(ctx, r, t, lists)
+	patches, err := guardPatches(ctx, r, t)
+	if err != nil {
+		return Result{}, err
+	}
+	var found []loosen.Finding
+	var regular []string
+	for _, f := range lists {
+		if why := notRegular(f, files, patches); why != "" {
+			found = append(found, loosen.Finding{File: f, Kind: loosen.Ambiguous, Line: why})
+			continue
+		}
+		regular = append(regular, f)
+	}
+	if len(regular) > 0 {
+		byContent, err := guardLists(ctx, r, fr, t, res.Head, regular)
 		if err != nil {
 			return Result{}, err
 		}
-		found = append(found, byLine...)
+		found = append(found, byContent...)
 	}
+	in := make([]loosen.Patch, 0, len(patches))
+	for _, p := range patches {
+		if !slices.Contains(lists, p.Path) {
+			in = append(in, loosen.Patch{File: p.Path, Patch: p.Patch})
+		}
+	}
+	found = append(found, loosen.Guarded(t.GuardPaths, in)...)
 	if len(found) == 0 {
 		return res, nil
 	}
@@ -54,8 +71,8 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 	return out, nil
 }
 
-// guardDiff judges the PR's diff line by line, without the files of judged.
-func guardDiff(ctx context.Context, r Reader, t Target, judged []string) ([]loosen.Finding, error) {
+// guardPatches reads the PR's diff.
+func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
 	pr, ok := r.(forge.Patches)
 	if !ok {
 		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths needs",
@@ -65,13 +82,31 @@ func guardDiff(ctx context.Context, r Reader, t Target, judged []string) ([]loos
 	if err != nil {
 		return nil, fmt.Errorf("%w: diff of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
-	in := make([]loosen.Patch, 0, len(patches))
-	for _, p := range patches {
-		if !slices.Contains(judged, p.Path) {
-			in = append(in, loosen.Patch{File: p.Path, Patch: p.Patch})
+	return patches, nil
+}
+
+// notRegular says why list cannot be judged by its content, empty when it can: a forge read follows a symlink to a
+// file the guard does not hold.
+func notRegular(list string, files []string, patches []forge.FilePatch) string {
+	for dir := path.Dir(list); dir != "." && dir != "/"; dir = path.Dir(dir) {
+		if slices.Contains(files, dir) {
+			return dir + " above the suppression list is now a file or symlink"
 		}
 	}
-	return loosen.Guarded(t.GuardPaths, in), nil
+	inDiff := false
+	for _, p := range patches {
+		if p.Path != list {
+			continue
+		}
+		if p.Irregular {
+			return "the suppression list is or was no regular file"
+		}
+		inDiff = true
+	}
+	if !inDiff {
+		return "the suppression list is missing from the diff"
+	}
+	return ""
 }
 
 // guardLists judges the suppression lists by their content at the PR's merge base and at head.

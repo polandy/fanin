@@ -175,7 +175,7 @@ func (l *listForge) File(_ context.Context, _, ref, path string) ([]byte, error)
 	if !ok || path != listFile {
 		return nil, forge.ErrNotFound
 	}
-	return []byte(body), nil
+	return append([]byte(nil), body...), nil // nil for an empty file
 }
 
 func (l *listForge) MergeBase(_ context.Context, gotRepo string, gotNumber int, head string) (string, error) {

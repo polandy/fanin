@@ -11,6 +11,8 @@ import (
 type FilePatch struct {
 	Path  string
 	Patch string
+	// Irregular is set when the file is or was no regular file, such as a symlink or a submodule.
+	Irregular bool
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -62,7 +64,27 @@ const (
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
 	bSide       = " b/"
+	indexPre    = "index "
+	// regularMode starts the git mode of every regular file, executable or not.
+	regularMode = "100"
 )
+
+// modePres start the header lines of a diff that end in a file mode.
+var modePres = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode "}
+
+// irregular reports whether the diff header line names the mode of a file that is no regular one.
+func irregular(line string) bool {
+	for _, pre := range modePres {
+		if mode, ok := strings.CutPrefix(line, pre); ok {
+			return !strings.HasPrefix(mode, regularMode)
+		}
+	}
+	if rest, ok := strings.CutPrefix(line, indexPre); ok {
+		_, mode, hasMode := strings.Cut(rest, " ")
+		return hasMode && !strings.HasPrefix(mode, regularMode)
+	}
+	return false
+}
 
 // SplitDiff splits the output of a full git diff into one FilePatch per file. Text without a diff header is an
 // error wrapping ErrUnreadable, never an empty list.
@@ -96,6 +118,8 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case strings.HasPrefix(text, hunkMark):
 			inHunks = true
 			body.WriteString(line)
+		case irregular(text):
+			cur.Irregular = true
 		case strings.HasPrefix(text, renameToPre):
 			cur.Path = strings.TrimPrefix(text, renameToPre)
 		case text == "+++ "+devNull:

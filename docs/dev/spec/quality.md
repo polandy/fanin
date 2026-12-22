@@ -170,7 +170,11 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   - a failed read is an error, a rate limit stays recognisable as one, and a PR whose head moved since the gate read it
     is read again. A forge client without file reads keeps the line-by-line judgement; one that reads files but
     cannot name the merge base is an error.
-  The diff is read only when the PR also changes a guarded file that is no suppression list.
+
+  Only a regular file is judged by its content, because a forge read may follow a symlink to a file no guard holds. The
+  gate reads the diff for the file modes (`forge.FilePatch.Irregular`): a list that is or was a symlink or a submodule,
+  a list missing from the diff, and a list below a directory the PR turns into a file or symlink are each one ambiguous
+  finding.
 - **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down. Built for
   lessons whose rung is `compiler` or `check` ([Lessons](#lessons)).
 - **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.

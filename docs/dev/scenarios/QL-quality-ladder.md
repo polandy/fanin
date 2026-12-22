@@ -41,7 +41,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   go with one owner question (MG-15), never in `needs_owner`. A tightening diff stays green. An unreadable
   file list or diff is an error, never a pass. A guarded suppression list (`*suppressions.json`) is judged by its
   content at the merge base and the head: one that only shrinks stays green, a new entry or a higher count is RED and
-  named with both counts, a list that does not parse exactly is ambiguous, and a failed read is an error.
+  named with both counts, a list that does not parse exactly or is no regular file (a symlink) is ambiguous, and a
+  failed read is an error.
 - Source: issue Q-01, Q-09, task fanin-1237. Test: `internal/loosen/loosen_test.go`,
   `internal/loosen/suppressions_test.go`, `internal/gate/guard_test.go`,
   `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/mergebase_test.go`,
