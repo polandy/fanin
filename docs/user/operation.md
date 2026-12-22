@@ -268,6 +268,8 @@ and answer 410.
   whatever `allow_text` says; `allow_text` still governs the free-text answer. An empty note is refused, and so is a
   note where no next run follows (cancel, release dependents, a worker's live question, a parked, milestone, gated
   or mockup answer): the command then changes nothing. The API takes it as `note` of the answer and resume bodies.
+  When a run reported `blocked` and you answer `resume` (or run `task resume`) without a note, the next run is told to
+  take the option it recommended, record it as its decision and not ask again. Leave a note to say something else.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
