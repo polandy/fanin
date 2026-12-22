@@ -139,7 +139,7 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
   added, a check step removed) is not mergeable on a green gate alone: the gate is RED with cause `owner` (event
   reason `guarded_path`), the task goes to the owner, and the owner's go for that PR head releases it. The gate
-  reads the PR's diff only when a changed file matches a guard glob, after every other check is green.
+  reads the PR's diff or lists only when a changed file matches a guard glob, after every other check is green.
   fanind never adds a `guard_paths` file to a task's `allowed_paths` on its own: such a widening is always the
   owner's scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-5).
   Detection is deterministic from the hunks of each guarded file (`internal/loosen`):
@@ -152,6 +152,25 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   - anything else that is not a comment, a blank line, a removed exception, an added enable or an added step is
     ambiguous and counts as a loosening, as does a guarded file the forge gave no hunks for.
   A diff with none of these passes. A forge that cannot read the diff, or an unreadable diff, is an error.
+
+  A **suppression list**, a guarded file whose base name ends in `suppressions.json` (such as
+  `eslint-suppressions.json`), is judged by its content instead (`loosen.Suppressions`), because git may shift a hunk
+  so that the removed lines alone do not say which file a rule belongs to:
+  - the gate reads the list at the PR's merge base (`forge.MergeBases`) and at its head (`forge.FileReader`). It is the
+    merge base, not the tip of the base branch, so another PR that shrank the list meanwhile does not count as growth;
+  - the list is an object file -> rule -> `{"count": n}`. A new entry is an exception added and a higher count a
+    baseline up; the reason names the file, the rule and both counts, `0` as the old count of a new entry. A removed
+    entry or a lower count is no finding, so a list that only shrinks passes without the owner;
+  - a renamed source file moves its entry to a new key, which is a new entry;
+  - a list missing at the merge base is new, so each of its entries is one; a list missing at the head is deleted and
+    has no finding. Missing at both contradicts the PR's file list and is an error;
+  - a list that is not exactly of that form (broken JSON, an existing file that is empty at the head, a duplicate key, a
+    key that is not valid Unicode, a field beside `count`, a count that is missing, negative or not a whole number) is
+    one ambiguous finding;
+  - a failed read is an error, a rate limit stays recognisable as one, and a PR whose head moved since the gate read it
+    is read again. A forge client without file reads keeps the line-by-line judgement; one that reads files but
+    cannot name the merge base is an error.
+  The diff is read only when the PR also changes a guarded file that is no suppression list.
 - **Promotion** (QL-7): a finding seen `promote_after` times is proposed as a check one rung down. Built for
   lessons whose rung is `compiler` or `check` ([Lessons](#lessons)).
 - **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.

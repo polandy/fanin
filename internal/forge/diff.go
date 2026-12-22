@@ -45,6 +45,13 @@ type BaseSync interface {
 	UpdateBranch(ctx context.Context, repo string, number int, head string) error
 }
 
+// MergeBases is what a forge offers to name the commit a pull request branched from (SCENARIOS QL-6).
+type MergeBases interface {
+	// MergeBase returns the merge base of PR number's base branch and head; ErrHeadMoved when the PR is no longer at
+	// head.
+	MergeBase(ctx context.Context, repo string, number int, head string) (string, error)
+}
+
 const (
 	diffHeader  = "diff --git "
 	hunkMark    = "@@"

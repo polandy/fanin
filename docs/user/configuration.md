@@ -505,7 +505,8 @@ with its defaults.
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
-`owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
+`owner` and waits for your go for that PR; a tightening diff passes. A guarded lint suppression list (a file whose name ends in
+`suppressions.json`, such as `eslint-suppressions.json`) passes as long as it only loses entries or lowers counts. To hold every change to a set of files, not only a loosening one, list
 them in the repo file `gate.owner_paths_file` names.
 
 Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
