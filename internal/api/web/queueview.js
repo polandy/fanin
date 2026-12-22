@@ -6,7 +6,7 @@ import { API, el, needSignIn, post, readError, render, route, snap } from './app
 import { grabFrom } from './queuedrag.js';
 import { fixLaneBar, fixLaneButton, fixLaneClose, fixLaneIsOpen, fixLaneOpen } from './fixlane.js';
 import { qcmdBar, qcmdButton, qcmdClose, qcmdIsOpen } from './queuecmd.js';
-import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, planDrop, planKidDrop, sameSide } from './queueplan.js';
+import { CHAIN_CONFIRM_MIN, LANE_KEYS, LANE_LABELS, chainNote, chainOps, laneOf, neighbours, planDrop, planKidDrop, sameSide } from './queueplan.js';
 
 // RUN_STAGES are the snapshot stages listed above the queue, in this order.
 const RUN_STAGES = ['running', 'gating', 'merging'];
@@ -666,9 +666,6 @@ document.addEventListener('keydown', (ev) => {
   ev.preventDefault();
   s.focus();
 });
-
-// neighbours are the rows Up and Down place a task before or after: the adjacent ready ones on its side of the fix lane.
-const neighbours = (r, ready, i) => [sameSide(r, ready.slice(Math.max(0, i - 1), i))[0], sameSide(r, ready.slice(i + 1, i + 2))[0]];
 
 // Keys on the Queue view: j/k select, Alt+up/down move, t top, p priority, Enter details, z undo, Right/Left chain.
 document.addEventListener('keydown', (ev) => {

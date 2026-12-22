@@ -40,6 +40,9 @@ export function dropLane(rest, slot, own) {
 // sameSide are the tasks of list on the same side of the fix lane as me; no move crosses its edge.
 export const sameSide = (me, list) => list.filter((x) => !!x.fix_lane === !!me.fix_lane);
 
+// neighbours are the rows the buttons and Alt+Up/Down place ready[i] before and after: adjacent and on its side.
+export const neighbours = (me, ready, i) => [sameSide(me, ready.slice(Math.max(0, i - 1), i))[0], sameSide(me, ready.slice(i + 1, i + 2))[0]];
+
 // chainOps are the ops that keep a chain right behind its head, in the order given; a priority moves along.
 export function chainOps(head, kids, priority) {
   return kids.map((k, i) => ({ task: k.id, place: PLACE_AFTER, ref: i ? kids[i - 1].id : head, ...(priority ? { priority } : {}) }));
