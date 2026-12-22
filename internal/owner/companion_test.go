@@ -177,6 +177,40 @@ func TestAutoWidenCompanionSC37(t *testing.T) {
 	})
 }
 
+// see SCENARIOS SC-37
+func TestAutoWidenCoveredSC37(t *testing.T) {
+	for name, question := range map[string]bool{
+		"SC-37_files_the_task_already_owns_pass_without_a_write": false,
+		"SC-37_a_question_on_files_the_task_owns_is_answered":    true,
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newCompanionEnv(t, schemaPath)
+			e.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskAllowedPaths(ctx, taskID, []string{ownedConfig, schemaPath})
+			})
+			w := request(schemaPath)
+			if question {
+				q := model.OwnerQuestion{ID: "q1", TaskID: taskID, RunID: runID, Project: proj, Kind: model.QuestionScope,
+					Cause: model.StopOther, Question: "widen?", WidenPaths: w.Paths,
+					Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}}
+				e.tx(func(ctx context.Context, tx *store.Tx) error {
+					_, err := tx.AskQuestion(ctx, q)
+					return err
+				})
+				w.Question = &q
+			}
+			e.want(w, "")
+			ds, err := e.st.Decisions(t.Context(), false)
+			if err != nil || len(ds) != 0 {
+				t.Errorf("decisions = %+v, %v; want none", ds, err)
+			}
+			if _, err := e.st.OpenTaskQuestion(t.Context(), taskID); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("open question: %v, want none", err)
+			}
+		})
+	}
+}
+
 // see SCENARIOS SC-38
 func TestAutoWidenReviewBlockerSC38(t *testing.T) {
 	named := "see " + heldAPI + ":3"

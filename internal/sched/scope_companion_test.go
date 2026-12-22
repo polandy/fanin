@@ -78,6 +78,31 @@ func companionRig(t *testing.T, cfg config.Config, edit func(r *mergeRig, cl *fa
 	return r, r.startScoped("a1", widenBase)
 }
 
+// heldRig is companionRig with its base read held; fail is that read's error.
+func heldRig(t *testing.T, fail error) (*mergeRig, model.Run, *heldBase) {
+	t.Helper()
+	held := &heldBase{in: make(chan struct{}, 1), out: make(chan struct{})}
+	r, run := companionRig(t, companionConfig(), func(r *mergeRig, cl *fakeClashes) {
+		cl.baseFail = fail
+		held.fakeClashes = cl
+		r.clashes = held
+	})
+	return r, run, held
+}
+
+// reading waits until held holds a base read.
+func (r *mergeRig) reading(held *heldBase) {
+	r.t.Helper()
+	r.untilOff(func() bool {
+		select {
+		case <-held.in:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
 // checkCompanion checks that a1 took companionFile by rule while b1 kept its scope and gained no after.
 func (r *mergeRig) checkCompanion(rule string) {
 	r.t.Helper()
@@ -165,20 +190,9 @@ func TestScopeCompanionSC37(t *testing.T) {
 		r.checkCompanion(rule)
 	})
 	t.Run("SC-37_a_question_answered_while_the_base_is_read_is_left_alone", func(t *testing.T) {
-		held := &heldBase{in: make(chan struct{}, 1), out: make(chan struct{})}
-		r, run := companionRig(t, companionConfig(), func(r *mergeRig, cl *fakeClashes) {
-			held.fakeClashes = cl
-			r.clashes = held
-		})
+		r, run, held := heldRig(t, nil)
 		r.askScope(run, []string{companionFile})
-		r.untilOff(func() bool {
-			select {
-			case <-held.in:
-				return true
-			default:
-				return false
-			}
-		})
+		r.reading(held)
 		q, err := r.st.OpenTaskQuestion(t.Context(), "a1")
 		if err != nil {
 			t.Fatal(err)
@@ -193,6 +207,38 @@ func TestScopeCompanionSC37(t *testing.T) {
 			t.Errorf("scope_widened %q, want none", got)
 		}
 	})
+}
+
+// see SCENARIOS SC-37
+func TestScopeCoveredDuringReadSC37(t *testing.T) {
+	for name, fail := range map[string]error{
+		"SC-37_files_the_owner_added_while_the_base_is_read_nudge_the_worker":        nil,
+		"SC-37_files_the_owner_added_nudge_the_worker_also_when_the_base_read_fails": errBase,
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, run, held := heldRig(t, fail)
+			r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: pushRefusedText,
+				WidenPaths: []string{companionFile}})
+			r.reading(held)
+			if err := r.questions.(*owner.Service).WidenScope(t.Context(), "a1", []string{companionFile}, ""); err != nil {
+				t.Fatal(err)
+			}
+			close(held.out)
+			r.drained()
+			if got := r.rt.sent(run.Worker.Agent); len(got) != 1 || !strings.Contains(got[0], companionFile) {
+				t.Errorf("nudges = %q, want one naming %s", got, companionFile)
+			}
+			if got := r.run(run.ID).State; got != model.RunWorking {
+				t.Errorf("run = %s, want %s", got, model.RunWorking)
+			}
+			if got := r.events("a1", model.EventScopeWidened); len(got) != 1 {
+				t.Errorf("scope_widened %q, want the owner's alone", got)
+			}
+			if _, err := r.st.OpenTaskQuestion(t.Context(), "a1"); !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("open question: %v, want none", err)
+			}
+		})
+	}
 }
 
 // see SCENARIOS SC-38
