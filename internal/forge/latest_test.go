@@ -56,6 +56,12 @@ func TestLatestPerCheckUnexpandedName(t *testing.T) {
 		return forge.Check{Name: name, Workflow: workflow, State: state, RunID: runID}
 	}
 	green := run("e2e (chromium)", "ci", forge.CheckSuccess, 2)
+	cancelled := func(runID int64, started, updated int) forge.Check {
+		c := run(literal, "ci", forge.CheckCancelled, runID)
+		at := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+		c.StartedAt, c.UpdatedAt = at.Add(time.Duration(started)*time.Second), at.Add(time.Duration(updated)*time.Second)
+		return c
+	}
 	tests := []struct {
 		name   string
 		checks []forge.Check
@@ -77,6 +83,15 @@ func TestLatestPerCheckUnexpandedName(t *testing.T) {
 		{"GH-101_a_cancelled_literal_name_without_a_run_id_stays_cancelled", []forge.Check{
 			run(literal, "ci", forge.CheckCancelled, 0), green},
 			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+		{"GH-101_the_newest_run_keeps_its_literal_name_on_a_completion_tie", []forge.Check{
+			cancelled(2, 0, 1), cancelled(1, 0, 1), green},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+		{"GH-101_the_newest_run_keeps_its_literal_name_when_the_older_completes_later", []forge.Check{
+			cancelled(1, 0, 5), cancelled(2, 1, 2), green},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+		{"GH-101_a_pending_newer_run_drops_the_older_literal_name", []forge.Check{
+			run(literal, "ci", forge.CheckCancelled, 1), run("e2e (chromium)", "ci", forge.CheckPending, 2)},
+			[]forge.CheckState{forge.CheckPending}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
