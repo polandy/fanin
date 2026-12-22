@@ -49,6 +49,8 @@ type Reader interface {
 	LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error)
 	// LatestEventsOf returns the newest event of type typ of each task of ids in one read; a task without one is absent.
 	LatestEventsOf(ctx context.Context, typ model.EventType, ids []model.TaskID) (map[model.TaskID]model.Event, error)
+	// SuspectWaitsOf returns the tests whose fix each task of ids waits on in one read; a task without one is absent.
+	SuspectWaitsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]string, error)
 	// GateRecordsOf returns the gate record of each task of ids in one read; a task without one is absent (GH-84).
 	GateRecordsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error)
 	// CIGreenSpans returns the CI times of the newest green heads of a project, at most limit (SCENARIOS GH-90).

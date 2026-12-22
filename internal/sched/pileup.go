@@ -43,7 +43,7 @@ func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectVi
 				return nil, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
 			}
 		}
-		o.Paths, o.Lane, o.FixLane = t.AllowedPaths, t.Lane, t.FixLane
+		o.Paths, o.Lane, o.FixLane, o.Queued = t.AllowedPaths, t.Lane, t.FixLane, t.State == model.TaskQueued
 		o.Ready, o.Priority = (t.State == model.TaskGating && !held) || reportedPR(t, v.runs[t.ID]), model.PriorityOrder(t.Priority)
 		if o.Class = model.ClassOf(t.State, held, s.host.undrivenFlagged(t.ID)); o.Class == model.ClassParked {
 			if err = s.parkOpen(ctx, p, t, hold, held, &o); err != nil {
@@ -64,21 +64,31 @@ func (s *Admission) parkOpen(ctx context.Context, p config.Project, t model.Task
 	if o.Reason, o.Unpark, err = s.parkOf(ctx, t, hold, held); err != nil {
 		return err
 	}
-	o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t)
+	o.AwaitsOwner, err = s.awaitsOwner(ctx, p, t, o.Unpark)
 	return err
 }
 
-// awaitsOwner is true for a needs_owner task of a lanes project whose newest gate verdict is not green: a green PR
-// is about to merge and keeps its lane; an unreadable verdict is an error, never "red" (SCENARIOS CH-77).
-func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task) (bool, error) {
-	if !p.LanesOn() || t.State != model.TaskNeedsOwner {
+// awaitsOwner reads what model.AwaitsOwner needs about task t of a lanes project; an unreadable answer is an error,
+// never "not green" (SCENARIOS CH-77).
+func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.Task, unpark model.Unpark) (bool, error) {
+	if !p.LanesOn() || !model.OwnerWaitState(t.State) {
 		return false, nil
 	}
-	v, err := s.d.Store.LatestVerdictsOf(ctx, []model.TaskID{t.ID})
+	ids := []model.TaskID{t.ID}
+	states, err := s.d.Store.LatestEventsOf(ctx, model.EventTaskState, ids)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the newest state of %s: %w", t.ID, err)
+	}
+	verdicts, err := s.d.Store.LatestVerdictsOf(ctx, ids)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
 	}
-	return v[t.ID].Attrs[model.AttrVerdict] != string(model.VerdictGreen), nil
+	waits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark, LastState: states[t.ID],
+		Verdict: verdicts[t.ID]})
+	if err != nil {
+		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
+	}
+	return waits, nil
 }
 
 // reportedPR is true for a running task whose newest run recorded a done_pr, whether or not the loop has moved the
@@ -104,14 +114,14 @@ func (s *Admission) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	if err != nil {
 		return "", "", fmt.Errorf("sched: read the suspect waits of %s: %w", t.ID, err)
 	}
-	checks := slices.DeleteFunc(slices.Clone(tests), func(k string) bool { return !strings.HasPrefix(k, HoldCheckKey) })
-	if len(checks) > 0 && len(checks) == len(tests) {
-		return "red only on the base: " + strings.Join(checks, ", "), model.UnparkHold, nil
+	switch unpark := model.UnparkOf(false, false, tests); unpark {
+	case model.UnparkHold:
+		return "red only on the base: " + strings.Join(tests, ", "), unpark, nil
+	case model.UnparkFix:
+		return "red outside the diff: " + strings.Join(tests, ", "), unpark, nil
+	default:
+		return string(t.State), unpark, nil
 	}
-	if len(tests) > 0 {
-		return "red outside the diff: " + strings.Join(tests, ", "), model.UnparkFix, nil
-	}
-	return string(t.State), model.UnparkOwner, nil
 }
 
 // limits are the project's PR limits, with the serial_parallel disjoint or lanes rule of a serial project (SCENARIOS
