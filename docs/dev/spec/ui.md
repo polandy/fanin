@@ -1028,7 +1028,7 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   message (`warn`); under `intake.strict` the findings as refusals and "refuses thin tasks" (`strict`); a 400 or 404
   at the field it names (`fieldOf`: 404 the project, an intake message by its first word: `after`, `no task text`,
   `priority`, `allowed_paths`, `model`, `lane`; else in the panel) (`refused`); a 5xx, a 401 or no answer as "The
-  intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` notice is a note
+  intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` or `paths_unchecked` notice is a note
   under the panel, never a finding. A newer check drops an older answer; without a project or a text no check is sent
   (`idle`). Each change paints the pending state at once (`data-pending`, "· checking…" in the head, Queue disabled);
   the settled answer is spoken once through the polite status region `#nt-live` outside the repainted view ("Intake
@@ -1036,8 +1036,8 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   answer is heard too. A project change stops a pending tree read.
 - **Queue.** The button is enabled only when the check of the current input answered `ok`, or `warn` and the owner
   ticked "Queue it with these N warnings" (it then reads "Queue with N warnings"). Pending, `strict`, `refused` and
-  `failed` keep it disabled. The confirm is the form's step: `POST /api/v1/tasks` is unchanged and a non-strict
-  intake queues a task with findings and stores them (IN-14) whoever sends it. Any change that alters the list of
+  `failed` keep it disabled. A confirmed add sends
+  `accept_warnings`, without which intake refuses a task with findings (IN-26). Any change that alters the list of
   finding codes clears the tick. A path typed in the paths field but not added is not dropped: Queue chips it and
   checks again, and the next press queues. A success shows "Task <id> queued" and opens `#task/<id>`; a refusal of the add keeps
   every input and shows the API's message at its field, any other above the button.

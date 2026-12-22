@@ -70,7 +70,7 @@ func TestDefaultAllowedPathsIN22(t *testing.T) {
 	})
 	t.Run("IN-22_no_default_keeps_the_no_allowed_paths_warning", func(t *testing.T) {
 		svc := defaultScopeService(t, false)
-		got, err := svc.Enqueue(ctx, thinReq(fullText))
+		got, err := svc.Enqueue(ctx, acceptReq(fullText))
 		if err != nil {
 			t.Fatalf("Enqueue: %v", err)
 		}
