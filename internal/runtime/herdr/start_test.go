@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -51,7 +51,7 @@ func TestStart(t *testing.T) {
 		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
 		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
 		s := spec
-		s.Host = model.LocalHost
+		s.Host = config.HostLocal
 
 		if _, _, err := f.start(t, s); err != nil {
 			t.Fatalf("Start: %v", err)

@@ -123,11 +123,13 @@ func TestClassHours(t *testing.T) {
 	}
 }
 
+const localHost = "local"
+
 // TestSlotMeasuresSF63 covers SCENARIOS SF-63: a run on the local host counts, and a window without runs has no data.
 func TestSlotMeasuresSF63(t *testing.T) {
 	to := slotAt(60)
-	changes := []CapacityChange{{Host: LocalHost, At: slotAt(0), Slots: 2, Reachable: true}}
-	spans := []RunSpan{{Host: LocalHost, Start: slotAt(0), End: slotAt(30)}}
+	changes := []CapacityChange{{Host: localHost, At: slotAt(0), Slots: 2, Reachable: true}}
+	spans := []RunSpan{{Host: localHost, Start: slotAt(0), End: slotAt(30)}}
 	w := Window{From: slotAt(0), To: to}
 	t.Run("SF-63_a_local_run_counts_in_utilisation_and_peak", func(t *testing.T) {
 		d := Data{Slots: SlotHours(changes, spans, spans, slotT0, to)}

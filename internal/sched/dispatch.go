@@ -298,7 +298,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		run, err = writeRun(ctx, tx, p, task, slot, hint, branch, choice)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) {

@@ -354,7 +354,7 @@ func (r *Runtime) wait(ctx context.Context, d time.Duration) error {
 // herdr runs one herdr command on host and returns its stdout.
 func (r *Runtime) herdr(ctx context.Context, host string, args ...string) ([]byte, error) {
 	argv := []string{Program}
-	if host != "" {
+	if host = runtime.Machine(host); host != "" {
 		argv = append(argv, FlagMachine, host)
 	}
 	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: append(argv, args...), Timeout: r.limit(args)})

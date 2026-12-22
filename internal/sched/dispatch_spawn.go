@@ -32,15 +32,18 @@ func (s *Admission) handoverDoc(ctx context.Context, p config.Project, task mode
 	return ho.Markdown(), nil
 }
 
+// hostName is the host p's runs are stored under.
+func hostName(p config.Project) string { return cmp.Or(p.Host, config.HostLocal) }
+
 // writeRun creates task's next run in slot, sets the task running and closes its stuck questions.
-func writeRun(ctx context.Context, tx *store.Tx, task model.Task, slot int, hint, branch string,
+func writeRun(ctx context.Context, tx *store.Tx, p config.Project, task model.Task, slot int, hint, branch string,
 	choice config.ModelChoice) (model.Run, error) {
 	n, err := nextRunNumber(ctx, tx, task.ID)
 	if err != nil {
 		return model.Run{}, err
 	}
 	run := model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
-		Token: model.Token(rand.Text()), Worker: model.Worker{Agent: AgentName(task.ID, n)}}
+		Token: model.Token(rand.Text()), Worker: model.Worker{Host: hostName(p), Agent: AgentName(task.ID, n)}}
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}

@@ -16,9 +16,20 @@ type ScreenReader interface {
 	Screen(ctx context.Context, h RunHandle) (string, error)
 }
 
+// localHost is the host name of the host fanind runs on.
+const localHost = "local"
+
+// Machine is the machine a terminal call names for host; "" for the local host.
+func Machine(host string) string {
+	if host == localHost {
+		return ""
+	}
+	return host
+}
+
 // HandleOf is the runtime handle of run's stored worker.
 func HandleOf(project string, run model.Run) RunHandle {
-	return RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: run.Worker.Host,
+	return RunHandle{TaskID: run.TaskID, RunID: run.ID, Project: project, Host: Machine(run.Worker.Host),
 		Agent: run.Worker.Agent, Workspace: run.Worker.Workspace, Tab: run.Worker.Tab, Pane: run.Worker.Pane,
 		Runtime: run.Worker.Runtime}
 }

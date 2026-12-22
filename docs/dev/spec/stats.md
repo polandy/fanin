@@ -97,6 +97,12 @@ the capacity events that are still in the log. The facts version is 5 (held span
 arrived with 4, tokens by model, fix rounds and the merged diff size with 5), so databases before this are rebuilt
 once.
 
+Which runs count (SF-63): a run counts on the host it is stored with. The scheduler stores the project's host on every
+run it starts or hands over, `local` for a local project, whose slots are that host's `max_parallel`. A run without a
+host counts in no slot measure. Migration 0112 gives the old ones `local`, in `runs`, `run_facts` and `slot_spans`
+(so pruned tasks are filled too), and `FactsVersion` 8 makes the first start rebuild the slot hours. The same stored
+host makes the fleet view and the host load count a local run; a terminal call for `local` names no machine.
+
 ## Slot waits, task times and held slots
 
 Scenarios SF-29 to SF-34. The derivation follows each task's state through its events (`stats/timeline.go`):

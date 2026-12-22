@@ -441,3 +441,13 @@
   other projects' tokens and runs out. The Stats view's Routing card shows both splits.
 - Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).
+
+**SF-63**
+- The scheduler stores every run it starts or hands over with its host: the project's host, `local` for a local
+  project. Such a run counts in `slot_utilisation` and `peak_workers`, a handed-over task's runs once per held time.
+  A terminal call for `local` names no machine; a remote host is still named. Migration 0112 gives old runs, run facts
+  and slot spans without a host the host `local`, and `FactsVersion` 8 rebuilds the slot hours once. A window without
+  runs has no data, and a failed slot read is an error, never zero.
+- Source: owner task fanin-1133. Test: `internal/sched/dispatch_test.go`, `internal/sched/handover_test.go`, `internal/model/stats_slots_test.go`,
+  `internal/store/slots_test.go`, `internal/runtime/screen_test.go`, `internal/runtime/herdr/start_test.go`.
+  Mark: CHANGES (new).
