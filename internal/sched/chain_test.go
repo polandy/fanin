@@ -150,7 +150,7 @@ func runChain(t *testing.T, c chain, restart bool) chainEnd {
 	r.start()
 	for _, step := range steps {
 		step(r, svc)
-		r.quiet()
+		r.noBackground() // a PR head read holds no lease, so calm alone misses it
 		r.until(func() bool { return r.noSpawn() && r.calm() })
 		if restart {
 			r.stop()

@@ -43,8 +43,8 @@ type fakeBranchWork struct {
 	pushed     bool
 	salvageErr error
 	salvages   []savedWork
-	// hold, when set, keeps Salvage from answering until it is closed.
-	hold chan struct{}
+	// begin, when set, keeps Salvage from recording its call until it is closed; hold keeps it from answering.
+	begin, hold chan struct{}
 	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it and keeps tip.
 	tip      string
 	onPush   func()
@@ -96,6 +96,12 @@ func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, bran
 	offLoop("BranchWork.Salvage")
 	stopped := f.rt.stops()
 	f.mu.Lock()
+	begin := f.begin
+	f.mu.Unlock()
+	if begin != nil {
+		<-begin
+	}
+	f.mu.Lock()
 	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
 	hold := f.hold
 	f.mu.Unlock()
@@ -105,6 +111,15 @@ func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, bran
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.pushed, f.salvageErr
+}
+
+// holdSalvage holds Salvage before it records its call until begin, then before it answers until release.
+func (f *fakeBranchWork) holdSalvage() (begin, release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pushed, f.begin, f.hold = true, make(chan struct{}), make(chan struct{})
+	first, hold := f.begin, f.hold
+	return sync.OnceFunc(func() { close(first) }), func() { close(hold) }
 }
 
 // salvaged lists the Salvage calls so far.
