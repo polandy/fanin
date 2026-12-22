@@ -47,7 +47,7 @@ func TestLoadQualityRefusedQL2(t *testing.T) {
 			want       []string
 		}{
 			{"unknown_quality_key", qualityMirrorYAML + "  colour: blue\n", []string{"/quality", unknownKey}},
-			{"no_mirror", "quality:\n  report: r\n", []string{"/quality", "mirror"}},
+			{"no_mirror", "quality:\n  report: r\n", []string{"/quality", "mirror", "guard_paths"}},
 			{"empty_mirror", "quality:\n  mirror: \"\"\n", []string{"/quality/mirror"}},
 			{"unknown_preset", qualityMirrorYAML + "  preset: [cobol]\n", []string{"/quality/preset/0"}},
 			{"unknown_nightly", qualityMirrorYAML + "  nightly: [fuzz]\n", []string{"/quality/nightly/0"}},
@@ -76,6 +76,18 @@ func TestLoadQualityRefusedQL2(t *testing.T) {
 					}
 				}
 			})
+		}
+	})
+}
+
+// TestLoadQualityGuardOnlyQL41 covers SCENARIOS QL-41: guard_paths without mirror loads with the defaults.
+func TestLoadQualityGuardOnlyQL41(t *testing.T) {
+	t.Run("QL-41_guard_paths_without_mirror", func(t *testing.T) {
+		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + "quality:\n  guard_paths: [Makefile]\n"}))
+		want := &Quality{GuardPaths: []string{"Makefile"}, PromoteAfter: 2, AutoTaskLimit: 3, LessonDecayWeeks: 8,
+			LessonBudgetBytes: 2048}
+		if diff := cmp.Diff(want, cfg.Projects[0].Quality); diff != "" {
+			t.Errorf("quality (-want +got):\n%s", diff)
 		}
 	})
 }

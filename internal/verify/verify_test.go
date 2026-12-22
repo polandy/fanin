@@ -363,6 +363,26 @@ func TestVerifyLease(t *testing.T) {
 	})
 }
 
+// TestVerifyGuardOnly covers SCENARIOS QL-41: a quality block without mirror keeps the verify steps.
+func TestVerifyGuardOnly(t *testing.T) {
+	t.Run("QL-41_guard_paths_keep_the_verify_steps", func(t *testing.T) {
+		p := project(projAlpha, config.HostLocal, lint)
+		p.Quality = &config.Quality{GuardPaths: []string{"Makefile"}}
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh(lint.Run), testutil.Reply{})
+		got, err := newService(t, r, clock.NewManual(time.Time{}), runsOf(map[model.RunID]string{"r1": projAlpha}),
+			p).Run(context.Background(), "r1", testToken)
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{lint.Name}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("result (-want +got):\n%s", diff)
+		}
+		r.Done()
+	})
+}
+
 // TestVerifyMirror covers SCENARIOS QL-4 for the push hook and fanin_verify: a project with quality.mirror runs that
 // one command as its verify tier; red or unrunnable is never a pass.
 func TestVerifyMirror(t *testing.T) {
