@@ -86,7 +86,7 @@ func TestSwitchAutoMerge(t *testing.T) {
 		args []string
 	}{
 		{"squash_with_its_message", forge.AutoMerge{Method: forge.MethodSquash, Subject: &headline, Body: &empty},
-			[]string{flagSquash, flagAuto, "--subject", subject, flagBody, ""}},
+			[]string{flagSquash, flagAuto, flagSubject, subject, flagBody, ""}},
 		{"merge_without_a_message", forge.AutoMerge{Method: forge.MethodMerge}, []string{"--merge", flagAuto}},
 		{"rebase", forge.AutoMerge{Method: forge.MethodRebase}, []string{"--rebase", flagAuto}},
 	} {
