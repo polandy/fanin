@@ -397,6 +397,10 @@ The owner's note for the next run (OA-100..OA-102): `fanin answer --note` and `f
 not `queued` afterwards, is a plan task (its planner takes no note; plan questions take feedback text), went stale (a stuck question whose task no longer is stuck, a task written during the answer) (`owner.ErrNoNextRun`, nothing recorded) or the note is blank (`owner.ErrEmptyNote`). `sched.spec` appends a
 `Note from the owner:` block (`prompt.OwnerNoteHeading`) with every note newer than the latest `run_started` of a run whose worker started (a pane is set),
 so a failed spawn keeps the note for the retry and exactly the next run carries it, once, a follow-up run of the same task included only if it is newer.
+When the owner resumes a task whose latest run reported `blocked` and leaves no note (the stuck answer `resume`
+without typed text, or `task resume` without `--note`), the resume's transaction appends `owner.ResumeWithoutNote` as
+that note: take the option the blocked report recommended, record it as a decision, do not ask again. fanind's own
+resumes, a plan task and a run that did not report `blocked` get none (OA-104).
 
 An answered scope question stays the task's record (SC-28). An answer to a worker's scope question other than
 `Widen allowed_paths`, given by the owner or in the pane, binds every later run: `sched.spec` appends an `Owner answers

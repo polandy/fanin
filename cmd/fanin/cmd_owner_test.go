@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api"
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
@@ -491,6 +493,17 @@ func TestTaskResumeCommand(t *testing.T) {
 		evs, err := st.TaskEventsOfType(context.Background(), "a1", model.EventOwnerNote)
 		if err != nil || len(evs) != 1 || evs[0].Detail != "the stub is wrong" {
 			t.Errorf("owner_note events = %+v %v, want one with the note", evs, err)
+		}
+	})
+	t.Run("OA-104_the_note_help_names_the_rule", func(t *testing.T) {
+		var req wire.AnswerRequest
+		resume, _, _ := resumeFlags()
+		answer, _ := answerFlags(&req)
+		for _, fs := range []*flag.FlagSet{resume, answer} {
+			f := fs.Lookup("note")
+			if f == nil || !strings.Contains(f.Usage, "a run that reported blocked is told to take its own recommendation") {
+				t.Errorf("%s: --note help = %v, want the rule for a resume without a note", fs.Name(), f)
+			}
 		}
 	})
 	t.Run("OA-11_resume_of_an_unknown_task_fails", func(t *testing.T) {
