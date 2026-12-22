@@ -1,6 +1,7 @@
 package owner
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -286,7 +287,7 @@ func rewire(ctx context.Context, tx *store.Tx, deps []model.Task, id, repl model
 func askDependents(ctx context.Context, tx *store.Tx, deps []model.Task) ([]askedQuestion, error) {
 	var out []askedQuestion
 	for _, d := range deps {
-		a, ok, err := askStuckTx(ctx, tx, d)
+		a, ok, err := askStuckTx(ctx, tx, d, model.StopOther)
 		if err != nil {
 			return nil, err
 		}
@@ -313,7 +314,8 @@ type askedQuestion struct {
 }
 
 // askStuckTx stores the stuck question of task unless it has an open question or is not stuck.
-func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuestion, bool, error) {
+func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task, cause model.StopCause) (
+	askedQuestion, bool, error) {
 	task, err := releaseCanceledTx(ctx, tx, task)
 	if err != nil {
 		return askedQuestion{}, false, err
@@ -325,6 +327,7 @@ func askStuckTx(ctx context.Context, tx *store.Tx, task model.Task) (askedQuesti
 	if err != nil || !ok {
 		return askedQuestion{}, false, err
 	}
+	q.Cause = cmp.Or(q.Cause, cause)
 	id, err := tx.AskQuestion(ctx, q)
 	if err != nil {
 		return askedQuestion{}, false, err

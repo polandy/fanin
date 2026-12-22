@@ -283,7 +283,7 @@ pattern; opus takes one that is a security boundary or changes scheduler behavio
 | 3 | `feat(config)`: the `operator` block, schema, ceilings, examples, reload class; the operator guard paths in the fix project's example config | sonnet | schema and validation in the pattern of `autonomy` | AU 3 | 21, 24 |
 | 4 | `feat(operator)`: `Evaluate`, episodes and `operator_triggered`, wired after the reconcile pass, shadow only (nothing starts); `operator_shadow` | opus | reads the liveness, driver and hold facts of the scheduler; a wrong rule is noise or a runaway, and every sub-rule needs its boundary test | 2, 3 | 1 to 6 |
 | 5 | `feat(owner)`: `operator.Allowed` and the `Operator*` commands with their events, the autopilot counts, the breaker; ADR "a model run inside a closed tier" | opus | this is the security boundary: an exhaustive refusal table and the tie into the autopilot limits | 2, AU 4 | 14 to 17, 19, 27 |
-| 6 | `feat(api,mcp)`: the run token, `/api/v1/operator/*`, `internal/operatormcp`, `fanin mcp --tier operator`, the route classification test | opus | an auth tier; the deny test must cover every route and fail closed | 5 | 9, 13, 20 |
+| 6 | `feat(api,mcp)`: the run token, `/api/v1/operator/*`, `internal/operatormcp`, `fanin mcp --tier operator`, the route classification list (`internal/api/route_class.go`) and its test | opus | an auth tier; the deny test must cover every route and fail closed | 5 | 9, 13, 20 |
 | 7 | `feat(operator)`: the runner: queue, process start, time, token and step caps, stop, restart, the fix task guarantee, the prompt template | opus | process control with caps and restart safety under the injected clock; failure paths dominate | 4, 6 | 7, 8, 10, 12, 23, 25, 28, 29 |
 | 8 | `feat(operator)`: re-check, relapse, the one owner item, the held push | sonnet | rules over events and questions that this spec fixes; the pattern of `CloseStale` and the notifier check | 7, AU 11 | 30 to 33 |
 | 9 | `feat(owner)`: mode `propose`, proposals and taking them, `runs_per_day` and its question | sonnet | the `limit` question pattern of autopilot task 9 and the confirmation request that exists | 7, AU 9 | 18, 26, 34 |
@@ -293,6 +293,13 @@ pattern; opus takes one that is a security boundary or changes scheduler behavio
 | 13 | `feat(ui)`: the Settings card | sonnet | extends the Settings view with components it has | 10, AU 14 | 43 |
 | 14 | `feat(ui)`: run list and run detail, the digest group, the reason and the chips | opus | a new view with a live state, proposals through the confirmation, four fixtures, phone and desktop | 10, 12, AU 16 | 44 to 46 |
 | 15 | `feat(stats)`: the measures and the Autonomy rows | sonnet | counts over typed events, as autopilot task 17 | 8, AU 17 | 42 |
+
+File names other plans build on ([assistant](assistant.md#slice-plan)): slice 2 creates `internal/model/proposal.go`
+(the type and its states) and `internal/store/proposal.go` (the table `proposals` and its methods) for the proposals
+and `internal/model/operator_run.go` and `internal/store/operator_run.go` for the runs; slice 9 creates
+`internal/owner/proposal.go` (propose and take); slice 14 creates `internal/api/web/operator.js` (the run list and the
+run detail). Slices 10 and 13 extend the autopilot's settings files, whose names are pinned under the
+[autopilot's task table](../mockups/autopilot/concept.md#implementation-tasks).
 
 Slices 1 to 4 and 11 change nothing the owner did not have: 4 only records. The first model run is possible after
 7, in mode `propose` after 9. Slices 10 to 15 can run beside 8 and 9.

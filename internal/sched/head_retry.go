@@ -30,7 +30,7 @@ func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run 
 		})
 	}
 	delete(s.headReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, fmt.Sprintf("%s%s: head unreadable: %v", GateErrorDetail, ref, err))
 }
 
 // fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.
@@ -70,5 +70,5 @@ func (s *GateControl) filesUnreadable(ctx context.Context, p config.Project, run
 		})
 	}
 	delete(s.filesReads, run.TaskID)
-	return s.host.askOwnerErr(ctx, p, run, err, FilesUnreadDetail+ref+": "+err.Error())
+	return s.host.askOwnerErr(ctx, p, run, model.StopGate, err, FilesUnreadDetail+ref+": "+err.Error())
 }

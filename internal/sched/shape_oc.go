@@ -76,12 +76,12 @@ func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.
 		if ok, err := s.pushedNudge(ctx, p, task, run, res); err != nil || ok {
 			return err
 		}
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
+		return s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s: COMMITTED from a %s worker; only %s workers commit "+
 			"without a PR", GateErrorDetail, res.Branch, kind, intake.KindOpencode))
 	}
 	sandbox := p.ReviewKind == config.ReviewKindOpencode
 	if s.d.OCDeliver == nil || (sandbox && s.d.OCReview == nil) || (!sandbox && s.d.Reviewer == nil) {
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: no opencode delivery or %s review is configured; push "+
+		return s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s%s: no opencode delivery or %s review is configured; push "+
 			"and review the branch by hand", GateErrorDetail, res.Branch, cmp.Or(p.ReviewKind, config.ReviewKindClaude)))
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -95,7 +95,7 @@ func (s *Scheduler) committed(ctx context.Context, p config.Project, task model.
 		}
 		s.post(ctx, func(ctx context.Context) {
 			if err != nil {
-				err = s.askOwner(ctx, p, run, fmt.Sprintf("%s%s: %v", GateErrorDetail, res.Branch, err))
+				err = s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s%s: %v", GateErrorDetail, res.Branch, err))
 			} else {
 				err = s.delivered(ctx, run, res, pr)
 			}

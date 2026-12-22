@@ -116,7 +116,7 @@ func (s *Scheduler) holdPark(ctx context.Context, p config.Project, run model.Ru
 				return err
 			}
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskPaused, detail); err != nil {
+		if err := tx.SetTaskStateCause(ctx, run.TaskID, model.TaskPaused, model.StopOther, detail); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)

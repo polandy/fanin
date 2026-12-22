@@ -173,7 +173,7 @@ func TestStepFaultSweep(t *testing.T) {
 			return r.s.repostScope(ctx, r.alpha(), "a1")
 		}},
 		{"an_owner_question", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.askOwner(ctx, r.alpha(), a.run, whyStuck)
+			return r.s.askOwner(ctx, r.alpha(), a.run, model.StopOther, whyStuck)
 		}},
 		{"a_handover", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.handOver(ctx, r.alpha(), a.run, "context full", model.RolloverContextFull, model.TaskFailed)

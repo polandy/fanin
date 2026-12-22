@@ -114,7 +114,7 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, fmt.Errorf("permission: record the dialog for %s of run %q: %w", call, id, err)
 	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: id, Kind: model.QuestionPermission, Question: question(task, h),
-		Options: []model.Option{
+		Cause: model.StopGuard, Options: []model.Option{
 			{Label: LabelAllow, Description: "the worker runs it this once"},
 			{Label: LabelDeny, Description: "the worker is refused and goes on without it"},
 		}, Recommended: recommended}

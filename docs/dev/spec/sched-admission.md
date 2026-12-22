@@ -85,7 +85,7 @@ A lane holder that waits on the owner is parked and frees its lane (CH-77): in a
 starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
 verdict: the `task_state` of that question carries the attr `merge_given_up` (`model.AttrMergeGivenUp`, set as the
 [merge](sched-merge.md) says), and no reader matches the detail text. A paused holder frees it only when the owner alone unparks it
-(`model.UnparkOwner`) and the pause is not retryable (attr `retryable` of its newest `task_state`); a pause that waits
+(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
 on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
 the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
 starts. Any other holder whose gate is green, such as one that waits for the owner's go, is about to merge and keeps

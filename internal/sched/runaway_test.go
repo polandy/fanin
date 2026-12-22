@@ -17,7 +17,7 @@ import (
 func (h *harness) askAs(run model.Run, text string) {
 	h.t.Helper()
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionTool,
+		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionTool,
 			Question: text, Options: []model.Option{{Label: "yes"}, {Label: "no"}}})
 		return err
 	})

@@ -32,7 +32,9 @@ const (
 	AttrKind = "kind"
 	// AttrEffort is the reasoning effort level an effort nudge raised the run to.
 	AttrEffort = "effort"
-	// AttrRetryable marks a task_state into an owner wait whose cause a retry can clear; its value is AttrTrue.
+	// AttrStopCause is the StopCause of a task_state into an owner wait.
+	AttrStopCause = "stop_cause"
+	// AttrRetryable marked a transient cause on events written before AttrStopCause; it is only read.
 	AttrRetryable = "retryable"
 	// AttrResume marks a task_state into an owner wait whose recommended answer is resume; its value is AttrTrue.
 	AttrResume = "resume"
@@ -312,7 +314,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
-	EventTaskState: {AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
+	EventTaskState: {AttrStopCause: valueSet(AllStopCauses), AttrRetryable: {values: []string{AttrTrue}}, AttrResume: {values: []string{AttrTrue}}, AttrCause: {},
 		AttrReason: valueSet(AllRolloverReasons), AttrAdoptBranch: {}, AttrAdoptPR: {integer: true}, AttrMergeGivenUp: {values: []string{AttrTrue}}},
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},

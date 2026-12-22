@@ -21,7 +21,7 @@ const (
 	PhaseCIBacklog BudgetPhase = "ci_backlog"
 	// PhaseQueuedBlocked is a queued task that waits on its after tasks, the active PR limit or the parked ceiling.
 	PhaseQueuedBlocked BudgetPhase = "queued_blocked"
-	// PhaseOwnerWait is a needs_owner or paused task that is not retryable; it gets a reminder, no question.
+	// PhaseOwnerWait is a needs_owner or paused task whose cause is not transient; it gets a reminder, no question.
 	PhaseOwnerWait BudgetPhase = "owner_wait"
 )
 
