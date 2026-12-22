@@ -468,7 +468,7 @@ paths:
           $ref: '#/components/responses/Error500'
     post:
       summary: Add a task
-      description: 'The answer lists the thin-task findings in warnings and the task is queued anyway; under the project''s intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).'
+      description: 'A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project''s intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).'
       operationId: post_tasks
       x-fanin-auth: queue
       security:
@@ -481,6 +481,12 @@ paths:
             schema:
               $ref: '#/components/schemas/TaskRequest'
       responses:
+        '200':
+          description: the dry run's answer (dry_run)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCheck'
         '201':
           description: ok
           content:
@@ -5924,6 +5930,12 @@ components:
           description: 'Milestone names the milestone the task joins and Size its size class S, M or L (SCENARIOS MS-4, MS-12).'
         size:
           type: string
+        dry_run:
+          description: Answer the TaskCheck of the request and queue nothing (SCENARIOS IN-27).
+          type: boolean
+        accept_warnings:
+          description: Queue the task despite its thin-task findings; intake.strict still refuses (SCENARIOS IN-26).
+          type: boolean
     TaskTokens:
       type: object
       description: >-

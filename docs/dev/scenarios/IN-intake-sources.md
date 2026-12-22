@@ -120,8 +120,8 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   Mark: CHANGES (new).
 
 **IN-14**
-- Given: an owner task added through the API, CLI or chain import with no `allowed_paths`, a text under
-  `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.
+- Given: an owner task added through the API, CLI or chain import with `accept_warnings` and no `allowed_paths`, a
+  text under `intake.min_text_chars`, no line naming tests, no line naming docs, or no "Recommended model" line.
 - Then: each finding alone is one warning with its code (`no_allowed_paths`, `short_text`, `no_tests`, `no_docs`,
   `no_recommended_model`); the task is queued and stores them. The CLI prints them on stderr. A complete task, an
   analysis, `min_text_chars: 0` for the length, and a source without the check have none.
@@ -130,8 +130,8 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
 
 **IN-15**
 - Given: the project sets `intake.strict: true` and a task has a finding.
-- Then: `ErrInvalid` (400) naming every finding; nothing is queued. Without strict the same task is queued with all
-  its warnings.
+- Then: `ErrInvalid` (400) naming every finding, also with `accept_warnings`; nothing is queued. Without strict,
+  `accept_warnings` queues the same task with all its warnings.
 - Source: owner task fanin-564. Test: `internal/intake/thin_test.go`. Mark: CHANGES (new).
 
 **IN-16**
@@ -170,3 +170,32 @@ Webhooks, cron and the release webhook queue the same `intake.TaskRequest` as th
   `cron_missed` event on the project naming the entry and the due date; the next due date is armed either way.
   Without `grace` a missed date always fires (IN-4).
 - Source: owner task fanin-871. Test: `internal/intake/cron_test.go`. Mark: CHANGES (new).
+
+**IN-26**
+- Given: an owner task with findings, without `accept_warnings`.
+- Then: from the CLI, the import, the web form or an MCP tool it is `ErrInvalid` naming each finding and its fix, and
+  no task row and no event is written; with `accept_warnings` a non-strict project queues it with the warnings. A
+  cron task, a follow-up and every other source without the check is queued with the same text.
+- Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`, `internal/intake/cron_test.go`,
+  `cmd/fanind/followup_test.go`, `cmd/fanin/cmd_task_lint_test.go`. Mark: CHANGES (new).
+
+**IN-27**
+- Given: `fanin task add --check`, or `POST /api/v1/tasks` with `dry_run`.
+- Then: the findings and the derived lane are the answer and nothing is written; the CLI exits non-zero when the add
+  would be refused.
+- Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`, `internal/api/task_routes_test.go`,
+  `cmd/fanin/cmd_task_lint_test.go`. Mark: CHANGES (new).
+
+**IN-28**
+- Given: an `after` id of a done or canceled task, or an allowed path that matches no tracked file or directory and
+  has no existing parent directory.
+- Then: the finding `after_done` or `path_missing`; a new file in an existing directory passes, and a done earlier
+  line of the same chain file is no finding. An unreadable tracked list gives the notice `paths_unchecked`, no
+  `path_missing`, and the other checks still run.
+- Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`. Mark: CHANGES (new).
+
+**IN-29**
+- Given: a chain import with a refused line, or a store error while the lines are checked.
+- Then: every refused line is named and none is queued; a second import of a good file skips the existing ids.
+- Source: owner task fanin-1103. Test: `internal/intake/lint_test.go`, `cmd/fanin/cmd_task_lint_test.go`.
+  Mark: CHANGES (new).

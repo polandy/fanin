@@ -279,6 +279,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 	}
 	delete(s.heads.moving, id)
 	delete(s.heads.owed, id)
+	delete(s.expected, id)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, id, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr)); err != nil {
 			return err

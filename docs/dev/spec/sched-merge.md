@@ -245,6 +245,35 @@ hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLo
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
 
+### Bot PRs under a hold (MG-38)
+
+The forge's auto-merge knows no hold, so `bot_hold.go` switches it off on bot PRs while a `ci` or `release` hold stands
+and restores it afterwards. The alternative, a pending commit status fanind owns, holds a PR only where branch
+protection requires it, and then needs a post on every head of every PR: a fanind outage would block the whole repo.
+
+`holdBots` runs at the start, on `hold_set` and on `hold_lifted`. While such a hold stands or a setting is still owed
+it arms the project timer `TimerBotHold` (`BotHoldRecheck`, 2 min) and starts one `botPass` per project off the loop; a
+call while one runs makes another follow. A pass compares the bot PRs (`Deps.Bots`) with the holds as they stand at
+that moment, so every lift path, overlapping holds and a restart need no code of their own:
+
+- A bot PR into the base with auto-merge on, stopped by a hold: its setting goes into `bot_holds` (migration 0113),
+  then auto-merge is switched off. A crash in between loses no setting.
+- A stored setting whose PR no hold stops: it is set again, then its row is deleted. A PR whose auto-merge is on
+  already only loses the row. A PR missing from the list is read first; only a merged or closed one loses its row
+  without a restore.
+
+A hold spares the PR it waits for, the rule of `Hold.StopsMerge`: the release PR, or the fix task's PR. Stopping it
+would keep the hold from ever lifting. A bot PR is one whose author GitHub marks as an app (`is_bot`); a bot that runs
+under a user account is not seen, and auto-merge a person set on their own PR is left alone. On Gitea `Deps.Bots`
+answers `forge.ErrNoAutoMerges` and nothing is switched ([forge](forge.md)).
+
+A refused forge call is logged (`BotHoldFailedLog`), keeps its row and is tried again on the timer. The owner gets one
+note per project until a pass succeeds; a network failure or a rate limit is only logged. The timer disarms once no
+hold stands, no setting is owed and no pass runs. These gaps stay: a bot PR can still merge before the first pass that
+sees its auto-merge on (at most `BotHoldRecheck` for one opened or switched on during the hold); a bot that merges by
+its own API call, without the forge's auto-merge, is not stopped; and auto-merge that a person switches off during the
+hold comes back on the lift.
+
 ## Cleanup after the merge (MG-7)
 
 After a merge the pane closes, then `Deps.Cleaner` (`internal/cleanup`) deletes the PR's head branch on the forge,

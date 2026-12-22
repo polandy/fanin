@@ -739,7 +739,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-86**
 - Given: a fake daemon behind the queue-tier tool.
 - Then: `fanin_task_add` sends one `POST /api/v1/tasks` with `Authorization: Bearer <queue token>` and the body of
-  its arguments (`project`, `task`, `priority`, `after`, `model`, or `analyze` / `plan` as the shape), and answers the
+  its arguments (`project`, `task`, `priority`, `after`, `model`, `allowed_paths`, or `analyze` / `plan` as the shape), and answers the
   queued task.
 - Source: owner task fanin-428. Test: `internal/queuemcp/queuemcp_test.go`. Mark: CHANGES (new).
 
