@@ -41,7 +41,8 @@ every open question. On start the loop runs `CloseStale` once for every task of 
 Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
-(OA-25); a question whose cause is not `transient` is refused before its grace period ends and logs `auto_refused` once.
+(OA-25); a question whose cause is not `transient` is refused before its grace period ends and logs `auto_refused` once, with the question's
+[autopilot class](autopilot.md#classes).
 Every move into an owner wait names a [stop cause](autopilot.md#stop-causes): `askOwnerErr` asks `transient` when
 `forge.Transient(err)` and else the cause its site passes, and the `task_state` into the wait carries the
 `stop_cause` attr that the stuck question copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first

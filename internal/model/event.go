@@ -106,8 +106,8 @@ const (
 	// EventAutoAnswered records a stuck question fanin answered with its own recommendation; the detail names the
 	// task and the option (SCENARIOS OA-23).
 	EventAutoAnswered EventType = "auto_answered"
-	// EventAutoRefused records a stuck question fanin left to the owner because no retry can clear its cause; the
-	// detail names the task and the question (SCENARIOS OA-25).
+	// EventAutoRefused records an open question fanin left to the owner; the detail names the task, the question and
+	// why, and the class attr its class (SCENARIOS OA-25, AU-2).
 	EventAutoRefused    EventType = "auto_refused"
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"
