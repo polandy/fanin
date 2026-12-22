@@ -515,12 +515,15 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-68**
 - Given: a PR whose run recorded decisions with `fanin_decide` (not overturned or void), and its body and files.
-- Then: the prompt lists the recorded questions under `Decisions recorded with fanin_decide`. A body that names fewer
-  items under `Decisions (self)` than the run recorded (or none) is not ready with the `fanind-decision-spec` blocker
-  naming the count and the questions, without reading the files when there are no items. An item that links a
-  changed spec passes; an item that says `no spec impact: <reason>` passes without a spec change, one without a
-  reason does not. A Markdown file named `*requirements*` counts as a spec document. An unreadable store is an error.
-- Source: owner decision 2026-12-17 (fanin-1063). Test: `internal/review/decisions_test.go`,
+- Then: only the decisions the worker took count: a row fanind recorded itself (`decided_by` `fanind`, e.g. a scope
+  widening) is left out, records with the same question and choice count once, and one question with two choices counts
+  twice. The prompt lists those questions under `Decisions recorded with fanin_decide`. A body that names fewer items
+  under `Decisions (self)` than that (or none) is not ready with the `fanind-decision-spec` blocker naming the count
+  and, as candidates, the recorded questions no item quotes, without reading the files when there are no items. An item
+  that links a changed spec passes; an item that says `no spec impact: <reason>` passes without a spec change, one
+  without a reason does not. A Markdown file named `*requirements*` counts as a spec document. An unreadable store is
+  an error.
+- Source: owner decision 2026-12-17 (fanin-1063), owner task fanin-1130. Test: `internal/review/decisions_test.go`,
   `cmd/fanind/review_waiver_test.go`. Mark: CHANGES (new).
 
 **OC-69**
