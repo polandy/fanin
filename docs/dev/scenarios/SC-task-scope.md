@@ -278,8 +278,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `docs/dev/**` and `docs/user/**` files only (`docs/dev/spec/sweep.md`, `docs/dev/scenarios/SW-sweep.md`), in a project
   with `scope_auto_widen` off or on.
 - Then: fanind widens the task itself (SC-4): `scope_widened` by `fanind`, one decision taken by `fanind`, no owner
-  question. A request with a workflow, CI, guard or secret file, a glob, or a file another open task holds still
-  raises the scope question. An open scope question never also raises the
+  question. A request with a workflow, CI, guard or secret file, a glob, or a file another started task holds
+  that is no companion (SC-37, SC-38) still raises the scope question. An open scope question never also raises the
   `parked` question for the same fix-lane task: one question per cause.
 - Source: owner task fanin-1041 (2026-12-16: fix-lane task 945 asked about two doc files and was parked with a second
   "unpark?" question). Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,

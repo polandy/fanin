@@ -90,6 +90,8 @@ func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run m
 		return err
 	}
 	if ferr != nil {
+		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx,
+			"sched: companion facts unreadable; weighing without companions", "paths", w.files, "err", ferr)
 		facts = nil
 	}
 	refusal, err := s.widenTx(ctx, p, run, w, facts)
@@ -97,8 +99,6 @@ func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run m
 		return err
 	}
 	if ferr != nil && refusal == scope.RefusedOtherTask {
-		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: companion facts unreadable; not widening",
-			"paths", w.files, "err", ferr)
 		refusal = scope.RefusedUnreadable
 	}
 	return s.widenRefused(ctx, p, run, w, refusal)

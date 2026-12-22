@@ -345,7 +345,7 @@ caps run as for any other file. The rules (`scope.WidenFacts.TakenCompanions`), 
 (`ClashChecks.BaseFiles`, after a fetch) and the owner-path list on `origin/<base>` off the loop and weighs the request
 again, before any replacement can cancel the task and before the `serial_parallel: disjoint` refusal
 (`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
-names each file with its rule. Files the task came to own during the read pass with no write but the question's
+names each file with its rule. Files the task came to own during the read (a glob only when an entry covers all it may name) pass with no write but the question's
 answer, so a blocked worker is still nudged. Overlapping edits are left to the base sync and the conflict round.
 
 A companion on the project's owner-path list, or that list, refuses with `scope.RefusedOwnerPath`: the owner gets the

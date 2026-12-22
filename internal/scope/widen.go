@@ -214,15 +214,23 @@ func (f WidenFacts) checkCaps() Refusal {
 	return ""
 }
 
-// Added lists the files of paths no entry of allowed holds yet, each once, in input order.
+// Added lists the entries of paths no entry of allowed holds yet, each once, in input order. A glob or directory
+// is held only by an entry that covers every file it may name.
 func Added(allowed, paths []string) []string {
 	var out []string
 	for _, p := range paths {
-		if !slices.Contains(out, p) && len(Inside(allowed, []string{p})) == 0 {
+		if !slices.Contains(out, p) && !owned(allowed, p) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// owned reports whether an entry of allowed holds the file p, or all that the pattern p may name.
+func owned(allowed []string, p string) bool {
+	return slices.ContainsFunc(allowed, func(a string) bool {
+		return a == p || pathglob.Covers(a, p) || !isPattern(p) && Match(a, p)
+	})
 }
 
 // exactFile reports whether p names one file: valid, no glob character and no trailing "/".
