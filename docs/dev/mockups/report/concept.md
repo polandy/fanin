@@ -61,7 +61,7 @@ merge, one count of stepping in), medians beside means, small samples not judged
    no comparison with another period, it scrolls away, and the phone hides five of eight presets behind "More". Round
    two keeps every part of it (list in section 8) and closes the gaps.
 3. The numbers themselves are unchanged from round one: the arithmetic of the daemon is right, three headline figures
-   mislead in production, and no figure says since when it is recorded. Those fixes come first in the build and help
+   mislead on real data, and no figure says since when it is recorded. Those fixes come first in the build and help
    on today's page on the day they merge.
 
 ## 3. Who reads it, and what "works well" means
@@ -71,13 +71,13 @@ it to a merge, an orchestrator agent queues and repairs. fanin works well when a
 **without anybody stepping in, at the first attempt, soon, and at a bearable price**. That gives four dimensions. The
 task brief named the same four; they were challenged as follows.
 
-- Throughput (merged per day) is not one of them. It follows what the owner queues. The API flags 273 merges against
-  367 as "regressed" (red) although less was queued. It is the base of every other figure and is shown as that.
+- Throughput (merged per day) is not one of them. It follows what the owner queues. The API flags a week with fewer
+  merges as "regressed" (red) although less was queued. It is the base of every other figure and is shown as that.
 - Utilisation (workers busy) is a cause, not a result. It belongs to "what would make it faster".
-- Autonomy must count every actor who is not fanin. In the live data 2,430 events in seven days carry the owner key and
-  46 a named person; the owner key acts around the clock (377 events between 23:00 and 24:00, 305 between 04:00 and
-  06:00). So "the owner" in the figures is mostly the orchestrator. That is the right thing to count for delegation,
-  but the page must say so, and the split is worth having.
+- Autonomy must count every actor who is not fanin. In the reviewed installation nearly all owner events carry the
+  owner key and only a few a named person, and the owner key acts around the clock. So "the owner" in the figures is
+  mostly the orchestrator. That is the right thing to count for delegation, but the page must say so, and the split is
+  worth having.
 
 ## 4. Inventory
 
@@ -101,18 +101,18 @@ a slice of the UI target. Marks: **missing** (specified, not on the page), **twi
 | Tokens, tokens per merged PR (mean), by model | B headline, Tokens | stats.md, target 1.5M | N10a "Cost per merge" from its usd_eq | **clash**: three costs per merge (V2, V8) |
 | Tokens per PR: median, p90 per project and model; sonnet candidates | B Tokens | stats.md SF-48 to SF-50 | fanin-1143 uses it | - |
 | Routing by worker model and size class | B Routing | stats.md SF-62 | fanin-1143, fanin-1124 (per ladder level) | - |
-| Cost: paid, API equivalent, value factor, trend, limits, by project, model, kind, top 10 tasks, prices | B Cost section (13 blocks) | stats.md SF-56 to SF-58 | - | empty in production: no prices configured (V2) |
-| Slot utilisation, by host; peak workers | B headline, Utilisation | stats.md, target 35 to 80 % | fanin-1172 (fix), N10a "Workers busy" | wrong in production: 0 % (V3) |
+| Cost: paid, API equivalent, value factor, trend, limits, by project, model, kind, top 10 tasks, prices | B Cost section (13 blocks) | stats.md SF-56 to SF-58 | - | empty when no prices are configured (V2) |
+| Slot utilisation, by host; peak workers | B headline, Utilisation | stats.md, target 35 to 80 % | fanin-1172 (fix), N10a "Workers busy" | wrong when runs are stored without a host (V3) |
 | Slot occupancy by class, return-slot wait, PR open time, queued wait by kind, conflict nudges | A | stats.md | fanin-1218 reads the same events | **missing** on the page |
 | Red CI on PRs (share of check runs), by project | B Quality | stats.md, target 10 % | - | misleads (V5) |
 | Red causes (gate verdicts by cause) | A | stats.md, prompt.md RC-6 | learn loop (fanin-1206 ff.) | **missing** on the page |
-| Arbiter rulings, answered, agreed, agreement | B Arbiter | stats.md | - | 1 sample in 7 days: vanity today |
+| Arbiter rulings, answered, agreed, agreement | B Arbiter | stats.md | - | hardly any sample: vanity today |
 | Health: watermark, version, gaps, 30-day coverage | B Health | stats.md | - | does not flag V2, V3, V6 |
 | Status per figure (on target, missed, worse, too little data) | B dot and word | stats.md M08 | N10a, N10b (on target / missed only) | trend dropped in the target |
 | Change against the window before | A (`change`), page shows it only in the compare card | stats.md M08 | - | **missing**: no trend on any figure |
 | Series per figure (trend chart) | A (`/stats/series`), page never calls it | stats.md | - | **missing** |
 | Change markers and before/after compare | B Compare card | stats.md M12 | fanin-1213 (learn marker), fanin-1219 (watch) | twice: compare card and the "did it help" watch |
-| Learning card (learn tasks, verdict) | B, empty live (0 learn tasks) | learn.md, LR | N10d, fanin-1206 to 1213 | - |
+| Learning card (learn tasks, verdict) | B, empty until a learn task exists | learn.md, LR | N10d, fanin-1206 to 1213 | - |
 | Lessons memory card | B | stats.md RC-14 | fanin-1210 | not a statistic; belongs to the project page |
 | Cache loss while waiting | CLI report only | stats.md SF-45 to SF-47 | - | **missing** on the page (fine: detail) |
 | Time by gate phase | task page only | observability.md | fanin-998 (Stats section), fanin-1156 (Stats card), target causes row | **twice** (three places) |
@@ -131,11 +131,14 @@ Counts on the built page (fixture, 412 px): 27 headings, 196 numbers, 905 words,
 
 ## 5. Validation
 
-Window: (2026-12-15 02:00 UTC, 2026-12-22 02:00 UTC], which ends before the backup was taken (02:34 UTC). The API
-was read with `from` and `to` for the same window. `W` below stands for
-`(select strftime('%s','2026-12-15T02:00:00Z')*1000000000 f, strftime('%s','2026-12-22T02:00:00Z')*1000000000 t) w`.
+The figures of the built page were recomputed for one window of seven days from a copy of the database of the
+reviewed installation and compared with the API's answers for the same window (`from` and `to`). The measured values
+of that installation are not published here: this repository is public. Where a finding needs a number to be
+understood, the number is an invented example and is marked as such.
 
 ### Recomputed against the API
+
+`W` stands for the window as two instants in nanoseconds (`f`, `t`).
 
 ```sql
 -- core counts
@@ -154,86 +157,89 @@ select count(*), sum(input_tokens+1.25*cache_creation_tokens+0.1*cache_read_toke
        sum(usd_eq is null) from token_usage, W where at>w.f and at<=w.t;
 ```
 
-| Figure | Own query | API | Verdict |
-|---|---|---|---|
-| Merged | 273 | 273 | equal |
-| Cycle time p50 / p85 | 3,368.58 s / 9,297.62 s | 3,368.58 s / 9,297.62 s | equal |
-| Lead time p50 | 30,869.89 s | 30,869.89 s | equal |
-| First review ready | 161 of 275 = 58.55 % | 58.55 %, n = 275 | equal |
-| Zero-touch | 89 of 273 = 32.6 % | 32.6 % | equal |
-| Touch-free | 108 of 273 = 39.6 % | 39.6 % | equal |
-| Runs per merge | 333 / 273 = 1.2198 | 1.2198 | equal |
-| Tokens per merge (mean) | 1,464,834 | 1,464,834 | equal; the median is 726,219 |
-| Tokens in the window | 444.2M (979 rows) | 442.1M (978 rows) | 0.5 % apart, see V9 |
+| Figure | Own query against the API |
+|---|---|
+| Merged | equal |
+| Cycle time p50 / p85 | equal |
+| Lead time p50 | equal |
+| First review ready | equal |
+| Zero-touch | equal |
+| Touch-free | equal |
+| Runs per merge | equal |
+| Tokens per merge (mean) | equal; the median is about half the mean |
+| Tokens in the window | one ledger row apart, see V9 |
+
+The arithmetic of the daemon is right. What follows is about what the figures mean.
 
 ### Findings from the data
 
-**V1. No figure says what the cut-off hides.** In the window 273 tasks merged, 69 were cancelled (29 of them after
-work started, 30.8M tokens, 7 % of the spend) and 63 ended "done" without a merge (7.6M). Every headline figure is
-computed over the merged ones only. A week in which half the work is thrown away looks the same.
+**V1. No figure says what the cut-off hides.** Besides the merged tasks, a noticeable number of tasks were cancelled,
+part of them after work had started, and others ended "done" without a merge; together they took a visible share of
+the spend. Every headline figure is computed over the merged ones only. A week in which half the work is thrown away
+looks the same.
 
-**V2. Cost in USD does not exist in production.** `prices: []`, `subscription: []`; 977 of 978 ledger rows are
-unpriced, `api_usd` is 0 and every `usd_eq` in the summary is null. The whole Cost section (13 blocks) and the
-target's "Cost per merge 3.79 USD" are empty or zero. The fixture has prices, so no render shows it. Health lists
-"unpriced tokens" as one gap line 3.7 screens down.
+**V2. Cost in USD does not exist without configured prices.** With an empty price list and no subscription entry,
+nearly every ledger row is unpriced, `api_usd` is 0 and every `usd_eq` in the summary is null. The whole Cost section
+(13 blocks) and the target's "Cost per merge" in USD are then empty or zero. The fixture has prices, so no render
+shows it. Health lists "unpriced tokens" as one gap line several screens down.
 `select model, count(*), sum(usd_eq is null) from token_usage, W where at>w.f and at<=w.t group by 1;`
 
-**V3. Workers busy is 0 %, "target missed", on 168 samples with coverage 1.** Known as fanin-1172 (runs are stored
-without a host). `slot_occupancy` (1.03 slots held on average) is right and unused. One of six headline cards has
-been wrong for weeks and the page says "coverage 100 %".
+**V3. Workers busy shows zero, "target missed", with full coverage.** Known as fanin-1172 (runs are stored without a
+host). `slot_occupancy` (the slots held on average) is right and unused. One of six headline cards can be wrong for
+weeks while the page says "coverage 100 %".
 
 **V4. "Merged without you" is the wrong figure.** Zero-touch means: merged with no nudge by fanin, no real question
 and exactly one run. It does not look at what the owner did. Touch-free means: merged with no owner touch.
 `select project, count(*), sum(zero_touch), sum(owner_touches=0), sum(zero_touch=1 and owner_touches>0),
 sum(zero_touch=0 and owner_touches=0) from task_facts, W where ... and outcome='merged' group by 1;`
-41 merges count as zero-touch although the owner key acted on them; 60 merged untouched but are not zero-touch.
-That is 101 of 273 (37 %) classified differently. The target labels zero-touch "Merged without you" (N10a, N10b);
-touch-free, the figure built for exactly this, is on no page.
+In the reviewed window more than a third of the merges were classified differently by the two figures: some count as
+zero-touch although the owner key acted on them, more merged untouched but are not zero-touch. The target labels
+zero-touch "Merged without you" (N10a, N10b); touch-free, the figure built for exactly this, is on no page.
 
-**V5. Red CI: 1.5 % on the page, 19 % of pushes in fact.** The ratio is red check runs over all check runs (213 of
-13,948). One push starts about 18 checks, so one red check is diluted 18 times.
+**V5. Red CI per check run hides red pushes.** The ratio is red check runs over all check runs. One push starts many
+checks, so one red check is diluted that many times. Invented example: 100 pushes with 18 checks each, 20 of them
+with one red check, give 1.1 % red check runs and 20 % red pushes.
 `select conclusion, count(*) runs, count(distinct head_id) heads from ci_runs, W where finished_at>w.f and
-finished_at<=w.t group by 1;` gives 145 of 757 pushed heads with at least one red check. The target of 10 % can
-hardly be missed.
+finished_at<=w.t group by 1;` With the figure per check run the target of 10 % can hardly be missed.
 
-**V6. Longer windows mix times with and without recording.** Owner interventions are recorded since 7 Dec, review
-verdicts since 4 Dec, task edits since 8 Dec, gate phases since 15 Dec. Per day: 1 to 6 Dec show 100 % untouched and
-almost no first review. So the 30-day touch-free value is 69.3 % against 39.6 % for 7 days, and the API reports
-coverage 1 for it. No figure knows since when it is recorded.
+**V6. Longer windows mix times with and without recording.** Owner interventions, review verdicts, task edits and
+gate phases began to be recorded on different days. The days before show 100 % untouched and almost no first review.
+So a 30-day touch-free value comes out far higher than the 7-day value, and the API reports coverage 1 for it. No
+figure knows since when it is recorded.
 
 **V7. "Today" compares the morning with last night.** The previous window is the same length directly before
-(`Window.Previous`). At 14:11 "today" is 00:00 to 14:11 and is compared with yesterday 09:49 to 24:00; the page then
-shows "worse than before" for tokens per merge on 46 against 31 merges. The target's Report opens on "Today".
+(`Window.Previous`). Invented example: at 14:00 "today" is 00:00 to 14:00 and is compared with yesterday 10:00 to
+24:00; the page then shows "worse than before" on a handful of merges. The target's Report opens on "Today".
 
-**V8. Means where the reader expects "usual".** Tokens per merge is a mean (1.46M) twice the median (0.73M) and has
-the target; queued wait is a mean (44.5 h) seven times the median (6.5 h). And there are three costs per merge: the
-mean of the merged tasks' tokens (headline), all spend over merges (cost route, 1.62M tokens), and the paid share.
+**V8. Means where the reader expects "usual".** Tokens per merge is a mean, about twice the median, and has the
+target; queued wait is a mean several times the median. And there are three costs per merge: the mean of the merged
+tasks' tokens (headline), all spend over merges (cost route), and the paid share.
 
 **V9. A past window is not stable.** A worker's ledger row grows in place and counts in the hour of its last booking;
-between the backup and the API read one row left the window (979 against 978 rows, 2.1M tokens). Small, but "last
-week" can change after it ended.
+between the database copy and the API read one row left the window. Small, but "last week" can change after it ended.
 
-**V10. Cycle time measures 5 % of what the owner waits.** For the 273 merges: 11,559 h from creation to merge, of
-which 11,010 h queued, 160 h working, 274 h in checks, 105 h waiting for the owner. The headline "56 min, target 45
-min" is first start to merge. Queued time by cause: an earlier task first 4,096 h, another PR open 2,760 h, project
-paused 2,650 h, workers busy 625 h, merges stopped 271 h. The first and third are the owner's plan; the rest is
-fanin's capacity. With planned waiting taken out, the usual time from ready to merged is 6 h 06 min and the slowest
-15 % took over 31 h.
+**V10. Cycle time measures a small part of what the owner waits.** From creation to merge, by far the largest part
+of the time is queued; working, checks and waiting for the owner are small beside it. The headline cycle time is
+first start to merge. Queued time has causes of two kinds: an earlier task first and a paused project are the owner's
+plan; another open pull request, busy workers and stopped merges are fanin's capacity. With planned waiting taken
+out, the usual time from ready to merged is several times the headline cycle time, and the slowest 15 % take far
+longer still.
 
-**V11. 29 % of the merges are repairs.** 80 of 273: fixes of a red main (22), of reds outside the diff (3), other fix
-tasks (37), follow-ups (14), maintenance (4). 28 merged tasks are replacements of a cancelled one whose time and runs
-are not counted. Throughput counts all of them as output.
+**V11. A good part of the merges are repairs.** Fixes of a red main, of reds outside the diff, other fix tasks,
+follow-ups and maintenance. Some merged tasks are replacements of a cancelled one whose time and runs are not
+counted. Throughput counts all of them as output.
 
-**V12. Status words without a rule behind them.** A figure without a target shows "on target" (`ok`). Cycle time
-improved by 37 % and shows only "target missed". Merged fell 26 % and is red although fewer tasks were queued.
+**V12. Status words without a rule behind them.** A figure without a target shows "on target" (`ok`). A cycle time
+that improved a lot shows only "target missed". Merged fell and is red although fewer tasks were queued.
 A change for the better is never shown.
 
 **V13. The touch rule misses two actors.** A touch is an event whose actor is exactly `owner`. An action in the
 web UI by a signed-in person (actor is the user name) and a confirmed cancel (`owner-confirm`) are not counted.
-Today that is one task in the window; with the Inbox as the main place for decisions it becomes the normal case.
+Today that is rare; with the Inbox as the main place for decisions it becomes the normal case.
 
-**V14. Small samples.** Per project: 142, 130 and 1 merges in seven days. The arbiter card rests on one ruling. The
-compare card offers 167 markers (146 releases in four weeks). The Learning card is empty (no learn task yet).
+**V14. Small samples.** One project had a single merge in the window. The arbiter card rests on one ruling. The
+compare card offers far more markers than anyone can pick from (mostly releases). The Learning card is empty (no
+learn task yet).
 
 ## 6. The owner's questions, ranked, walked through
 
@@ -249,9 +255,9 @@ the proposal column was played by script.
 | 4 | Which tasks are behind a bad number, and can I act? | 3 taps: ids without titles, "Samples 1" per row, **no action** | 4 taps (Report, All numbers, row, task): same list | 3 taps to the task with what happened, 4 to an action |
 | 5 | How long from queue to merge, and where does the time go? | 2 taps + 1.2 screens: start-to-merge only; causes **not there** | 2 taps to "Where the time went" (needs fanin-1218) | 1 tap: figure; 2 taps: causes |
 | 6 | Is the work right the first time? How much is repair? | 2 taps: first review yes; repairs and red main **not there** | 1 tap + 1.5 screens; repairs **not there** | 1 tap; repairs and red main 2 taps |
-| 7 | What does a merge cost, and why? | 2 taps + 4 screens; **empty in production** | 1 tap; **empty in production** | 1 tap; reasons 2 taps; tokens when no price is set |
+| 7 | What does a merge cost, and why? | 2 taps + 4 screens; **empty when no prices are configured** | 1 tap; **empty when no prices are configured** | 1 tap; reasons 2 taps; tokens when no price is set |
 | 8 | Which project runs badly? | 2 taps per project and figure, compare from memory; **not answered** | "all projects" only; **not there** | 2 taps, each against the target, small ones not judged |
-| 9 | What should I change, and did my last change help? | 2 taps + 8 screens: compare card with 167 markers; **not answered** | 1 tap + 0.5 screens; apply in 3 taps; helped: on the page | same (kept from the target): 3 taps; helped: 1 tap + 1.5 screens |
+| 9 | What should I change, and did my last change help? | 2 taps + 8 screens: compare card with a very long list of markers; **not answered** | 1 tap + 0.5 screens; apply in 3 taps; helped: on the page | same (kept from the target): 3 taps; helped: 1 tap + 1.5 screens |
 | 10 | Can I trust the numbers? | 2 taps + 3.7 screens: Health, which misses V2, V3, V6 | **not there** (3 taps + 3.7 screens in #stats) | 1 tap: "counted up to"; 2 taps: what is solid, limited, missing |
 
 Answered: built 2 of 10 (4 and 6, both partly), target 4 of 10 (5, 6 partly, 7 on fixture data, 9), proposal 10 of
@@ -266,18 +272,18 @@ no answer; medium = slower or confusing; low = polish.
 
 | # | Sev. | Finding | Evidence | Cause |
 |---|---|---|---|---|
-| F1 | critical | Three headline numbers are wrong or mislabelled in production: workers busy 0 %, cost empty, "merged without you". | V2, V3, V4 | The page trusts every served value; fixtures have prices and hosts, production has neither. |
+| F1 | critical | Three headline numbers are wrong or mislabelled on real data: workers busy at zero, cost empty, "merged without you". | V2, V3, V4 | The page trusts every served value; fixtures have prices and hosts, a real installation may have neither. |
 | F2 | critical | No verdict. Six cards, each with its own dot, and nothing that combines them. | shot `built-stats-412-7d-first.png` | The page lists measures; nobody defined what "good" is. |
 | F3 | high | No trend. The API serves `change` and a series for every figure; the page uses neither. Improvement is invisible. | V12; `stats.js` reads `change` only in the compare card and never calls `/stats/series` | Trend was specified as a status word, not as a number. |
 | F4 | high | From a bad figure there is no way to its cause. The drill-down is a list of task ids worst first, with "Samples 1" in every row and no title. | shot `built-drill-412.png` | The drill-down was built for checking the sum, not for acting. |
-| F5 | high | Figures that flatter: red CI per check run (1.5 % against 19 % per push), cycle time without the queue (56 min against 6 h), tokens per merge as a mean with a target at the mean, merged counted with 29 % repairs, cancelled work invisible. | V1, V5, V8, V10, V11 | Each figure is correct by its own definition and was never read against the question. |
+| F5 | high | Figures that flatter: red CI per check run (far below the share of red pushes), cycle time without the queue (a small part of the wait), tokens per merge as a mean with a target at the mean, merged counted with its repairs, cancelled work invisible. | V1, V5, V8, V10, V11 | Each figure is correct by its own definition and was never read against the question. |
 | F6 | high | A longer period is silently wrong where recording began inside it; "today" is judged against last night. | V6, V7 | Coverage counts rows, not the time since a kind of event exists. |
 | F7 | high | Projects cannot be compared. One count per project (merged), everything else needs the filter twice per project. | walk 8 | The filter was the only tool. |
 | F8 | medium | Too much: 27 sections, 196 numbers. Thirteen cost blocks, four arbiter numbers on one sample, routing tables, lessons memory text. | counts in section 3 | Every measure the API serves got a card. |
 | F9 | medium | Jargon in every label: cycle time p50, p85, zero-touch, slot utilisation, first review ready, service level, arbiter, API equivalent, lead time, billable tokens. | first screen | Labels are the code's names. (The target's words fix most; "Merged without you" is the exception.) |
 | F10 | medium | Status is a 10 px dot plus a grey word; the top border colour is the only strong signal. "On target" is shown where no target exists. | V12; shot | One status style for four meanings. |
-| F11 | medium | The range head prints two full timestamps with seconds; the default range is 24 hours, too short for any ratio (46 merges today). | shot; V7 | - |
-| F12 | medium | Three names for stepping in (owner touches 430, owner interventions 458, real questions 279) and three costs per merge. | V4, V8 | Measures were added per task, never merged. |
+| F11 | medium | The range head prints two full timestamps with seconds; the default range is 24 hours, too short for any ratio. | shot; V7 | - |
+| F12 | medium | Three names for stepping in (owner touches, owner interventions, real questions), each with a different count, and three costs per merge. | V4, V8 | Measures were added per task, never merged. |
 | F13 | medium | The approved Report's first screen is the digest (four counts). The six numbers with targets start 1.5 screens down, without trend, for all projects only. | shot `target-report-412.png`; N10a "out of scope: per-project numbers" | The digest came first in time (autopilot concept) and kept the top place. |
 | F14 | medium | "Did it help" exists three times: compare card with markers, the bottleneck watch, the learn verdict. | section 3 | Three concepts, one question. |
 | F15 | low | 22 of 40 controls on the phone page are under 44 px high. | measured | Card links are text links. |
@@ -346,7 +352,7 @@ top stays at 0 px after 2,500 px of scroll at 412 and 1280 px; a range change ke
 - **Today.** Offered as a preset. The figures show the day so far, against yesterday until the same time; the day is
   hatched in every chart; the verdict card says "Today is not over: no verdict". With fewer than 20 merged tasks each
   figure says "too few to judge (10)" and shows its value.
-- **Default.** 7 days (today: 24 hours). One day is too short for a ratio: 46 merges on the day of the review.
+- **Default.** 7 days (today: 24 hours). One day is too short for a ratio.
   Owner decision 2.
 
 Not changed: the read (one per filter, 60 s), the time zone rule (calendar days in the browser's zone), the 400-day
@@ -413,7 +419,6 @@ Unchanged from round one.
 | Question | Can I leave it alone? | Is the work right the first time? | How long do I wait? | What does a result cost? |
 | Definition | Share of merged tasks with zero touches by anybody who is not fanin: the owner key, a signed-in person, a confirmed cancel. Planning (order, priority, start now) is no touch. | Share of merged tasks whose first review verdict is "ready", of those that had a review. | Median, and the value the slowest 15 % exceed, of: merged minus created minus planned waiting (earlier task first, project paused). | All cost booked in the period, also for work not merged, over the merged tasks of the period. In USD at list prices; in tokens when a model has no price. |
 | Formula | `sum(touches = 0) / count(merged)` | `sum(first_review = 'ready') / sum(first_review != '')` | `median(finished_at - created_at - queued_by_kind[predecessor] - queued_by_kind[project_paused])` | `sum(ledger usd_eq) / count(merged)`; fallback `sum(billable tokens) / count(merged)` |
-| Today (7 days) | 39.6 % | 58.5 % | 6 h 06 min; slowest 15 % over 31 h | 1.62M tokens; USD unknown |
 | Target (first value, to revisit after four weeks) | at least 50 % | at least 60 % (as today) | at most 4 h | at most 1.5M tokens or 4 USD (as today) |
 | Direction | up | up | down | down |
 | Needs | the touch rule to count every non-fanin actor (V13) | nothing new | nothing new: `queued_by_kind` holds it | prices configured; a health gap when they are not |
