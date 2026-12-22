@@ -92,34 +92,6 @@ type ReviewTexts interface {
 	ReviewText(ctx context.Context, p config.Project, pr int) (string, error)
 }
 
-// mergeEnd is what a merge attempt left for the loop to do.
-type mergeEnd struct {
-	// held pauses the merge until the hold is lifted.
-	held bool
-	// red is a red re-gate: the worker gets a nudge.
-	red     *gate.Result
-	pending bool   // re-reads the gate; the merge follows its green
-	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
-	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
-	carry   string // the moved head the go still covers (MG-33)
-	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
-	// policy is a merge the base branch policy refused for head: the gate is read again once (GH-25).
-	policy bool
-	// head is the refused head of policy, or the merged head of a record retry (RP-27).
-	head string
-	// clashed are the clashes the merge would land: the worker renumbers and the standing go merges its next green.
-	clashed []clashNote
-	// conflict is a merge the forge refused as not mergeable: a fresh run merges the base in, owner is the detail if the owner is asked (MG-23).
-	conflict bool
-	// owner moves the task to needs_owner with this detail.
-	owner string
-	// merged ends the merged task done with this detail.
-	merged string
-	err    error
-	// retry is how a store error starts the merge again (SCENARIOS RP-27).
-	retry retryKind
-}
-
 // checkMergeDeps refuses a Merger whose hook could not run.
 func checkMergeDeps(d Deps) error {
 	if d.Merger != nil && (d.Hook == nil || d.StateDir == "") {
@@ -179,6 +151,7 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 			"pr", j.ref())
 		j.regate = true
 	}
+	j.sync = s.syncs[id]
 	l, actx, err := s.host.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
 		return s.host.mergeExpired(ctx, j)
 	})
@@ -272,6 +245,7 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if regate {
 		end, green, stop := s.regate(ctx, j)
 		if stop {
+			end.own = end.moved && s.host.syncMoved(ctx, j)
 			return end
 		}
 		head = green
@@ -355,20 +329,22 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.draft:
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
+	case end.sync != nil:
+		err = s.host.awaitSync(ctx, j.p, j.run, *end.sync)
 	case end.moved:
 		err = s.host.headMoved(ctx, j, end.carry, end.own)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
-		delete(s.movedRounds, j.run.TaskID)
+		s.forgetMoves(j.run.TaskID)
 		err = s.host.conflictRun(ctx, j, end.owner)
 	case end.merged != "":
 		delete(s.policyRefused, j.run.TaskID)
-		delete(s.movedRounds, j.run.TaskID)
+		s.forgetMoves(j.run.TaskID)
 		err = s.mergeDone(ctx, j, end.merged)
 	case end.owner != "":
 		delete(s.policyRefused, j.run.TaskID)
-		delete(s.movedRounds, j.run.TaskID)
-		err = s.host.askOwner(ctx, j.p, j.run, end.owner)
+		s.forgetMoves(j.run.TaskID)
+		err = s.host.giveUpMerge(ctx, j.p, j.run, false, end.owner)
 	}
 	if err != nil {
 		s.mergeErr[j.run.TaskID] = true

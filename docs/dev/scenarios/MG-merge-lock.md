@@ -455,9 +455,18 @@ These scenarios cover how merges are serialised and what happens after one.
   or a refused merge whose new head differs from the gated one by merge commits only).
 - Then: the new head is gated again and the move does not count toward `merge.moved_rounds`; a head with a worker
   commit counts as in MG-36. Three own syncs ask no owner; two own syncs and a worker push count 1; three worker
-  pushes ask the owner. fanind always syncs a stale head: it does not skip the sync when the forge would merge
+  pushes ask the owner.
+- The forge may apply an accepted update late: while the PR still answers the old head within `SyncGrace` (2 min),
+  fanind reads the head again, sends no second update and counts nothing, so five such rounds ask no owner and send
+  one update per head. Once the head changed, a worker commit on top of the sync counts. A second update the forge
+  refuses as a moved head because the first one landed is not counted. A head unchanged after the grace is an update
+  without effect: it counts, and the owner is asked at the limit. An unreadable comparison counts nothing yet and is
+  made again.
+- fanind always syncs a stale head: it does not skip the sync when the forge would merge
   without it, because MG-29 gates what lands on the current base.
-- Source: owner task fanin-1080 (PR #783 parked after three own syncs). Test: `internal/sched/moved_rounds_test.go`. Mark: NEW.
+- Source: owner task fanin-1080 (PR #783 parked after three own syncs), owner task fanin-1194 (a late
+  update counted as a foreign push). Test: `internal/sched/moved_rounds_test.go`, `internal/sched/own_sync_test.go`.
+  Mark: CHANGES (new).
 
 **MG-38**
 - Given: a project on GitHub whose bot PRs (opened by a GitHub App, such as Dependabot or Renovate) have the forge's

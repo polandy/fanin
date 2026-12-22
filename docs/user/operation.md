@@ -424,6 +424,10 @@ and answer 410.
   and logs `task_edited` with `edited: lane <old> -> <new>`; a task that is not queued is refused (exit 1). One task
   per lane holds the project; a task of a busy lane waits with `waits on <task>: lane <name> busy` while the other
   lane's highest-priority ready task starts. `task list`, the snapshot and the queue view show each task's lane.
+  A task that waits for your answer without a green gate frees its lane, and so does one whose merge fanind gave up
+  (its question names the merge error), also with a green gate: the next task of the lane starts, the waiting
+  task keeps its branch and PR, and a task you resume is the next one in the lane. A green PR that waits for your
+  `go` keeps its lane. With more than `max_parked_prs` tasks waiting for you, each keeps its lane.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
