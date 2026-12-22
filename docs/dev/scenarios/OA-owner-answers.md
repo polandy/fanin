@@ -512,7 +512,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   a lane task and a task outside the lane is 409; the message names both tasks and says that the fix lane always runs
   before the normal queue, and nothing is changed or logged.
 - Source: owner task fanin-402 (2026-12-07), fanin-1137. Test: `internal/owner/move_test.go`,
-  `internal/owner/lane_move_test.go`, `internal/store/rank_test.go`, `internal/sched/lane_slots_test.go`,
+  `internal/store/rank_test.go`, `internal/sched/lane_slots_test.go`,
   `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES.
 
 **OA-56**
