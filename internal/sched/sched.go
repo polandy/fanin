@@ -76,6 +76,7 @@ type Scheduler struct {
 	saved map[model.TaskID]store.LoopState
 	// releaseReading marks a project whose release PR read runs off the loop (MG-31).
 	releaseReading map[string]bool
+	bots           botHoldState // the auto-merges of bot PRs held by a ci or release hold (MG-38)
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
