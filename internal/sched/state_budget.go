@@ -60,7 +60,7 @@ type budgetFacts struct {
 	movedAt  time.Time
 	livePred bool
 	predAt   time.Time
-	// retryable is the attr of the newest task_state; answeredAt the newest question_answered.
+	// retryable says the newest task_state recorded a transient cause; answeredAt the newest question_answered.
 	retryable  bool
 	answeredAt time.Time
 }
@@ -320,7 +320,7 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		if rerr != nil {
 			return f, rerr
 		}
-		f.retryable = ok && ev.Attrs[model.AttrRetryable] == model.AttrTrue
+		f.retryable = ok && model.TransientStop(ev.Attrs)
 		f.answeredAt, err = at(model.EventQuestionAnswered)
 	}
 	return f, err

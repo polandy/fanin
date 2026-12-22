@@ -3,6 +3,8 @@ package sched
 import (
 	"context"
 	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 // headMoved answers a merge the forge refused for a moved head (MG-36): the new head is gated again, and the
@@ -16,7 +18,7 @@ func (s *Scheduler) headMoved(ctx context.Context, j mergeJob, carry string, own
 	}
 	if s.movedRounds[id]+1 >= j.p.Merge.MovedRounds {
 		delete(s.movedRounds, id)
-		return s.askOwner(ctx, j.p, j.run, fmt.Sprintf("%s%s: the head moved in %d consecutive gate rounds; "+
+		return s.askOwner(ctx, j.p, j.run, model.StopOther, fmt.Sprintf("%s%s: the head moved in %d consecutive gate rounds; "+
 			"nothing merged; retry the gate once the branch stops moving", MergeErrorDetail, j.ref(), j.p.Merge.MovedRounds))
 	}
 	s.movedRounds[id]++

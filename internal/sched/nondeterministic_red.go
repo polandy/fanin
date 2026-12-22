@@ -128,7 +128,7 @@ func (s *Scheduler) parkNondeterministic(ctx context.Context, nr nondetRed, wher
 			keys, fixes = append(keys, key), append(fixes, string(fix))
 		}
 		detail := fmt.Sprintf(NondetParkedDetail, strings.Join(keys, ", "), strings.Join(fixes, ", "))
-		if err := tx.SetTaskState(ctx, nr.run.TaskID, model.TaskPaused, detail); err != nil {
+		if err := tx.SetTaskStateCause(ctx, nr.run.TaskID, model.TaskPaused, model.StopOther, detail); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)

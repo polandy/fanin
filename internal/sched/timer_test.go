@@ -388,7 +388,7 @@ func TestStallSparesTheOwnerWait(t *testing.T) {
 		svc := h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
-		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{TaskID: "a1", RunID: run.ID,
+		if _, err := svc.Ask(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, TaskID: "a1", RunID: run.ID,
 			Question: "ship now?", Options: []model.Option{{Label: "now"}, {Label: "later"}}}); err != nil {
 			t.Fatal(err)
 		}

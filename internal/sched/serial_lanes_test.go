@@ -240,7 +240,7 @@ func TestSerialLanesParkPaused(t *testing.T) {
 		h := lanesHarness(t)
 		h.parkedIn("a1", model.TaskGating, "ui")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskStateRetryable(ctx, "a1", model.TaskPaused, "forge unreachable", true)
+			return tx.SetTaskStateCause(ctx, "a1", model.TaskPaused, model.StopTransient, "forge unreachable")
 		})
 		h.start()
 		h.assertLaneHeld()

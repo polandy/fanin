@@ -13,13 +13,17 @@ import (
 // ReadCancelledLog is logged when a forge read cancelled by shutdown asks the owner nothing (SCENARIOS GH-55).
 const ReadCancelledLog = "sched: forge read cancelled, no question asked"
 
-// askOwnerErr is askOwner for a failed read: the question is retryable when err is transient (forge.Transient); a
+// askOwnerErr is askOwner for a failed read: its cause is transient when err is (forge.Transient), else cause; a
 // read cancelled by shutdown asks nothing.
-func (s *Scheduler) askOwnerErr(ctx context.Context, p config.Project, run model.Run, err error, detail string) error {
+func (s *Scheduler) askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error,
+	detail string) error {
 	if s.readCancelled(ctx, p, run, err) {
 		return nil
 	}
-	return s.askOwnerRetry(ctx, p, run, forge.Transient(err), fixedDetail(detail))
+	if forge.Transient(err) {
+		cause = model.StopTransient
+	}
+	return s.askOwner(ctx, p, run, cause, detail)
 }
 
 // readCancelled reports a read cut off by shutdown (a cancelled context, or a call killed while fanind drains),
@@ -33,20 +37,10 @@ func (s *Scheduler) readCancelled(ctx context.Context, p config.Project, run mod
 	return true
 }
 
-// askOwnerRetry is askOwnerWith whose question says whether a retry can help (OA-25).
-func (s *Scheduler) askOwnerRetry(ctx context.Context, p config.Project, run model.Run, retryable bool,
-	build detailTx) error {
-	var attrs model.Attrs
-	if retryable {
-		attrs = model.Attrs{model.AttrRetryable: model.AttrTrue}
-	}
-	return s.askOwnerAttrs(ctx, p, run, attrs, build)
-}
-
 // askOwnerAttrs is askOwnerWith whose task_state carries attrs (OA-25, GH-53).
-func (s *Scheduler) askOwnerAttrs(ctx context.Context, p config.Project, run model.Run, attrs model.Attrs,
-	build detailTx) error {
-	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, attrs, build)
+func (s *Scheduler) askOwnerAttrs(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	attrs model.Attrs, build detailTx) error {
+	detail, err := s.toOwnerWith(ctx, p, run, model.TaskNeedsOwner, cause, attrs, build)
 	if err != nil {
 		return err
 	}

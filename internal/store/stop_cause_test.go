@@ -70,6 +70,7 @@ func TestQuestionCause(t *testing.T) {
 		if err != nil {
 			t.Fatalf("open before the migration: %v", err)
 		}
+		insertPreRankTask(t, old, "t1", "p", "", false, t0)
 		for id, retryable := range map[string]int{"q1": 1, "q2": 0} {
 			if _, err := old.db.ExecContext(ctx, `INSERT INTO owner_questions (id, task_id, run_id, project, kind,
 				allow_text, question, options, recommended, answer, asked_at, answered_at, task_revision, answered_by,

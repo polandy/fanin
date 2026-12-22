@@ -168,7 +168,7 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 				if err := tc.seed(ctx, tx); err != nil {
 					return err
 				}
-				return tx.SetTaskStateRetryable(ctx, "a1", tc.state, "asks the owner", tc.retryable)
+				return tx.SetTaskStateCause(ctx, "a1", tc.state, stopCause(tc.retryable), "asks the owner")
 			})
 			got := ""
 			if w := waitingOf(t, snapshot(t, e), "a2"); w != nil {
@@ -179,4 +179,12 @@ func TestSnapshotLaneOfParkedHolder(t *testing.T) {
 			}
 		})
 	}
+}
+
+// stopCause is the cause of a stop a retry can or cannot clear.
+func stopCause(retryable bool) model.StopCause {
+	if retryable {
+		return model.StopTransient
+	}
+	return model.StopOther
 }

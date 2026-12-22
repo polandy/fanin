@@ -83,7 +83,7 @@ holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (S
 A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
 `needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
 starts while the owner has not answered. A paused holder frees it only when the owner alone unparks it
-(`model.UnparkOwner`) and the pause is not retryable (attr `retryable` of its newest `task_state`); a pause that waits
+(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
 on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
 the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
 starts. A holder whose gate is green is about to merge and keeps its lane, and so does any other parked holder

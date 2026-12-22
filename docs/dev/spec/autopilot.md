@@ -1,6 +1,6 @@
 # Autopilot spec
 
-Status: spec of record, not implemented. Its requirements are AU-1 to AU-40 below; each moves into
+Status: spec of record; only the [stop causes](#stop-causes) are implemented. Its requirements are AU-1 to AU-40; each moves into
 [`scenarios.md`](../scenarios.md) (area `AU`) with the PR that implements it, together with its test.
 Concept, views and the task list: [concept](../mockups/autopilot/concept.md); mockup:
 [`index.html`](../mockups/autopilot/index.html). Builds on
@@ -30,12 +30,26 @@ This is not a second decision system. It widens the one that exists: `owner.Serv
 
 Every stop has exactly one class. `owner.Classify(question, task, project)` is a pure function over the question's
 kind, its **cause**, its recommended option, the task's labels and the project's guard paths. The cause is a constant
-(`model.StopCause`) that every scheduler site passes when it hands a task to the owner (`toOwner`, `askOwner`,
-`askOwnerErr`, `AskStuck`); it replaces the `Retryable` flag (`transient` is its old `true`) and is stored on the
-question. A site without a cause does not compile; the cause `other` is owner-only.
+(`model.StopCause`, see [stop causes](#stop-causes)).
 
 The owner-only rows are checked first. A stop that matches no routine row is the owner's: both lists are closed,
 and a new kind of stop waits for the owner until a row in code names it (AU-1, AU-2).
+
+### Stop causes
+
+Every scheduler site that hands a task to the owner (`toOwner`, `askOwner`, `askOwnerErr`, `AskStuck`) passes a
+cause; a site without one does not compile, and a test finds a move into `paused`, `needs_owner` or `failed` or an
+owner question that names none. The move's `task_state` records it (attr `stop_cause`), the stuck question copies it
+and the question stores it (column `cause`, which replaces `retryable`; `transient` is its old `true`). `AskStuck`'s
+own cause counts only for a stop that recorded none, such as a task stranded on a canceled predecessor. An event
+written before causes existed is read as `transient` when it carries `retryable`, and as recording none otherwise.
+
+The causes are `transient`, `budget`, `worker`, `undecided`, `env`, `own_red`, `gate`, `scope`, `blocker`,
+`parked`, `pane`, the owner-only class keys `deploy`, `release`, `delete`, `secret`, `irreversible`, `guard`,
+`rework`, `project`, `approval`, and `other`. A site that no row of the tables below clearly names asks `other`,
+which is owner-only. A `fanin_ask` question takes its class as cause, a `permission` question and the go of a
+guard-loosening PR `guard`, the ci hold of a canceled fix task `guard`, and a scope question `scope`: whether its
+paths pass the SC-4 rule is for `owner.Classify` to read from the paths.
 
 ### Owner-only: always waits, whatever the policy
 
@@ -231,7 +245,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 
 | ID | Requirement |
 |---|---|
-| AU-1 | Every stop has a cause; a question without one is refused by the store. The cause `other` is owner-only |
 | AU-2 | For every owner-only class, under `autopilot`, with every limit unused: `AutoAnswer` is `ErrAutoRefused`, the question stays open, no command runs, `auto_refused` names the class. One table test row per class key and per detector in the table |
 | AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
 | AU-4 | A routine row whose question recommends another option than the row's is refused |

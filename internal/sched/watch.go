@@ -120,7 +120,11 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 		if err := tx.SetRunState(ctx, run.ID, model.RunFailed, detail); err != nil {
 			return err
 		}
-		return tx.SetTaskStateRetryable(ctx, run.TaskID, model.TaskFailed, detail, network)
+		cause := model.StopWorker
+		if network {
+			cause = model.StopTransient
+		}
+		return tx.SetTaskStateCause(ctx, run.TaskID, model.TaskFailed, cause, detail)
 	})
 	if err != nil {
 		s.fail(ctx, fmt.Errorf("sched: record the failed spawn of %s: %w", run.ID, err))

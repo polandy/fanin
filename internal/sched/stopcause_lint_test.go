@@ -31,13 +31,32 @@ func causelessStops(fset *token.FileSet, file *ast.File) []string {
 				miss(v, "use SetTaskStateCause")
 			}
 		case *ast.CompositeLit:
-			if typeName(v.Type) == "OwnerQuestion" && len(v.Elts) > 0 && !hasKey(v, "Cause") {
-				miss(v, "OwnerQuestion without Cause")
+			for _, l := range questionLits(v) {
+				if len(l.Elts) > 0 && !hasKey(l, "Cause") {
+					miss(l, "OwnerQuestion without Cause")
+				}
 			}
 		}
 		return true
 	})
 	return out
+}
+
+// questionLits are the owner questions l writes: l itself, or the elided elements of a slice of them.
+func questionLits(l *ast.CompositeLit) []*ast.CompositeLit {
+	if a, ok := l.Type.(*ast.ArrayType); ok && typeName(a.Elt) == "OwnerQuestion" {
+		var out []*ast.CompositeLit
+		for _, e := range l.Elts {
+			if el, ok := e.(*ast.CompositeLit); ok && el.Type == nil {
+				out = append(out, el)
+			}
+		}
+		return out
+	}
+	if typeName(l.Type) == "OwnerQuestion" {
+		return []*ast.CompositeLit{l}
+	}
+	return nil
 }
 
 func isStopState(e ast.Expr) bool {
@@ -73,11 +92,13 @@ func f() {
 	_ = model.OwnerQuestion{Kind: model.QuestionStuck}
 	_ = model.OwnerQuestion{Kind: model.QuestionStuck, Cause: model.StopOther}
 	_ = model.OwnerQuestion{}
+	_ = []model.OwnerQuestion{{Kind: model.QuestionStuck}}
 }`, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := []string{"x.go:3: use SetTaskStateCause", "x.go:5: OwnerQuestion without Cause"}
+		want := []string{"x.go:3: use SetTaskStateCause", "x.go:5: OwnerQuestion without Cause",
+			"x.go:8: OwnerQuestion without Cause"}
 		if diff := cmp.Diff(want, causelessStops(fset, f)); diff != "" {
 			t.Errorf("missed stops (-want +got):\n%s", diff)
 		}

@@ -368,7 +368,7 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.owner != "":
 		delete(s.policyRefused, j.run.TaskID)
 		delete(s.movedRounds, j.run.TaskID)
-		err = s.host.askOwner(ctx, j.p, j.run, end.owner)
+		err = s.host.askOwner(ctx, j.p, j.run, model.StopOther, end.owner)
 	}
 	if err != nil {
 		s.mergeErr[j.run.TaskID] = true

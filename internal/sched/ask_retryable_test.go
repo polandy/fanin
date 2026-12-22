@@ -13,26 +13,27 @@ import (
 	"github.com/polandy/fanin/internal/owner"
 )
 
-func TestAskOwnerSetsRetryable(t *testing.T) {
+// TestAskOwnerSetsCause covers SCENARIOS OA-25 and AU-1: each stop asks with its cause.
+func TestAskOwnerSetsCause(t *testing.T) {
 	permanent := errors.New("forge: 403 forbidden")
 	transient := fmt.Errorf("forge: read: %w", forge.ErrNetwork)
 	cases := []struct {
 		name string
 		ask  func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error
-		want bool
+		want model.StopCause
 	}{
 		{"blocked_worker", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
-			return s.askOwner(ctx, p, run, BlockedDetail+"w: branch identity")
-		}, false},
+			return s.askOwner(ctx, p, run, model.StopOther, BlockedDetail+"w: branch identity")
+		}, model.StopOther},
 		{"permanent_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
-			return s.askOwnerErr(ctx, p, run, permanent, GateErrorDetail+"#1: "+permanent.Error())
-		}, false},
+			return s.askOwnerErr(ctx, p, run, model.StopGate, permanent, GateErrorDetail+"#1: "+permanent.Error())
+		}, model.StopGate},
 		{"transient_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
-			return s.askOwnerErr(ctx, p, run, transient, GateErrorDetail+"#1: "+transient.Error())
-		}, true},
+			return s.askOwnerErr(ctx, p, run, model.StopGate, transient, GateErrorDetail+"#1: "+transient.Error())
+		}, model.StopTransient},
 		{"unclassified_read_error", func(s *Scheduler, ctx context.Context, p config.Project, run model.Run) error {
-			return s.askOwnerErr(ctx, p, run, errors.New("boom"), GateErrorDetail+"#1: boom")
-		}, false},
+			return s.askOwnerErr(ctx, p, run, model.StopGate, errors.New("boom"), GateErrorDetail+"#1: boom")
+		}, model.StopGate},
 	}
 	for _, c := range cases {
 		t.Run("OA-25_"+c.name, func(t *testing.T) {
@@ -48,17 +49,18 @@ func TestAskOwnerSetsRetryable(t *testing.T) {
 				t.Fatal(err)
 			}
 			q := h.stuckQuestion("a1")
-			if q.Retryable != c.want {
-				t.Errorf("Retryable = %v, want %v", q.Retryable, c.want)
+			if q.Cause != c.want {
+				t.Errorf("cause = %q, want %q", q.Cause, c.want)
 			}
-			if got := q.Options[q.Recommended].Label; !c.want && got != owner.StuckCancel {
+			got := q.Options[q.Recommended].Label
+			if c.want != model.StopTransient && got != owner.StuckCancel {
 				t.Errorf("recommendation = %q, want %q for a question no retry helps", got, owner.StuckCancel)
 			}
 		})
 	}
-	t.Run("OA-25_a_spent_budget_is_not_retryable", func(t *testing.T) {
+	t.Run("AU-1_a_spent_budget_asks_with_the_budget_cause", func(t *testing.T) {
 		h := autoHarness(t, true)
-		if q := h.pausedWithQuestion(ownerTask("a1")); q.Retryable {
+		if q := h.pausedWithQuestion(ownerTask("a1")); q.Cause == model.StopTransient {
 			t.Errorf("budget question Retryable = true, want false")
 		}
 	})
@@ -75,7 +77,7 @@ func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
 		cancelled := fmt.Errorf("read the required checks: %w", context.Canceled)
 		var err error
 		h.onLoop(func(ctx context.Context) {
-			err = h.s.askOwnerErr(ctx, h.alpha(), run, cancelled, GateErrorDetail+"#1: "+cancelled.Error())
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, model.StopGate, cancelled, GateErrorDetail+"#1: "+cancelled.Error())
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -88,7 +90,7 @@ func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
 		}
 		// A real error right after still asks, which proves the loop ran and the first call chose silence.
 		h.onLoop(func(ctx context.Context) {
-			err = h.s.askOwnerErr(ctx, h.alpha(), run, forge.ErrAuth, GateErrorDetail+"#1: auth")
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, model.StopGate, forge.ErrAuth, GateErrorDetail+"#1: auth")
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -108,7 +110,7 @@ func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
 		h.drainSw.Start()
 		var err error
 		h.onLoop(func(ctx context.Context) {
-			err = h.s.askOwnerErr(ctx, h.alpha(), run, killed, GateErrorDetail+"#1: "+killed.Error())
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, model.StopGate, killed, GateErrorDetail+"#1: "+killed.Error())
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -118,11 +120,27 @@ func TestAskOwnerErrSparesACancelledRead(t *testing.T) {
 		}
 		// Positive signal: a permanent error in the same drain still asks.
 		h.onLoop(func(ctx context.Context) {
-			err = h.s.askOwnerErr(ctx, h.alpha(), run, forge.ErrAuth, GateErrorDetail+"#1: auth")
+			err = h.s.askOwnerErr(ctx, h.alpha(), run, model.StopGate, forge.ErrAuth, GateErrorDetail+"#1: auth")
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		h.stuckQuestion("a1")
 	})
+}
+
+// TestBlockedCause covers SCENARIOS AU-1: a blocked result stops with the cause of its reason.
+func TestBlockedCause(t *testing.T) {
+	cases := map[model.BlockedReason]model.StopCause{
+		model.ReasonNeedsDecision:        model.StopUndecided,
+		model.ReasonNeedsSecret:          model.StopSecret,
+		model.ReasonEnvBroken:            model.StopEnv,
+		model.ReasonVerifyRedOutsideDiff: model.StopOther,
+		"":                               model.StopOther,
+	}
+	for reason, want := range cases {
+		if got := blockedCause(reason); got != want {
+			t.Errorf("AU-1 blockedCause(%q) = %q, want %q", reason, got, want)
+		}
+	}
 }

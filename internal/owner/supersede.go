@@ -221,7 +221,7 @@ func closeUnstranded(ctx context.Context, tx *store.Tx, project string) error {
 		if err != nil {
 			return err
 		}
-		if _, stuck, err := stuckQuestion(ctx, tx, t); err != nil || stuck {
+		if _, stuck, err := stuckQuestion(ctx, tx, t, model.StopOther); err != nil || stuck {
 			if err != nil {
 				return err
 			}

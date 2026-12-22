@@ -85,7 +85,7 @@ func AwaitsOwner(w OwnerWait) (bool, error) {
 	if !OwnerWaitState(w.State) {
 		return false, nil
 	}
-	if w.State == TaskPaused && (w.Unpark != UnparkOwner || w.LastState.Attrs[AttrRetryable] == AttrTrue) {
+	if w.State == TaskPaused && (w.Unpark != UnparkOwner || TransientStop(w.LastState.Attrs)) {
 		return false, nil
 	}
 	if w.Verdict.Seq == 0 {

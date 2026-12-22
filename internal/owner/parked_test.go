@@ -20,7 +20,7 @@ func (e *env) parkFix(t *testing.T, state model.TaskState) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionParked,
+	if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Project: proj, Kind: model.QuestionParked,
 		Question: "alpha: fix-lane task t1 is parked", Recommended: 1,
 		Options: []model.Option{{Label: "Unpark t1"}, {Label: model.ParkedKeep}}}); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestParkedUnparkWithOlderQuestion(t *testing.T) {
 	t.Run("CH-8_unpark_leaves_the_task_running_when_an_older_question_is_open", func(t *testing.T) {
 		e := newEnv(t)
 		ctx := context.Background()
-		if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{TaskID: taskID, Project: proj, Kind: model.QuestionStalled,
+		if _, err := e.svc.AskNote(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Project: proj, Kind: model.QuestionStalled,
 			Question: "alpha: the loop stalled", Options: []model.Option{{Label: "Ok"}, {Label: "Later"}}}); err != nil {
 			t.Fatal(err)
 		}

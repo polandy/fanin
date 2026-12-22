@@ -94,7 +94,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
   | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task | `queued_blocked`, 24h |
-  | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+  | `owner_wait` | `needs_owner` or `paused`, cause of the newest `task_state` not `transient` | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
   `state_since`; an older one belongs to an earlier gating stay and is left out, as is an unreadable one. Its

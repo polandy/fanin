@@ -35,10 +35,10 @@ type MergeQueue struct {
 // loop state it reads.
 type mergeHost interface {
 	admitFixLane(ctx context.Context, j mergeJob, h model.Hold) (admitted bool, end mergeEnd)
-	askOwner(ctx context.Context, p config.Project, run model.Run, detail string) error
+	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error
-	blockAnalysis(ctx context.Context, p config.Project, run model.Run, why string) error
+	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
 	clashTell(ctx context.Context, p config.Project, notes []clashNote, force bool) error
 	closeAnalysis(ctx context.Context, p config.Project, run model.Run, detail string) error
 	closeGated(ctx context.Context, id model.TaskID) error

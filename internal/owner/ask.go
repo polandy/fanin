@@ -41,7 +41,7 @@ func ask(ctx context.Context, tx *store.Tx, q model.OwnerQuestion) (string, stri
 		return "", "", err
 	}
 	if task.State != model.TaskNeedsOwner {
-		if err := tx.SetTaskState(ctx, q.TaskID, model.TaskNeedsOwner, askedPrefix+q.Question); err != nil {
+		if err := tx.SetTaskStateCause(ctx, q.TaskID, model.TaskNeedsOwner, q.Cause, askedPrefix+q.Question); err != nil {
 			return "", "", err
 		}
 	}
