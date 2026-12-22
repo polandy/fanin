@@ -48,3 +48,45 @@ func TestLatestPerCheckCompletion(t *testing.T) {
 		})
 	}
 }
+
+// TestLatestPerCheckUnexpandedName (see SCENARIOS GH-101): a cancelled matrix check never expanded by an older run.
+func TestLatestPerCheckUnexpandedName(t *testing.T) {
+	const literal = "${{ matrix.suite }} (${{ matrix.engine }})"
+	run := func(name, workflow string, state forge.CheckState, runID int64) forge.Check {
+		return forge.Check{Name: name, Workflow: workflow, State: state, RunID: runID}
+	}
+	green := run("e2e (chromium)", "ci", forge.CheckSuccess, 2)
+	tests := []struct {
+		name   string
+		checks []forge.Check
+		want   []forge.CheckState
+	}{
+		{"GH-101_an_older_cancelled_literal_name_is_dropped_beside_a_newer_run", []forge.Check{
+			run(literal, "ci", forge.CheckCancelled, 1), green}, []forge.CheckState{forge.CheckSuccess}},
+		{"GH-101_a_cancelled_literal_name_of_the_only_run_stays_cancelled", []forge.Check{
+			run(literal, "ci", forge.CheckCancelled, 1)}, []forge.CheckState{forge.CheckCancelled}},
+		{"GH-101_a_newer_run_of_another_workflow_drops_nothing", []forge.Check{
+			run(literal, "ci", forge.CheckCancelled, 1), run("lint", "other", forge.CheckSuccess, 2)},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+		{"GH-101_a_failed_literal_name_stays_failed", []forge.Check{
+			run(literal, "ci", forge.CheckFailure, 1), green},
+			[]forge.CheckState{forge.CheckFailure, forge.CheckSuccess}},
+		{"GH-101_a_cancelled_ordinary_name_of_an_older_run_stays_cancelled", []forge.Check{
+			run("docs", "ci", forge.CheckCancelled, 1), green},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+		{"GH-101_a_cancelled_literal_name_without_a_run_id_stays_cancelled", []forge.Check{
+			run(literal, "ci", forge.CheckCancelled, 0), green},
+			[]forge.CheckState{forge.CheckCancelled, forge.CheckSuccess}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := []forge.CheckState{}
+			for _, c := range forge.LatestPerCheck(tt.checks) {
+				got = append(got, c.State)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("states (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

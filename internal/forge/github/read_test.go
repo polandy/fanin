@@ -444,3 +444,49 @@ func TestFile(t *testing.T) {
 		}
 	})
 }
+
+// TestPRRunID (see SCENARIOS GH-101): the run id comes from the details url of a check run.
+func TestPRRunID(t *testing.T) {
+	const at = "2026-11-25T09:00:00Z"
+	inRun := func(name, conclusion, url string) map[string]any {
+		run := checkRun(name, completed, conclusion, at, at)
+		run["workflowName"], run["detailsUrl"] = "ci", url
+		return run
+	}
+	read := func(t *testing.T, rollup ...any) []forge.Check {
+		t.Helper()
+		d := prDoc()
+		d["statusCheckRollup"] = rollup
+		c, r := newClient(t)
+		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, d)})
+		got, err := c.PR(context.Background(), repo, number)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Checks
+	}
+	t.Run("GH-101_the_run_id_is_read_from_the_url_and_is_zero_for_a_foreign_url", func(t *testing.T) {
+		got := []int64{}
+		for _, ch := range read(t,
+			inRun("a", success, "https://github.com/acme/widget/actions/runs/123/job/456"),
+			inRun("b", success, "https://ci.example.com/build/7"),
+			inRun("c", success, "")) {
+			got = append(got, ch.RunID)
+		}
+		if diff := cmp.Diff([]int64{123, 0, 0}, got); diff != "" {
+			t.Errorf("run ids (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("GH-101_the_cancelled_unexpanded_matrix_check_of_the_older_run_is_not_listed", func(t *testing.T) {
+		got := []string{}
+		for _, ch := range read(t,
+			inRun("${{ matrix.suite }} (${{ matrix.engine }})", "CANCELLED",
+				"https://github.com/acme/widget/actions/runs/1/job/10"),
+			inRun("e2e (chromium)", success, "https://github.com/acme/widget/actions/runs/2/job/20")) {
+			got = append(got, ch.Name)
+		}
+		if diff := cmp.Diff([]string{"e2e (chromium)"}, got); diff != "" {
+			t.Errorf("checks (-want +got):\n%s", diff)
+		}
+	})
+}
