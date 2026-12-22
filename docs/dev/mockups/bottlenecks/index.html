@@ -63,7 +63,7 @@ a { color: var(--accent); }
 .views { display: none; gap: var(--sp-4); }
 .views a { padding: var(--sp-1) 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
 .views a[aria-current] { color: var(--fg); border-color: var(--accent); }
-.live { margin-left: auto; color: var(--ok); font-size: var(--fs-meta); }
+.live { margin-left: auto; color: var(--ok); font-size: var(--fs-meta); } .live.off { color: var(--bad); }
 .menu { width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-1); background: var(--card); cursor: pointer; }
 .upbar { position: sticky; top: 48px; z-index: var(--z-sticky); background: var(--bg); display: flex; align-items: center; gap: var(--sp-3); height: 45px; padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); }
 .upbar .here { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -97,7 +97,7 @@ h2 { font-size: var(--fs-body); line-height: 1.3; }
 .rank { display: grid; gap: var(--sp-2); }
 .item { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-2) var(--sp-2); padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--card); }
 .item > * { min-width: 0; }
-.no { grid-row: 1 / span 3; color: var(--muted); font-size: var(--fs-title); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.no { grid-row: 1 / span 2; color: var(--muted); font-size: var(--fs-title); font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .where { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); font-size: var(--fs-sec); color: var(--muted); }
 .proj { padding-left: var(--sp-2); border-left: 4px solid var(--pc); color: var(--fg); font-weight: 700; }
 .what h3 { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; margin: var(--sp-1) 0; }
@@ -108,8 +108,34 @@ h2 { font-size: var(--fs-body); line-height: 1.3; }
 .cost span { font-size: var(--fs-meta); color: var(--muted); }
 .meter { grid-column: 1 / -1; height: 8px; border-radius: var(--r-pill); background: var(--s-queued-bg); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--chart-1); border-radius: var(--r-pill); }
-.help { grid-column: 2; display: grid; gap: var(--sp-2); justify-items: start; padding-top: var(--sp-2); border-top: 1px solid var(--line); font-size: var(--fs-sec); }
-.help p { overflow-wrap: anywhere; } code { font-family: var(--mono); font-size: .95em; }
+code { font-family: var(--mono); font-size: .95em; overflow-wrap: anywhere; }
+/* What the owner can do about a row. */
+.ev { margin: var(--sp-1) calc(-1 * var(--sp-3)) 0; }
+.fix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); padding-top: var(--sp-3); border-top: 1px solid var(--line); font-size: var(--fs-sec); align-content: start; }
+.fix p, .fix h4, .fix dd { margin: 0; overflow-wrap: anywhere; }
+.acts { display: grid; gap: var(--sp-3); }
+.act { display: grid; gap: var(--sp-2); justify-items: start; }
+.act + .act { padding-top: var(--sp-3); border-top: 1px solid var(--line); }
+.act h4, .prev h4, .res h4, .ask h4 { font-size: var(--fs-body); font-weight: 600; line-height: 1.3; }
+.fix h4:focus, .fix p:focus { outline: none; }
+.rec { display: inline-block; padding: 0 var(--sp-2); border: 1px solid var(--accent); border-radius: var(--r-1); color: var(--accent); font-size: var(--fs-meta); font-weight: 600; }
+.kv { display: grid; grid-template-columns: 5rem minmax(0, 1fr); gap: var(--sp-1) var(--sp-2); width: 100%; margin: 0; }
+.kv dt, .was { color: var(--muted); }
+.row-btns { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--accent); }
+.btn.quiet:hover { border-color: var(--accent); }
+.btn:disabled { opacity: .5; cursor: default; }
+.foot { display: flex; flex-wrap: wrap; gap: 0 var(--sp-2); margin: 0 calc(-1 * var(--sp-3)); }
+.prev { display: grid; gap: var(--sp-3); } .res { display: grid; gap: var(--sp-2); justify-items: start; }
+.state { font-weight: 700; } .state.ok { color: var(--ok); } .state.warn { color: var(--warn); }
+.tasktext { white-space: pre-wrap; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--bg); overflow-wrap: anywhere; }
+.opts { display: grid; gap: var(--sp-2); margin: 0; padding: 0; border: 0; min-width: 0; } .opts legend { padding: 0; margin-bottom: var(--sp-2); font-weight: 600; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); min-height: 44px; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-1); cursor: pointer; }
+.opt:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); } .opt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--accent); }
+.ask { display: grid; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--s-owner); border-radius: var(--r-2); background: var(--s-owner-bg); }
+.fix .notice { width: 100%; } .fix .notice p { flex: 1 1 100%; }
+.mine .item, .mine .fix { grid-template-columns: minmax(0, 1fr); }
 .eyebrow { display: block; color: var(--muted); font-size: var(--fs-meta); font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
 .more { margin-top: var(--sp-3); }
 
@@ -136,18 +162,18 @@ h2 { font-size: var(--fs-body); line-height: 1.3; }
   .bw { display: block; }
   .tools { display: flex; flex-wrap: wrap; } .range { display: flex; flex-wrap: wrap; } .narrow { display: none; } .wide { display: inline-flex; }
   .item { grid-template-columns: 32px minmax(0, 1fr) 13rem; padding: var(--sp-4); gap: var(--sp-3) var(--sp-4); }
-  .no { grid-row: 1 / span 2; }
   .cost { grid-column: 3; grid-template-columns: minmax(0, 1fr); align-content: start; }
   .cost .meter { grid-row: 2; }
-  .help { grid-column: 2 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4); }
+  .fix { grid-column: 2 / -1; } .mine .fix { grid-column: 1; }
   .inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (min-width: 1100px) {
   .app { --fs-meta: 12px; --fs-sec: 13px; --fs-body: 15px; --fs-title: 18px; --fs-display: 26px; --target: 32px; }
   .views { display: flex; } .crumbs { display: block; margin-bottom: var(--sp-1); } .upbar, .tabs { display: none; }
-  .item { grid-template-columns: 32px minmax(0, 1fr) 12rem minmax(0, 24rem); gap: var(--sp-5); }
+  .item { grid-template-columns: 32px minmax(0, 1fr) 10rem minmax(0, 32rem); gap: var(--sp-5); }
   .no { grid-row: 1; }
-  .help { grid-column: 4; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--sp-2); padding: 0 0 0 var(--sp-5); border-top: 0; border-left: 1px solid var(--line); }
+  .fix { grid-column: 4; padding: 0 0 0 var(--sp-5); border-top: 0; border-left: 1px solid var(--line); }
+  .mine .item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .mine .fix { grid-column: 2; }
   .grp { grid-template-columns: 11rem minmax(0, 1fr); }
 }
 </style>
@@ -155,21 +181,22 @@ h2 { font-size: var(--fs-body); line-height: 1.3; }
 <body>
 <div class="mock" role="group" aria-label="Mockup controls">
   <b>Mockup</b>
-  <label>State <select id="m-state"><option value="normal">Ranked list</option><option value="empty">Nothing to report</option><option value="loading">Loading</option><option value="missing">One input missing</option><option value="error">Error</option></select></label>
+  <label>State <select id="m-state"><option value="normal">Ranked list</option><option value="empty">Nothing to report</option><option value="loading">Loading</option><option value="missing">One input missing</option><option value="error">Error</option><option value="old">Range in the past</option></select></label>
+  <label>Action <select id="m-act"><option value="">Suggestions</option><option value="other">Other suggestions open</option><option value="preview">Preview of a limit</option><option value="applied">Applied, watching</option><option value="undone">Undone</option><option value="helped">It helped</option><option value="nochange">No clear change</option><option value="left">Left as it is</option><option value="refused">Refused</option><option value="offline">Daemon unreachable</option><option value="changed">Changed since the view loaded</option><option value="second">Second action while watching</option><option value="answer">Answer a question</option><option value="go">Go waits for approval</option><option value="task">Preview of a fix task</option><option value="queued">Fix task queued</option><option value="open">Fix task already open</option></select></label>
   <label>Size <select id="m-size"><option value="full">This window</option><option value="tablet">Tablet 834</option><option value="phone">Phone 390</option></select></label>
   <label>Theme <select id="m-theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 </div>
 <div class="frame" id="frame"><div class="app">
   <header class="hdr">
     <a class="brand" href="#" data-to="the start view" aria-label="fanin"><svg class="bm" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><mask id="brand-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" fill="#fff"/><circle cx="46" cy="32" r="11.5" fill="#000"/></mask><path class="w w1" mask="url(#brand-cut)" d="M8 8L46 32L8 21Z"/><path class="w w2" mask="url(#brand-cut)" d="M8 25.5L46 32L8 38.5Z"/><path class="w w3" mask="url(#brand-cut)" d="M8 43L46 32L8 56Z"/><circle class="d" cx="46" cy="32" r="7.5"/></svg><svg class="bw" viewBox="80 10 142 48" aria-hidden="true" focusable="false"><path d="M85.844 56.64V29.696H80.98V23.36H85.844V21.12Q85.844 16.512 88.436 13.856Q91.028 11.2 96.404 11.2H103.06V17.536H97.94Q94.1 17.536 94.1 21.568V23.36H102.612V29.696H94.1V56.64ZM115.476 57.408Q110.1 57.408 106.836 54.976Q103.572 52.544 103.572 48.064Q103.572 43.648 106.324 41.152Q109.076 38.656 114.708 37.568L126.036 35.328Q126.036 28.032 119.444 28.032Q116.5 28.032 114.772 29.408Q113.044 30.784 112.468 33.344L104.148 32.96Q105.172 27.584 109.14 24.64Q113.108 21.696 119.444 21.696Q126.74 21.696 130.484 25.376Q134.228 29.056 134.228 35.904V48.32Q134.228 49.664 134.708 50.176Q135.188 50.688 136.148 50.688H137.236V56.64Q136.148 56.896 134.228 56.896Q131.476 56.896 129.556 55.712Q127.636 54.528 127.124 51.392Q125.844 54.08 122.74 55.744Q119.636 57.408 115.476 57.408ZM117.14 51.456Q121.236 51.456 123.636 49.088Q126.036 46.72 126.036 42.816V40.896L117.204 42.688Q114.452 43.264 113.268 44.384Q112.084 45.504 112.084 47.296Q112.084 51.456 117.14 51.456ZM140.308 56.64V22.464H147.732L147.924 28.288Q149.332 24.768 152.052 23.232Q154.772 21.696 158.164 21.696Q163.796 21.696 166.804 25.312Q169.812 28.928 169.812 34.688V56.64H161.62V37.312Q161.62 32.96 160.308 30.656Q158.996 28.352 155.668 28.352Q152.34 28.352 150.42 30.656Q148.5 32.96 148.5 37.312V56.64ZM175.956 56.64V22.464H184.148V56.64ZM175.828 17.92V10.624H184.34V17.92ZM191.444 56.64V22.464H198.868L199.06 28.288Q200.468 24.768 203.188 23.232Q205.908 21.696 209.3 21.696Q214.932 21.696 217.94 25.312Q220.948 28.928 220.948 34.688V56.64H212.756V37.312Q212.756 32.96 211.444 30.656Q210.132 28.352 206.804 28.352Q203.476 28.352 201.556 30.656Q199.636 32.96 199.636 37.312V56.64Z"/></svg></a>
-    <nav class="views" aria-label="Views"><a href="#" data-to="Pipeline">Pipeline</a><a href="#" data-to="Queue">Queue</a><a href="#" data-to="Stats" aria-current="page">Stats</a><a href="#" data-to="Hosts">Hosts</a><a href="#" data-to="Needs you">Needs you <span class="badge">1</span></a></nav>
+    <nav class="views" aria-label="Views"><a href="#" data-to="Pipeline">Pipeline</a><a href="#" data-to="Queue">Queue</a><a href="#" data-to="Stats" aria-current="page">Stats</a><a href="#" data-to="Hosts">Hosts</a><a href="#" data-to="Needs you">Needs you <span class="badge">2</span></a></nav>
     <span class="live" id="live">live</span>
     <button class="menu" type="button" aria-label="More" data-to="the header menu">⋯</button>
   </header>
   <nav class="upbar" aria-label="Parent"><a href="#" data-to="Stats">‹ Stats</a><span class="here" aria-current="page">Bottlenecks</span></nav>
   <main id="main"></main>
   <nav class="tabs" aria-label="Tabs">
-    <a href="#" data-to="Now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg><span>Now <span class="badge">1</span></span></a>
+    <a href="#" data-to="Now"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/></svg><span>Now <span class="badge">2</span></span></a>
     <a href="#" data-to="Projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Projects</span></a>
     <a href="#" data-to="Queue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Queue</span></a>
     <a href="#" data-to="Stats" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-10"/></svg><span>Stats</span></a>
@@ -180,43 +207,83 @@ h2 { font-size: var(--fs-body); line-height: 1.3; }
 // Sample data, invented. Minutes of a 24 h range; every cell is one possible bottleneck.
 const RANGE_MIN = 1440, MIN_RANKED = 30, MAX_RANKED = 10, SHOWN = 5;
 const COLOR = { quill: 'var(--pal-blue)', atlas: 'var(--pal-teal)', harbor: 'var(--pal-violet)' };
-// A cell: project, which tasks, minutes, then for a ranked one the title, the facts, the action and its link.
-const keep = (t) => t && t.replace(/(\d) (?=(h|min|d)\b)/g, '$1\u00a0').replace(/(\u00a0h) (?=\d)/g, '$1\u00a0');
-const c = (project, tasks, min, title, facts, help, link, open) => ({ project, tasks, min, title, facts: keep(facts), help: keep(help), link, open });
+// keep ties a number to its unit with a no-break space.
+const NB = String.fromCharCode(160);
+const keep = (t) => t && t.replace(/(\d) (?=(h|min|d|%)(\W|$))/g, '$1' + NB).replace(new RegExp('(' + NB + 'h) (?=\\d)', 'g'), '$1' + NB);
+// A cell: project, which tasks, minutes, then for a ranked one the title, the facts, the evidence link and what can be done.
+const c = (project, tasks, min, title, facts, link, rest) => ({ project, tasks, min, title, facts: keep(facts), link, acts: [], ...rest });
 const N = 'normal tasks', F = 'fix lane tasks', B = 'all tasks';
+const LIMIT_UNDO = (v) => ['Undo', 'One tap back to ' + v + ', until the limit is changed again.'];
+
+const raise = (from, to, first) => ({
+  t: 'Let quill run ' + to + ' workers at once', ch: ['~max_parallel~ of quill', from, to],
+  eff: first ? 'Up to 4 h 50 min less in 24 h. For that long only one ready task was waiting, and one more worker could have taken it.' : 'Unknown. There are no numbers with ' + from + ' workers yet.',
+  risk: 'One more worker uses model quota and the host bay. fanin does not know if bay can carry it: it has run 4 workers at once at most.',
+  btn: 'Set to ' + to + '…', go: 'Set to ' + to, cmd: 'fanin limit set quill max_parallel ' + to,
+  lines: [['Set in', 'fanin, as an owner setting. The config file says 2 and stays as it is.'], ['Right after', 'quill-61 can start at the next scheduler step. Running workers go on.'], LIMIT_UNDO(from)],
+  done: 'Set by you at 09:04. quill runs at most ' + to + ' workers at once.', undo: 'Undo: back to ' + from, undone: 'quill is back to ' + from + ' workers since 09:06.',
+  watch: 'Before: 5 h 10 min a day, over 3 days with 38 started tasks. The result is due on 25 Dec at 09:04.' });
+const FIRST = { t: 'Put quill-61 first in the queue', ch: ['Priority of quill-61', 'normal', 'high'],
+  eff: 'Unknown for this row. It changes who starts first, not how long tasks wait. quill-61 has waited longest, 2 h 10 min.', risk: 'The 2 other waiting tasks start after it.',
+  btn: 'Set to high…', go: 'Set to high', cmd: 'fanin task priority quill-61 high', lines: [['Right after', 'quill-61 takes the next free worker.'], ['Undo', 'One tap back to normal, until the queue changes.']],
+  done: 'Set by you at 09:04. quill-61 is first in the queue.', undo: 'Undo: back to normal', undone: 'quill-61 is back to normal since 09:06.', watch: 'The watch ends when quill-61 starts.' };
+const NOW = { t: 'Start quill-61 now, past the limit', ch: ['quill-61', 'waits for a worker', 'starts now in the fix lane'],
+  eff: 'Ends the wait of this one task. The others keep waiting.', risk: 'One worker more than the limit runs until quill-61 ends, and quill-61 stays in the fix lane.',
+  btn: 'Start quill-61…', go: 'Start quill-61 now', cmd: 'fanin task expedite quill-61 --now', lines: [['Reason', 'every worker busy (stored with the task)'], ['Undo', 'None. You can cancel quill-61 on its task page.']],
+  done: 'Started by you at 09:04.', watch: 'The watch ends when quill-61 has a worker.' };
+const SPEED = (project, check, now, runs, last, next, nextMin, goal) => 'Make the ' + check + ' check of ' + project + ' faster\n\nWhy: ' + check + ' takes ' + now + ' min (median of ' + runs + ' CI runs, 21 Dec 09:00 to 22 Dec 09:00). It finished last in ' + last + ' of the ' + runs + ' runs. The next check, ' + next + ', takes ' + nextMin + ' min.\n\nGoal: ' + check + ' takes ' + goal + ' min or less.\n\nDo not remove, skip or weaken a test, a check, a coverage limit or a required status. If the goal needs that, stop and report it.\n\nDone when: the median of 5 CI runs of the PR meets the goal, and the PR shows that as many tests run as before.';
+const LINT = 'Stop lint errors before they reach CI in quill\n\nWhy: lint turned 2 PRs red 3 times (21 Dec 09:00 to 22 Dec 09:00).\n\nGoal: a worker sees the same lint errors before the push. Add the smallest check or instruction that does it.\n\nDo not turn off or weaken a lint rule. If the goal needs that, stop and report it.\n\nDone when: the check fails on the 3 errors of these PRs.';
+const queueTask = (project, t, eff, text, id, place) => ({ t, ch: ['Queue of ' + project, 'no open task for this', '1 new task'], eff, risk: 'Uses one worker and one review. A PR that loosens a check still waits for your go.',
+  btn: 'Read the task…', go: 'Queue the task', text, lines: [['Place', place + ' in the queue of ' + project + ', normal priority'], ['Check', 'Accepted by the intake check'], ['Undo', 'None. You can cancel the task on its page.']],
+  done: 'Queued by you at 09:04 as ' + id + '.', link: 'Open ' + id, watch: 'The watch starts when ' + id + ' merges. Until then this row offers no second task.', wait: 'Queued, watch starts at the merge' });
+
 const INPUTS = [
   { id: 'ready', name: 'Ready, but no worker', by: 'reason', about: 'Time a project had a ready task and started none, by what stopped it.', none: 'No ready task waited for a worker.', groups: [
     ['quill · normal tasks', [
-      ['Every worker busy', c('quill', N, 462, 'Ready tasks waited while every worker was busy', '9 tasks waited, the longest 2 h 10 min. 2 of 2 workers in use.', 'Raise `max_parallel` in the config of quill from 2 to 3. Its host had a free slot for 6 h 50 min of this time.', 'Open the quill queue')],
-      ['PR limit reached', c('quill', N, 96, 'Ready tasks waited for a place under the PR limit', '3 tasks waited, the longest 52 min. 4 of 4 PRs open.', 'Cancel quill-38 on its task page if you no longer need it. Its PR has been open for 2 d and holds one of the 4 places.', 'Open quill-38')]]],
+      ['Every worker busy', c('quill', N, 462, 'Ready tasks waited while every worker was busy', '9 tasks waited, the longest 2 h 10 min. 2 of 2 workers in use.', 'Open the quill queue', { key: 'quill-slots', acts: [raise('2', '3', true), FIRST, NOW] })],
+      ['Parked PRs at the limit', c('quill', N, 96, 'Ready tasks waited behind parked PRs', '3 tasks waited, the longest 52 min. 2 of 2 parked places are taken.', 'Open the quill queue', { key: 'quill-parked', acts: [
+        { t: 'Resume quill-38', ch: ['quill-38', 'paused since 20 Dec', 'queued, goes on with PR #212'], eff: 'Frees one of the 2 parked places at once. How long tasks wait after that is unknown.', risk: 'It needs a worker, and it can stop again. It stopped on a network error.',
+          btn: 'Resume…', go: 'Resume quill-38', cmd: 'fanin task resume quill-38', lines: [['Right after', 'quill-38 waits for a free worker, then goes on.'], ['Undo', 'None. You can cancel quill-38 on its task page.']], done: 'Resumed by you at 09:04.', link: 'Open quill-38', watch: 'The watch ends when a ready task starts.' }] })]]],
     ['quill · fix lane tasks', [['Every worker busy', c('quill', F, 24)]]],
-    ['atlas · normal tasks', [['PR limit reached', c('atlas', N, 228, 'Ready tasks waited for a place under the PR limit', '4 tasks waited, the longest 1 h 35 min. 2 of 2 PRs open.', 'Raise `max_active_prs` in the config of atlas from 2 to 3. A worker was free for all of this time.', 'Open the atlas queue')]]],
-    ['harbor · normal tasks', [['Every worker busy', c('harbor', N, 8)]]]] },
+    ['atlas · normal tasks', [['PR limit reached', c('atlas', N, 228, 'Ready tasks waited for a place under the PR limit', '4 tasks waited, the longest 1 h 35 min. 2 of 2 PRs open.', 'Open the atlas queue', { key: 'atlas-prs', acts: [
+      { t: 'Let atlas have 3 open PRs', ch: ['~max_active_prs~ of atlas', '2', '3'], eff: 'Up to 3 h 5 min less in 24 h. For that long only one ready task was waiting, and a worker was free.', risk: 'More open PRs have to catch up with main more often. That took 12 min in this range.',
+        btn: 'Set to 3…', go: 'Set to 3', cmd: 'fanin limit set atlas max_active_prs 3', lines: [['Set in', 'fanin, as an owner setting. The config file says 2 and stays as it is.'], ['Right after', 'atlas-33 can start at the next scheduler step.'], LIMIT_UNDO('2')],
+        done: 'Set by you at 09:04. atlas has at most 3 open PRs.', undo: 'Undo: back to 2', undone: 'atlas is back to 2 open PRs since 09:06.', watch: 'Before: 3 h 20 min a day, over 3 days with 17 started tasks. The result is due on 25 Dec at 09:04.' }] })]]],
+    ['harbor · normal tasks', [
+      ['Lane rest busy', c('harbor', N, 88, 'A ready task waited for a busy lane', '1 task waited for 1 h 28 min. Lane rest was busy, lane api was free.', 'Open the harbor queue', { key: 'harbor-lane', acts: [
+        { t: 'Move harbor-17 to lane api', ch: ['Lane of harbor-17', 'rest', 'api'], eff: 'harbor-17 can start now. It has waited 1 h 28 min, and lane api is free.', risk: 'None known. All paths of harbor-17 belong to lane api.',
+          btn: 'Move to api…', go: 'Move to lane api', cmd: 'fanin task lane harbor-17 api', lines: [['Right after', 'harbor-17 starts at the next scheduler step.'], ['Undo', 'One tap back to lane rest, until harbor-17 starts.']], done: 'Moved by you at 09:04.', undo: 'Undo: back to rest', undone: 'harbor-17 is back in lane rest since 09:06.', watch: 'The watch ends when harbor-17 starts.' }] })],
+      ['Lane web busy', c('harbor', N, 8)]]]] },
   { id: 'gate', name: 'Time by gate phase', by: 'project', about: 'Time at least one PR was in the phase. Fix rounds and waits for your go have their own cards.', none: 'No PR was in the gate.', groups: [
     ['CI runs', [
-      ['quill', c('quill', B, 374, 'PRs waited for CI', '8 PRs, 14 CI runs, usually 26 min each.', 'Split the e2e check in the CI workflow of quill. It takes 19 of the 26 min and finished last in 11 of 14 runs.', 'Open the 8 tasks')],
-      ['atlas', c('atlas', N, 141, 'PRs waited for CI', '5 PRs, 8 CI runs, usually 17 min each.', 'Shorten the build check in the CI workflow of atlas. It takes 12 of the 17 min.', 'Open the 5 tasks')],
+      ['quill', c('quill', B, 374, 'PRs waited for CI', '8 PRs, 14 CI runs, usually 26 min each.', 'Open the 8 tasks', { key: 'quill-ci', acts: [queueTask('quill', 'Queue a task that makes the e2e check faster', 'At most 2 h 45 min less in 24 h. e2e finished last in 11 of 14 runs, 15 min after the next check.', SPEED('quill', 'e2e', 26, 14, 11, 'build', 11, 13), 'quill-e2e-1222', 'Place 8')] })],
+      ['atlas', c('atlas', N, 141, 'PRs waited for CI', '5 PRs, 8 CI runs, usually 17 min each.', 'Open the 5 tasks', { key: 'atlas-ci', acts: [queueTask('atlas', 'Queue a task that makes the build check faster', 'At most 1 h 4 min less in 24 h. build finished last in all 8 runs, 8 min after the next check.', SPEED('atlas', 'build', 17, 8, 8, 'test', 9, 9), 'atlas-build-1222', 'Place 5')] })],
       ['harbor', c('harbor', N, 52)]]],
     ['Review runs', [
-      ['quill', c('quill', B, 118, 'PRs waited for a review', '8 reviews, usually 14 min each, the longest 41 min.', 'Read the review of quill-52 on its task page. It took 41 min; the others were close to 14 min.', 'Open quill-52')],
+      ['quill', c('quill', B, 118, 'PRs waited for a review', '8 reviews, usually 14 min each.', 'Open the 8 tasks', { key: 'quill-reviews', none: 'The reviews took as long as usual, and no setting of fanin makes a review shorter.' })],
       ['atlas', c('atlas', N, 77)], ['harbor', c('harbor', N, 21)]]],
     ['Catching up with main', [['quill', c('quill', B, 64)], ['atlas', c('atlas', N, 12)]]],
     ['Waits for merge turn', [['quill', c('quill', B, 47)]]],
     ['Held', [['atlas', c('atlas', N, 35)]]]] },
-  { id: 'owner', name: 'Needs you', by: 'project', about: 'Time at least one task could not go on without you.', none: 'Nothing waited for you.', groups: [
+  { id: 'owner', name: 'Needs you', by: 'project', about: 'Time at least one task could not go on without you. Nights count.', none: 'Nothing waited for you.', groups: [
     ['Your answer', [
-      ['harbor', c('harbor', N, 305, 'Workers waited for your answer', '3 questions, the longest open for 3 h 20 min.', 'Answer the question of harbor-14 in Needs you. It has been open for 1 h 12 min.', 'Open Needs you', '1 open now')],
-      ['quill', c('quill', N, 38, 'Workers waited for your answer', '1 question, open for 38 min. None is open now.', 'Nothing to change: one question, answered within the hour.', 'Open quill-47')]]],
-    ['Your go', [['atlas', c('atlas', N, 167, 'Green PRs waited for your go', '2 PRs, the longest 1 h 50 min. None is waiting now.', 'Set `merge.policy` in the config of atlas to `auto`, so green PRs merge without your go. You gave it both times.', 'Open the 2 tasks')]]],
+      ['harbor', c('harbor', N, 305, 'Workers waited for your answer', '3 questions, the longest open for 3 h 20 min.', 'Open Needs you', { key: 'harbor-answer', open: '1 open now', acts: [
+        { t: 'Answer the question of harbor-14', ch: ['harbor-14', 'waits for your answer', 'goes on'], eff: 'Ends this wait now. It has lasted 1 h 12 min. The rest of the row is past.', risk: 'None known.', btn: 'Read the question…', kind: 'answer',
+          q: 'Which date format should the CSV export use?', opts: ['ISO, like 2026-12-22', 'The language of the user', 'Both, as a setting'], done: 'Answered by you at 09:04.', link: 'Open harbor-14', watch: 'harbor-14 is running again.', wait: 'Done' }] })],
+      ['quill', c('quill', N, 38, 'Workers waited for your answer', '1 question, open for 38 min.', 'Open quill-47', { key: 'quill-answer', none: 'No question is open now.' })]]],
+    ['Your go', [['harbor', c('harbor', N, 167, 'Green PRs waited for your go', '2 PRs, the longest 1 h 50 min.', 'Open the 2 tasks', { key: 'harbor-go', open: '1 open now', acts: [
+      { t: 'Give the go for harbor-9', ch: ['PR #88 of harbor-9', 'green, waits for your go', 'merges'], eff: 'Ends this wait now. It has lasted 34 min.', risk: 'A merge cannot be taken back.', btn: 'Give the go…', kind: 'go', done: 'Approved by you at 09:05. PR #88 merges.', link: 'Open harbor-9', watch: 'The other PR of this row has merged already.', wait: 'Done' }] })]]],
     ['A failed run', [['harbor', c('harbor', N, 19)]]]] },
   { id: 'fix', name: 'Fix rounds', by: 'project', about: 'Time at least one PR was being fixed, by what turned it red.', none: 'No PR needed a fix round.', groups: [
     ['Review not ready', [
-      ['quill', c('quill', B, 196, 'PRs were fixed after a review', '7 fix rounds on 4 PRs. 4 of the 7 were for missing docs.', 'Set `lessons.lines.review` in the config of quill to a rule that docs ship in the same PR.', 'Open the quill lessons')],
-      ['atlas', c('atlas', N, 44, 'PRs were fixed after a review', '2 fix rounds on 2 PRs, each for a different cause.', 'Read the longer of the two reviews on the task page of atlas-31. No cause came up twice.', 'Open atlas-31')]]],
+      ['quill', c('quill', B, 196, 'PRs were fixed after a review', '7 fix rounds on 4 PRs.', 'Open the 4 tasks', { key: 'quill-review', acts: [
+        { t: 'Start the open fix task sooner', openTask: 'quill-review-1221', ch: ['Priority of quill-review-1221', 'normal', 'high'], eff: 'quill-review-1221 starts 5 places earlier, at place 2 instead of 7. What it saves is unknown until it has merged.', risk: 'The 5 tasks it passes start later.',
+          btn: 'Set to high…', go: 'Set to high', cmd: 'fanin task priority quill-review-1221 high', lines: [['Undo', 'One tap back to normal, until the queue changes.']], done: 'Set by you at 09:04. quill-review-1221 is at place 2.', undo: 'Undo: back to normal', undone: 'quill-review-1221 is back to normal since 09:06.', watch: 'The watch starts when quill-review-1221 merges.', wait: 'Applied, watch starts at the merge' }] })],
+      ['atlas', c('atlas', N, 44, 'PRs were fixed after a review', '2 fix rounds on 2 PRs.', 'Open the 2 tasks', { key: 'atlas-review', none: 'Two fix rounds are too few for a fix task. fanin offers one from three on.' })]]],
     ['CI red', [
-      ['quill', c('quill', N, 83, 'PRs were fixed after red CI', '3 fix rounds on 2 PRs. All 3 were for lint.', 'Add lint to the `verify` steps in the config of quill, so a worker sees it before the push.', 'Open the 2 tasks')],
+      ['quill', c('quill', N, 83, 'PRs were fixed after red CI', '3 fix rounds on 2 PRs. All 3 were for lint.', 'Open the 2 tasks', { key: 'quill-lint', acts: [queueTask('quill', 'Queue a task that stops lint errors before the push', 'At most 1 h 23 min less in 24 h. That is this whole row, if lint never turns a PR red again.', LINT, 'quill-lint-1222', 'Place 8')] })],
       ['harbor', c('harbor', N, 26)]]],
-    ['Conflict', [['quill', c('quill', N, 31, 'PRs were fixed after a conflict', '1 fix round on 1 PR.', 'Queue tasks that change the same files one after the other, with `fanin task add --after`. quill-41 and quill-44 did not wait for each other.', 'Open quill-44')]]]] },
+    ['Conflict', [['quill', c('quill', N, 31)]]]] },
 ];
 const QUIET = { ready: [['quill · normal tasks', [['Every worker busy', c('quill', N, 12)]]]], gate: [['CI runs', [['quill', c('quill', N, 26)], ['harbor', c('harbor', N, 18)]]], ['Review runs', [['quill', c('quill', N, 14)]]]], owner: [], fix: [] };
 
@@ -227,27 +294,134 @@ function el(tag, cls, ...kids) {
   for (const k of kids) if (k != null) n.append(k);
   return n;
 }
-const span = (min) => min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
+const span = (min) => keep(min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : ''));
 function btn(label, to, cls = '') { const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.dataset.to = to || label; return b; }
-function link(label) { const a = el('a', 'btn', label); a.href = '#'; a.dataset.to = label.replace(/^Open /, ''); return a; }
+function link(label, cls = 'quiet') { const a = el('a', 'btn ' + cls, label); a.href = '#'; a.dataset.to = label.replace(/^Open /, ''); return a; }
+// words sets the ~key~ parts of a sentence in monospace.
+const words = (t) => keep(t).split('~').map((s, i) => i % 2 ? el('code', '', s) : s);
 
-// words sets the `key` parts of a sentence in monospace.
-const words = (t) => t.split('`').map((s, i) => i % 2 ? el('code', '', s) : s);
+// What the owner did with a row. view: offer, preview, answer, go, busy, done, undone, left, helped, nochange. set: a limit of
+// this row is being watched. Only the daemon would hold this; here it lives until the page is reloaded.
+let st = {}, offline = false;
+const rowState = (x) => st[x.key] || (st[x.key] = { view: 'offer', at: 0 });
+const actsOf = (x, s) => s.set && x.key === 'quill-slots' ? [FIRST, NOW, { ...raise('3', '4', false), second: true }] : x.acts;
+function act(label, run, cls = '', always = false) {
+  const b = el('button', 'btn ' + cls, label); b.type = 'button'; b.disabled = offline && !always; b.onclick = run; return b;
+}
+function go(x, change) {
+  Object.assign(rowState(x), change); draw();
+  const t = document.querySelector('#row-' + x.key + ' [data-focus]') || $('row-' + x.key);
+  if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'nearest' }); }
+}
+function kv(rows) { const dl = el('dl', 'kv'); for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', ...(Array.isArray(v) ? v : words(v)))); return dl; }
+const changeRow = (a) => ['Change', [...words(a.ch[0]), ': ', el(a.ch[1].includes(' ') ? 'span' : 's', 'was', a.ch[1]), el('span', 'sr', ' becomes '), ' → ', el('b', '', a.ch[2])]];
+function title(text) { const n = el('h4', '', text); n.dataset.focus = ''; return n; }
+function msg(tone, word, text) { const n = el('div', 'notice ' + tone, el('p', '', el('b', '', word), ' ', ...words(text))); n.setAttribute('role', tone === 'bad' ? 'alert' : 'status'); return n; }
+function offer(x, s, a, i) {
+  const n = el('div', 'act', i === 0 && !s.set ? el('span', 'rec', 'Recommended') : null, el('h4', '', a.t));
+  if (a.openTask) n.append(el('p', '', 'You queued ' + a.openTask + ' for this cause on 21 Dec, so a second task is not needed.'));
+  n.append(kv([changeRow(a), ['Effect', a.eff], ['Risk', a.risk]]));
+  const b = el('div', 'row-btns', act(a.btn, () => go(x, { view: a.kind || 'preview', at: i, prior: s.a, a: null, msg: null })));
+  if (a.openTask) b.append(link('Open ' + a.openTask));
+  n.append(b);
+  return n;
+}
+function offers(x, s) {
+  const acts = actsOf(x, s), box = el('div', 'acts');
+  if (!acts.length) { box.append(el('p', '', el('b', '', 'No suggestion. '), x.none)); return [box]; }
+  const first = offer(x, s, acts[0], 0); box.append(first);
+  if (s.more) acts.slice(1).forEach((a, i) => box.append(offer(x, s, a, i + 1)));
+  // With one suggestion in sight its other choices share the row of its button.
+  const foot = s.more ? el('div', 'foot') : first.lastChild;
+  if (acts.length > 1) { const b = act(s.more ? 'Show only the first' : (acts.length - 1) + ' other suggestion' + (acts.length > 2 ? 's' : ''), () => go(x, { more: !s.more }), 'quiet', true); b.setAttribute('aria-expanded', String(!!s.more)); foot.append(b); }
+  foot.append(act('Leave as it is', () => go(x, { view: 'left', msg: null }), 'quiet'));
+  return s.more ? [box, foot] : [box];
+}
+function apply(x, a) { go(x, { view: 'busy' }); setTimeout(() => { if (rowState(x).view === 'busy') go(x, { view: 'done', a, set: x.key === 'quill-slots' && a.cmd.includes('limit'), more: false }); }, 500); }
+function preview(x, s, a) {
+  const p = el('div', 'prev', title((a.text ? 'Read before queueing: ' : 'Preview: ') + a.t));
+  if (a.second) p.append(msg('warn', 'Already watching.', 'You set ~max_parallel~ from 2 to 3 at 09:04. A second change ends that watch without a result, because fanin could not tell which change helped.'));
+  if (a.text) p.append(el('div', 'tasktext', keep(a.text)));
+  p.append(kv([changeRow(a), ['Effect', a.eff], ['Risk', a.risk], ...a.lines, ...(a.cmd ? [['Same as', [el('code', '', a.cmd)]]] : [])]));
+  if (s.msg) p.append(msg(...s.msg));
+  const busy = s.view === 'busy', send = act(busy ? 'Sending…' : a.go, () => apply(x, a), 'primary');
+  if (busy) { send.disabled = true; send.setAttribute('aria-busy', 'true'); }
+  // A refused action is not sent again; a new read brings the suggestions that are possible now.
+  const again = s.msg && s.msg[1] === 'Refused.' ? act('Look again', () => go(x, { view: 'offer', msg: null }), 'primary') : send;
+  const row = el('div', 'row-btns', again, act('Cancel', () => go(x, s.set ? { view: 'done', a: s.prior } : { view: 'offer', msg: null }), '', true));
+  if (a.text) row.append(btn('Edit first', 'the New task form with this text', 'quiet'));
+  p.append(row);
+  return [p];
+}
+function answer(x, s, a) {
+  const f = el('fieldset', 'opts', el('legend', '', a.q)); s.pick ??= 0;
+  const send = act('Send: ' + a.opts[s.pick], () => apply(x, a), 'primary');
+  a.opts.forEach((o, i) => {
+    const r = el('input'); r.type = 'radio'; r.name = 'q-' + x.key; r.checked = i === s.pick; r.onchange = () => { s.pick = i; send.textContent = 'Send: ' + o; };
+    f.append(el('label', 'opt', r, el('span', '', o), i === 0 ? el('span', 'rec', 'Worker recommends') : null));
+  });
+  return [el('div', 'prev', title('Question of harbor-14'), f, el('p', 'facts', 'Sending cannot be undone. The worker goes on with your answer.'), el('div', 'row-btns', send, act('Cancel', () => go(x, { view: 'offer' }), '', true)))];
+}
+function confirmGo(x, s, a) {
+  return [el('div', 'ask', el('span', 'eyebrow', 'Confirm'), title('Go for harbor-9: PR #88 merges'), el('p', '', keep('Waits for your approval; expires in 15 min. A merge cannot be taken back.')),
+    el('div', 'row-btns', act('Approve', () => apply(x, a)), act('Deny', () => go(x, { view: 'offer', msg: ['', 'Denied.', 'Nothing was merged.'] })))),
+  el('p', 'facts', 'Approve asks for the confirm token if this browser has no open approval.')];
+}
+function done(x, s, a) {
+  const over = a.wait === 'Done', r = el('div', 'res', el('span', 'state' + (over ? ' ok' : ''), '✓ ' + (a.wait || 'Applied, watching')), title(a.t), el('p', '', a.done), el('p', 'facts', ...words(a.watch)));
+  const out = s.msg ? [msg(...s.msg), r] : [r], row = el('div', 'row-btns');
+  if (a.undo) row.append(act(a.undo, () => go(x, { view: 'undone', a, set: !!a.second, more: false, msg: null })));
+  if (a.link) row.append(link(a.link, ''));
+  if (row.children.length) r.append(row);
+  if (!s.set) return out;
+  const t = act(s.more ? 'Hide other suggestions' : 'Other suggestions', () => go(x, { more: !s.more }), 'quiet', true); t.setAttribute('aria-expanded', String(!!s.more));
+  if (s.more) out.push(el('div', 'acts', ...actsOf(x, s).map((b, i) => offer(x, s, b, i))));
+  out.push(el('div', 'foot', t));
+  return out;
+}
+function verdict(x, s) {
+  const good = s.view === 'helped', back = { view: 'undone', a: raise('2', '3', true), set: false };
+  return [el('div', 'res', el('span', 'state ' + (good ? 'ok' : 'warn'), good ? '✓ It helped' : 'No clear change'), title('quill runs 3 workers at once'),
+    kv([['Before', '5 h 10 min a day. 38 tasks started in 3 days.'], ['After', [el('b', '', keep(good ? '1 h 20 min a day' : '4 h 40 min a day')), keep(', ' + (good ? '74' : '10') + ' % less. 41 tasks started in 3 days.')]], ['Also new', 'fanind was updated on 23 Dec. That can have played a part.']]),
+    good ? null : el('p', '', keep('fanin says that a change helped from 25 % less on.')),
+    el('div', 'row-btns', act('Undo: back to 2', () => go(x, back)), act('Keep 3', () => go(x, { view: 'offer', set: true }))))];
+}
+function fix(x) {
+  const s = rowState(x), a = s.a || actsOf(x, s)[s.at], box = el('div', 'fix'); let kids;
+  if (s.view === 'busy') kids = a.kind ? [el('p', '', 'Sending…')] : preview(x, s, a);
+  else if (s.view === 'preview') kids = preview(x, s, a);
+  else if (s.view === 'answer') kids = answer(x, s, a);
+  else if (s.view === 'go') kids = confirmGo(x, s, a);
+  else if (s.view === 'done') kids = done(x, s, a);
+  else if (s.view === 'helped' || s.view === 'nochange') kids = verdict(x, s);
+  else if (s.view === 'left' || s.view === 'undone') {
+    const top = s.view === 'left' ? [title('Left as it is')] : [el('span', 'state ok', '✓ Undone by you'), title(a.undone)];
+    kids = [el('div', 'res', ...top, el('p', '', keep(x.key === 'quill-slots' ? 'fanin suggests again when this costs more than 7 h 45 min a day. Now it costs 5 h 10 min a day, averaged over 7 days.' : 'fanin suggests again when this costs half as much time again as now, averaged over 7 days.'))),
+      el('div', 'foot', act('Show suggestions', () => go(x, { view: 'offer', a: null }), 'quiet', true))];
+  } else {
+    kids = offers(x, s);
+    if (s.msg) kids.unshift(msg(...s.msg));
+  }
+  box.append(...kids);
+  return box;
+}
 
 let more = false;
 function rank(inputs) {
-  const all = inputs.flatMap((i) => i.groups.flatMap(([, cells]) => cells.map(([, x]) => x))).filter((x) => x.min >= MIN_RANKED);
+  const all = inputs.flatMap((i) => i.groups.flatMap(([, cells]) => cells.map(([, x]) => x))).filter((x) => x.min >= MIN_RANKED && x.key);
   return all.sort((a, b) => b.min - a.min).slice(0, MAX_RANKED);
 }
-function item(x, i) {
-  const where = el('p', 'where', el('span', 'proj', x.project), el('span', '', x.tasks), x.open ? el('span', 'chip', x.open) : null);
-  where.firstChild.style.setProperty('--pc', COLOR[x.project]);
+function whereLine(x, open) { const w = el('p', 'where', el('span', 'proj', x.project), el('span', '', x.tasks), open ? el('span', 'chip', open) : null); w.firstChild.style.setProperty('--pc', COLOR[x.project]); return w; }
+const OLD_DAYS = 22;
+function item(x, i, old) {
   const bar = el('span', 'meter', el('i')); bar.setAttribute('aria-hidden', 'true'); bar.firstChild.style.width = (100 * x.min / RANGE_MIN) + '%';
   const no = el('span', 'no', String(i + 1)); no.setAttribute('aria-hidden', 'true');
-  return el('li', 'item', no, el('div', 'what', where, el('h3', '', x.title), el('p', 'facts', x.facts)),
-    el('p', 'cost', el('b', '', span(x.min)), el('span', '', Math.round(100 * x.min / RANGE_MIN) + '% of the 24 h'), bar),
-    el('div', 'help', el('p', '', el('span', 'eyebrow', 'What would help'), ...words(x.help)), link(x.link)));
+  const li = el('li', 'item', no, el('div', 'what', whereLine(x, old ? null : x.open), el('h3', '', x.title), el('p', 'facts', old ? 'On average ' + span(x.min) + ' a day.' : x.facts), link(old ? 'Open the tasks' : x.link, 'quiet ev')),
+    el('p', 'cost', el('b', '', span(old ? x.min * OLD_DAYS : x.min)), el('span', '', Math.round(100 * x.min / RANGE_MIN) + (old ? '% of the 22 days' : '% of the 24 h')), bar), old ? null : fix(x));
+  li.id = 'row-' + x.key;
+  return li;
 }
+const LATER = '24 Dec 09:10 to 25 Dec 09:10 · all projects', RANGE_TEXT = { old: '9 Nov to 30 Nov · all projects', helped: LATER, nochange: LATER };
 function head(state) {
   const crumbs = el('nav', 'crumbs'); crumbs.setAttribute('aria-label', 'Breadcrumb');
   const up = el('a', '', 'Stats'); up.href = '#'; up.dataset.to = 'Stats';
@@ -255,12 +429,13 @@ function head(state) {
   crumbs.append(el('ol', '', el('li', '', up), el('li', '', '/'), here));
   const range = el('div', 'range'); range.setAttribute('role', 'group'); range.setAttribute('aria-label', 'Range');
   for (const [l, cls] of [['Today', 'wide'], ['24h', ''], ['7d', ''], ['30d', ''], ['This month', 'wide'], ['Last month', 'wide'], ['90d', 'wide'], ['All', 'wide'], ['Custom', 'wide'], ['More', 'narrow']]) {
-    const b = btn(l, 'the range ' + l, cls); b.setAttribute('aria-pressed', String(l === '24h')); range.append(b);
+    const on = state === 'old' ? l === 'Last month' || l === 'More' : l === '24h';
+    const b = btn(l === 'More' && on ? 'Last month' : l, 'the range ' + l, cls); b.setAttribute('aria-pressed', String(on)); range.append(b);
   }
-  return el('div', '', crumbs, el('h1', '', 'Bottlenecks'), el('p', 'sub', state === 'loading' || state === 'error' ? 'Last 24 hours · all projects' : '21 Dec 09:00 to 22 Dec 09:00 · all projects'),
+  return el('div', '', crumbs, el('h1', '', 'Bottlenecks'), el('p', 'sub', state === 'loading' || state === 'error' ? 'Last 24 hours · all projects' : RANGE_TEXT[state] || RANGE_TEXT[$('m-act').value] || '21 Dec 09:00 to 22 Dec 09:00 · all projects'),
     el('div', 'tools', range, btn('All projects ▾', 'the project list')));
 }
-function notice(tone, word, text) { const n = el('div', 'notice ' + tone, el('p', '', el('b', '', word), ' ' + text), btn('Retry', 'a new read')); n.setAttribute('role', tone === 'bad' ? 'alert' : 'status'); return n; }
+function notice(tone, word, text, label = 'Retry', to = 'a new read') { const n = el('div', 'notice ' + tone, el('p', '', el('b', '', word), ' ' + text), btn(label, to)); n.setAttribute('role', tone === 'bad' ? 'alert' : 'status'); return n; }
 function inputCard(input, ranked, lost) {
   const card = el('section', 'card' + (lost ? ' warn' : ''), el('h2', '', input.name));
   if (lost) { card.append(el('p', 'lost', el('b', '', 'Missing.'), ' The gate phases of this range could not be read: the stats are 3 h behind the event log.')); return card; }
@@ -284,7 +459,7 @@ function inputCard(input, ranked, lost) {
 function skeleton() {
   const bar = (w) => { const s = el('span', 'sk'); s.style.width = w; return s; };
   const list = el('ol', 'rank');
-  for (let i = 0; i < 3; i++) list.append(el('li', 'item', el('span', 'no', bar('16px')), el('div', 'cells', bar('40%'), bar('80%'), bar('65%')), el('div', 'cost', bar('90px')), el('div', 'help', bar('75%'))));
+  for (let i = 0; i < 3; i++) list.append(el('li', 'item', el('span', 'no', bar('16px')), el('div', 'cells', bar('40%'), bar('80%'), bar('65%')), el('div', 'cost', bar('90px')), el('div', 'fix', bar('75%'), bar('90%'), bar('40%'))));
   const cards = el('div', 'inputs');
   for (const i of INPUTS) cards.append(el('section', 'card', el('h2', '', i.name), el('div', 'cells', bar('90%'), bar('70%'), bar('80%'))));
   const box = el('div', '', el('p', 'sr', 'Loading the bottlenecks…'), el('div', 'sec-head', el('h2', '', 'What cost the most time')), list);
@@ -292,34 +467,62 @@ function skeleton() {
   return [box, cards];
 }
 function draw() {
-  const state = $('m-state').value, main = $('main');
+  const state = $('m-state').value, main = $('main'), mode = $('m-act').value;
   const theme = $('m-theme').value;
   if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
   $('frame').dataset.size = $('m-size').value;
+  offline = mode === 'offline' && state === 'normal';
+  $('live').textContent = offline ? 'offline · last data 09:04' : 'live'; $('live').classList.toggle('off', offline);
   main.replaceChildren(head(state));
   if (state === 'loading') { main.append(...skeleton()); return; }
   if (state === 'error') {
     main.append(notice('bad', 'Not loaded.', 'The daemon could not read its stats: the store is locked by a rebuild. Nothing is shown, because old numbers could point at the wrong bottleneck. Try again in a minute.'));
     return;
   }
-  const lost = state === 'missing' ? 'gate' : '';
-  const inputs = state === 'empty' ? INPUTS.map((i) => ({ ...i, groups: QUIET[i.id] })) : INPUTS;
+  const lost = state === 'missing' ? 'gate' : '', old = state === 'old', helped = mode === 'helped' && state === 'normal';
+  // Three days after a change that helped, its row has left the ranking.
+  const now = INPUTS.map((i) => ({ ...i, groups: i.groups.map(([l, cells]) => [l, cells.map(([n, x]) => [n, x.key !== 'quill-slots' || state !== 'normal' ? x : helped ? { ...x, min: 22 } : mode === 'nochange' ? { ...x, min: 426, facts: keep('10 tasks waited, the longest 1 h 55 min. 3 of 3 workers in use.') } : x])]) }));
+  const inputs = state === 'empty' ? INPUTS.map((i) => ({ ...i, groups: QUIET[i.id] })) : now;
   const ranked = rank(inputs.filter((i) => i.id !== lost));
   if (lost) main.append(notice('warn', 'Incomplete.', 'Time by gate phase is missing, so this ranking uses 3 of 4 inputs. A slow CI or review would not show up in it.'));
+  if (old) main.append(notice('', 'Starts on 9 Nov.', 'fanin no longer stores the events before that day. This range is over, so its rows have no suggestions: they are only made for now.', 'Show 24h', 'the last 24 hours'));
+  if (offline) main.append(notice('bad', 'Offline.', 'fanind does not answer. You can read this page, but you cannot change anything.'));
+  if (helped) {
+    const x = now[0].groups[0][1][0][1], li = el('li', 'item', el('div', 'what', whereLine(x), el('h3', '', x.title), el('p', 'facts', 'Now ' + span(x.min) + ' in 24' + NB + 'h, too short for the ranking.')), fix(x)); li.id = 'row-' + x.key;
+    main.append(el('section', '', el('div', 'sec-head', el('h2', '', 'Your changes')), el('ol', 'rank mine', li)));
+  }
   const list = el('section', '');
   if (ranked.length) {
     list.append(el('div', 'sec-head', el('h2', '', 'What cost the most time'), el('p', 'note', 'Time on the clock while something held at least one task up. Two causes can hold work up at the same moment, so the times do not add up.')));
     const ol = el('ol', 'rank'); ol.id = 'ranked';
-    ranked.slice(0, more ? MAX_RANKED : SHOWN).forEach((x, i) => ol.append(item(x, i)));
+    ranked.slice(0, more ? MAX_RANKED : SHOWN).forEach((x, i) => ol.append(item(x, i, old)));
     list.append(ol);
     if (ranked.length > SHOWN) {
-      const b = el('button', 'btn more', more ? 'Show the top 5 only' : `Show ${ranked.length - SHOWN} more`);
+      const b = el('button', 'btn more', more ? 'Show the top 5 only' : 'Show ' + (ranked.length - SHOWN) + ' more');
       b.type = 'button'; b.id = 'more'; b.setAttribute('aria-expanded', String(more)); b.setAttribute('aria-controls', 'ranked');
       b.onclick = () => { more = !more; draw(); $('more').focus(); }; list.append(b);
     }
   } else list.append(el('div', 'empty', el('h2', '', 'Nothing to report'), el('p', '', 'Nothing held work up for 30 min or more in the last 24 hours. Pick a longer range to look for a pattern.')));
+  main.append(list);
+  if (old) return;
   const cards = el('div', 'inputs'); for (const i of inputs) cards.append(inputCard(i, ranked, i.id === lost));
-  main.append(list, el('section', '', el('div', 'sec-head', el('h2', '', 'Where the time comes from'), el('p', 'note', ranked.length ? 'Every measured wait, also the short ones. #1 to #10 is the place in the ranking.' : 'Every measured wait, also the short ones.')), cards));
+  main.append(el('section', '', el('div', 'sec-head', el('h2', '', 'Where the time comes from'), el('p', 'note', ranked.length ? 'Every measured wait, also the short ones. A # is the place in the ranking.' : 'Every measured wait, also the short ones.')), cards));
+}
+// The states of one row, for the Action control and ?act=.
+const R3 = raise('2', '3', true);
+const ACTS = {
+  other: ['quill-slots', { more: true }], preview: ['quill-slots', { view: 'preview' }], applied: ['quill-slots', { view: 'done', a: R3, set: true }], undone: ['quill-slots', { view: 'undone', a: R3 }],
+  helped: ['quill-slots', { view: 'helped' }], nochange: ['quill-slots', { view: 'nochange' }], left: ['quill-slots', { view: 'left' }],
+  refused: ['quill-slots', { view: 'preview', msg: ['bad', 'Refused.', 'quill runs in lanes: change the lanes in the config file. Nothing was changed.'] }],
+  offline: ['quill-slots', { view: 'preview', msg: ['bad', 'Not confirmed.', 'fanind did not answer, so it is unknown whether the limit was set. This page reads it again when fanind is back. Nothing is sent twice.'] }],
+  changed: ['quill-slots', { view: 'done', set: true, a: { ...R3, done: 'Set by you at 09:01 in another window. quill runs at most 3 workers at once.' }, msg: ['warn', 'Changed meanwhile.', '~max_parallel~ of quill was 2 when you opened this page and is 3 now. Your tap changed nothing.'] }],
+  second: ['quill-slots', { view: 'preview', set: true, at: 2, prior: R3 }],
+  answer: ['harbor-answer', { view: 'answer' }], go: ['harbor-go', { view: 'go' }], task: ['quill-ci', { view: 'preview' }], queued: ['quill-ci', { view: 'done' }], open: ['quill-review', {}],
+};
+function setAct() {
+  st = {}; const a = ACTS[$('m-act').value];
+  if (a) { st[a[0]] = { view: 'offer', at: 0, ...a[1] }; if (a[0] === 'harbor-go') more = true; }
+  draw(); if (a && $('m-state').value === 'normal') { const r = $('row-' + a[0]); if (r) r.scrollIntoView({ block: 'center' }); }
 }
 let timer;
 document.addEventListener('click', (e) => {
@@ -328,9 +531,9 @@ document.addEventListener('click', (e) => {
   clearTimeout(timer); timer = setTimeout(() => { $('toast').hidden = true; }, 2500);
 });
 const q = new URLSearchParams(location.search);
-for (const k of ['state', 'size', 'theme']) { const s = $('m-' + k); if ([...s.options].some((o) => o.value === q.get(k))) s.value = q.get(k); s.onchange = draw; }
+for (const k of ['state', 'act', 'size', 'theme']) { const s = $('m-' + k); if ([...s.options].some((o) => o.value === q.get(k))) s.value = q.get(k); s.onchange = k === 'act' ? setAct : draw; }
 more = q.get('more') === '1';
-draw();
+setAct();
 </script>
 </body>
 </html>
