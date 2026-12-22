@@ -216,7 +216,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
 - Without a replacement the same transaction drops the wait of each queued dependent on the canceled task, as the
   answer `release` would: `task_released`, one open decision (`fanin decision list --open`: chosen `release`, why
-  `predecessor canceled without replacement`) and no owner question, no note. A `stuck` question of that kind
+  `predecessor canceled without replacement`) and no owner question, no note. That decision is taken by fanind
+  (`decided_by` `fanind`), so the review does not count it as a worker decision (OC-68). A `stuck` question of that kind
   already open (an earlier version) is closed and released the same way at start-up, once. A dependent that
   still waits on a failed task is asked as in OA-14. No LLM is asked.
 - With `--cascade` (`CancelRequest.cascade`, `fanin_cancel` `cascade`) the same transaction cancels the queued
