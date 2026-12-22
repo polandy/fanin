@@ -19,6 +19,8 @@ const (
 	autoWidenQuestion = "widen the allowed_paths of %s by %s?"
 	// autoWidenWhy leads the reason of that decision.
 	autoWidenWhy = "no protected path and no other started task's scope: "
+	// autoWidenCompanionWhy leads that reason when another started task holds files too: each with its rule (SC-37).
+	autoWidenCompanionWhy = "no protected path; companions of the task's own change another started task holds: %s: "
 	// autoWidenWaitWhy ends that reason when never-started tasks held the files: they and the widened task.
 	autoWidenWaitWhy = "; %s, never started, now wait on %s"
 )
@@ -40,11 +42,17 @@ type AutoWiden struct {
 	Why string
 	// Question, when set, is the open scope question the widening answers.
 	Question *model.OwnerQuestion
+	// Companions, when set, lets files another started task holds pass by a rule; AutoWidenTx adds the blockers of
+	// the newest review of PR (SCENARIOS SC-37, SC-38).
+	Companions *scope.CompanionFacts
+	// PR is the task's own PR, 0 for none.
+	PR int
 }
 
 // AutoWidenTx applies scope.CheckWiden to w and returns the failed rule without a write; when the rule passes it
-// widens like WidenScope, logs scope_widened by fanind, counts the files against scope.MaxSelfWidened, records one
-// decision taken by fanind and answers w.Question with the widen option (SCENARIOS SC-4, SC-5).
+// widens like WidenScope, logs scope_widened by fanind, counts the files against scope.MaxSelfWidened in this
+// fix round, records one decision taken by fanind and answers w.Question with the widen option (SCENARIOS SC-4, SC-5,
+// SC-39). A holder of a companion keeps its scope and gains no after (SC-37).
 func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal, error) {
 	task, err := tx.Task(ctx, w.Task)
 	if err != nil {
@@ -58,12 +66,20 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 	if err != nil {
 		return "", err
 	}
-	n, err := tx.SelfWidened(ctx, task.ID)
+	since, err := roundStart(ctx, tx, task.ID)
 	if err != nil {
 		return "", err
 	}
-	if r := scope.CheckWiden(scope.WidenFacts{Paths: w.Paths, Allowed: task.AllowedPaths, SelfWidened: n,
-		GuardPaths: w.GuardPaths, Others: others, Enabled: w.Enabled, Question: w.Question != nil, Shared: w.Shared}); r != "" {
+	n, err := tx.SelfWidened(ctx, task.ID, since)
+	if err != nil {
+		return "", err
+	}
+	facts := scope.WidenFacts{Paths: w.Paths, Allowed: task.AllowedPaths, SelfWidened: n, GuardPaths: w.GuardPaths,
+		Others: others, Enabled: w.Enabled, Question: w.Question != nil, Shared: w.Shared}
+	if facts.Companions, err = withBlockers(ctx, tx, task, w); err != nil {
+		return "", err
+	}
+	if r := scope.CheckWiden(facts); r != "" {
 		return r, nil
 	}
 	added := scope.Added(task.AllowedPaths, w.Paths)
@@ -75,6 +91,9 @@ func AutoWidenTx(ctx context.Context, tx *store.Tx, w AutoWiden) (scope.Refusal,
 		return "", err
 	}
 	why := autoWidenWhy + w.Why
+	if taken := facts.TakenCompanions(); len(taken) > 0 {
+		why = fmt.Sprintf(autoWidenCompanionWhy, companionList(taken)) + w.Why
+	}
 	if len(waiting) > 0 {
 		if err := waitOn(ctx, tx, waiting, task.ID); err != nil {
 			return "", err

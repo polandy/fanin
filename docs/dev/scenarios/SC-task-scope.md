@@ -330,3 +330,39 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: owner task fanin-1101. Test: `internal/scenariocheck/prune_test.go`,
   `internal/scenariocheck/prune_integration_test.go`, `cmd/scenariocheck/main_test.go`,
   `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-37**
+- Given: a project with `scope_companions: [{when: internal/config/**, allow: config/schema/**}]` and a task owning
+  `internal/config/` that asks, by a scope question, a refused push or a red `fanin/scope`, for an exact schema file a
+  started task holds ([spec](../spec/gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)).
+- Then: fanind widens the task itself (SC-4) with one decision that names the rule; the holder keeps its
+  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint`. A
+  `when` that matches nothing the task owns, or one held file without a rule, is refused as before; a protected, guard
+  or workflow file in the request keeps all of it a question. A store error rolls the widening back. A rule whose
+  `allow` can reach a guarded path or one on the owner-path list is a config error naming the key, the glob and the
+  fix; a reload applies new rules at once.
+- Source: owner task fanin-1104 (2026-12-22: 96 tasks in 14 days asked about predictable companions). Test:
+  `internal/scope/companion_test.go`, `internal/owner/companion_test.go`, `internal/sched/scope_companion_test.go`,
+  `internal/config/companion_test.go`, `internal/pathglob/meet_test.go`. Mark: CHANGES (C-LOOP, C-CONFIG).
+
+**SC-38**
+- Given: a task that asks for an exact file a started task holds, and no `scope_companions` rule for it.
+- Then: it passes like SC-37 when an open blocker of the newest review of the task's own PR names it
+  (`review_blocker`), it is the test file of an owned file (`test_sibling`), it is missing on the base in a directory
+  where the task owns an existing file (`new_file`), or it lies under `docs/user/`, `docs/dev/spec/` or
+  `docs/dev/scenarios/` and the task owns a code file (`own_docs`). A file only the worker's request names, one a
+  blocker of an older review names, a path the base already has and a doc of a task without code are refused as
+  before. A protected, guard or workflow file, and one on the owner-path list, goes to the owner. A review result, base
+  tree or owner-path list that cannot be read refuses the pass, tries no replacement and leaves the question open.
+- Source: owner task fanin-1104. Test: `internal/scope/companion_test.go`, `internal/owner/companion_test.go`,
+  `internal/sched/scope_companion_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-39**
+- Given: a task fanind widened by 10 files on its own.
+- Then: the 11th file of the same fix round is refused (`more than 10 files of this task on its own in this round`). The
+  first red gate verdict or not-ready review on a new head starts the count at 0; a repeated verdict on that head, a
+  ready review and a daemon restart do not. The cap of 20 entries still refuses across rounds
+  ([spec](../spec/gate.md#the-cap-counts-per-fix-round-scenarios-sc-39)).
+- Source: owner task fanin-1104 (2026-12-22: a task with several review rounds stopped at 10 files the review had
+  named). Test: `internal/owner/companion_test.go`, `internal/store/scope_widen_test.go`,
+  `internal/scope/companion_test.go`. Mark: CHANGES (C-LOOP).

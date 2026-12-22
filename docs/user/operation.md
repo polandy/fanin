@@ -391,8 +391,9 @@ and answer 410.
   unescaped bracket that matches no tracked file and shows the escaped form (SC-13). fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
   scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
-  directory, none is in another open task's scope, the task stays at 10 self-widened files or fewer and at 20
-  entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
+  directory, none is in another started task's scope unless it is a companion of the task's change
+  (`scope_companions` in [configuration](configuration.md)), the task stays at 10 self-widened files or fewer in this
+  fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
@@ -402,7 +403,7 @@ and answer 410.
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
   protected paths, and a question recommending `Leave as is` is never answered by fanind (SC-30). A `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
-  push again. When every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
+  push again. When no companion rule covers them and every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
   of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that
   replacement and reason `scope owned by <tasks>` and closes its question. It does so only for a task without PR or
   pushed branch, not `high` priority, without a `release`, `secrets`, `deletion` or `deploy` label, and never for a

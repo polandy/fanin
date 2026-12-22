@@ -31,3 +31,13 @@ func (t *Tx) LastTaskEvent(ctx context.Context, id model.TaskID, typ model.Event
 	}
 	return ev, nil
 }
+
+// TaskEventsOfType reads every event of type typ of task id inside the transaction, in append order.
+func (t *Tx) TaskEventsOfType(ctx context.Context, id model.TaskID, typ model.EventType) ([]model.Event, error) {
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ?
+		AND +e.type_id = `+typeID+` ORDER BY e.seq`, string(id), string(typ))
+	if err != nil {
+		return nil, fmt.Errorf("store: read the %s events of task %q: %w", typ, id, err)
+	}
+	return t.evq().all(ctx, rows)
+}
