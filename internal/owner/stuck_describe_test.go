@@ -90,6 +90,18 @@ func TestStuckOptionsExplainThemselves(t *testing.T) {
 			e.waitOwner(t)
 			return e.openOf(t, taskID)[0]
 		}, StuckRetryGate, nil},
+		{"PH-22_a_dirty_worktree_recommends_retry_gate_and_says_what_to_do_first", func(t *testing.T, e *env) model.OwnerQuestion {
+			e.reportPR(t)
+			e.to(t, DirtyTreeDetail("/srv/alpha-t1", []string{"a.go"}, true), model.TaskNeedsOwner)
+			return e.asked(t, taskID)
+		}, StuckRetryGate, func(t *testing.T, q model.OwnerQuestion) {
+			if got := optionOf(t, q, StuckRetryGate).Description; got != DescRetryGateDirty {
+				t.Errorf("retry gate = %q, want %q", got, DescRetryGateDirty)
+			}
+			if got := labelsOf(q); got[len(got)-1] != StuckCancel {
+				t.Errorf("options = %q, want cancel last", got)
+			}
+		}},
 		{"MG-8_a_canceled_fix_task_recommends_keeping_the_hold", func(t *testing.T, e *env) model.OwnerQuestion {
 			e.ciHeld(t)
 			return e.openOf(t, taskID)[0]
@@ -166,6 +178,29 @@ func TestStuckDescriptionsLiveInTheTable(t *testing.T) {
 				}
 			}
 			return true
+		})
+	}
+}
+
+// see SCENARIOS PH-22
+func TestDirtyTreeDetail(t *testing.T) {
+	many := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"}
+	for _, tc := range []struct {
+		name    string
+		files   []string
+		merging bool
+		want    string
+	}{
+		{"PH-22_files", []string{"a.go", "b.go"}, false, "uncommitted changes in a.go, b.go;"},
+		{"PH-22_files_and_a_merge", []string{"a.go"}, true, "uncommitted changes in a.go and a merge in progress;"},
+		{"PH-22_a_merge_alone", nil, true, "/srv/x has a merge in progress;"},
+		{"PH-22_a_long_list_is_cut", many, false, "9, 10 and 2 more;"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := DirtyTreeDetail("/srv/x", tc.files, tc.merging)
+			if !strings.HasPrefix(got, DirtyTreeMarker) || !strings.Contains(got, tc.want) {
+				t.Errorf("detail = %q, want %q", got, tc.want)
+			}
 		})
 	}
 }
