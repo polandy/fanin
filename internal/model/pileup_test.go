@@ -38,6 +38,20 @@ func TestHeldPR(t *testing.T) {
 	}
 }
 
+// see SCENARIOS OC-70: a follow-up that waits for its source adds nothing to a serial project's PR counts.
+func TestHeldOpenQueuedFollowUp(t *testing.T) {
+	t.Run("OC-70_a_queued_follow_up_holds_no_PR_in_a_serial_project", func(t *testing.T) {
+		source := Task{ID: "a1", State: TaskNeedsOwner, PR: 7}
+		if _, ok := HeldOpen(source, []Run{{}}, true); !ok {
+			t.Fatal("the source holds no PR, want one")
+		}
+		followUp := Task{ID: "a2", State: TaskQueued, After: []TaskID{source.ID}}
+		if got, ok := HeldOpen(followUp, nil, true); ok {
+			t.Errorf("HeldOpen = %v, want none", got)
+		}
+	})
+}
+
 func TestAdmit(t *testing.T) {
 	act := OpenPR{Task: "a1", PR: 7, Branch: heldBranch, Class: ClassActive}
 	park := func(id TaskID, pr int) OpenPR {

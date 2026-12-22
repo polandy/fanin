@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -73,6 +74,52 @@ func TestBlockerLedger(t *testing.T) {
 		// OC-45: it spawns with its own prompt, never through the todo picker.
 		if !task.OwnerTask || !strings.HasPrefix(task.Prompt, task.Title) {
 			t.Errorf("Task = %+v; want an owner task whose prompt starts with its title", task)
+		}
+	})
+	t.Run("OC-70_a_follow_up_waits_after_its_source_task", func(t *testing.T) {
+		s, _ := newStore(t)
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+		var ids []model.TaskID
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateTask(ctx, parent); err != nil {
+				return err
+			}
+			var err error
+			ids, err = tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress)
+			return err
+		})
+		task, err := s.Task(ctx, ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]model.TaskID{parent.ID}, task.After); diff != "" {
+			t.Errorf("After (-want +got):\n%s", diff)
+		}
+		if !FollowUpOf(task, parent.ID) || FollowUpOf(task, "t9") {
+			t.Errorf("FollowUpOf(%+v) does not name %s alone", task, parent.ID)
+		}
+	})
+	t.Run("OC-70_a_rolled_back_save_leaves_neither_ledger_nor_task", func(t *testing.T) {
+		s, _ := newStore(t)
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.CreateTask(ctx, parent) })
+		failed := errors.New("rolled back")
+		var ids []model.TaskID
+		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
+			var err error
+			if ids, err = tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress); err != nil {
+				return err
+			}
+			return failed
+		})
+		if !errors.Is(err, failed) || len(ids) != 1 {
+			t.Fatalf("Transition = %v with %v, want the rollback after one follow-up", err, ids)
+		}
+		if got, _, err := s.BlockerLedger(ctx, cursorAlpha, 7); err != nil || len(got) != 0 {
+			t.Errorf("ledger = %+v, %v; want none", got, err)
+		}
+		if _, err := s.Task(ctx, ids[0]); !errors.Is(err, ErrNotFound) {
+			t.Errorf("Task = %v, want ErrNotFound", err)
 		}
 	})
 	t.Run("OC-28_a_failed_save_leaves_neither_ledger_nor_task", func(t *testing.T) {

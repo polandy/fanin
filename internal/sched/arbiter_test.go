@@ -204,6 +204,10 @@ func TestArbiterAuthority(t *testing.T) {
 		if got := r.ledgerOf(42)[1].Class; got != model.BlockerFollowUp {
 			t.Errorf("B2 class = %s, want follow-up", got)
 		}
+		// OC-70: the arbiter's follow-up waits for the PR it came from.
+		if diff := cmp.Diff([]model.TaskID{"a1"}, r.queuedFollowUps()[0].After); diff != "" {
+			t.Errorf("after of the follow-up (-want +got):\n%s", diff)
+		}
 		d := r.events("a1", model.EventArbiterRuled)
 		if len(d) != 1 || !strings.Contains(d[0], "downgraded B2") {
 			t.Errorf("arbiter_ruled events = %q, want the logged downgrade of B2", d)
