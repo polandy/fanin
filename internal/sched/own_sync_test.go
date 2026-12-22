@@ -27,6 +27,8 @@ type laggingSync struct {
 	updates []string
 	// answers are the errors of the updates in turn; the last one repeats, none accepts every update.
 	answers []error
+	// readErr fails the first PR read after an update.
+	readErr error
 	// stuck leaves the PR on its head for the first stuck updates.
 	stuck int
 }
@@ -54,6 +56,11 @@ func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, h
 			prs = append(prs, headed(greenPR(), head))
 		}
 		b.f.answer(append(prs, headed(greenPR(), b.heads[i+1]))...)
+		if b.readErr != nil {
+			b.f.mu.Lock()
+			b.f.errs = append([]error{b.readErr}, make([]error, len(prs))...)
+			b.f.mu.Unlock()
+		}
 	}
 	if len(b.answers) == 0 {
 		return nil
@@ -157,25 +164,63 @@ func TestOwnSyncLaggingForge(t *testing.T) {
 
 // see SCENARIOS MG-37
 func TestOwnSyncEdges(t *testing.T) {
-	t.Run("MG-37_a_go_while_the_sync_lands_sends_no_second_update", func(t *testing.T) {
-		bs := &laggingSync{heads: []string{"h0", "h1"}, lag: 3}
-		cfg := mergeConfig()
-		cfg.Projects[0].Merge.Policy, cfg.Projects[0].Merge.MovedRounds = config.MergePolicyGo, 1
-		r := prRig(t, cfg, headed(greenPR(), "h0"))
-		bs.f, r.branches, r.baseSync = r.f, &mergeOnlyBranches{only: true}, bs
-		r.start()
-		r.readyPR()
-		r.goMerge("a1")
-		r.until(func() bool { return len(bs.updated()) == 1 })
-		r.noBackground()
-		r.goMerge("a1")
-		r.noBackground()
-		r.untilHead("h1")
-		if got := len(bs.updated()); got != 1 {
-			t.Errorf("branch updates = %d, want 1", got)
+	for name, lag := range map[string]int{"still_shows_the_old_head": 3, "shows_the_new_head": 1} {
+		t.Run("MG-37_a_go_while_the_forge_"+name+"_sends_no_second_update_and_counts_nothing", func(t *testing.T) {
+			bs := &laggingSync{heads: []string{"h0", "h1"}, lag: lag}
+			cfg := mergeConfig()
+			cfg.Projects[0].Merge.Policy, cfg.Projects[0].Merge.MovedRounds = config.MergePolicyGo, 1
+			r := prRig(t, cfg, headed(greenPR(), "h0"))
+			bs.f, r.branches, r.baseSync = r.f, &mergeOnlyBranches{only: true}, bs
+			r.start()
+			r.readyPR()
+			r.goMerge("a1")
+			r.until(func() bool { return len(bs.updated()) == 1 })
+			r.noBackground()
+			r.goMerge("a1")
+			r.noBackground()
+			r.untilHead("h1")
+			if got := len(bs.updated()); got != 1 {
+				t.Errorf("branch updates = %d, want 1", got)
+			}
+			if got := r.task("a1").State; got != model.TaskGating {
+				t.Errorf("task = %s, want %s: the new head waits for its go", got, model.TaskGating)
+			}
+		})
+	}
+
+	t.Run("MG-37_a_new_head_behind_the_base_that_cannot_be_compared_counts", func(t *testing.T) {
+		bs := &laggingSync{heads: []string{"h0", "h1", "h2"}, lag: 2}
+		r := syncRig(t, 1, &mergeOnlyBranches{err: errors.New("git fetch: offline")}, bs)
+		r.untilSynced(model.TaskNeedsOwner)
+		if diff := cmp.Diff([]string{"h0"}, bs.updated()); diff != "" {
+			t.Errorf("branch updates (-want +got):\n%s", diff)
 		}
-		if got := r.task("a1").State; got != model.TaskGating {
-			t.Errorf("task = %s, want %s: the new head waits for its go", got, model.TaskGating)
+	})
+
+	t.Run("MG-37_a_new_head_that_cannot_be_compared_at_once_is_compared_by_the_next_gate_turn", func(t *testing.T) {
+		bs := &laggingSync{heads: []string{"h0", "h1"}}
+		r := syncRig(t, 1, &flakyBranches{}, bs)
+		r.untilSynced(model.TaskDone)
+		if diff := cmp.Diff([]string{"h0"}, bs.updated()); diff != "" {
+			t.Errorf("branch updates (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("MG-37_an_unreadable_head_after_the_update_is_read_again_and_counts_nothing", func(t *testing.T) {
+		bs := &laggingSync{heads: []string{"h0", "h1"}, lag: 2, readErr: errors.New("forge: HTTP 502")}
+		r := syncRig(t, 1, &mergeOnlyBranches{only: true}, bs)
+		r.untilSynced(model.TaskDone)
+		if diff := cmp.Diff([]string{"h0"}, bs.updated()); diff != "" {
+			t.Errorf("branch updates (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("MG-37_a_comparison_that_works_again_finds_the_own_sync", func(t *testing.T) {
+		bs := &laggingSync{heads: []string{"h0", "h1", "h2"}, lag: 2}
+		r := syncRig(t, 1, &flakyBranches{}, bs)
+		r.untilSynced(model.TaskDone)
+		if diff := cmp.Diff([]string{"h0", "h1"}, bs.updated()); diff != "" {
+			t.Errorf("branch updates (-want +got):\n%s", diff)
 		}
 	})
 
@@ -195,6 +240,21 @@ func TestOwnSyncEdges(t *testing.T) {
 			t.Errorf("branch updates (-want +got):\n%s", diff)
 		}
 	})
+}
+
+// flakyBranches answers OnlyMerges with an error first, then with a base merge.
+type flakyBranches struct {
+	fakeBranchWork
+	asked bool
+}
+
+func (b *flakyBranches) OnlyMerges(context.Context, string, string, string) (bool, error) {
+	offLoop("BaseMerges.OnlyMerges")
+	if !b.asked {
+		b.asked = true
+		return false, errors.New("git fetch: offline")
+	}
+	return true, nil
 }
 
 // untilHead moves the clock from one gate read to the next until a1 has a green verdict of head.

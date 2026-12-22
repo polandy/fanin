@@ -341,10 +341,11 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 	t.Run("CH-77_unreadable_attrs_are_an_error_and_keep_the_lane", func(t *testing.T) {
 		h := lanesHarness(t)
 		h.givenUpIn("a1", "ui")
-		h.sql(`UPDATE events SET attrs = '{"merge_given_up":"maybe"}' WHERE task_id = 'a1' AND attrs LIKE '%merge_given_up%'`)
-		h.addTask(inLane("a2", "ui"))
 		h.unchecked.Store(true)
 		h.start()
+		h.quiet()
+		h.sql(`UPDATE events SET attrs = '{"merge_given_up":"maybe"}' WHERE task_id = 'a1' AND attrs LIKE '%merge_given_up%'`)
+		h.addTask(inLane("a2", "ui"))
 		var err error
 		h.onLoop(func(ctx context.Context) { _, err = h.s.openPRs(ctx, h.alpha()) })
 		if !errors.Is(err, model.ErrInvalidAttrs) {
