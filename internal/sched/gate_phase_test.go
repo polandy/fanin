@@ -32,7 +32,7 @@ func (h *harness) gateRecord(id model.TaskID) model.GateRecord {
 func (r *mergeRig) readsAgain() {
 	r.t.Helper()
 	reads := r.f.prReads()
-	r.quiet()
+	r.noBackground()
 	r.advance(gate.WatchInterval)
 	r.until(func() bool { return r.f.prReads() > reads })
 	r.quiet()
@@ -84,6 +84,7 @@ func TestGatePhaseRecord(t *testing.T) {
 		r.report(run, donePR)
 		r.until(func() bool { return len(r.gatePhases("a1")) == 1 })
 		r.quiet()
+		r.noBackground()
 		r.advance(gate.RetryInterval)
 		r.until(func() bool { return len(r.gatePhases("a1")) == 2 })
 		rec := r.gateRecord("a1")
@@ -92,6 +93,7 @@ func TestGatePhaseRecord(t *testing.T) {
 			t.Errorf("GH-88: record = %+v, want unreadable with every condition unknown on abc123", rec)
 		}
 		r.quiet()
+		r.noBackground()
 		r.advance(gate.RetryInterval)
 		r.until(func() bool { return len(r.gatePhases("a1")) == 3 })
 		want := []string{string(model.GatePhaseCI), string(model.GatePhaseUnreadable), string(model.GatePhaseCI)}
@@ -110,6 +112,7 @@ func TestGatePhaseRecord(t *testing.T) {
 		r.until(func() bool { return len(r.gatePhases("a1")) == 1 })
 		before := r.gateRecord("a1")
 		r.quiet()
+		r.noBackground()
 		r.restart()
 		r.readsAgain()
 		r.readsAgain()
