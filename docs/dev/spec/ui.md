@@ -54,6 +54,9 @@ The operator-run views (the Settings card, the run list `#operator`, the run det
 group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
 [concept](../mockups/operator-run/concept.md#what-the-owner-sees).
 
+The Bottlenecks view (`#stats/bottlenecks`: what cost the most time, a suggestion per cause to apply, and whether it
+helped) is specified, not built (approved by the owner 2026-12-22): [mockup and rules](../mockups/bottlenecks/README.md).
+
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
 Worker decisions are read-only in the web UI (owner decision 2026-12-17, fanin-1063/fanin-1064): a worker decides by its recommendation, writes the decision into the spec in the same PR, and the merge of that PR confirms it ([owner](owner.md#worker-decisions), OA-96..OA-99). The browser derives nothing: the snapshot carries no decisions; the log reads `GET /api/v1/decisions` and a task page reads `decisions[]` and `decisions_summary` of `GET /api/v1/tasks/{id}`. There is no Open list, no Confirm, no Accept all, no count, and no Decisions nav link, tab or badge (UI-R19).
@@ -712,6 +715,19 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   (`make sync-icons`; a Go test fails on drift; the manifest has no maskable icon, the brand set has none with safe
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
   No service worker: the UI needs the daemon, so offline has nothing to show (decision E-M6).
+
+## Update banner (SCENARIOS UI-R61 to UI-R63)
+
+An open tab or installed app keeps the old script after a deploy; with no service worker (E-M6), `update.js` notices it.
+
+- **Build.** The `version` and `commit` of `GET /api/v1/health`. The first readable one is the page's. A build with an
+  empty `commit` or `unknown` is not a build to compare; a `dev` version with a real commit is.
+- **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
+  and on the page's one-second tick (no own timer). A hidden tab reads nothing.
+- **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
+  line, with **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
+  that build in this page; another build shows the banner again. Focus on a button of the hidden banner moves to `main`. The page never reloads by itself, so an open dialog or a half-written answer stays.
+- **Failures.** A failed or unreadable read shows nothing; the next one tries again. The footer keeps the page's build.
 
 ## Focus, dialogs and names (SCENARIOS UI-R14a)
 
