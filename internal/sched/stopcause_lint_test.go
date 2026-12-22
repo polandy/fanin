@@ -24,10 +24,11 @@ func causelessStops(fset *token.FileSet, file *ast.File) []string {
 	}
 	ast.Inspect(file, func(n ast.Node) bool {
 		switch v := n.(type) {
+		case *ast.FuncDecl:
+			// The store's setters forward their own state argument.
+			return !strings.HasPrefix(v.Name.Name, "SetTaskState")
 		case *ast.CallExpr:
-			fun, ok := v.Fun.(*ast.SelectorExpr)
-			if ok && slices.Contains([]string{"SetTaskState", "SetTaskStateAt", "SetTaskStateAttrs"}, fun.Sel.Name) &&
-				slices.ContainsFunc(v.Args, isStopState) {
+			if namesNoCause(v) {
 				miss(v, "use SetTaskStateCause")
 			}
 		case *ast.CompositeLit:
@@ -40,6 +41,32 @@ func causelessStops(fset *token.FileSet, file *ast.File) []string {
 		return true
 	})
 	return out
+}
+
+// stateArgs is the position of the target state in each setter that names no cause by itself.
+var stateArgs = map[string]int{"SetTaskState": 2, "SetTaskStateAt": 3, "SetTaskStateAttrs": 2}
+
+// namesNoCause reports a move that may stop a task without a cause: into a literal stop state, or into a state
+// only known at run time unless SetTaskStateAttrs gets attrs for it.
+func namesNoCause(c *ast.CallExpr) bool {
+	fun, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	at, ok := stateArgs[fun.Sel.Name]
+	if !ok || len(c.Args) <= at {
+		return false
+	}
+	to := c.Args[at]
+	if isLiteralState(to) {
+		return isStopState(to)
+	}
+	return fun.Sel.Name != "SetTaskStateAttrs" || typeName(c.Args[len(c.Args)-1]) == "nil"
+}
+
+func isLiteralState(e ast.Expr) bool {
+	s, ok := e.(*ast.SelectorExpr)
+	return ok && typeName(s.X) == "model" && strings.HasPrefix(s.Sel.Name, "Task")
 }
 
 // questionLits are the owner questions l writes: l itself, or the elided elements of a slice of them.
@@ -93,12 +120,18 @@ func f() {
 	_ = model.OwnerQuestion{Kind: model.QuestionStuck, Cause: model.StopOther}
 	_ = model.OwnerQuestion{}
 	_ = []model.OwnerQuestion{{Kind: model.QuestionStuck}}
-}`, 0)
+	tx.SetTaskState(ctx, id, to, "d")
+	tx.SetTaskStateAt(ctx, id, rev, task.State, "d")
+	tx.SetTaskStateAttrs(ctx, id, to, "d", nil)
+	tx.SetTaskStateAttrs(ctx, id, to, "d", attrs)
+}
+func (t *Tx) SetTaskState() { t.SetTaskStateAttrs(ctx, id, to, "d", nil) }`, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := []string{"x.go:3: use SetTaskStateCause", "x.go:5: OwnerQuestion without Cause",
-			"x.go:8: OwnerQuestion without Cause"}
+			"x.go:8: OwnerQuestion without Cause", "x.go:9: use SetTaskStateCause",
+			"x.go:10: use SetTaskStateCause", "x.go:11: use SetTaskStateCause"}
 		if diff := cmp.Diff(want, causelessStops(fset, f)); diff != "" {
 			t.Errorf("missed stops (-want +got):\n%s", diff)
 		}
