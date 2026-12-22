@@ -72,6 +72,18 @@ func serialOpen(idx taskIndex, info []wire.ProjectInfo) map[string][]model.OpenP
 	return out
 }
 
+// readParkFacts reads what decides whether a parked task waits on the owner (SCENARIOS CH-77).
+func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) error {
+	var err error
+	if f.states, err = src.LatestEventsOf(ctx, model.EventTaskState, ids); err != nil {
+		return fmt.Errorf("read the newest states of the open tasks: %w", err)
+	}
+	if f.suspects, err = src.SuspectWaitsOf(ctx, ids); err != nil {
+		return fmt.Errorf("read the suspect waits of the open tasks: %w", err)
+	}
+	return nil
+}
+
 // markOwnerWaits sets the unpark trigger and AwaitsOwner of the parked holders of each lanes project in open, by the
 // scheduler's rule. A malformed verdict is logged and keeps the lane held (SCENARIOS CH-77).
 func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,

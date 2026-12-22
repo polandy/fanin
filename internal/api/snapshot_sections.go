@@ -50,9 +50,8 @@ type snapFacts struct {
 	runs        map[model.TaskID][]model.Run
 	nudges      map[model.RunID]map[string]int
 	verdicts    map[model.TaskID]model.Event
-	// states is the newest task_state event of each open task (SCENARIOS CH-77).
-	states map[model.TaskID]model.Event
-	// suspects are the tests whose fix each open task waits on (SCENARIOS CH-77).
+	// states and suspects are each open task's newest task_state event and the tests whose fix it waits on (CH-77).
+	states   map[model.TaskID]model.Event
 	suspects map[model.TaskID][]string
 	triages  map[model.TaskID]model.Event
 	// gateStarts is the newest gate_started event of each open task.
@@ -179,18 +178,6 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	}
 	f.doneIDs, f.hooks, err = s.doneWaits(ctx, f)
 	return f, err
-}
-
-// readParkFacts reads what decides whether a parked task waits on the owner (SCENARIOS CH-77).
-func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) error {
-	var err error
-	if f.states, err = src.LatestEventsOf(ctx, model.EventTaskState, ids); err != nil {
-		return fmt.Errorf("read the newest states of the open tasks: %w", err)
-	}
-	if f.suspects, err = src.SuspectWaitsOf(ctx, ids); err != nil {
-		return fmt.Errorf("read the suspect waits of the open tasks: %w", err)
-	}
-	return nil
 }
 
 // headSection sets the drains, leases, milestones and the deploy record.
