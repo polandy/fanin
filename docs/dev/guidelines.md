@@ -324,7 +324,7 @@ check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.t
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
 test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
-test-crash:      ; for k in 0 1 2 3; do go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4; done
+test-crash:      ; go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4   # k = 0..3, through scripts/run-parallel.sh
 check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
 coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
@@ -378,6 +378,24 @@ Notes on the targets:
   (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
   own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
   covered it), so the floor and the stable-coverage check still see the whole package.
+- **Shards side by side.** The tests of `owner` and `cmd/fanin` are serial, so one `go test` uses about one core and a
+  four-core CI runner idled while the shards ran in a row; the tests of `sched` overlap within a shard, so it gains
+  less. The shards of `test-shuffle-*`, the parts of `test-crash` and the shards of `cover-sharded.sh` run through
+  `scripts/run-parallel.sh <jobs>`, `SHARD_JOBS` at once: three when `CI` is set (the fourth core stays free for the
+  Go tool chain and the race runtime), one everywhere else, because a local host is shared with other workers and
+  shards timed out there under load. `SHARD_JOBS=3 make ...` turns it on by hand. `test-crash` keeps one part at a
+  time (`CRASH_JOBS`): a part fills all four cores by itself, and with three at once each took 113 to 115s, past the
+  time warning, with no gain in total. Packages still run one after the other; flags, regex and timeout per shard are
+  unchanged. One `go test -run '^$'` compiles the package before the fan-out, and a compile error ends the target
+  there.
+  - Output: each shard's output is buffered and printed whole, in shard order, under its `shard i/N of pkg` line. A
+    red shard does not stop the others; the target fails at the end and names the failed shards.
+  - Interrupt: INT, TERM or HUP ends every running shard with its children (TERM, then KILL after 2s). The helper
+    finds them by parent pid and keeps them in the caller's process group, because fanind ends a verify run with a
+    KILL to that group, which shards in groups of their own would survive. The recipes `exec` the helper, and each
+    `cover-sharded.sh` run is a recipe line of its own, so a signal to `make` reaches it.
+  - When a shard passes the time warning only because it shares the runner, give its target its own lower number of
+    shards at once; never raise the timeout.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
