@@ -19,8 +19,8 @@ type guardForge struct {
 }
 
 func (f *guardForge) PR(context.Context, string, int) (forge.PR, error) {
-	return forge.PR{Repo: "o/r", Number: 7, State: forge.StateOpen, Mergeable: forge.MergeableYes,
-		HeadBranch: "feat/x", HeadSHA: "abc", BaseBranch: "main", Checks: []forge.Check{
+	return forge.PR{Repo: prRepo, Number: 7, State: forge.StateOpen, Mergeable: forge.MergeableYes,
+		HeadBranch: "feat/x", HeadSHA: guardedHead, BaseBranch: "main", Checks: []forge.Check{
 			{Name: checkVet, State: forge.CheckSuccess}, {Name: gate.ReviewContext, State: forge.CheckSuccess}}}, nil
 }
 
@@ -40,7 +40,10 @@ func (f *guardForge) Patches(context.Context, string, int) ([]forge.FilePatch, e
 
 func (f *guardForge) AddedFiles(context.Context, string, int) ([]string, error) { return nil, nil }
 
-const guardedTest = "quality/guard_test.go"
+const (
+	guardedTest = "quality/guard_test.go"
+	guardedHead = "0a1b2c"
+)
 
 // see SCENARIOS QL-41
 func TestMirrorGuardWithoutMirror(t *testing.T) {
