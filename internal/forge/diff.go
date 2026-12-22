@@ -13,6 +13,8 @@ type FilePatch struct {
 	Patch string
 	// Irregular is set when the file is or was no regular file, such as a symlink or a submodule.
 	Irregular bool
+	// ModeUnknown is set when the diff shows no file mode, as for a pure rename: the file may be a symlink.
+	ModeUnknown bool
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -72,18 +74,18 @@ const (
 // modePres start the header lines of a diff that end in a file mode.
 var modePres = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode "}
 
-// irregular reports whether the diff header line names the mode of a file that is no regular one.
-func irregular(line string) bool {
+// headerMode returns the file mode a diff header line names; ok is false for a line without one.
+func headerMode(line string) (mode string, ok bool) {
 	for _, pre := range modePres {
-		if mode, ok := strings.CutPrefix(line, pre); ok {
-			return !strings.HasPrefix(mode, regularMode)
+		if mode, ok = strings.CutPrefix(line, pre); ok {
+			return mode, true
 		}
 	}
-	if rest, ok := strings.CutPrefix(line, indexPre); ok {
-		_, mode, hasMode := strings.Cut(rest, " ")
-		return hasMode && !strings.HasPrefix(mode, regularMode)
+	if rest, isIndex := strings.CutPrefix(line, indexPre); isIndex {
+		_, mode, ok = strings.Cut(rest, " ")
+		return mode, ok
 	}
-	return false
+	return "", false
 }
 
 // SplitDiff splits the output of a full git diff into one FilePatch per file. Text without a diff header is an
@@ -104,10 +106,15 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	}
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
+		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
+			cur.ModeUnknown = false
+			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
+			continue
+		}
 		switch {
 		case strings.HasPrefix(text, diffHeader):
 			flush()
-			cur = &FilePatch{}
+			cur = &FilePatch{ModeUnknown: true}
 			if i := strings.LastIndex(text, bSide); i >= 0 {
 				cur.Path = text[i+len(bSide):]
 			}
@@ -118,8 +125,6 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case strings.HasPrefix(text, hunkMark):
 			inHunks = true
 			body.WriteString(line)
-		case irregular(text):
-			cur.Irregular = true
 		case strings.HasPrefix(text, renameToPre):
 			cur.Path = strings.TrimPrefix(text, renameToPre)
 		case text == "+++ "+devNull:

@@ -101,6 +101,9 @@ func notRegular(list string, files []string, patches []forge.FilePatch) string {
 		if p.Irregular {
 			return "the suppression list is or was no regular file"
 		}
+		if p.ModeUnknown {
+			return "the diff does not show whether the suppression list is a regular file"
+		}
 		inDiff = true
 	}
 	if !inDiff {
