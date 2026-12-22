@@ -54,6 +54,9 @@ The operator-run views (the Settings card, the run list `#operator`, the run det
 group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
 [concept](../mockups/operator-run/concept.md#what-the-owner-sees).
 
+The Bottlenecks view (`#stats/bottlenecks`: what cost the most time, a suggestion per cause to apply, and whether it
+helped) is specified, not built (approved by the owner 2026-12-22): [mockup and rules](../mockups/bottlenecks/README.md).
+
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
 Worker decisions are read-only in the web UI (owner decision 2026-12-17, fanin-1063/fanin-1064): a worker decides by its recommendation, writes the decision into the spec in the same PR, and the merge of that PR confirms it ([owner](owner.md#worker-decisions), OA-96..OA-99). The browser derives nothing: the snapshot carries no decisions; the log reads `GET /api/v1/decisions` and a task page reads `decisions[]` and `decisions_summary` of `GET /api/v1/tasks/{id}`. There is no Open list, no Confirm, no Accept all, no count, and no Decisions nav link, tab or badge (UI-R19).
