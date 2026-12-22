@@ -888,6 +888,11 @@ restarted. Compare the build id in the UI footer, or `commit` in `GET /api/v1/he
 Every web and API answer carries `Content-Security-Policy` (own files only, no inline script or style, no
 framing) and `X-Content-Type-Options: nosniff`.
 
+After an update the app offers a reload: an open tab or installed app that sees another build than the one it was
+loaded with shows "A new version is available" with a **Reload** button (within about a minute while it is visible).
+It never reloads by itself, so finish or copy what you are typing first. **Dismiss** hides the banner until the next
+build.
+
 ## Logs
 
 `fanind` logs to stderr, so under systemd `journalctl -u fanind` reads them (`-f` follows, `--since "1 hour ago"`
