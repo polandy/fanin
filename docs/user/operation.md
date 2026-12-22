@@ -488,14 +488,19 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   `merged outside fanind: #<n>`: the gate notices it, and so does the PR hygiene that fails on the head branch your
   merge deleted. Only that hygiene path runs the post-merge hook; a merged PR never needs `Unpark` or `Keep waiting`.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
-  it reported the same test red outside its diff twice. Read the reason in `fanin status`, fix the cause, then
+  it reported the same test red outside its diff twice. A pause on a review verdict first stops the worker and saves
+  its work. If that save leaves a newer PR head than the reviewed one, fanind gates the new head and asks you nothing;
+  a not-ready review of that head pauses the task again, now with the question. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
   of that test merges. A PR red only on the checks a ci hold names is paused on that hold
   (`parked on ci hold …`) without a fix round and without a question to you; when the hold lifts its worker gates the PR again, or, if the worker
   is gone, the task is queued again.
 - `needs_owner`: the task waits for an answer from you. This is also where `blocked <agent>: <text>` lands, when a
   worker reports `blocked` with `needs_decision` or `needs_secret`, a PR is closed, or a gate times out. Answer it
-  and the task goes on or ends. A test red outside the worker's diff asks nothing: the PR is opened, the test is
+  and the task goes on or ends. When a worker reports its PR, fanind first pushes the commits the worker left unpushed
+  (never forced; uncommitted files stay as they are) and then gates the pushed head. If git cannot read or push them, no
+  gate starts and the question reads `unpushed commits of #<n>: <git error>`: fix the cause (for a rejected push,
+  usually a branch that diverged on the forge) and answer `retry gate`, which pushes again. A test red outside the worker's diff asks nothing: the PR is opened, the test is
   recorded, and its second naming queues a high-priority task `fix(test): red outside the diff: <test>`.
   A run whose fix rounds keep its PR red is first triaged by a short read-only picker-model run: a wrong or vague
   task text (`triage brief: …`) or a broken environment (`triage environment: …`) lands here with the diagnosis,
@@ -699,7 +704,7 @@ review makes the task needs-owner with an `ERROR` naming the cause.
 
 A Claude worker's routine prompts (a tool, a command pattern, a path) are answered by the project's
 `permissions.allow` list, which fanind writes into the run's settings. fanind also approves a covered prompt itself
-and records a `permission_approved` event with the exact call. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
+and records a `permission_approved` event with the exact call. A prompt for claude's question tool `AskUserQuestion` gets no verdict and no permission question: its dialog reaches you as the worker's own question. fanind also approves, for every worker, making a temp directory and unzipping a `.zip` into its scratchpad. Each prompt no entry covers records a `permission_asked` event, so the dialogs per task are countable. A prompt that no entry covers is never approved
 automatically: it becomes an owner question of kind `permission` that shows the exact command or path, and the worker
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 The question closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline

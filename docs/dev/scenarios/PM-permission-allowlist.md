@@ -45,3 +45,8 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Given: a permission prompt that no entry covers.
 - Then: fanind records a `permission_asked` event (the call as detail) for the task before it asks the owner, so the dialogs per task are countable.
 - Source: issue #777. Test: `internal/permission/service_test.go`. Mark: CHANGES (new).
+
+**PM-9**
+- Given: a permission prompt for the tool `AskUserQuestion`.
+- Then: after the run and token check, fanind returns no verdict at once, whatever the allowlist says: no owner question, no `permission_asked` event, never a deny. The dialog itself is relayed as the worker's question.
+- Source: owner. Test: `internal/permission/service_test.go`. Mark: CHANGES (new).

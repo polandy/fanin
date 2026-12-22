@@ -871,3 +871,11 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   read again. A PR view is reused for `forge_calls.pr_view_ttl` (default 10 s); a write of the client drops it, and
   a caller's change to a returned view never reaches the cache.
 - Source: owner task fanin-1072. Test: `internal/forge/github/secondary_test.go`. Mark: NEW.
+
+**GH-100**
+- Given: a worker reports `done_pr` while its worktree holds commits no `origin` ref has.
+- Then: fanind pushes them (never forced, no WIP commit) before it reads the PR head, and the gate starts on the pushed
+  head. A forge that still shows the head from before the push is read again, never gated; a newer head than the pushed
+  one is gated, also after a nudge before the gate. A refused push or an unreadable scan
+  starts no gate and asks the owner once with the git error. A task canceled while git ran starts nothing.
+- Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.
