@@ -26,6 +26,7 @@ show() { # show <index>
   cat "$dir/$1"
 }
 
+# shellcheck disable=SC2329 # called by stop
 descendants() {
   ps -A -o pid=,ppid= | awk -v root=$$ '
     { kids[$2] = kids[$2] " " $1 }
@@ -34,6 +35,7 @@ descendants() {
 }
 
 # The commands stay in the caller's process group, so a KILL to that group ends them too; hence the walk by parent.
+# shellcheck disable=SC2329 # called by the traps
 stop() { # stop <exit status>
   trap '' INT TERM HUP
   local pids i
@@ -65,7 +67,8 @@ while [ "$printed" -lt "$total" ]; do
   done
   wait -n -p pid
   code=$?
-  status[index[$pid]]=$code
+  done_index=${index[$pid]}
+  status[done_index]=$code
   running=$((running - 1))
   while [ -n "${status[printed]:-}" ]; do
     show "$printed"
