@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -20,6 +22,7 @@ import (
 const (
 	headOld     = "head1"
 	pushRefused = "git push: rejected (non-fast-forward)"
+	badRevision = "git rev-list: bad revision"
 )
 
 // unpushedRig is a merge rig whose forge shows headOld and whose worktrees go through bw.
@@ -100,7 +103,7 @@ func TestReportWithUnpushedCommits(t *testing.T) {
 
 	for _, tc := range []struct{ name, cause string }{
 		{"a_refused_push", pushRefused},
-		{"an_unreadable_scan", "git rev-list: bad revision"},
+		{"an_unreadable_scan", badRevision},
 	} {
 		t.Run("GH-100_"+tc.name+"_starts_no_gate_and_asks_once_with_the_git_error", func(t *testing.T) {
 			r, bw := unpushedRig(t, greenPR())
@@ -127,6 +130,30 @@ func TestReportWithUnpushedCommits(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("GH-100_retry_gate_after_a_refused_push_pushes_again_and_gates_the_pushed_head", func(t *testing.T) {
+		r, bw := unpushedRig(t, greenPR())
+		bw.pushErr = errors.New(pushRefused)
+		r.start()
+		run := r.startPR("a1", "")
+		r.report(run, donePR)
+		q := r.stuckQuestion("a1")
+		if got := q.Options[q.Recommended].Label; got != owner.StuckRetryGate {
+			t.Errorf("recommended %q, want %q", got, owner.StuckRetryGate)
+		}
+		bw.mu.Lock()
+		bw.pushErr, bw.tip = nil, headSecond
+		bw.mu.Unlock()
+		r.f.answer(headed(greenPR(), headSecond))
+		answer(t, r.owner(), "a1", q, strconv.Itoa(q.Recommended+1))
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := len(bw.pushScans()); got != 2 {
+			t.Errorf("scans = %d, want one per head check", got)
+		}
+		if d := cmp.Diff(startedOn(headSecond), r.events("a1", model.EventGateStarted)); d != "" {
+			t.Errorf("gate starts (-want +got):\n%s", d)
+		}
+	})
 
 	for _, tc := range []struct {
 		name string
@@ -185,13 +212,13 @@ func TestGitPushUnpushed(t *testing.T) {
 		{"commits_are_pushed_and_the_new_head_is_returned", []step{{count, testutil.Reply{Stdout: "2\n"}},
 			{revParse, testutil.Reply{Stdout: headSecond + "\n"}}, {push, testutil.Reply{}}}, headSecond, false},
 		{"nothing_unpushed_pushes_nothing", []step{{count, testutil.Reply{Stdout: "0\n"}}}, "", false},
-		{"a_failed_scan_is_an_error", []step{{count, testutil.Reply{ExitCode: 128, Stderr: "bad"}}}, "", true},
+		{"a_failed_scan_is_an_error", []step{{count, testutil.Reply{ExitCode: 128, Stderr: badRevision}}}, "", true},
 		{"a_garbled_scan_is_an_error", []step{{count, testutil.Reply{Stdout: "x\n"}}}, "", true},
 		{"an_unreadable_head_is_an_error", []step{{count, testutil.Reply{Stdout: "1\n"}},
-			{revParse, testutil.Reply{ExitCode: 128, Stderr: "bad"}}}, "", true},
+			{revParse, testutil.Reply{ExitCode: 128, Stderr: badRevision}}}, "", true},
 		{"a_refused_push_is_an_error", []step{{count, testutil.Reply{Stdout: "1\n"}},
 			{revParse, testutil.Reply{Stdout: headSecond + "\n"}},
-			{push, testutil.Reply{ExitCode: 1, Stderr: "rejected"}}}, "", true},
+			{push, testutil.Reply{ExitCode: 1, Stderr: pushRefused}}}, "", true},
 	} {
 		t.Run("GH-100_"+tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
