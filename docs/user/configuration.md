@@ -488,7 +488,7 @@ mirror command, reads the report and guards the files that hold the checks.
 ```yaml
 quality:
   preset: [go, shell]       # go, web-ts, php, nix, shell
-  mirror: make ci           # required: the one CI mirror command
+  mirror: make ci           # the one CI mirror command; this or guard_paths is needed
   report: quality-report    # CI artifact that holds quality-report.json
   api_paths: ["pkg/**"]     # the API surface
   guard_paths: [Makefile, "quality/**"]  # loosening these needs your go
@@ -499,7 +499,8 @@ quality:
   lesson_budget_bytes: 2048 # default 2048, 256 to 16384
 ```
 
-`mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
+The block needs `mirror`, `guard_paths` or both; an unknown key under `quality` is an error. Without `mirror` the
+project keeps its `verify` steps and `guard_paths` still holds loosenings for your go. `fanin config effective <project>` shows the block
 with its defaults.
 
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
