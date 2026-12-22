@@ -1,5 +1,6 @@
 'use strict';
-// Proof for mockup.html: nothing moves between states (also not when the currency is switched between USD and CHF),
+// Proof for mockup.html: nothing moves between states (also not when the currency is switched between USD and CHF, nor
+// when the plan is used up, work runs at API cost, a price is missing or the figures are not known),
 // no sideways scroll, 44 px targets, 12 px from a field to the buttons under it and 8 px between buttons, help bubbles
 // behave, the live flow says what it must, axe clean, no request, no script error.
 // Usage: PW=<playwright> AXE=<axe.min.js> [CHROME=<chromium>] [SCHEME=dark] node check.js <file.html> <result.json>
@@ -34,7 +35,7 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
     const s = getComputedStyle(n); if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(s.overflowX) && !n.dataset.hscroll) res.overflow.push(n.tagName.toLowerCase() + '.' + String(n.className).split(' ')[0] + ' scrolls sideways inside itself: ' + n.scrollWidth + ' > ' + n.clientWidth); });
   document.querySelectorAll('a,button,input,select,textarea,summary').forEach((n) => { if (!vis(n) || n.getAttribute('aria-hidden') === 'true') return; const r = n.getBoundingClientRect(); if (r.width < 43.9 || r.height < 43.9) res.targets.push(name(n) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); });
   const B = [...document.querySelectorAll('.btn, .hb i, .toast button, .lnk')].filter(vis).filter((n) => !n.closest('header,nav,.tip,.mk'));
-  const F = [...document.querySelectorAll('input, .msg span, .status p, .pv li, .rm p, .lede, .err p, .empty, .sheet .sec, .where .sec')].filter(vis).filter((n) => n.textContent !== '' || n.tagName === 'INPUT');
+  const F = [...document.querySelectorAll('input, select, .msg span, .pv li, .rm p, .lede, .err p, .empty, .sheet .sec, .where .sec, .cmp, .pstate p, .verdict, .capc p, .tsum')].filter(vis).filter((n) => n.textContent !== '' || n.tagName === 'INPUT');
   const rc = (n) => n.getBoundingClientRect(); const r1 = (v) => Math.round(v * 10) / 10;
   const hov = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5; const vov = (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5;
   const lay = (n) => n.closest('.sheet,.toast');
@@ -57,7 +58,7 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
   const axe = async (page, tag) => { await page.evaluate(AXE); const v = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] }).then((r) => r.violations.map((x) => x.id + ' (' + x.nodes.length + '): ' + x.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')))); R.axeRuns++; v.forEach((x) => R.axe.push(tag + ': ' + x)); };
   const tips = (page) => page.evaluate(() => [...document.querySelectorAll('.tip')].filter((t) => t.textContent).length);
   const helps = async (page, tag, base, scope) => { const sel = scope + ' .hb:visible'; const opt = undefined; const n = await page.locator(sel).count();
-    for (let i = 0; i < n; i++) { const b = page.locator(sel).nth(i); const name = tag + ' help#' + i; const y0 = await page.evaluate(() => scrollY);
+    for (let i = 0; i < n; i++) { const b = page.locator(sel).nth(i); const name = tag + ' help#' + i; await b.evaluate((n) => n.scrollIntoView({ block: 'center' })); const y0 = await page.evaluate(() => scrollY);
       if (i % 2 === 0) await b.tap(); else { await b.focus(); await page.keyboard.press('Enter'); }
       const st = await b.evaluate((btn) => { const t = btn._tip.getBoundingClientRect(); return { expanded: btn.getAttribute('aria-expanded'), text: btn._tip.textContent.length, role: btn._tip.getAttribute('role'), left: t.left, right: t.right, top: t.top, vw: document.documentElement.clientWidth, sw: document.documentElement.scrollWidth, y: scrollY }; });
       R.helpOpened++;
@@ -75,7 +76,7 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
   for (const [w, hgt] of VPS) { const vp = w + 'x' + hgt; const ax = w === 412 || w === 1280; const at = { samples: R.samples, moves: R.moves.length, flow: R.flow.length };
     // 1. the page with one list: every part, rows included, stays where it is
     let base = null, baseH = 0;
-    for (const s of ['owner', 'offline', 'saved', 'refused']) { const { ctx, page } = await open(w, hgt, 'state=' + s); const p = await pos(page);
+    for (const s of ['owner', 'waiting', 'apicost', 'back', 'other', 'unknown', 'unpriced', 'stale', 'loss', 'offline', 'saved', 'refused']) { const { ctx, page } = await open(w, hgt, 'state=' + s); const p = await pos(page);
       // the line for no connection and for a refusal lies over the page: the page is as high as without it, and the line is on screen
       const hh = await page.evaluate(() => document.documentElement.scrollHeight); R.heights++;
       if (!base) { base = p; baseH = hh; } else { diff(base, p).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d)); if (Math.abs(hh - baseH) > TOL) R.moves.push(vp + ' page ' + s + ': the page is ' + hh + ' px high, ' + baseH + ' without the line'); }
@@ -84,9 +85,9 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
       await quality(page, vp + ' page ' + s); if (ax) { await axe(page, vp + ' page ' + s); const d = await open(w, hgt, 'state=' + s + '&theme=' + (SCHEME === 'dark' ? 'light' : 'dark')); await axe(d.page, vp + ' page ' + s + ' other look'); await d.ctx.close(); } await ctx.close(); }
     // 2. other data: the parts around the list stay, the list keeps its place
     for (const s of ['single', 'gap', 'chf', 'mixed', 'empty', 'loading']) { const { ctx, page } = await open(w, hgt, 'state=' + s);
-      diff(base, await pos(page), { skip: /^row-/, placeOnly: /^list$/ }).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d)); await quality(page, vp + ' page ' + s); if (ax) await axe(page, vp + ' page ' + s); await ctx.close(); }
+      diff(base, await pos(page), { skip: /^(row-|cap|help-cap)/, placeOnly: /^list$/ }).forEach((d) => R.moves.push(vp + ' page ' + s + ': ' + d)); await quality(page, vp + ' page ' + s); if (ax) await axe(page, vp + ' page ' + s); await ctx.close(); }
     { const { ctx, page } = await open(w, hgt, 'state=error'); const p = await pos(page); diff({ up: base.up, h1: base.h1, intro: base.intro }, p).forEach((d) => R.moves.push(vp + ' page error: ' + d)); await quality(page, vp + ' page error'); if (ax) await axe(page, vp + ' page error'); await ctx.close(); }
-    for (const v of ['where', 'where-chf']) { const { ctx, page } = await open(w, hgt, 'view=' + v); await quality(page, vp + ' ' + v); if (ax) await axe(page, vp + ' ' + v); await ctx.close(); }
+    for (const v of ['where', 'where-chf', 'report']) { const { ctx, page } = await open(w, hgt, 'view=' + v); await quality(page, vp + ' ' + v); if (ax) await axe(page, vp + ' ' + v); await ctx.close(); }
     // 3. the editor: every state of the sheet has the same size and the same places
     let sb = null;
     for (const q of ['state=owner&sheet=add', 'state=owner&sheet=valid', 'state=single&sheet=valid', 'state=owner&sheet=past', 'state=owner&sheet=overlap', 'state=owner&sheet=sameday', 'state=owner&sheet=zero', 'state=owner&sheet=saving', 'state=owner&sheet=soffline',
@@ -95,10 +96,32 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
       if (!sb) sb = p; else diff(sb, p).forEach((d) => R.moves.push(vp + ' ' + q + ': ' + d));
       await quality(page, vp + ' ' + q); if (ax) await axe(page, vp + ' ' + q); await ctx.close(); }
     for (const st of ['owner', 'chf']) { const { ctx, page } = await open(w, hgt, 'state=' + st + '&sheet=edit'); await page.locator('.sheet').waitFor(); diff(sb, await pos(page), { skip: /^sheet:size$/ }).forEach((d) => R.moves.push(vp + ' sheet edit ' + st + ': ' + d)); await quality(page, vp + ' sheet edit ' + st); if (ax) await axe(page, vp + ' sheet edit ' + st); await ctx.close(); }
+    // 3b. the two new sheets: tokens and prices, and what happens when the plan is used up; each keeps its size and places
+    for (const grp of [['state=owner&sheet=tokens', 'state=apicost&sheet=tokens', 'state=unpriced&sheet=tokens', 'state=stale&sheet=tokens', 'state=owner&sheet=tokensp', 'state=chf&sheet=tokens'], ['state=owner&sheet=cap', 'state=owner&sheet=capgo', 'state=apicost&sheet=cap', 'state=offline&sheet=capgo']]) { let gb = null;
+      for (const q of grp) { const { ctx, page } = await open(w, hgt, q); await page.locator('.sheet').waitFor(); const p = await pos(page);
+        if (!gb) gb = p; else diff(gb, p).forEach((d) => R.moves.push(vp + ' ' + q + ': ' + d));
+        await quality(page, vp + ' ' + q); if (ax) await axe(page, vp + ' ' + q); await ctx.close(); } }
+    // 3c. the three amounts are kept apart: each word once, each with its own mark, and real money is never the dashed one
+    { const { ctx, page } = await open(w, hgt, 'state=apicost'); const k = await page.evaluate(() => [...document.querySelectorAll('.val .vrow')].map((r) => [r.querySelector('b').textContent, (r.querySelector('.sw') || { className: '' }).className, r.querySelector('.v').textContent]));
+      const want = [['Plan fee', 'sw fee', '127.74 USD'], ['API cost on top', 'sw ontop', '41.20 USD'], ['Paid in total', '', '168.94 USD'], ['Would have cost at API prices', 'sw hyp', '941.20 USD']];
+      if (JSON.stringify(k) !== JSON.stringify(want)) R.flow.push(vp + ' the three amounts: got ' + JSON.stringify(k)); await ctx.close(); }
     // 4. the live flow on one page: open, type, wait for the verdict, get refused, repair, save, undo
     const { ctx, page } = await open(w, hgt, 'x=1');
     const pb = await pos(page); diff(base, pb).forEach((d) => R.moves.push(vp + ' live start: ' + d));
     await helps(page, vp + ' page', pb, '#page');
+    // tokens on demand: open, look at a period, close; the page did not move
+    await page.locator('#tk-btn').tap(); await page.locator('.sheet').waitFor(); const tb = await pos(page); await page.selectOption('#tk-win', '1'); diff(tb, await pos(page)).forEach((d) => R.moves.push(vp + ' live tokens of a period: ' + d));
+    if (!/Would have cost at API prices/.test(await page.locator('.tsum').textContent())) R.flow.push(vp + ' the tokens sheet does not name the sum'); await page.locator('[data-pos=tk-acts] button').tap(); diff(pb, await pos(page)).forEach((d) => R.moves.push(vp + ' live tokens closed: ' + d));
+    // plan used up: wait is the default, going on needs a limit, saving has Undo, nothing on the page moves
+    await page.locator('#cap-chg').tap(); await page.locator('.sheet').waitFor(); const cb = await pos(page);
+    if (!(await page.locator('#cap-wait').isChecked()) || !(await page.locator('#cap-usd').isDisabled())) R.flow.push(vp + ' the default is not: wait for the reset');
+    await page.locator('[data-pos=cap-go]').tap(); diff(cb, await pos(page)).forEach((d) => R.moves.push(vp + ' live go on chosen: ' + d)); if (!(await page.locator('[data-pos=cap-save]').isDisabled())) R.flow.push(vp + ' going on can be saved without a limit');
+    await page.fill('#cap-usd', '0'); if (!(await page.locator('[data-pos=cap-save]').isDisabled())) R.flow.push(vp + ' a limit of 0 can be saved'); diff(cb, await pos(page)).forEach((d) => R.moves.push(vp + ' live limit refused: ' + d));
+    await page.fill('#cap-usd', '50'); diff(cb, await pos(page)).forEach((d) => R.moves.push(vp + ' live limit typed: ' + d)); await quality(page, vp + ' live limit'); await page.locator('[data-pos=cap-save]').tap();
+    await page.waitForFunction(() => { const t = document.querySelector('.toast'); return t && /^Saved: fanin goes on at API cost, up to 50 USD/.test(t.textContent); }); diff(pb, await pos(page)).forEach((d) => R.moves.push(vp + ' live limit saved: ' + d));
+    if (!/up to 50 USD a month/.test(await page.locator('[data-pos=cap-p]').textContent())) R.flow.push(vp + ' the card does not show the saved limit');
+    await page.locator('.toast button').tap(); await page.waitForFunction(() => /Undone/.test(document.querySelector('.toast').textContent)); if (!/waits for the reset/.test(await page.locator('[data-pos=cap-p]').textContent())) R.flow.push(vp + ' Undo did not bring the setting back');
+    diff(pb, await pos(page)).forEach((d) => R.moves.push(vp + ' live limit undone: ' + d));
     await page.locator('#add').tap(); await page.locator('.sheet').waitFor();
     const live = async (what) => diff(sb, await pos(page)).forEach((d) => R.moves.push(vp + ' live ' + what + ': ' + d));
     const settled = () => page.waitForFunction(() => document.querySelector('#pv-n').textContent === '');
@@ -122,7 +145,7 @@ const QUALITY = () => { const vw = document.documentElement.clientWidth; const r
     await page.locator('[data-pos=fix]').tap(); await settled(); await live('repaired by the button');
     await helps(page, vp + ' sheet', sb, '.sheet');
     await page.locator('[data-pos=save]').tap(); await live('saving'); await page.waitForFunction(() => { const t = document.querySelector('.toast'); return t && /^Saved/.test(t.textContent); });
-    diff(base, await pos(page), { skip: /^row-/, placeOnly: /^list$/ }).forEach((d) => R.moves.push(vp + ' live saved: ' + d)); await quality(page, vp + ' live saved');
+    diff(base, await pos(page), { skip: /^(row-|cap|help-cap)/, placeOnly: /^list$/ }).forEach((d) => R.moves.push(vp + ' live saved: ' + d)); await quality(page, vp + ' live saved');
     await page.locator('.toast button').tap(); await page.waitForFunction(() => /Undone/.test(document.querySelector('.toast').textContent));
     diff(base, await pos(page)).forEach((d) => R.moves.push(vp + ' live undone: ' + d));
     await ctx.close();

@@ -6,6 +6,9 @@ const fs = require('fs');
 let s = fs.readFileSync(process.argv[2], 'utf8');
 const swap = (a, b) => { if (!s.includes(a)) { console.error('anchor not found: ' + a); process.exit(2); } s = s.split(a).join(b); };
 swap('.msg.short{min-height:44px}', '.msg.short{min-height:0}');                       // the hint slot grows with its text
+swap('.pstate{min-height:104px;', '.pstate{min-height:0;');                             // the line about the plan grows with its text
+swap('.cmp{min-height:57px;', '.cmp{min-height:0;');                                   // so does the line about prices
+swap('min-height:62px;padding-top:6px;font-size:var(--fs-sec)}', 'padding-top:6px;font-size:var(--fs-sec)}'); // a row is as high as its figures
 swap('#notice{z-index:40}', '#notice{z-index:40;position:static;margin-top:12px}');   // the line for no connection takes a place in the page
 swap('.pv{border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;min-height:190px;', '.pv{border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;');
 swap(' .pv{min-height:172px}', ' .pv{min-height:0}');                                  // "What changes" grows with the verdict

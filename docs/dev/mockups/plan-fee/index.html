@@ -150,6 +150,50 @@ main{padding:var(--sp-3) var(--sp-3) 96px;max-width:1240px;margin:0 auto;outline
  .page{max-width:1180px}.cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
  .scrim{align-items:center}.sheet{border-radius:var(--r-3)}#toast,#notice{bottom:24px}
 }
+
+/* round 4: plan against API prices. Three amounts kept apart by word, swatch shape and colour */
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;flex:none}
+.sw.fee{background:var(--seg-a)}
+.sw.ontop{border:1.5px solid var(--you);background:repeating-linear-gradient(45deg,var(--you-line) 0 2px,transparent 2px 5px)}
+.sw.hyp{border:1.5px dashed var(--line-strong)}
+.vh{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;position:relative}
+.vh h2{font-size:var(--fs-body)}.vh .sub{display:block;font-size:var(--fs-sec);font-weight:400;color:var(--muted)}
+.vrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-height:66px;border-top:1px solid var(--line);padding:6px 0}
+.vrow .l b{display:block;font-weight:600;font-size:var(--fs-sec)}.vrow .l span{display:block;font-size:var(--fs-meta);color:var(--muted);min-height:17px}
+.vrow .r{text-align:right}.vrow .v{display:block;font-size:var(--fs-title);font-weight:700;line-height:1.3;white-space:nowrap}
+.vrow .s{display:block;font-size:var(--fs-meta);color:var(--muted);min-height:17px;white-space:nowrap}
+.vrow.ontop .v[data-on]{color:var(--you)}.vrow.hyp .v{color:var(--muted)}
+.vrow.sum{border-top:2px solid var(--line-strong)}
+.verdict{min-height:78px;font-weight:700;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;border-top:1px solid var(--line);padding-top:8px}
+.pstate{min-height:104px;display:grid;gap:4px;align-content:start;font-size:var(--fs-sec);margin-top:8px}
+.pstate p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted)}
+.pill.ontop{background:var(--you-bg);color:var(--you)}.pill.unk{background:none;box-shadow:inset 0 0 0 1px var(--line-strong);border-style:dashed}
+.pstate .pill{justify-self:start}
+.cmp{min-height:57px;font-size:var(--fs-sec);color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cmp[data-tone=warn]{color:var(--you)}
+.vact{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:12px}.vact .lnk{margin-top:0}
+.rowp .f{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;min-height:62px;padding-top:6px;font-size:var(--fs-sec)}
+.rowp .f span{display:block;white-space:nowrap}.rowp .f .k{font-size:var(--fs-meta);color:var(--muted)}.rowp .f .n{font-weight:600}.rowp .f .u{font-size:var(--fs-meta);color:var(--muted);min-height:17px}
+.rowp .f.txt{grid-template-columns:1fr;color:var(--muted);align-content:start}.rowp .f.txt span{white-space:normal}
+.capc{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.capc .vh{grid-column:1/-1}.capc p{font-size:var(--fs-sec);color:var(--muted);min-height:57px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.capc .btn{min-width:84px}
+select.ctl{appearance:auto;padding:8px 6px}
+.tm{border-top:1px solid var(--line);padding:8px 0;display:grid;gap:2px}
+.tm .th{display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:var(--fs-sec)}.tm .th b{overflow-wrap:anywhere}
+.tm .tr{display:grid;grid-template-columns:minmax(0,1fr) auto 64px;gap:8px;font-size:var(--fs-sec)}.tm .tr span:nth-child(2){color:var(--muted)}.tm .tr span:last-child{text-align:right}
+.tm small{font-size:var(--fs-meta);color:var(--muted)}
+.tks{min-height:500px;display:grid;align-content:start}
+.tsum{display:flex;justify-content:space-between;gap:8px;font-weight:700;border-top:2px solid var(--line-strong);padding-top:8px}
+.acts.one{grid-template-columns:1fr}
+.pv.low{min-height:190px}
+.chart{display:block;width:100%;height:auto;margin-top:8px}
+.chart text{font:11px var(--font);fill:var(--muted)}.chart .ax{stroke:var(--line);stroke-width:1}
+.chart .fee{fill:var(--seg-a)}.chart .topb{fill:url(#hatch);stroke:var(--you);stroke-width:1}.chart .hl{stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:5 4;fill:none}
+.chart .hd{fill:var(--card);stroke:var(--line-strong);stroke-width:1.5}.chart .band{fill:var(--accent-bg)}.chart .hs{stroke:var(--you)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--fs-sec);margin-top:8px}.legend span{display:inline-flex;align-items:center}
+.reading{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;font-size:var(--fs-sec);border-top:1px solid var(--line);padding-top:8px;margin-top:8px}
+.reading span{display:block}.reading .k{font-size:var(--fs-meta);color:var(--muted)}
 </style></head>
 <body>
 <details class="mk" id="mk"><summary>Mockup controls: states of “Plan fee” (invented data; nothing is sent)</summary></details>
@@ -177,9 +221,11 @@ var WORDS={
  periods:{name:'Periods',help:'A period is a stretch of days with one monthly fee. fanin counts the fee per calendar day: a day costs its month’s fee divided by the days of that month, so a full month costs exactly its fee. Days without a period have no paid figure. Days are calendar days in your time zone ('+TZ+'). A fee in francs counts in US dollars at the rate typed for its period.'},
  from:{name:'First day',help:'The first day the fee counts. Use the day your plan started or changed, as on the invoice. A day in the past is allowed: fanin then counts past figures again.'},
  to:{name:'Last day',help:'The last day the fee counts. Leave it empty when you do not know an end: the period then runs until the next one starts, or until further notice.'},
- amount:{name:'Fee per month',help:'What the plan costs per month, in the currency you are billed in. fanin compares it with what the same work would have cost at list prices. List prices are in US dollars, so a fee in Swiss francs also needs the exchange rate.'},
+ amount:{name:'Fee per month',help:'What the plan costs per month, in the currency you are billed in. fanin compares it with what the same work would have cost at API prices. API prices are in US dollars, so a fee in Swiss francs also needs the exchange rate.'},
  cur:{name:'Currency'},
  rate:{name:'Exchange rate',help:'How many Swiss francs one US dollar cost when you paid, written as on a statement: “1 USD = 0.80 CHF”. Your card or bank statement shows it next to the charge. If it shows only the two amounts, divide the francs by the dollars. The rate stays fixed for this period; fanin never looks one up.'},
+ api:{name:'API prices',help:'Anthropic sells the same models in two ways: as a plan with a fixed monthly fee, and through its API, where every token has a published price. fanin counts the tokens your workers used and multiplies them by those prices. The result is what the same work would have cost without a plan. Nobody paid it. Set it beside what you really paid to see whether the plan pays off.'},
+ cap:{name:'When the plan is used up',help:'A plan holds a certain amount of work per 5 hours and per week. When it is used up, fanin can wait until it resets (costs nothing, takes time) or go on at API cost (real money, beside the fee). Going on must also be allowed in your Claude account (usage credits). fanin’s limit stops fanin from starting more work once the month’s API cost reaches it.'},
  label:{name:'Name (optional)',help:'Any name that helps you recognise the period, for example the plan’s name. It is shown in this list and nowhere else.'}};
 function P(from,to,amt,cur,rate,label){return {from:from,to:to,amt:amt,cur:cur,rate:rate,label:label}}
 var DATA={
@@ -188,7 +234,7 @@ var DATA={
  gap:[P('2026-06-01','2026-08-15',60,'USD',0,'Trial'),P('2026-09-01','',180,'USD',0,'Team plan'),P('2027-01-03','',90,'USD',0,'Solo plan')],
  chf:[P('2026-09-01','',144,'CHF',0.8,'Team plan'),P('2027-01-03','',72,'CHF',0.8,'Solo plan')],
  mixed:[P('2026-09-01','',180,'USD',0,'Team plan'),P('2026-12-15','',72,'CHF',0.8,'Solo plan')]};
-var S={list:[],mode:'ok',refuse:''};
+var S={list:[],mode:'ok',refuse:'',cost:null,cap:{mode:'wait',cap:''}};
 var U={tip:null,sheet:null},E={};
 
 function ms(s){var p=s.split('-');return Date.UTC(+p[0],p[1]-1,+p[2])}
@@ -356,15 +402,113 @@ function notice(){var n=$('#notice'),t='',btn=null;n.textContent='';
  if(t)n.append(h('div',{cls:'toast bad',role:'alert','data-pos':'notice'},h('span',null,t),h('button',{type:'button',onclick:btn[1]},btn[0])))}
 function rowOf(it,i){var gap=it.gap,p=it.p,id='chg-'+i,end=it.end,st,note='';
  if(gap)return h('li',{cls:'rowp gap','data-pos':'row-'+i},h('span',{cls:'d'},fmt(it.from)+(it.to?' – '+fmt(it.to):' onwards')),h('span',{cls:'a num'},'No fee'),h('span',{cls:'m'},'No paid figure for these days.'),
-  h('button',{type:'button',cls:'btn sm',id:id,'data-act':true,'aria-label':'Fill the days from '+fmt(it.from),onclick:function(){editor('add',null,blank(it.from,it.to),id)}},'Fill'));
+  h('button',{type:'button',cls:'btn sm',id:id,'data-act':true,'aria-label':'Fill the days from '+fmt(it.from),onclick:function(){editor('add',null,blank(it.from,it.to),id)}},'Fill'),
+  h('span',{cls:'f txt'},h('span',null,'At API prices the tokens of these days would have cost '+big(apiOf(it.from,it.to&&it.to<TODAY?it.to:TODAY))+' USD.')));
  if(end&&end<TODAY)st=h('span',{cls:'pill'},'ended');else if(p.from>TODAY)st=h('span',{cls:'pill'},'starts in '+Math.round((ms(p.from)-ms(TODAY))/864e5)+' d');else st=h('span',{cls:'pill now'},'now');
  if(!end)note='until further notice';else if(!p.to)note='ends when the next one starts';
  return h('li',{cls:'rowp'+(end&&end<TODAY?' past':''),'data-pos':'row-'+i},h('span',{cls:'d'},end?fmt(p.from)+' – '+fmt(end):'From '+fmt(p.from)),h('span',{cls:'a num'},amt(p),h('small',null,' a month'),p.cur!==BASE?h('small',{cls:'u'},inUsd(p)+' at '+rateText(p.rate)):null),
   h('span',{cls:'m'},st,h('span',null,[p.label,note].filter(Boolean).join(' · '))),
-  h('button',{type:'button',cls:'btn sm',id:id,'data-act':true,'aria-label':'Change the period from '+fmt(p.from),onclick:function(){editor('edit',p,null,id)}},'Change'))}
+  h('button',{type:'button',cls:'btn sm',id:id,'data-act':true,'aria-label':'Change the period from '+fmt(p.from),onclick:function(){editor('edit',p,null,id)}},'Change'),figs(p,end))}
+/* round 4. A stand-in for the daemon's figures: what the tokens would have cost, what was paid on top, what the plan is doing.
+   The real page draws the value fields of the read route and computes none of this. */
+var API_DAY={'2026-06':21.4,'2026-07':24.9,'2026-08':26.3,'2026-09':28.1,'2026-10':35.2,'2026-11':40.6,'2026-12':941.2/22};
+var ROOM={top:0,pill:['now','On the plan'],txt:'All work this month ran on the plan. It was never used up.'};
+var COSTS={room:ROOM,
+ waiting:{top:0,pill:['','Waiting for the reset'],txt:'Plan used up at 14:10. fanin waits for the reset at 18:00: no cost. Waited 6 h 40 min in 3 stops this month.'},
+ apicost:{top:41.2,go:true,pill:['ontop','At API cost'],txt:'Plan used up since 20 Dec, 16:40. Work goes on at API cost: 41.20 USD so far, on top of the fee. The plan resets on 23 Dec, 09:00.'},
+ back:{top:41.2,go:true,pill:['now','On the plan'],txt:'Back on the plan since 21 Dec, 18:00. From 20 Dec, 16:40 until then work ran at API cost: 41.20 USD on top of the fee.'},
+ other:{top:12.6,pill:['now','On the plan'],txt:'12.60 USD went through another provider (opencode) at its own price: real money on top of the fee. The plan was never used up.'},
+ unknown:{top:0,pill:['unk','Partly not known'],txt:'Not known for runs before 20 Dec 2026: fanin did not record then whether a run was on the plan. API cost on top counts from that day.'},
+ unpriced:{top:0,unp:[4,'claude-haiku-5-5'],pill:ROOM.pill,txt:ROOM.txt},
+ stale:{top:0,stale:[41,'11 Nov 2026'],pill:ROOM.pill,txt:ROOM.txt},
+ loss:{top:0,k:96.3/941.2,pill:ROOM.pill,txt:ROOM.txt}};
+var TOK=[['claude-opus-5-6',[['Input',1.2,4],['Cache write',38.4,5],['Cache read',1420,0.2],['Output',11.08,20]]],['claude-sonnet-5-6',[['Input',2.1,2],['Cache write',22,2.5],['Cache read',896,0.1],['Output',9,10]]]];
+function big(n){return r2(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',')}
+function apiOf(a,b){var s=0,d;for(d=a;d<=b;d=add(d,1))s+=API_DAY[d.slice(0,7)]||0;return s*(S.cost.k||1)}
+function valueOf(a,b,top){var r=paid(S.list,a,b),api=apiOf(a,b),fee=r.cov?r.sum:null,tot=fee===null?null:fee+top,one=r.cov&&r.curs.length===1&&r.curs[0]!==BASE;
+ return {r:r,fee:fee,top:top,tot:tot,api:api,diff:tot===null?null:api-tot,cur:one?r.curs[0]:BASE,rate:one?r.own/r.sum:1}}
+/* an amount in the currency of the days, with its USD figure as the second value when that currency is not USD */
+function two(v,n){return n===null?['Not known','']:v.cur===BASE?[big(n)+' '+BASE,'']:[big(n*v.rate)+' '+v.cur,'= '+big(n)+' '+BASE]}
+function vrow(key,cls,sw,label,sub,pair,on){var load=S.mode==='loading';return h('div',{cls:'vrow '+cls,'data-pos':'v-'+key},h('span',{cls:'l'},h('b',null,sw?h('i',{cls:'sw '+sw,'aria-hidden':'true'}):null,label),h('span',null,sub)),
+ h('span',{cls:'r'},h('span',{cls:'v num','data-on':on||null},load?sk('000.00 USD'):pair[0]),h('span',{cls:'s num'},load?'':pair[1])))}
+function monthValue(){var mo=monthOf(TODAY);return valueOf(mo.a,TODAY,S.cost.top)}
+function verdictText(v,c){var f,x;if(v.tot===null)return 'No plan fee is set for these days, so there is nothing to compare. At API prices the tokens would have cost '+big(v.api)+' USD.';
+ f=v.tot>0?(v.api/v.tot):0;f=(f>=10?Math.round(f):Math.round(f*10)/10)+'×';x=two(v,Math.abs(v.diff))[0];
+ return v.diff>=0?'The plan saved you '+(c.unp?'at least ':'')+x+' so far: the tokens were worth '+f+' what you paid.':'The plan cost you '+x+' more than API prices so far: the tokens were worth '+f+' what you paid.'}
+function valCard(){var c=S.cost,load=S.mode==='loading',v=monthValue(),mo=monthOf(TODAY),hd=h('div',{cls:'vh'},h('h2',{id:'val-t'},'Plan against API prices',h('span',{cls:'sub'},'This month so far · 1 – '+fmt(TODAY))));
+ hd.append(helpBtn('api',function(){return hd}));
+ var cm=c.unp?[c.unp[0]+' % of the tokens have no price ('+c.unp[1]+'). They are not counted as 0: the API figure is a lower bound.','warn']:c.stale?['Prices were last checked '+c.stale[0]+' days ago ('+c.stale[1]+'). The API figure may be out of date.','warn']:['Every token has a price. Prices checked 22 Dec 2026.',''];
+ return h('section',{cls:'card val','data-pos':'val','aria-labelledby':'val-t','aria-busy':load?'true':null},hd,
+  vrow('fee','fee','fee','Plan fee','your plan, counted per day',two(v,v.fee)),
+  vrow('top','ontop','ontop','API cost on top','real money, beside the fee',two(v,v.tot===null&&!v.top?0:v.top),v.top>0),
+  vrow('sum','sum','','Paid in total','fee and API cost',two(v,v.tot)),
+  vrow('api','hyp','hyp','Would have cost at API prices','no money spent',two(v,v.api)),
+  h('p',{cls:'verdict','data-pos':'v-verdict'},load?sk('The plan saved you 000.00 USD so far'):verdictText(v,c)),
+  h('div',{cls:'pstate','data-pos':'v-state'},load?sk('On the plan'):h('span',{cls:'pill '+c.pill[0]},c.pill[1]),h('p',null,load?'':c.txt)),
+  h('p',{cls:'cmp','data-pos':'v-cmp','data-tone':cm[1]||null},load?'':cm[0]),
+  h('div',{cls:'vact','data-pos':'v-act'},h('button',{type:'button',cls:'btn sm',id:'tk-btn','data-act':true,onclick:function(){tokensSheet('tk-btn','month')}},'Tokens and prices'),
+   h('a',{cls:'lnk',href:'#report/m/paid',onclick:function(e){e.preventDefault();location.search='?view=report'+(Q.get('chrome')?'&chrome=0':'')}},'Trend in Report ›')))}
+function capText(){var c=S.cap;return c.mode==='go'?'fanin goes on at API cost, up to '+c.cap+' USD a month. Used this month: '+big(S.cost.top)+' USD.':'fanin waits for the reset. No API cost.'}
+function capCard(){var load=S.mode==='loading',hd=h('div',{cls:'vh'},h('h2',{id:'cap-t'},'When the plan is used up'));hd.append(helpBtn('cap',function(){return hd}));
+ return h('section',{cls:'card capc','data-pos':'cap','aria-labelledby':'cap-t'},hd,h('p',{'data-pos':'cap-p'},load?sk('fanin waits for the reset.'):capText()),
+  h('button',{type:'button',cls:'btn sm',id:'cap-chg','data-act':true,'aria-label':'Change what happens when the plan is used up',onclick:function(){capSheet('cap-chg')}},'Change'))}
+/* the figures of one period: paid, at API prices, the difference; in the period's currency with the USD figure */
+function figs(p,end){var b=!end||end>TODAY?TODAY:end,cur=feeAt(S.list,TODAY)===p,v,d,cellf;
+ if(p.from>TODAY)return h('span',{cls:'f txt'},h('span',null,'No figures yet: the period has not started.'));
+ v=valueOf(p.from,b,cur?S.cost.top:0);d=two(v,Math.abs(v.diff));
+ cellf=function(k,pair,u){return h('span',null,h('span',{cls:'k'},k),h('span',{cls:'n num'},pair[0]),h('span',{cls:'u num'},pair[1]||u||''))};
+ return h('span',{cls:'f'},cellf('Paid',two(v,v.tot),v.top?'incl. '+big(v.top)+' on top':''),cellf('At API prices',two(v,v.api)),cellf(v.diff>=0?'Saved':'Cost more',d))}
+function tokensSheet(back,win){var sel=h('select',{cls:'ctl',id:'tk-win','data-pos':'tk-win'}),list=h('div',{cls:'tks','data-pos':'tk-list'}),e=ends(S.list),wins=[],mo=monthOf(TODAY),body;
+ wins.push(['This month so far (1 – '+fmt(TODAY)+')',mo.a,TODAY]);S.list.forEach(function(p,i){if(p.from<=TODAY)wins.push([(p.label||'Period')+' ('+fmt(p.from)+' – '+(e[i]&&e[i]<TODAY?fmt(e[i]):'today')+')',p.from,e[i]&&e[i]<TODAY?e[i]:TODAY])});
+ wins.forEach(function(w,i){sel.append(h('option',{value:i},w[0]))});
+ var draw=function(){var w=wins[+sel.value],api=apiOf(w[1],w[2]),f=api/941.2,c=S.cost,tot=0;list.textContent='';
+  TOK.forEach(function(mdl){var sum=0,rows=mdl[1].map(function(k){var usd=k[1]*f*k[2];sum+=usd;return h('div',{cls:'tr'},h('span',null,k[0]),h('span',{cls:'num'},(k[1]*f>=100?big(k[1]*f).split('.')[0]:(k[1]*f).toFixed(2))+' M × '+k[2].toFixed(2)),h('span',{cls:'num'},big(usd)))});tot+=sum;
+   list.append(h('div',{cls:'tm'},h('div',{cls:'th'},h('b',null,mdl[0]),h('span',{cls:'num'},big(sum)+' USD')),rows,h('small',null,'USD per million tokens, in force since 21 Dec 2026')))});
+  if(c.unp)list.append(h('div',{cls:'tm'},h('div',{cls:'th'},h('b',null,c.unp[1]),h('span',null,'no price')),h('small',null,(84.2*f).toFixed(1)+' M tokens. Not counted: fanin.yaml has no price for this model.')));
+  list.append(h('div',{cls:'tsum'},h('span',null,h('i',{cls:'sw hyp','aria-hidden':'true'}),'Would have cost at API prices'),h('span',{cls:'num'},big(tot)+' USD')),
+   h('p',{cls:'sec muted',style:'margin-top:8px'},c.top&&w[2]===TODAY?'Of these tokens, '+big(c.top)+' USD were really paid as API cost on top. The rest ran on the plan.':'All of these tokens ran on the plan. Nobody paid these amounts.'),
+   h('p',{cls:'sec muted'},c.stale?'Prices: fanin.yaml, last checked '+c.stale[1]+' ('+c.stale[0]+' days ago).':'Prices: the published API prices in fanin.yaml, last checked 22 Dec 2026.'))};
+ sel.addEventListener('change',draw);
+ body=h('div',{style:'display:grid;gap:var(--sp-2)'},h('div',{cls:'f'},h('div',{cls:'lab'},h('label',{for:'tk-win'},'Days')),sel),list,h('div',{cls:'acts one','data-pos':'tk-acts'},h('button',{type:'button',cls:'btn',onclick:closeSheet},'Done')));
+ shell('Tokens and prices','What the tokens cost at API prices, per model and kind of token.',body,back);if(win==='period'&&wins[1])sel.value='1';draw()}
+function capSheet(back,pre){var F=pre||{mode:S.cap.mode,cap:S.cap.cap},g=h('div',{cls:'seg2',role:'radiogroup','aria-labelledby':'cap-lab','data-pos':'cap-mode'}),R={};
+ var inp=h('input',{cls:'ctl',id:'cap-usd',type:'text',inputmode:'decimal',autocomplete:'off','data-pos':'cap-usd','aria-describedby':'cap-msg cap-pv',oninput:function(){F.cap=inp.value;upd()}});
+ var msg=h('div',{cls:'msg short',id:'cap-msg','data-pos':'cap-msg'},h('span')),pvL=h('ul'),pv=h('section',{cls:'pv low',id:'cap-pv','data-pos':'cap-pv','aria-labelledby':'cap-pv-t'},h('div',{cls:'pv-h'},h('h3',{id:'cap-pv-t'},'What changes')),pvL);
+ var saveB=h('button',{type:'submit',cls:'btn pri','data-pos':'cap-save','data-act':true},'Save'),cancel=h('button',{type:'button',cls:'btn',onclick:closeSheet},'Cancel');
+ [['wait','Wait for the reset'],['go','Go on at API cost']].forEach(function(o){var r=h('input',{type:'radio',name:'cap-mode',id:'cap-'+o[0],value:o[0],onchange:function(){F.mode=o[0];upd()}});R[o[0]]=r;g.append(h('label',{'data-pos':'cap-'+o[0]},r,h('span',null,o[1])))});
+ var upd=function(){var n=Number(String(F.cap).replace(',','.')),go=F.mode==='go',bad=go&&!(n>0),same=F.mode===S.cap.mode&&(!go||String(F.cap)===String(S.cap.cap)),off=S.mode==='offline';
+  R.wait.checked=!go;R.go.checked=go;inp.disabled=!go;inp.placeholder=go?'50':'Not needed while waiting';if(!go)inp.value='';else if(inp.value!==String(F.cap))inp.value=F.cap;
+  inp.setAttribute('aria-invalid',String(bad&&F.cap!==''));msg.className='msg short'+(bad&&F.cap!==''?' bad':'');
+  msg.firstChild.textContent=!go?'The default. Work stops when the plan is used up and starts again at the reset.':bad?(F.cap===''?'Real money, beside the fee. Write the most fanin may spend in a month.':'Not accepted: write a limit above 0, for example 50.'):'Real money, beside the fee. fanin starts no more work once the month reaches the limit.';
+  pvL.textContent='';(off?[['bad','No connection since '+OFF_SINCE+'. Nothing is sent until it is back.']]:same?[['muted','Nothing changed yet.']]:go&&!bad?[['warn','From now on work goes on at API cost when the plan is used up, up to '+F.cap+' USD in a calendar month.'],['','Your Claude account must allow it too (usage credits). Set the same limit there: it is the hard stop.']]:go?[['muted','Write a limit to see what changes.']]:[['','From now on fanin waits for the reset when the plan is used up. API cost already spent this month stays.']]).forEach(function(x){pvL.append(h('li',{cls:x[0]},x[1]))});
+  saveB.disabled=bad||same||off};
+ var body=h('form',{novalidate:true,style:'display:grid;gap:var(--sp-2)',onsubmit:function(e){e.preventDefault();if(saveB.disabled)return;var before={mode:S.cap.mode,cap:S.cap.cap};S.cap={mode:F.mode,cap:F.mode==='go'?String(F.cap):''};closeSheet();paint();
+   toast(F.mode==='go'?'Saved: fanin goes on at API cost, up to '+F.cap+' USD a month.':'Saved: fanin waits for the reset.',function(){S.cap=before;paint();toast('Undone: the setting is as before.');$('#main').focus()})}},
+  h('div',{cls:'f'},h('div',{cls:'lab'},h('span',{cls:'labt',id:'cap-lab'},'When the plan is used up')),g),h('div',{cls:'f'},h('div',{cls:'lab'},h('label',{for:'cap-usd'},'Limit per month (USD)')),inp),msg,pv,h('div',{cls:'acts','data-pos':'cap-acts'},cancel,saveB));
+ shell('When the plan is used up','Whether fanin may go on at API cost, and up to which amount.',body,back);upd()}
+/* the trend is a chart of Report, drawn by Report's rules: bars from zero for amounts, the hypothetical figure as hollow dots on a dashed line */
+function reportView(){chrome();var page=$('#page');page.textContent='';var back=function(e){e.preventDefault();location.search='?state=back'+(Q.get('chrome')?'&chrome=0':'')};
+ var W=600,H=220,L=34,B=24,n=12,max=320,bw=(W-L-8)/n,y=function(v){return H-B-(v/max)*(H-B-12)},fee=41.4,api=[196,188,214,231,208,246,239,262,255,281,274,290],top=[0,0,0,0,0,0,0,0,0,0,0,41.2],s='',i,x;
+ s+='<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line class="hs" x1="0" y1="0" x2="0" y2="5" stroke-width="2"/></pattern></defs>';
+ s+='<rect class="band" x="'+(L+bw*8)+'" y="8" width="'+(bw*4)+'" height="'+(H-B-8)+'"/><text x="'+(L+bw*8+4)+'" y="20">30 days</text>';
+ [0,100,200,300].forEach(function(v){s+='<line class="ax" x1="'+L+'" x2="'+(W-8)+'" y1="'+y(v)+'" y2="'+y(v)+'"/><text x="2" y="'+(y(v)+4)+'">'+v+'</text>'});
+ for(i=0;i<n;i++){x=L+bw*i+bw*0.2;s+='<rect class="fee" x="'+x+'" y="'+y(fee)+'" width="'+(bw*0.6)+'" height="'+(y(0)-y(fee))+'"/>';if(top[i])s+='<rect class="topb" x="'+x+'" y="'+y(fee+top[i])+'" width="'+(bw*0.6)+'" height="'+(y(fee)-y(fee+top[i]))+'"/>'}
+ s+='<polyline class="hl" points="'+api.map(function(v,j){return (L+bw*j+bw/2)+','+y(v)}).join(' ')+'"/>';api.forEach(function(v,j){s+='<circle class="hd" cx="'+(L+bw*j+bw/2)+'" cy="'+y(v)+'" r="3.5"/>'});
+ ['5 Oct','2 Nov','30 Nov','20 Dec'].forEach(function(t,j){s+='<text x="'+(L+bw*[0,4,8,11][j]+2)+'" y="'+(H-6)+'">'+t+'</text>'});
+ page.append(h('div',null,h('h1',{tabindex:'-1'},'Where the trend is'),h('p',{cls:'intro'},'The trend is a chart of Report, with Report’s range bar and steps. The Plan fee page links to it and draws no chart of its own. Both read the same figures.')),h('div',{cls:'where'},
+  h('section',{cls:'card','aria-labelledby':'r1'},h('p',{cls:'eyebrow'},'Report › Cost · 90 days · one step is a week'),h('h2',{id:'r1'},'Paid against API prices: the tokens were worth 5.5× what you paid, up from 4.7× in 12 weeks'),
+   h('p',{cls:'sec muted'},'Bars start at zero: what you paid per week. The dashed line is not money: what the same tokens would have cost.'),
+   h('div',{html:'<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Twelve weeks. Paid: about 41 USD a week as plan fee, in the last week 41.20 USD of API cost on top. Would have cost at API prices: from 196 to 290 USD a week.">'+s+'</svg>'}),
+   h('div',{cls:'legend'},h('span',null,h('i',{cls:'sw fee','aria-hidden':'true'}),'Plan fee'),h('span',null,h('i',{cls:'sw ontop','aria-hidden':'true'}),'API cost on top'),h('span',null,h('i',{cls:'sw hyp','aria-hidden':'true'}),'Would have cost at API prices')),
+   h('div',{cls:'reading'},h('span',null,h('span',{cls:'k'},'Week of 14 Dec 2026'),h('span',{cls:'num'},'Paid 82.60 USD')),h('span',null,h('span',{cls:'k'},'Plan fee'),h('span',{cls:'num'},'41.40 USD')),h('span',null,h('span',{cls:'k'},'API cost on top'),h('span',{cls:'num'},'41.20 USD')),h('span',null,h('span',{cls:'k'},'Would have cost at API prices'),h('span',{cls:'num'},'290.00 USD'))),
+   h('a',{cls:'lnk',href:'#system/settings/plan-fee',onclick:back},'Change the plan fee')),
+  h('section',{cls:'card','aria-labelledby':'r2'},h('p',{cls:'eyebrow'},'Report › Numbers'),h('h2',{id:'r2'},'Paid against API prices'),
+   h('div',{cls:'tiles'},h('div',{cls:'tile'},h('b',{cls:'num'},'168.94'),h('span',null,'USD paid · fee 127.74 + API cost 41.20')),h('div',{cls:'tile hyp'},h('b',{cls:'num'},'941.20'),h('span',null,'USD at API prices · no money spent')),h('div',{cls:'tile'},h('b',{cls:'num'},'5.6×'),h('span',null,'worth against paid'))),
+   h('p',{cls:'sec muted'},'The same three figures as on the Plan fee page for the same days. Paid is the fee plus API cost on top; before, it was the fee alone.'),h('a',{cls:'lnk',href:'#system/settings/plan-fee',onclick:back},'Change the plan fee'))))}
+
 function paint(){chrome();notice();var page=$('#page'),l=S.list,load=S.mode==='loading',cur,mo,r,nx,items=[],e=ends(l),g=gapsOf(l);page.textContent='';
  page.append(h('div',null,h('a',{cls:'up',href:'#system/settings','data-pos':'up',onclick:function(ev){ev.preventDefault();location.search='?view=where'+(Q.get('chrome')?'&chrome=0':'')}},'‹ Settings'),h('h1',{'data-pos':'h1',tabindex:'-1'},'Plan fee'),
-  h('p',{cls:'intro','data-pos':'intro'},'What you pay each month for the AI plan your workers run on. Report sets it beside list prices.')));
+  h('p',{cls:'intro','data-pos':'intro'},'What you pay each month for the AI plan your workers run on, and what the same work would have cost at API prices.')));
  if(S.mode==='error'){page.append(h('section',{cls:'card err',role:'alert','data-pos':'err'},h('h2',null,'This page could not be read'),h('p',null,'The server answered with an error (500). fanin shows nothing rather than something old or wrong. Your tasks keep running, and Report shows no paid figure until the fee reads again.'),h('button',{type:'button',cls:'btn',onclick:function(){toast('Still not readable.')}},'Try again')));return}
  cur=feeAt(l,TODAY);mo=monthOf(TODAY);r=paid(l,mo.a,mo.b);nx=nextChange(l);var one=r.curs.length<2;
  var nowH=h('div',{cls:'now-h'},h('h2',{id:'now-t'},'Right now'));nowH.append(helpBtn('now',function(){return nowH}));
@@ -374,10 +518,10 @@ function paint(){chrome();notice();var page=$('#page'),l=S.list,load=S.mode==='l
   cell('next','Next change',nx?fmt(nx.day):'None planned',nx?nx.then:(cur?'until further notice':'add a period'))),timeline(l));
  l.forEach(function(p,i){items.push({p:p,end:e[i],from:p.from})});g.forEach(function(x){items.push({gap:true,from:x.from,to:x.to})});items.sort(function(a,b){return a.from<b.from?-1:1});
  var lh=h('div',{cls:'lhead','data-pos':'lhead'},h('h2',{id:'list-t'},'Periods'));lh.append(helpBtn('periods',function(){return lh}),h('span',{cls:'n'}),h('button',{type:'button',cls:'btn pri sm',id:'add','data-pos':'add','data-act':true,onclick:function(){editor('add',null,null,'add')}},'Add a period'));
- var body=load?h('ul',{cls:'list','data-pos':'list','aria-hidden':'true'},[0,1].map(function(){return h('li',{cls:'rowp'},h('span',{cls:'d'},sk('0 Mon 0000 – 0 Mon 0000')),h('span',{cls:'a'},sk('000 USD')),h('span',{cls:'m'},sk('state · name of the period')),h('span'))}))
+ var body=load?h('ul',{cls:'list','data-pos':'list','aria-hidden':'true'},[0,1].map(function(){return h('li',{cls:'rowp'},h('span',{cls:'d'},sk('0 Mon 0000 – 0 Mon 0000')),h('span',{cls:'a'},sk('000 USD')),h('span',{cls:'m'},sk('state · name of the period')),h('span'),h('span',{cls:'f txt'}))}))
   :items.length?h('ul',{cls:'list','data-pos':'list','aria-labelledby':'list-t'},items.map(rowOf))
-  :h('p',{cls:'empty','data-pos':'list'},'No period yet. Add the first one: the day your plan started and what it costs per month. Until then Report shows list prices only.');
- page.append(h('div',{cls:'cols'},h('div',{cls:'side'},now),h('section',{cls:'card','aria-labelledby':'list-t','aria-busy':load?'true':null},lh,body)));
+  :h('p',{cls:'empty','data-pos':'list'},'No period yet. Add the first one: the day your plan started and what it costs per month. Until then Report shows API prices only.');
+ page.append(h('div',{cls:'cols'},h('div',{cls:'side'},now,valCard()),h('div',{cls:'side'},h('section',{cls:'card','aria-labelledby':'list-t','aria-busy':load?'true':null},lh,body),capCard())));
  [].forEach.call(document.querySelectorAll('[data-act]'),function(b){if(S.mode==='offline'||load){b.disabled=true;if(S.mode==='offline')b.title='Off while there is no connection'}})}
 function where(chf){chrome();var page=$('#page');page.textContent='';var go=function(e){e.preventDefault();location.search='?state='+(chf?'chf':'owner')+(Q.get('chrome')?'&chrome=0':'')},goNone=function(e){e.preventDefault();location.search='?state=empty'+(Q.get('chrome')?'&chrome=0':'')};
  page.append(h('div',null,h('h1',{tabindex:'-1'},'Where it is found'),h('p',{cls:'intro'},'Three ways lead to the plan fee: Settings, the cost block of Report, and the state without a fee.')),h('div',{cls:'where'},
@@ -385,22 +529,24 @@ function where(chf){chrome();var page=$('#page');page.textContent='';var go=func
    h('div',{cls:'srow'},h('span',null,h('b',null,'Are you here?'),h('span',null,'You are here. fanin sends notes at once.')),h('span',{cls:'muted','aria-hidden':'true'},'›')),
    h('div',{cls:'srow hl'},h('span',null,h('b',null,'Plan fee'),h('span',null,chf?'144 CHF a month (180 USD) · 72 CHF from 3 Jan 2027':'180 USD a month · 90 USD from 3 Jan 2027')),h('a',{cls:'btn sm',href:'#system/settings/plan-fee',onclick:go},'Change')),
    h('div',{cls:'srow'},h('span',null,h('b',null,'Daily summary'),h('span',null,'Every day at 07:00.')),h('span',{cls:'muted','aria-hidden':'true'},'›'))),
-  h('section',{cls:'card','aria-labelledby':'w2'},h('p',{cls:'eyebrow'},'Report › Numbers'),h('h2',{id:'w2'},'Paid against list price'),
-   h('div',{cls:'tiles'},h('div',{cls:'tile'},h('b',{cls:'num'},'127.74'),h('span',null,'USD paid · real spend'+(chf?' · 102.19 CHF':''))),h('div',{cls:'tile hyp'},h('b',{cls:'num'},'941.20'),h('span',null,'USD at list price · hypothetical')),h('div',{cls:'tile'},h('b',{cls:'num'},'7.4×'),h('span',null,'value for money'))),
+  h('section',{cls:'card','aria-labelledby':'w2'},h('p',{cls:'eyebrow'},'Report › Numbers'),h('h2',{id:'w2'},'Paid against API prices'),
+   h('div',{cls:'tiles'},h('div',{cls:'tile'},h('b',{cls:'num'},'127.74'),h('span',null,'USD paid · real spend'+(chf?' · 102.19 CHF':''))),h('div',{cls:'tile hyp'},h('b',{cls:'num'},'941.20'),h('span',null,'USD at API prices · no money spent')),h('div',{cls:'tile'},h('b',{cls:'num'},'7.4×'),h('span',null,'worth against paid'))),
    h('p',{cls:'sec muted'},chf?'Paid is your plan fee, counted per day: 144 CHF a month since 1 Sep 2026, which is 180 USD at 1 USD = 0.80 CHF. Report counts in USD.':'Paid is your plan fee, counted per day: 180 USD a month since 1 Sep 2026.'),h('a',{cls:'lnk',href:'#system/settings/plan-fee',onclick:go},'Change the plan fee')),
-  h('section',{cls:'card','aria-labelledby':'w3'},h('p',{cls:'eyebrow'},'Report › Numbers, without a fee'),h('h2',{id:'w3'},'Paid against list price, no fee set'),
-   h('p',{cls:'empty',style:'margin:0'},'No plan fee is set for these days, so there is no paid figure and no value for money. List prices are shown as before.'),h('a',{cls:'lnk',href:'#system/settings/plan-fee',onclick:goNone},'Set the plan fee'))))}
+  h('section',{cls:'card','aria-labelledby':'w3'},h('p',{cls:'eyebrow'},'Report › Numbers, without a fee'),h('h2',{id:'w3'},'Paid against API prices, no fee set'),
+   h('p',{cls:'empty',style:'margin:0'},'No plan fee is set for these days, so there is no paid figure and nothing to compare. API prices are shown as before.'),h('a',{cls:'lnk',href:'#system/settings/plan-fee',onclick:goNone},'Set the plan fee'))))}
 
 /* demo states: ?state= &sheet= &theme= &view= &chrome=0 */
-var STATES=['owner','single','gap','chf','mixed','empty','loading','error','offline','saved','refused'],SHEETS=['none','add','valid','chf','past','overlap','sameday','zero','norate','edit','saving','soffline'];
+var STATES=['owner','waiting','apicost','back','other','unknown','unpriced','stale','loss','single','gap','chf','mixed','empty','loading','error','offline','saved','refused'],SHEETS=['none','tokens','tokensp','cap','capgo','add','valid','chf','past','overlap','sameday','zero','norate','edit','saving','soffline'];
 function preset(){var st=Q.get('state')||'owner',sh=Q.get('sheet')||'none';
  S.list=sorted(clone(st==='single'?DATA.single:st==='gap'?DATA.gap:st==='chf'?DATA.chf:st==='mixed'?DATA.mixed:st==='empty'?[]:DATA.owner));
+ S.cost=COSTS[st]||COSTS.room;S.cap=S.cost.go?{mode:'go',cap:'50'}:{mode:'wait',cap:''};
  S.mode=st==='loading'||st==='error'||st==='offline'?st:'ok';if(sh==='soffline')S.mode='offline';
  S.refuse=st==='refused'?'Not undone: the plan fee changed since you read it (revision 4, now 5); read it again and repeat the change.':'';
  paint();
  if(st==='saved')toast('Saved: 90 USD a month from 3 Jan 2027.',function(){toast('Undone: the list is as before.')});
  var F=function(from,to,amount,label,cur,rate){return {from:from,to:to,amount:amount,cur:cur||BASE,rate:rate||'',label:label}},lr=lastRate(S.list,'CHF');
  var jan=F('2027-01-03','','90','Solo plan'),mar=F('2027-03-15','','60','Small plan'),ok=st==='single'?jan:mar;
+ if(sh==='tokens')tokensSheet('tk-btn','month');if(sh==='tokensp')tokensSheet('tk-btn','period');if(sh==='cap')capSheet('cap-chg');if(sh==='capgo')capSheet('cap-chg',{mode:'go',cap:'50'});
  if(sh==='add')editor('add',null,null,'add');
  if(sh==='valid'||sh==='saving'||sh==='soffline')editor('add',null,ok,'add');
  if(sh==='chf')editor('add',null,F('2027-03-15','','60','Small plan','CHF',lr?rateText(lr):'0.80'),'add');
@@ -414,11 +560,11 @@ function preset(){var st=Q.get('state')||'owner',sh=Q.get('sheet')||'none';
 function controls(){var mk=$('#mk');if(Q.get('chrome')==='0'){mk.hidden=true;return}
  var go=function(k,v){return function(){var q=new URLSearchParams(location.search);if(k==='view'){q=new URLSearchParams();if(v!=='page')q.set('view',v)}else{q.delete('view');q.set(k,v)}location.search='?'+q.toString()}};
  var grp=function(name,k,vals,cur,labels){return h('div',{cls:'grp'},h('b',null,name),vals.map(function(v,i){return h('button',{type:'button','aria-pressed':String(cur===v),onclick:go(k,v)},labels?labels[i]:v)}))};
- mk.append(grp('View','view',['page','where','where-chf'],Q.get('view')||'page',['Plan fee page','Where it is found','Where it is found, in CHF']),
-  grp('Page','state',STATES,Q.get('state')||'owner',['two periods','one period','with a gap','CHF period','mixed currencies','no fee','loading','read error','offline','saved + Undo','refused']),
-  grp('Sheet','sheet',SHEETS,Q.get('sheet')||'none',['none','add: empty','add: valid','add: in CHF','add: in the past','refused: overlap','refused: same day','refused: 0 USD','refused: no rate','change + remove','saving','offline']),
+ mk.append(grp('View','view',['page','where','where-chf','report'],Q.get('view')||'page',['Plan fee page','Where it is found','Where it is found, in CHF','The trend in Report']),
+  grp('Page','state',STATES,Q.get('state')||'owner',['on the plan','waiting for the reset','at API cost','back on the plan','another provider','not known before a day','tokens without a price','prices out of date','plan costs more','one period','with a gap','CHF period','mixed currencies','no fee','loading','read error','offline','saved + Undo','refused']),
+  grp('Sheet','sheet',SHEETS,Q.get('sheet')||'none',['none','tokens and prices','tokens: a period','plan used up: wait','plan used up: go on','add: empty','add: valid','add: in CHF','add: in the past','refused: overlap','refused: same day','refused: 0 USD','refused: no rate','change + remove','saving','offline']),
   grp('Look','theme',['system','light','dark'],Q.get('theme')||'system'));mk.open=!!(Q.get('state')||Q.get('sheet')||Q.get('view'))}
 var th=Q.get('theme');if(th==='light'||th==='dark')document.documentElement.setAttribute('data-theme',th);
-controls();if(Q.get('view')==='where')where(false);else if(Q.get('view')==='where-chf')where(true);else preset();
+controls();if(Q.get('view')==='where')where(false);else if(Q.get('view')==='where-chf')where(true);else if(Q.get('view')==='report'){S.cost=COSTS.back;reportView()}else preset();
 </script>
 </body></html>

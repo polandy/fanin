@@ -10,7 +10,8 @@ and in the mockup are invented.
 The owner pays a monthly plan fee, and the fee changes over time. Today it is `subscription: [{from, monthly_usd}]` in
 fanin.yaml (live reload), read by `model.PaidUSD` for `GET /api/v1/stats/cost` (SF-56 to SF-58). It can only be
 changed by editing the file on the control host. Wanted: change it in the web UI and through MCP, with several date
-ranges.
+ranges. Fourth round: the page also says what the same tokens would have cost at API prices, and what was really
+paid on top when the plan was used up (sections 7 to 9).
 
 Nothing new is invented beside what is planned: the list is one row of the `owner_settings` table (autopilot spec,
 "Owner settings"), the page is a child of `#system/settings`, the tools sit in the existing MCP tiers, an
@@ -255,7 +256,7 @@ and a worker's settings deny `Bash(fanin plan-fee *)` and the three write tools,
 **Where.** `#system/settings/plan-fee`, up link "‹ Settings". Three ways lead there: the Settings row "Plan fee" with
 its state in one line ("180 USD a month · 90 USD from 3 Jan 2027", for CHF "144 CHF a month (180 USD) · 72 CHF from
 3 Jan 2027") and "Change"; the link "Change the plan fee" under
-"Paid against list price" on Report (and in "Prices used"); and "Set the plan fee" in the state without a fee. Until
+"Paid against API prices" on Report (and in "Prices used"); and "Set the plan fee" in the state without a fee. Until
 Settings exists, the built Stats cost card carries the link.
 
 **What is on it**, top to bottom (side by side from 1100 px). The page says nothing about where the list is kept:
@@ -267,6 +268,10 @@ there is one place, so there is nothing to say.
    amount, a state pill ("now" in green, "starts in 12 d", "ended"), the name and why it ends, and one button,
    "Change". A CHF period has its USD figure and rate as a second, smaller line under the amount ("90 USD at 0.80"),
    which makes that row one line taller; a USD row is as approved. A gap is a row with "Fill". "Add a period" is the page's one primary button.
+   Under it every row has its figures: Paid, At API prices, Saved (section 7).
+3. **Plan against API prices** (under "Right now"): this month so far in four rows, the verdict, the state of the
+   plan, how complete the figure is, "Tokens and prices" and "Trend in Report" (sections 7 and 8).
+4. **When the plan is used up** (under "Periods"): the setting in one sentence with "Change" (section 8; a proposal).
 
 **The editor** is the one sheet (bottom on phone and tablet, centred from 1100 px), three pairs of fields: First day and
 Last day with one hint slot that repeats the days in words ("From 3 Jan 2027, until further notice."); Fee per month
@@ -316,19 +321,200 @@ plays a live flow (open, type, verdict, USD to CHF and back with the refusal for
 fee, three more refusals, repair by the button, save, undo) and opens every help bubble by tap and by keyboard. The result names the samples and moves of each viewport, 744x1133 among them. With the line for no connection or a refusal on screen the page must be as high as without it, and the line must be inside the screen with its button. It also asserts no sideways scroll of the page or inside an element, 44 px targets, the 12 and
 8 px distances, zero axe findings, no request and no script error. `proof/break.js` makes a broken copy without the
 reserved places (the rate field of a USD period has none there), with a 4 px button gap, a 36 px field and a row wider than a phone; the check fails on it in each
-of these groups, and on a line for no connection that takes a place in the page. Results: `proof/result-light.json`, `result-dark.json`, `result-broken.json`, `summary.txt`.
+of these groups, and on a line for no connection that takes a place in the page. Since the fourth round it also compares the page between the states of the plan (on the plan, waiting, at API cost, back on the plan, another provider, not known, tokens without a price, stale prices, a plan that costs more), checks the two new sheets in their states, asserts the three amounts by word, mark and figure, and plays: tokens of a period, choose "go on", a refused limit, save, Undo. Results: `proof/result-light.json`, `result-dark.json`, `result-broken.json`, `summary.txt`.
 
-## 7. Not in this proposal
+## 7. What the tokens would have cost
 
-- **Prices per model stay in fanin.yaml.** They are public list prices with a `checked` day and four figures per model
-  and day, better kept by a task that reads the provider's price page than typed on a phone; an editor on the same
-  row pattern can follow as a later step.
-- **Automatic exchange rates.** fanin looks no rate up and calls no outside service; the owner types the rate of each
-  CHF period (decision 11).
-- Currencies other than USD and CHF (the list is one constant, and the rate texts name the currency), an invoice
-  import, and a fee per project (the fee is split by API share, as today).
+The owner's question on this page is "does the plan pay off?". The answer needs three amounts, and they must never
+be mixed up:
 
-## 8. Requirements
+| Word on every surface | What it is | Mark | Field |
+|---|---|---|---|
+| **Plan fee** | the fee of the days, counted per calendar day (section 2) | solid square, accent | `fee_usd` |
+| **API cost on top** | real money beside the fee: work that ran at API cost (section 8) | hatched square, amber | `on_top_usd` |
+| **Would have cost at API prices** | no money spent: the same tokens at the published API prices | dashed outline, muted | `api_usd` |
+
+"Paid in total" is the first two added. The third is never added to anything. The words "list price", "value for
+money" and "hypothetical" leave the UI: Report, Stats, the CLI and the Plan fee page all say "API prices" and "no
+money spent", so the same figure has the same name wherever it shows.
+
+**One calculation.** Main already computes all of it: `model.ComputeCost` (`internal/model/stats_cost.go`) with
+`APIUSD`, `PaidUSD`, `Factor`, the split by model and kind of token, the unpriced tokens and the series. The Plan
+fee read route calls that function for "this month so far" and once per period and puts the result into its
+answer; the page draws it and computes nothing. A test asserts that the value of a period equals the answer of
+`GET /api/v1/stats/cost` for the same days (PF-24), so Report and this page cannot differ.
+
+**The card "Plan against API prices"** stands under "Right now" and answers for this month so far: the four rows
+(Plan fee, API cost on top, Paid in total, Would have cost at API prices), one sentence as the verdict ("The plan
+saved you 813.46 USD so far: the tokens were worth 7.4× what you paid." or "The plan cost you 31.44 USD more than
+API prices so far: ..."), the state of the plan (section 8) and how complete the figure is. Every part has a fixed
+height, so a longer sentence moves nothing.
+
+**Every period** carries the same three figures in its row: Paid, At API prices, Saved (or "Cost more"). A period
+in CHF shows them in CHF with the USD figure below, converted with the rate of that period; this month does the
+same when all its days are in one currency. A period that has not started says "No figures yet"; a gap says what
+its tokens would have cost and that no fee was set.
+
+**How complete.** Tokens of a model without a price are named ("4 % of the tokens have no price
+(claude-haiku-5-5)"), are never counted as 0, and turn the verdict into "at least". Prices checked more than 30
+days ago are said (section 9).
+
+**On demand: "Tokens and prices".** A sheet lists, per model, the four kinds of token (input, cache write, cache
+read, output) as "tokens × price = USD", the day the price is in force from and the day it was checked, the models
+without a price, and the sum, which is the figure of the card. A native select switches between this month and
+each period. It reads `GET /api/v1/stats/cost` for those days (`by_model` with `kinds`, `prices`); no new route.
+
+**Help.** The "?" beside the card's title explains "API prices" for a newcomer: the same models are sold as a
+plan with a fixed fee and through the API at a price per token; fanin multiplies the tokens by those prices;
+nobody paid that amount.
+
+**The trend lives in Report.** "Does the plan pay off over time" is a chart, and charts, range presets and steps
+(day, week, month) are Report's, approved there (Report concept, sections 17 and 18). The Plan fee page draws no
+chart; its link "Trend in Report" opens Report's Cost chart "Paid against API prices" with the range of this
+month. That chart follows Report's rules: bars from zero for what was paid per step (the fee solid, API cost on
+top hatched on it), the API value as hollow dots on a dashed line because it is not money, the title computed as
+a finding, one reading line, the table under it. The mockup's view "The trend in Report" shows it.
+
+## 8. Plan used up: API cost on top
+
+### What a run really tells (read on 2026-12-22)
+
+Sources: the Claude Code documentation at code.claude.com (costs, usage credits, status line, headless output,
+hooks, authentication) and fanin's code on origin/main.
+
+| Signal | Says | Verdict |
+|---|---|---|
+| The account's usage credits ("keep working past your plan's usage limit", with an optional monthly spend limit, set in the account) | that work past the limit is billed on top | this is what "switched to API cost" is; it is switched on in the account, not by fanin |
+| Status line `rate_limits.five_hour` / `seven_day` with `used_percentage` and `resets_at` | how full the plan's windows are; present only for a plan login, after the first answer | **reliable for "on the plan"**; fanin's status line command gets it and drops it today |
+| A window at 100 % while tokens keep arriving before `resets_at` | that the run works past the limit | **derived, not stated**: no field says "this request was billed on top". fanin marks it as derived |
+| Status line `cost.total_cost_usd`, headless `total_cost_usd` | an estimate at list price, "may differ from your actual bill", on a plan "isn't your bill" | **not usable** as money paid |
+| Transcript and SDK usage (`input_tokens`, `cache_creation` by 5 m and 1 h, `cache_read`, `output_tokens`, `service_tier`) | the tokens | reliable for tokens; **says nothing about billing** |
+| `ANTHROPIC_API_KEY` in the environment of a headless call ("in non-interactive mode the key is always used when present") | that the call is billed on the key | **reliable**, and fanin controls that environment |
+| The "limit reached" notice in the pane (`internal/runtime/quota`) and the usage command of a kind (`Reading`) | that the plan is used up and when it resets | reliable for "waiting"; built (GH-64 to GH-69, QD-1 to QD-9) |
+| A `rate_limit_event` with `overageEnabled` in the stream output | possibly the direct answer | **not confirmed**: only seen in a summary, not in the documentation's text. Not used until a recorded stream shows it |
+| Hook matchers `rate_limit`, `billing_error` | that a run stopped on a limit or on billing | usable as a second sign of "used up"; not needed for the first version |
+
+What fanin stores today: tokens per run and phase (`token_usage`), the limit events (`model_quota_limited`,
+`model_quota_planned`, `model_quota_fallback`, `model_quota_warning`), the holds until the reset. It has no word
+for how a token was billed and no setting for going on at API cost: at the limit it waits.
+
+**No signal gives the amount billed.** The on-top figure is therefore fanin's own count: the tokens booked as
+on top, at the API prices of fanin.yaml. The page says so ("counted by fanin at API prices; your statement is
+what counts").
+
+### What fanin records from now on
+
+Every row of the token ledger gets a billing word (`model.Billing`):
+
+| Billing | When | Counts as |
+|---|---|---|
+| `plan` | a plan login whose windows are below 100 % | covered by the fee |
+| `credits` | a plan login with a window at 100 % and tokens arriving before the reset (derived) | API cost on top |
+| `metered` | a worker kind that pays per token (`billing: metered` in worker-kinds.yaml: an API key or another provider), or a headless call with an API key in its environment | API cost on top, at that model's price in fanin.yaml |
+| `unknown` | every row before the version that records it, and a run whose status line carried no window | covered by the fee, and named |
+
+Rows before that version stay `unknown` for ever: fanin does not guess backwards. The page says "Not known for
+runs before <day>" with the first recorded day, and counts API cost on top from that day.
+
+### The states of the page
+
+| State | Pill | The line under it |
+|---|---|---|
+| Plan with room | On the plan | All work this month ran on the plan. It was never used up. |
+| Used up, fanin waits | Waiting for the reset | Plan used up at 14:10. fanin waits for the reset at 18:00: no cost. Waited 6 h 40 min in 3 stops this month. |
+| Used up, at API cost | At API cost (amber) | Plan used up since 20 Dec, 16:40. Work goes on at API cost: 41.20 USD so far, on top of the fee. The plan resets on 23 Dec, 09:00. |
+| Mixed month, back on the plan | On the plan | Back on the plan since 21 Dec, 18:00. From 20 Dec, 16:40 until then work ran at API cost: 41.20 USD on top of the fee. |
+| Another provider | On the plan | 12.60 USD went through another provider (opencode) at its own price: real money on top of the fee. |
+| Not known | Partly not known (dashed) | Not known for runs before 20 Dec 2026: fanin did not record then whether a run was on the plan. |
+
+Waiting costs no money but time: the hours between a `model_quota_limited` event and the resume are summed per
+month and said in the line. The pill, the line and the amber figure in the row "API cost on top" change; no part
+moves.
+
+### Paid means fee plus on top
+
+Every total that claims "paid" counts real cost. What changes in `ComputeCost`:
+
+| Field | Today | Then |
+|---|---|---|
+| `FeeUSD` (new) | | the prorated fee, what `PaidUSD` is today |
+| `OnTopUSD` (new) | | the API value of the rows billed `credits` or `metered` |
+| `PaidUSD` | the fee | fee + on top; present when a fee day is covered or something was paid on top |
+| `Factor` | API value / fee | API value / paid: a month at API cost is worth less against what was paid |
+| `PaidPerMerge` | fee / merges | paid / merges |
+| `ByProject`, `ByModel`, `Top` paid | share of the fee by API value | the group's own on-top cost plus its share of the fee by the API value of its plan rows |
+| `Series` | paid line = fee per bucket | fee and on top per bucket, apart |
+| `APIUSD`, tokens, unpriced | | unchanged: all tokens, whoever paid |
+
+### The setting (a new proposal; it can be left out)
+
+fanin has no setting for this today. The smallest one:
+
+- **Default: wait for the reset.** Nothing changes for an owner who never opens the sheet.
+- **Go on at API cost, up to a limit per calendar month** (USD, above 0; no limit is not offered).
+- **One home:** the row `api_cost` of `owner_settings`, `{revision, mode: wait|go_on, monthly_cap_usd, before}`,
+  with Undo, by the pattern of the plan fee. No config key.
+- **What fanin can do with it:** it decides whether it starts and continues work while a window is at 100 %. In
+  "wait" it holds, as today; a run that is seen at API cost although the setting says wait is held at once and
+  reported (`api_cost_unwanted`). In "go on" it works until this month's on-top figure reaches the limit, then
+  holds and says so (`api_cost_cap_reached`).
+- **What it cannot do:** switch the account's usage credits on or off. The sheet says it: "Your Claude account
+  must allow it too (usage credits). Set the same limit there: it is the hard stop."
+
+The card "When the plan is used up" under the periods shows the setting in one sentence with "Change"; the sheet
+has the two choices, the limit, "What changes" and Save with Undo. Tasks FEE35 to FEE38, FEE44 and FEE42 build it;
+without them the page has no such card, fanin waits as today, and everything else stands.
+
+## 9. Prices
+
+**Checked on 2026-12-22** against the official pricing page (platform.claude.com, "Pricing"), USD per million
+tokens:
+
+| Model | Input | Cache write 5 m | Cache write 1 h | Cache read | Output | Example config on main |
+|---|---|---|---|---|---|---|
+| Claude Fable 5.2 | 8 | 10 | 16 | 0.20 | 40 | **no price** |
+| Claude Opus 5.6, 5.5 | 4 | 5 | 8 | 0.20 | 20 | 4 / 5 / 0.2 / 20: the same |
+| Claude Sonnet 5.6, 5.5 | 2 | 2.50 | 4 | 0.10 | 10 | 2 / 2.5 / 0.1 / 10: the same |
+| Claude Haiku 5.5, prompts up to 100k tokens | 0.10 | 0.125 | 0.20 | 0.01 | 0.50 | **no price** |
+| Claude Haiku 5.5, prompts over 100k tokens | 0.50 | 0.625 | 1 | 0.05 | 2.50 | cannot be written |
+
+Differences:
+
+1. **Haiku and Fable have no price and no alias**, although the worker kinds of the example list both and the
+   picker runs on haiku. Their tokens are "without a price" today. FEE32 adds them.
+2. **The 1-hour cache write rate cannot be written** (one `cache_write` per model). A kind with `cache_ttl: 1h`
+   is priced at the 5-minute rate: its cache writes are counted 37.5 % too low. FEE33 and FEE34 add the rate and
+   keep the 1-hour tokens apart.
+3. **Only Haiku 5.5 has a long-prompt rate, per request.** The ledger keeps a run's phase, not a request, so it
+   cannot be applied. Haiku is priced at the lower rate and the page says "at least" for it. Not in this
+   proposal.
+4. **No `checked` day per price**: the field exists (`Price.Checked`), the example carries the day only in a
+   comment. FEE32 writes it per row.
+5. Batch (−50 %), fast mode (Fable 16 / 80, Opus 8 / 40) and US-only inference (×1.1) are not used by fanin's
+   workers and are not modelled.
+
+No live config was changed.
+
+**The home of the prices is fanin.yaml, and stays there.** By the rule of section 3 a setting has one home; the
+question is which. Prices are not a preference of the owner: they are public data of the provider, the same for
+every installation, dated, with four or five figures per model. They are better kept by a task that reads the
+pricing page than typed on a phone, a wrong figure there needs a review, not an Undo, and a new installation
+gets them with the example. So the file is the one home, there is no editor and no store row, and the page only
+reads: "Prices: the published API prices in fanin.yaml, last checked 22 Dec 2026."
+
+**An outdated price is visible.** A price is stale when its `checked` day is missing or older than 30 days
+(`model.PriceStaleDays`). A model that has tokens and no price is always named. Both show on the card (the amber
+line), in the sheet, in "Prices used" of Report, and as a line of `fanin doctor`.
+
+## 10. Not in this proposal
+
+- **An editor for prices** (section 9), automatic price updates, and automatic exchange rates: fanin calls no
+  outside service; the owner types the rate of each CHF period (decision 11).
+- **The amount on the provider's statement.** No signal carries it; on top is fanin's count at API prices.
+- **The long-prompt rate of Haiku**, batch, fast mode and regional rates (section 9).
+- Currencies other than USD and CHF, an invoice import, and a fee per project (the fee is split by API share).
+
+## 11. Requirements
 
 Daemon requirements are the new area `PF` (`docs/dev/scenarios/PF-plan-fee.md`), each with a Go test that cites it;
 render requirements are `UI-F<n>` under "Plan fee" in `docs/dev/scenarios/UI-web-ui-render.md`.
@@ -354,6 +540,17 @@ render requirements are `UI-F<n>` under "Plan fee" in `docs/dev/scenarios/UI-web
 | PF-17 | Every answer carries amount, currency and rate as typed with the derived `monthly_usd`; a month in one currency carries its sum in it, a mixed month is summed in USD and names its currencies |
 | PF-18 | The read answer names the currencies and the rate of the latest period per currency; no write assumes a rate |
 | PF-19 | The cost answer keeps USD; `paid_in` is present only where every covered day is in one currency other than USD |
+| PF-20 | `PaidUSD` is fee plus API cost on top in every total that says paid (the total, per merge, the factor, the shares of projects, models and tasks, the series); `fee_usd` and `on_top_usd` are given apart |
+| PF-21 | Every token row carries its billing: `plan`, `credits`, `metered` or `unknown`; rows from before the version are `unknown` and are never reclassified |
+| PF-22 | `credits` is derived from a plan window at 100 % with tokens arriving before the reset, and the answer marks it as derived; no estimate field of the worker is read as money |
+| PF-23 | `unknown` rows count as covered by the fee; the answer names their tokens and the first day billing was recorded |
+| PF-24 | The plan fee read answer carries the value (fee, on top, paid, API value, difference, factor, unpriced) for this month so far and for every period, computed by `ComputeCost`; it equals the stats cost answer for the same days |
+| PF-25 | Tokens without a price are named with their models and never counted as 0; with any, the difference is "at least" |
+| PF-26 | A price is stale when `checked` is missing or older than `model.PriceStaleDays` (30); the cost answer, the plan fee answer and `fanin doctor` say so |
+| PF-27 | A worker kind with `billing: metered` books every row on top; a headless call with an API key in its environment is metered whatever the kind says, and doctor reports it |
+| PF-28 | The setting `api_cost` is one store row: `wait` by default, `go_on` only with a monthly limit above 0, every write with Undo and a revision |
+| PF-29 | In `wait` fanin holds at a full window and holds a run seen at API cost (`api_cost_unwanted`); in `go_on` it works until the month's on-top figure reaches the limit, then holds (`api_cost_cap_reached`); an unreadable setting is an error and counts as wait |
+| PF-30 | The time waited for a reset is summed per month from the limit events and given in the answer |
 | UI-F1 | The page draws periods, gaps, now, month and next from the read route, derives nothing and names no source |
 | UI-F2 | Loading draws skeletons, a read error one card and nothing old; offline turns every acting control off and says so in the line over the page |
 | UI-F3 | The editor asks the dry run and shows "What changes"; Save is off until the verdict is ok |
@@ -365,27 +562,41 @@ render requirements are `UI-F<n>` under "Plan fee" in `docs/dev/scenarios/UI-web
 | UI-F9 | The rate field keeps its place: switching between USD and CHF moves no field and no button; for USD it is off and says so |
 | UI-F10 | A CHF amount is shown as entered with the USD figure as the smaller second value; a mixed month is in USD and says so |
 | UI-F11 | Adding a CHF period prefills the rate of the latest CHF period and says so; the USD figure in the hint is the dry run's |
+| UI-F12 | The card "Plan against API prices" draws the four rows from the read route in fixed places; the three amounts differ by word, mark and colour, and real money never has the dashed mark |
+| UI-F13 | The verdict is one sentence: saved, cost more, "at least" with unpriced tokens, or nothing to compare without a fee |
+| UI-F14 | The plan state shows as pill and line for: on the plan, waiting for the reset, at API cost, back on the plan, another provider, not known before a day; no part moves between them |
+| UI-F15 | The completeness line names tokens without a price and stale prices in amber, else the day the prices were checked |
+| UI-F16 | "Tokens and prices" lists per model the four kinds as tokens × price = USD for this month or a period; its sum is the card's figure; a model without a price is listed without an amount |
+| UI-F17 | Every period row shows Paid, At API prices and Saved or Cost more, in the period's currency with the USD figure below; a period that has not started says so |
+| UI-F18 | "When the plan is used up" shows the setting in one sentence; the sheet saves only a valid choice, with Undo; Save is off without a limit above 0 |
+| UI-F19 | Report's chart "Paid against API prices" draws the fee as solid bars, API cost on top hatched on them and the API value as hollow dots on a dashed line; the three tiles equal the Plan fee page for the same days |
+| UI-F20 | "Trend in Report" opens that chart with the range of this month; the Plan fee page draws no chart |
 
-## 9. Build order
+## 12. Build order
 
-Twenty-two small tasks in [slices.json](slices.json), each with its text in [texts/](texts/). No id was renumbered.
+Forty-four small tasks in [slices.json](slices.json), each with its text in [texts/](texts/). No id was
+renumbered: FEE1 to FEE22 are the plan fee itself, FEE23 to FEE44 are the value and the API cost.
 
 | Step | Tasks | What exists afterwards |
 |---|---|---|
 | Model | FEE19, FEE1, FEE20, FEE4 | a fee with currency and rate, one validation, the effect of a change |
 | The home | FEE3, FEE5 | the `owner_settings` table and the plan fee row with undo; the rule in spec and design concept |
-| The move | FEE22, FEE6, FEE2, FEE9 | the file's entries are taken over once, the cost answer reads the store, the key never refuses a start, validate, doctor and reload say that it can be deleted |
+| The move | FEE22, FEE6, FEE2, FEE9 | the file's entries are taken over once, the cost answer reads the store, the key never refuses a start |
 | Surfaces | FEE7, FEE8, FEE10, FEE11, FEE12 | routes, the cost answer's fields, `fanin plan-fee`, the MCP tools |
 | Page | FEE13, FEE14, FEE15, FEE16, FEE21, FEE17, FEE18 | mockup in the repo, fixture, page, editor, CHF in the editor, the link from Stats, the Settings row |
+| Prices | FEE32, FEE31, FEE33, FEE34 | haiku and fable priced, stale prices visible, the 1-hour cache write rate |
+| Billing | FEE23, FEE24, FEE25, FEE26, FEE27, FEE28 | fee, on top and paid apart in the cost; every token row knows how it was billed |
+| Value | FEE29, FEE30 | the cost answer and the plan fee answer carry fee, on top, paid, API value, plan state |
+| Setting (proposal) | FEE35, FEE36, FEE37, FEE44, FEE38 | the row `api_cost`, the scheduler obeys it, routes, `fanin api-cost`, MCP |
+| Page, part two | FEE39, FEE40, FEE41, FEE42, FEE43 | fixture states, the card and the period figures, the sheet, the setting card, Report's words and chart |
 
-What changed in the third round: FEE22 is new, because the take-over is a move of stored data and gets its own task
-and the strongest model. FEE5 lost the precedence between two lists and goes to sonnet. FEE6 now does the switch in
-one PR (read the store and take over at the start), so no figure changes on the day of the update. FEE2 no longer
-teaches the file new fields; it makes the old key harmless. FEE9 no longer explains an override; it says the one
-sentence. Reset left FEE7, FEE10, FEE12, FEE14 and FEE16.
+FEE32 and FEE31 need nothing else and help at once: they can be queued today. The value card (FEE40) is useful
+as soon as FEE30 is in, also before billing is recorded: it then says "not known" for API cost, which is true.
+Leaving the setting out means leaving out FEE35 to FEE38, FEE44 and FEE42. FEE3 creates the `owner_settings` table as
+the autopilot spec names it, so there is one settings table whichever feature lands first. FEE13 takes the mockup
+files from the pushed branch `handover/plan-fee`. Only the Settings row (FEE18) waits for work outside this list.
 
-Queue FEE22, FEE6, FEE2 and FEE9 together. Between FEE6 and FEE10 the fee is in the store and no command changes it
-yet; FEE7 and FEE10 follow directly. FEE3 creates the `owner_settings` table as the autopilot spec names it
-(`internal/store/owner_setting.go`, migration with the next free number on origin/main), so there is one settings
-table whichever feature lands first. FEE13 takes the mockup files from the pushed branch `handover/plan-fee`. Only
-the Settings row (FEE18) waits for work outside this list: the Settings view and the System place of the UI target.
+**Kept generic for a second list of periods.** A plan of a forge (dated periods, a price, 0 for a free plan) will
+reuse the period type, its validation, the list and the sheet. Where it costs nothing the texts keep them free of
+provider words: FEE1 takes the limits and "zero allowed" as a value (`FeeRules`), FEE15 exports the rows
+(`periodRows`), FEE16 the sheet (`periodEditor`) with its words as options. The plan fee itself keeps refusing 0.
