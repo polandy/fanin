@@ -256,6 +256,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(live))
+	reports.CheckDescriptions(prDescriptions{cfg: live, st: st, forges: parts.forges})
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
 	defer startSelfDeploy(ctx, cfg, st, log, d)()
 	verifier, err := newVerifier(live, reports, st, log, d)

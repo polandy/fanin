@@ -369,7 +369,8 @@ func releaseCanceledTx(ctx context.Context, tx *store.Tx, task model.Task) (mode
 	if _, err := tx.AddDecision(ctx, model.Decision{TaskID: task.ID,
 		Question: fmt.Sprintf("%s waits on canceled %s, which has no replacement: drop the wait?", task.ID,
 			strings.Join(ends, ", ")),
-		Options: opts, Chosen: chosen, Why: ReleaseDecisionWhy}); err != nil {
+		Options: opts, Chosen: chosen, Why: ReleaseDecisionWhy,
+		DecidedBy: model.ActorFanind}); err != nil {
 		return task, err
 	}
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project,
