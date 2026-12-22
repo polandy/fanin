@@ -540,7 +540,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: the project of CH-60 and a running holder A whose scope is to widen into a path in the `allowed_paths` of
   another open task: a `blocked` report whose `widen_paths` a push was refused on, a red `fanin/scope`, or the
   worker's scope question that recommends widening.
-- Then: fanind does not widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
+- Then: a companion of the task's own change widens as in SC-37 and SC-38. For any other such path fanind does not
+  widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
   A refused push or red scope raises the scope question with the rule `a path is in the allowed_paths of another
   open task of this serial project (serial_parallel: disjoint)`; a worker's scope question stays open for the owner.
   A widening into paths no other open task holds widens as in SC-4 and SC-30. The owner's own `fanin task scope`
