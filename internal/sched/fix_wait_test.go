@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,6 +12,9 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
+
+// redTestX is a failing test and fixRedTestX the title of a fix task that names it.
+const redTestX, fixRedTestX = "TestX", "fix TestX"
 
 // fixWaitText is the task_resumed detail of a task parked on fixes for key.
 func fixWaitText(key, fixes string) string {
@@ -80,7 +84,7 @@ func (r *mergeRig) asked(id model.TaskID, state model.TaskState, resumed int) {
 func (r *mergeRig) mergeFix(fix model.TaskID, pr int) {
 	r.t.Helper()
 	green := greenPR()
-	green.Number = pr
+	green.Number, green.HeadBranch = pr, "fix/"+string(fix)
 	r.f.answerFor(green)
 	r.until(r.runIn(RunID(fix, 1), model.RunWorking))
 	r.report(r.run(RunID(fix, 1)), model.Result{Kind: model.ResultDonePR, PR: pr})
@@ -148,7 +152,7 @@ func TestVerifyRedWaitsForItsFix(t *testing.T) {
 		r.parkedOn("a1", suspectPath, "x1")
 		r.mergeFix("x1", prSecond)
 		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
-		r.nudgedOnce("a2")
+		r.suspect("a9", suspectPath, "")
 		r.report(r.run(RunID("a1", 2)), verifyRed("12"))
 		r.asked("a1", model.TaskPaused, 1)
 		if got := r.fixTasks(); len(got) != 1 {
@@ -222,8 +226,13 @@ func TestVerifyRedWaitCycleAsks(t *testing.T) {
 			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"b1"}})
 		}},
 		{"the_fix_waits_through_a_superseded_task", func(r *mergeRig) {
-			r.addTask(model.Task{ID: "b1", Title: "old", OwnerTask: true, State: model.TaskCanceled})
+			r.addTask(model.Task{ID: "b1", Title: "replaced", OwnerTask: true, State: model.TaskCanceled})
 			r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskSupersededBy(ctx, "b1", "a1") })
+			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"b1"}})
+		}},
+		{"the_fix_is_queued_behind_a_duplicate", func(r *mergeRig) {
+			r.addTask(model.Task{ID: "b1", Title: "a duplicate", OwnerTask: true, State: model.TaskPaused})
+			r.sql(`UPDATE tasks SET duplicate_of = 'a1' WHERE id = 'b1'`)
 			r.addTask(model.Task{ID: "x1", Title: names, OwnerTask: true, After: []model.TaskID{"b1"}})
 		}},
 		{"the_fix_is_paused_on_a_test_the_task_fixes", func(r *mergeRig) {
@@ -280,8 +289,8 @@ func repeatRed(t *testing.T, log string, fixes ...laneFix) *mergeRig {
 			})
 		}
 	}
-	r.causeRound(run, 1, "TestX")
-	r.f.answer(causePR("TestX", 2))
+	r.causeRound(run, 1, redTestX)
+	r.f.answer(causePR(redTestX, 2))
 	r.report(run, donePR)
 	return r
 }
@@ -294,13 +303,13 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 		key   string
 		after []model.TaskID
 	}{
-		{"by_its_cause", goFail("TestX/sub"), []laneFix{{"f1", "make it stable", []string{"TestX"}}}, "TestX",
+		{"by_its_cause", goFail("TestX/sub"), []laneFix{{"f1", "make it stable", []string{redTestX}}}, redTestX,
 			[]model.TaskID{"f1"}},
-		{"by_its_title", goFail("TestX"), []laneFix{{"f1", "after TestXtra, fix TestX.", []string{"TestOther"}}}, "TestX",
+		{"by_its_title", goFail(redTestX), []laneFix{{"f1", "after TestXtra, fix TestX.", []string{"TestOther"}}}, redTestX,
 			[]model.TaskID{"f1"}},
-		{"by_two_fix_tasks", goFail("TestX", "TestY"), []laneFix{{"f1", "fix TestX", nil}, {"f2", "fix TestY", nil}},
+		{"by_two_fix_tasks", goFail(redTestX, "TestY"), []laneFix{{"f1", fixRedTestX, nil}, {"f2", "fix TestY", nil}},
 			"TestX, TestY", []model.TaskID{"f1", "f2"}},
-		{"twice_by_one_fix_task", goFail("TestX", "TestY"), []laneFix{{"f1", "fix TestX and TestY", nil}},
+		{"twice_by_one_fix_task", goFail(redTestX, "TestY"), []laneFix{{"f1", "fix TestX and TestY", nil}},
 			"TestX, TestY", []model.TaskID{"f1"}},
 	} {
 		t.Run("GH-101_failing_tests_covered_"+tc.name+"_park_the_task", func(t *testing.T) {
@@ -321,10 +330,10 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 		log  string
 		fix  laneFix
 	}{
-		{"one_uncovered_test", goFail("TestX", "TestY"), laneFix{"f1", "fix TestX", nil}},
-		{"a_name_that_only_starts_another_name", goFail("TestX"), laneFix{"f1", "fix TestXtra and MyTestX", nil}},
-		{"no_readable_test_name", lintLog, laneFix{"f1", "fix TestX", nil}},
-		{"a_red_job_without_test_names_beside_a_covered_one", goFail("TestX") + lintLog, laneFix{"f1", "fix TestX", nil}},
+		{"one_uncovered_test", goFail(redTestX, "TestY"), laneFix{"f1", fixRedTestX, nil}},
+		{"a_name_that_only_starts_another_name", goFail(redTestX), laneFix{"f1", "fix TestXtra and MyTestX", nil}},
+		{"no_readable_test_name", lintLog, laneFix{"f1", fixRedTestX, nil}},
+		{"a_red_job_without_test_names_beside_a_covered_one", goFail(redTestX) + lintLog, laneFix{"f1", fixRedTestX, nil}},
 		{"more_tests_than_the_digest_keeps", goFail(many...), laneFix{"f1", strings.Join(many[:20], " "), nil}},
 	} {
 		t.Run("GH-101_"+tc.name+"_asks_the_owner", func(t *testing.T) {
@@ -337,34 +346,73 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 	}
 
 	t.Run("GH-101_a_naming_task_outside_the_fix_lane_covers_nothing", func(t *testing.T) {
-		r, _ := failuresRig(t, "", goFail("TestX"))
+		r, _ := failuresRig(t, "", goFail(redTestX))
 		run := r.startPR("a1", "")
-		r.addTask(model.Task{ID: "x1", Title: "fix TestX", OwnerTask: true})
-		r.causeRound(run, 1, "TestX")
-		r.f.answer(causePR("TestX", 2))
+		r.addTask(model.Task{ID: "x1", Title: fixRedTestX, OwnerTask: true})
+		r.causeRound(run, 1, redTestX)
+		r.f.answer(causePR(redTestX, 2))
 		r.report(run, donePR)
 		r.asked("a1", model.TaskNeedsOwner, 0)
 	})
 
 	t.Run("GH-101_the_same_cause_after_the_fix_merged_asks_the_owner", func(t *testing.T) {
-		r := repeatRed(t, goFail("TestX"), laneFix{"f1", "fix TestX", nil})
-		r.parkedOn("a1", "TestX", "f1")
+		r := repeatRed(t, goFail(redTestX), laneFix{"f1", fixRedTestX, nil})
+		r.parkedOn("a1", redTestX, "f1")
 		r.mergeFix("f1", prSecond)
 		next := RunID("a1", 2)
 		r.until(r.runIn(next, model.RunWorking))
 		r.addTask(model.Task{ID: "f2", Title: "fix TestX again", FixLane: true, OwnerTask: true})
-		r.f.answer(causePR("TestX", 3))
+		r.f.answer(causePR(redTestX, 3))
 		r.report(r.run(next), donePR)
 		r.asked("a1", model.TaskNeedsOwner, 1)
 	})
 
 	t.Run("GH-101_a_fix_task_that_waits_on_the_task_asks_the_owner", func(t *testing.T) {
-		r, _ := failuresRig(t, "", goFail("TestX"))
+		r, _ := failuresRig(t, "", goFail(redTestX))
 		run := r.startPR("a1", "")
-		r.addTask(model.Task{ID: "f1", Title: "fix TestX", FixLane: true, OwnerTask: true, After: []model.TaskID{"a1"}})
-		r.causeRound(run, 1, "TestX")
-		r.f.answer(causePR("TestX", 2))
+		r.addTask(model.Task{ID: "f1", Title: fixRedTestX, FixLane: true, OwnerTask: true, After: []model.TaskID{"a1"}})
+		r.causeRound(run, 1, redTestX)
+		r.f.answer(causePR(redTestX, 2))
 		r.report(run, donePR)
 		r.asked("a1", model.TaskNeedsOwner, 0)
 	})
+}
+
+func TestFixWaitUnreadableStore(t *testing.T) {
+	const tasksQuery = "FROM tasks WHERE project"
+	for _, tc := range []struct {
+		name, match string
+		skip        int
+		want        string
+	}{
+		{"tasks_fail_the_lane_read", tasksQuery, 0, "read the fix tasks of the red of a1"},
+		{"fix_cause_fails_the_lane_read", "FROM fix_causes", 0, "read the fix tasks of the red of a1"},
+		{"task_fails_the_park", "FROM tasks WHERE id", 0, "read task a1"},
+		{"tasks_fail_the_park", tasksQuery, 1, "read the tasks of alpha"},
+		{"events_fail_the_park", "FROM events", 0, "read the fix waits of a1"},
+		{"holds_fail_the_cycle_check", "FROM holds", 0, "read the holds of alpha"},
+		{"suspect_waits_fail_the_cycle_check", "FROM suspect_waits", 0, "read the tasks waiting on a1"},
+	} {
+		t.Run("GH-101_unreadable_"+tc.name+"_and_nothing_is_parked", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.failLog = &fakeFailLog{log: goFail(redTestX)}
+			h.setHold(model.HoldStop, "")
+			h.addTask(ownerTask("a1"))
+			h.addTask(model.Task{ID: "f1", Title: fixRedTestX, FixLane: true, OwnerTask: true})
+			h.start()
+			h.quiet()
+			var parked bool
+			err := h.failedOn(q, tc.match, tc.skip, func(ctx context.Context) error {
+				var err error
+				parked, err = h.s.parkRedOnFix(ctx, h.alpha(), model.Run{ID: RunID("a1", 1), TaskID: "a1"}, prNumber)
+				return err
+			})
+			if parked || !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("parkRedOnFix = %t, %v; want an error containing %q", parked, err, tc.want)
+			}
+			if got := h.task("a1").After; len(got) != 0 {
+				t.Errorf("after of a1 = %v, want none", got)
+			}
+		})
+	}
 }

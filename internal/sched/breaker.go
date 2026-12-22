@@ -83,8 +83,8 @@ func (s *Scheduler) breakOrDiagnose(ctx context.Context, p config.Project, run m
 }
 
 // breaker compares the red cause of the CI verdict res with the task's previous red CI verdict. A cause seen twice
-// gets no fix nudge but one diagnosis run on the upgrade model; a cause seen again goes to the owner. handled
-// says redPR must not nudge (SCENARIOS GH-33).
+// gets no fix nudge but one diagnosis run on the upgrade model; a cause seen again waits for the open fix tasks of its
+// failing tests, else goes to the owner. handled says redPR must not nudge (SCENARIOS GH-33, GH-101).
 func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 	why string) (handled bool, err error) {
 	key := redCause(res)
@@ -113,6 +113,9 @@ func (s *Scheduler) breaker(ctx context.Context, p config.Project, run model.Run
 		if started {
 			return true, s.openBreaker(ctx, p, run, BreakerDiagnosisDetail+key)
 		}
+	}
+	if parked, err := s.parkRedOnFix(ctx, p, run, pr); parked || err != nil {
+		return parked, err
 	}
 	if err := s.openBreaker(ctx, p, run, BreakerPausedDetail+key); err != nil {
 		return false, err

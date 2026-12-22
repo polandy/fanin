@@ -286,7 +286,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   name as its key.
 - Then: no fix nudge. The task gets exactly one run on the project's `model_rules.upgrade` model (the AW-39 diagnosis
   run) with the failure analysis in its handover, recorded as `worker_nudged` `diagnosis` and
-  `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, pauses the task
+  `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, waits for the open
+  fix tasks of the failing tests (GH-101), else pauses the task
   with an owner question and one `breaker_opened` `paused: <checks>`; the question names the step and error line
   that repeat, recommends `resume` (never `cancel`), is never auto-answered and carries the failing tests (GH-53).
   A red with another cause takes the normal nudge path.
@@ -886,3 +887,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   try asks the owner once with the git error. An unreadable scan or any other git error starts no gate and asks at once.
   A task canceled or moved on while git ran or between the tries starts and asks nothing.
 - Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.
+
+**GH-101**
+- Given: the red-cause breaker (GH-33) would ask the owner, and every failing test the failed CI log names is covered by an
+  open fix-lane task of the project other than this one. A task covers a test when its recorded fix cause lists the
+  top-level test name, or its title or text holds that name as a whole word (`TestX` is not in `TestXtra`).
+- Then: the task is queued again behind those fix tasks as in BR-15 (`fix wait: <tests> is red outside the diff; waits
+  for fix task <ids> to merge, ...`); no question and no `breaker_opened`. The limits of BR-15 (once per fix task, never
+  again for the same tests after such a fix merged) and BR-16 (no wait cycle) hold.
+- One uncovered test, a failed job without a readable test name, an unreadable log, or as many tests as the digest keeps
+  at most (`digest.MaxTests`, so the list may be cut) asks the owner as GH-33 says.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).

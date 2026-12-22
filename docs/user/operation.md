@@ -500,7 +500,8 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   `merged outside fanind: #<n>`: the gate notices it, and so does the PR hygiene that fails on the head branch your
   merge deleted. Only that hygiene path runs the post-merge hook; a merged PR never needs `Unpark` or `Keep waiting`.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
-  it reported the same test red outside its diff twice. A pause on a review verdict first stops the worker and saves
+  it reported the same test red outside its diff twice and no open fix task covers it (with one the task is queued behind
+  the fix task and starts again after its merge, without a question to you). A pause on a review verdict first stops the worker and saves
   its work. If that save leaves a newer PR head than the reviewed one, fanind gates the new head and asks you nothing;
   a not-ready review of that head pauses the task again, now with the question. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task

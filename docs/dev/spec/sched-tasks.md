@@ -54,12 +54,26 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   task is the key's `fix_task`, so the waiter resumes when it merges (BR-6). A done or canceled task does not count.
   `VerifyRedNudges` (1) `nudge-verify-red` goes back to `working` with its stall and timeout timers and gets
   `nudge-verify-red` (finish, open the PR, the forge CI decides). The next such report of the task, or one from
-  an analysis task, pauses it with `paused <agent>: verify red outside the diff: <key>: <text>` and records
+  an analysis task, waits for the test's open fix task (below); without one it pauses the task with `paused <agent>: verify red outside the diff: <key>: <text>` and records
   that it waits on the key (`suspect_waits`, event `suspect_wait`, BR-6).
   When a task merges that is the `fix_task` of a key, each task still waiting on the key and still `paused` is
   queued again (`task_resumed` with `resumed: fix task <id> merged, <key> was red outside the diff`) and every wait
   on the key is dropped, so a second merge resumes nothing. A waiter the owner moved on is only forgotten. fanind
   does not read main's checks: the new run's own verify decides, and a still red key pauses it again (BR-5).
+- Fix wait (BR-15, BR-16; `internal/sched/fix_wait.go`): when a `verify_red_outside_diff` would pause the task and the
+  key's newest unfinished `fix_task` (`liveSuspectFix`, read in the transaction that records the report) exists,
+  `parkBehindFix` queues the task again through `parkAfter`, as the reserved number wait does (CH-71): the fix task joins its
+  `after` list, the run ends and one `task_resumed` with `FixWaitDetail` (`fix wait: `) names the key and the fix task.
+  Nobody is asked; the `after` wait drives the rest, and `fanin why` names the fix task. `parkBehindFix` refuses, and the
+  pause with its question stands, when (the earlier waits are read from the task's `task_resumed` events alone, with
+  `Store.TaskEventsOfType`; an open task's events are never pruned):
+  - a `task_resumed` of the task already holds a fix wait for that fix task;
+  - an earlier fix wait has the same key and one of its fix tasks merged: that fix did not clear the red, so the owner
+    decides even when a newer fix task is open;
+  - the fix task is the task itself or waits on it (`waitersOf`): through `after` and `superseded_by`, as a duplicate,
+    queued behind a ci hold the task lifts, or paused on a suspect test the task fixes.
+
+  The key in the detail is cut to 120 characters, so the capped event detail keeps the fix task IDs it is read back from.
 
 ### Parked on a ci hold (SCENARIOS GH-49, GH-50)
 

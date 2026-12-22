@@ -108,7 +108,8 @@ func blockedCause(reason model.BlockedReason) model.StopCause {
 	return model.StopOther
 }
 
-// verifyRed records the suspect test and nudges a PR worker on, else pauses the task (SCENARIOS BR-2, BR-5).
+// verifyRed records the suspect test and nudges a PR worker on, else parks the task behind the test's open fix task
+// or pauses it (SCENARIOS BR-2, BR-5, BR-15).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	key := model.SuspectKey(res.Test)
@@ -125,6 +126,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return s.faninFileRed(ctx, p, run, key, res.Text, nudge)
 	}
 	var fix model.TaskID
+	var live []model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if fix, err = queueSuspectFix(ctx, tx, p, run, key, "", ""); err != nil {
@@ -135,7 +137,8 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 			return err
 		}
 		if !nudge {
-			return nil
+			live, err = liveSuspectFix(ctx, tx, p.Name, key)
+			return err
 		}
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {
 			return err
@@ -146,6 +149,9 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return fmt.Errorf("sched: record suspect test %s of %s: %w", key, run.TaskID, err)
 	}
 	if !nudge {
+		if parked, err := s.parkBehindFix(ctx, p, task, run, live, key); parked || err != nil {
+			return err
+		}
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
 		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopOther, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
