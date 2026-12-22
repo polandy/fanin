@@ -713,6 +713,19 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
   No service worker: the UI needs the daemon, so offline has nothing to show (decision E-M6).
 
+## Update banner (SCENARIOS UI-R61 to UI-R63)
+
+An open tab or installed app keeps the old script after a deploy; with no service worker (E-M6), `update.js` notices it.
+
+- **Build.** The `version` and `commit` of `GET /api/v1/health`. The first readable one is the page's. A build with an
+  empty `commit` or `unknown` is not a build to compare; a `dev` version with a real commit is.
+- **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
+  and on the page's one-second tick (no own timer). A hidden tab reads nothing.
+- **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
+  line, with **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
+  that build in this page; another build shows the banner again. Focus on a button of the hidden banner moves to `main`. The page never reloads by itself, so an open dialog or a half-written answer stays.
+- **Failures.** A failed or unreadable read shows nothing; the next one tries again. The footer keeps the page's build.
+
 ## Focus, dialogs and names (SCENARIOS UI-R14a)
 
 - **Drawer.** The task drawer is a `<dialog>` labelled by its title. On the desktop it is the permanent inspector of
