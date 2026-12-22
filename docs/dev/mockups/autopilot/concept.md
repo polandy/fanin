@@ -145,6 +145,12 @@ must hold; all are deterministic (manual clock, real SQLite, signalled completio
 | 16 | `feat(ui)`: Digest view | sonnet | one API answer, components of Stats and Decisions | empty and error states; counts equal the note's (36) |
 | 17 | `feat(stats)`: `auto_answers`, `auto_refusals` by class and limit, `owner_wait` by class | sonnet | counts over events with typed attrs, as Stats v2 task 10 | update equals rebuild (40) |
 
+File names other plans build on ([operator run](../../spec/operator-run.md#slice-plan),
+[assistant](../../spec/assistant.md#slice-plan)): task 10 creates `internal/store/owner_setting.go` (the table
+`owner_settings` and its methods), `internal/owner/settings.go` (set, reset and the effective value) and
+`internal/api/settings_routes.go` (`/api/v1/settings`); task 12 creates the package `internal/daily`; task 14 creates
+`internal/api/web/settings.js` and `internal/api/web/settings.css`; task 16 creates `internal/api/web/digest.js`.
+
 Tasks 1 to 5 change nothing the owner sees except the answers that exist today. The first new answer is possible
 after task 6: until then the scheduler offers only the `transient` stops, so the default `autopilot` behaves as
 today's `auto_answer: true`. Tasks 10 to 13 need none of 6 to 9 and can run beside them.
