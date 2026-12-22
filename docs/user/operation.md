@@ -184,7 +184,7 @@ project's worker models, or the project default), priority, shape (PR, Analyze, 
 repository as you type (↑↓ and Enter, a folder opens, a file or **Add** makes a chip; globs work); a project on
 another host has no tree to browse, so type its paths. While you type, the **Intake check** panel shows what intake
 says about the task: "Intake accepts this task", or each warning (`no_allowed_paths`, `short_text`, `no_tests`,
-`no_docs`, `no_recommended_model`) with its fix. **Queue task** works only when intake accepts the task; with warnings
+`no_docs`, `no_recommended_model`, `after_done`, `path_missing`) with its fix. **Queue task** works only when intake accepts the task; with warnings
 tick "Queue it with these N warnings" first. A project with `intake.strict: true` refuses a task with any warning, so
 fix them. A refused value (a path with `..`, an unknown waits-for task) shows at its field and nothing is queued.
 
@@ -1197,12 +1197,14 @@ session is told its branch, base and open PR.
 ## Thin task warnings
 
 `fanin task add`, `fanin task import` and the API check each new owner task: no `allowed_paths`, a text shorter than
-`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update and no
-`Recommended model` line. Each finding is a warning: the CLI prints it on stderr, the API returns the list as
-`warnings`, the task is queued anyway and keeps the list, which the web task view shows and `fanin overview` counts
-as `intake warnings (n)`. A project with `intake.strict: true` refuses the task with the list instead. A `--fix-for`
-task follows the same rules; analyses, plans, webhooks, cron and release tasks are not checked. See
-[configuration](configuration.md).
+`intake.min_text_chars` (default 600), no line naming the tests, no line naming the docs to update, no
+`Recommended model` line, an `--after` task that is done or canceled (`after_done`) and an allowed path whose parent
+directory does not exist (`path_missing`). A task with such a finding is refused, naming each with its fix, unless
+the warnings are accepted (`--accept-warnings`, `accept_warnings`, the web form's confirm; see the `task add` rules
+under [Owner commands](#owner-commands)). An accepted task keeps the list: the CLI prints it on stderr, the API returns it as
+`warnings`, the web task view shows it and `fanin overview` counts it as `intake warnings (n)`. A project with
+`intake.strict: true` refuses the task even then. A `--fix-for` task follows the same rules; analyses, plans,
+webhooks, cron and release tasks are not checked. See [configuration](configuration.md).
 
 ## Metrics, overview and doctor
 
