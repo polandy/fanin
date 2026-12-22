@@ -59,9 +59,11 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
-	// AwaitsOwner marks a needs_owner holder whose gate is not green: a lanes project parks it and frees its lane
-	// (SCENARIOS CH-77).
+	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on and whose gate is not green: a
+	// lanes project parks it and frees its lane (SCENARIOS CH-77).
 	AwaitsOwner bool
+	// Queued marks a holder that waits for its own next run, such as a resumed one.
+	Queued bool
 }
 
 // Label names the PR for a reason line.
@@ -235,16 +237,24 @@ func prLabels(prs []OpenPR) string {
 }
 
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
-// continues a held PR (its own, or one it names by PR or branch) start whatever the counts. A high task passes the
+// continues a held PR (its own, or one it names by PR or branch) start whatever the counts, but in a lanes project a
+// holder waits for its lane (resumeInLane, SCENARIOS CH-77). A high task passes the
 // parked ceiling but not the active limit. In a serial project any other open PR refuses it, whatever its class or
 // priority (SCENARIOS CH-58), unless limits.Disjoint lets serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer parked
 // ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked; one that
 // waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
-	if fixLane || t.FixLane || t.Shape == ShapePlan || slices.ContainsFunc(prs, t.continues) {
+	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
-	if limits.Serial && len(prs) > 0 && len(limits.Lanes) > 0 {
+	lanes := limits.Serial && len(limits.Lanes) > 0
+	if lanes && slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID }) {
+		return resumeInLane(t, prs, limits)
+	}
+	if slices.ContainsFunc(prs, t.continues) {
+		return Admission{Admit: true}
+	}
+	if lanes && len(prs) > 0 {
 		return serialLanes(t, prs, limits)
 	}
 	if limits.Serial && len(prs) > 0 {
@@ -314,6 +324,18 @@ func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
 			continue
 		}
 		if !o.FixLane && limits.LaneOf(o.Lane) == lane {
+			return Admission{Wait: o, Serial: true, Lane: lane}
+		}
+	}
+	return Admission{Admit: true}
+}
+
+// resumeInLane admits holder t again when no other holder keeps its lane. A queued one and one that waits on the owner
+// never do, so two resumed holders cannot wait on each other (SCENARIOS CH-77).
+func resumeInLane(t Task, prs []OpenPR, limits Limits) Admission {
+	lane := limits.LaneOf(t.Lane)
+	for _, o := range prs {
+		if !t.continues(o) && !o.Queued && !o.AwaitsOwner && !o.FixLane && limits.LaneOf(o.Lane) == lane {
 			return Admission{Wait: o, Serial: true, Lane: lane}
 		}
 	}

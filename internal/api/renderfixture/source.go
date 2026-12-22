@@ -71,6 +71,11 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
 }
 
+// SuspectWaitsOf is empty: no fixture task waits on a fix.
+func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
+	return map[model.TaskID][]string{}, nil
+}
+
 func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error) {
 	out := map[model.TaskID]model.GateRecord{}
 	for _, r := range s.f.GateRecords {
