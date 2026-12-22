@@ -51,6 +51,8 @@ var (
 	resetRe         = regexp.MustCompile(`(?i)x-ratelimit-reset:?\s*(\d{9,})`)
 	// authMarkers are gh's answers to a login or token the forge refuses.
 	authMarkers = []string{"HTTP 401", "HTTP 403", "Bad credentials", "gh auth login"}
+	// straightQuotes folds the typographic quotes of gh's answers, so that one marker spelling matches both.
+	straightQuotes = strings.NewReplacer("\u2018", "'", "\u2019", "'", "\u201c", `"`, "\u201d", `"`)
 	// headMovedMarkers are gh's answers to a merge whose --match-head-commit is no longer the head.
 	headMovedMarkers = []string{"Head branch was modified", "xpected head sha didn't match"}
 	// mergePolicyMarkers are gh's answers to a merge the base branch's protection refuses.
@@ -219,11 +221,12 @@ func (c *Client) classify(ctx context.Context, op string, err error) error {
 	}
 	// The ExitError is not wrapped: its argv and stderr would reach callers unredacted.
 	tail := forge.BoundText(c.token.Scrub(exit.StderrTail))
+	match := straightQuotes.Replace(tail)
 	switch {
-	case containsAny(tail, rateLimitMarkers):
-		until := c.clock.Now().Add(rateLimitWait(tail, c.clock.Now()))
+	case containsAny(match, rateLimitMarkers):
+		until := c.clock.Now().Add(rateLimitWait(match, c.clock.Now()))
 		detail := fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)
-		if secondaryLimit(tail) {
+		if secondaryLimit(match) {
 			return &forge.RateLimitedError{Until: until, Detail: detail, Secondary: true}
 		}
 		c.backoff.Extend(until)
@@ -232,20 +235,20 @@ func (c *Client) classify(ctx context.Context, op string, err error) error {
 	case exit.Code < 0:
 		// A gh killed by a signal (a deploy restart) says nothing about the forge or the login.
 		return fmt.Errorf("%w: %s: killed by a signal (exit %d): %s", forge.ErrNetwork, op, exit.Code, tail)
-	case containsAny(tail, networkMarkers):
+	case containsAny(match, networkMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNetwork, op, exit.Code, tail)
-	case containsAny(tail, headMovedMarkers):
+	case containsAny(match, headMovedMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrHeadMoved, op, exit.Code, tail)
-	case containsAny(tail, mergePolicyMarkers):
+	case containsAny(match, mergePolicyMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrMergePolicy, op, exit.Code, tail)
-	case containsAny(tail, tokenScopeMarkers):
+	case containsAny(match, tokenScopeMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s; refresh the token with the workflow scope", forge.ErrTokenScope,
 			op, exit.Code, tail)
-	case containsAny(tail, notMergeableMarkers):
+	case containsAny(match, notMergeableMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s; merge the base into the branch and push", forge.ErrNotMergeable, op, exit.Code, tail)
-	case containsAny(tail, notFoundMarkers):
+	case containsAny(match, notFoundMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s", forge.ErrNotFound, op, exit.Code, tail)
-	case containsAny(tail, authMarkers):
+	case containsAny(match, authMarkers):
 		return fmt.Errorf("%w: %s: exit %d: %s; check that gh is authenticated (gh auth status)", forge.ErrAuth,
 			op, exit.Code, tail)
 	default:
