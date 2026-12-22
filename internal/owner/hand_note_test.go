@@ -259,7 +259,7 @@ func TestResumeWithoutNote(t *testing.T) {
 func TestNoteForBlocked(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		shape model.TaskShape
+		shape model.Shape
 		run   bool
 		want  string
 	}{
