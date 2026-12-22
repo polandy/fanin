@@ -2,10 +2,14 @@ package config
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 const (
@@ -85,6 +89,45 @@ func TestLoadPrices(t *testing.T) {
 				if !strings.Contains(err.Error(), s) {
 					t.Errorf("error %q does not name %q", err, s)
 				}
+			}
+		})
+	}
+}
+
+func TestExamplePrices(t *testing.T) {
+	cfg, err := Load(filepath.Join("..", "..", "config", "examples"))
+	if err != nil {
+		t.Fatalf("config/examples: %v", err)
+	}
+	tab := cfg.CostTable()
+	oneEach := model.TokenCount{Input: 1_000_000, CacheCreation: 1_000_000, CacheRead: 1_000_000, Output: 1_000_000}
+	launch := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	before := launch.Add(-time.Second)
+
+	for _, tc := range []struct {
+		name, model string
+		at          time.Time
+		want        float64
+		priced      bool
+	}{
+		{"OB-13_opus_alias_is_priced_by_the_5_6_row_from_its_day", modelOpus, launch, 29.2, true},
+		{"OB-13_sonnet_alias_is_priced_by_the_5_6_row_from_its_day", modelSonnet, launch, 14.6, true},
+		{"OB-13_an_old_opus_id_before_the_day_keeps_its_price", "claude-opus-5-5", before, 29.2, true},
+		{"OB-13_an_old_sonnet_id_before_the_day_keeps_its_price", "claude-sonnet-5-5", before, 14.6, true},
+		{"OB-13_a_5_6_id_before_its_day_is_unpriced", "claude-opus-5-6", before, 0, false},
+		{"OB-13_an_id_without_a_row_is_unpriced", "claude-mystery-1", launch, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := tab.USD(tc.model, tc.at, oneEach)
+			if ok != tc.priced || got != tc.want {
+				t.Errorf("USD(%s, %s) = %v, %v; want %v, %v", tc.model, tc.at, got, ok, tc.want, tc.priced)
+			}
+		})
+	}
+	for alias, want := range map[string]string{modelOpus: "claude-opus-5-6", modelSonnet: "claude-sonnet-5-6"} {
+		t.Run("OB-12_the_example_alias_"+alias+"_names_the_5_6_model", func(t *testing.T) {
+			if got := tab.Normalize(alias); got != want {
+				t.Errorf("Normalize(%s) = %q, want %q", alias, got, want)
 			}
 		})
 	}
