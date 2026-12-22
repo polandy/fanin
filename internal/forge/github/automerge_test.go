@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	verbMerge  = "merge"
-	flagSquash = "--squash"
-	flagAuto   = "--auto"
-	flagBody   = "--body"
+	verbMerge   = "merge"
+	flagSquash  = "--squash"
+	flagAuto    = "--auto"
+	flagBody    = "--body"
+	flagSubject = "--subject"
 )
 
 var _ forge.AutoMerges = (*github.Client)(nil)
