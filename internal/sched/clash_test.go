@@ -36,6 +36,9 @@ type fakeClashes struct {
 	fail error
 	// baseFail is the error BaseFiles answers when set.
 	baseFail error
+	// lateReads makes clashRig hold the reads through late, which runs in each AddedFiles call before it answers.
+	lateReads bool
+	late      func()
 }
 
 type clashPost struct {
@@ -47,6 +50,12 @@ type clashPost struct {
 
 func (f *fakeClashes) AddedFiles(_ context.Context, _ config.Project, pr int) ([]string, error) {
 	offLoop("Clashes.AddedFiles")
+	f.mu.Lock()
+	late := f.late
+	f.mu.Unlock()
+	if late != nil {
+		late()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.reads == nil {
@@ -95,6 +104,9 @@ func clashRig(t *testing.T, fc *fakeClashes) (*mergeRig, []model.Run) {
 	t.Helper()
 	r := newMergeRig(t, mergeConfig())
 	r.clashes = fc
+	if fc.lateReads {
+		fc.late = r.late
+	}
 	r.start()
 	runs := r.readyAll([]model.TaskID{"a1", "a2"}, prNumber, prSecond)
 	r.quiet() // the background gate-time reads end before a test sets the clashing files
@@ -255,9 +267,11 @@ func TestClashNotDelivered(t *testing.T) {
 func TestClashMergeBackstop(t *testing.T) {
 	t.Run("CH-37_a_merge_that_would_clash_goes_red_and_merges_nothing", func(t *testing.T) {
 		fc := newFakeClashes()
+		fc.lateReads = true
 		r, _ := clashRig(t, fc)
 		fc.set(prNumber, adrEarly)
 		fc.set(prSecond, adrLater)
+		r.movedOn()
 		r.goMerge("a2")
 		var failed clashPost
 		r.until(func() bool {

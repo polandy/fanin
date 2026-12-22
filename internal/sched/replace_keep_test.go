@@ -127,19 +127,20 @@ func TestScopeReplacementNarrows(t *testing.T) {
 func TestReplacementContinuesTheSalvagedWork(t *testing.T) {
 	t.Run("SP-36_the_replaced_run's_work_is_pushed_to_a_wip_branch_before_the_replacement_starts_on_it", func(t *testing.T) {
 		r, run := replaceRig(t, widenConfig(), plainFiles, nil)
-		hold := make(chan struct{})
-		r.bw.mu.Lock()
-		r.bw.pushed, r.bw.hold = true, hold
-		r.bw.mu.Unlock()
+		begin, release := r.bw.holdSalvage()
 		r.askScope(run, plainFiles)
 		repl := r.onlyReplacement()
-		r.until(func() bool { return len(r.bw.salvaged()) == 1 })
+		r.quiet()
+		r.until(func() bool {
+			defer begin() // after a first check: the held push wakes no loop step
+			return len(r.bw.salvaged()) == 1
+		})
 		r.quiet()
 		r.quiet()
 		if runs := r.runs(repl.ID); len(runs) != 0 {
 			t.Errorf("replacement runs = %+v while the salvage runs, want none", runs)
 		}
-		close(hold)
+		release()
 		r.until(r.runIn(RunID(repl.ID, 1), model.RunWorking))
 		r.wt.mu.Lock()
 		a1Tree := r.wt.trees[0].Path
