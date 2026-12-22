@@ -255,6 +255,8 @@ type Project struct {
 	DefaultAllowedPaths []string `yaml:"default_allowed_paths,omitempty"`
 	// ScopeSharedPaths are exact files any task may tighten without owning them (SCENARIOS SC-34, SC-35).
 	ScopeSharedPaths []string `yaml:"scope_shared_paths,omitempty"`
+	// ScopeCompanions let fanind widen onto a file another started task holds (SCENARIOS SC-37).
+	ScopeCompanions []ScopeCompanion `yaml:"scope_companions,omitempty"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
 	AutoAnswer      bool     `yaml:"auto_answer"`
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`

@@ -276,9 +276,9 @@ func (r *mergeRig) reconciledLate() (late, other int) {
 	return late, other
 }
 
-// see SCENARIOS SC-37
+// see SCENARIOS SC-40
 func TestGatingTaskLateResult(t *testing.T) {
-	t.Run("SC-37_a_late_done_pr_of_a_gating_task_is_adopted_once", func(t *testing.T) {
+	t.Run("SC-40_a_late_done_pr_of_a_gating_task_is_adopted_once", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.withOwner()
 		r.start()
@@ -303,7 +303,7 @@ func TestGatingTaskLateResult(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-37_an_adopted_pr_merges_once_its_gate_is_green", func(t *testing.T) {
+	t.Run("SC-40_an_adopted_pr_merges_once_its_gate_is_green", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.withOwner()
 		r.start()
@@ -321,7 +321,7 @@ func TestGatingTaskLateResult(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-37_a_late_result_of_another_kind_on_a_gating_task_changes_nothing", func(t *testing.T) {
+	t.Run("SC-40_a_late_result_of_another_kind_on_a_gating_task_changes_nothing", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.withOwner()
 		r.start()
@@ -348,7 +348,7 @@ func TestGatingTaskLateResult(t *testing.T) {
 		}
 	})
 
-	t.Run("SC-37_a_store_error_while_adopting_is_returned_and_leaves_the_result", func(t *testing.T) {
+	t.Run("SC-40_a_store_error_while_adopting_is_returned_and_leaves_the_result", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.start()
 		run := r.gatingLate(donePR)
@@ -375,9 +375,9 @@ func lateStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 	return r, func() model.Run { return r.gatingLate(donePR) }
 }
 
-// see SCENARIOS SC-37
+// see SCENARIOS SC-40
 func TestGatingTaskLateResultFaults(t *testing.T) {
-	t.Run("SC-37_each_unreadable_or_unwritable_store_call_of_the_adoption_fails_the_pass", func(t *testing.T) {
+	t.Run("SC-40_each_unreadable_or_unwritable_store_call_of_the_adoption_fails_the_pass", func(t *testing.T) {
 		n := stepSweep(t, lateStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.reconcileGaps(ctx, r.alpha(), a.task, a.runs, nil, false, false)
 		})

@@ -57,7 +57,7 @@ func adoptReported(ctx context.Context, tx *store.Tx, id model.RunID, pr int) er
 
 // adoptReportedLate is the safety net for a running or gating task whose live run is reported, no question is open
 // and a late result came after the report: a done_pr is adopted, anything else asks the owner of a running
-// task once and is left alone on a gating one (SCENARIOS SC-20, SC-37).
+// task once and is left alone on a gating one (SCENARIOS SC-20, SC-40).
 func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
 	asked bool) error {
 	if asked || t.State != model.TaskRunning && t.State != model.TaskGating || len(runs) == 0 {

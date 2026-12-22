@@ -33,7 +33,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - A red `fanin/scope` on a reported PR head whose outside files pass fanind's widening rule is widened by fanind
   itself: every path an exact file (no glob, no directory), none under `quality.guard_paths` or a forge workflow
   directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another started task's
-  `allowed_paths`, at most 10 self-widened files per task in all, at most 20 entries, and
+  `allowed_paths` unless it is a companion of the task's own change (SC-37, SC-38), at most 10 self-widened files per
+  fix round (SC-39), at most 20 entries, and
   `projects.<p>.scope_auto_widen` on (default true). fanind widens like `fanin task scope --add`, logs
   `scope_widened` with actor `fanind` and the files, records one decision taken by `fanind`, posts `fanin/scope`
   again on the current head and goes on with the gate: no worker run, no question.
@@ -104,7 +105,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 - Source: —. Test: `internal/scope/scope_test.go`, `internal/intake/intake_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-14**
-- A scope refusal because the files lie in another open task's `allowed_paths` (a worker's scope question, or a
+- A scope refusal because the files lie in another open task's `allowed_paths` and are no companions (SC-37, SC-38; a worker's scope question, or a
   `blocked` report whose `widen_paths` a push was refused on) where every file lies in the `allowed_paths` of other
   open tasks of the project replaces the task in one transaction: a replacement with the same prompt plus a line
   naming the owning tasks, the original's `after` (never the owning tasks, SC-26), `allowed_paths` the task's list
@@ -232,7 +233,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   task (its question answered `Widen allowed_paths` by `fanin`, a blocked run nudged on), and each holder gains an
   `after` on the task in the same transaction, its `allowed_paths` unchanged; the decision's reason names the
   holders. No replacement is queued and the task is not canceled. A holder that is running (or paused, waiting for
-  the owner, or with a PR) keeps the refusal, and the replacement of SC-14 stays.
+  the owner, or with a PR) keeps the refusal, and the replacement of SC-14 stays, unless the files are companions
+  (SC-37, SC-38).
 - Source: owner task fanin-1025 (2026-12-15: honeycomb-437 and honeycomb-440 were replaced for paths held only by
   queued tasks; 440's work was done). Test: `internal/sched/scope_holder_test.go`. Mark: CHANGES (C-LOOP).
 
@@ -248,7 +250,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   a glob or directory that may cover one is protected too. One protected path among many keeps the question open and
   its text names the protected paths; a recommendation to keep the scope is never answered by fanind, and a scope question fanind raised itself after a
   refusal (SC-5, SC-11) is never weighed again. A path in
-  another open task's scope keeps the SC-14 and SC-29 rules; paths are repo-relative, so another project's files
+  another open task's scope keeps the SC-14, SC-29, SC-37 and SC-38 rules; paths are repo-relative, so another project's files
   cannot be named.
 - Source: owner task fanin-1007 (2026-12-15: cases fanin-577, honeycomb-453, fanin-485). Test:
   `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`, `internal/store/question_test.go`.
@@ -262,7 +264,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   alike, fanind widens the task itself (SC-29): `scope_widened` by `fanind`, one decision, the question answered by
   `fanin`, no owner question and no replacement tried. The holders whose globs cover a file gain an `after` on the
   task; a task whose glob only shares a prefix with an exact file holds none of it and gains nothing. A holder with
-  a run, a pushed branch or a PR keeps the owner question and the high-priority task is not canceled; a protected
+  a run, a pushed branch or a PR keeps the owner question (but for companions, SC-37, SC-38) and the high-priority task is not canceled; a protected
   path keeps it and the text names the path. A brace pattern in `widen_paths` or in the question's text
   (`config-effective-{alpha,beta}.{json,yaml}.golden`) is stored expanded, never as a literal path; a nested or
   unbalanced one is dropped, and a question with no path left is refused.
@@ -276,8 +278,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `docs/dev/**` and `docs/user/**` files only (`docs/dev/spec/sweep.md`, `docs/dev/scenarios/SW-sweep.md`), in a project
   with `scope_auto_widen` off or on.
 - Then: fanind widens the task itself (SC-4): `scope_widened` by `fanind`, one decision taken by `fanind`, no owner
-  question. A request with a workflow, CI, guard or secret file, a glob, or a file another open task holds still
-  raises the scope question. An open scope question never also raises the
+  question. A request with a workflow, CI, guard or secret file, a glob, or a file another started task holds
+  that is no companion (SC-37, SC-38) still raises the scope question. An open scope question never also raises the
   `parked` question for the same fix-lane task: one question per cause.
 - Source: owner task fanin-1041 (2026-12-16: fix-lane task 945 asked about two doc files and was parked with a second
   "unpark?" question). Test: `internal/scope/widen_test.go`, `internal/sched/scope_widen_test.go`,
@@ -332,6 +334,44 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `internal/prompt/prompt_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-37**
+- Given: a project with `scope_companions: [{when: internal/config/**, allow: config/schema/**}]` and a task owning
+  `internal/config/` that asks, by a scope question, a refused push or a red `fanin/scope`, for an exact schema file a
+  started task holds ([spec](../spec/gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)).
+- Then: fanind widens the task itself (SC-4) with one decision that names the rule; the holder keeps its
+  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint`. A
+  file the task came to own while fanind read the base passes without a second widening or decision, also when that
+  read failed: the question is answered, a blocked worker nudged on. A `when` that matches nothing the
+  task owns, or one held file without a rule, is refused as before; a protected, guard or workflow file in the request
+  keeps all of it a question. A store error rolls the widening back. A rule whose
+  `allow` can reach a guarded path or one on the owner-path list is a config error naming the key, the glob and the
+  fix; a reload applies new rules at once.
+- Source: owner task fanin-1104 (2026-12-22: 96 tasks in 14 days asked about predictable companions). Test:
+  `internal/scope/companion_test.go`, `internal/owner/companion_test.go`, `internal/sched/scope_companion_test.go`,
+  `internal/config/companion_test.go`, `internal/pathglob/meet_test.go`. Mark: CHANGES (C-LOOP, C-CONFIG).
+
+**SC-38**
+- Given: a task that asks for an exact file a started task holds, and no `scope_companions` rule for it.
+- Then: it passes like SC-37 when an open blocker of the newest review of the task's own PR names it
+  (`review_blocker`), it is the test file of an owned file (`test_sibling`), it is missing on the base in a directory
+  where the task owns an existing file (`new_file`), or it lies under `docs/user/`, `docs/dev/spec/` or
+  `docs/dev/scenarios/` and the task owns a code file (`own_docs`). A file only the worker's request names, one a
+  blocker of an older review names, a path the base already has and a doc of a task without code are refused as
+  before. A protected, guard or workflow file, and one on the owner-path list, goes to the owner. A review result, base
+  tree or owner-path list that cannot be read refuses the pass, tries no replacement and leaves the question open.
+- Source: owner task fanin-1104. Test: `internal/scope/companion_test.go`, `internal/owner/companion_test.go`,
+  `internal/sched/scope_companion_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-39**
+- Given: a task fanind widened by 10 files on its own.
+- Then: the 11th file of the same fix round is refused (`more than 10 files of this task on its own in this round`). The
+  first red gate verdict or not-ready review on a new head starts the count at 0; a repeated verdict on that head, a
+  ready review and a daemon restart do not. The cap of 20 entries still refuses across rounds
+  ([spec](../spec/gate.md#the-cap-counts-per-fix-round-scenarios-sc-39)).
+- Source: owner task fanin-1104 (2026-12-22: a task with several review rounds stopped at 10 files the review had
+  named). Test: `internal/owner/companion_test.go`, `internal/store/scope_widen_test.go`,
+  `internal/scope/companion_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-40**
 - Given: a gating task whose live run is `reported`, with no open question and a `late_result` newer than its report.
 - Then: the reconciliation pass adopts a late `done_pr` once (as SC-20 does for a running task), so the PR merges once
   its gate is green. A late result of any other kind asks nobody and changes nothing. A store error while adopting is

@@ -118,7 +118,7 @@ transaction with the repair where the repair is a store write:
   `working`, `late done_pr adopted`) and stores the PR as its result, so the usual `result_reported` handling gates
   it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
   reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
-- A gating task in the same position (SC-37), e.g. a run that reported `blocked` and whose PR head moved the task into
+- A gating task in the same position (SC-40), e.g. a run that reported `blocked` and whose PR head moved the task into
   the gate: a late `done_pr` with its `pr` attr is adopted in the same way, once, and the gate goes on. The owner is
   never asked for a late result of a gating task: any other kind changes nothing and records nothing. While the task
   has an open question the late result waits; the pass after the answer adopts it.

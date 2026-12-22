@@ -70,6 +70,15 @@ settings:
   unknown_status_limit: 30m0s # default
   loop_stall_after: 30m0s # default
   scope_auto_widen: true # default
+  scope_companions: # projects/alpha.yaml:18
+    - when: internal/config/**
+      allow: config/schema/**
+    - when: internal/config/**
+      allow: cmd/**/testdata/**
+    - when: cmd/**
+      allow: cmd/**/testdata/**
+    - when: internal/**
+      allow: cmd/**/*_integration_test.go
   auto_answer: true # default
   auto_answer_grace: 5m0s # default
   gate:
