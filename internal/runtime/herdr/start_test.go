@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -39,6 +40,21 @@ func TestStart(t *testing.T) {
 		}
 		if diff := cmp.Diff([]time.Duration{shellPause, check}, waits); diff != "" {
 			t.Errorf("waits (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SF-63_the_local_host_starts_without_a_machine_flag", func(t *testing.T) {
+		f := newFixture(t)
+		f.setup()
+		f.runner.Expect(startArgv, testutil.Reply{})
+		f.runner.Expect(promptArgv, testutil.Reply{})
+		f.runner.Expect(getArgv, testutil.Reply{Stdout: working})
+		f.runner.Expect(inputArgv, testutil.Reply{Stdout: sentBox})
+		s := spec
+		s.Host = model.LocalHost
+
+		if _, _, err := f.start(t, s); err != nil {
+			t.Fatalf("Start: %v", err)
 		}
 	})
 
