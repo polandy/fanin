@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -62,6 +63,9 @@ func newPusher(t *testing.T, runs PushRuns, d Deliverer) *Pusher {
 // pusherDeps fills the collaborators a case does not set with a readable worktree and an empty store.
 func pusherDeps(t *testing.T, d PusherDeps) PusherDeps {
 	t.Helper()
+	if d.Guard == nil {
+		d.Guard = &fakeGuard{}
+	}
 	if d.Worktree == nil {
 		d.Worktree = fixedTree(pushTree, true, nil)
 	}
@@ -109,6 +113,64 @@ func TestRH37PushHandsTheRunBranchToTheDeliverer(t *testing.T) {
 		Branch: pushRunBr, Title: "feat: x", Body: pushWhy}}
 	if diff := cmp.Diff(want, d.got); diff != "" {
 		t.Errorf("RH-37: delivery (-want +got):\n%s", diff)
+	}
+}
+
+// fakeGuard records the worktree of each check and answers err.
+type fakeGuard struct {
+	err error
+	got []string
+}
+
+func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) error {
+	f.got = append(f.got, tree)
+	return f.err
+}
+
+// see SCENARIOS RH-22
+func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
+	refusal := fmt.Errorf("%w: verify fail at step test", faninmcp.ErrPushRefused)
+	broken := errors.New("store is locked")
+	cases := []struct {
+		name       string
+		guard      error
+		noTree     bool
+		refused    bool
+		mention    string
+		checked    []string
+		deliveries int
+	}{
+		{name: "guard_passes", checked: []string{pushTree}, deliveries: 1},
+		{name: "guard_refuses", guard: refusal, refused: true, mention: "verify fail at step test", checked: []string{pushTree}},
+		{name: "guard_fails", guard: broken, refused: true, mention: broken.Error(), checked: []string{pushTree}},
+		{name: "no_worktree", noTree: true, refused: true, mention: "no worktree"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, g := okDeliverer(), &fakeGuard{err: tc.guard}
+			deps := PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: d, Guard: g,
+				Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}
+			if tc.noTree {
+				deps.Worktree = fixedTree("", false, nil)
+			}
+			p, err := NewPusher(pusherDeps(t, deps))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
+				t.Fatalf("RH-22: Push = %v, want refused %t", err, tc.refused)
+			}
+			if tc.refused && !strings.Contains(err.Error(), tc.mention) {
+				t.Errorf("RH-22: message %q does not name %q", err, tc.mention)
+			}
+			if diff := cmp.Diff(tc.checked, g.got); diff != "" {
+				t.Errorf("RH-22: guard checks (-want +got):\n%s", diff)
+			}
+			if len(d.got) != tc.deliveries {
+				t.Errorf("RH-22: %d deliveries, want %d", len(d.got), tc.deliveries)
+			}
+		})
 	}
 }
 
@@ -335,6 +397,7 @@ func TestNewPusherNeedsEveryDep(t *testing.T) {
 		"no_worktree":  func(d *PusherDeps) { d.Worktree = nil },
 		"no_heads":     func(d *PusherDeps) { d.Heads = nil },
 		"no_store":     func(d *PusherDeps) { d.Store = nil },
+		"no_guard":     func(d *PusherDeps) { d.Guard = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := pusherDeps(t, PusherDeps{Runs: fakePushRuns{}, Config: config.Config{}, Deliverer: NoDeliverer{}})

@@ -50,12 +50,27 @@ func (d *countingDeliverer) Deliver(context.Context, sched.PushRequest) (faninmc
 	return faninmcp.PushAnswer{Pushed: "c0ffee", PR: 12, URL: pushRoutePRURL, Opened: true}, nil
 }
 
+// guardAnswer is a push guard answering err.
+type guardAnswer struct{ err error }
+
+func (g guardAnswer) Check(context.Context, config.Project, model.RunID, string, string) error {
+	return g.err
+}
+
 func newPushServer(t *testing.T, d sched.Deliverer) string {
+	t.Helper()
+	return newGuardedPushServer(t, d, guardAnswer{})
+}
+
+func newGuardedPushServer(t *testing.T, d sched.Deliverer, g sched.PushGuard) string {
 	t.Helper()
 	st := storetest.Open(t, clock.NewManual(t0))
 	p, err := sched.NewPusher(sched.PusherDeps{Runs: tokenRuns{}, Store: st, Heads: sched.GitBranchWork{},
-		Worktree: sched.WorktreeOf(st),
-		Config:   config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
+		Guard: g,
+		Worktree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return "/srv/worktrees/alpha-t1", true, nil
+		},
+		Config: config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +162,17 @@ func TestRH35PushRoute(t *testing.T) {
 		status, e := postPush(t, newPushServer(t, d), runToken, ok)
 		if status != http.StatusBadGateway || e.Code != wire.CodeDeliveryFailed || !strings.Contains(e.Message, "connection refused") {
 			t.Errorf("POST push = %d %+v, want 502 delivery_failed with the cause", status, e)
+		}
+	})
+	t.Run("RH-22_refusing_guard_is_403_with_the_outcome", func(t *testing.T) {
+		d := &countingDeliverer{}
+		refusal := fmt.Errorf("%w: verify fail at step test (exit 2)", faninmcp.ErrPushRefused)
+		status, e := postPush(t, newGuardedPushServer(t, d, guardAnswer{refusal}), runToken, ok)
+		if status != http.StatusForbidden || e.Code != wire.CodeForbidden || !strings.Contains(e.Message, "verify fail at step test") {
+			t.Errorf("POST push = %d %+v, want 403 with the outcome", status, e)
+		}
+		if d.calls != 0 {
+			t.Errorf("Deliverer called %d times, want none", d.calls)
 		}
 	})
 	t.Run("RH-35_stale_run_is_409", func(t *testing.T) {
