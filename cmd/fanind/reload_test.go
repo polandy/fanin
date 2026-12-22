@@ -109,7 +109,7 @@ func TestDaemonReload(t *testing.T) {
 		if err != nil || !strings.Contains(ack.Detail, "projects.gamma added") {
 			t.Fatalf("ConfigReload = %+v, %v; want the added project", ack, err)
 		}
-		if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projectGamma, Task: "first"}); err != nil {
+		if _, err := c.AddTask(ctx, wire.TaskRequest{Project: projectGamma, Task: "first", AcceptWarnings: true}); err != nil {
 			t.Errorf("AddTask after the reload: %v", err)
 		}
 		snap, err := c.Snapshot(ctx)

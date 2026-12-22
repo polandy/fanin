@@ -49,7 +49,7 @@ func startEditAPI(t *testing.T) (*store.Store, *client.Client, *client.Client) {
 
 func addEditable(t *testing.T, c *client.Client) wire.Task {
 	t.Helper()
-	got, err := c.AddTask(context.Background(), wire.TaskRequest{Project: projAlpha, Task: editText})
+	got, err := c.AddTask(context.Background(), wire.TaskRequest{AcceptWarnings: true, Project: projAlpha, Task: editText})
 	if err != nil {
 		t.Fatalf("AddTask: %v", err)
 	}
@@ -112,7 +112,7 @@ func TestPatchTaskRefusalsIN8IN10(t *testing.T) {
 		t.Fatalf("CreateRun: %v", err)
 	}
 	a := addEditable(t, owner)
-	b, err := owner.AddTask(ctx, wire.TaskRequest{Project: projAlpha, Task: editText, After: []string{a.ID}})
+	b, err := owner.AddTask(ctx, wire.TaskRequest{AcceptWarnings: true, Project: projAlpha, Task: editText, After: []string{a.ID}})
 	if err != nil {
 		t.Fatalf("AddTask: %v", err)
 	}

@@ -100,7 +100,7 @@ bin/fanind --config ./fanin-config &          # logs "fanind: serving"
 
 export FANIN_CONFIG=./fanin-config FANIN_URL=http://127.0.0.1:7420 FANIN_TOKEN=$FANIN_OWNER_TOKEN
 bin/fanin doctor                              # herdr, forge login, branch protection, models
-bin/fanin task add --project myapp --task "add a --version flag"
+bin/fanin task add --accept-warnings --project myapp --task "add a --version flag"  # a short task needs the flag
 bin/fanin status                              # one line per project
 bin/fanin overview                            # what is next, waiting for you, ready for go
 ```

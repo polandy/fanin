@@ -213,7 +213,7 @@ Settings, in a project file or under `defaults`:
 | `shared_red_min_prs` | int ≥ 0 | `2` | open PRs red on one cause key that open a branches ci hold with one fix; 0 is off (FX-3) |
 | `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
 | `default_allowed_paths` | list of scope paths | none | `allowed_paths` of an owner task queued without `allowed_paths`; validated as `--allow` is (`pathglob.Validate`); live, later tasks only ([intake](intake.md#default-scope-scenarios-in-22-to-in-23), IN-22, IN-23) |
-| `intake.strict` | bool | `false` | any thin-task finding refuses the task with the list instead of queueing it with warnings (IN-15) |
+| `intake.strict` | bool | `false` | a thin-task finding refuses the task even with `accept_warnings` (IN-15, IN-26) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |
 | `return_slots` | int ≥ 0 | `0` | slots past `max_parallel` only gate returns use; new work never takes them; sized from `return_slot_wait_p50`/`p85` (CH-54) |
 | `serial` | bool | `false` | one task at a time through its merge: a task with an open PR or a live run (asking, parked, gating, in a fix round) holds the project until it merges, is canceled or ends; only its continuation, a plan task and the fix lane start beside it, a `high` task too waits ([sched](sched-admission.md#serial-projects-ch-58-ch-59), CH-58) |

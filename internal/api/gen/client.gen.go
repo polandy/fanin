@@ -2579,6 +2579,9 @@ type TaskMilestoneRequest struct {
 
 // TaskRequest TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
 type TaskRequest struct {
+	// AcceptWarnings Queue the task despite its thin-task findings; intake.strict still refuses (SCENARIOS IN-26).
+	AcceptWarnings *bool `json:"accept_warnings,omitempty"`
+
 	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
 	After *[]string `json:"after,omitempty"`
 
@@ -2591,6 +2594,9 @@ type TaskRequest struct {
 
 	// Branch Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
 	Branch *string `json:"branch,omitempty"`
+
+	// DryRun Answer the TaskCheck of the request and queue nothing (SCENARIOS IN-27).
+	DryRun *bool `json:"dry_run,omitempty"`
 
 	// FixFor FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor *string `json:"fix_for,omitempty"`
@@ -4219,7 +4225,7 @@ type ClientInterface interface {
 
 	// PostTasksWithBody Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4228,7 +4234,7 @@ type ClientInterface interface {
 
 	// PostTasks Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6170,7 +6176,7 @@ func (c *Client) GetTasks(ctx context.Context, params *GetTasksParams, reqEditor
 
 // PostTasksWithBody Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes any type of body and a specified content type.
 //
@@ -6189,7 +6195,7 @@ func (c *Client) PostTasksWithBody(ctx context.Context, contentType string, body
 
 // PostTasks Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12863,7 +12869,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksWithBodyWithResponse Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12872,7 +12878,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksWithResponse Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17447,6 +17453,8 @@ func (r GetTasksResponse) ContentType() string {
 type PostTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskCheck
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Task
 	// JSON400 the response for an HTTP 400 `application/json` response
@@ -17459,6 +17467,11 @@ type PostTasksResponse struct {
 	JSON500 *Error500
 	// JSON503 the response for an HTTP 503 `application/json` response
 	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksResponse) GetJSON200() *TaskCheck {
+	return r.JSON200
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -20844,7 +20857,7 @@ func (c *ClientWithResponses) GetTasksWithResponse(ctx context.Context, params *
 
 // PostTasksWithBodyWithResponse Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20859,7 +20872,7 @@ func (c *ClientWithResponses) PostTasksWithBodyWithResponse(ctx context.Context,
 
 // PostTasksWithResponse Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -24684,6 +24697,13 @@ func ParsePostTasksResponse(rsp *http.Response) (*PostTasksResponse, error) {
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest Task
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
