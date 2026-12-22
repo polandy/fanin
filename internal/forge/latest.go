@@ -18,7 +18,7 @@ func LatestPerCheck(checks []Check) []Check {
 		newestRun[c.Workflow] = max(newestRun[c.Workflow], c.RunID)
 	}
 	for i, c := range checks {
-		if c.Expected {
+		if c.Expected || neverExpanded(c, newestRun[c.Workflow]) {
 			continue
 		}
 		j, seen := best[key(c)]
@@ -28,7 +28,7 @@ func LatestPerCheck(checks []Check) []Check {
 	}
 	out := make([]Check, 0, len(best))
 	for i, c := range checks {
-		if c.Expected || best[key(c)] == i && !neverExpanded(c, newestRun[c.Workflow]) {
+		if j, kept := best[key(c)]; c.Expected || kept && j == i {
 			out = append(out, c)
 		}
 	}
