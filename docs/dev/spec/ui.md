@@ -713,12 +713,15 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
   No service worker: the UI needs the daemon, so offline has nothing to show (decision E-M6).
 
-## Update banner (SCENARIOS UI-R61 to UI-R63)
+## Update banner (SCENARIOS UI-R61 to UI-R64)
 
 An open tab or installed app keeps the old script after a deploy; with no service worker (E-M6), `update.js` notices it.
 
-- **Build.** The `version` and `commit` of `GET /api/v1/health`. The first readable one is the page's. A build with an
-  empty `commit` or `unknown` is not a build to compare; a `dev` version with a real commit is.
+- **Build.** The `version` and `commit` of `GET /api/v1/health`. When that public answer has no `commit`, they come from
+  the owner route `GET /api/v1/health/detail`, read with the page's session; where there is no such route (404), the
+  public `version` stands alone. The first readable one is the page's,
+  and the footer shows it, the version alone when it has no `commit`. A build with a missing or empty `commit` or
+  `unknown` is not a build to compare; a `dev` version with a real commit is.
 - **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
   and on the page's one-second tick (no own timer). A hidden tab reads nothing.
 - **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
