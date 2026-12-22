@@ -238,12 +238,15 @@ decision and links the spec section it changed.
 - An item that says `no spec impact: <reason>` (any case, a non-empty reason) is a decision that changes nothing a spec
   states; it passes without a spec change, and whether the reason holds is the reviewer's judgement (OC-68).
 - The run's recorded decisions (SCENARIOS OC-68): fanind reads the task's `fanin_decide` decisions that are not
-  overturned or void (`store.TaskDecisions`) into `Request.Decisions` and lists their questions in the prompt under
-  `Decisions recorded with fanin_decide`, for the reviewer to check each against the PR's spec change. When the
-  section has fewer items than the run recorded decisions (also no section at all), fanind adds one entry "N decisions
-  recorded with fanin_decide, M named under Decisions (self): <questions>" to the missing list, so the same
-  `fanind-decision-spec` blocker turns a ready verdict into not ready. One item per recorded decision is the rule;
-  fanind does not match item text against the question.
+  overturned or void (`store.TaskDecisions`), keeps the worker's (a row with `decided_by` `fanind`, such as a scope
+  widening, is not one) and counts records with the same question and choice (the chosen option's label) once, so a record repeated per head adds
+  nothing and one question with two choices stays two. Their questions go into `Request.Decisions` and the prompt under
+  `Decisions recorded with fanin_decide`, for the reviewer to check each against the PR's spec change. When the section
+  has fewer items than that (also no section at all), fanind adds one entry "N decisions recorded with fanin_decide, M
+  named under Decisions (self); not found there (candidates): <questions>" to the missing list, so the same
+  `fanind-decision-spec` blocker turns a ready verdict into not ready, and its comment and the worker's nudge carry the
+  candidates. The candidates are the questions no item quotes (case and spacing ignored, one question per item): help
+  for the worker only. The count alone decides; fanind does not match item text against questions for the verdict.
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.

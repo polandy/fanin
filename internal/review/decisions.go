@@ -106,13 +106,36 @@ func undocumented(decisions, files []string) []string {
 }
 
 // unlisted is the missing entry for the run's recorded decisions when the body names fewer than were recorded; ""
-// when every one has an item (SCENARIOS OC-68).
+// when the count suffices (SCENARIOS OC-68).
 func unlisted(recorded, items []string) string {
 	if len(recorded) <= len(items) {
 		return ""
 	}
-	return fmt.Sprintf("%d decisions recorded with fanin_decide, %d named under Decisions (self): %s", len(recorded),
-		len(items), strings.Join(recorded, "; "))
+	return fmt.Sprintf("%d decisions recorded with fanin_decide, %d named under Decisions (self); not found there "+
+		"(candidates): %s", len(recorded), len(items), strings.Join(unnamed(recorded, items), "; "))
+}
+
+// unnamed are the recorded questions no item quotes, each item naming at most one; a hint, never the verdict.
+func unnamed(recorded, items []string) []string {
+	free := make([]string, len(items))
+	for i, it := range items {
+		free[i] = normalized(it)
+	}
+	var out []string
+	for _, q := range recorded {
+		i := slices.IndexFunc(free, func(it string) bool { return strings.Contains(it, normalized(q)) })
+		if i < 0 {
+			out = append(out, q)
+			continue
+		}
+		free = slices.Delete(free, i, i+1)
+	}
+	return out
+}
+
+// normalized is s in lower case with single spaces.
+func normalized(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
 }
 
 // writeDecisionSpecs adds the run's recorded decisions and the PR body's decisions that link no changed spec
