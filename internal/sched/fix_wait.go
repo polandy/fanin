@@ -77,21 +77,12 @@ func joinFixLane(ctx context.Context, tx *store.Tx, ids []model.TaskID) error {
 		if err != nil {
 			return err
 		}
-		next := t.After
-		if t.Superseded() {
-			next = []model.TaskID{t.SupersededBy}
-		} else if t.State.Terminal() || t.State == model.TaskPostMerge {
-			return nil
-		}
-		if t.DuplicateOf != "" {
-			next = []model.TaskID{t.DuplicateOf}
-		}
-		for _, o := range next {
+		for _, o := range awaitedBy(t) {
 			if err := join(o); err != nil {
 				return err
 			}
 		}
-		if t.State.Terminal() || t.FixLane || t.DuplicateOf != "" {
+		if ended(t) || t.FixLane || t.DuplicateOf != "" {
 			return nil
 		}
 		_, _, err = tx.EnterFixLane(ctx, id, t.Prompt != "", model.CauseOfText("", t.Title+"\n"+t.Prompt), true)
@@ -104,6 +95,22 @@ func joinFixLane(ctx context.Context, tx *store.Tx, ids []model.TaskID) error {
 	}
 	return nil
 }
+
+// awaitedBy lists the tasks whose end lets t start: its replacement, the task it duplicates or its after waits.
+func awaitedBy(t model.Task) []model.TaskID {
+	switch {
+	case t.Superseded():
+		return []model.TaskID{t.SupersededBy}
+	case ended(t):
+		return nil
+	case t.DuplicateOf != "":
+		return []model.TaskID{t.DuplicateOf}
+	}
+	return t.After
+}
+
+// ended reports whether t needs no further run: it is terminal or merged.
+func ended(t model.Task) bool { return t.State.Terminal() || t.State == model.TaskPostMerge }
 
 // waitedOnFix reports whether the events of task id hold a fix wait for one of fixes, or one for key whose fix merged.
 func (s *Scheduler) waitedOnFix(ctx context.Context, id model.TaskID, tasks []model.Task, fixes []model.TaskID,

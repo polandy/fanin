@@ -340,16 +340,14 @@ func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, tas
 // parkAfter queues task again with the waits after, ends run and records task_resumed with detail, in one
 // transaction with also, then closes the run's pane; a gating task passes through running.
 func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.Task, run model.Run,
-	after []model.TaskID, detail string, also ...func(ctx context.Context, tx *store.Tx) error) error {
+	after []model.TaskID, detail string, also ...txWrite) error {
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
 		return err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		for _, write := range also {
-			if err := write(ctx, tx); err != nil {
-				return err
-			}
+		if err := writeAll(ctx, tx, also); err != nil {
+			return err
 		}
 		if err := tx.SetTaskAfter(ctx, task.ID, after); err != nil {
 			return err
@@ -377,6 +375,19 @@ func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.
 	s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
 	if run.Worker.Pane != "" {
 		s.closePane(ctx, p, run)
+	}
+	return nil
+}
+
+// txWrite is a write that joins another's transaction.
+type txWrite func(ctx context.Context, tx *store.Tx) error
+
+// writeAll runs writes in order and stops at the first error.
+func writeAll(ctx context.Context, tx *store.Tx, writes []txWrite) error {
+	for _, write := range writes {
+		if err := write(ctx, tx); err != nil {
+			return err
+		}
 	}
 	return nil
 }
