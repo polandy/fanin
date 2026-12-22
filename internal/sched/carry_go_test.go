@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // mergeOnlyBranches answers OnlyMerges with only and records the heads it was asked about.
@@ -87,23 +86,7 @@ func TestGoAcrossMovedHead(t *testing.T) {
 // carryStore is a real store holding task a1 of projAlpha.
 func carryStore(t *testing.T, clk clock.Clock) *store.Store {
 	t.Helper()
-	raw, err := migrated()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "fanin.db")
-	if err := os.WriteFile(path, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	st, err := store.Open(t.Context(), path, clk, store.WithoutSync())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Error(err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Shape: model.ShapePR, Title: "carry"})
 	}); err != nil {
