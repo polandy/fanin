@@ -10,8 +10,10 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
 - The merged PR is the one the newest `done_pr` result of the task's runs names (`gatedPR`, as after a restart), also
   when a later run reported something else, such as `blocked`. When the newest run's own result is not `done_pr`, the
-  gate is read again under the lock before the merge (MG-39). A gating task whose runs name no PR merges nothing:
-  `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
+  gate is read again under the lock before the merge (MG-39). When no run reported a `done_pr`, but one reported
+  `pushed` or the newest has no result, the merged PR is the task's own (`tasks.pr`), which fanind opened for the
+  pushed branch (GT-1); the gate timer, a restart and the post-merge repair find the same PR (`mergePR`). A gating
+  task with neither merges nothing: `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
   `ErrNoMergePR`.
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as

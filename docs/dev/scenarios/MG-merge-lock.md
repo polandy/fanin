@@ -494,7 +494,9 @@ These scenarios cover how merges are serialised and what happens after one.
   the task reported the PR.
 - Then: once the gate is green, or on the owner's go, that PR merges exactly once, after the gate was read again under
   the merge lock; no second `gated` question opens. A red second read merges nothing and sends the worker back (MG-2).
-- A gating task with no PR in any run merges nothing: one warning names the task and the newest result's kind, and the
+- A PR that fanind opened for a pushed branch (GT-1) is in the task only, not in a run's result: it merges in the same
+  way, also after its checks were pending or fanind restarted.
+- A gating task with no PR at all merges nothing: one warning names the task and the newest result's kind, and the
   step fails with `ErrNoMergePR`.
 - Source: owner task fanin-1234 (a green PR never merged, and the go changed nothing). Test:
-  `internal/sched/merge_serial_test.go`. Mark: NEW.
+  `internal/sched/merge_serial_test.go`, `internal/sched/open_pushed_test.go`. Mark: NEW.

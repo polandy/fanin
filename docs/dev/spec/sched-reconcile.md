@@ -86,9 +86,9 @@ transaction with the repair where the repair is a store write:
   merge or review), and no gate timer: the gate is read in the same pass (`gate wait without a gate read: gate
   read again`). The PR is the one the newest `done_pr` result of the task's runs names, so a later run without a
   result neither strands the task nor leaves a fired gate timer without a read. A task with no such result is
-  never left silent, when its gate timer fires or after a restart (SP-21): a latest `blocked` result asks the
-  owner with the worker's text, any other kind blocks the task, no result reads the gate of the task's own PR,
-  and a task without a PR asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
+  never left silent, when its gate timer fires or after a restart (SP-21): when a run reported `pushed` or the newest
+  has no result, the gate of the task's own PR is read (MG-39). Without such a PR a latest `blocked` result asks the
+  owner with the worker's text, any other kind blocks the task, and no result asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A running task whose latest run has ended, or whose run's pane is gone and its stream closed, with no picker in
   flight (`running task without a live run: handed over`): a live run with a gone pane hands over to a fresh run
   with rollover reason `lost`; an ended run requeues the task with `task_resumed`, so the dispatcher continues it

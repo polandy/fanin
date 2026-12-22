@@ -45,8 +45,8 @@ const (
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
 
-// ErrNoMergePR is a gating task whose merge was asked for while no run of it reported a PR (SCENARIOS MG-39).
-var ErrNoMergePR = errors.New("sched: no run of the gating task reported a PR")
+// ErrNoMergePR is a gating task whose merge was asked for that has no PR (SCENARIOS MG-39).
+var ErrNoMergePR = errors.New("sched: gating task without a PR")
 
 // NoMergePRLog is the warning of a merge refused with ErrNoMergePR.
 const NoMergePRLog = "sched: gating task has no PR to merge"
@@ -108,7 +108,7 @@ func checkMergeDeps(d Deps) error {
 	return nil
 }
 
-// startMerge begins the merge of the PR a gating task's runs last reported; a task already merging, or no Merger,
+// startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger,
 // merges nothing. regate, or a newest result other than done_pr, reads the gate again under the lock (SCENARIOS MG-39).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
@@ -137,7 +137,7 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if task.State != model.TaskGating {
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := mergePR(task, runs)
 	if !ok {
 		return s.noMergePR(ctx, p, id, runs)
 	}

@@ -206,7 +206,7 @@ func (s *Reconciler) drivePostMerge(ctx context.Context, p config.Project, t mod
 	if s.stepOf(t.ID, ReconcilePostMerge) == repairWait {
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := mergePR(t, runs)
 	if !ok || s.d.Gates == nil {
 		return s.postMergeRead(ctx, p, t.ID, forge.PR{State: forge.StateMerged}, nil)
 	}
@@ -257,7 +257,7 @@ func (s *Reconciler) postMergeRead(ctx context.Context, p config.Project, id mod
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcilePostMerge); err != nil || !ok {
 		return err
 	}
-	run, num, ok := gatedPR(runs)
+	run, num, ok := mergePR(t, runs)
 	if pr.State == forge.StateMerged || !ok {
 		if err := s.recordReconciled(ctx, p, id, run.ID, ReconcilePostMerge, nil); err != nil {
 			return err
