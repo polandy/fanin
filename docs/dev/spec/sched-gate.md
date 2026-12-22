@@ -19,7 +19,18 @@ files. The PR is read only after that push, so the gate judges the head the work
 the head from before the push is read again on the `head_retry` timer (`gate.MaxReadErrors` reads, then the owner is
 asked); the old head is never gated for it. The old head is the one gated before or, on a task never gated, the first
 other head the forge shows. Any newer head is taken, and once the forge moved past the old head no later head is
-refused, so a worker nudged before the gate (PH-10) can push and report again. A scan or push that fails starts no gate and never counts as nothing
+refused, so a worker nudged before the gate (PH-10) can push and report again.
+
+A push that origin refuses because it has another head (non-fast-forward) may have raced the worker's own push, so
+fanind asks origin for the branch head. When that is the worktree's `HEAD`, the worker has pushed and the task goes on as
+after a push of fanind's own. When it differs, or origin cannot be read, no gate starts and nobody is asked yet: the
+whole step runs again on the `head_retry` timer, with the same doubling wait and the same count as the head reads above
+(`gate.MaxReadErrors` tries in all). A push that landed meanwhile leaves nothing to push. The other head origin had at
+the refusal counts as the head from before the push, so it is not gated when the forge still shows it. The push is never
+forced and nothing is rebased. The last refused try asks the owner as below; when origin could not be read, the question
+names that error too.
+
+Any other scan or push that fails, and the last refused try, starts no gate and never counts as nothing
 unpushed: the task goes to `needs_owner` with one question, `unpushed commits of #<n>: <git error>`, whose `retry gate`
 pushes again; the run stays `reported` and its worker open. A task that ended while git ran starts nothing. A run
 without an open worktree (opencode) has nothing to push.
