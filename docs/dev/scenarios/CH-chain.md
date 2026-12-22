@@ -734,3 +734,80 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner task fanin-1091 (one scope question held the default lane for about 11 hours with about 70 tasks
   queued), owner task fanin-1135 (a paused holder did the same). Test: `internal/sched/serial_lanes_test.go`,
   `internal/model/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-78**
+- Given: a queued task whose only unfinished `after` task is gating with an open PR and a known head.
+- Then: with `chain.stack: true` it starts, also in a `serial: true` project: its worktree branches from the
+  predecessor's PR head, that head is recorded on the run as synced, and its prompt names the predecessor, its branch
+  and the files its PR touches. With `chain.stack: false` (the default), or while the predecessor has no PR yet, it
+  stays queued.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`, `internal/config/chain_test.go`.
+  Mark: CHANGES (new).
+
+**CH-79**
+- Given: `chain.stack: true` and a queued task with two unfinished `after` tasks, a second queued task that could
+  stack, or a task whose predecessor is itself stacked.
+- Then: none of them starts stacked: a project has at most one stacked task and none on top of a stacked task.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-80**
+- Given: a stacked worker at work while the predecessor's PR head moves in a file the stacked task touches (its branch
+  diff with uncommitted changes, or its `allowed_paths`).
+- Then: the worker gets one nudge to merge the predecessor's branch; several moves before the nudge is delivered are
+  one nudge that names the newest head.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-81**
+- Given: the predecessor's head moves only in files the stacked task does not touch.
+- Then: no nudge is recorded, and the run shows as behind its predecessor.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-82**
+- Given: the comparison of the changed files fails.
+- Then: the move counts as shared: the worker is nudged once and the error is logged.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-83**
+- Given: a stacked run that reports done while its synced head is older than the predecessor's head.
+- Then: it is sent back once to sync first, whether files are shared or not.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-84**
+- Given: a stacked task whose predecessor has not merged.
+- Then: no PR is opened for it: the guard refuses `gh pr create`, `fanin_push` is refused with the hint to push the
+  branch and report `pushed`, and fanind makes no forge call that opens one. A finished run waits for the merge.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`, `internal/sched/deliver_test.go`,
+  `internal/guard/stack_test.go`.
+  Mark: CHANGES (new).
+
+**CH-85**
+- Given: the predecessor is squash-merged and both branches changed the same file.
+- Then: once no worker is at work in the tree, fanind replays only the commits after the synced head onto the base in
+  a throwaway worktree, without a conflict, pushes the branch with a lease, and the normal PR, review and gate flow
+  starts.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`, `internal/sched/stack_git_test.go`.
+  Mark: CHANGES (new).
+
+**CH-86**
+- Given: the replay of CH-85 conflicts with the base.
+- Then: the branch stays as it is and the worker gets the conflict nudge with the conflicting files.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`, `internal/sched/stack_git_test.go`.
+  Mark: CHANGES (new).
+
+**CH-87**
+- Given: the predecessor is canceled, or failed and not superseded.
+- Then: the stacked task goes to `needs_owner` with exactly one question. A predecessor back in a fix round changes
+  nothing: the stacked task keeps running.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`. Mark: CHANGES (new).
+
+**CH-88**
+- Given: fanind restarts while a stacked task runs, or the task continues in a fresh run.
+- Then: the stack relation and the synced head are kept.
+- Source: owner task fanin-490. Test: `internal/sched/stack_test.go`, `internal/sched/stack_faults_test.go`,
+  `internal/store/stack_test.go`.
+  Mark: CHANGES (new).
+
+**CH-89**
+- Given: a stacked task.
+- Then: `fanin why` and the snapshot say `stacked on <task>, in sync with <short head>` or `behind <task>`.
+- Source: owner task fanin-490. Test: `internal/api/stack_test.go`. Mark: CHANGES (new).

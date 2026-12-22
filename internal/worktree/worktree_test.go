@@ -313,3 +313,32 @@ func TestOwns(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS CH-78
+func TestPrepareStacked(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	const head, onto = "abc123", "feat/6-pred"
+	stacked := Tree{Path: tree, Branch: branch, From: head, FromBranch: onto}
+	fetch := git("fetch", "--quiet", "origin", onto)
+	for name, c := range map[string]struct {
+		fetched testutil.Reply
+		want    error
+	}{
+		"CH-78_a_stacked_branch_starts_at_the_predecessors_head": {},
+		"CH-78_an_unfetchable_predecessor_adds_nothing":          {testutil.Reply{ExitCode: 128, Stderr: noRemote}, ErrGit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			r.Expect(git("worktree", "list", "--porcelain"), testutil.Reply{Stdout: listing()})
+			r.Expect(git("show-ref", "--verify", "--quiet", "refs/heads/"+branch), testutil.Reply{ExitCode: 1})
+			r.Expect(fetch, c.fetched)
+			if c.want == nil {
+				r.Expect(git("worktree", "add", "-b", branch, tree, head), testutil.Reply{})
+			}
+			if err := New(r).Prepare(t.Context(), p, stacked); !errors.Is(err, c.want) {
+				t.Errorf("Prepare = %v, want %v", err, c.want)
+			}
+			r.Done()
+		})
+	}
+}

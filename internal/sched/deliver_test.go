@@ -196,3 +196,40 @@ func TestRH21PushToolNameIsTheMCPTool(t *testing.T) {
 			faninmcp.ToolPush)
 	}
 }
+
+// fakePushStacks answers one relation or err.
+type fakePushStacks struct {
+	st  model.RunStack
+	err error
+}
+
+func (f fakePushStacks) RunStack(context.Context, model.RunID) (model.RunStack, bool, error) {
+	return f.st, f.st.On != "", f.err
+}
+
+// see SCENARIOS CH-84
+func TestPushOfAStackedRun(t *testing.T) {
+	landed := model.RunStack{On: "t0", PR: 9, Ended: model.StackLanded}
+	for name, c := range map[string]struct {
+		stacks  fakePushStacks
+		refused bool
+		pushes  int
+	}{
+		"CH-84_a_stacked_run_is_refused":        {fakePushStacks{st: model.RunStack{On: "t0", PR: 9}}, true, 0},
+		"CH-84_a_landed_run_is_pushed":          {fakePushStacks{st: landed}, false, 1},
+		"CH-84_an_unreadable_stack_pushes_none": {fakePushStacks{err: errStackGit}, false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := okDeliverer()
+			p := newPusher(t, fakePushRuns{branch: pushRunBr}, d)
+			p.d.Stacks = c.stacks
+			_, err := p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+			if errors.Is(err, faninmcp.ErrPushRefused) != c.refused || (c.stacks.err != nil && !errors.Is(err, errStackGit)) {
+				t.Errorf("Push = %v, want refused %v", err, c.refused)
+			}
+			if len(d.got) != c.pushes {
+				t.Errorf("deliveries = %d, want %d", len(d.got), c.pushes)
+			}
+		})
+	}
+}
