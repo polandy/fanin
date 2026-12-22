@@ -332,7 +332,11 @@ func TestSerialLanesGivenUpMerge(t *testing.T) {
 		h.start()
 		h.assertLaneHeld()
 		var adm model.Admission
-		h.onLoop(func(ctx context.Context) { adm, _ = h.s.admit(ctx, h.alpha(), h.task("a2")) })
+		var err error
+		h.onLoop(func(ctx context.Context) { adm, err = h.s.admit(ctx, h.alpha(), h.task("a2")) })
+		if err != nil {
+			t.Fatal(err)
+		}
 		if adm.Admit || adm.Wait.Task != "a1" {
 			t.Errorf("admission of a2 = %+v, want it to wait on a1", adm)
 		}

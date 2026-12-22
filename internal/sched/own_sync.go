@@ -33,9 +33,8 @@ type syncRead struct {
 	sync ownSync
 	// head is the PR's head, "" when the turn read none or the PR is not open.
 	head string
-	// own is true when head only adds merge commits to the sync's head; err is an unreadable comparison.
-	own bool
-	err error
+	// own is true when head only adds merge commits to the sync's head; unread marks a comparison that failed.
+	own, unread bool
 }
 
 // readSync compares the head a gate turn read with the head of the remembered sync.
@@ -45,27 +44,31 @@ func (s *Scheduler) readSync(ctx context.Context, p config.Project, run model.Ru
 		return r
 	}
 	if r.head = tap.pr.HeadSHA; r.head != "" && r.head != sync.head {
-		r.own, r.err = s.onlyMerges(ctx, p, run, sync.head, r.head)
+		own, err := s.onlyMerges(ctx, p, run, sync.head, r.head)
+		if err != nil {
+			s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: new head not compared with the base sync; "+
+				"not counted yet", "from", sync.head, "head", r.head, "err", err)
+		}
+		r.own, r.unread = own, err != nil
 	}
 	return r
 }
 
 // settleSync judges the task's remembered sync by the head its gate turn read (SCENARIOS MG-37): an unchanged head is
-// read again within SyncGrace and counts after it, a changed one counts unless it is only fanind's sync. done means
-// the turn's step is not to be applied.
+// read again within SyncGrace and counts after it, a changed one counts unless it is only fanind's sync. final
+// marks a turn with a verdict, done that its step is not to be applied.
 func (s *Scheduler) settleSync(ctx context.Context, p config.Project, run model.Run, pr int, r syncRead,
-	step gate.Step) (done bool, err error) {
+	final bool) (done bool, err error) {
 	id := run.TaskID
 	if sync, ok := s.syncs[id]; !ok || sync != r.sync || r.head == "" {
 		return false, nil
 	}
-	if stale, err := s.staleGate(ctx, run); err != nil || stale {
+	stale, err := s.staleGate(ctx, run)
+	if err != nil {
 		return false, err
 	}
 	switch {
-	case r.err != nil:
-		s.logFor(p.Name, id, run.ID).WarnContext(ctx, "sched: new head not compared with the base sync; not counted yet",
-			"from", r.sync.head, "head", r.head, "err", r.err)
+	case stale || r.unread:
 		return false, nil
 	case r.head != r.sync.head:
 		delete(s.syncs, id)
@@ -73,7 +76,7 @@ func (s *Scheduler) settleSync(ctx context.Context, p config.Project, run model.
 			return false, nil
 		}
 		return s.countMove(ctx, p, run, pr)
-	case r.sync.lapsed || !step.Final || step.Err != nil:
+	case r.sync.lapsed || !final:
 		return false, nil
 	case s.d.Clock.Now().Before(r.sync.at.Add(SyncGrace)):
 		return true, s.awaitSync(ctx, p, run, r.sync)

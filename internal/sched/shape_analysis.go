@@ -228,7 +228,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			readErr := readFailure(step, err)
 			settled := false
 			if err == nil {
-				settled, err = s.settleSync(ctx, p, run, pr, synced, step)
+				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
 			}
 			if err == nil && !settled {
 				step.Result = tap.stampRed(step)
