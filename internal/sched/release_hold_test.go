@@ -136,7 +136,7 @@ func TestReleaseHold(t *testing.T) {
 		r.advance(ReleaseHoldRecheck)
 		r.noBackground()
 		if !r.logged(ReleaseUnreadLog)() {
-			t.Fatal("the unreadable release PR was not logged, so no recheck was answered")
+			t.Errorf("log lacks %q", ReleaseUnreadLog)
 		}
 		if hs := r.holds(); len(hs) != 1 {
 			t.Errorf("holds = %+v, want the release hold: an unreadable PR is no verdict", hs)
