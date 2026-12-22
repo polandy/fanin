@@ -1,5 +1,7 @@
 # Autopilot: fanin acts by itself by default
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): Settings is `#system/settings`, the digest is the block "What happened without you" of `#report`, the reason chip is the Inbox line "Why it is yours", and fanin's decisions are entries of `#report/log`. Where this text names another place, tab, menu or word, the target wins.
+
 Status: concept, spec and mockup, nothing built. The owner approves the mockup before a task of the list below starts.
 Spec of record: [autopilot](../../spec/autopilot.md) (classes, limits, away, digest, settings, AU-1 to AU-40).
 Mockup: [`index.html`](index.html) (one self-contained file, no external requests; desktop and phone, light and dark).

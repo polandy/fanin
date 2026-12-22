@@ -1,5 +1,7 @@
 # Bottlenecks view: approved mockup
 
+Placed by the [target of the whole web UI](../ui-target/concept.md) (approved 2026-12-22): the two top suggestions are the section "What would make it faster" of `#report` and the full ranking is `#report/causes` "Where the time went"; there is no page `#stats/bottlenecks` and no link in the head of Stats. Rules, preview, watch and undo hold as approved here. Where this text names another place, tab, menu or word, the target wins.
+
 Status: approved by the owner on 2026-12-22 (round 3, with the [decisions](#decisions-of-the-owner-2026-12-22) below);
 nothing is built. [`index.html`](index.html) is one self-contained file built from the tokens and components of the
 [design concept](../../design-concept.md). The data is invented. The bar at the top and the messages after a click are mockup chrome; the same choices work in the URL:

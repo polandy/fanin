@@ -507,3 +507,19 @@ only on change, none after the client left (the ticker's stop is the signal); es
 leaves the store rows, the event log, the change signal and the runs directory unchanged (`storetest.WriteCount`);
 the viewer cap with its 503 and the freed place; the ended and error frames; 404, 409 and 500 before any read; a run
 token and no token 401, no input route.
+
+## Routes of the UI target (approved 2026-12-22, not built)
+
+The [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built) adds, each with its build task (spec first in `docs/dev/openapi.yaml`):
+
+| Route | Tier | Does |
+|---|---|---|
+| `POST /api/v1/tasks/{id}/go`, `/cancel` | owner | accept `origin` and `approves_now` (UT-3) |
+| `POST /api/v1/confirmations/{id}/dismiss` | owner | hides an expired confirmation (UT-5) |
+| `GET /api/v1/confirmations/session` | owner | `{unlocked, until}` from the approval cookie (UT-17) |
+| `GET /api/v1/owner/acts` | owner | what the owner decided, newest first (UT-14) |
+| `POST /api/v1/tasks/{id}/stop` | owner | ends the run of a running task; with `restart` a fresh run takes over (UT-24) |
+| `POST /api/v1/tasks/{id}/note` | owner | hands one sentence to the running worker (UT-25) |
+
+The snapshot gains `inbox` (UT-10 to UT-13), `tasks[].long` (UT-22), `project_info[].bottleneck` (UT-20), more
+fields on `confirmations[]` (UT-4, UT-16) and `questions[].links`; the task read gains `task.links` (UT-9).

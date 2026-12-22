@@ -167,3 +167,12 @@ other commands stay immediate.
   pending confirmation has the attention `confirm` (owner) and the stage `owner` (UI-37).
 - **Fail closed** (OA-73): without a confirm token, or with a store that cannot be written, `go` and `cancel` answer 500
   and store nothing; there is no direct path.
+- *Target (approved 2026-12-22, not built; [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built), UT-1 to UT-8, UT-16, UT-17):* a request carries who asked
+  (`origin`: `web`, `cli`, `mcp` or `api`) and `approves_now` when the asker approves in the same step (the web sheet,
+  `--confirm`). A request without `approves_now` sends a push at once; every pending request sends one reminder five
+  minutes before it expires (`model.ConfirmReminderLead`), both also while the owner is away. The 15 minutes stay. An
+  expired row stays readable for 24 hours (`model.ConfirmationShown`) until the owner dismisses it or asks again;
+  asking again is a new request with the same reason, replacement and cascade. Each row carries its `title`,
+  `effects`, `dependents` and `verb`, built by the daemon from what the command will do, and
+  `GET /api/v1/confirmations/session` says whether this browser holds the approval cookie. The two-token rule does
+  not change: the origin and `approves_now` are information, the confirm credential alone approves.
