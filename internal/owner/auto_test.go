@@ -96,6 +96,19 @@ func TestAutoAnswerRoutine(t *testing.T) {
 			t.Errorf("gate_retried events = %v, want one", got)
 		}
 	})
+	t.Run("OA-23_a_high_priority_task_is_answered_like_any_other", func(t *testing.T) {
+		e := newEnv(t)
+		e.edit(t, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskPriority(ctx, taskID, model.PriorityHigh)
+		})
+		e.to(t, "", model.TaskPaused)
+		if err := e.svc.AutoAnswer(context.Background(), e.stuckOf(t)); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.state(t); got != model.TaskQueued {
+			t.Errorf("task = %s, want %s", got, model.TaskQueued)
+		}
+	})
 	t.Run("OA-23_a_question_closed_meanwhile_is_left_alone", func(t *testing.T) {
 		e := newEnv(t)
 		e.to(t, "", model.TaskPaused)
@@ -128,13 +141,6 @@ func TestAutoAnswerRefused(t *testing.T) {
 				t.Fatalf("AskStuck = %v %v, want asked", asked, err)
 			}
 			return e.openOf(t, nextID)[0].ID
-		}},
-		{"OA-25_a_high_priority_task_stays_with_the_owner", func(t *testing.T, e *env) string {
-			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
-				return tx.SetTaskPriority(ctx, taskID, model.PriorityHigh)
-			})
-			e.to(t, "", model.TaskPaused)
-			return e.stuckOf(t)
 		}},
 		{"OA-25_a_release_labelled_task_stays_with_the_owner", func(t *testing.T, e *env) string {
 			e.edit(t, func(ctx context.Context, tx *store.Tx) error {
