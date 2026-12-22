@@ -163,7 +163,8 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 		return model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)
-	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR (git log --reverse --first-parent --diff-merges=off), oldest first; a merge "+
+	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR "+
+		"(git log --reverse --first-parent --diff-merges=off), oldest first; a merge "+
 		"commit from the base lists no files:\n", CommitOrderHeader)
 	for i, c := range commits {
 		if i == maxCommits {

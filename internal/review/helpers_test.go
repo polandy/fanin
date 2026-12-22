@@ -69,8 +69,8 @@ var (
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnly, "--format=\x1e%H",
-		"origin/main.." + headSHA}
+	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnly,
+		"--format=\x1e%H", "origin/main.." + headSHA}
 	testFirstLog = testutil.Reply{Stdout: "\x1e" + parentSHA + "\n\nx_test.go\n\x1e" + headSHA + "\n\nx.go\n"}
 	addArgv      = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
 	removeArgv   = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}
