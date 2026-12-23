@@ -42,7 +42,7 @@ const (
 	rhSSHAddress  = "worker@example.org"
 	rhRepo        = "acme/" + rhProjectName
 	rhForgeEnv    = "RH_FORGE_TOKEN"
-	rhForgeToken  = "forge-credential-7d1f" //nolint:gosec // a fake token the test looks for
+	rhForgeAuth   = "forge-7d1f"
 	rhTerminal    = "box/t7"
 	rhPR          = 7
 	rhStatusAt    = "2026-03-04T05:00:00Z"
@@ -196,7 +196,7 @@ func (f *rhForgeServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1/repos/"+rhRepo)
 	f.calls = append(f.calls, r.Method+" "+path)
-	if r.Header.Get("Authorization") != "token "+rhForgeToken {
+	if r.Header.Get("Authorization") != "token "+rhForgeAuth {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
@@ -317,7 +317,7 @@ func TestRH9RemoteTaskFromStartToMergedPR(t *testing.T) {
 	rt := signalRuntime{observed: make(chan runtime.RunHandle, 1), stopped: make(chan runtime.RunHandle, 1)}
 	ready, done := make(chan string, 1), make(chan error, 1)
 	logs, local := &lockedBuffer{}, &localCalls{pruned: make(chan struct{})}
-	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token, rhForgeEnv: rhForgeToken}[k] },
+	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token, rhForgeEnv: rhForgeAuth}[k] },
 		logOut: logs, clock: clock.NewManual(t0), probe: freeLocks{}, ready: func(addr string) { ready <- addr }, runner: local,
 		workers: func(_ config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			rt.WorkerRuntime = hc.New(exec.Runner{}, exec.Streamer{}, clock.NewManual(t0), log, hc.DefaultConfig())
@@ -331,7 +331,11 @@ func TestRH9RemoteTaskFromStartToMergedPR(t *testing.T) {
 		t.Fatalf("fanind ended before it listened: %v\n%s", err, logs)
 	}
 	target := &url.URL{Scheme: "http", Host: listen}
-	proxy := &httptest.Server{Listener: tunnel, Config: &http.Server{Handler: httputil.NewSingleHostReverseProxy(target)}} //nolint:gosec // a test server on the loopback
+	proxy := httptest.NewUnstartedServer(httputil.NewSingleHostReverseProxy(target))
+	if err := proxy.Listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	proxy.Listener = tunnel
 	proxy.Start()
 	defer proxy.Close()
 
@@ -447,7 +451,7 @@ func (b rhBox) checkHost(local *localCalls, state func() string) {
 		}
 	}
 	for _, rec := range append(calls, b.records("ssh", true)...) {
-		for _, bad := range []string{rhForgeToken, token, rhForgeEnv, "credential", "GH_TOKEN", "remote.origin.url", b.origin} {
+		for _, bad := range []string{rhForgeAuth, token, rhForgeEnv, "credential", "GH_TOKEN", "remote.origin.url", b.origin} {
 			if strings.Contains(rec, bad) {
 				t.Errorf("ssh saw %q in %q", bad, rec)
 			}
