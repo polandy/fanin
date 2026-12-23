@@ -54,7 +54,8 @@ overlap judge `Admit` treats every pair as overlapping (fail closed). The API sn
 `project_info.serial_parallel` (empty while off) and applies the same rule to its waiting reasons.
 
 A running holder's scope can grow (CH-62). fanind's own widening already refuses a file in another open task's
-`allowed_paths` (SC-4, SC-30); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
+`allowed_paths` (SC-4, SC-30) unless it is a companion of the holder's own change (SC-37, SC-38,
+[gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
 owner like any other refused widening (a scope question, or the worker's question left open) instead of the
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
 owner's call and widens as before; a task queued meanwhile is then judged against the widened list.

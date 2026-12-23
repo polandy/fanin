@@ -268,6 +268,8 @@ and answer 410.
   whatever `allow_text` says; `allow_text` still governs the free-text answer. An empty note is refused, and so is a
   note where no next run follows (cancel, release dependents, a worker's live question, a parked, milestone, gated
   or mockup answer): the command then changes nothing. The API takes it as `note` of the answer and resume bodies.
+  When a run reported `blocked` and you answer `resume` (or run `task resume`) without a note, the next run is told to
+  take the option it recommended, record it as its decision and not ask again. Leave a note to say something else.
 - `task resume` queues a paused, needs-owner or failed task again: its open run ends, its pane closes and its open
   question closes. The next run skips the picker, continues on the last run's branch and gets its handover, so it
   carries on with an open PR instead of opening a new one. The resumed task has one more run: its next spent
@@ -391,8 +393,9 @@ and answer 410.
   unescaped bracket that matches no tracked file and shows the escaped form (SC-13). fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
   scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
-  directory, none is in another open task's scope, the task stays at 10 self-widened files or fewer and at 20
-  entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
+  directory, none is in another started task's scope unless it is a companion of the task's change
+  (`scope_companions` in [configuration](configuration.md)), the task stays at 10 self-widened files or fewer in this
+  fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
@@ -402,7 +405,7 @@ and answer 410.
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
   protected paths, and a question recommending `Leave as is` is never answered by fanind (SC-30). A `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
-  push again. When every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
+  push again. When no companion rule covers them and every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
   of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that
   replacement and reason `scope owned by <tasks>` and closes its question. It does so only for a task without PR or
   pushed branch, not `high` priority, without a `release`, `secrets`, `deletion` or `deploy` label, and never for a
@@ -500,7 +503,9 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   `merged outside fanind: #<n>`: the gate notices it, and so does the PR hygiene that fails on the head branch your
   merge deleted. Only that hygiene path runs the post-merge hook; a merged PR never needs `Unpark` or `Keep waiting`.
 - `paused`: a budget (fix rounds, review nudges, a second conflict) is spent, the worker reported `env_broken`, or
-  it reported the same test red outside its diff twice. A pause on a review verdict first stops the worker and saves
+  it reported the same test red outside its diff twice and no open fix task covers it (with one the task is queued behind
+  the fix task and starts again after its merge, without a question to you; the fix task and the tasks it waits after
+  move to the fix lane). A pause on a review verdict first stops the worker and saves
   its work. If that save leaves a newer PR head than the reviewed one, fanind gates the new head and asks you nothing;
   a not-ready review of that head pauses the task again, now with the question. Read the reason in `fanin status`, fix the cause, then
   `fanin task resume <task>`. A task paused on a test red outside its diff resumes on its own once the fix task
@@ -1173,7 +1178,11 @@ for each run; without them the command refuses to start and names the missing va
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. A remote worker must use it; a local one may. For a remote run fanind
+  failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
+  merge check (local projects only), the scope check and the verify steps. The run's worktree must have the branch
+  checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
+  nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
+  It counts as a verify run in a drain: `fanin deploy ready` names it, and a new push during a drain answers 503. A remote worker must use it; a local one may. For a remote run fanind
   fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
   control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
   a `delivery_failed` error and is never forced; a second call reuses the open PR.

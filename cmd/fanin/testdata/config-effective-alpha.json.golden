@@ -125,6 +125,7 @@
     "/settings/review_skill": "fanin.yaml:11",
     "/settings/review_timeout": "default",
     "/settings/scope_auto_widen": "default",
+    "/settings/scope_companions": "projects/alpha.yaml:18",
     "/settings/serial": "default",
     "/settings/serial_parallel": "default",
     "/settings/shared_red_min_prs": "default",
@@ -252,6 +253,24 @@
     "review_skill": "/pr-review",
     "review_timeout": "30m0s",
     "scope_auto_widen": true,
+    "scope_companions": [
+      {
+        "allow": "config/schema/**",
+        "when": "internal/config/**"
+      },
+      {
+        "allow": "cmd/**/testdata/**",
+        "when": "internal/config/**"
+      },
+      {
+        "allow": "cmd/**/testdata/**",
+        "when": "cmd/**"
+      },
+      {
+        "allow": "cmd/**/*_integration_test.go",
+        "when": "internal/**"
+      }
+    ],
     "serial": false,
     "serial_parallel": "off",
     "shared_red_min_prs": 2,

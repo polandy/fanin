@@ -286,3 +286,17 @@ func TestSeeds(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-101
+func TestParseCutLog(t *testing.T) {
+	const log = "test\tgo test\t2026-12-07T09:00:00Z --- FAIL: TestX (0.01s)\n"
+	t.Run("GH-101_the_cut_mark_is_reported_and_adds_no_job", func(t *testing.T) {
+		whole, cut := digest.Parse(log), digest.Parse(digest.CutMark+log)
+		if whole.Cut || !cut.Cut {
+			t.Errorf("Cut = %t for a whole log and %t for a cut one, want false and true", whole.Cut, cut.Cut)
+		}
+		if diff := cmp.Diff(whole.Jobs, cut.Jobs); diff != "" {
+			t.Errorf("jobs of the cut log (-whole +cut):\n%s", diff)
+		}
+	})
+}

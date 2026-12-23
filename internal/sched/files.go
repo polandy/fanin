@@ -100,6 +100,10 @@ type Files struct {
 // EnvPromptCache1H is the Claude Code switch for the 1h prompt cache.
 const EnvPromptCache1H = "ENABLE_PROMPT_CACHING_1H"
 
+// EnvMCPIdle is Claude Code's idle limit of an MCP call; 0 turns it off, as fanin_push answers once after its
+// checks (RH-22).
+const EnvMCPIdle = "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"
+
 // RunDir is <Dir>/<run ID>/.
 func (f Files) RunDir(run model.RunID) string {
 	return filepath.Join(f.Dir, string(run))
@@ -203,14 +207,12 @@ func (f Files) Prepare(ctx context.Context, p config.Project, run model.Run, env
 	line := fmt.Sprintf("%s %s %s", shellQuote(cmd), WorkerUsageArg, shellQuote(paths.MCPConfig))
 	settings := claudeSettings{StatusLine: statusLine{Type: StatusLineType, Command: line},
 		Hooks: map[string][]hookGroup{}, Permissions: permissions{Allow: slices.Clone(p.Permissions.Allow), Deny: deny}}
-	sessionEnv := maps.Clone(env)
+	sessionEnv := map[string]string{EnvMCPIdle: "0"}
 	if f.Kinds[p.WorkerKind].CacheTTLDuration() == model.CacheTTLLong {
-		sessionEnv = map[string]string{EnvPromptCache1H: "1"}
-		maps.Copy(sessionEnv, env)
+		sessionEnv[EnvPromptCache1H] = "1"
 	}
-	if len(sessionEnv) > 0 {
-		settings.Env = sessionEnv
-	}
+	maps.Copy(sessionEnv, env)
+	settings.Env = sessionEnv
 	for _, h := range hookSignals {
 		hook := fmt.Sprintf("%s %s %s %s", shellQuote(cmd), WorkerHookArg, h.signal, shellQuote(paths.MCPConfig))
 		timeout := HookTimeoutSec
