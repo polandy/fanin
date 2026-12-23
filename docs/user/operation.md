@@ -1165,7 +1165,10 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
   run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `file`, `nothing`, `blocked`; a `blocked` report
   names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
-  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
+  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. A worker that reports a red its own
+  PR caused (red on the PR head, green on the merge base, the test inside `allowed_paths`) is sent back once to fix it,
+  and the next such report asks you (stop cause `own_red`). This needs a GitHub forge, which can read the checks of
+  a commit. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
