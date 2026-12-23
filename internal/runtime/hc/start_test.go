@@ -403,3 +403,21 @@ func TestStartRun(t *testing.T) {
 		f.runner.Done()
 	})
 }
+
+// see SCENARIOS SP-39
+func TestStartTempDir(t *testing.T) {
+	f := newFixture(t)
+	s := spec
+	s.TempDir, s.PathDir = "/srv/tmp/fanin-run-1000/a1-run-1", "/path/to/shims"
+	argv := append(append(append([]string{}, runArgv[:len(runArgv)-len(launch)]...),
+		"env", "TMPDIR="+s.TempDir, "CLAUDE_CODE_TMPDIR="+s.TempDir,
+		"sh", "-c", `PATH="$0:$PATH" exec "$@"`, "/path/to/shims"), launch...)
+	f.runner.Expect(argv, testutil.Reply{Stdout: runAnswer})
+	done := f.startAsync(s)
+	l := f.ready(t)
+	l.lines <- snapshot(1, "live", workingRun)
+	if res := <-done; res.err != nil {
+		t.Fatalf("Start: %v", res.err)
+	}
+	f.runner.Done()
+}
