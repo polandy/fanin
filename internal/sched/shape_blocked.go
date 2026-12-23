@@ -48,7 +48,7 @@ const (
 )
 
 // blocked applies the policy of the result's reason class; refused widen paths go to widenOrAsk, a red scope to
-// scopeBlocked, else no reason asks the owner (SCENARIOS BR-2 to BR-5, SC-8, SC-9).
+// scopeBlocked, else no reason asks the owner; an own red is taken first (BR-2 to BR-5, BR-18, SC-8, SC-9).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	if res.Reason == model.ReasonVerifyRedOutsideDiff || res.Reason == model.ReasonNeedsDecision {
@@ -88,6 +88,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
 			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))
 		}
+		if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+			return err
+		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
 		}
@@ -109,9 +112,12 @@ func blockedCause(reason model.BlockedReason) model.StopCause {
 }
 
 // verifyRed records the suspect test and nudges a PR worker on, else parks the task behind the test's open fix task
-// or pauses it (SCENARIOS BR-2, BR-5, BR-15).
+// or pauses it, unless the red is the PR's own (SCENARIOS BR-2, BR-5, BR-15, BR-18).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
+	if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+		return err
+	}
 	key := model.SuspectKey(res.Test)
 	n, err := s.nudgesOf(ctx, task.ID, prompt.NudgeVerifyRed)
 	if err != nil {

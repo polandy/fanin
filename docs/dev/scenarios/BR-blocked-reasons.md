@@ -6,7 +6,8 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Given: a `blocked` report through `fanin_report`, `fanin report`, the report route or `result.json`.
 - Then: it needs `reason`, one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken`; an
   unknown or missing reason is refused (400, a tool error, a CLI error). `test` is required for
-  `verify_red_outside_diff` and refused on any other reason; `reason` and `test` are refused on other kinds.
+  `verify_red_outside_diff`, optional for `needs_decision` (BR-18) and refused on any other reason; `reason` and `test`
+  are refused on other kinds.
 - Source: owner addition 2026-11-30. Test: `internal/model/result_test.go`, `cmd/fanin/cmd_report_test.go`,
   `internal/api/report_routes_test.go`. Mark: CHANGES (new).
 
@@ -142,3 +143,17 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   that writes the wait. They start whatever the PR limits say, and the merge of the fix resumes the waiting task. A
   duplicate stays behind the lane task it duplicates. A failed lane write writes no wait either.
 - Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-18**
+- Given: a PR task with a PR reports `verify_red_outside_diff`, or `needs_decision` with a `test`, without
+  `widen_paths`; a check is `failure` on the PR head; every such check that exists on the merge base of the run's
+  worktree and `origin/<base>` is `success` there, at least one exists there; the test's file is inside
+  `allowed_paths`.
+- Then: the run goes back to `working` with one `nudge-own-red` naming the file; no suspect test, no fix task, no
+  question. The next such report of the task asks the owner with stop cause `own_red` and the `resume` attribute, with
+  no second nudge.
+- Otherwise the report is handled as BR-2 to BR-5 and BR-3 say: a check red or pending on the merge base, a pending
+  check on the head, a file outside `allowed_paths`, no PR, or an unreadable PR, merge base or check list (logged). A
+  required status nobody posted is not pending.
+- Source: owner task fanin-1304. Test: `internal/sched/own_red_test.go`, `cmd/fanind/merge_base_integration_test.go`,
+  `cmd/fanind/forge_base_checks_test.go`, `internal/prompt/own_red_test.go`. Mark: CHANGES (new).
