@@ -311,3 +311,9 @@ These scenarios cover starting a worker and handing it its prompt.
   its event, so it is taken once. A failed take is retried after `RetryAfter`, and a restart before the take still takes
   it.
 - Source: owner task fanin-1220. Test: `internal/sched/early_result_test.go`. Mark: NEW.
+
+**SP-39**
+- Given: a run is handed over and the store read of the task's runs fails when the fresh run is about to start.
+- Then: the task stays `running` and the fresh run stays `starting` (no failed spawn); after `RetryAfter` the launch is
+  tried again and the run starts.
+- Source: CI red of PR #887 (`TestTimerFaultSweep`). Test: `internal/sched/handover_facts_test.go`. Mark: NEW.

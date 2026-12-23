@@ -195,7 +195,8 @@ After the stop and before the fresh run starts, in the background (`safego.Go`),
    or left out.
 
 The fresh run starts once the facts are in, unless the task moved on meanwhile (a newer run, or the run is no
-longer `starting`, e.g. the owner canceled it).
+longer `starting`, e.g. the owner canceled it). When the task's runs cannot be read at that point, the step fails
+and nothing is decided: the run stays `starting` and fanind tries the launch again after `RetryAfter` (SP-39).
 
 ## Open questions
 
