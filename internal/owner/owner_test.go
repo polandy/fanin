@@ -3,7 +3,6 @@ package owner
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -67,15 +67,7 @@ func newEnv(t *testing.T) *env {
 	}
 	ctx := context.Background()
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
 			return err
