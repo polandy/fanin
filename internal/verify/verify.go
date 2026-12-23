@@ -68,6 +68,8 @@ type Deps struct {
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
 	Book *Book
+	// Temp makes the temp directory of the run's steps on host; nil leaves them fanind's TMPDIR (SCENARIOS SP-39).
+	Temp func(ctx context.Context, host string, run model.RunID) (string, error)
 }
 
 // Service runs verify tiers.
@@ -129,6 +131,14 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
+	env := []string{hook.EnvProject + "=" + p.Name}
+	if s.d.Temp != nil {
+		dir, err := s.d.Temp(ctx, p.Host, id)
+		if err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+		}
+		env = append(env, runtime.TempEnv(dir)...)
+	}
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
@@ -137,7 +147,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
-		out, err := s.step(ctx, r, p, step, tree, limit)
+		out, err := s.step(ctx, r, p, step, tree, env, limit)
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
 		}
@@ -249,7 +259,7 @@ func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Pr
 
 // step runs one step, under the host lease when it is heavy.
 func (s *Service) step(ctx context.Context, r runtime.Runner, p config.Project, step config.VerifyStep, tree string,
-	limit time.Duration) (faninmcp.VerifyResult, error) {
+	env []string, limit time.Duration) (faninmcp.VerifyResult, error) {
 	if step.Heavy {
 		release, err := s.d.Leases.Take(ctx, s.d.Clock, p.Host, limit)
 		if errors.Is(err, ErrBusy) {
@@ -262,7 +272,7 @@ func (s *Service) step(ctx context.Context, r runtime.Runner, p config.Project, 
 		defer release()
 	}
 	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: tree,
-		Env: []string{hook.EnvProject + "=" + p.Name}, Timeout: limit})
+		Env: env, Timeout: limit})
 	var exit *runtime.ExitError
 	switch {
 	case err == nil:

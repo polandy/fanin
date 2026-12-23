@@ -100,6 +100,11 @@ Claude workers run in the herdr server of the user that owns it, so `fanind` mus
 a keyring login under systemd; put the GitHub token into the `EnvironmentFile` under the forge's `token_env`, and
 fanin hands it to gh as `GH_TOKEN`.
 
+The unit shares `/tmp` with the rest of the host (`ReadWritePaths=/tmp`, no `PrivateTmp`): fanind makes each run's temp
+directory there and the workers, which run outside the unit, use it (see
+[Temp directories of runs](operation.md#temp-directories-of-runs)). Do not set `PrivateTmp=true`; `fanin doctor` fails
+its `unit-tmp` row when the unit has it. The user service of herdr or hc must have no private `/tmp` either.
+
 ### hc and herdr outside the unit
 
 Workers survive a `fanind` stop or restart only when hc and herdr run outside the unit's cgroup. Run them as their
@@ -187,6 +192,16 @@ of the next one. The daemon need not be idle: a restart changes no task.
 ```sh
 scripts/upgrade.sh --bin-dir /usr/local/bin --config /etc/fanin --url http://127.0.0.1:7420 \
   --systemctl "sudo systemctl" origin/main
+```
+
+The script replaces binaries only, never the unit. A unit installed with `PrivateTmp=true` (the shipped one had it
+before runs got their own temp directory) must be changed before you upgrade, else each worker gets a `TMPDIR` that does
+not exist for it. In `/etc/systemd/system/fanind.service` replace the line `PrivateTmp=true` by `ReadWritePaths=/tmp`, then:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl restart fanind   # the upgrade's own restart does it too
+fanin doctor                    # the unit-tmp row must say ok
 ```
 
 Every setting is a flag or an environment variable, never read from the repo:

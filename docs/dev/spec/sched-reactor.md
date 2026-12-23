@@ -63,6 +63,7 @@ what nil does.
 | `OCDeliver`, `OCReview` | required with an opencode project (`worker_kind`, `fallback`, `review_kind` or a quota candidate `opencode`) | the owner is asked (OC-1, OC-6): an opencode task never delivers |
 | `Log`, `Beat`, `Waiting`, `BeforeSpawn` | optional, no-op in `New` | discarded logs, no watchdog beat, no hooks |
 | `Notify` | optional, log notifier in `New` | the note is only logged |
+| `Temp` | optional, nil leaves each worker fanind's `TMPDIR` | no run temp directories (SP-39, SW-22) |
 | `Planner`, `Worktrees`, `Skills`, `Legacy`, `Installer` | optional, nil is the stated behaviour | plan, Claude-spawn or verify-init tasks fail closed (PL-2, SP-12, VF-24); no skill cleanup (VF-58); a setup pauses (VF-59) |
 | `Merger` with `Hook` and `StateDir` | optional; set together | merges nothing; otherwise `ErrMergeDeps` |
 | `Gates`, `Unpushed`, `Busy`, `Cleaner`, `PreGo`, `BaseCI`, `Outages`, `Triage`, `CIFixes`, `Usage`, `FailLog`, `MainTests`, `ReviewText`, `Branches`, `Opener`, `PRs`, `Reviewer`, `Verifier`, `Arbiter`, `Scopes`, `Clashes`, `BaseSync`, `Hygiene`, `Owner`, `Milestones` | optional, nil is the stated behaviour | the feature is off or left to the owner (field comments in `deps.go`) |

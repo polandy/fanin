@@ -60,6 +60,7 @@ func healthy() *fakeRunner {
 		cmdPgrepHerdr:             "7\n",
 		"systemctl is-active":     "active\n",
 		"systemctl show fanind":   "Environment=PATH=/unit/bin\n",
+		cmdUnitTmp:                "LoadState=loaded\nPrivateTmp=no\n",
 		"git -C /r/alpha remote":  "git@github.com:acme/alpha.git\n",
 		"git -C /r/beta remote":   "https://git.example.com/acme/beta.git\n",
 		cmdGhAuth:                 "Logged in\n",

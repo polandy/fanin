@@ -46,8 +46,10 @@ type Deps struct {
 	// Planner runs the plan run of a plan task; nil fails every plan task (SCENARIOS PL-2).
 	Planner Planner
 	Files   RunFiles
-	Clock   clock.Clock
-	Log     *slog.Logger
+	// Temp keeps each run's temp directory; nil leaves every worker fanind's TMPDIR (SCENARIOS SP-39, SW-22).
+	Temp  RunTemp
+	Clock clock.Clock
+	Log   *slog.Logger
 	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
 	Unpushed Unpushed
 	// Busy reads the facts that show a silent worker is busy; nil reads none (SCENARIOS AW-33).

@@ -27,6 +27,8 @@ type reviews struct {
 	st     *store.Store
 	// rm is the reaper's removal of a registered review worktree.
 	rm treeReleaser
+	// temp makes the run's temp directory; nil leaves the review fanind's TMPDIR.
+	temp sched.RunTemp
 }
 
 // treeReleaser removes a registered resource through the reaper's removal; sched.Remover is the real one.
@@ -82,8 +84,12 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
 	}
+	tmp, err := agentTemp(ctx, r.temp, run.ID)
+	if err != nil {
+		return sched.ReviewOutcome{}, err
+	}
 	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
-		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, Claim: run.Result,
+		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, TempDir: tmp, Claim: run.Result,
 		Ledger: ledger, Round: round, Waivers: waivers, Decisions: decisions})
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)

@@ -51,6 +51,29 @@ the command's own `Env`, unless the command's `Secrets` lets it through for that
 `internal/forge` sets `Secrets`: a GitHub forge's gh calls get its token as `GH_TOKEN` (SP-24). A worker that hc or
 herdr starts therefore never inherits the owner token or a forge token from fanind.
 
+### The run's temp directory
+
+Each run has one temp directory, `<temp>/fanin-run-<uid>/<run id>` (`internal/runtime/runtmp`, `RootPrefix`), on the host its
+process runs on; it and the root have mode 0700 (SCENARIOS SP-39). `<temp>` is fanind's own temp directory (`TMPDIR`, else
+`/tmp`) on its host and `/tmp` on a remote one, where a short script over the host's runner makes it. fanind makes it
+before the process starts; a directory it cannot make, or a path that is a symlink, a file or another user's, stops
+that start with an error that names the path.
+
+fanind and the herdr and hc servers must see the same `<temp>`. The servers run outside fanind's unit, so the shipped
+unit sets `ReadWritePaths=/tmp` and no `PrivateTmp`: a private `/tmp` would hold directories no worker can see. `fanin
+doctor` fails its `unit-tmp` row for a unit that still has one (SCENARIOS SP-40).
+
+| Process | Gets |
+|---|---|
+| a claude worker | `TMPDIR` and `CLAUDE_CODE_TMPDIR`, set in its pane ([herdr](runtime-herdr.md), [hc](runtime-hc.md)) |
+| a review and a verify run of the PR | both, in the command's `Env`, which wins over the inherited `TMPDIR` |
+| the steps of `fanin_verify` and of the push guard | `TMPDIR` alone, the sub-directory `verify` of the run's directory, the same one for each call of the run |
+| an opencode worker and its review | nothing: they run as the sandbox user, who cannot enter the directory |
+
+`CLAUDE_CODE_TMPDIR` is Claude Code's variable for its own temp files: it appends `claude-<uid>/`, so the session's
+scratchpad lies in the run's directory too. The reaper removes the directory when the run has ended for good
+([run temp directories](sched-reconcile.md#run-temp-directories-sw-22-sw-23)).
+
 ## Report fields
 
 | Field | Type | Rule |
@@ -168,7 +191,8 @@ A refused token or stale run is logged at Warn with `task_id`, `run_id` and `pro
 ## Verify
 
 `fanin_verify` takes no arguments. fanind runs the project's `verify` steps (see [config](config.md)) in order
-in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeout` as its limit, and answers once
+in the run's worktree, each with `sh -c`, `FANIN_PROJECT` and the run's own `TMPDIR` set and `verify_timeout` as its
+limit, and answers once
 (SCENARIOS AW-17):
 
 | Field | Value |
