@@ -27,6 +27,8 @@ const (
 	giteaOpen  = "open"
 	apiPulls   = "/api/v1/repos/" + repoAlpha + "/pulls"
 	apiCompare = "/api/v1/repos/" + repoAlpha + "/compare/main...feat/alpha-42"
+	// firstCommit is the message of the pushed branch's first commit.
+	firstCommit = "feat: first\n"
 )
 
 // giteaOpener drives a real Gitea client against a fake server; it implements BranchOpener for project alpha.
@@ -115,7 +117,7 @@ func TestOpenPushed(t *testing.T) {
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 
 	t.Run("GT-1_a_pushed_branch_gets_its_PR_titled_by_the_oldest_commit_and_the_gate_starts", func(t *testing.T) {
-		g := newGiteaOpener(t, http.StatusOK, nil, []string{"fix: second\n", "feat: first\n"})
+		g := newGiteaOpener(t, http.StatusOK, nil, []string{"fix: second\n", firstCommit})
 		r := giteaPushRig(t, g)
 		r.start()
 		run := r.startPR("a1", "")
@@ -154,7 +156,7 @@ func TestOpenPushed(t *testing.T) {
 	})
 
 	t.Run("GT-1_a_list_failure_opens_no_PR_and_asks_the_owner_with_a_retryable_cause", func(t *testing.T) {
-		g := newGiteaOpener(t, http.StatusInternalServerError, nil, []string{"feat: first\n"})
+		g := newGiteaOpener(t, http.StatusInternalServerError, nil, []string{firstCommit})
 		r := giteaPushRig(t, g)
 		r.start()
 		run := r.startPR("a1", "")
@@ -180,7 +182,7 @@ func TestPushedPRMerges(t *testing.T) {
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 	rig := func(t *testing.T) *mergeRig {
 		t.Helper()
-		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{"feat: first\n"}))
+		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{firstCommit}))
 	}
 	merged := func(t *testing.T, r *mergeRig) {
 		t.Helper()

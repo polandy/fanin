@@ -136,8 +136,8 @@ func TestStandingBlockNeverMerges(t *testing.T) {
 
 	t.Run("MG-41_a_merge_start_asks_instead_also_on_a_go", func(t *testing.T) {
 		for name, start := range map[string]func(r *mergeRig, ctx context.Context) error{
-			"retry": func(r *mergeRig, ctx context.Context) error { return r.s.startMerge(ctx, r.alpha(), "a1", true) },
-			"go":    func(r *mergeRig, ctx context.Context) error { return r.s.ownerGo(ctx, r.alpha(), "a1", "") },
+			"merge_retry": func(r *mergeRig, ctx context.Context) error { return r.s.startMerge(ctx, r.alpha(), "a1", true) },
+			"go":          func(r *mergeRig, ctx context.Context) error { return r.s.ownerGo(ctx, r.alpha(), "a1", "") },
 		} {
 			t.Run(name, func(t *testing.T) {
 				r := prRig(t, guardedGate())
@@ -201,7 +201,7 @@ func TestMergesTheGatedPR(t *testing.T) {
 	}
 	rig := func(t *testing.T) *mergeRig {
 		t.Helper()
-		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{"feat: first\n"}))
+		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{firstCommit}))
 	}
 	merged := func(t *testing.T, r *mergeRig) {
 		t.Helper()
