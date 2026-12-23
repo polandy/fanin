@@ -211,3 +211,33 @@ func TestReplacementWaitsForTheBranch(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS SP-36
+func TestReplacementWaitsForAnUnreadCancel(t *testing.T) {
+	t.Run("SP-36_a_dispatch_before_the_cancel_is_read_does_not_start_the_replacement", func(t *testing.T) {
+		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB })
+		repl := ownerTask(replR1)
+		repl.Branch = branchB
+		r.addTask(repl)
+		r.quiet()
+
+		var cancelErr, dispatchErr error
+		var early []model.Run
+		r.onLoop(func(ctx context.Context) {
+			cancelErr = r.questions.(*owner.Service).Cancel(ctx, run.TaskID, replR1, whyReplace)
+			dispatchErr = r.s.dispatch(ctx)
+			early, _ = r.st.Runs(ctx, replR1)
+		})
+
+		if cancelErr != nil || dispatchErr != nil {
+			t.Fatalf("cancel a1 for r1: %v, dispatch: %v", cancelErr, dispatchErr)
+		}
+		if len(early) != 0 {
+			t.Fatalf("r1 runs %+v before a1's cancel is read, want none", early)
+		}
+		r.until(r.runIn(RunID(replR1, 1), model.RunWorking))
+		if got := r.bw.salvaged(); len(got) != 1 || got[0].branch != branchB {
+			t.Errorf("salvages = %+v, want a1's work pushed to %s", got, branchB)
+		}
+	})
+}
