@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -207,6 +208,34 @@ func TestRH11UnreachableHostFailsPrepareAndLeavesNoLocalRun(t *testing.T) {
 				t.Errorf("RH-11: Live = %v, %v after a failed remote Prepare, want none", live, err)
 			}
 		})
+	}
+}
+
+func TestRP12RunFilesGoThroughTheGivenWriter(t *testing.T) {
+	var wrote []string
+	write := func(path string, data []byte, perm os.FileMode) error {
+		wrote = append(wrote, filepath.Base(path))
+		return atomicfile.WriteUnsynced(path, data, perm)
+	}
+	f := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Write: write}
+	run := remoteRun()
+	if _, err := f.Prepare(t.Context(), config.Project{}, run, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Closed(run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{MCPConfigName, SettingsName, OpencodeConfigName, ClosedName}, wrote); diff != "" {
+		t.Errorf("RP-12: files of a local run through Write (-want +got):\n%s", diff)
+	}
+	wrote = nil
+	remote, p := remoteFiles(t, &fakeHost{})
+	remote.Write = write
+	if _, err := remote.Prepare(t.Context(), p, run, nil); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{MCPConfigName}, wrote); diff != "" {
+		t.Errorf("RP-12: local copy of a remote run through Write (-want +got):\n%s", diff)
 	}
 }
 
