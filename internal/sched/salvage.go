@@ -177,11 +177,8 @@ func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Ta
 	if s.salvaging[t.ID] {
 		return true, nil
 	}
-	if unread, err := s.cancelUnread(ctx, p, t.ID); unread || err != nil {
-		return unread, err
-	}
 	if t.Branch == "" {
-		return false, nil
+		return s.cancelUnread(ctx, p, t.ID)
 	}
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
@@ -204,5 +201,6 @@ func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Ta
 			}
 		}
 	}
-	return false, nil
+	// Read last: a cancel committed after the tasks were read is still unread here.
+	return s.cancelUnread(ctx, p, t.ID)
 }
