@@ -236,6 +236,13 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		delete(s.filesReads, run.TaskID)
 		auto, note = goRule(p, auto, note, files)
 	}
+	return s.mergeOrReady(ctx, p, run, v, res, auto, note)
+}
+
+// mergeOrReady records the green answer res as v: it starts the merge when auto, else the PR waits for the go; note
+// says why.
+func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result, auto bool, note string) error {
 	if auto {
 		v.Summary = res.String() + " (" + note + ")"
 		if err := s.host.verdict(ctx, p, run, v); err != nil {
