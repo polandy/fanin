@@ -69,7 +69,7 @@ func (s *Service) reportsOrder(p config.Project) (bool, error) {
 }
 
 // pushSource is the revision a push call sends to the branch own, HEAD when it names no refspec or one the shell
-// expands; "" when it sends none to own.
+// expands; "" when it sends none to own, as with --tags alone.
 func (c gitCall) pushSource(own string) string {
 	if c.has("--delete", "-d") {
 		return ""
@@ -84,6 +84,9 @@ func (c gitCall) pushSource(own string) string {
 		}
 	}
 	if len(specs) < 2 {
+		if c.has(flagTags) {
+			return "" // git sends the tags alone
+		}
 		return refHead
 	}
 	for i, dst := range c.pushTargets(own) {

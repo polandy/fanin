@@ -34,7 +34,8 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   is not checked, since fanind reviews GitHub projects only.
 - Which push: one that sends the task's branch (the current branch before the task has one). The pushed head is the
   source of that refspec, and `HEAD` without a refspec or with one the shell expands (`"$BRANCH"`). A push to another
-  branch (such as `assets/...`), of a tag or a deletion is not checked.
+  branch (such as `assets/...`), of tags only (`--tags` without a refspec, or a named tag) or a deletion is not
+  checked.
 - Broken: the push is denied with the first commit that changes source before any test-only commit, the files of that
   commit (at most 30), and the fix:
 

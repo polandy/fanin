@@ -109,8 +109,8 @@
 
 **GD-14**
 - Given: as GD-13, but the branch changes docs only or tests only, merges the base, has no commit of its own or
-  changes only `review_skip_paths`; or the project is not on GitHub; or the push sends another branch, a tag or a
-  deletion.
+  changes only `review_skip_paths`; or the project is not on GitHub; or the push sends another branch, tags only
+  (a named tag, or `--tags` without a refspec) or a deletion.
 - Then: the test-first order does not deny the push; the verify tier runs as before.
 - Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
 
