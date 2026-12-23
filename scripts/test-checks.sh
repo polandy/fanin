@@ -413,6 +413,10 @@ expect pass "QL-42 source-rules runs a tagged test" scripts/check-source-rules.s
 expect fail "QL-42 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
 scripts/check-source-rules.sh "$(srl sr-stop "$sr TestFail" "./scripts/testdata/shards TestA")" > "$tmp/sr-stop.out" 2>&1
 expect pass "QL-42 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
+scripts/check-source-rules.sh "$(srl sr-on "$sr TestPass" "./scripts/testdata/shards TestGone" "$sr TestTagged integration")" > "$tmp/sr-on.out" 2>&1
+expect pass "QL-42 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
+scripts/check-source-rules.sh "$(srl sr-main "$sr/mainfail TestPass")" > "$tmp/sr-main.out" 2>&1
+expect pass "QL-42 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
 expect error "QL-42 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
 expect error "QL-42 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
 expect error "QL-42 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
