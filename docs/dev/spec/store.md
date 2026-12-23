@@ -143,7 +143,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `worker_nudged` | `kind` |
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
-| `question_answered` | `kind`, `answered_by` |
+| `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |

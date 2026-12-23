@@ -113,6 +113,8 @@ type Config struct {
 	Learn LearnReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
+	// Causes reads the recurring costs of GET /api/v1/stats/causes; without it the route answers 500.
+	Causes CausesReader
 	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
 	StatsTargets func() model.Targets
 	// StatsCost answers the live prices and subscription the cost answer reads; nil prices nothing and has no fee.

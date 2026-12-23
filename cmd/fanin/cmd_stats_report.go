@@ -95,7 +95,9 @@ func buildStatsReport(ctx context.Context, c *client.Client, rng, project string
 	if err != nil {
 		return "", err
 	}
-	return renderStatsReport(sum, merged, models, causes, cost, loss, health) + "\n" + renderCost(paid), nil
+	recurring, recurringErr := c.StatsCauses(ctx, rng, project)
+	return renderStatsReport(sum, merged, models, causes, cost, loss, health) + "\n" + renderCost(paid) + "\n" +
+		renderCauseBlock(recurring, recurringErr), nil
 }
 
 func renderStatsReport(sum wire.StatsSummary, merged, models, causes wire.StatsBreakdown, cost wire.StatsTokenCost, loss wire.StatsCacheLoss, health wire.StatsHealth) string {
