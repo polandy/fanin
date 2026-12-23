@@ -37,6 +37,7 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 		second := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, State: model.RunWorking,
 			Worker: model.Worker{Agent: AgentName("a1", 2), Pane: "w1:p2"}}
 		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.CreateRun(ctx, second) })
+		h.quiet()
 		h.cancelTask("a1")
 		h.until(h.stopped(first.Worker.Agent))
 		h.until(h.stopped(second.Worker.Agent))

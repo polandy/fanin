@@ -346,6 +346,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
 		})
+		h.quiet()
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
 			Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
 			Mode:     owner.DeliverPrompt, Text: "x"})
