@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -221,11 +221,25 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    (`cmd/fanind/push.go`); `sched.NoDeliverer`, which refuses every push with that error, is the fail-closed stand-in
    for a fanind that runs without forges.
 
-The Deliverer then (steps 4, 6 and the feed back in step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8
-and 9):
+Before the delivery, `sched.Pusher` runs step 4; the Deliverer then does the rest (step 6 and the feed back in
+step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
 
-4. Runs the push guard's tier first (scope check, then `verify`, as for a local `git push`); anything but `pass`
-   answers that outcome and pushes nothing.
+4. Runs the push guard's tier first (`sched.PushGuard`, `cmd/fanind/push.go`), as for a local `git push` (RH-22):
+   the merge check of a project on the local host, then `verify`, which checks the scope first, also in a project
+   without steps. A project without verify steps passes. Anything else but `pass` is `faninmcp.ErrPushRefused` (403
+   `forbidden`) with the outcome, as is a run without a readable worktree or a tier that cannot run; nothing is
+   fetched or pushed. The tier checks the worktree while the delivery pushes the branch, so the worktree must have the
+   run's branch checked out at the same commit before and after the tier (read on the host for a remote run); a
+   detached head, another branch or a commit made meanwhile refuses the push. The push counts as a verify run in the
+   drain (RP-20, DP-6): it is listed in `drain.verifying` until it ends, and one that starts in a drain is 503
+   `draining`. A second push of the same head runs the tier again: the guard hook's memory of passed heads is
+   not shared.
+
+   The one MCP call lasts as long as the tier: every step has its own `verify_timeout`, so the whole can take far
+   longer than one, and `fanind` and the `fanin` client set no limit of their own. Claude Code ends a call to a stdio MCP server after 30 minutes without an answer, so every run's settings env sets
+   `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`, which turns that limit off (`sched.EnvMCPIdle`). `verify_timeout` still
+   bounds every step and every wait for the host lease. A connection that drops cancels the check, and nothing is
+   pushed.
 5. Fetches the run's branch from the remote worktree into the mirror:
    `git -C <mirror> fetch -q <address>:<worktree> +refs/heads/<branch>:refs/fanin/remote/<branch>`
    through the local runner, with `GIT_SSH_COMMAND` set to the host runner's ssh options (`BatchMode=yes` and

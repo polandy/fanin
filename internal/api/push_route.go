@@ -31,6 +31,13 @@ func registerPush(r *Registry) {
 				writeReportError(s, w, r, &reportBodyError{err: err})
 				return
 			}
+			// The push runs the verify tier, so it counts as one in the drain (RP-20).
+			end, err := s.cfg.Drain.BeginVerify(r.PathValue("id"))
+			if err != nil {
+				writeDraining(w)
+				return
+			}
+			defer end()
 			res, err := s.cfg.Push.Push(r.Context(), model.RunID(r.PathValue("id")), bearer(r), in)
 			switch {
 			case errors.Is(err, faninmcp.ErrPushRefused):

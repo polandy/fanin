@@ -17,7 +17,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
   checks that it is the run's own branch and pushes it without force (see [remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37)).
-  A local run may use it too.
+  A local run may use it too. fanind runs the push guard's tier before it delivers; a tier that is not green answers
+  403 with the outcome and nothing is pushed.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -33,6 +34,10 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 | `FANIN_URL` | the daemon's base URL (also `--url`) |
 | `FANIN_RUN_ID` | the run's ID |
 | `FANIN_RUN_TOKEN` | the run's report token; never logged, never in the snapshot |
+
+The `env` of every Claude run's `settings.json` sets `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0` (`sched.EnvMCPIdle`): Claude
+Code otherwise ends a `fanin_push` call, which answers only after its checks, after 30 minutes (see
+[remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37), SCENARIOS RH-22).
 
 ## What reaches a child
 
