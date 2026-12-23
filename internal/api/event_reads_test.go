@@ -24,9 +24,9 @@ const (
 	otherEvents       = 2000
 	pagesPerTask      = 3
 
-	headSHA     = "abc123"
-	classFlaky  = "flaky"
-	classFailed = "failed"
+	headSHA         = "abc123"
+	classFlaky      = "flaky"
+	classCapability = "capability"
 )
 
 // listCost seeds n gating tasks with a verdict, a triage and otherEvents other events each, reopens the store with a
@@ -116,7 +116,7 @@ func TestAC37ListBodyMatchesTheEventLog(t *testing.T) {
 	gatingWith(t, e, projAlpha, "both", green)
 	gatingWith(t, e, projAlpha, "bad", "ready #abc: GREEN")
 	for _, ev := range []struct{ id, detail, class string }{
-		{"verdict", green, ""}, {"both", "", "environment"}, {"both", "", classFlaky}, {"triaged", "", classFailed},
+		{"verdict", green, ""}, {"both", "", "environment"}, {"both", "", classFlaky}, {"triaged", "", classCapability},
 	} {
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
 			v := model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: model.TaskID(ev.id), Detail: ev.detail}
