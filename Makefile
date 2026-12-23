@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
+.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking gen gen-check \
 	ui-unit ci-ui
 
@@ -22,7 +22,7 @@ ci-test: build test test-shuffle test-crash
 ci-test-sched: test-sched
 ci-test-rest: build test-rest
 ci-test-shuffle-sched: test-shuffle-sched test-crash
-ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin
+ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api
 ci-coverage: coverage
 ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen-check
@@ -74,17 +74,17 @@ test-rest:
 	go test -race -count=1 $(RACE_GCFLAGS) $$(go list $(GO_PKGS) | grep -vxF "$$(go list ./internal/sched)")
 
 # The shuffle run shards the packages in SHARDED_PKGS by test name, each shard under its own SHUFFLE_TIMEOUT.
-SHARDED_PKGS := ./internal/sched ./internal/owner ./cmd/fanin
+SHARDED_PKGS := ./internal/sched ./internal/owner ./cmd/fanin ./internal/store ./internal/api
 SHUFFLE_SHARDS ?= 8
 SHUFFLE_PKGS = $(shell go list $(GO_PKGS) | grep -vxF "$$(go list $(SHARDED_PKGS))")
 
 # Shards of one package run side by side: three on a four-core CI runner, one on a host shared with other workers.
 SHARD_JOBS ?= $(if $(CI),3,1)
 # bash for the here-string: `exec` then leaves run-parallel.sh as make's own child, which gets make's signals.
-test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-crash: SHELL := bash
+test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api test-crash: SHELL := bash
 
 # The shuffle run in parts the CI jobs run side by side: the unsharded packages, then each sharded package.
-test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin
+test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api
 
 test-shuffle-rest:
 	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(SHUFFLE_PKGS)
@@ -97,6 +97,12 @@ test-shuffle-owner:
 
 test-shuffle-fanin:
 	$(call shuffle-shards,./cmd/fanin)
+
+test-shuffle-store:
+	$(call shuffle-shards,./internal/store)
+
+test-shuffle-api:
+	$(call shuffle-shards,./internal/api)
 
 # One compile up front, then every shard of the package, SHARD_JOBS at once; a red shard does not stop the others.
 define shuffle-shards

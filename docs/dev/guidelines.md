@@ -381,8 +381,9 @@ Notes on the targets:
   reopens the store file on each restart on purpose: a restart is what the crash tests model.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
-  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
+  slow one, and four shards timed out on the shared host (task fanin-901).
+  `store` reached the 120s on a CI runner and `api` 95s of it (task fanin-1234). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`, `owner`, `cmd/fanin`, `store`,
+  `api`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
