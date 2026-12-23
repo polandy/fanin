@@ -1,6 +1,7 @@
 package forge_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -78,5 +79,58 @@ func TestChangedLinesSF50(t *testing.T) {
 	}
 	if got := forge.ChangedLines(nil); got != 0 {
 		t.Errorf("forge.ChangedLines(nil) = %d; want 0", got)
+	}
+}
+
+// TestSplitDiffIrregular: a symlink or submodule on either side of a file marks its patch (SCENARIOS QL-6).
+func TestSplitDiffIrregular(t *testing.T) {
+	const head, hunk = "diff --git a/l.json b/l.json\n", "--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
+	for name, tc := range map[string]struct {
+		diff string
+		want []bool
+	}{
+		"regular_change":     {head + "index 1..2 100644\n" + hunk, []bool{false}},
+		"executable_bit":     {head + "old mode 100644\nnew mode 100755\nindex 1..2\n" + hunk, []bool{false}},
+		"new_regular_file":   {head + "new file mode 100644\nindex 0..2\n" + hunk, []bool{false}},
+		"symlink_retargeted": {head + "index 1..2 120000\n" + hunk, []bool{true}},
+		"new_submodule":      {head + "new file mode 160000\nindex 0..2\n" + hunk, []bool{true}},
+		"mode_text_in_hunk":  {head + "index 1..2 100644\n" + hunk + " new file mode 120000\n", []bool{false}},
+		"file_becomes_symlink": {head + "deleted file mode 100644\nindex 1..0\n" + hunk +
+			head + "new file mode 120000\nindex 0..2\n" + hunk, []bool{false, true}},
+		"symlink_becomes_file": {head + "deleted file mode 120000\nindex 1..0\n" + hunk +
+			head + "new file mode 100644\nindex 0..2\n" + hunk, []bool{true, false}},
+	} {
+		t.Run("QL-6_"+name, func(t *testing.T) {
+			patches, err := forge.SplitDiff(tc.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []bool
+			for _, p := range patches {
+				got = append(got, p.Irregular)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Irregular = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSplitDiffModeUnknown: a pure rename shows no file mode, so its patch is not known to be regular (SCENARIOS QL-6).
+func TestSplitDiffModeUnknown(t *testing.T) {
+	const rename = "diff --git a/x.json b/eslint-suppressions.json\nsimilarity index 100%\n" +
+		"rename from x.json\nrename to eslint-suppressions.json\n"
+	const change = "diff --git a/l.json b/l.json\nindex 1..2 100644\n--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
+	want := []forge.FilePatch{
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+		{Path: "eslint-suppressions.json", ModeUnknown: true},
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+	}
+	got, err := forge.SplitDiff(change + rename + change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
 	}
 }

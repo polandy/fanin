@@ -62,3 +62,31 @@ func TestGateReaderWrappersKeepOptionalForgeInterfaces(t *testing.T) {
 		})
 	}
 }
+
+// mergeBaseFake is a forge that offers the merge base on top of fakeForge.
+type mergeBaseFake struct{ *fakeForge }
+
+func (mergeBaseFake) MergeBase(_ context.Context, _ string, _ int, head string) (string, error) {
+	return "base-of-" + head, nil
+}
+
+func TestGateReaderWrappersForwardTheMergeBase(t *testing.T) {
+	wrappers := map[string]func(gate.Reader) forge.MergeBases{
+		"ciTap":      func(r gate.Reader) forge.MergeBases { return &ciTap{Reader: r} },
+		"headReader": func(r gate.Reader) forge.MergeBases { return &headReader{Reader: r} },
+	}
+	for name, wrap := range wrappers {
+		t.Run("QL-6_"+name+"_forwards_the_merge_base", func(t *testing.T) {
+			got, err := wrap(mergeBaseFake{&fakeForge{}}).MergeBase(t.Context(), "o/r", 7, "abc")
+			if err != nil || got != "base-of-abc" {
+				t.Errorf("MergeBase = %q, %v; want base-of-abc", got, err)
+			}
+		})
+		t.Run("QL-6_"+name+"_over_a_forge_without_it_is_unreadable", func(t *testing.T) {
+			_, err := wrap(struct{ gate.Reader }{&fakeForge{}}).MergeBase(t.Context(), "o/r", 7, "abc")
+			if !errors.Is(err, gate.ErrUnreadable) {
+				t.Errorf("err = %v, want ErrUnreadable", err)
+			}
+		})
+	}
+}

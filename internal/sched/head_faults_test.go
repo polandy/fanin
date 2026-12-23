@@ -65,6 +65,25 @@ func TestHeadMoves(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-39_a_second_way_to_a_head_already_gated_starts_nothing", func(t *testing.T) {
+		r, run := pushedRig(t)
+		head := headed(pendingPR(), headSecond)
+		r.f.answer(head)
+		var reported, first, second error
+		r.onLoop(func(ctx context.Context) {
+			run, reported = r.s.headReport(ctx, r.alpha(), run)
+			first = r.s.startGate(ctx, r.alpha(), run, prNumber, &head)
+			second = r.s.startGate(ctx, r.alpha(), run, prNumber, &head)
+		})
+		if reported != nil || first != nil || second != nil {
+			t.Fatalf("headReport = %v, startGate = %v, then %v, want nil each", reported, first, second)
+		}
+		r.wantGateStarts(2)
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s", got, model.TaskGating)
+		}
+	})
+
 	for _, c := range []struct {
 		name string
 		skip int
