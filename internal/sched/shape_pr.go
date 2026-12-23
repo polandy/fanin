@@ -42,18 +42,25 @@ const (
 	ConflictNudges = 1
 )
 
-// finishPR ends or gates a running PR task by its reported result; other tasks are left alone.
+// finishPR ends or gates a running PR task by its reported result and asks about a block reported while it gates;
+// other tasks are left alone.
 func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	if task.Shape != model.ShapePR || (task.State != model.TaskRunning && task.State != model.TaskNeedsOwner) {
+	if task.Shape != model.ShapePR {
 		return nil
 	}
-	run, err := s.d.Store.Run(ctx, ev.RunID)
-	if err != nil {
-		return fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
+	if task.State == model.TaskGating {
+		return s.blockedReported(ctx, p, task.ID)
+	}
+	if task.State != model.TaskRunning && task.State != model.TaskNeedsOwner {
+		return nil
+	}
+	run, retried, err := s.reportedRun(ctx, p, task, ev)
+	if retried || err != nil {
+		return err
 	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil
@@ -203,6 +210,9 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 	if res.Verdict == gate.Red {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
 	}
+	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
+		return err
+	}
 	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
 		return err
 	}
@@ -226,6 +236,13 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		delete(s.filesReads, run.TaskID)
 		auto, note = goRule(p, auto, note, files)
 	}
+	return s.mergeOrReady(ctx, p, run, v, res, auto, note)
+}
+
+// mergeOrReady records the green answer res as v: it starts the merge when auto, else the PR waits for the go; note
+// says why.
+func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result, auto bool, note string) error {
 	if auto {
 		v.Summary = res.String() + " (" + note + ")"
 		if err := s.host.verdict(ctx, p, run, v); err != nil {
@@ -233,8 +250,27 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		}
 		return s.host.startMerge(ctx, p, run.TaskID, false)
 	}
+	if err := s.dropUngivenGo(ctx, run.TaskID, res.Head); err != nil {
+		return err
+	}
 	v.Summary = res.String() + "; " + note
 	return s.host.ready(ctx, p, run, v)
+}
+
+// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict: a
+// merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
+func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head string) error {
+	if !s.host.goAgains()[id] || s.host.standingGo(id, head) {
+		return nil
+	}
+	f, err := s.d.Store.DecisionFacts(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the go of %s: %w", id, err)
+	}
+	if f.GoSeq <= f.VerdictSeq {
+		delete(s.host.goAgains(), id)
+	}
+	return nil
 }
 
 // gatedRed applies a red final gate answer res of a PR task: it records the red verdict unless a slot or drain

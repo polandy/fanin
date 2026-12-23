@@ -249,7 +249,7 @@ func (s *Scheduler) beginFresh(ctx context.Context, p config.Project, task model
 	if err != nil {
 		return freshBegin{}, fmt.Errorf("sched: read the runs of %s: %w", task.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		return freshBegin{}, nil
 	}
@@ -357,7 +357,7 @@ func (s *Scheduler) recheckPaused(ctx context.Context, p config.Project, t model
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok || run.Result == nil || run.Result.Kind != model.ResultDonePR {
 		return nil
 	}

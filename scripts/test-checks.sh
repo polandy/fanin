@@ -385,6 +385,12 @@ expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.
 # cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
 expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
 expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "test-shards.sh regex ./cmd/fanin"'
+# internal/store reached the 120s limit on a CI runner and internal/api 95s of it (fanin-1234)
+for pkg in internal/store internal/api; do
+  expect pass "shuffle shards $pkg" bash -c "make -pn test-shuffle-rest 2>/dev/null | grep -E '^SHARDED_PKGS ' | grep -qF './$pkg'"
+  expect pass "ci-test-shuffle-rest runs the $pkg shards" bash -c "make -n ci-test-shuffle-rest 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+  expect pass "test-shuffle runs the $pkg shards" bash -c "make -n test-shuffle 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+done
 
 # test-shards
 sh=./scripts/testdata/shards

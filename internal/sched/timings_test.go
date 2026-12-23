@@ -2,6 +2,7 @@ package sched
 
 import (
 	"bytes"
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -157,6 +158,23 @@ func TestStoreRowsOB36(t *testing.T) {
 		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 2 })
 		if n := h.timing(`fanin_store_row_errors_total`); n != 0 {
 			t.Errorf("row count errors = %v, want 0", n)
+		}
+	})
+
+	t.Run("OB-36_a_failed_count_keeps_the_last_ones_and_is_counted_and_logged", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.addTask(model.Task{ID: "a1", Title: titleLoop, State: model.TaskBacklog})
+		h.advance(ReconcileEvery)
+		h.until(func() bool { return h.timing(`fanin_store_rows{table="tasks"}`) == 1 })
+		h.onLoop(func(ctx context.Context) {
+			ctx, cancel := context.WithCancel(ctx)
+			cancel()
+			h.s.sampleRows(ctx)
+		})
+		h.wantTimings(map[string]float64{`fanin_store_rows{table="tasks"}`: 1, `fanin_store_row_errors_total`: 1})
+		if got := h.logs.String(); !strings.Contains(got, "sched: store row counts unreadable") {
+			t.Errorf("logs = %q, want the unreadable count", got)
 		}
 	})
 }
