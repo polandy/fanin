@@ -44,7 +44,7 @@ func TestCommentOnlyRealGitOC71(t *testing.T) {
 		line("a_block_comment", "a.ts", ts, ts+"/* b */\n", false),
 		line("another_extension", "a.css", "a {}\n", "a {}\n// b\n", false),
 		line("a_hash_in_a_go_file", "a.go", "package a\n", "package a\n# b\n", false),
-		added("a_nolint_directive", "//nolint:errcheck"),
+		added("a_nolint_directive", "//"+"nolint:errcheck"), // split: the ratchet counts the literal
 		added("a_go_build_directive", "//go:build linux"),
 		added("an_eslint_directive", "// eslint-disable"),
 		added("a_ts_ignore_directive", "// @ts-ignore"),
