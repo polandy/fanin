@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,103 @@ func TestMergeBinding(t *testing.T) {
 		if got := r.m.boundHeads(); len(got) != 0 {
 			t.Errorf("merge calls = %q, want none", got)
 		}
+	})
+}
+
+// unchecked is a PR whose green head moved to headSecond, which has no checks, while its merge starts.
+func unchecked(t *testing.T, lockWait bool, res model.Result) *mergeRig {
+	t.Helper()
+	r := giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{firstCommit}))
+	r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 1,
+		MaxPolls: 2}
+	r.m.greenHeads = func(int) []string { return []string{headSecond} } // the head the owner's go names
+	bare := headed(noChecksPR(), headSecond)
+	if !lockWait {
+		r.f.answer(greenPR(), bare)
+	}
+	r.start()
+	run := r.startPR("a1", "")
+	if lockWait {
+		r.ghostLock()
+	}
+	r.report(run, res)
+	if lockWait {
+		r.await(r.waits)
+		r.f.answer(bare)
+		r.releaseGhost()
+	}
+	return r
+}
+
+// see SCENARIOS MG-40, GT-8
+func TestRegateWithoutChecks(t *testing.T) {
+	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
+	for _, c := range []struct {
+		name string
+		wait bool
+		res  model.Result
+	}{
+		{"a_pushed_PR", false, pushed},
+		{"a_pushed_PR_that_waited_for_the_lock", true, pushed},
+		{"a_done_pr_that_waited_for_the_lock", true, donePR},
+	} {
+		t.Run("MG-40_GT-8_"+c.name+"_merges_a_head_without_checks_only_on_the_owner_go", func(t *testing.T) {
+			r := unchecked(t, c.wait, c.res)
+			ended := func() bool {
+				return r.task("a1").State != model.TaskGating && r.hasEvent("a1", model.EventGateVerdict)()
+			}
+			r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok || ended() })
+			if r.noMerge(); ended() {
+				t.Fatalf("a1 = %s before any go, want %s", r.task("a1").State, model.TaskGating)
+			}
+			r.advance(time.Minute)
+			r.until(func() bool { return r.lastVerdict("a1").Ready })
+			r.noBackground()
+			r.quiet()
+			r.noMerge()
+			if v := r.lastVerdict("a1"); v.Head != headSecond || !strings.Contains(v.Summary, NoCINote) {
+				t.Errorf("verdict = %+v, want NOCI ready for %s", v, headSecond)
+			}
+			r.goMerge("a1")
+			r.until(r.taskIn("a1", model.TaskDone))
+			if diff := cmp.Diff([]string{headSecond}, r.m.boundHeads()); diff != "" {
+				t.Errorf("bound heads (-want +got):\n%s", diff)
+			}
+		})
+	}
+
+	t.Run("MG-20_GT-8_a_go_for_a_NOCI_head_never_merges_another_head_without_checks", func(t *testing.T) {
+		r := nociReady(t)
+		r.f.answer(headed(noChecksPR(), headSecond))
+		r.goMerge("a1")
+		r.until(func() bool {
+			_, ok := r.timers("a1")[gate.TimerPoll]
+			return ok || r.task("a1").State != model.TaskGating
+		})
+		r.noMerge()
+	})
+
+	t.Run("MG-40_a_docs_PR_that_turned_to_code_during_a_pending_re-gate_waits_for_the_go", func(t *testing.T) {
+		r := giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{firstCommit}))
+		r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
+		r.start()
+		run := r.startPR("a1", "")
+		r.ghostLock()
+		r.report(run, pushed)
+		r.await(r.waits)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.releaseGhost()
+		r.until(func() bool { _, ok := r.timers("a1")[gate.TimerPoll]; return ok })
+		r.noBackground()
+		r.f.mu.Lock()
+		r.f.files = []string{codeFile}
+		r.f.mu.Unlock()
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(time.Minute)
+		r.until(func() bool { return r.lastVerdict("a1").Ready || r.taskIn("a1", model.TaskDone)() })
+		r.noBackground()
+		r.quiet()
+		r.noMerge()
 	})
 }
 

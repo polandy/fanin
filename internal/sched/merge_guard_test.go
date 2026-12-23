@@ -3,6 +3,8 @@ package sched
 import (
 	"context"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -260,6 +263,97 @@ func TestBlockDuringMerge(t *testing.T) {
 	})
 }
 
+// blockHandedOver reports res for run 2 of a1 while a gate read is in flight that ends red after the cache went cold;
+// it returns the run the handover started.
+func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
+	r.t.Helper()
+	r.f.answer(pendingPR())
+	r.start()
+	first := r.startPR("a1", "")
+	r.report(first, donePR)
+	r.until(func() bool { return r.loopOf("a1").Gate != nil })
+	next := r.nextRun(first, nil)
+	r.withContext(next.ID, bigContext)
+	r.f.answer(redPR())
+	held, release := r.f.holdRead(func(forge.PR) bool { return true })
+	r.clk.Advance(pastTTL)
+	r.await(held)
+	r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, next.ID, res) })
+	r.until(r.runIn(next.ID, model.RunReported))
+	r.quiet()
+	release()
+	r.until(r.runIn(RunID("a1", 3), model.RunWorking))
+	r.noBackground()
+	return r.run(RunID("a1", 3))
+}
+
+// see SCENARIOS MG-41
+func TestBlockOutlivesHandover(t *testing.T) {
+	res := blockedFor(model.ReasonNeedsDecision)
+	rig := func(t *testing.T) (*mergeRig, model.Run) {
+		t.Helper()
+		r := prRig(t, coldConfig())
+		r.withOwner()
+		return r, r.blockHandedOver(res)
+	}
+	asked := func(t *testing.T) *mergeRig {
+		t.Helper()
+		r, _ := rig(t)
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(ReconcileEvery)
+		r.until(func() bool { return r.task("a1").State != model.TaskRunning && r.task("a1").State != model.TaskGating })
+		r.asksForBlock(res)
+		return r
+	}
+	mergedAfter := func(t *testing.T, r *mergeRig, questions int) {
+		t.Helper()
+		r.until(func() bool {
+			return r.taskIn("a1", model.TaskDone)() || len(r.events("a1", model.EventQuestionAsked)) > questions
+		})
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != questions {
+			t.Errorf("questions asked = %q, want %d", got, questions)
+		}
+	}
+
+	t.Run("MG-41_a_green_head_of_the_new_run_without_a_report_asks_once_and_never_merges", func(t *testing.T) {
+		r := asked(t)
+		r.advance(ReconcileEvery)
+		r.asksForBlock(res)
+	})
+
+	t.Run("MG-41_a_report_of_the_new_run_ends_the_block", func(t *testing.T) {
+		r, next := rig(t)
+		r.f.answer(headed(greenPR(), headSecond))
+		r.report(next, donePR)
+		mergedAfter(t, r, 0)
+	})
+
+	t.Run("MG-41_a_resume_by_the_owner_ends_the_block", func(t *testing.T) {
+		r := asked(t)
+		if err := r.owner().ResumeTask(t.Context(), "a1", "use sqlite"); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("a1", 4), model.RunWorking))
+		r.f.answer(headed(greenPR(), movedHead))
+		r.advance(ReconcileEvery)
+		mergedAfter(t, r, 1)
+	})
+
+	t.Run("MG-41_a_gate_retry_by_the_owner_ends_the_block", func(t *testing.T) {
+		r := asked(t)
+		q := r.stuckQuestion("a1")
+		i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == owner.StuckRetryGate })
+		if i < 0 {
+			t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
+		}
+		answer(t, r.owner(), "a1", q, strconv.Itoa(i+1))
+		mergedAfter(t, r, 1)
+	})
+}
+
 // see SCENARIOS MG-41
 func TestStandingBlock(t *testing.T) {
 	blocked := func(reason model.BlockedReason) *model.Result {
@@ -274,6 +368,8 @@ func TestStandingBlock(t *testing.T) {
 		{"MG-41_no_result", []model.Run{{ID: "r1"}}, false},
 		{"MG-41_a_red_check_outside_the_diff_is_answered_by_green", []model.Run{{ID: "r1", Result: blocked(model.ReasonVerifyRedOutsideDiff)}}, false},
 		{"MG-41_a_block_without_a_reason_stands", []model.Run{{ID: "r1", Result: blocked("")}}, true},
+		{"MG-41_a_newer_run_without_a_result_keeps_the_block", []model.Run{{ID: "r1", Result: blocked(model.ReasonNeedsSecret)}, {ID: "r2"}, {ID: "r3"}}, true},
+		{"MG-41_a_newer_red_check_outside_the_diff_ends_the_block", []model.Run{{ID: "r1", Result: blocked(model.ReasonNeedsSecret)}, {ID: "r2", Result: blocked(model.ReasonVerifyRedOutsideDiff)}, {ID: "r3"}}, false},
 		{"MG-41_a_newer_done_pr_ends_the_block", []model.Run{{ID: "r1", Result: blocked(model.ReasonNeedsSecret)}, {ID: "r2", Result: &donePR}}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
