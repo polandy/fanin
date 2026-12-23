@@ -48,6 +48,7 @@ func TestLoadQualityRefusedQL2(t *testing.T) {
 		}{
 			{"unknown_quality_key", qualityMirrorYAML + "  colour: blue\n", []string{"/quality", unknownKey}},
 			{"no_mirror", "quality:\n  report: r\n", []string{"/quality", "mirror", "guard_paths"}},
+			{"empty_guard_paths_alone", "quality:\n  guard_paths: []\n", []string{"/quality", "guard_paths"}},
 			{"empty_mirror", "quality:\n  mirror: \"\"\n", []string{"/quality/mirror"}},
 			{"unknown_preset", qualityMirrorYAML + "  preset: [cobol]\n", []string{"/quality/preset/0"}},
 			{"unknown_nightly", qualityMirrorYAML + "  nightly: [fuzz]\n", []string{"/quality/nightly/0"}},
