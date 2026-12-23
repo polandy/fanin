@@ -14,7 +14,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A push to main whose tree already passed as the pull request head runs no other job (guidelines, section 5).
+  reuse:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
+    outputs:
+      reuse: ${{ steps.decide.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: did this tree already pass
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          reuse=false
+          if scripts/ci-reuse.sh "$REPO" "$COMMIT"; then reuse=true; fi
+          echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
+
   lint:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,6 +60,8 @@ jobs:
         run: nix develop -c make ci-lint
 
   checks:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -46,6 +76,8 @@ jobs:
   # The test run in four parts side by side (make ci-test is their union); `test` below gates on all four.
   test-parts:
     name: test-${{ matrix.part }}
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -68,8 +100,8 @@ jobs:
 
   # Keeps the required check name `test`: green only when every part is.
   test:
-    needs: test-parts
-    if: always()
+    needs: [reuse, test-parts]
+    if: ${{ always() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -79,6 +111,8 @@ jobs:
         run: test "$RESULT" = success
 
   coverage:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -96,6 +130,8 @@ jobs:
         run: nix develop -c make ci-coverage
 
   integration:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -113,6 +149,8 @@ jobs:
         run: nix develop -c make integration
 
   flake:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -127,6 +165,8 @@ jobs:
   # The render check (docs/dev/spec/ui.md): the browser tests and every view from fixture data, at
   # 320, 360, 390 and 1280 px and in landscape; required for a PR that touches internal/api/web (make ci-ui).
   render:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.reuse != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
