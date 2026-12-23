@@ -516,7 +516,9 @@ These scenarios cover how merges are serialised and what happens after one.
   reason, e.g. after a head move put the task into the gate.
 - Then: the PR never merges on a green gate: the task goes to `needs_owner` with the worker's text and one question, at
   once, or with the green verdict when a gate read, review, check or merge was in flight. A held merge that starts
-  again and a go given meanwhile ask the same and merge nothing. A newer `done_pr` ends the block.
+  again and a go given meanwhile ask the same and merge nothing. A block reported while a merge is in flight, before
+  its forge call (e.g. it waits for the lock, reads the gate again or ends held), stops that merge and asks once. A
+  newer `done_pr` ends the block.
 - Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
 
 **MG-42**

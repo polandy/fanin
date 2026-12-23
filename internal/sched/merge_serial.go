@@ -261,6 +261,9 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if end, stop := s.host.preMerge(ctx, j, head); stop {
 		return end
 	}
+	if end, stop := s.mergeBlocked(ctx, j); stop {
+		return end
+	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return s.host.movedEnd(ctx, j, head)
@@ -315,6 +318,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.held:
 		s.host.heldMerges()[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
+	case end.blocked:
+		// It asks the owner, or merges again when a newer report ended the block.
+		err = s.startMerge(ctx, j.p, j.run.TaskID, true)
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.clashTell(ctx, j.p, end.clashed, true)
@@ -357,11 +363,17 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	}
 }
 
-// heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
+// heldStill retries a held merge whose hold was lifted before the loop recorded it as held; a block reported
+// meanwhile asks the owner without waiting for the lift.
 func (s *MergeQueue) heldStill(ctx context.Context, j mergeJob) error {
 	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
-	if err != nil || held {
+	if err != nil {
 		return err
+	}
+	if held {
+		if blocked, err := s.blockStands(ctx, j); err != nil || !blocked {
+			return err
+		}
 	}
 	return s.startMerge(ctx, j.p, j.run.TaskID, true)
 }

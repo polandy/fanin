@@ -19,9 +19,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 - A standing block never merges (MG-41, `standingBlock`): the newest run reported `blocked` for any reason but
   `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. The task goes to
   `needs_owner` with `blocked <agent>: <text>`, as in BR-3, and its gate ends. The owner is asked as soon as the
-  report arrives; while a gate read, review, check or merge is in flight, the green verdict asks instead. Each merge
+  report arrives; while a gate read, review or check is in flight, the green verdict asks instead. Each merge
   start of a PR task checks it again, so a held merge or a go given before the owner saw the block asks too and merges
-  nothing. A red gate sends the worker back as usual.
+  nothing. A merge in flight reads the runs once more right before the forge call: a block reported while it waited for
+  the lock or read the gate stops it (`sched: merge stopped, the worker reported a block`), and the owner is asked when
+  it ends, also when it ends held. A red gate sends the worker back as usual.
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
   `ERROR #<n>: merge lock of project <p> held for over <wait> by <holder>`. An expired lease of a dead holder is
