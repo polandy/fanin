@@ -141,7 +141,16 @@ The prompt keeps what fanind read itself apart from what the worker says:
   commit, and no non-test Go file imports it at that commit or at the PR head (import path from the nearest `go.mod`;
   `testdata/` is test by its path already). A package no test imports, or production code imports, stays source.
   fanind reads this with `git grep` on the commit, only when the path verdict is `broken`; an unreadable import graph
-  keeps that verdict and is logged. An unreadable or empty history is
+  keeps that verdict and is logged. A change of comments only is no source change (OC-71): a source file of a commit
+  counts as neither when its diff in that commit (`git show --first-parent --unified=0 <sha> -- <file>`) has added or
+  removed lines and each is blank or a whole-line comment: `//` for `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs` and
+  `.cjs`, `#` for `.sh`, `.py`, `.yaml`, `.yml` and `.toml`. Each line is judged on its own. Code with a trailing
+  comment, block comments, docstrings and every other extension stay source, and so do an added, deleted, renamed or
+  binary file and a mode change. A directive is code: a comment whose text starts, in any case, with `go:`, `+build`,
+  `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
+  `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
+  packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
+  posts nothing. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63).

@@ -114,6 +114,10 @@ func TestTestHelperPackageOC70(t *testing.T) {
 			for _, c := range tt.calls {
 				rr.Expect(c.argv, c.reply)
 			}
+			if !tt.pass {
+				// A broken order reads the diff of the first source file, the log's first file.
+				rr.Expect(showArgv(helperSHA, strings.Split(tt.log.Stdout, "\n")[2]), found)
+			}
 			_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
 			if err != nil {
 				t.Fatalf("Facts: %v", err)
