@@ -33,6 +33,19 @@ type commit struct {
 	files []string
 	// helpers are the files of test-only helper packages.
 	helpers map[string]bool
+	// comments are the source files changed in comments only.
+	comments map[string]bool
+}
+
+// kind classes file f of the commit: its path, corrected by what a look at the content found.
+func (c commit) kind(f string) fileKind {
+	switch {
+	case c.helpers[f]:
+		return kindTest
+	case c.comments[f]:
+		return kindOther
+	}
+	return kindOf(f)
 }
 
 // orderVerdict is the test-first order of commits, oldest first: the first commit touching source against the first
@@ -41,11 +54,7 @@ func orderVerdict(commits []commit) (verdict, reason string) {
 	firstTest, firstSource := -1, -1
 	for i, c := range commits {
 		for _, f := range c.files {
-			kind := kindOf(f)
-			if c.helpers[f] {
-				kind = kindTest
-			}
-			switch kind {
+			switch c.kind(f) {
 			case kindTest:
 				if firstTest < 0 {
 					firstTest = i
@@ -148,6 +157,9 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]c
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
 	}
 	if commits, err = r.helperVerdict(ctx, req, pr.HeadSHA, commits); err != nil {
+		return nil, model.Fact{}, err
+	}
+	if commits, err = r.commentVerdict(ctx, req.Dir, commits); err != nil {
 		return nil, model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)
