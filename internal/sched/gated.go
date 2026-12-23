@@ -27,14 +27,18 @@ func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.R
 	return s.awaitGo(ctx, p, run, v, res, model.StopGuard, res.String())
 }
 
-// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once.
+// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once; a go
+// standing for that head of a non-draft PR merges instead (MG-39).
 func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, cause model.StopCause, why string) error {
 	delete(s.host.slotWaiting(), run.TaskID)
-	delete(s.host.goAgains(), run.TaskID)
+	stands := !res.Draft && s.host.standingGo(run.TaskID, res.Head)
+	if !stands {
+		delete(s.host.goAgains(), run.TaskID)
+	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
 	s.host.bindReady(run.TaskID, res.Head)
-	if err := s.host.ready(ctx, p, run, v); err != nil {
+	if err := s.host.ready(ctx, p, run, v); err != nil || stands {
 		return err
 	}
 	return s.askGated(ctx, p, run.TaskID, cause, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
