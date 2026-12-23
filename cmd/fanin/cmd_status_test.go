@@ -336,7 +336,7 @@ func TestStatusGatePhaseST8(t *testing.T) {
 	fixGateClock(t)
 	ci := gating("a1", 606, model.GatePhaseCI, "CI runs", "ci", 7*time.Minute)
 	eta := gateT0.Add(6 * time.Minute)
-	ci.Gate.CI = wire.GateCI{State: "running", Green: 9, Total: 12}
+	ci.Gate.CI = wire.GateCI{State: string(model.GateCIRunning), Green: 9, Total: 12}
 	ci.Gate.Review.State = string(model.GateReviewReady)
 	ci.Gate.ETA = &eta
 	owner := gating("a2", 0, model.GatePhaseGo, "Ready for your go", "owner", 95*time.Minute)

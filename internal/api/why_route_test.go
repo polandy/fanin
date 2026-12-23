@@ -13,6 +13,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -200,12 +201,41 @@ func TestWhyRouteGateST9(t *testing.T) {
 			t.Errorf("why = %v, want a reason without a gate", body)
 		}
 	})
-	t.Run("ST-9_a_bad_done_since_is_refused_for_a_gating_task", func(t *testing.T) {
+	t.Run("ST-9_done_since_is_not_read", func(t *testing.T) {
 		e, _ := whyEnv(t)
 		gatingTask(t, e, "g1", 11, running())
 		resp := e.do(t, http.MethodGet, "/api/v1/tasks/g1/why?done_since=x", ownerToken, nil)
-		if resp.StatusCode != http.StatusBadRequest {
-			t.Errorf("status = %d, want 400", resp.StatusCode)
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("status = %d, want 200", resp.StatusCode)
+		}
+	})
+	t.Run("ST-9_next_look_is_the_earliest_armed_gate_timer", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		gatingTask(t, e, "g1", 11, running())
+		c := client.New(e.srv.URL, ownerToken, nil)
+		nextLook := func() *time.Time {
+			t.Helper()
+			got, err := c.Why(ctx, "g1")
+			if err != nil {
+				t.Fatalf("Why: %v", err)
+			}
+			return got.NextLook
+		}
+		arm := func(kind string, due time.Time) {
+			t.Helper()
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, TaskID: "g1", Kind: kind, DueAt: due})
+				return err
+			})
+		}
+		arm(whyTimerKind, t0.Add(time.Second))
+		if got := nextLook(); got != nil {
+			t.Errorf("next_look = %v without a gate timer, want none", got)
+		}
+		arm(gate.TimerRetry, t0.Add(8*time.Minute))
+		arm(gate.TimerPoll, t0.Add(time.Minute))
+		if got := nextLook(); got == nil || !got.Equal(t0.Add(time.Minute)) {
+			t.Errorf("next_look = %v, want %v", got, t0.Add(time.Minute))
 		}
 	})
 	t.Run("ST-9_an_unreadable_ci_history_is_an_error", func(t *testing.T) {

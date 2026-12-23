@@ -51,12 +51,14 @@ func TestWhyGatePhaseST9(t *testing.T) {
 		return out
 	}
 	answer := func(phase model.GatePhase, waitsOn string) wire.Why {
-		return wire.Why{ReasonCode: "gate", Sentence: "CI runs: 9 of 12 green.", Gate: &wire.Gate{
-			Phase: string(phase), Word: "CI runs", WaitsOn: waitsOn, Since: gateT0.Add(-7 * time.Minute), Head: "bb8b927",
+		due := gateT0.Add(30 * time.Second)
+		return wire.Why{NextLook: &due, ReasonCode: "gate", Sentence: "CI runs: 9 of 12 green.", Gate: &wire.Gate{
+			Phase: string(phase), Word: "CI runs", WaitsOn: waitsOn, Since: gateT0.Add(-7 * time.Minute),
+			Head:   "bb8b927a1c2d3e4f5",
 			Base:   wire.GateBase{State: "behind", Behind: 3},
-			CI:     wire.GateCI{State: "running", Green: 9, Total: 12, Open: []string{"unit", "e2e"}, Failed: []string{"lint"}},
+			CI:     wire.GateCI{State: string(model.GateCIRunning), Green: 9, Total: 12, Open: []string{"unit", "e2e"}, Failed: []string{"lint"}},
 			Review: wire.GateReview{State: string(model.GateReviewReady)},
-			Turn:   wire.GateTurn{State: "queued", Position: 2, Ahead: "a0"}}}
+			Turn:   wire.GateTurn{State: string(model.GateTurnQueued), Position: 2, Ahead: "a0"}}}
 	}
 	t.Run("ST-9_a_gating_task_shows_phase_conditions_and_next_look", func(t *testing.T) {
 		want := "a1  CI runs 7 min  head bb8b927\n\n" +
@@ -85,7 +87,7 @@ func TestWhyGatePhaseST9(t *testing.T) {
 			waitsOn, ending string
 		}{
 			{model.GatePhaseGo, gate.WaitsOnOwner, "who acts: you\nnext look: after your action\n"},
-			{model.GatePhaseUnreadable, "forge", "who acts: the forge\nnext look: at the latest in 60 s\n"},
+			{model.GatePhaseUnreadable, "forge", "who acts: the forge\nnext look: at the latest in 30 s\n"},
 			{model.GatePhaseFixing, "worker", "who acts: the worker\nnext look: at the latest in 30 s\n"},
 			{model.GatePhaseCatchUp, "fanin", "who acts: fanind\nnext look: at the latest in 30 s\n"},
 			{model.GatePhaseReview, "review", "who acts: the reviewer\nnext look: at the latest in 30 s\n"},
@@ -94,6 +96,28 @@ func TestWhyGatePhaseST9(t *testing.T) {
 		} {
 			if out := why(t, answer(c.phase, c.waitsOn), map[string]string{}); !strings.HasSuffix(out, c.ending) {
 				t.Errorf("%s: why = %q, want it to end with %q", c.waitsOn, out, c.ending)
+			}
+		}
+	})
+	t.Run("ST-9_next_look_is_the_armed_timer_or_no_bound", func(t *testing.T) {
+		for _, c := range []struct {
+			name, ending string
+			in           time.Duration
+			none         bool
+		}{
+			{name: "seconds_round_up", in: 1500 * time.Millisecond, ending: "next look: at the latest in 2 s\n"},
+			{name: "a_minute", in: time.Minute, ending: "next look: at the latest in 1 min\n"},
+			{name: "minutes_round_up", in: 7*time.Minute + time.Second, ending: "next look: at the latest in 8 min\n"},
+			{name: "overdue", in: -time.Second, ending: "next look: due now\n"},
+			{name: "no_timer", none: true, ending: "who acts: CI\n"},
+		} {
+			w := answer(model.GatePhaseCI, "ci")
+			due := gateT0.Add(c.in)
+			if w.NextLook = &due; c.none {
+				w.NextLook = nil
+			}
+			if out := why(t, w, map[string]string{}); !strings.HasSuffix(out, c.ending) {
+				t.Errorf("%s: why = %q, want it to end with %q", c.name, out, c.ending)
 			}
 		}
 	})
