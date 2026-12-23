@@ -296,7 +296,7 @@ func TestStepReadsAreFresh(t *testing.T) {
 
 // see SCENARIOS SQ-52
 func TestUnreadableStepReadKeepsNothing(t *testing.T) {
-	for name, part := range map[string]string{"tasks": readTasks, "runs": readRuns, "ended_slots": readEnded, "start_now": readStarts} {
+	for name, part := range map[string]string{"task_rows": readTasks, "run_rows": readRuns, "ended_slots": readEnded, "start_now": readStarts} {
 		t.Run("SQ-52_unreadable_"+name+"_fail_the_step_and_the_retry_reads_again", func(t *testing.T) {
 			r := newReadRig(t, 1, 10)
 			r.onLoop(func(ctx context.Context) {

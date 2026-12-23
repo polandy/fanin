@@ -83,6 +83,8 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		dupsQuery   = "WHERE duplicate_of"
 		readTaskA1  = "read task a1"
 		readHolds   = "read the holds"
+		failReady   = "read the ready tasks"
+		failTasks   = "read the tasks of"
 	)
 	for _, c := range []struct {
 		name  string
@@ -100,42 +102,42 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error { return h.s.cancelled(ctx, h.alpha(), "a1") }, "runs of cancelled task a1"},
 		{"ready_tasks_fail_the_fix_lane_pick", addForeignWait, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
-			"read the ready tasks"},
+			failReady},
 		{"tasks_fail_the_next_pick", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.nextTask(ctx, h.alpha()); return err },
-			"read the tasks of"},
+			failTasks},
 		{"tasks_fail_the_fix_lane_pick", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
-			"read the tasks of"},
+			failTasks},
 		{"tasks_fail_the_hold_fix_pick", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.holdFixTask(ctx, h.alpha()); return err },
-			"read the tasks of"},
+			failTasks},
 		{"tasks_fail_the_start_now_pick", addStartNow, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.startNowTask(ctx, h.alpha()); return err },
-			"read the tasks of"},
+			failTasks},
 		{"ready_tasks_fail_the_start_now_pick", addStartNowWait, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.startNowTask(ctx, h.alpha()); return err },
-			"read the ready tasks"},
+			failReady},
 		{"ready_tasks_fail_the_next_pick", addForeignWait, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.nextTask(ctx, h.alpha()); return err },
-			"read the ready tasks"},
+			failReady},
 		{"ready_tasks_fail_the_hold_fix_pick", addForeignWait, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.holdFixTask(ctx, h.alpha()); return err },
-			"read the ready tasks"},
+			failReady},
 		{"ready_tasks_fail_the_stall_watch", addForeignWait, taskQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) }, "read the ready tasks"},
+			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) }, failReady},
 		{"tasks_fail_an_admission", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error {
 				_, err := h.s.admit(ctx, h.alpha(), model.Task{ID: "a1"})
 				return err
 			},
-			"read the tasks of"},
+			failTasks},
 		{"tasks_fail_the_stall_watch", nil, tasksQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) }, "read the tasks of"},
+			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) }, failTasks},
 		{"tasks_fail_a_raised_stall", nil, tasksQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.raiseStall(ctx, h.alpha(), nil, 0) }, "read the tasks of"},
+			func(h *harness, ctx context.Context) error { return h.s.raiseStall(ctx, h.alpha(), nil, 0) }, failTasks},
 		{"tasks_fail_the_park_watch", withOwner, tasksQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.watchFixPark(ctx, h.alpha()) }, "read the tasks of"},
+			func(h *harness, ctx context.Context) error { return h.s.watchFixPark(ctx, h.alpha()) }, failTasks},
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			readHolds},
@@ -170,10 +172,10 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error {
 				_, err := h.s.holderOf(ctx, h.alpha(), "a1", "/held")
 				return err
-			}, "read the tasks of"},
+			}, failTasks},
 		{"tasks_fail_the_clash_read", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, err := h.s.clashRead(ctx, h.alpha(), 7); return err },
-			"read the tasks of"},
+			failTasks},
 		{"task_fails_the_live_run_read", nil, taskQuery, 0,
 			func(h *harness, ctx context.Context) error {
 				_, _, err := h.s.liveRun(ctx, "a1", RunID("a1", 1))
