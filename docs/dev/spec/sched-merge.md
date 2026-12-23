@@ -169,6 +169,12 @@ head, and drops it, starting no merge, when the task's gated head is already ano
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
 
+When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
+(`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
+starts instead of a new question (MG-39). Any other head, a standing go without that head or a draft drops it and
+asks. A red that only the owner releases does not carry the draft mark, so for such a draft the re-gate under the
+lock refuses the merge and the next gate turn asks.
+
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
 check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one

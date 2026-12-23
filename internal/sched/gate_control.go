@@ -167,6 +167,7 @@ type gateHost interface {
 	hygieneOutages() map[model.TaskID]netOutage
 	inflightLeases() map[string]leased
 	slotWaiting() map[model.TaskID]*slotWait
+	standingGo(id model.TaskID, head string) bool
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)
 }
