@@ -343,18 +343,187 @@ func TestBlockOutlivesHandover(t *testing.T) {
 		mergedAfter(t, r, 1)
 	})
 
-	t.Run("MG-41_a_gate_retry_by_the_owner_ends_the_block", func(t *testing.T) {
+	t.Run("MG-41_a_gate_retry_by_the_owner_gates_the_same_head_and_ends_the_block", func(t *testing.T) {
 		r := asked(t)
-		q := r.stuckQuestion("a1")
-		i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == owner.StuckRetryGate })
-		if i < 0 {
-			t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
-		}
-		answer(t, r.owner(), "a1", q, strconv.Itoa(i+1))
-		r.until(r.taskIn("a1", model.TaskRunning))
-		r.f.answer(headed(greenPR(), movedHead))
-		r.advance(ReconcileEvery)
+		r.retryGate()
 		mergedAfter(t, r, 1)
+	})
+
+	t.Run("MG-41_a_gate_retry_reads_the_head_again_after_a_transient_error", func(t *testing.T) {
+		r := asked(t)
+		green := headed(greenPR(), headSecond)
+		r.f.mu.Lock()
+		r.f.prs, r.f.errs, r.f.reads = []forge.PR{green, green}, []error{forge.ErrNetwork}, 0
+		r.f.mu.Unlock()
+		r.retryGate()
+		r.until(func() bool { _, ok := r.timers("a1")[TimerHeadRetry]; return ok })
+		r.advance(gate.RetryInterval)
+		mergedAfter(t, r, 1)
+	})
+
+	t.Run("MG-41_a_gate_retry_whose_head_read_a_stop_cut_off_is_taken_again_on_the_start", func(t *testing.T) {
+		r := asked(t)
+		r.retryCutOff()
+		mergedAfter(t, r, 1)
+	})
+}
+
+// retryGate answers the open stuck question of a1 with retry gate.
+func (r *mergeRig) retryGate() {
+	r.t.Helper()
+	q := r.stuckQuestion("a1")
+	i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == owner.StuckRetryGate })
+	if i < 0 {
+		r.t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
+	}
+	answer(r.t, r.owner(), "a1", q, strconv.Itoa(i+1))
+}
+
+// see SCENARIOS MG-41
+func TestGateRetryOfTheBlock(t *testing.T) {
+	res := blockedFor(model.ReasonNeedsDecision)
+	// gating starts a1 and leaves its first run's PR in a gate with pending checks.
+	gating := func(t *testing.T) (*mergeRig, model.Run) {
+		t.Helper()
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		r.f.answer(pendingPR())
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.noBackground()
+		return r, first
+	}
+	merges := func(t *testing.T, r *mergeRig) {
+		t.Helper()
+		r.until(func() bool {
+			return r.taskIn("a1", model.TaskDone)() || len(r.events("a1", model.EventQuestionAsked)) > 1
+		})
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+			t.Errorf("questions asked = %q, want one", got)
+		}
+	}
+
+	t.Run("MG-41_the_run_that_reported_the_block_is_gated_not_asked_about_again", func(t *testing.T) {
+		r, first := gating(t)
+		r.report(r.nextRun(first, nil), res)
+		r.asksForBlock(res)
+		r.f.answer(greenPR())
+		r.retryGate()
+		merges(t, r)
+	})
+
+	t.Run("MG-41_the_run_that_reported_the_block_is_gated_after_a_stop_cut_the_head_read_off", func(t *testing.T) {
+		r, first := gating(t)
+		r.report(r.nextRun(first, nil), res)
+		r.asksForBlock(res)
+		r.f.answer(greenPR())
+		r.retryCutOff()
+		merges(t, r)
+	})
+
+	t.Run("MG-41_a_newer_run_still_at_work_without_a_report_is_gated", func(t *testing.T) {
+		r, first := gating(t)
+		next := r.nextRun(first, func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, first.ID, res) })
+		r.asksForBlock(res)
+		if got := r.run(next.ID).State; got != model.RunWorking {
+			t.Fatalf("run 2 = %s before the retry, want %s", got, model.RunWorking)
+		}
+		r.f.answer(greenPR())
+		r.retryGate()
+		merges(t, r)
+	})
+}
+
+// retryCutOff retries the gate of a1 and restarts the scheduler while the head read is in flight.
+func (r *mergeRig) retryCutOff() {
+	r.t.Helper()
+	held, _ := r.f.holdRead(func(forge.PR) bool { return true })
+	r.f.mu.Lock()
+	r.f.hold = released(r.t)
+	r.f.mu.Unlock()
+	r.retryGate()
+	r.await(held)
+	r.quiet()
+	r.stop()
+	r.reopen()
+	r.withOwner()
+	r.start()
+}
+
+// see SCENARIOS MG-41
+func TestBlockOutlivesOtherAnswers(t *testing.T) {
+	res := blockedFor(model.ReasonEnvBroken)
+	// paused reports the block for run 2, whose pause asks the owner about it.
+	paused := func(t *testing.T) *mergeRig {
+		t.Helper()
+		r := prRig(t, coldConfig())
+		r.withOwner()
+		r.f.answer(pendingPR())
+		r.start()
+		first := r.startPR("a1", "")
+		r.withContext(first.ID, bigContext)
+		r.redAfter(first, pastTTL)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		r.report(r.run(RunID("a1", 2)), res)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		return r
+	}
+	// asksAgain turns the head green while the newest run has no report.
+	asksAgain := func(t *testing.T, r *mergeRig) {
+		t.Helper()
+		r.f.answer(headed(greenPR(), headSecond))
+		r.advance(ReconcileEvery)
+		r.until(func() bool { return r.task("a1").State != model.TaskRunning && r.task("a1").State != model.TaskGating })
+		r.quiet()
+		r.noBackground()
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none while the block stands", got)
+		}
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			t.Errorf("a1 = %s, want %s", got, model.TaskNeedsOwner)
+		}
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail) || !strings.Contains(got, res.Text) {
+			t.Errorf("task detail = %q, want the worker's blocked text", got)
+		}
+	}
+
+	t.Run("MG-41_a_resume_of_another_pause_after_fanind_moved_the_task_on_keeps_the_block", func(t *testing.T) {
+		r := paused(t)
+		r.addTask(model.Task{ID: "f1", Title: "fix(test): x", State: model.TaskCanceled})
+		var err error
+		r.onLoop(func(ctx context.Context) {
+			if err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: redTest, TaskID: "a1",
+					RunID: RunID("a1", 1), FixTask: "f1"}); err != nil {
+					return err
+				}
+				return tx.AddSuspectWait(ctx, projAlpha, redTest, "a1")
+			}); err == nil {
+				err = r.s.resumeFixWaiters(ctx, projAlpha, "f1")
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
+		r.pauseOnBudget(r.run(RunID("a1", 3)))
+		r.resumeTask("a1")
+		r.until(r.runIn(RunID("a1", 4), model.RunWorking))
+		asksAgain(t, r)
+	})
+
+	t.Run("MG-41_fanind_s_own_answer_to_the_question_keeps_the_block", func(t *testing.T) {
+		r := paused(t)
+		if err := r.owner().AutoAnswer(t.Context(), r.stuckQuestion("a1").ID); err != nil {
+			t.Fatal(err)
+		}
+		r.until(r.runIn(RunID("a1", 3), model.RunWorking))
+		asksAgain(t, r)
 	})
 }
 
@@ -391,6 +560,7 @@ func TestBlockAnswered(t *testing.T) {
 	blocked, paused := BlockedDetail+agent+": "+res.Text, PausedDetail+agent+": "
 	envPause := paused + string(model.ReasonEnvBroken) + ": " + res.Text
 	resumed, retried := owner.ResumeDetail+": go on", owner.RetryGateDetail+": go on"
+	auto := ": " + owner.AutoAnswerReason + "q1"
 	for _, c := range []struct {
 		name          string
 		before, after []string
@@ -405,6 +575,13 @@ func TestBlockAnswered(t *testing.T) {
 		{"a_resume_by_fanind_itself", nil, []string{envPause, RestartResumeDetail + agent + ": " + res.Text}, false},
 		{"another_question_resumed", nil, []string{paused + "#42 RED", resumed}, false},
 		{"a_resume_before_the_question", nil, []string{resumed, blocked}, false},
+		{"another_question_resumed_after_fanind_moved_the_task_on", nil, []string{envPause, HoldRequeueDetail, paused + "budget spent", resumed}, false},
+		{"another_question_retried_after_fanind_moved_the_task_on", nil, []string{blocked, HoldRequeueDetail, paused + "#42 RED", retried}, false},
+		{"a_resume_after_fanind_moved_the_task_on", nil, []string{envPause, HoldRequeueDetail, resumed}, false},
+		{"fanind_answered_with_resume", nil, []string{envPause, owner.ResumeDetail + auto}, false},
+		{"fanind_answered_with_retry_gate", nil, []string{blocked, owner.RetryGateDetail + auto}, false},
+		{"asked_again_and_resumed", nil, []string{envPause, owner.ResumeDetail + auto, blocked, resumed}, true},
+		{"answered_before_another_question", nil, []string{blocked, resumed, paused + "budget spent", HoldRequeueDetail}, true},
 		{"the_same_question_before_this_report", []string{blocked, resumed}, nil, false},
 	} {
 		t.Run("MG-41_"+c.name, func(t *testing.T) {
@@ -508,10 +685,83 @@ func TestMergeGuardFaults(t *testing.T) {
 			return tx.SetRunResult(ctx, a.run.ID, blockedFor(model.ReasonNeedsSecret))
 		})
 	}
+	// retried is the block of a.run whose question the owner answered with retry gate, read by no earlier step.
+	retried := func(r *mergeRig, ctx context.Context, a swept) error {
+		run, res := a.run, blockedFor(model.ReasonNeedsDecision)
+		run.Result = &res
+		return r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunResult(ctx, run.ID, res); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, blockedDetail(run)); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskRunning, owner.RetryGateDetail)
+		})
+	}
+	// noReport starts a second run of a1 that has no result, whose question the owner answered with retry gate.
+	noReport := func(r *mergeRig, ctx context.Context, a swept) (model.Run, error) {
+		next := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: a.run.Slot, Branch: a.run.Branch, Token: "t2",
+			State: model.RunWorking, Worker: a.run.Worker}
+		return next, r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetRunState(ctx, a.run.ID, model.RunRolledOver, ""); err != nil {
+				return err
+			}
+			if err := tx.CreateRun(ctx, next); err != nil {
+				return err
+			}
+			if err := tx.SetTaskState(ctx, "a1", model.TaskNeedsOwner, "asked"); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a1", model.TaskRunning, owner.RetryGateDetail)
+		})
+	}
+	retry := func(run model.Run) model.Event {
+		return model.Event{Type: model.EventGateRetried, TaskID: "a1", RunID: run.ID}
+	}
 	for _, c := range []struct {
 		name string
 		step loopStep
 	}{
+		{"MG-41_a_gate_retry_of_the_blocked_run", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := retried(r, ctx, a); err != nil {
+				return err
+			}
+			return r.s.finishPR(ctx, r.alpha(), retry(a.run))
+		}},
+		{"MG-41_a_head_retry_after_a_gate_retry", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := retried(r, ctx, a); err != nil {
+				return err
+			}
+			task, err := r.st.Task(ctx, "a1")
+			if err != nil {
+				return err
+			}
+			runs, err := r.st.Runs(ctx, "a1")
+			if err != nil {
+				return err
+			}
+			return r.s.fireHeadRetry(ctx, r.alpha(), store.Timer{TaskID: "a1", Kind: TimerHeadRetry}, task, runs)
+		}},
+		{"MG-41_a_gate_retry_of_a_run_at_work", func(r *mergeRig, ctx context.Context, a swept) error {
+			next, err := noReport(r, ctx, a)
+			if err != nil {
+				return err
+			}
+			return r.s.finishPR(ctx, r.alpha(), retry(next))
+		}},
+		{"MG-41_a_restart_after_a_gate_retry", func(r *mergeRig, ctx context.Context, a swept) error {
+			next, err := noReport(r, ctx, a)
+			if err != nil {
+				return err
+			}
+			if err := r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetRunState(ctx, next.ID, model.RunReported, HeadDetail)
+			}); err != nil {
+				return err
+			}
+			return r.s.resumeResult(ctx, r.alpha(), a.task)
+		}},
 		{"MG-41_a_report_during_the_gate", func(r *mergeRig, ctx context.Context, a swept) error {
 			if err := report(r, ctx, a); err != nil {
 				return err
