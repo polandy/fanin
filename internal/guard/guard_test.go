@@ -750,6 +750,8 @@ const (
 	orderTest     = "internal/x/x_test.go"
 	orderDocs     = "docs/dev/x.md"
 	orderBadge    = "assets/badge.svg"
+	lowRiskPaths  = "assets/**"
+	readFailure   = "boom"
 	sourceSHA     = "1111111111111111"
 	secondSHA     = "2222222222222222"
 	thirdSHA      = "3333333333333333"
@@ -903,13 +905,13 @@ func TestPushOrderNotNeeded(t *testing.T) {
 	}
 	t.Run("GD-14_a_push_of_low_risk_paths_only_passes", func(t *testing.T) {
 		r := newOrderRig(t, orderCommit{sourceSHA, []string{orderBadge}})
-		r.configure([]string{"assets/**"})
+		r.configure([]string{lowRiskPaths})
 		r.git.out[r.filesKey()] = orderBadge + "\x00"
 		r.wantPassed(t, r.command(t, pushOwn), true)
 	})
 	t.Run("GD-14_one_file_outside_the_low_risk_paths_is_refused", func(t *testing.T) {
 		r := newOrderRig(t, broken)
-		r.configure([]string{"assets/**"})
+		r.configure([]string{lowRiskPaths})
 		r.git.out[r.filesKey()] = orderBadge + "\x00" + orderSource + "\x00"
 		r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12])
 	})
@@ -929,23 +931,23 @@ func TestPushOrderNotNeeded(t *testing.T) {
 
 func TestPushOrderUnreadable(t *testing.T) {
 	broken := orderCommit{sourceSHA, []string{orderSource}}
-	boom := errors.New("boom")
+	boom := errors.New(readFailure)
 	tests := []struct {
 		name string
 		set  func(orderRig)
 		want string
 	}{
-		{"history", func(r orderRig) { r.git.errs[r.logKey()] = boom }, "boom"},
-		{"pushed_head", func(r orderRig) { r.git.errs[keyVerifyOwn] = boom }, "boom"},
-		{"diff_of_a_commit", func(r orderRig) { r.git.errs[r.showKey(sourceSHA)] = boom }, "boom"},
+		{"history", func(r orderRig) { r.git.errs[r.logKey()] = boom }, readFailure},
+		{"pushed_head", func(r orderRig) { r.git.errs[keyVerifyOwn] = boom }, readFailure},
+		{"diff_of_a_commit", func(r orderRig) { r.git.errs[r.showKey(sourceSHA)] = boom }, readFailure},
 		{"current_branch", func(r orderRig) {
 			r.runs.task.Branch = ""
 			r.git.errs["branch --show-current"] = boom
-		}, "boom"},
+		}, readFailure},
 		{"low_risk_files", func(r orderRig) {
-			r.configure([]string{"assets/**"})
+			r.configure([]string{lowRiskPaths})
 			r.git.errs[r.filesKey()] = boom
-		}, "boom"},
+		}, readFailure},
 		{"low_risk_pattern", func(r orderRig) { r.configure([]string{"[a"}) }, "review_skip_paths[0]"},
 		{"forge", func(r orderRig) { r.runs.task.Project = testProject }, `forge "gone"`},
 	}
