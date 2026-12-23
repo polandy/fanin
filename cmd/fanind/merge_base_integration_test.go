@@ -1,6 +1,6 @@
 //go:build integration
 
-package sched_test
+package main
 
 import (
 	"context"
@@ -14,6 +14,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/sched"
 )
+
+// This lives outside internal/sched, whose whole suite an integration tag there would run unsharded.
 
 // baseRepo is a real git repository, apart from the host's git config.
 type baseRepo struct {

@@ -155,5 +155,5 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Otherwise the report is handled as BR-2 to BR-5 and BR-3 say: a check red or pending on the merge base, a pending
   check on the head, a file outside `allowed_paths`, no PR, or an unreadable PR, merge base or check list (logged). A
   required status nobody posted is not pending.
-- Source: owner task fanin-1304. Test: `internal/sched/own_red_test.go`, `internal/sched/branchwork_base_test.go`,
+- Source: owner task fanin-1304. Test: `internal/sched/own_red_test.go`, `cmd/fanind/merge_base_integration_test.go`,
   `cmd/fanind/forge_base_checks_test.go`, `internal/prompt/own_red_test.go`. Mark: CHANGES (new).
