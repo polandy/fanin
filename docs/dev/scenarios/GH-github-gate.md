@@ -826,8 +826,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the task stays `gating` and no owner question opens. The gate arms one `gate_retry` timer at the reset plus
   `gate.RateLimitMargin` (5 s) on the injected clock, and the gate reading shows `forge: rate limited until HH:MM UTC`
   in the task view and the queue. The wait uses up no wait and no read error; a good read clears the count. A limit
-  that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate with `gate unreachable: still
-  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once.
+  whose reset is guessed and that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate
+  with `gate unreachable: still
+  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once. A wait for a reset
+  the forge named (GH-103) neither checks nor raises that count: four in a row do not end the gate.
 - Source: owner task fanin-1069 (17 tasks in `needs_owner` at once after one rate limit, 2026-12-19). Test:
   `internal/gate/rate_limit_test.go`, `internal/sched/rate_hold_test.go`. Mark: NEW.
 
@@ -912,3 +914,13 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   are judged as before.
 - Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
   `internal/forge/github/branch_test.go`. Mark: NEW.
+
+**GH-103**
+- Given: a `gh` call hits the primary hourly quota, and gh's answer names no reset.
+- Then: the client runs `gh api rate_limit` once and the rate limit carries the latest reset after now of the used-up
+  `core` and `graphql` resources, marked known, up to `forge.PrimaryResetMaxWait` (1 h 5 s) ahead. A reset in gh's
+  answer is known as well and needs no read. Calls the backoff holds back carry the same mark. A failed or unreadable
+  read, no used-up resource or a reset not after now logs one warning and waits the default, not known. `retry-after`
+  and secondary limits stay guessed and cut to `forge.RateLimitMaxWait`.
+- Source: owner task fanin-1308. Test: `internal/forge/github/ratelimit_test.go`, `internal/forge/ratelimit_test.go`.
+  Mark: NEW.

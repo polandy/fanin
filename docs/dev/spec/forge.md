@@ -63,18 +63,29 @@ wrapping `forge.ErrRateLimited` (GH-34); anything else is a plain error
 that points at `gh auth status`. A request fanin must not send (a merge without head SHA, a PR without a head) is
 `forge.ErrInvalidRequest` before `gh` runs. A shutdown returns the context error.
 
-## Rate limits (SCENARIOS GH-34 to GH-37)
+## Rate limits (SCENARIOS GH-34 to GH-37, GH-103)
 
-A rate limit is never an auth failure and never a question for the owner. The error carries the reset:
-`retry-after`, else `x-ratelimit-reset`, else `forge.RateLimitDefaultWait` (1 min), cut to `forge.RateLimitMaxWait`
-(15 min). The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client
-returns the rate limit without starting `gh`. The scheduler defers a gate step that fails this way (head read, PR
-hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
+A rate limit is never an auth failure and never a question for the owner. The error carries the reset and whether
+it is known (`Known`, the reset of a primary limit as the forge names it).
+
+- A known reset: a primary limit takes `x-ratelimit-reset` from gh's answer when it lies after now. gh prints none for
+  most primary limits, so the client then runs the free `gh api rate_limit` once and takes the latest reset after now
+  of the used-up (`remaining` 0) resources `core` and `graphql`. A known reset is cut to `forge.PrimaryResetMaxWait`
+  (1 h 5 s), so a wrong clock on the forge side holds no call longer.
+- A guessed wait: `retry-after`, else (for a secondary limit) `x-ratelimit-reset`, else
+  `forge.RateLimitDefaultWait` (1 min), cut to `forge.RateLimitMaxWait` (15 min). A secondary limit is never known,
+  and neither is a primary one with `retry-after`. A failed or unreadable `rate_limit` read, one without a used-up
+  resource or with a reset not after now logs `forge: rate limit reset not read, waiting the default`.
+
+The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client returns the
+rate limit, with the same `Known`, without starting `gh`. The scheduler defers a gate step that fails this way (head
+read, PR hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
 is read again at the reset plus `gate.RateLimitMargin` on the injected clock, counting no try.
 
 A gate read that fails this way (PR statuses, the files read of `verify_run.required_for` or a guard) is handled by the
 gate watcher (SCENARIOS GH-94): the task stays `gating`, a `gate_retry` timer comes at the reset plus the margin, and
-the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A limit that
+the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A wait for a
+known reset is not counted either; a guessed limit that
 persists past `gate.rate_limit_resets` consecutive resets (default 3) ends the gate `gate unreachable` with the count,
 and the owner is asked once. The first limit also starts one hold per forge account (the project's `forge` name) in the scheduler (GH-95): until the reset
 plus the margin no task of a project on that account reads the forge in its gate or head read, each arms its retry at the end of the hold. A

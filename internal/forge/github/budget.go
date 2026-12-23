@@ -17,6 +17,22 @@ import (
 // budgetResources are the rate_limit resources the budget report names.
 var budgetResources = []string{"core", "graphql"}
 
+// rateLimitDoc is the answer of gh api rate_limit.
+type rateLimitDoc struct {
+	Resources map[string]struct {
+		Limit     int   `json:"limit"`
+		Remaining int   `json:"remaining"`
+		Reset     int64 `json:"reset"`
+	} `json:"resources"`
+}
+
+// rateLimit reads the account's rate limits; the call costs no quota and does not pass the backoff.
+func (c *Client) rateLimit(ctx context.Context) ([]byte, error) {
+	argv := []string{Program, "api", "rate_limit"}
+	res, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Timeout: runtime.ForgeTimeout}, c.token))
+	return res.Stdout, err
+}
+
 // budgetWatch is the throttle of the budget report.
 type budgetWatch struct {
 	on   bool
@@ -49,20 +65,13 @@ func (c *Client) watchBudget(ctx context.Context) {
 	if !c.budget.due(c.clock.Now()) {
 		return
 	}
-	argv := []string{Program, "api", "rate_limit"}
-	res, err := c.runner.Run(ctx, Authed(runtime.Cmd{Argv: argv, Timeout: runtime.ForgeTimeout}, c.token))
+	out, err := c.rateLimit(ctx)
 	if err != nil {
 		c.log.Debug("forge: budget not read", "err", forge.RedactError(err))
 		return
 	}
-	var doc struct {
-		Resources map[string]struct {
-			Limit     int   `json:"limit"`
-			Remaining int   `json:"remaining"`
-			Reset     int64 `json:"reset"`
-		} `json:"resources"`
-	}
-	if err := json.Unmarshal(res.Stdout, &doc); err != nil {
+	var doc rateLimitDoc
+	if err := json.Unmarshal(out, &doc); err != nil {
 		c.log.Debug("forge: budget unreadable", "err", err)
 		return
 	}

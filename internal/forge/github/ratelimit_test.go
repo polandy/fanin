@@ -63,7 +63,7 @@ func wantReset(t *testing.T, err error, until time.Time, known bool) {
 
 // see SCENARIOS GH-103
 func TestPrimaryReset(t *testing.T) {
-	in := func(d time.Duration) time.Time { return start.Add(d) }
+	in := start.Add
 	header := func(at time.Time) string {
 		return fmt.Sprintf("gh: API rate limit exceeded (HTTP 403)\nx-ratelimit-remaining: 0\nx-ratelimit-reset: %d", at.Unix())
 	}
@@ -112,7 +112,7 @@ func TestPrimaryReset(t *testing.T) {
 			name, reason string
 			reply        testutil.Reply
 		}{
-			{"call_fails", "exit status", testutil.Reply{ExitCode: 1, Stderr: "boom"}},
+			{"call_fails", "code 1", testutil.Reply{ExitCode: 1}},
 			{"bad_json", "invalid character", testutil.Reply{Stdout: "nope"}},
 			{"nothing_used_up", "no resource is used up", testutil.Reply{Stdout: noneUsedUp}},
 			{"reset_in_the_past", "not after now", testutil.Reply{Stdout: usedUp(start, in(-time.Minute))}},

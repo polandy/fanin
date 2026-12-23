@@ -60,7 +60,7 @@ type State struct {
 	NetworkFailures int
 	// OutageSince is when the current run of network failures began.
 	OutageSince time.Time
-	// RateLimits counts the forge rate limits in a row; they use up no wait and no read error (GH-94).
+	// RateLimits counts the guessed forge rate limits in a row; they use up no wait and no read error (GH-94).
 	RateLimits int
 	// RateLimitUntil is the reset of the latest rate limit.
 	RateLimitUntil time.Time
@@ -172,18 +172,21 @@ func (w *Watcher) readFailed(st State, err error) Step {
 }
 
 // rateLimited waits out a forge rate limit until its reset plus RateLimitMargin; it uses up no wait and no read
-// error, and ends the gate once the limit persists past gate.rate_limit_resets resets in a row (SCENARIOS GH-94).
+// error. A guessed reset ends the gate once the limit persists past gate.rate_limit_resets resets in a row
+// (SCENARIOS GH-94); a reset the forge named is not counted.
 func (w *Watcher) rateLimited(st State, until time.Time, err error) Step {
 	now := w.clock.Now()
 	if !until.After(now) {
 		until = now.Add(forge.RateLimitDefaultWait)
 	}
-	resets := w.limits.RateLimitResets
-	if st.RateLimits >= resets {
-		return Step{Final: true, State: st, Err: fmt.Errorf("%w: still rate limited after %d consecutive resets; "+
-			"gate.rate_limit_resets is %d: %w", ErrUnreachable, st.RateLimits, resets, err)}
+	if !forge.RateLimitKnown(err) {
+		resets := w.limits.RateLimitResets
+		if st.RateLimits >= resets {
+			return Step{Final: true, State: st, Err: fmt.Errorf("%w: still rate limited after %d consecutive resets; "+
+				"gate.rate_limit_resets is %d: %w", ErrUnreachable, st.RateLimits, resets, err)}
+		}
+		st.RateLimits++
 	}
-	st.RateLimits++
 	st.RateLimitUntil = until
 	step := w.arm(st, TimerRetry, until.Add(RateLimitMargin).Sub(now))
 	step.RateLimitedUntil = until
