@@ -82,6 +82,8 @@ cmd_stats.go runStatsBreakdown: --by string
 cmd_stats.go runStatsBreakdown: --metric string
 cmd_stats.go runStatsBreakdown: --project string
 cmd_stats.go runStatsBreakdown: --range string
+cmd_stats_causes.go runStatsCauses: --project string
+cmd_stats_causes.go runStatsCauses: --range string
 cmd_stats_learn.go runStatsLearn: --project string
 cmd_stats_report.go runStatsReport: --project string
 cmd_stats_report.go runStatsReport: --range string

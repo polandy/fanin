@@ -156,6 +156,7 @@ fanin stats report             # weekly report from the stats API: metrics again
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge, verdict; --project P
+fanin stats causes             # recurring costs per 100 gated tasks against the window before; --range, --project
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
@@ -1164,7 +1165,10 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
   run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `file`, `nothing`, `blocked`; a `blocked` report
   names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
-  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
+  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. A worker that reports a red its own
+  PR caused (red on the PR head, green on the merge base, the test inside `allowed_paths`) is sent back once to fix it,
+  and the next such report asks you (stop cause `own_red`). This needs a GitHub forge, which can read the checks of
+  a commit. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
@@ -1448,6 +1452,26 @@ the last curate task, or once the instruction and skill files under `learn.allow
 it can, and removes a learned rule only when a check now enforces it or its learn task was `ineffective`; lines no learn
 task added stay untouched. The PR body lists each removed rule under `## Removed rules` and each memory entry it
 folded under `## Folded lessons`; fanind drops those entries after the merge. It merges on green like any learn task.
+
+`fanin stats causes [--range 7d] [--project p]` (or `GET /api/v1/stats/causes`) says which costs recur and whether
+they moved:
+
+```
+gated tasks 50, before 40; answers counted since 2026-11-20 09:30
+Key              Tasks  Per 100  Before  Per 100  Status
+red:lint         20     40.0     10      25.0     regressed
+red:test         5      10.0     12      30.0     improved
+owner:hold_lift  1      2.0      0       0.0      steady
+```
+
+A key is a red cause (`red:`), an owner workaround (`owner:`) or an answer to an owner question (`answer:<question
+kind>:<option>`, `text` for a free-text answer). `Tasks` counts the distinct tasks with that cost in the window, `Per
+100` the same per 100 tasks that got a gate verdict; `Before` and its rate are the window of the same length before.
+`regressed` and `improved` mean the rate moved by more than the `stats.regression` limit (20 percent); a key new in
+this window stays `steady`, so read the two rates. `too_little_data` means a window has fewer than 20 gated tasks or
+reaches back before the recorded history (for answers: before answers were counted). Archived tasks stay counted;
+learn tasks count nowhere. The
+weekly report (`fanin stats report`) ends with the first five rows.
 
 ## Worktrees and logs
 
