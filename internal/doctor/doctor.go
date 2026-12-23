@@ -54,8 +54,6 @@ const (
 	CheckReviewImage = "review-image"
 	// CheckHC checks hc's version and machines for a project on worker_runtime hc (HC-18).
 	CheckHC = "hc"
-	// CheckDaemonPath checks that fanind's tools resolve on the PATH of the fanind unit, not the shell's (HC-18).
-	CheckDaemonPath = "daemon-path"
 	// CheckJobTimeouts warns about workflow jobs without a timeout-minutes (GH-22).
 	CheckJobTimeouts = "job-timeouts"
 	// CheckVerifySkill checks that a project's verify skill dir is on the base branch (VF-5).
@@ -155,6 +153,7 @@ func Run(ctx context.Context, d Deps) []Result {
 	dr.queueToken()
 	dr.herdr(ctx)
 	dr.daemonPath(ctx)
+	dr.unitTmp(ctx)
 	dr.serviceCgroup(ctx)
 	for _, p := range cfg.Projects {
 		dr.forgeAuth(ctx, p)

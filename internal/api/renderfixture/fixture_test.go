@@ -31,6 +31,11 @@ func loadTestFixture(t *testing.T) *Fixture {
 	if err != nil {
 		t.Fatalf("Load(%s): %v", fixturePath, err)
 	}
+	t.Cleanup(func() {
+		if err := fx.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return fx
 }
 
