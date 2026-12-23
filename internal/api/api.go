@@ -72,7 +72,7 @@ type ProjectResolver func(project string) (wire.ProjectInfo, error)
 
 // Config is what New needs.
 type Config struct {
-	Source Source
+	Source         Source
 	onSnapshotJoin func()
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
