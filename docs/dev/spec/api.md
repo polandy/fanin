@@ -388,7 +388,14 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
   window, the in-memory drain and limits and the self-deploy record file. A request with the same key inside
   `api.SnapshotCacheMaxAge` (10 s) is answered from it without building: 304 to a matching tag, else the cached body.
   Past the max age it is built again, so the hosts and the clock-derived values show within 10 s; an unchanged body
-  keeps its tag. A failed build answers 500 and caches nothing. Runs and nudge counts are batch reads.
+  keeps its tag. Runs and nudge counts are batch reads. There is at most one build per key in flight (AC-39): a
+  request for that key waits for it, or until its own context ends, and takes its result. The build does not end when
+  the request that started it goes away. A failed build answers every waiter 500 and caches nothing; the next request
+  builds again. The entry also keeps the facts it was built from: `GET /api/v1/tasks/{id}/why` uses them while its key
+  (default done window) matches and the entry is inside the max age, else it reads them itself and caches nothing; a
+  gating task's `why` shapes its snapshot once from them (AC-38).
+- `GET /api/v1/tasks` reads the newest `gate_verdict` and `triaged` event of all listed tasks, one query per type, and
+  no other event (AC-37).
   `application/json` answers are gzipped when the client accepts it; the event stream never is. Embedded static files
   carry an `ETag` from the commit and the file hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min).
   (UI-R08)

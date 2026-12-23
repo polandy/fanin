@@ -89,6 +89,9 @@ The snapshot ([api](api.md)) carries what `fanin status` needs:
   neither an open task nor an unfinished run of one: a lock left behind by a dead loop.
 - `latest`: the newest event of each project.
 
+The daemon keeps the last built snapshot with the facts it read from the store. Requests of one key share one build,
+and `why` reads the kept facts while they are current ([api](api.md), AC-38, AC-39).
+
 ## fanin status (SCENARIOS ST-1)
 
 `fanin --daemon-url URL status [project...]` reads the snapshot and prints one line per project, all projects in

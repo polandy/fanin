@@ -73,6 +73,8 @@ type ProjectResolver func(project string) (wire.ProjectInfo, error)
 // Config is what New needs.
 type Config struct {
 	Source Source
+	// onSnapshotJoin is called by a snapshot request about to wait on another's build; for tests.
+	onSnapshotJoin func()
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
 	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
@@ -286,6 +288,7 @@ func New(cfg Config) (http.Handler, error) {
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
 		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams),
 		live: make(chan struct{}, cfg.MaxLiveViewers)}
+	s.snap.joined = cfg.onSnapshotJoin
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	s.confirmSet = cfg.ConfirmToken != ""
