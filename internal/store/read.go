@@ -286,7 +286,7 @@ func (s *Store) EventsFiltered(ctx context.Context, q EventsQuery) ([]model.Even
 
 // LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
 func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND e.type_id = `+typeID+`
 		ORDER BY e.seq DESC LIMIT 1`, string(task),
 		string(typ)))
 	if err != nil {
