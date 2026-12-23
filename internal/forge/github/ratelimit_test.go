@@ -102,6 +102,21 @@ func TestPrimaryReset(t *testing.T) {
 		wantReset(t, err, in(30*time.Minute), true)
 	})
 
+	t.Run("GH-103_a_past_header_reset_without_a_read_one_waits_the_default", func(t *testing.T) {
+		for name, read := range map[string]testutil.Reply{
+			"call_fails":      {ExitCode: 1},
+			"nothing_used_up": {Stdout: noneUsedUp},
+		} {
+			t.Run(name, func(t *testing.T) {
+				c, _, err := limitedCall(t, header(in(-time.Minute)), read)
+				wantReset(t, err, in(forge.RateLimitDefaultWait), false)
+				if until, ok := c.RateLimitedUntil(); !ok || !until.Equal(in(forge.RateLimitDefaultWait)) {
+					t.Errorf("RateLimitedUntil = %v (%v), want the backoff held for the default wait", until, ok)
+				}
+			})
+		}
+	})
+
 	t.Run("GH-103_retry_after_is_a_guess_and_reads_nothing", func(t *testing.T) {
 		_, _, err := limitedCall(t, "gh: API rate limit exceeded (HTTP 403)\nretry-after: 86400")
 		wantReset(t, err, in(forge.RateLimitMaxWait), false)
