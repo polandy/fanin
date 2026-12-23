@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -25,7 +27,11 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
 				return
 			}
-			why, err := s.whyOf(r.Context(), model.TaskID(id))
+			why, in, err := s.whyOf(r.Context(), model.TaskID(id))
+			var view *wire.Gate
+			if err == nil && in.Task.State == model.TaskGating {
+				view, err = s.gateOf(r, in.Task.ID)
+			}
 			switch {
 			case errors.Is(err, store.ErrNotFound):
 				WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -35,30 +41,61 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
 					"the store could not be read: "+err.Error())
 			default:
-				WriteJSON(w, http.StatusOK, wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence,
-					Since: why.Since})
+				out := wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence, Since: why.Since, Gate: view}
+				if view != nil {
+					out.NextLook = nextGateTimer(in.Timers)
+				}
+				// A stale verdict keeps its own sentence, which names both heads (SCENARIOS UI-31).
+				if view != nil && why.Code == WhyGate && in.GateHead == "" {
+					out.Sentence = view.Sentence
+				}
+				WriteJSON(w, http.StatusOK, out)
 			}
 		})
 	}})
 }
 
-// whyOf reads what holds task id and names it (SCENARIOS BR-12); a task the store lacks is store.ErrNotFound.
-func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, error) {
+// whyOf names what holds task id (SCENARIOS BR-12) and returns the facts it read; a missing task is store.ErrNotFound.
+func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, WhyInput, error) {
 	t, err := s.Source().Task(ctx, id)
 	if err != nil {
-		return Why{}, fmt.Errorf("read task %q: %w", id, err)
+		return Why{}, WhyInput{}, fmt.Errorf("read task %q: %w", id, err)
 	}
 	in := WhyInput{Task: t}
 	if !t.State.Terminal() {
 		if in, err = s.whyInput(ctx, t); err != nil {
-			return Why{}, err
+			return Why{}, in, err
 		}
 	}
 	why := WhyOf(in)
 	if why.Code == WhyNoDriver {
 		s.Logger().ErrorContext(ctx, whyNoDriverLog, "task_id", t.ID, "project", t.Project, "state", t.State)
 	}
-	return why, nil
+	return why, in, nil
+}
+
+// gateOf is the snapshot's gate object of task id (SCENARIOS ST-9), nil when the snapshot has none.
+func (s *Server) gateOf(r *http.Request, id model.TaskID) (*wire.Gate, error) {
+	snap, err := buildSnapshot(s, r, 0, DefaultDoneSince)
+	if err != nil {
+		return nil, fmt.Errorf("build the gate of task %q: %w", id, err)
+	}
+	if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(id) }); i >= 0 {
+		return snap.Tasks[i].Gate, nil
+	}
+	return nil, nil
+}
+
+// gateTimerKinds are the timers whose firing reads a gate again.
+var gateTimerKinds = []string{gate.TimerRetry, gate.TimerWait, gate.TimerSettle, gate.TimerPoll}
+
+// nextGateTimer is the due time of the first gate timer of timers, which are ordered by due time; nil without one.
+func nextGateTimer(timers []ArmedTimer) *time.Time {
+	i := slices.IndexFunc(timers, func(t ArmedTimer) bool { return slices.Contains(gateTimerKinds, t.Kind) })
+	if i < 0 {
+		return nil
+	}
+	return &timers[i].DueAt
 }
 
 // whyInput gathers the facts WhyOf reads about open task t; the queued wait comes from the snapshot's setWaiting.

@@ -143,7 +143,8 @@ creation 1.25, cache read 0.1, output 5.
 
 ## fanin overview
 
-Prints the snapshot's board per project: done this run (count and the newest four), next, waiting for owner,
+Prints a `Gate` block of the gating tasks ([daemon](daemon.md) "Gate phase lines"), then the snapshot's board per
+project: done this run (count and the newest four), next, waiting for owner,
 holds (with the `fanin hold lift` command) and decisions, then the project's token totals, if it has any (one line
 per shape, model and phase; a missing reading is flagged) and its worker tokens per task (OB-9.4).
 `fanin overview [project...]`.
