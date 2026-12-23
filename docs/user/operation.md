@@ -1454,6 +1454,10 @@ mechanical checks, and sends you a note; it asks no question. Entries of the pro
 same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
 tasks pass the normal gate, review and merge like any learn task.
 
+`fanin stats learn` also lists the check tasks of review rules (cause `review:<rule>`, kind `check` or `follow_up`);
+they are judged as [configuration](configuration.md) says under Lessons, need no `## Learned` section and are no part
+of a curate task.
+
 Learned rules pile up, so fanind keeps them short with a curate task (`learn: curate the learned project
 instructions`, labels `learn` and `curate`). It is queued once `learn.curate_after` learn tasks (default 5) merged since
 the last curate task, or once the instruction and skill files under `learn.allowed_paths` exceed
