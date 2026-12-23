@@ -48,6 +48,13 @@ type rhForge struct {
 	listErr error
 	openErr error
 	opened  []forge.OpenRequest
+	// protected names the branches the forge protects; protErr fails the read.
+	protected []string
+	protErr   error
+}
+
+func (f *rhForge) BranchProtected(_ context.Context, _, branch string) (bool, error) {
+	return slices.Contains(f.protected, branch), f.protErr
 }
 
 func (f *rhForge) ListOpen(context.Context, string) ([]forge.PR, error) { return f.open, f.listErr }
@@ -80,7 +87,7 @@ func newRHDelivery(t *testing.T, f *rhForge) rhDelivery {
 	local, remote := testutil.NewRecordingRunner(t), testutil.NewRecordingRunner(t)
 	d := BranchDelivery{
 		Local: local,
-		Forge: func(context.Context, config.Project) (OCForge, error) { return f, nil },
+		Forge: func(context.Context, config.Project) (PushForge, error) { return f, nil },
 		Repo:  func(context.Context, config.Project) (string, error) { return ocRepo, nil },
 		PRURL: func(_ config.Project, repo string, n int) string {
 			if repo != ocRepo || n != prNumber {
@@ -288,7 +295,7 @@ func TestRH25EveryFailedStepIsAnErrorNamingIt(t *testing.T) {
 			}
 		}, wantIs: errBoom, want: "worktree"},
 		{name: "forge_unresolved", setup: func(h *rhDelivery, _ *rhForge) {
-			h.d.Forge = func(context.Context, config.Project) (OCForge, error) { return nil, errBoom }
+			h.d.Forge = func(context.Context, config.Project) (PushForge, error) { return nil, errBoom }
 		}, wantIs: errBoom, want: "forge"},
 		{name: "host_unreachable", setup: func(h *rhDelivery, _ *rhForge) {
 			h.local.Expect(rhFetchArgv, testutil.Reply{ExitCode: 128, Stderr: "ssh: connect to host example.org: No route to host"})
@@ -344,5 +351,29 @@ func TestRH25PushPRBodyNamesTaskAndRun(t *testing.T) {
 		if !strings.Contains(body, w) {
 			t.Errorf("body %q does not name %q", body, w)
 		}
+	}
+}
+
+// see SCENARIOS RH-24
+func TestRH24ProtectedBranchIsRefusedBeforeAnyPush(t *testing.T) {
+	boom := errors.New("forge down")
+	for _, tc := range []struct {
+		name string
+		f    *rhForge
+		want error
+	}{
+		{"protected", &rhForge{protected: []string{rhBranch}}, faninmcp.ErrPushRefused},
+		{"unreadable", &rhForge{protErr: boom}, boom},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newRHDelivery(t, tc.f)
+			got, err := h.d.Deliver(t.Context(), rhRequest(rhProject()))
+			if !errors.Is(err, tc.want) || got != (faninmcp.PushAnswer{}) || !strings.Contains(err.Error(), rhBranch) {
+				t.Fatalf("Deliver = %+v, %v; want %v naming the branch", got, err, tc.want)
+			}
+			if calls := h.local.Calls(); len(calls) != 0 || len(tc.f.opened) != 0 {
+				t.Errorf("git %v and %d PRs, want neither", calls, len(tc.f.opened))
+			}
+		})
 	}
 }

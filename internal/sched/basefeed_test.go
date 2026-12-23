@@ -3,14 +3,17 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 const (
@@ -38,6 +41,7 @@ func remoteSpecProject() config.Project {
 	return config.Project{Name: projAlpha, Path: "/srv/alpha", Host: "build1", Base: baseMain}
 }
 
+// see SCENARIOS RH-8
 func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
 	feed, wt := &fakeFeed{}, &fakeWorktrees{}
 	s := &Scheduler{d: Deps{Worktrees: wt, BaseFeed: feed}}
@@ -53,6 +57,7 @@ func TestPrepareTreeFeedsTheBaseFirstOnARemoteHostRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestPrepareTreeFeedsAdoptedBranchRH8(t *testing.T) {
 	feed := &fakeFeed{}
 	s := &Scheduler{d: Deps{Worktrees: &fakeWorktrees{}, BaseFeed: feed}}
@@ -65,6 +70,7 @@ func TestPrepareTreeFeedsAdoptedBranchRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestPrepareTreeLocalProjectNeverFeedsRH8(t *testing.T) {
 	feed, wt := &fakeFeed{}, &fakeWorktrees{}
 	s := &Scheduler{d: Deps{Worktrees: wt, BaseFeed: feed}}
@@ -78,6 +84,7 @@ func TestPrepareTreeLocalProjectNeverFeedsRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-10
 func TestPrepareTreeFailedFeedPreparesNothingRH10(t *testing.T) {
 	for name, feedErr := range map[string]error{
 		"unreachable": errors.Join(sshexec.ErrHostUnreachable, errors.New("host build1 down")),
@@ -87,6 +94,9 @@ func TestPrepareTreeFailedFeedPreparesNothingRH10(t *testing.T) {
 			wt := &fakeWorktrees{}
 			s := &Scheduler{d: Deps{Worktrees: wt, BaseFeed: &fakeFeed{err: feedErr}}}
 			err := s.prepareTree(context.Background(), remoteSpecProject(), &runtime.RunSpec{Worktree: "/w", Branch: "b"})
+			if unreachable := errors.Is(feedErr, sshexec.ErrHostUnreachable); errors.Is(err, worktree.ErrGit) == unreachable {
+				t.Errorf("prepareTree = %v, want ErrGit only for a failure other than an unreachable host", err)
+			}
 			if !errors.Is(err, feedErr) {
 				t.Fatalf("prepareTree = %v, want the feed error", err)
 			}
@@ -100,6 +110,7 @@ func TestPrepareTreeFailedFeedPreparesNothingRH10(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-10
 func TestPrepareTreeRemoteWithoutFeedFailsClosedRH10(t *testing.T) {
 	wt := &fakeWorktrees{}
 	s := &Scheduler{d: Deps{Worktrees: wt}}
@@ -109,5 +120,33 @@ func TestPrepareTreeRemoteWithoutFeedFailsClosedRH10(t *testing.T) {
 	}
 	if len(wt.prepared()) != 0 {
 		t.Errorf("prepared = %v, want none", wt.prepared())
+	}
+}
+
+// see SCENARIOS RH-10
+func TestSpawnFeedUnreachableRetriesRH10(t *testing.T) {
+	cfg := netConfig()
+	cfg.Projects[0].Host = "build1"
+	h := newHarness(t, cfg)
+	h.withOwner()
+	files := h.files.(Files)
+	files.Remotes = map[string]RemoteHost{"build1": {FS: &fakeHost{}, FaninPath: testFanin, Workdir: testWorkdir,
+		TunnelPort: testTunnel}}
+	h.files = files
+	h.feed = &fakeFeed{err: fmt.Errorf("feed: %w", sshexec.ErrHostUnreachable)}
+	h.start()
+	h.addTask(ownerTask("a1"))
+	h.until(func() bool {
+		_, ok := h.timers("a1")[TimerSpawnRetry]
+		return ok && h.task("a1").State == model.TaskQueued
+	})
+	if n := h.questionsOf("a1"); n != 0 {
+		t.Errorf("open questions = %d, want none", n)
+	}
+	if got := h.runState(RunID("a1", 1)); got != model.RunFailed {
+		t.Errorf("run = %s, want %s", got, model.RunFailed)
+	}
+	if n := len(h.rt.starts()); n != 0 {
+		t.Errorf("starts = %d, want none", n)
 	}
 }
