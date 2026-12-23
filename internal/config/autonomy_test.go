@@ -10,17 +10,18 @@ import (
 
 // TestAU21AutonomyRejected covers SCENARIOS AU-21: a bad autonomy block is a load error naming key, value and fix.
 func TestAU21AutonomyRejected(t *testing.T) {
+	const wantMin, gotZero = "want 1", "got 0"
 	tests := []struct {
 		name  string
 		block string
 		want  []string
 	}{
 		{"unknown_policy", "  policy: auto\n", []string{"/autonomy/policy", "'autopilot', 'ask'", `"auto"`}},
-		{"zero_answers", "  limits: {answers_per_task: 0}\n", []string{"/autonomy/limits/answers_per_task", "want 1", "got 0"}},
-		{"zero_resumes", "  limits: {resumes_per_task: 0}\n", []string{"/autonomy/limits/resumes_per_task", "want 1", "got 0"}},
-		{"zero_new_tasks", "  limits: {new_tasks_per_run: 0}\n", []string{"/autonomy/limits/new_tasks_per_run", "want 1", "got 0"}},
-		{"zero_merges", "  limits: {merges_per_run: 0}\n", []string{"/autonomy/limits/merges_per_run", "want 1", "got 0"}},
-		{"unknown_key", "  mode: fast\n", []string{"/autonomy", "'mode'", "remove it"}},
+		{"zero_answers", "  limits: {answers_per_task: 0}\n", []string{"/autonomy/limits/answers_per_task", wantMin, gotZero}},
+		{"zero_resumes", "  limits: {resumes_per_task: 0}\n", []string{"/autonomy/limits/resumes_per_task", wantMin, gotZero}},
+		{"zero_new_tasks", "  limits: {new_tasks_per_run: 0}\n", []string{"/autonomy/limits/new_tasks_per_run", wantMin, gotZero}},
+		{"zero_merges", "  limits: {merges_per_run: 0}\n", []string{"/autonomy/limits/merges_per_run", wantMin, gotZero}},
+		{"unknown_block_key", "  mode: fast\n", []string{"/autonomy", "'mode'", "remove it"}},
 		{"unknown_limit", "  limits: {answers: 3}\n", []string{"/autonomy/limits", "'answers'", "remove it"}},
 	}
 	for _, tc := range tests {
@@ -70,6 +71,7 @@ func TestAU21AutonomyDefaults(t *testing.T) {
 func TestAU22AutoAnswerAlias(t *testing.T) {
 	const ask, autopilot = "autonomy: {policy: ask}\n", "autonomy: {policy: autopilot}\n"
 	const off, on = "auto_answer: false\n", "auto_answer: true\n"
+	const fixAlias = "remove auto_answer"
 	tests := []struct {
 		name     string
 		defaults string
@@ -85,11 +87,11 @@ func TestAU22AutoAnswerAlias(t *testing.T) {
 		{name: "true_with_autopilot", project: on + autopilot, policy: PolicyAutopilot, warns: true},
 		{name: "project_true_over_defaults_false", defaults: "  " + off, project: on, policy: PolicyAutopilot, warns: true},
 		{name: "false_with_autopilot", project: off + autopilot,
-			errs: []string{"auto_answer false", "autonomy.policy autopilot", "remove auto_answer"}},
+			errs: []string{"auto_answer false", "autonomy.policy autopilot", fixAlias}},
 		{name: "true_with_ask", project: on + ask,
-			errs: []string{"auto_answer true", "autonomy.policy ask", "remove auto_answer"}},
+			errs: []string{"auto_answer true", "autonomy.policy ask", fixAlias}},
 		{name: "defaults_false_with_project_autopilot", defaults: "  " + off, project: autopilot,
-			errs: []string{"auto_answer false", "autonomy.policy autopilot", "remove auto_answer"}},
+			errs: []string{"auto_answer false", "autonomy.policy autopilot", fixAlias}},
 		{name: "nothing_set", policy: PolicyAutopilot},
 	}
 	for _, tc := range tests {

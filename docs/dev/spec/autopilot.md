@@ -228,7 +228,11 @@ digest:
   built-in value above. Every limit is an integer of at least 1: there is no "unlimited" (AU-21).
 - `auto_answer` stays readable for one release: `false` means `policy: ask`, `true` nothing; `config validate` warns
   and names `autonomy.policy`. Both keys with contradicting values are an error. `auto_answer_grace` stays (AU-22).
-- `autonomy` is live at a reload ([config](config.md)); `digest` applies from the next digest.
+  "Contradicting" counts what is written in the project file or in `defaults`, never a schema default, so
+  `auto_answer: false` under `defaults` and `autonomy.policy: autopilot` in a project file is an error too. After
+  loading, the project's `auto_answer` is `true` exactly when its policy is not `ask`.
+- `autonomy` is live at a reload ([config](config.md)); a reload reports a changed policy as `autonomy` alone, never
+  also as the derived `auto_answer`. `digest` applies from the next digest.
 
 ### Owner settings
 
@@ -282,8 +286,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-18 | The digest note has the four counts and exactly one link; no task text |
 | AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
 | AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
-| AU-21 | Config: unknown policy, a limit below 1 and an unknown key are errors naming key, value and fix |
-| AU-22 | `auto_answer: false` reads as `ask` with a warning; a contradiction with `autonomy.policy` is an error |
 | AU-23 | The effective value follows the order above; `GET /settings` names the source |
 | AU-24 | The queue token and a worker cannot change autonomy or away (403, denied command) |
 | AU-25 | An unreadable setting answers nothing and is an error, never a default |

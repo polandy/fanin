@@ -122,7 +122,7 @@
           }
         },
         "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds that is no companion or past 10 such files per fix round (SC-4, SC-5, SC-37, SC-39)", "type": "boolean", "default": true},
-        "auto_answer": {"description": "fanind answers a routine stuck question (resume, retry gate) with its own recommendation once auto_answer_grace has passed; never a cancel, release, mark done, high-priority or high-impact task (OA-23, OA-25)", "type": "boolean", "default": true},
+        "auto_answer": {"description": "old form of autonomy.policy, read for one release (false means ask): fanind answers a routine stuck question (resume, retry gate) with its own recommendation once auto_answer_grace has passed; never a cancel, release, mark done, high-priority or high-impact task (OA-23, OA-25)", "type": "boolean", "default": true},
         "auto_answer_grace": {"description": "how long a routine stuck question waits for the owner before fanind answers it (OA-23)", "$ref": "#/$defs/duration", "default": "5m"},
         "stop_requires_base": {"description": "a run with an open PR may not stop behind the base: always refuses every behind branch, overlap only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (GD-9)", "enum": ["always", "overlap"], "default": "overlap"},
         "post_merge_fail": {"description": "a failed post_merge_hook holds merges (hold_merges) or also new workers (stop_all) until fanin hold lift (MG-9)", "enum": ["hold_merges", "stop_all"], "default": "hold_merges"},
@@ -211,6 +211,24 @@
           "properties": {
             "min_text_chars": {"description": "a task text shorter than this draws a warning; 0 turns the length check off", "type": "integer", "minimum": 0, "default": 600},
             "strict": {"description": "a task with findings is refused even when the caller accepts warnings", "type": "boolean", "default": false}
+          }
+        },
+        "autonomy": {
+          "description": "what fanin decides on its own and how often (AU-21, AU-22)",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "policy": {"description": "autopilot: fanin answers routine stops with its recommendation; ask: it asks the owner", "enum": ["autopilot", "ask"], "default": "autopilot"},
+            "limits": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "answers_per_task": {"type": "integer", "minimum": 1, "default": 4},
+                "resumes_per_task": {"type": "integer", "minimum": 1, "default": 2},
+                "new_tasks_per_run": {"type": "integer", "minimum": 1, "default": 10},
+                "merges_per_run": {"type": "integer", "minimum": 1, "default": 30}
+              }
+            }
           }
         },
         "budgets": {

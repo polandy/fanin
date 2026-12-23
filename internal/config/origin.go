@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -55,6 +57,8 @@ func (t tree) keyLines() map[string]map[string]int {
 }
 
 func projectFile(name string) string { return dirProjects + "/" + name + extYAML }
+
+func projectName(path string) string { return strings.TrimSuffix(filepath.Base(path), extYAML) }
 
 // at renders the position of pointer p in file, or "" when the file does not set it.
 func (c Config) at(file, p string) string {

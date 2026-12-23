@@ -258,8 +258,9 @@ type Project struct {
 	// ScopeCompanions let fanind widen onto a file another started task holds (SCENARIOS SC-37).
 	ScopeCompanions []ScopeCompanion `yaml:"scope_companions,omitempty"`
 	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
-	AutoAnswer      bool     `yaml:"auto_answer"`
+	AutoAnswer      bool     `yaml:"auto_answer"` // derived from Autonomy.Policy after loading
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
+	Autonomy        Autonomy `yaml:"autonomy"`
 	Gate            Gate     `yaml:"gate"`
 	OCMerge         string   `yaml:"oc_merge"`
 	Loop            string   `yaml:"loop"`

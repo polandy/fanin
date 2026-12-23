@@ -25,6 +25,18 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - A task with a high-impact label: no answer of any class, `fanin_decide` refused.
 - Source: —. Test: `internal/owner/classify_test.go`, `internal/decide/decide_test.go`. Mark: CHANGES (new).
 
+**AU-21**
+- A project's config states `autonomy.policy` (`autopilot` or `ask`) and `autonomy.limits`; a missing key takes
+  `defaults`, then the built-in value. An unknown policy, a limit below 1 and an unknown key are errors naming key,
+  value and fix.
+- Source: —. Test: `internal/config/autonomy_test.go`. Mark: CHANGES (new).
+
+**AU-22**
+- `auto_answer: false` reads as `ask`, `true` changes nothing, and `config validate` warns and names
+  `autonomy.policy`. A written value that contradicts `autonomy.policy` is an error. A changed policy is one live
+  change at a reload.
+- Source: —. Test: `internal/config/autonomy_test.go`, `internal/config/diff_test.go`. Mark: CHANGES (new).
+
 **AU-31**
 - `scope`: a scope question whose paths fail the path part of the SC-4 rule (a guard path, a forge workflow
   directory or another protected file, a glob, no path) is of class `guard` and waits.

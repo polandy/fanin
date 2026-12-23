@@ -181,8 +181,6 @@ func (t *tree) readProjects() error {
 	return nil
 }
 
-func projectName(path string) string { return strings.TrimSuffix(filepath.Base(path), extYAML) }
-
 // readDoc parses path, runs hook on the raw mapping and validates it against the schema at loc.
 func readDoc(path, loc string, hook func(map[string]any) error) (doc, error) {
 	raw, err := os.ReadFile(path)
@@ -377,6 +375,9 @@ func (t tree) build() (Config, error) {
 		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)
 		var p Project
 		if err := decodeStrict(d.path, merged, &p); err != nil {
+			return Config{}, err
+		}
+		if err := resolveAutonomy(d.path, &p, merge(merge(map[string]any{}, daemonDefaults), d.m)); err != nil {
 			return Config{}, err
 		}
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {

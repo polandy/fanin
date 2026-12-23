@@ -9,6 +9,13 @@ owner_confirm_token_env: FANIN_CONFIRM_TOKEN
 queue_token_env: FANIN_QUEUE_TOKEN
 defaults:
   review_skill: /pr-review
+  autonomy:
+    policy: autopilot
+    limits:
+      answers_per_task: 4
+      resumes_per_task: 2
+      new_tasks_per_run: 10
+      merges_per_run: 30
   budgets:
     max_runs_per_task: 3
 redaction:
