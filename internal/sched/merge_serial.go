@@ -38,18 +38,10 @@ const (
 	CleanupFailed = "sched: cleanup after the merge left something behind; remove it by hand"
 	// liftNote leads the part of a merged detail that names a lifted CI hold and its nudges.
 	liftNote = "; ci hold "
-	// noResultKind names the missing result of a run that reported none.
-	noResultKind = "none"
 )
 
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
-
-// ErrNoMergePR is a gating task whose merge was asked for that has no PR (SCENARIOS MG-40).
-var ErrNoMergePR = errors.New("sched: gating task without a PR")
-
-// NoMergePRLog is the warning of a merge refused with ErrNoMergePR.
-const NoMergePRLog = "sched: gating task has no PR to merge"
 
 // Merger squash-merges one green PR bound to head; a moved head is forge.ErrHeadMoved, an empty one forge.ErrNoHead.
 type Merger interface {
@@ -147,21 +139,6 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	}
 	regate = regate || !holdsPR(run) || run.Result.PR != pr
 	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
-}
-
-// noMergePR logs and returns ErrNoMergePR for gating task id with the kind of its newest run's result.
-func (s *MergeQueue) noMergePR(ctx context.Context, p config.Project, id model.TaskID, runs []model.Run) error {
-	var run model.RunID
-	kind := noResultKind
-	if len(runs) > 0 {
-		last := runs[len(runs)-1]
-		run = last.ID
-		if last.Result != nil {
-			kind = string(last.Result.Kind)
-		}
-	}
-	s.logFor(p.Name, id, run).WarnContext(ctx, NoMergePRLog, "result", kind)
-	return fmt.Errorf("%w: task %s, newest result %s; report done_pr with the PR number", ErrNoMergePR, id, kind)
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease

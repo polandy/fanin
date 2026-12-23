@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -11,6 +12,15 @@ import (
 
 // gateNoPRResult is the detail of a gating task whose latest result names no PR.
 const gateNoPRResult = "gating without a PR; the latest result is %s, not %s"
+
+// noResultKind names the missing result of a run that reported none.
+const noResultKind = "none"
+
+// ErrNoMergePR is a gating task whose merge was asked for that has no PR (SCENARIOS MG-40).
+var ErrNoMergePR = errors.New("sched: gating task without a PR")
+
+// NoMergePRLog is the warning of a merge refused with ErrNoMergePR.
+const NoMergePRLog = "sched: gating task has no PR to merge"
 
 // ungated handles a gating task whose runs name no done_pr PR: the PR fanind opened itself is gated (mergePR), else
 // a blocked result asks the owner and any other blocks the task; the gate state goes on every exit but the read.
@@ -55,4 +65,19 @@ func mergePR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 		return model.Run{}, 0, false
 	}
 	return last, t.PR, true
+}
+
+// noMergePR logs and returns ErrNoMergePR for gating task id with the kind of its newest run's result.
+func (s *MergeQueue) noMergePR(ctx context.Context, p config.Project, id model.TaskID, runs []model.Run) error {
+	var run model.RunID
+	kind := noResultKind
+	if len(runs) > 0 {
+		last := runs[len(runs)-1]
+		run = last.ID
+		if last.Result != nil {
+			kind = string(last.Result.Kind)
+		}
+	}
+	s.logFor(p.Name, id, run).WarnContext(ctx, NoMergePRLog, "result", kind)
+	return fmt.Errorf("%w: task %s, newest result %s; report done_pr with the PR number", ErrNoMergePR, id, kind)
 }
