@@ -864,6 +864,7 @@ func TestPushOrderBroken(t *testing.T) {
 		{"push_with_a_remote_and_a_redirect", []orderCommit{source}, "git push origin 2>&1"},
 		{"head_refspec", []orderCommit{source}, "git push origin HEAD"},
 		{"head_to_the_own_branch", []orderCommit{source}, "git push origin HEAD:refs/heads/feat/x"},
+		{"the_own_branch_with_all_tags", []orderCommit{source}, "git push --tags origin feat/x"},
 		{"a_lease_push", []orderCommit{source}, "git push --force-with-lease origin feat/x"},
 		{"a_branch_from_the_shell", []orderCommit{source}, `git push -u origin "$(git branch --show-current)"`},
 	}
@@ -921,7 +922,7 @@ func TestPushOrderNotNeeded(t *testing.T) {
 		r.wantPassed(t, r.command(t, pushOwn), false)
 	})
 	for _, cmd := range []string{"git push origin HEAD:assets/pr-7-x", "git push origin --delete feat/x",
-		"git push origin :feat/x", "git push origin v1.2.3"} {
+		"git push origin :feat/x", "git push origin v1.2.3", "git push --tags", "git push origin --tags 2>&1"} {
 		t.Run("GD-14_a_push_that_sends_no_task_branch_is_not_checked_"+cmd, func(t *testing.T) {
 			r := newOrderRig(t, broken)
 			r.wantPassed(t, r.command(t, cmd), false)
