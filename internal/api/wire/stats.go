@@ -376,7 +376,7 @@ type StatsLearnTask struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	MergeCommit string     `json:"merge_commit,omitempty"`
 	MergedAt    *time.Time `json:"merged_at,omitempty"`
-	// Kind is fix, follow_up or revert; Parent is the learn task a follow-up or revert answers.
+	// Kind is fix, follow_up, revert or check; Parent is the learn task a follow-up or revert answers.
 	Kind   string `json:"kind"`
 	Parent string `json:"parent,omitempty"`
 	// Verdict is effective, ineffective or inconclusive once the merged fix was evaluated; empty before (LR-11).

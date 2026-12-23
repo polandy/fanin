@@ -42,7 +42,7 @@ func recordFindings(ctx context.Context, tx *store.Tx, p config.Project, run mod
 			hits = append(hits, model.LessonHit{Rule: f.Rule, Text: f.Lesson, Layer: f.Layer,
 				Source: model.LessonSourceReview + string(run.TaskID)})
 		}
-		if err := lesson.Record(ctx, tx, p.Name, *p.Quality, hits); err != nil {
+		if err := lesson.Record(ctx, tx, p.Name, *p.Quality, p.Lessons.Window.Std(), hits); err != nil {
 			return err
 		}
 	}
