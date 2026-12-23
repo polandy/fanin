@@ -6,13 +6,16 @@ Status: spec, not built. A task of one project may wait for a task of another pr
 [ADR-0031](../adr/0031-deployed-level-for-waits.md).
 
 "(not built, task 05)" names the task of this set that builds a rule. The task that builds it removes the mark.
-A rule marked "holds today" needs no change. The cases are listed in
+The numbers are those of the slices in
+section 9a of the concept. The concept also names files that are not in the repository; its `mockup.html` is
+`index.html` here. A rule marked "holds today" needs no change. The cases are listed in
 [`scenarios/XP-cross-project.md`](../scenarios/XP-cross-project.md) as plain rows; a task adds the `XP-n` scenario of
 what it builds together with its test.
 
 Words: a **wait** is one after entry (task A starts only when task B has reached a level). The **level** says how far
 B must have come: merged, verified ("merged and checked" in the UI) or deployed. **The project fanin deploys** is
-`self_deploy.project` of `fanin.yaml`. No screen says "chain", "edge", "dependency" or "predecessor".
+`self_deploy.project` of `fanin.yaml`. No text this design adds about a wait says "chain",
+"edge", "dependency" or "predecessor".
 
 ## The edge
 
@@ -97,8 +100,9 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 - A fix-lane task with an open wait stays queued and holds no lane slot; a serial project counts a started task with
   waits as a holder as today (holds today).
 - A task counts as a member of a reserved number series only by waits within its own project (not built, task 09).
-- Stacking on the branch of the task waited for stays within one project (another project's branch is another
-  repository).
+- Stacking on the branch of the task waited for stays within one project: another project's branch is another
+  repository (not built, open task fanin-1193, not a task of this set; its rule reads "the only unfinished after task
+  is in the same project").
 - A waiting high task does not raise the priority of the task it waits for. The row of that task says how many tasks of
   other projects wait (not built, task 21).
 - A done task that an open task still waits for is not archived (not built, task 10).
@@ -147,6 +151,7 @@ task 02):
 | State of the task waited for | `<state>` | Class | Whose | State |
 |---|---|---|---|---|
 | queued, nothing holds it | `in the queue` | planned | fanin | not built, task 01 |
+| in the backlog | `it is in the backlog` | stuck | you | not built, task 01 |
 | queued, with a wait of its own | `it waits for <task> [in <project>]` | as that wait | as that wait | not built, task 01 |
 | queued, its project paused | `<project> is paused` | stuck | you | not built, task 01 |
 | working | `a worker is on it` | planned | worker | not built, task 01 |
