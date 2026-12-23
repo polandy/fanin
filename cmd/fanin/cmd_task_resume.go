@@ -10,6 +10,17 @@ import (
 	"github.com/polandy/fanin/internal/cli"
 )
 
+// noteFlagHelp describes --note of answer and task resume.
+const noteFlagHelp = "note for the task's next run, put into its prompt once; " +
+	"without it a run that reported blocked is told to take its own recommendation"
+
+// resumeFlags are the flags of task resume, with the values of --reason and --note.
+func resumeFlags() (fs *flag.FlagSet, reason, note *string) {
+	fs = flag.NewFlagSet("task resume", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	return fs, fs.String("reason", "", "why the task runs again"), fs.String("note", "", noteFlagHelp)
+}
+
 // runTaskResume runs task resume with an optional --reason and --note, the owner's text for the next run (SCENARIOS OA-11, OA-100).
 func runTaskResume(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	usage := "task resume needs exactly one task: fanin task resume <task> [--reason TEXT] [--note TEXT]"
@@ -17,10 +28,7 @@ func runTaskResume(ctx context.Context, g Globals, out cli.Output, args []string
 		return cli.Usagef("%s", usage)
 	}
 	id := args[0]
-	fs := flag.NewFlagSet("task resume", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	reason := fs.String("reason", "", "why the task runs again")
-	note := fs.String("note", "", "note for the next run, put into its prompt once")
+	fs, reason, note := resumeFlags()
 	if err := parseTaskFlags(fs, args[1:]); err != nil {
 		return err
 	}

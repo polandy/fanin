@@ -50,7 +50,7 @@ func TestBranchChecks(t *testing.T) {
 			t.Errorf("BranchChecks err %v (-want +got):\n%s", err, diff)
 		}
 	})
-	t.Run("GH-101_the_branch_head_check_carries_the_run_id_of_its_url", func(t *testing.T) {
+	t.Run("GH-102_the_branch_head_check_carries_the_run_id_of_its_url", func(t *testing.T) {
 		c, r := newClient(t)
 		run := checkRun("ci", completed, success, doneAt, doneAt)
 		run["detailsUrl"] = "https://github.com/acme/widget/actions/runs/123/job/456"

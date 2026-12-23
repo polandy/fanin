@@ -133,7 +133,7 @@ func (s *Service) answerStuck(ctx context.Context, q model.OwnerQuestion, d Deli
 		if err := tx.AnswerQuestion(ctx, q.ID, d.Text, by); err != nil {
 			return err
 		}
-		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand); err != nil {
+		if asked, err = runStuckCommandNote(ctx, tx, q, d, reason, hand, auto); err != nil {
 			return err
 		}
 		if !auto {
@@ -230,7 +230,7 @@ func stuckQuestion(ctx context.Context, tx *store.Tx, task model.Task) (q model.
 		if err != nil {
 			return q, false, err
 		}
-		facts := stuckFacts{waiters: waiters}
+		facts := stuckFacts{waiters: waiters, plan: task.Shape == model.ShapePlan}
 		labels, rec := []string{StuckResume}, StuckResume
 		ship, shipRec, err := shipOffer(ctx, tx, task, ev)
 		if err != nil {

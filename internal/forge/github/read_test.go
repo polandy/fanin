@@ -445,7 +445,7 @@ func TestFile(t *testing.T) {
 	})
 }
 
-// TestPRRunID (see SCENARIOS GH-101): the run id comes from the details url of a check run.
+// TestPRRunID (see SCENARIOS GH-102): the run id comes from the details url of a check run.
 func TestPRRunID(t *testing.T) {
 	const at = "2026-11-25T09:00:00Z"
 	inRun := func(name, conclusion, url string) map[string]any {
@@ -465,7 +465,7 @@ func TestPRRunID(t *testing.T) {
 		}
 		return got.Checks
 	}
-	t.Run("GH-101_the_run_id_is_read_from_the_url_and_is_zero_for_a_foreign_url", func(t *testing.T) {
+	t.Run("GH-102_the_run_id_is_read_from_the_url_and_is_zero_for_a_foreign_url", func(t *testing.T) {
 		got := []int64{}
 		for _, ch := range read(t,
 			inRun("a", success, "https://github.com/acme/widget/actions/runs/123/job/456"),
@@ -477,14 +477,14 @@ func TestPRRunID(t *testing.T) {
 			t.Errorf("run ids (-want +got):\n%s", diff)
 		}
 	})
-	t.Run("GH-101_an_unfinished_check_run_carries_its_run_id", func(t *testing.T) {
+	t.Run("GH-102_an_unfinished_check_run_carries_its_run_id", func(t *testing.T) {
 		run := checkRun("a", "IN_PROGRESS", "", at, "")
 		run["detailsUrl"] = "https://github.com/acme/widget/actions/runs/123/job/456"
 		if got := read(t, run); len(got) != 1 || got[0].RunID != 123 {
 			t.Errorf("checks = %#v, want one pending check of run 123", got)
 		}
 	})
-	t.Run("GH-101_the_cancelled_unexpanded_matrix_check_of_the_older_run_is_not_listed", func(t *testing.T) {
+	t.Run("GH-102_the_cancelled_unexpanded_matrix_check_of_the_older_run_is_not_listed", func(t *testing.T) {
 		got := []string{}
 		for _, ch := range read(t,
 			inRun("${{ matrix.suite }} (${{ matrix.engine }})", "CANCELLED",

@@ -216,7 +216,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
 - Without a replacement the same transaction drops the wait of each queued dependent on the canceled task, as the
   answer `release` would: `task_released`, one open decision (`fanin decision list --open`: chosen `release`, why
-  `predecessor canceled without replacement`) and no owner question, no note. A `stuck` question of that kind
+  `predecessor canceled without replacement`) and no owner question, no note. That decision is taken by fanind
+  (`decided_by` `fanind`), so the review does not count it as a worker decision (OC-68). A `stuck` question of that kind
   already open (an earlier version) is closed and released the same way at start-up, once. A dependent that
   still waits on a failed task is asked as in OA-14. No LLM is asked.
 - With `--cascade` (`CancelRequest.cascade`, `fanin_cancel` `cascade`) the same transaction cancels the queued
@@ -844,7 +845,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   `note`).
 - Then: the note is trimmed and stored as an `owner_note` event on the task in the resume's transaction, and the task's
   next run's prompt carries it once under "Note from the owner:", the runs after it do not; an empty or blank note is
-  refused with a bad request before anything changes; without `--note` no event is stored.
+  refused with a bad request before anything changes; without `--note` no event is stored, unless the latest run
+  reported `blocked` (OA-104).
 - Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`,
   `internal/sched/hand_note_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (new).
@@ -875,3 +877,14 @@ These scenarios cover how owner answers reach workers and what the owner session
   inherits nothing, and a store error rolls back the whole supersede.
 - Source: owner task fanin-1128. Test: `internal/sched/hold_expedite_test.go`, `internal/owner/inherit_test.go`,
   `internal/model/stats_touch_test.go`. Mark: CHANGES (new).
+
+**OA-104**
+- Given: a task whose latest run reported `blocked`, and the owner answers its stuck question `resume` without a note
+  or typed text, or runs `fanin task resume` without `--note`.
+- Then: `owner.ResumeWithoutNote` is stored as an `owner_note` event in the resume's transaction and reaches the next
+  run's prompt as in OA-100: once, kept when a spawn fails, rolled back with the resume. A note or typed text replaces
+  the sentence. fanind's own answers and resumes, a plan task, a task without a run, a run that did not report
+  `blocked` and every other option store none. The `resume` option of a plan task's stuck question does not say that a
+  note reaches the run.
+- Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
+  `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).

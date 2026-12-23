@@ -137,6 +137,17 @@ verdict without it keeps the plain check name. The first repeat starts the diagn
 `breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
 cause nudges as usual.
 
+Before that pause the breaker looks for open fixes of the red (GH-101, `parkRedOnFix`): when each failing test of the
+failed log (reduced to its top-level name, `model.TestName`) is covered by an open fix-lane task, by the tests of its
+recorded fix cause or by the name as a whole word in its title or text, the task is parked behind those tasks with
+`parkBehindFix`, as in [blocked reasons](sched-tasks.md#blocked-reasons-br-1-to-br-8) (BR-15, BR-16), and records no
+`breaker_opened`. A test counts for the first open lane task that covers it; duplicates cover nothing, they end with their
+original. A red that may hold more than the named tests is never covered: a failed job without a test name, an
+unreadable log, or a list as long as `digest.MaxTests`. The log is that of one workflow run, so each failed check of the
+verdict (`gate.Result.Failed`) must also be a job in it (`holdsChecks`): a check without a job there, or one name that
+failed in two workflows, asks the owner. A log cut to `forge.FailLogMax` starts with `digest.CutMark`, which sets
+`Digest.Cut`, and asks too. The diagnosis run still comes first.
+
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
 `blocked` text, folded by case and whitespace. Equal non-empty leads start no run: the task is paused with the detail
