@@ -587,12 +587,15 @@ func (h *harness) quiet() {
 }
 
 // marker appends a marker event and returns its seq.
+// markerDetail marks an event a test appends only to wake the loop.
+const markerDetail = "marker"
+
 func (h *harness) marker() int64 {
 	h.t.Helper()
 	var seq int64
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
+		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
 		return err
 	})
 	return seq

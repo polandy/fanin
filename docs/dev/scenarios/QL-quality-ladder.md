@@ -4,13 +4,13 @@ Every quality requirement moves as far down as it can: compiler, deterministic c
 the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check itself.
 
 **QL-1**
-- Given: a project with and without `quality`.
+- Given: a project with and without `quality`; the block may leave `mirror` out (QL-41).
 - Then: without it the project is unchanged (no `Quality`); with it, `promote_after` defaults to 2 and
   `auto_task_limit` to 3, from the embedded schema.
 - Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
 
 **QL-2**
-- Given: an unknown key, a missing or empty `mirror`, an unknown `preset` or `nightly` value, a bad `report` name, a
+- Given: an unknown key, a block with neither `mirror` nor a non-empty `guard_paths`, an empty `mirror`, an unknown `preset` or `nightly` value, a bad `report` name, a
   `promote_after` or `auto_task_limit` below 1, a duplicate glob, or `quality` under `defaults`.
 - Then: the load fails with the file and the pointer.
 - Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
@@ -23,8 +23,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 **QL-4**
 - Given: a project with `quality.mirror`.
 - Then: the push hook (the verify tier, also behind `fanin_verify`) runs it as one step `mirror` instead of the
-  `verify` steps; a red or unreadable run denies the push. The worker prompt names it. Without `quality` both stay
-  as before.
+  `verify` steps; a red or unreadable run denies the push. The worker prompt names it. Without `quality` or
+  without `mirror` both stay as before.
 - Source: issue Q-01, Q-02. Test: `internal/verify/verify_test.go`, `internal/prompt/worker_test.go`,
   `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
 
@@ -267,3 +267,10 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   ready.
 - Source: task fanin-1039. Test: `internal/prompt/timing_test.go`, `internal/sched/timing_fix_test.go`,
   `internal/review/prompt_test.go`. Mark: CHANGES (new).
+
+**QL-41**
+- Given: a project whose `quality` names `guard_paths` but no `mirror`.
+- Then: it loads with the defaults; the push check runs its `verify` steps; a Gitea gate runs no mirror; a green PR
+  that loosens a guarded file is RED with cause `owner` (QL-6), the same PR without the loosening passes.
+- Source: task fanin-1381. Test: `internal/config/quality_test.go`, `internal/verify/verify_test.go`,
+  `cmd/fanind/guard_only_test.go`. Mark: CHANGES (new).
