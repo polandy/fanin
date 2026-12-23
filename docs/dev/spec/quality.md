@@ -76,7 +76,7 @@ quality:
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `preset` | list of `go`, `web-ts`, `php`, `nix`, `shell` | none | the check presets the project's setup is built from |
-| `mirror` | command | required | the one CI mirror command; the push hook and the gate run it with `sh -c` in the worktree |
+| `mirror` | command | none | the one CI mirror command; the push hook and the gate run it with `sh -c` in the worktree. Without it the project keeps its `verify` steps, the old worker prompt text and, on Gitea, a gate without a mirror run |
 | `report` | artifact name | none | the CI artifact on a head that holds `quality-report.json` |
 | `api_paths` | list of globs | none | the files that make up the project's API surface |
 | `guard_paths` | list of globs | none | files whose loosening needs the owner's go: lint config, Makefile, `quality/**`, exception lists, workflows |
@@ -87,7 +87,9 @@ quality:
 | `lesson_budget_bytes` | integer, 256 to 16384 | `2048` | most bytes of the lessons block of a worker prompt |
 
 An absent `quality` changes nothing. The block is a project key only, never under `defaults`; an unknown key inside
-it is an error (QL-2). `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
+it is an error (QL-2). A block names `mirror`, a non-empty `guard_paths` or both: with neither it is an error that names
+`/quality`. A project with `guard_paths` alone has its guard files held for the owner's go and runs no mirror
+(QL-41); the other keys of the block apply as usual. `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
 (`*config.Quality`), next to `ReviewChecks`; the defaults come from `project.schema.json`.
 
 ## Random order (scheduler)
@@ -134,7 +136,7 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   blocks the gate, never passes it (fail closed). Built for the worker side (QL-4): with `quality.mirror` the verify tier of the
   project (`fanin_verify` and the push guard hook) is that one command, a step named `mirror` that wins over
   `verify` steps, and the worker prompt names it instead of "what CLAUDE.md names". A project without `quality`
-  keeps its `verify` steps and the old prompt text. The gate side is built for Gitea projects (GT-11, GT-12, [gate](gate.md)); a GitHub project's CI runs the mirror itself.
+  or without `quality.mirror` keeps its `verify` steps and the old prompt text. The gate side is built for Gitea projects (GT-11, GT-12, [gate](gate.md)); a GitHub project's CI runs the mirror itself.
 - **Report** (QL-5): fanin reads `quality-report.json` from the head's artifact `report`; a missing or unparsable
   report is an error, not a pass.
 - **Guard** (QL-6): a diff that touches a `guard_paths` file and loosens it (a rule off, a threshold up, an exception
