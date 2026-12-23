@@ -24,9 +24,10 @@ func TestStartFreshFaults(t *testing.T) {
 	t.Run("SP-41_an_unreadable_task_keeps_the_branch", func(t *testing.T) {
 		h, q, run := seed(t)
 		handled := true
-		_ = h.failedOn(q, "FROM tasks WHERE id", 0, func(ctx context.Context) error {
+		h.onLoop(func(ctx context.Context) {
+			q.set("FROM tasks WHERE id", 0)
 			handled = h.s.startFresh(ctx, p(h), run)
-			return nil
+			q.set("", 0)
 		})
 		if got := h.task(goneTask).Branch; handled || got != goneBranch {
 			t.Errorf("startFresh = %v with branch %q, want false with %q", handled, got, goneBranch)
@@ -36,9 +37,10 @@ func TestStartFreshFaults(t *testing.T) {
 	t.Run("SP-41_an_unreadable_run_keeps_the_branch", func(t *testing.T) {
 		h, q, run := seed(t)
 		handled := true
-		_ = h.failedOn(q, "FROM runs WHERE id", 0, func(ctx context.Context) error {
+		h.onLoop(func(ctx context.Context) {
+			q.set("FROM runs WHERE id", 0)
 			handled = h.s.startFresh(ctx, p(h), run)
-			return nil
+			q.set("", 0)
 		})
 		if got := h.task(goneTask).Branch; handled || got != goneBranch {
 			t.Errorf("startFresh = %v with branch %q, want false with %q", handled, got, goneBranch)

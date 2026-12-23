@@ -6,8 +6,13 @@ import (
 	"strings"
 )
 
+const (
+	gitFetch    = "fetch"
+	gitLsRemote = "ls-remote"
+)
+
 // remoteCommands are the git subcommands of a spawn a network failure is judged on.
-var remoteCommands = []string{"fetch", "ls-remote"}
+var remoteCommands = []string{gitFetch, gitLsRemote}
 
 // netMarkers are the stderr texts of a git command that could not reach its remote.
 var netMarkers = []string{"Could not resolve host", "Temporary failure in name resolution", "Connection refused",

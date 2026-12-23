@@ -25,12 +25,12 @@ var errGone = fmt.Errorf("prepare: %w: project alpha: origin has no branch %s", 
 // lsRemoteFailed is the ls-remote for the continued branch that ended with stderr instead of an answer.
 func lsRemoteFailed(stderr string) error {
 	return fmt.Errorf("%w: %w", worktree.ErrGit, &runtime.ExitError{Code: 128, StderrTail: stderr,
-		Argv: []string{gitBin, "-C", pathAlpha, "ls-remote", "--exit-code", "origin", "refs/heads/" + goneBranch}})
+		Argv: []string{gitBin, "-C", pathAlpha, "ls-remote", "--exit-code", rhOrigin, "refs/heads/" + goneBranch}})
 }
 
 // continuing is a task that continues goneBranch, with its open PR when pr is set.
 func continuing(pr int) model.Task {
-	return model.Task{ID: goneTask, Title: "finish it", Prompt: goneHint, OwnerTask: true, Branch: goneBranch, PR: pr}
+	return model.Task{ID: goneTask, Title: "finish the work", Prompt: goneHint, OwnerTask: true, Branch: goneBranch, PR: pr}
 }
 
 // localBranches lists the open local branch resources of alpha.

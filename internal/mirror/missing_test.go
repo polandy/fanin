@@ -13,6 +13,11 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
+const (
+	gitBin     = "git"
+	goneBranch = "wip/a0"
+)
+
 // originRunner fails the fetch with fetch and answers each ls-remote with ask.
 type originRunner struct {
 	fakeRunner
@@ -33,7 +38,7 @@ func (o *originRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result
 // see SCENARIOS SP-41
 func TestFeedMissingBranch(t *testing.T) {
 	fetchErr := func(tail string) error {
-		return &runtime.ExitError{Argv: []string{"git", "fetch"}, Code: 128, StderrTail: tail}
+		return &runtime.ExitError{Argv: []string{gitBin, "fetch"}, Code: 128, StderrTail: tail}
 	}
 	noRef := fetchErr("fatal: couldn't find remote ref refs/heads/wip/a0")
 	for name, tc := range map[string]struct {
@@ -42,13 +47,13 @@ func TestFeedMissingBranch(t *testing.T) {
 		missing    bool
 		asks       int
 	}{
-		"SP-41_origin_lacks_the_branch": {branches: []string{"wip/a0"}, fetch: noRef,
-			ask: &runtime.ExitError{Argv: []string{"git", "ls-remote"}, Code: 2}, missing: true, asks: 1},
-		"SP-41_origin_has_the_branch_so_another_error_stands": {branches: []string{"wip/a0"},
+		"SP-41_origin_lacks_the_branch": {branches: []string{goneBranch}, fetch: noRef,
+			ask: &runtime.ExitError{Argv: []string{gitBin, "ls-remote"}, Code: 2}, missing: true, asks: 1},
+		"SP-41_origin_has_the_branch_so_another_error_stands": {branches: []string{goneBranch},
 			fetch: fetchErr("fatal: boom"), asks: 1},
-		"SP-41_origin_refuses_the_question": {branches: []string{"wip/a0"}, fetch: noRef, asks: 1,
-			ask: &runtime.ExitError{Argv: []string{"git", "ls-remote"}, Code: 128, StderrTail: "Permission denied"}},
-		"SP-41_a_network_error_asks_nothing": {branches: []string{"wip/a0"},
+		"SP-41_origin_refuses_the_question": {branches: []string{goneBranch}, fetch: noRef, asks: 1,
+			ask: &runtime.ExitError{Argv: []string{gitBin, "ls-remote"}, Code: 128, StderrTail: "Permission denied"}},
+		"SP-41_a_network_error_asks_nothing": {branches: []string{goneBranch},
 			fetch: fetchErr("ssh: Could not resolve host: a")},
 		"SP-41_a_missing_base_is_no_missing_branch": {fetch: noRef},
 	} {
