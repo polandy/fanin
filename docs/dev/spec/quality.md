@@ -42,8 +42,24 @@ check task it opened (`model.Lesson`, SCENARIOS QL-25 to QL-31).
   makes from the same sweep at the spawn's clock, so a lesson that decayed since the last recording is left out. An
   unreadable store refuses the spawn.
 - **Checks, not prose.** A lesson whose rung is `compiler` or `check` is never prose. At `promote_after` hits it opens
-  one owner PR task `check: enforce <rule>` (QL-7) and keeps its ID; while `auto_task_limit` of these tasks are open,
-  the next one waits for a later hit (QL-9).
+  one owner PR task `check: enforce <rule>` (QL-7) of priority high and keeps its ID; while `auto_task_limit` check
+  tasks are open (lesson proposals and the follow-ups below), the next one waits for a later hit (QL-9).
+- **Learn row** (QL-42). The task and its learn row are written in one transaction: kind `check`, cause
+  `review:<rule>` (`model.ReviewRuleCause`; no red trigger reads it), count the lesson's hits, threshold
+  `promote_after`, window the project's `lessons.window`. `fanin stats learn` lists it, and the `learned` gate check
+  ([learn](learn.md#gate-the-learned-check)) does not apply to its PR.
+- **Verdict** (QL-43). For every project with a `quality` block, whatever `learn` says, a merged check task is judged
+  one window after its merge, and again one window later while `inconclusive`, at most 3 evaluations. Leaks are the
+  distinct tasks created after the merge with a finding of the rule; reviewed are the distinct tasks created after it
+  with a review result. Learn tasks and every check task count on neither side. `lesson.Verdict`: `ineffective` from
+  2 leaks on (`LeakTasks`), `effective` with no leak in at least 30 reviewed tasks (`MinReviewed`), else
+  `inconclusive`. An unreadable store is logged and judged again next pass, never a verdict.
+- **Follow-up and note** (QL-44). An `ineffective` check queues one task `check: close the gaps of <rule>`, priority
+  high, with a learn row of kind `follow_up` and the check as parent, in the transaction of the verdict; at the
+  `auto_task_limit` nothing is queued and the check stays unjudged for the next pass. Its text names the rule, the
+  first check task and PR and the newest 5 leaked findings (task, PR, path), redacted and fenced as data. An
+  `ineffective` follow-up sends one note to the owner and queues nothing: fanin never queues a task that removes a
+  check.
 
 The archive is kept, never deleted; a project without `quality` records and injects nothing.
 
@@ -182,5 +198,5 @@ each of its writes (RP-13, RP-14). The hook (`store.WithWriteHook`) is test-only
   lessons whose rung is `compiler` or `check` ([Lessons](#lessons)).
 - **Nightly** (QL-8): fanin reads the nightly result of each `nightly` kind from CI and shows a red one; it runs none.
 - **Auto tasks** (QL-9): fanin opens at most `auto_task_limit` tasks from findings at once; the rest wait. Built for
-  the check tasks of lessons.
+  the check tasks of lessons and their follow-ups.
 - **Placement** (QL-10): a requirement fanin proposes names the lowest rung that can hold it.
