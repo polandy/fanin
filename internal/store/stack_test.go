@@ -12,8 +12,9 @@ import (
 
 // see SCENARIOS CH-78
 func TestRunStacks(t *testing.T) {
+	const synced, head = "aaa", "bbb"
 	want := model.RunStack{RunID: "a2-r1", TaskID: "a2", Project: project, On: "a1", Branch: "feat/1-x", PR: 7,
-		Synced: "aaa", Head: "bbb", Told: "bbb", SentBack: "bbb", Done: "aaa"}
+		Synced: synced, Head: head, Told: head, SentBack: head, Done: synced}
 	run := func(n int) model.Run {
 		return model.Run{ID: model.RunID("a2-r" + string(rune('0'+n))), TaskID: "a2", Number: n, Token: "t"}
 	}
@@ -71,7 +72,7 @@ func TestRunStacks(t *testing.T) {
 	t.Run("CH-78_a_second_set_replaces_the_state", func(t *testing.T) {
 		s := seed(t)
 		moved := want
-		moved.Synced, moved.Head = "bbb", "ccc"
+		moved.Synced, moved.Head = head, "ccc"
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetRunStack(ctx, moved) })
 		active(t, s, moved)
 	})
@@ -116,6 +117,15 @@ func TestRunStacks(t *testing.T) {
 			active(t, s, want)
 		})
 	}
+	t.Run("CH-78_an_unknown_stored_end_is_corrupt", func(t *testing.T) {
+		s := seed(t)
+		if _, err := s.db.ExecContext(t.Context(), `UPDATE run_stacks SET ended = 'gone'`); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.RunStack(t.Context(), "a2-r1"); !errors.Is(err, ErrCorrupt) {
+			t.Errorf("RunStack = %v, want ErrCorrupt", err)
+		}
+	})
 	t.Run("CH-78_a_closed_store_is_an_error", func(t *testing.T) {
 		s := seed(t)
 		if err := s.Close(); err != nil {

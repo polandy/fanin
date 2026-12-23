@@ -30,13 +30,14 @@ func TestAdmitStackPartners(t *testing.T) {
 
 // see SCENARIOS CH-78
 func TestRunStackText(t *testing.T) {
+	const short, next = "abc", "def"
 	for name, c := range map[string]struct {
 		st   RunStack
 		want string
 	}{
 		"CH-78_in_sync":      {RunStack{On: "a1", Synced: "abc1234def", Head: "abc1234def"}, "stacked on a1, in sync with abc1234"},
-		"CH-78_a_short_head": {RunStack{On: "a1", Synced: "abc", Head: "abc"}, "stacked on a1, in sync with abc"},
-		"CH-78_behind":       {RunStack{On: "a1", Synced: "abc", Head: "def"}, "behind a1"},
+		"CH-78_a_short_head": {RunStack{On: "a1", Synced: short, Head: short}, "stacked on a1, in sync with abc"},
+		"CH-78_behind":       {RunStack{On: "a1", Synced: short, Head: next}, "behind a1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := c.st.Text(); got != c.want {
