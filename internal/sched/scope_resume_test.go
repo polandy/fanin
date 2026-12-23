@@ -348,6 +348,35 @@ func TestGatingTaskLateResult(t *testing.T) {
 		}
 	})
 
+	t.Run("SC-40_a_late_done_pr_of_another_PR_on_a_gating_task_asks_the_owner_once_and_merges_nothing", func(t *testing.T) {
+		r := prRig(t, guardConfig())
+		r.withOwner()
+		r.start()
+		run := r.gatingLate(model.Result{Kind: model.ResultDonePR, PR: prSecond})
+		r.advance(ReconcileEvery)
+		r.until(func() bool { late, _ := r.reconciledLate(); return late == 1 })
+		r.drained()
+		if got := r.lastDetail("a1"); !strings.HasPrefix(got, ReconcileLateAsked) || !strings.Contains(got, "#43") ||
+			!strings.Contains(got, "#42") {
+			t.Errorf("task detail = %q, want the question to name #43 and the task's own #42", got)
+		}
+		r.armGateTimer("a1")
+		r.advance(ReconcileEvery)
+		r.drained()
+		if got := r.task("a1"); got.State != model.TaskNeedsOwner || got.PR != prNumber {
+			t.Errorf("a1 = %s with #%d, want %s with #%d", got.State, got.PR, model.TaskNeedsOwner, prNumber)
+		}
+		if got := r.run(run.ID).Result; got == nil || got.Kind != model.ResultBlocked {
+			t.Errorf("run result = %+v, want blocked", got)
+		}
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+			t.Errorf("questions asked %q, want one", got)
+		}
+		if got := r.log.all(); len(got) != 0 {
+			t.Errorf("merges = %v, want none", got)
+		}
+	})
+
 	t.Run("SC-40_a_store_error_while_adopting_is_returned_and_leaves_the_result", func(t *testing.T) {
 		r := prRig(t, guardConfig())
 		r.start()

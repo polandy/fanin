@@ -248,7 +248,7 @@ func TestPushedPRMerges(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-40
+// see SCENARIOS MG-40, MG-42
 func TestMergePR(t *testing.T) {
 	run := func(id model.RunID, kind model.ResultKind, pr int) model.Run {
 		r := model.Run{ID: id, TaskID: "a1"}
@@ -263,7 +263,10 @@ func TestMergePR(t *testing.T) {
 		runs   []model.Run
 		want   int
 	}{
-		{"MG-40_a_done_pr_wins_over_the_task_PR", prSecond, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prNumber},
+		{"MG-42_the_task_PR_wins_over_a_done_pr", prSecond, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prSecond},
+		{"MG-42_a_done_pr_of_the_newest_run_counts_without_a_task_PR", 0, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prNumber},
+		{"MG-42_an_older_done_pr_without_a_task_PR_names_none", 0,
+			[]model.Run{run("r1", model.ResultDonePR, prNumber), run("r2", model.ResultPushed, 0)}, 0},
 		{"MG-40_a_pushed_run_takes_the_task_PR", prNumber, []model.Run{run("r1", model.ResultPushed, 0)}, prNumber},
 		{"MG-40_a_blocked_run_after_a_pushed_one_takes_the_task_PR", prNumber,
 			[]model.Run{run("r1", model.ResultPushed, 0), run("r2", model.ResultBlocked, 0)}, prNumber},

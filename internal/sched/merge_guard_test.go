@@ -1,0 +1,214 @@
+package sched
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// olderPR is the PR an earlier run of a1 reported and no gate of a1 ever read.
+const olderPR = 7
+
+// standingBlocks are the blocked reports a green gate does not disprove.
+var standingBlocks = []model.BlockedReason{model.ReasonNeedsDecision, model.ReasonNeedsSecret, model.ReasonEnvBroken}
+
+// blockedFor is a blocked report with reason.
+func blockedFor(reason model.BlockedReason) model.Result {
+	return model.Result{Kind: model.ResultBlocked, Reason: reason, Text: "which database? do not merge before this is decided"}
+}
+
+// nextRun ends run first and starts a second working run of a1; edit, when set, writes in the same transaction.
+func (r *mergeRig) nextRun(first model.Run, edit func(ctx context.Context, tx *store.Tx) error) model.Run {
+	r.t.Helper()
+	next := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, Slot: first.Slot, Branch: first.Branch, Token: "t2",
+		State: model.RunWorking, Worker: first.Worker}
+	var err error
+	r.onLoop(func(ctx context.Context) {
+		err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			if edit != nil {
+				if err := edit(ctx, tx); err != nil {
+					return err
+				}
+			}
+			if err := tx.SetRunState(ctx, first.ID, model.RunRolledOver, ""); err != nil {
+				return err
+			}
+			if err := tx.CreateRun(ctx, next); err != nil {
+				return err
+			}
+			return armTimers(ctx, tx, r.alpha(), "a1", r.clk.Now(), TimerStall, TimerTimeout)
+		})
+		r.s.watch(ctx, projAlpha, next)
+	})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return next
+}
+
+// asksForBlock lets a1 settle, then asserts that it went to the owner once with the worker's text and never merged.
+func (r *mergeRig) asksForBlock(res model.Result) {
+	r.t.Helper()
+	r.quiet()
+	r.noBackground()
+	if got := r.log.all(); len(got) != 0 {
+		r.t.Errorf("merges = %v, want none while the block stands", got)
+	}
+	if got := r.task("a1").State; got != model.TaskNeedsOwner {
+		r.t.Fatalf("a1 = %s, want %s", got, model.TaskNeedsOwner)
+	}
+	if got := r.lastDetail("a1"); !strings.HasPrefix(got, BlockedDetail) || !strings.Contains(got, res.Text) {
+		r.t.Errorf("task detail = %q, want the worker's blocked text", got)
+	}
+	if q := r.stuckQuestion("a1"); q.Cause != blockedCause(res.Reason) {
+		r.t.Errorf("question cause = %q, want %q", q.Cause, blockedCause(res.Reason))
+	}
+	if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+		r.t.Errorf("questions asked = %q, want one", got)
+	}
+}
+
+// guardedGate is a merge config whose gate waits on pending checks.
+func guardedGate() config.Config {
+	cfg := mergeConfig()
+	cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
+	cfg.Projects[0].LoopStallAfter = config.Duration(20 * time.Minute)
+	return cfg
+}
+
+// see SCENARIOS MG-41
+func TestStandingBlockNeverMerges(t *testing.T) {
+	for _, reason := range standingBlocks {
+		t.Run("MG-41_"+string(reason)+"_after_a_head_move_asks_the_owner_and_never_merges", func(t *testing.T) {
+			r := prRig(t, guardedGate())
+			r.withOwner()
+			r.start()
+			run := r.startPR("a1", "")
+			r.reviewRound(run, 1)
+			next := r.nextRun(run, nil)
+			r.f.answer(headed(pendingPR(), headSecond))
+			r.advance(ReconcileEvery)
+			r.gateStarts(2)
+			r.until(func() bool { return r.loopOf("a1").Gate != nil })
+			r.noBackground()
+			res := blockedFor(reason)
+			r.report(next, res)
+			r.asksForBlock(res)
+			r.f.answer(headed(greenPR(), headSecond))
+			r.advance(ReconcileEvery)
+			r.asksForBlock(res)
+		})
+	}
+
+	t.Run("MG-41_a_block_reported_during_a_gate_read_asks_once_the_read_is_green", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		r.f.answer(pendingPR())
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		next := r.nextRun(first, nil)
+		r.f.answer(greenPR())
+		held, release := r.f.holdRead(func(forge.PR) bool { return true })
+		r.armGateTimer("a1")
+		r.await(held)
+		res := blockedFor(model.ReasonNeedsDecision)
+		r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, next.ID, res) })
+		r.until(r.runIn(next.ID, model.RunReported))
+		r.quiet()
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("a1 = %s during the read, want %s", got, model.TaskGating)
+		}
+		release()
+		r.asksForBlock(res)
+	})
+
+	t.Run("MG-41_a_merge_start_asks_instead_also_on_a_go", func(t *testing.T) {
+		for name, start := range map[string]func(r *mergeRig, ctx context.Context) error{
+			"retry": func(r *mergeRig, ctx context.Context) error { return r.s.startMerge(ctx, r.alpha(), "a1", true) },
+			"go":    func(r *mergeRig, ctx context.Context) error { return r.s.ownerGo(ctx, r.alpha(), "a1", "") },
+		} {
+			t.Run(name, func(t *testing.T) {
+				r := prRig(t, guardedGate())
+				r.withOwner()
+				r.f.answer(pendingPR())
+				r.start()
+				first := r.startPR("a1", "")
+				r.report(first, donePR)
+				r.until(func() bool { return r.loopOf("a1").Gate != nil })
+				next := r.nextRun(first, nil)
+				res := blockedFor(model.ReasonNeedsSecret)
+				var err error
+				r.onLoop(func(ctx context.Context) {
+					// In one step: the loop has not read the report's own event yet.
+					if err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+						return tx.SetRunResult(ctx, next.ID, res)
+					}); err == nil {
+						err = start(r, ctx)
+					}
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.asksForBlock(res)
+			})
+		}
+	})
+}
+
+// see SCENARIOS MG-42
+func TestMergesTheGatedPR(t *testing.T) {
+	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
+	older := func(first model.Run) func(ctx context.Context, tx *store.Tx) error {
+		return func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunResult(ctx, first.ID, model.Result{Kind: model.ResultDonePR, PR: olderPR})
+		}
+	}
+	rig := func(t *testing.T) *mergeRig {
+		t.Helper()
+		return giteaPushRig(t, newGiteaOpener(t, http.StatusOK, nil, []string{"feat: first\n"}))
+	}
+	merged := func(t *testing.T, r *mergeRig) {
+		t.Helper()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	}
+
+	t.Run("MG-42_an_older_done_pr_never_merges_in_place_of_the_gated_PR", func(t *testing.T) {
+		r := rig(t)
+		r.start()
+		first := r.startPR("a1", "")
+		r.uncheck() // the seeded result disarms the timers of the run that follows it
+		r.report(r.nextRun(first, older(first)), pushed)
+		merged(t, r)
+	})
+
+	t.Run("MG-42_the_gate_timer_reads_the_gated_PR_not_the_older_one", func(t *testing.T) {
+		r := rig(t)
+		r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
+		r.f.answer(pendingPR())
+		r.start()
+		first := r.startPR("a1", "")
+		r.uncheck() // the seeded result disarms the timers of the run that follows it
+		r.report(r.nextRun(first, older(first)), pushed)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.f.answer(greenPR())
+		r.armGateTimer("a1")
+		merged(t, r)
+		if got := r.events("a1", model.EventGateVerdict); len(got) != 1 || !strings.Contains(got[0], "#42") {
+			t.Errorf("verdicts = %q, want one, on #42", got)
+		}
+	})
+}
