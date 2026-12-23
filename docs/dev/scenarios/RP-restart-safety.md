@@ -128,7 +128,7 @@ again, no second worker is started, no second run exists.
 - Given: fanind in drain.
 - Then: `POST /api/v1/drain` (owner) switches drain on and answers ok, again too. Reads keep serving and the snapshot
   says draining and lists the verify runs in flight. Commands that start work (go, resume, promote, project resume,
-  task add, verify init, a run's verify) answer 503 `draining`; a verify already running finishes.
+  task add, verify init, a run's verify and push) answer 503 `draining`; a verify or push already running finishes.
 - Source: —. Test: `internal/api/drain_route_test.go`. Mark: CHANGES (new).
 
 **RP-21**

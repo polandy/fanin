@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/sched"
@@ -50,19 +52,85 @@ func (d *countingDeliverer) Deliver(context.Context, sched.PushRequest) (faninmc
 	return faninmcp.PushAnswer{Pushed: "c0ffee", PR: 12, URL: pushRoutePRURL, Opened: true}, nil
 }
 
+// checkedOut is a worktree with the run's branch checked out.
+type checkedOut struct{}
+
+func (checkedOut) Head(context.Context, string) (string, error)       { return pushRouteBranch, nil }
+func (checkedOut) HeadCommit(context.Context, string) (string, error) { return "c0ffee", nil }
+
+// blockingGuard signals in as a tier starts and passes once release closes.
+type blockingGuard struct{ in, release chan struct{} }
+
+func (g blockingGuard) Check(context.Context, config.Project, model.RunID, string, string) error {
+	g.in <- struct{}{}
+	<-g.release
+	return nil
+}
+
+// see SCENARIOS RH-22 and RP-20
+func TestRH22PushTierIsCountedInTheDrain(t *testing.T) {
+	ds := drain.New()
+	g := blockingGuard{in: make(chan struct{}, 1), release: make(chan struct{})}
+	d := &countingDeliverer{}
+	url := newGuardedPushServer(t, d, g, ds)
+	c, err := faninmcp.NewClient(url, "r2", runToken, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := c.Push(context.Background(), faninmcp.Push{Branch: pushRouteBranch})
+		done <- err
+	}()
+	<-g.in
+	if got := ds.Verifying(); len(got) != 1 || got[0] != "r2" {
+		t.Errorf("RH-22: verifying = %v, want [r2]", got)
+	}
+	ds.Start()
+	status, e := postPush(t, url, runToken, `{"branch":"`+pushRouteBranch+`"}`)
+	if status != http.StatusServiceUnavailable || e.Code != wire.CodeDraining {
+		t.Errorf("RH-22: push in drain = %d %+v, want 503 %s", status, e, wire.CodeDraining)
+	}
+	close(g.release)
+	if err := <-done; err != nil {
+		t.Fatalf("RH-22: push in flight = %v", err)
+	}
+	<-ds.VerifyIdle()
+	if got := ds.Verifying(); len(got) != 0 || d.calls != 1 {
+		t.Errorf("RH-22: verifying %v, %d deliveries; want none in flight and one delivery", got, d.calls)
+	}
+}
+
+// guardAnswer is a push guard answering err.
+type guardAnswer struct{ err error }
+
+func (g guardAnswer) Check(context.Context, config.Project, model.RunID, string, string) error {
+	return g.err
+}
+
 func newPushServer(t *testing.T, d sched.Deliverer) string {
 	t.Helper()
+	return newGuardedPushServer(t, d, guardAnswer{})
+}
+
+func newGuardedPushServer(t *testing.T, d sched.Deliverer, g sched.PushGuard, ds ...*drain.State) string {
+	t.Helper()
 	st := storetest.Open(t, clock.NewManual(t0))
-	p, err := sched.NewPusher(sched.PusherDeps{Runs: tokenRuns{}, Store: st, Heads: sched.GitBranchWork{},
-		Worktree: sched.WorktreeOf(st),
-		Config:   config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
+	p, err := sched.NewPusher(sched.PusherDeps{Runs: tokenRuns{}, Store: st,
+		Guard: g,
+		Worktree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			return "/srv/worktrees/alpha-t1", true, nil
+		},
+		Heads:     checkedOut{},
+		HostHeads: func(string) (sched.PushHeads, error) { return checkedOut{}, nil },
+		Config:    config.Config{Projects: []config.Project{{Name: "alpha", Base: "develop"}}}, Deliverer: d})
 	if err != nil {
 		t.Fatal(err)
 	}
 	reg := NewRegistry()
 	RegisterBuiltins(reg)
 	h, err := New(Config{Source: st, OwnerToken: ownerToken, Clock: clock.NewManual(t0), Registry: reg,
-		Projects: fixed(configured), Push: p})
+		Projects: fixed(configured), Push: p, Drain: cmp.Or(ds...)})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
@@ -147,6 +215,17 @@ func TestRH35PushRoute(t *testing.T) {
 		status, e := postPush(t, newPushServer(t, d), runToken, ok)
 		if status != http.StatusBadGateway || e.Code != wire.CodeDeliveryFailed || !strings.Contains(e.Message, "connection refused") {
 			t.Errorf("POST push = %d %+v, want 502 delivery_failed with the cause", status, e)
+		}
+	})
+	t.Run("RH-22_refusing_guard_is_403_with_the_outcome", func(t *testing.T) {
+		d := &countingDeliverer{}
+		refusal := fmt.Errorf("%w: verify fail at step test (exit 2)", faninmcp.ErrPushRefused)
+		status, e := postPush(t, newGuardedPushServer(t, d, guardAnswer{refusal}), runToken, ok)
+		if status != http.StatusForbidden || e.Code != wire.CodeForbidden || !strings.Contains(e.Message, "verify fail at step test") {
+			t.Errorf("POST push = %d %+v, want 403 with the outcome", status, e)
+		}
+		if d.calls != 0 {
+			t.Errorf("Deliverer called %d times, want none", d.calls)
 		}
 	})
 	t.Run("RH-35_stale_run_is_409", func(t *testing.T) {

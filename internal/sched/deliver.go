@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -23,14 +24,29 @@ type PushRuns interface {
 	Current(ctx context.Context, id model.RunID, token string) (model.Run, model.Task, error)
 }
 
-// PushHeads names the branch a worktree has checked out; GitBranchWork is the real one.
+// PushHeads reads a worktree's checkout; GitBranchWork is the real one.
 type PushHeads interface {
 	Head(ctx context.Context, tree string) (string, error)
+	HeadCommit(ctx context.Context, tree string) (string, error)
+}
+
+// HeadCommit is the commit tree has checked out (RH-22).
+func (g GitBranchWork) HeadCommit(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // PushStore records a run's branch; *store.Store is the real one.
 type PushStore interface {
 	Transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
+}
+
+// PushGuard runs the push guard's tier on the run's worktree tree; an error refuses the push (RH-22).
+type PushGuard interface {
+	Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) error
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
@@ -45,7 +61,7 @@ type PushRequest struct {
 }
 
 // Deliverer pushes a checked branch without force and opens or reuses its PR (docs/dev/spec/remote-hosts.md,
-// Delivery). It runs the push guard's tier and refuses a branch the forge protects.
+// Delivery). The Pusher has checked the branch before.
 type Deliverer interface {
 	Deliver(ctx context.Context, req PushRequest) (faninmcp.PushAnswer, error)
 }
@@ -66,19 +82,24 @@ type PusherDeps struct {
 	Deliverer Deliverer
 	// Worktree is the worktree path of a run of task with hint (WorktreeOf).
 	Worktree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
-	Heads    PushHeads
-	Store    PushStore
+	// Heads reads a local worktree, HostHeads one on the named worker host.
+	Heads     PushHeads
+	HostHeads func(host string) (PushHeads, error)
+	Store     PushStore
+	Guard     PushGuard
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
 
-// Pusher serves fanin_push: it checks the run token and the branch, then hands the push to the Deliverer.
+// Pusher serves fanin_push: it checks the run token and the branch, runs the Guard, then hands the push to the
+// Deliverer.
 type Pusher struct{ d PusherDeps }
 
 // NewPusher returns the Pusher; a missing collaborator is ErrPusherDeps.
 func NewPusher(d PusherDeps) (*Pusher, error) {
-	if d.Runs == nil || d.Config == nil || d.Deliverer == nil || d.Worktree == nil || d.Heads == nil || d.Store == nil {
-		return nil, fmt.Errorf("%w: set Runs, Config, Deliverer, Worktree, Heads and Store on sched.PusherDeps",
+	if d.Runs == nil || d.Config == nil || d.Deliverer == nil || d.Worktree == nil || d.Heads == nil || d.HostHeads == nil ||
+		d.Store == nil || d.Guard == nil {
+		return nil, fmt.Errorf("%w: set Runs, Config, Deliverer, Worktree, Heads, HostHeads, Store and Guard on sched.PusherDeps",
 			ErrPusherDeps)
 	}
 	if d.Log == nil {
@@ -88,7 +109,8 @@ func NewPusher(d PusherDeps) (*Pusher, error) {
 }
 
 // Push checks the run token (RH-35) and that in.Branch is the run's own branch and neither the base, main nor
-// master (RH-36), registering a local run's branch first if it has none, then delivers it; a Deliverer error or an
+// master (RH-36), registering a local run's branch first if it has none, then runs the Guard (RH-22: a refusal is
+// faninmcp.ErrPushRefused) and delivers it; a Deliverer error or an
 // answer without a PR is faninmcp.ErrPushNotDelivered (RH-37).
 func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in faninmcp.Push) (faninmcp.PushAnswer, error) {
 	run, task, err := p.d.Runs.Current(ctx, id, token)
@@ -108,6 +130,10 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.PushAnswer{}, err
 	}
 	log := p.d.Log.With("task_id", string(task.ID), "run_id", string(id), "project", proj.Name)
+	if err := p.check(ctx, proj, task, run, token); err != nil {
+		log.WarnContext(ctx, "sched: push refused by the guard", "branch", run.Branch, "err", err)
+		return faninmcp.PushAnswer{}, err
+	}
 	res, err := p.d.Deliverer.Deliver(ctx, PushRequest{Project: proj, Task: task, Run: run, Branch: run.Branch,
 		Title: in.Title, Body: in.Body})
 	if err != nil {
@@ -123,6 +149,67 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 	}
 	log.InfoContext(ctx, "sched: push delivered", "branch", run.Branch, "pr", res.PR, "opened", res.Opened)
 	return res, nil
+}
+
+// check runs the Guard on the run's worktree, which must have the run's branch checked out at one commit before and
+// after it; every failure is faninmcp.ErrPushRefused.
+func (p *Pusher) check(ctx context.Context, proj config.Project, task model.Task, run model.Run, token string) error {
+	tree, ok, err := p.d.Worktree(ctx, proj, task, run.Hint)
+	if err != nil {
+		return fmt.Errorf("%w: branch %q: cannot resolve the run's worktree: %w; report blocked env_broken",
+			faninmcp.ErrPushRefused, run.Branch, err)
+	}
+	if !ok || tree == "" {
+		return fmt.Errorf("%w: branch %q: the run has no worktree to check; report blocked env_broken",
+			faninmcp.ErrPushRefused, run.Branch)
+	}
+	heads := p.d.Heads
+	if isRemote(proj) {
+		if heads, err = p.d.HostHeads(proj.Host); err != nil {
+			return fmt.Errorf("%w: branch %q: cannot read host %q: %w; report blocked env_broken",
+				faninmcp.ErrPushRefused, run.Branch, proj.Host, err)
+		}
+	}
+	before, err := checkedOut(ctx, heads, tree, run.Branch)
+	if err != nil {
+		return err
+	}
+	if err := p.d.Guard.Check(ctx, proj, run.ID, token, tree); err != nil {
+		if errors.Is(err, faninmcp.ErrPushRefused) {
+			return err
+		}
+		return fmt.Errorf("%w: branch %q: %w", faninmcp.ErrPushRefused, run.Branch, err)
+	}
+	after, err := checkedOut(ctx, heads, tree, run.Branch)
+	if err != nil {
+		return err
+	}
+	if after != before {
+		return fmt.Errorf("%w: branch %q moved from %s to %s while the checks ran; call fanin_push again",
+			faninmcp.ErrPushRefused, run.Branch, before, after)
+	}
+	return nil
+}
+
+// checkedOut is the head commit of tree, which must have branch checked out: the tier checks the tree, the delivery
+// pushes the branch.
+func checkedOut(ctx context.Context, heads PushHeads, tree, branch string) (string, error) {
+	const fix = "check it out and call fanin_push again"
+	found, err := heads.Head(ctx, tree)
+	if err != nil {
+		return "", fmt.Errorf("%w: branch %q: no branch found in the run's worktree %s (detached head or unreadable): "+
+			"%w; %s", faninmcp.ErrPushRefused, branch, tree, err, fix)
+	}
+	if found != branch {
+		return "", fmt.Errorf("%w: branch %q: the run's worktree %s has %q checked out; %s", faninmcp.ErrPushRefused,
+			branch, tree, found, fix)
+	}
+	sha, err := heads.HeadCommit(ctx, tree)
+	if err != nil {
+		return "", fmt.Errorf("%w: branch %q: cannot read the head of %s: %w; %s", faninmcp.ErrPushRefused, branch,
+			tree, err, fix)
+	}
+	return sha, nil
 }
 
 // pushByHand is the way on for a local run whose branch cannot be registered.

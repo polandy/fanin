@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -73,6 +74,7 @@ type checkJSON struct {
 	Conclusion  string `json:"conclusion"`
 	StartedAt   string `json:"startedAt"`
 	CompletedAt string `json:"completedAt"`
+	DetailsURL  string `json:"detailsUrl"`
 	Context     string `json:"context"`
 	State       string `json:"state"`
 	CreatedAt   string `json:"createdAt"`
@@ -293,7 +295,7 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
 			return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
-				Queued: rc.Status != runInProgress}, err
+				RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
 		if !ok {
@@ -307,7 +309,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
-		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started}, nil
+		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started,
+			RunID: runID(rc.DetailsURL)}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {
@@ -328,6 +331,22 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 	default:
 		return forge.Check{}, fmt.Errorf("unknown check type %q", rc.Type)
 	}
+}
+
+// runURL is the details url of a GitHub Actions job.
+var runURL = regexp.MustCompile(`/actions/runs/([0-9]+)/job/[0-9]+$`)
+
+// runID reads the workflow run id from a check run's details url; any other url is zero.
+func runID(detailsURL string) int64 {
+	m := runURL.FindStringSubmatch(detailsURL)
+	if m == nil {
+		return 0
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // parseTime reads an RFC 3339 time; gh prints the zero time for a field that is not set yet.
