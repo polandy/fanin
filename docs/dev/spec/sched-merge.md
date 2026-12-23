@@ -2,12 +2,42 @@
 
 The serial merge, the CI hold, the gated question and its go, and the release hold (component `MergeQueue`). Index and shared context: [sched](sched.md).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, RP-27, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-40 to MG-42, RP-27, LN-6)
 
-The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
+The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
 runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
+- The merged PR is the task's own (`tasks.pr`, `mergePR`): each gate start stores the PR it reads there, so it is the
+  PR of the green verdict. It counts once a run reported a `done_pr` or `pushed` its branch (GT-1), or while the newest
+  run has no result, also when a later run reported something else. A `done_pr` that names another PR never replaces
+  it, neither for the merge nor for the gate timer, a restart, a recheck or a repair (MG-42). Without a `tasks.pr`
+  only the newest run's own `done_pr` counts, never an older one. When the newest result is not a `done_pr` of that
+  PR, the gate is read again under the lock before the merge (MG-40). A gating task without such a PR merges nothing:
+  `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
+  `ErrNoMergePR`.
+- A standing block never merges (MG-41, `openBlock`): the newest run with a result reported `blocked` for any reason
+  but `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. It outlives a
+  handover and ends only as listed under "How a standing block ends". The task goes to
+  `needs_owner` with `blocked <agent>: <text>`, as in BR-3, and its gate ends. The owner is asked as soon as the
+  report arrives; while a gate read, review or check is in flight, the green verdict asks instead. Each merge
+  start of a PR task checks it again, so a held merge or a go given before the owner saw the block asks too and merges
+  nothing. A merge in flight reads the runs once more right before the forge call: a block reported while it waited for
+  the lock or read the gate stops it (`sched: merge stopped, the worker reported a block`), and the owner is asked when
+  it ends, also when it ends held. A red gate sends the worker back as usual.
+- How a standing block ends (MG-41). `standingBlock` reads the newest result, `blockAnswered` the `task_state` events
+  after it; nothing else is asked, so every way is one of these:
+
+  | Way | Ends the block |
+  |---|---|
+  | A newer run reports a result of any kind, or fanind hands it the late result of a run after the block (WD-10) | yes; a new `blocked` is a new block |
+  | A late `done_pr` of the blocked run is adopted: by the reconcile pass (SC-20, SC-40, WD-10) or the owner's repair (WD-31) | yes, the worker's own later report |
+  | The owner answers the block's question, also when it names an own red (BR-18): resume (also with text, `open pr`, `close PR`, or from the parked question of that same stop, CH-8) or `retry gate` | yes, only as the move right after the question |
+  | The owner resumes or retries after any other move, so on another question | no |
+  | fanind's auto answer to the block's question (`fanin answered question`, OA-23) | no |
+  | fanind moves the task itself: restart, stall, fix merged, hold lifted, head move, handover, blocker accepted | no |
+  | Scope, blocker, mockup and `adopt` answers, a go, a lifted hold, a green gate | no; the next green gate or merge start asks |
+  | `mark done`, `cancel`, a merge on the forge by hand | the task ends; fanind merges nothing |
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
   `ERROR #<n>: merge lock of project <p> held for over <wait> by <holder>`. An expired lease of a dead holder is
@@ -32,8 +62,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
   ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
-  verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
-  binds the merge to that head while it still has no checks (a different go head is a moved head).
+  verdict (GT-8) records the head its gate read, so its go is for that head: it re-gates, and a Gitea re-gate that finds
+  no checks reads the PR once more and merges that head while it still has no checks (a different head is a moved head).
+  Without a go for a head, a re-gate that finds no checks is pending and never merges (MG-40): the gate reads on and ends
+  NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
+  pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
   The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the

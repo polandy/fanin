@@ -65,6 +65,8 @@ func (j mergeJob) mergedDetail() string {
 type mergeEnd struct {
 	// held pauses the merge until the hold is lifted.
 	held bool
+	// blocked is a block the worker reported before the forge call: nothing merged (MG-41).
+	blocked bool
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green

@@ -58,7 +58,16 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 		return nil
 	}
 	run := runs[len(runs)-1]
-	if run.State != model.RunReported || run.Result == nil || run.Result.Kind != model.ResultDonePR {
+	if run.State == model.RunReported && !holdsPR(run) {
+		cur, pr, ok, err := s.retriedPR(ctx, task, runs)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return s.checkHead(ctx, p, cur, pr)
+		}
+	}
+	if run.State != model.RunReported || !holdsPR(run) {
 		delete(s.headReads, t.TaskID)
 		delete(s.host.hygieneOutages(), t.TaskID)
 		return nil
