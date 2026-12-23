@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/learn"
+	"github.com/polandy/fanin/internal/model"
 )
 
 const statsLearn = "learn"
@@ -51,7 +52,11 @@ func runStatsLearn(ctx context.Context, g Globals, out cli.Output, args []string
 		if t.Verdict != "" {
 			verdict = ", verdict " + t.Verdict
 		}
-		out.Printf("%s %s: cause %s, %s, %s; before %d in %s (threshold %d), %s%s\n", t.Project, t.Task, t.Cause,
+		cause := t.Cause
+		if t.Kind != "" && t.Kind != string(model.LearnFix) {
+			cause += ", kind " + t.Kind
+		}
+		out.Printf("%s %s: cause %s, %s, %s; before %d in %s (threshold %d), %s%s\n", t.Project, t.Task, cause,
 			t.State, pr, t.Before, window, t.Threshold, after, verdict)
 	}
 	return nil

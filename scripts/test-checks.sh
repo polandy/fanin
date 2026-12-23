@@ -405,22 +405,22 @@ expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/b
 # check-source-rules
 sr=./scripts/testdata/source-rules
 srl() { local f="$tmp/$1"; shift; printf '%s\n' "$@" > "$f"; echo "$f"; } # srl <name> <line...>
-expect pass "QL-42 source-rules accepts a passing test" scripts/check-source-rules.sh "$(srl sr-pass "$sr TestPass")"
-expect fail "QL-42 source-rules rejects a failing test" scripts/check-source-rules.sh "$(srl sr-fail "$sr TestFail")"
-expect fail "QL-42 source-rules rejects a listed test that does not exist" scripts/check-source-rules.sh "$(srl sr-gone "$sr TestGone")"
-expect fail "QL-42 source-rules rejects a skipped test" scripts/check-source-rules.sh "$(srl sr-skip "$sr TestSkip")"
-expect pass "QL-42 source-rules runs a tagged test" scripts/check-source-rules.sh "$(srl sr-tag "$sr TestTagged integration")"
-expect fail "QL-42 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
+expect pass "QL-45 source-rules accepts a passing test" scripts/check-source-rules.sh "$(srl sr-pass "$sr TestPass")"
+expect fail "QL-45 source-rules rejects a failing test" scripts/check-source-rules.sh "$(srl sr-fail "$sr TestFail")"
+expect fail "QL-45 source-rules rejects a listed test that does not exist" scripts/check-source-rules.sh "$(srl sr-gone "$sr TestGone")"
+expect fail "QL-45 source-rules rejects a skipped test" scripts/check-source-rules.sh "$(srl sr-skip "$sr TestSkip")"
+expect pass "QL-45 source-rules runs a tagged test" scripts/check-source-rules.sh "$(srl sr-tag "$sr TestTagged integration")"
+expect fail "QL-45 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
 scripts/check-source-rules.sh "$(srl sr-stop "$sr TestFail" "./scripts/testdata/shards TestA")" > "$tmp/sr-stop.out" 2>&1
-expect pass "QL-42 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
+expect pass "QL-45 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
 scripts/check-source-rules.sh "$(srl sr-on "$sr TestPass" "./scripts/testdata/shards TestGone" "$sr TestTagged integration")" > "$tmp/sr-on.out" 2>&1
-expect pass "QL-42 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
+expect pass "QL-45 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
 scripts/check-source-rules.sh "$(srl sr-main "$sr/mainfail TestPass")" > "$tmp/sr-main.out" 2>&1
-expect pass "QL-42 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
-expect error "QL-42 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
-expect error "QL-42 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
-expect error "QL-42 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
-expect pass "QL-42 ci-checks runs the source rules" bash -c 'make -n ci-checks 2>/dev/null | grep -q "scripts/check-source-rules.sh"'
+expect pass "QL-45 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
+expect error "QL-45 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
+expect error "QL-45 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
+expect error "QL-45 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
+expect pass "QL-45 ci-checks runs the source rules" bash -c 'make -n ci-checks 2>/dev/null | grep -q "scripts/check-source-rules.sh"'
 
 # run-parallel: FIFOs prove what overlaps; every wait is bounded only so that a broken helper fails instead of hanging
 rp=scripts/run-parallel.sh

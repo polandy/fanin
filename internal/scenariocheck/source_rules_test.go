@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// TestQL42ListedTestsExist: see SCENARIOS QL-42.
-func TestQL42ListedTestsExist(t *testing.T) {
+// TestQL45ListedTestsExist: see SCENARIOS QL-45.
+func TestQL45ListedTestsExist(t *testing.T) {
 	const list = "scripts/source-rules.txt"
 	for i, line := range strings.Split(ratchetFile(t, list), "\n") {
 		fields := strings.Fields(line)

@@ -276,6 +276,31 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `cmd/fanind/guard_only_test.go`. Mark: CHANGES (new).
 
 **QL-42**
+- Given: a project with `quality` and an enforceable lesson that reaches `quality.promote_after` hits.
+- Then: its check task has priority high and, written in the same transaction, a learn row of kind `check`, cause
+  `review:<rule>`, the hits, `promote_after` and `lessons.window`; a failed row write creates no task. No red trigger
+  reads the cause, `fanin stats learn` lists the task with cause and kind, and its PR needs no `Learned` section.
+- Source: task fanin-1564. Test: `internal/lesson/propose_test.go`, `internal/model/learn_task_test.go`,
+  `internal/store/rulerate_test.go`. Mark: CHANGES (new).
+
+**QL-43**
+- Given: a merged check task of a project with `quality`, one window after its merge.
+- Then: it is judged from the tasks created since the merge, without learn and check tasks: 2 or more tasks with a
+  finding of the rule are `ineffective`, none in 30 or more reviewed tasks `effective`, else `inconclusive`, judged
+  again each window at most 3 times. Nothing is judged before the window, without `quality` or from a failed read.
+  `fanin stats learn` counts the leaking tasks since the merge, at most one window.
+- Source: task fanin-1564. Test: `internal/lesson/verdict_test.go`, `internal/store/rulerate_test.go`,
+  `internal/sched/lesson_eval_test.go`. Mark: CHANGES (new).
+
+**QL-44**
+- Given: a check task judged `ineffective`.
+- Then: one high-priority task `check: close the gaps of <rule>` is queued with the rule, the first task and PR and the
+  newest 5 leaked findings fenced as data; at `auto_task_limit` open check tasks none is queued and the check stays
+  unjudged. An `ineffective` follow-up sends one note and queues no task.
+- Source: task fanin-1564. Test: `internal/sched/lesson_eval_test.go`, `internal/store/rulerate_test.go`.
+  Mark: CHANGES (new).
+
+**QL-45**
 - Given: the list `scripts/source-rules.txt` of source-rule tests, run by `scripts/check-source-rules.sh`.
 - Then: `ci-checks` runs it first, one `go test` per package and tag in list order; a listed test that fails, is
   skipped or does not exist is red with its rerun command; a red first group (the migration numbers) stops the run,

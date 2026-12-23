@@ -357,7 +357,7 @@ Notes on the targets:
 - **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
   that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
   break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
-  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-42).
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-45).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one

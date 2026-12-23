@@ -92,7 +92,8 @@ For a PR of a learn task the gate reads the PR body once CI is not red (`gate.Ta
 with cause `learned` (gate reason `learned_section`, red cause `other`) when the body lacks a `## Learned` heading, an
 `Expected effect:` line under it that names the cause, or the trailer `Learned-Cause: <cause>` in its last
 paragraph (LR-8). The worker gets the fix nudge with the missing parts. The squash merge copies the body's trailers
-(MG-6), so the merge commit of every learn PR carries `Learned-Cause`.
+(MG-6), so the merge commit of every learn PR carries `Learned-Cause`. A check task of a review rule
+([quality](quality.md#lessons)) has a learn row too, but no `learned` check.
 
 ## Provenance and the counts
 
@@ -105,6 +106,11 @@ commit.
 task state, PR, cause, `before` (the count that queued it), `after` (the reds of the cause since the merge, capped
 at one window; null before the merge), `kind` and `verdict` (below). The Stats view shows the same as the card
 "Learning" (LR-9, LR-11).
+
+The list also holds the check tasks of review rules (QL-42): kind `check`, or `follow_up` for the task that closes
+its gaps, with the cause `review:<rule>`, the key of a rule. Their `after` counts the tasks with a finding of the rule
+since the merge, and `quality` judges them ([quality](quality.md#lessons)), not the evaluation below; a curate task
+ignores their merges. The CLI prints `kind` after the cause of every row that is not a `fix`.
 
 ## Did the fix work: the verdict
 
