@@ -89,6 +89,8 @@ type RunSpec struct {
 	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
+	// TempDir, when set, is the run's own temp directory on Host; the agent gets it as ClaudeTempEnv.
+	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
 }

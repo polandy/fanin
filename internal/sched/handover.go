@@ -261,6 +261,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		"worktree", spec.Worktree)
 	sctx, cancel := context.WithCancel(ctx)
 	s.spawning[run.ID] = cancel
+	s.trackTemp(p, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
 		err := s.prepareTree(sctx, p, &spec)
@@ -270,6 +271,9 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		}
 		if err == nil {
 			err = s.maintainSetup(sctx, p, task, spec)
+		}
+		if err == nil {
+			spec.TempDir, err = s.makeTemp(sctx, p, spec)
 		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })

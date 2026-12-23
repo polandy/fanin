@@ -33,6 +33,7 @@ A run on another host prefixes every command with `herdr --machine <host>`. Ever
 | create workspace | `workspace create --cwd <worktree> --label <project> --no-focus` | `.result.workspace.workspace_id` |
 | new tab | `tab create --workspace <ws> --cwd <worktree> --label <agent> --no-focus` | `.result.tab.tab_id`, `.result.root_pane.pane_id` |
 | PATH | `pane run <pane> 'set -gx PATH <dir> $PATH'`, only with a PATH directory | exit code |
+| temp directory | `pane run <pane> "set -gx TMPDIR '<dir>'; set -gx CLAUDE_CODE_TMPDIR '<dir>'"`, only with a temp directory (SP-39) | exit code |
 | start | `agent start <agent> --pane <pane> --timeout <ms> --kind claude -- --permission-mode auto --strict-mcp-config --mcp-config <file> [--settings <file>] [--model <m>] --name <session>` | exit code |
 | start (opencode) | `agent start <agent> --pane <pane> --timeout <ms> --kind opencode -- <project>` | exit code |
 | status | `agent get <agent>` | `.result.agent.agent_status`, `.result.agent.pane_id` |
@@ -51,7 +52,7 @@ has no readable status, is `ErrStatusUnknown` (SP-11): never a verdict, and neve
 ## Start (SP-1 to SP-6, SP-29)
 
 1. Reuse the workspace labelled with the project, else create it. Open a new tab labelled with the agent.
-2. Wait `ShellPause` (5 s) for the pane's shell, then put the PATH directory first when the spec has one.
+2. Wait `ShellPause` (5 s) for the pane's shell, then put the PATH directory first and export the run's temp directory when the spec has them.
 3. `agent start`. On failure, ask for the agent's status:
    - listed in this pane: started, go on (SP-3);
    - listed in another pane: `ErrAgentTaken`, no prompt (SP-3);

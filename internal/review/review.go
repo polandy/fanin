@@ -66,10 +66,7 @@ var (
 	ErrSudoPassword = errors.New("review: the run asked for a sudo password")
 )
 
-var (
-	shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
-	lfsEnv     = []string{LFSSkipEnv}
-)
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // Forge is what a review reads from and posts to the forge.
 type Forge interface {
@@ -122,6 +119,8 @@ type Request struct {
 	Since string
 	// Dir is the project's clone; the review's worktree goes below it.
 	Dir string
+	// TempDir is the run's temp directory, the review process's TMPDIR; empty inherits fanind's.
+	TempDir string
 	// Claim is the worker's last fanin_report, which the prompt marks as unverified; nil is none.
 	Claim *model.Result
 	// Ledger is the PR's blocker ledger from earlier rounds; a request with one is a delta review.
@@ -321,7 +320,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	prompt := base
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
-			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: lfsEnv,
+			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: req.env(),
 		})
 		if err != nil {
 			return res, runError(req, err)

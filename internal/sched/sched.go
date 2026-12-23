@@ -87,6 +87,7 @@ type Scheduler struct {
 	done        chan func(context.Context)
 	reapScans   int // SW-7
 	sweepErr    map[string]string
+	temp        tempState // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
 	// wipBusy marks projects with a wip pass in flight, wipErr the last delete error and wipUnknown the logged
 	// branches of no task (SW-21).
 	wipBusy    map[string]bool

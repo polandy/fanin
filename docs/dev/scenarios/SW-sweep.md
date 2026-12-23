@@ -147,3 +147,27 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project.
 - Source: owner task fanin-1127 (2026-12-21): a replaced task's wip branch stayed on the forge. Test:
   `internal/sched/sweep_wip_test.go`, `cmd/fanind/wipheads_test.go`. Mark: NEW.
+
+**SW-22**
+- Given: a run with a temp directory (SP-39), on a reconcile pass.
+- Then: once its worker is closed, no review or verify of its task runs, and its task is `done`, `canceled` or `failed` or
+  a newer run replaced it, the directory is removed, read-only directories in it included. The one of a live run and of a
+  paused run stays. A failed removal is logged with the path, changes no task and is tried again by the next sweep.
+- Source: owner task fanin-1238 (2026-12-22). Test: `internal/sched/run_temp_test.go`, `internal/runtime/runtmp/runtmp_test.go`,
+  `internal/runtime/runtmp/remote_integration_test.go`. Mark: NEW.
+
+**SW-23**
+- Given: fanind starts, or 24 h have passed since the last sweep.
+- Then: every directory below the run temp root whose run the store does not know, or that is due under SW-22, is removed;
+  a live run's stays. A symlink, a file, a name that is no run ID or another user's directory is never removed and is
+  logged once. Nothing goes by age, nothing outside the root is touched, an unreadable root or store removes nothing, and
+  a drain starts no sweep.
+- Source: as SW-22. Test: `internal/sched/run_temp_test.go`, `internal/runtime/runtmp/runtmp_test.go`,
+  `internal/runtime/runtmp/remote_integration_test.go`. Mark: NEW.
+
+**SW-24**
+- Given: the render fixture made its runs and its state directory.
+- Then: `Fixture.Close` removes both and a second `Close` is no error; the fixture command closes it on a normal end and on
+  SIGTERM or SIGINT.
+- Source: as SW-22. Test: `internal/api/renderfixture/close_test.go`,
+  `internal/api/renderfixture/close_integration_test.go`. Mark: NEW.

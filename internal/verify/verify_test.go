@@ -13,6 +13,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -646,6 +647,41 @@ func TestVerifyScopeSharedSC34(t *testing.T) {
 		got, err := service(t, r).Run(context.Background(), "r1", testToken)
 		if err != nil || got.Outcome != faninmcp.OutcomeFail || !strings.Contains(got.Text(), shared) {
 			t.Fatalf("Run = %+v, %v, want fail naming %s", got, err, shared)
+		}
+	})
+}
+
+// see SCENARIOS SP-39
+func TestStepsRunInTheRunsTempDir(t *testing.T) {
+	const run = model.RunID("alpha-7-run-1")
+	p := project("alpha", "nuc", config.VerifyStep{Name: "lint", Run: "make lint"})
+	runs := runsOf(map[model.RunID]string{run: "alpha"})
+
+	t.Run("SP-39_a_step_gets_the_sub-directory_on_the_projects_host", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(sh("make lint"), testutil.Reply{})
+		s := newService(t, r, clock.NewManual(time.Unix(0, 0)), runs, p)
+		s.d.Temp = func(_ context.Context, host string, id model.RunID) (string, error) {
+			return "/" + host + "/" + string(id) + "/verify", nil
+		}
+		if _, err := s.Run(t.Context(), run, testToken); err != nil {
+			t.Fatal(err)
+		}
+		want := []string{hook.EnvProject + "=alpha", "TMPDIR=/nuc/alpha-7-run-1/verify"}
+		if diff := cmp.Diff(want, r.Calls()[0].Env); diff != "" {
+			t.Errorf("step env (-want +got):\n%s", diff)
+		}
+	})
+
+	t.Run("SP-39_a_directory_that_cannot_be_made_runs_no_step", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		s := newService(t, r, clock.NewManual(time.Unix(0, 0)), runs, p)
+		s.d.Temp = func(context.Context, string, model.RunID) (string, error) { return "", errors.New("make /nuc/x: full") }
+		if _, err := s.Run(t.Context(), run, testToken); err == nil || !strings.Contains(err.Error(), "/nuc/x") {
+			t.Errorf("Run = %v, want an error with the path", err)
+		}
+		if calls := r.Calls(); len(calls) != 0 {
+			t.Errorf("calls = %v, want none", calls)
 		}
 	})
 }
