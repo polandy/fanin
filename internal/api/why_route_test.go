@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/model"
@@ -160,4 +163,56 @@ func TestWhyRouteVerifiedAfter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS ST-9
+func TestWhyRouteGateST9(t *testing.T) {
+	ctx := context.Background()
+	running := func() *model.GateRecord {
+		return &model.GateRecord{Phase: model.GatePhaseCI, Since: t0, ReadAt: t0,
+			Reading: model.GateReading{Head: gateHead, Base: model.GateBaseUpToDate, CI: model.GateCIRunning, Total: 1,
+				Open: []string{gateCheck}, Review: model.GateReviewReady}}
+	}
+	t.Run("ST-9_a_gating_task_carries_the_snapshot_gate", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		gatingTask(t, e, "g1", 11, running())
+		got, err := client.New(e.srv.URL, ownerToken, nil).Why(ctx, "g1")
+		if err != nil {
+			t.Fatalf("Why: %v", err)
+		}
+		want := gatesOf(snapshot(t, e))["g1"]
+		if diff := cmp.Diff(want, got.Gate); diff != "" {
+			t.Errorf("gate (-snapshot +why):\n%s", diff)
+		}
+		if got.ReasonCode != string(WhyGate) || got.Sentence != want.Sentence || want.Word == "" {
+			t.Errorf("why = %+v, want code %q with the gate sentence %q", got, WhyGate, want.Sentence)
+		}
+	})
+	t.Run("ST-9_a_queued_task_has_no_gate_field", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		whyTask(t, e, "w1", model.TaskQueued)
+		resp := e.do(t, http.MethodGet, "/api/v1/tasks/w1/why", ownerToken, nil)
+		var body map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if _, ok := body["gate"]; ok || body["reason_code"] == nil {
+			t.Errorf("why = %v, want a reason without a gate", body)
+		}
+	})
+	t.Run("ST-9_a_bad_done_since_is_refused_for_a_gating_task", func(t *testing.T) {
+		e, _ := whyEnv(t)
+		gatingTask(t, e, "g1", 11, running())
+		resp := e.do(t, http.MethodGet, "/api/v1/tasks/g1/why?done_since=x", ownerToken, nil)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400", resp.StatusCode)
+		}
+	})
+	t.Run("ST-9_an_unreadable_ci_history_is_an_error", func(t *testing.T) {
+		e := newEnvConfig(t, func(c *Config) { c.Source = failingSpans{c.Source.(*store.Store)} })
+		gatingTask(t, e, "g1", 11, running())
+		if resp := e.do(t, http.MethodGet, "/api/v1/tasks/g1/why", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
+			t.Errorf("status = %d, want 500", resp.StatusCode)
+		}
+	})
 }

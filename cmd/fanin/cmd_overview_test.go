@@ -257,3 +257,79 @@ func TestOverviewCountsIntakeWarningsIN18(t *testing.T) {
 		t.Errorf("board = %q; want no line without warnings", got)
 	}
 }
+
+// see SCENARIOS ST-10
+func TestOverviewGateST10(t *testing.T) {
+	fixGateClock(t)
+	task := func(id string, phase model.GatePhase, waitsOn string, age time.Duration) wire.Task {
+		g := gating(id, 0, phase, string(phase), waitsOn, age)
+		g.Gate.Sentence = "s"
+		return g
+	}
+	turn := task("t4", model.GatePhaseTurn, "merge_turn", time.Minute)
+	turn.Gate.Turn.Ahead = "t9"
+	next := task("t3", model.GatePhaseTurn, "merge_turn", 2*time.Minute)
+	review := task("t6", model.GatePhaseReview, "review", 40*time.Second)
+	review.Gate.CI = wire.GateCI{Green: 3, Total: 12}
+	bare := task("t7", model.GatePhaseReview, "review", 0)
+	bare.Gate.Since = time.Time{}
+	ci := task("t5", model.GatePhaseCI, "ci", time.Minute)
+	ci.Gate.CI = wire.GateCI{Green: 1, Total: 2}
+	past := gateT0.Add(-time.Minute)
+	ci.Gate.ETA = &past
+	snap := gateSnapshot(
+		task("u1", "brand_new", "fanin", time.Hour),
+		task("t10", model.GatePhaseUnreadable, "forge", time.Minute),
+		task("t9b", model.GatePhaseHeld, "hold", time.Minute),
+		task("t8", model.GatePhaseFixing, "worker", time.Minute),
+		task("t7b", model.GatePhaseCatchUp, "fanin", time.Minute),
+		bare, review, ci, turn, next,
+		task("t2", model.GatePhaseMerging, "fanin", time.Minute),
+		task("o2", model.GatePhaseGo, "owner", time.Minute),
+		task("o1", model.GatePhaseUndriven, "owner", time.Hour),
+		wire.Task{ID: "q1", Project: projAlpha, State: string(model.TaskQueued)},
+	)
+	overview := func(t *testing.T, snap wire.Snapshot, args ...string) string {
+		t.Helper()
+		env := map[string]string{envURL: serveSnapshot(t, snap)}
+		code, out, errOut := runArgs(t, defaultRegistry, env, append([]string{"overview"}, args...)...)
+		if code != cli.ExitOK {
+			t.Fatalf("overview = %d, stderr %q", code, errOut)
+		}
+		return out
+	}
+	t.Run("ST-10_owner_phases_first_then_by_phase_and_age", func(t *testing.T) {
+		want := "Gate\n" +
+			"  needs you\n" +
+			"    o1  undriven  1 h 0 min  s\n" +
+			"    o2  waits_go  1 min  s\n" +
+			"  gating\n" +
+			"    t2  merging  1 min  s\n" +
+			"    t3  merge_turn  2 min  s\n" +
+			"    t4  merge_turn  1 min  behind t9\n" +
+			"    t5  ci_runs  1 min  1/2\n" +
+			"    t6  review_runs  40 s  CI 3/12\n" +
+			"    t7  review_runs  -\n" +
+			"    t7b  catching_up  1 min  s\n" +
+			"    t8  being_fixed  1 min  s\n" +
+			"    t9b  held  1 min  s\n" +
+			"    t10  unreadable  1 min  s\n" +
+			"    u1  brand_new  1 h 0 min  s\n" +
+			projAlpha + "\n"
+		if got := overview(t, snap); !strings.HasPrefix(got, want) {
+			t.Errorf("overview (-want +got):\n%s", cmp.Diff(want, got))
+		}
+	})
+	t.Run("ST-10_another_project_is_not_listed", func(t *testing.T) {
+		if got := overview(t, snap, projGamma); strings.HasPrefix(got, "Gate\n") {
+			t.Errorf("overview gamma = %q, want no gate block", got)
+		}
+	})
+	t.Run("ST-10_no_gate_prints_the_board_only", func(t *testing.T) {
+		want := overview(t, overviewSnapshot())
+		got := overview(t, gateSnapshot(wire.Task{ID: "q1", Project: projAlpha, State: string(model.TaskQueued)}))
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("overview (-want +got):\n%s", diff)
+		}
+	})
+}
