@@ -901,3 +901,14 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   log cut to `forge.FailLogMax`, which starts with `digest.CutMark`.
 - Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`, `internal/digest/digest_test.go`,
   `internal/forge/github/workflows_test.go`. Mark: CHANGES (new).
+
+**GH-102**
+- Given: a GitHub head whose rollup holds the cancelled check of a matrix job that was never expanded (its name keeps
+  the literal `${{`), such as the first of two CI runs that concurrency cancelled, beside another run of the same
+  workflow with a higher run id.
+- Then: the forge read drops that check, so the gate, the review evidence and the deploy route do not see it. The run
+  id comes from the check run's details url (`.../actions/runs/<run id>/job/<job id>`); without it the id is zero. A
+  literal name that failed, one of the newest run, one without a run id and a cancelled check with an ordinary name
+  are judged as before.
+- Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
+  `internal/forge/github/branch_test.go`. Mark: NEW.
