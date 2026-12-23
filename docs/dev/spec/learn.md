@@ -140,6 +140,14 @@ An `ineffective` fix queues one more learn task for the same cause in the same t
   (`internal/learn/revert.md`, golden `testdata/revert.golden`). The owner gets a note, no question. A revert that is
   `ineffective` queues nothing: the chain ends.
 
+### Rule keys
+
+The findings of one mistake add up only when they carry one key, so a review is told the project's known keys
+([review](review.md#evidence-and-claims-scenarios-oc-9), LR-21). `review.ParseFindings` normalises the rule of every
+new finding (LR-23): lowercase, each run outside `a-z0-9` becomes `-`, outer `-` are trimmed, the key is cut at 40
+bytes (a `-` the cut leaves at the end is trimmed too), and an empty key is `unkeyed`. There is no alias table and no
+model call; events stored earlier keep their keys.
+
 ### Lessons memory entries
 
 Every entry of the lessons memory ([prompt](prompt.md#lessons-memory)) is judged the same way, from its own merge

@@ -350,7 +350,7 @@ func TestPatches(t *testing.T) {
 	const diffPath = "GET /api/v1/repos/acme/widget/pulls/42.diff"
 	t.Run("QL-6_splits_the_pr_diff_per_file", func(t *testing.T) {
 		f := newFake(t)
-		f.on(diffPath, raw(http.StatusOK, "diff --git a/Makefile b/Makefile\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"))
+		f.on(diffPath, raw(http.StatusOK, "diff --git a/Makefile b/Makefile\nindex 1..2 100644\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n-a\n+b\n"))
 		got, err := f.client(t).Patches(context.Background(), repo, number)
 		want := []forge.FilePatch{{Path: "Makefile", Patch: "@@ -1 +1 @@\n-a\n+b\n"}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
