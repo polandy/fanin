@@ -344,6 +344,8 @@ func TestParkedCeiling(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.ownAsked("a1", "a3")
+		// The first reconcile pass re-asks closed questions, so it must run before they are closed.
+		h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
 		nf.ask.Store(true)
 		h.unchecked.Store(true)
 		h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN ('a1', 'a3')`)

@@ -36,8 +36,9 @@ func (h *harness) liftHolds() {
 }
 
 const (
-	fixTitle    = "fix"
-	tableTimers = "timers"
+	fixTitle       = "fix"
+	tableTimers    = "timers"
+	tableQuestions = "owner_questions"
 )
 
 // see SCENARIOS WD-14

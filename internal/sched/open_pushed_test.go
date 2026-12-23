@@ -175,7 +175,7 @@ func TestOpenPushed(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-39, GT-1
+// see SCENARIOS MG-40, GT-1
 func TestPushedPRMerges(t *testing.T) {
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
 	rig := func(t *testing.T) *mergeRig {
@@ -192,7 +192,7 @@ func TestPushedPRMerges(t *testing.T) {
 		}
 	}
 
-	t.Run("MG-39_the_PR_fanind_opened_for_a_pushed_branch_merges_after_a_second_gate_read", func(t *testing.T) {
+	t.Run("MG-40_the_PR_fanind_opened_for_a_pushed_branch_merges_after_a_second_gate_read", func(t *testing.T) {
 		r := rig(t)
 		var gated, atMerge atomic.Int64
 		r.m.during = func() { atMerge.Store(int64(r.f.prReads())) }
@@ -210,7 +210,7 @@ func TestPushedPRMerges(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-39_a_pushed_PR_whose_checks_were_pending_merges_once_green", func(t *testing.T) {
+	t.Run("MG-40_a_pushed_PR_whose_checks_were_pending_merges_once_green", func(t *testing.T) {
 		r := rig(t)
 		r.cfg.Projects[0].Gate.Gitea = config.GiteaGate{PollInterval: config.Duration(time.Minute), NociAfterPolls: 5, MaxPolls: 40}
 		r.f.answer(pendingPR())
@@ -224,7 +224,7 @@ func TestPushedPRMerges(t *testing.T) {
 		merged(t, r)
 	})
 
-	t.Run("MG-39_a_restart_resumes_the_merge_of_a_pushed_PR", func(t *testing.T) {
+	t.Run("MG-40_a_restart_resumes_the_merge_of_a_pushed_PR", func(t *testing.T) {
 		r := rig(t)
 		r.questions = nil
 		r.start()
@@ -248,7 +248,7 @@ func TestPushedPRMerges(t *testing.T) {
 	})
 }
 
-// see SCENARIOS MG-39
+// see SCENARIOS MG-40
 func TestMergePR(t *testing.T) {
 	run := func(id model.RunID, kind model.ResultKind, pr int) model.Run {
 		r := model.Run{ID: id, TaskID: "a1"}
@@ -263,14 +263,14 @@ func TestMergePR(t *testing.T) {
 		runs   []model.Run
 		want   int
 	}{
-		{"MG-39_a_done_pr_wins_over_the_task_PR", prSecond, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prNumber},
-		{"MG-39_a_pushed_run_takes_the_task_PR", prNumber, []model.Run{run("r1", model.ResultPushed, 0)}, prNumber},
-		{"MG-39_a_blocked_run_after_a_pushed_one_takes_the_task_PR", prNumber,
+		{"MG-40_a_done_pr_wins_over_the_task_PR", prSecond, []model.Run{run("r1", model.ResultDonePR, prNumber)}, prNumber},
+		{"MG-40_a_pushed_run_takes_the_task_PR", prNumber, []model.Run{run("r1", model.ResultPushed, 0)}, prNumber},
+		{"MG-40_a_blocked_run_after_a_pushed_one_takes_the_task_PR", prNumber,
 			[]model.Run{run("r1", model.ResultPushed, 0), run("r2", model.ResultBlocked, 0)}, prNumber},
-		{"MG-39_a_run_without_a_result_takes_the_task_PR", prNumber, []model.Run{run("r1", "", 0)}, prNumber},
-		{"MG-39_a_blocked_run_alone_names_no_PR", prNumber, []model.Run{run("r1", model.ResultBlocked, 0)}, 0},
-		{"MG-39_a_pushed_run_without_a_task_PR_names_none", 0, []model.Run{run("r1", model.ResultPushed, 0)}, 0},
-		{"MG-39_a_task_without_a_run_names_none", prNumber, nil, 0},
+		{"MG-40_a_run_without_a_result_takes_the_task_PR", prNumber, []model.Run{run("r1", "", 0)}, prNumber},
+		{"MG-40_a_blocked_run_alone_names_no_PR", prNumber, []model.Run{run("r1", model.ResultBlocked, 0)}, 0},
+		{"MG-40_a_pushed_run_without_a_task_PR_names_none", 0, []model.Run{run("r1", model.ResultPushed, 0)}, 0},
+		{"MG-40_a_task_without_a_run_names_none", prNumber, nil, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

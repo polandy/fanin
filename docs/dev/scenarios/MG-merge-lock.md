@@ -419,6 +419,7 @@ These scenarios cover how merges are serialised and what happens after one.
   head. A `Go` while the task's gated head or newest verdict head is another one is refused (`ErrHeadMoved`), records
   nothing and leaves the question open; a stored go whose head the scheduler already moved past starts no merge.
   `Leave it` stays an acknowledgement. A go answered while fanind is down keeps its head after the start.
+  A re-read of the gate that is pending keeps the go (MG-39).
 - Source: fanin-905. Test: `internal/sched/merge_queue_test.go`, `internal/owner/gated_go_test.go`, `internal/sched/gate_go_test.go`. Mark: NEW.
 
 **MG-35**
@@ -490,6 +491,15 @@ These scenarios cover how merges are serialised and what happens after one.
   `cmd/fanind/bot_hold_test.go`. Mark: NEW.
 
 **MG-39**
+- Given: an owner's go for head H of a PR whose diff needs the go, and a merge that reads the gate again under the
+  lock and finds it pending (the forge has no mergeable state yet after another merge).
+- Then: the next final read that is still H merges on that go; the owner is not asked again, also when fanind
+  restarts between the two reads. A moved head, a draft PR or a standing go not given for H merges nothing and asks
+  once.
+- Source: incident 2026-12-22 (the owner was asked a second time for the same head). Test:
+  `internal/sched/gate_go_again_test.go`. Mark: NEW.
+
+**MG-40**
 - Given: a gating task whose newest run reported something other than `done_pr` (e.g. `blocked`) while another run of
   the task reported the PR.
 - Then: once the gate is green, or on the owner's go, that PR merges exactly once, after the gate was read again under

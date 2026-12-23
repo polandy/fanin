@@ -2,7 +2,7 @@
 
 The serial merge, the CI hold, the gated question and its go, and the release hold (component `MergeQueue`). Index and shared context: [sched](sched.md).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-39, RP-27, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-40, RP-27, LN-6)
 
 The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
@@ -10,7 +10,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
 - The merged PR is the one the newest `done_pr` result of the task's runs names (`gatedPR`, as after a restart), also
   when a later run reported something else, such as `blocked`. When the newest run's own result is not `done_pr`, the
-  gate is read again under the lock before the merge (MG-39). When no run reported a `done_pr`, but one reported
+  gate is read again under the lock before the merge (MG-40). When no run reported a `done_pr`, but one reported
   `pushed` or the newest has no result, the merged PR is the task's own (`tasks.pr`), which fanind opened for the
   pushed branch (GT-1); the gate timer, a restart and the post-merge repair find the same PR (`mergePR`). A gating
   task with neither merges nothing: `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
@@ -175,6 +175,12 @@ the question stays open. The scheduler binds a go that names a head to that head
 head, and drops it, starting no merge, when the task's gated head is already another one; the re-gate under the merge
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
+
+When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
+(`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
+starts instead of a new question (MG-39). Any other head, a standing go without that head or a draft drops it and
+asks. A red that only the owner releases does not carry the draft mark, so for such a draft the re-gate under the
+lock refuses the merge and the next gate turn asks.
 
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the

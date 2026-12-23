@@ -739,3 +739,26 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   given-up merge on a green head did the same). Test: `internal/sched/serial_lanes_test.go`,
   `internal/sched/own_sync_test.go`,
   `internal/model/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-78**
+- Given: a run whose branch builds on the open PR of another task at a known head.
+- Then: the relation is stored on the run, survives a restart of fanind and is handed to the task's next run, with the
+  accepted done head emptied. An ended relation is neither active nor handed on, and a done or canceled task has no
+  active one. A relation without a head or with an unknown end is refused; an unreadable store is an error, never
+  "none". In words it reads `stacked on <task>, in sync with <short head>`, or `behind <task>` once the predecessor's
+  head moved on.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`. Mark: CHANGES
+  (new).
+
+**CH-79**
+- Given: an open PR of a task, and a task whose branch builds on it.
+- Then: the two never wait on each other in the admission of open PRs; a third task waits for both.
+- Source: owner task fanin-1311. Test: `internal/model/stack_test.go`. Mark: CHANGES (new).
+
+**CH-80**
+- Given: a task with `after` tasks.
+- Then: there is one task it could build on only when exactly one `after` task is still open, resolved through
+  `superseded_by`; none or several give none, and so does any open edge at the verified level, also beside a plain edge
+  to the same task, and any `after` task that ended canceled or failed without a successor, also beside an open one.
+  An unreadable store is an error.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`. Mark: CHANGES (new).

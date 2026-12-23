@@ -50,6 +50,11 @@ func (s *MergeQueue) bindReady(id model.TaskID, head string) {
 	s.readyHead[id] = head
 }
 
+// standingGo says whether the standing go of task id was given for head.
+func (s *MergeQueue) standingGo(id model.TaskID, head string) bool {
+	return head != "" && s.goAgain[id] && s.goHead[id] == head
+}
+
 // ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
 // Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
 func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {

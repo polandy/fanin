@@ -1294,7 +1294,7 @@ func (r *mergeRig) blockedNext(first model.Run) model.Run {
 var blockedOutside = model.Result{Kind: model.ResultBlocked, Reason: model.ReasonVerifyRedOutsideDiff,
 	Test: "internal/sched/other_test.go", Text: "red outside the diff"}
 
-// see SCENARIOS MG-39
+// see SCENARIOS MG-40
 func TestMergeAfterBlockedReport(t *testing.T) {
 	merges := []string{merged42, hooked42}
 	gateCfg := func() config.Config {
@@ -1303,7 +1303,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		return cfg
 	}
 
-	t.Run("MG-39_a_green_PR_of_an_earlier_run_merges_once_after_a_second_gate_read", func(t *testing.T) {
+	t.Run("MG-40_a_green_PR_of_an_earlier_run_merges_once_after_a_second_gate_read", func(t *testing.T) {
 		r := prRig(t, gateCfg())
 		var reads atomic.Int64
 		r.m.during = func() { reads.Store(int64(r.f.prReads())) }
@@ -1321,7 +1321,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-39_the_owners_go_merges_and_opens_no_second_question", func(t *testing.T) {
+	t.Run("MG-40_the_owners_go_merges_and_opens_no_second_question", func(t *testing.T) {
 		cfg := gateCfg()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
 		r := prRig(t, cfg)
@@ -1345,7 +1345,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-39_a_gating_task_without_a_PR_in_any_run_is_an_error_and_merges_nothing", func(t *testing.T) {
+	t.Run("MG-40_a_gating_task_without_a_PR_in_any_run_is_an_error_and_merges_nothing", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
 		run := r.startPR("a1", "")
@@ -1369,7 +1369,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-39_the_error_names_the_newest_result", func(t *testing.T) {
+	t.Run("MG-40_the_error_names_the_newest_result", func(t *testing.T) {
 		q, _ := newUnitQueue(t, Deps{Merger: unitMerger{}})
 		cases := []struct {
 			name string
@@ -1391,7 +1391,7 @@ func TestMergeAfterBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-39_a_red_second_read_merges_nothing_and_sends_the_worker_back", func(t *testing.T) {
+	t.Run("MG-40_a_red_second_read_merges_nothing_and_sends_the_worker_back", func(t *testing.T) {
 		r := prRig(t, gateCfg())
 		r.start()
 		run := r.blockedAfterPR()

@@ -45,7 +45,7 @@ const (
 // ErrMergeDeps is a Merger without the hook runner or the state directory it needs.
 var ErrMergeDeps = errors.New("sched: merge deps incomplete")
 
-// ErrNoMergePR is a gating task whose merge was asked for that has no PR (SCENARIOS MG-39).
+// ErrNoMergePR is a gating task whose merge was asked for that has no PR (SCENARIOS MG-40).
 var ErrNoMergePR = errors.New("sched: gating task without a PR")
 
 // NoMergePRLog is the warning of a merge refused with ErrNoMergePR.
@@ -109,7 +109,7 @@ func checkMergeDeps(d Deps) error {
 }
 
 // startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger,
-// merges nothing. regate, or a newest result other than done_pr, reads the gate again under the lock (SCENARIOS MG-39).
+// merges nothing. regate, or a newest result other than done_pr, reads the gate again under the lock (SCENARIOS MG-40).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil

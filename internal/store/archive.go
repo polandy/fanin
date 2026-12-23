@@ -61,6 +61,7 @@ var archiveTables = []archiveTable{
 	{"run_progress", archiveRuns, true},
 	{"run_transcript", archiveRuns, true},
 	{"run_phase", archiveRuns, true},
+	{"run_stacks", archiveRuns, true},
 	{tableEvents, archiveTask, true},
 	{"owner_questions", archiveTask, true},
 	{"decisions", archiveTask, true},

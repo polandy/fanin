@@ -35,7 +35,7 @@ func (s *GateControl) ungated(ctx context.Context, p config.Project, task model.
 }
 
 // mergePR is gatedPR, or the newest run and the task's own PR when no run reported a done_pr but one pushed its
-// branch or the newest has no result: fanind opened that PR itself (SCENARIOS GT-1, MG-39).
+// branch or the newest has no result: fanind opened that PR itself (SCENARIOS GT-1, MG-40).
 func mergePR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	if run, pr, ok := gatedPR(runs); ok {
 		return run, pr, true

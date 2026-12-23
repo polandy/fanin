@@ -40,7 +40,6 @@ var freshOpenBaseline = map[string]bool{
 	"internal/milestone/milestone_test.go":           true,
 	"internal/owner/expedite_test.go":                true,
 	"internal/owner/inherit_test.go":                 true,
-	"internal/owner/owner_test.go":                   true,
 	"internal/permission/service_test.go":            true,
 	"internal/reload/reload_test.go":                 true,
 	"internal/render/render_test.go":                 true,
