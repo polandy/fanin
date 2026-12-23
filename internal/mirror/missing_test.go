@@ -45,6 +45,7 @@ func TestFeedMissingBranch(t *testing.T) {
 		branches   []string
 		fetch, ask error
 		missing    bool
+		network    bool
 		asks       int
 	}{
 		"SP-41_origin_lacks_the_branch": {branches: []string{goneBranch}, fetch: noRef,
@@ -53,7 +54,9 @@ func TestFeedMissingBranch(t *testing.T) {
 			fetch: fetchErr("fatal: boom"), asks: 1},
 		"SP-41_origin_refuses_the_question": {branches: []string{goneBranch}, fetch: noRef, asks: 1,
 			ask: &runtime.ExitError{Argv: []string{gitBin, "ls-remote"}, Code: 128, StderrTail: "Permission denied"}},
-		"SP-41_a_network_error_asks_nothing": {branches: []string{goneBranch},
+		"SP-41_the_network_fails_the_question": {branches: []string{goneBranch}, fetch: noRef, asks: 1, network: true,
+			ask: &runtime.ExitError{Argv: []string{gitBin, "ls-remote"}, Code: 128, StderrTail: "Connection refused"}},
+		"SP-41_a_network_error_asks_nothing": {branches: []string{goneBranch}, network: true,
 			fetch: fetchErr("ssh: Could not resolve host: a")},
 		"SP-41_a_missing_base_is_no_missing_branch": {fetch: noRef},
 	} {
@@ -70,6 +73,9 @@ func TestFeedMissingBranch(t *testing.T) {
 			}
 			if got := errors.Is(err, worktree.ErrBranchMissing); got != tc.missing {
 				t.Errorf("Feed = %v, ErrBranchMissing = %v, want %v", err, got, tc.missing)
+			}
+			if got := runtime.IsNetworkError(err); got != tc.network {
+				t.Errorf("IsNetworkError(%v) = %v, want %v", err, got, tc.network)
 			}
 			asks := 0
 			for _, a := range local.argvs() {
