@@ -11,9 +11,9 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
 - Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
-- `make ci` is green before every push (a worker's push hook runs the verify steps, `ci-lint`, `ci-checks` and `ci-coverage`, and
-  denies a red push). `make check-source-rules` is the fast run of the source rules; integration tests run only in CI,
-  apart from the one in `scripts/source-rules.txt`.
+- `make ci` is green before every push (a worker's push hook runs the verify steps `ci-lint`,
+  `ci-checks` and `ci-coverage` and denies a red push). `make check-source-rules` is the fast run of the source rules;
+  integration tests run only in CI, apart from the one in `scripts/source-rules.txt`.
   The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
   `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.
 - This repository's own PRs merge only on the owner's explicit go; the product merges green PRs by itself
