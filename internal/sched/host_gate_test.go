@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -64,8 +65,15 @@ func farHarness(t *testing.T, state model.HostState) *harness {
 	return h
 }
 
-// setFar moves hostFar to state and wakes the loop with the host_state event, as the monitor does.
+// setFar moves hostFar to state and lets the loop handle it.
 func (h *harness) setFar(state model.HostState) {
+	h.t.Helper()
+	h.moveHost(state)
+	h.quiet()
+}
+
+// moveHost moves hostFar to state and wakes the loop with the host_state event, as the monitor does.
+func (h *harness) moveHost(state model.HostState) {
 	h.t.Helper()
 	h.far.mu.Lock()
 	was := h.far.state
@@ -76,7 +84,6 @@ func (h *harness) setFar(state model.HostState) {
 			model.AttrHostWas: string(was), model.AttrHostState: string(state)}})
 		return err
 	})
-	h.quiet()
 }
 
 // hostWaits lists the details of id's queue_waiting events of kind host.
@@ -305,10 +312,10 @@ func TestHostGateHoldsSteps(t *testing.T) {
 		h := farHarness(t, model.HostUp)
 		run := h.startOwner("a1")
 		h.setFar(model.HostTunnelDown)
-		calls := 0
+		var calls atomic.Int64
 		h.onLoop(func(ctx context.Context) {
 			held, err := h.s.holdForHost(ctx, h.s.projects[0], run, "step", func(context.Context, config.Project) error {
-				if calls++; calls == 1 {
+				if calls.Add(1) == 1 {
 					return errStep
 				}
 				return nil
@@ -317,10 +324,17 @@ func TestHostGateHoldsSteps(t *testing.T) {
 				t.Errorf("holdForHost = %v, %v, want held", held, err)
 			}
 		})
-		h.setFar(model.HostUp)
-		h.advance(time.Hour)
-		if calls != 2 {
-			t.Errorf("step ran %d times, want 2: failed once, then again", calls)
+		h.moveHost(model.HostUp)
+		h.until(func() bool { return calls.Load() == 1 })
+		h.onLoop(func(context.Context) {
+			if len(h.s.hostOwes) != 1 {
+				t.Errorf("owed after the failure = %d, want 1", len(h.s.hostOwes))
+			}
+		})
+		h.advance(RetryAfter)
+		h.quiet()
+		if got := calls.Load(); got != 2 {
+			t.Errorf("step ran %d times, want 2: failed once, then again", got)
 		}
 	})
 	t.Run("RH-31_an_unrecorded_hold_is_an_error", func(t *testing.T) {
