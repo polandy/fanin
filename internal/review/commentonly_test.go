@@ -8,8 +8,11 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
+// flagFirstParent is the git flag the order reads the diff of a commit with.
+const flagFirstParent = "--first-parent"
+
 func showArgv(sha, file string) []string {
-	return []string{gitBin, "-C", repoDir, "show", "--first-parent", "--format=", "--unified=0", "--no-color",
+	return []string{gitBin, "-C", repoDir, "show", flagFirstParent, "--format=", "--unified=0", "--no-color",
 		"--no-ext-diff", "--no-textconv", sha, "--", ":(literal)" + file}
 }
 
