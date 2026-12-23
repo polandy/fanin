@@ -21,20 +21,20 @@ var (
 // primaryWait is when a primary limit lifts and whether the forge named that reset. A retry-after is a guess; a
 // reset comes from gh's answer, else from rate_limit, else the default wait stands in (SCENARIOS GH-103).
 func (c *Client) primaryWait(ctx context.Context, stderr string) (until time.Time, known bool) {
-	if _, advised := retryAfter(stderr); !advised {
-		at, ok := headerReset(stderr)
-		if !ok || !at.After(c.clock.Now()) {
-			at, ok = c.primaryReset(ctx)
-		}
-		if ok {
-			latest := c.clock.Now().Add(forge.PrimaryResetMaxWait)
-			if at.After(latest) {
-				at = latest
-			}
-			return at, true
-		}
+	if _, advised := retryAfter(stderr); advised {
+		return c.clock.Now().Add(rateLimitWait(stderr, c.clock.Now())), false
 	}
-	return c.clock.Now().Add(rateLimitWait(stderr, c.clock.Now())), false
+	at, ok := headerReset(stderr)
+	if !ok || !at.After(c.clock.Now()) {
+		at, ok = c.primaryReset(ctx)
+	}
+	if !ok {
+		return c.clock.Now().Add(forge.RateLimitDefaultWait), false
+	}
+	if latest := c.clock.Now().Add(forge.PrimaryResetMaxWait); at.After(latest) {
+		at = latest
+	}
+	return at, true
 }
 
 // primaryReset is the latest reset of the used-up resources; a failed read is logged and reports false.
