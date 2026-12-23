@@ -331,8 +331,9 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-source-rules (first in ci-checks) check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
+check-source-rules: ; scripts/check-source-rules.sh   # the rules of scripts/source-rules.txt
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
 check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go' cmd internal pkg
@@ -353,6 +354,10 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
+  that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
+  break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-45).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
@@ -381,8 +386,9 @@ Notes on the targets:
   reopens the store file on each restart on purpose: a restart is what the crash tests model.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
-  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
+  slow one, and four shards timed out on the shared host (task fanin-901).
+  `store` reached the 120s on a CI runner and `api` 95s of it (task fanin-1234). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`, `owner`, `cmd/fanin`, `store`,
+  `api`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s

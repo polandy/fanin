@@ -78,13 +78,13 @@ func (s *Reconciler) resumeTask(ctx context.Context, p config.Project, t model.T
 	return s.resumeGating(ctx, p, t, r, act)
 }
 
-// lastPR is the latest run of a task and its job when that run reported a PR.
+// lastPR is the latest run of a task and the job of its PR (mergePR).
 func (s *Reconciler) lastPR(ctx context.Context, p config.Project, t model.Task) (mergeJob, bool, error) {
 	runs, err := s.d.Store.Runs(ctx, t.ID)
 	if err != nil {
 		return mergeJob{}, false, fmt.Errorf("read the runs: %w", err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := mergePR(t, runs)
 	if !ok {
 		return mergeJob{}, false, nil
 	}
