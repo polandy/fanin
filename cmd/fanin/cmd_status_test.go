@@ -242,8 +242,8 @@ func TestStatus(t *testing.T) {
 			t.Fatalf("exit %d, stderr %s", code, errOut)
 		}
 		want := "open: waits 2 (active PR #7 of a1)"
-		if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
-			t.Errorf("status = %q, want it to end in %q", lines, want)
+		if len(lines) != 3 || !strings.HasSuffix(lines[0], want) || lines[1] != "  gating" {
+			t.Errorf("status = %q, want the project line to end in %q, then the gating task", lines, want)
 		}
 	})
 
@@ -327,6 +327,52 @@ func TestLimitLines(t *testing.T) {
 		}
 		if got := quotaLines(nil); len(got) != 0 {
 			t.Errorf("quotaLines(nil) = %q, want none", got)
+		}
+	})
+}
+
+// see SCENARIOS ST-8
+func TestStatusGatePhaseST8(t *testing.T) {
+	fixGateClock(t)
+	ci := gating("a1", 606, model.GatePhaseCI, "CI runs", "ci", 7*time.Minute)
+	eta := gateT0.Add(6 * time.Minute)
+	ci.Gate.CI = wire.GateCI{State: string(model.GateCIRunning), Green: 9, Total: 12}
+	ci.Gate.Review.State = string(model.GateReviewReady)
+	ci.Gate.ETA = &eta
+	owner := gating("a2", 0, model.GatePhaseGo, "Ready for your go", "owner", 95*time.Minute)
+	url := serveSnapshot(t, gateSnapshot(ci, owner))
+	status := func(t *testing.T, env map[string]string) string {
+		t.Helper()
+		env[envURL] = url
+		code, out, errOut := runArgs(t, defaultRegistry, env, "status", projAlpha)
+		if code != cli.ExitOK {
+			t.Fatalf("status = %d, stderr %q", code, errOut)
+		}
+		_, after, _ := strings.Cut(out, "open: ")
+		_, groups, _ := strings.Cut(after, "\n")
+		return groups
+	}
+	t.Run("ST-8_gate_groups_follow_the_project_line", func(t *testing.T) {
+		want := "  needs you\n" +
+			"    a2  Ready for your go  1 h 35 min  Ready for your go sentence.\n" +
+			"  gating\n" +
+			"    a1  CI runs  7 min  #606  9/12, about 6 min; review ready\n"
+		if diff := cmp.Diff(want, status(t, map[string]string{})); diff != "" {
+			t.Errorf("status (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("ST-8_a_narrow_terminal_drops_the_detail", func(t *testing.T) {
+		want := "  needs you\n" +
+			"    a2  Ready for your go  1 h 35 min\n" +
+			"  gating\n" +
+			"    a1  CI runs  7 min  #606\n"
+		if diff := cmp.Diff(want, status(t, map[string]string{envColumns: "40"})); diff != "" {
+			t.Errorf("status (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("ST-8_an_unreadable_width_means_no_limit", func(t *testing.T) {
+		if got := status(t, map[string]string{envColumns: "wide"}); !strings.Contains(got, "review ready") {
+			t.Errorf("status = %q, want the detail", got)
 		}
 	})
 }

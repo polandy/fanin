@@ -445,6 +445,13 @@
 - Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).
 
+**SF-63**
+- A stats update reads the slot horizon from its watermark on: the stored horizon or, if later, the latest `at` of
+  the events after `last_seq`, which equals the latest event time of the whole log. After one update, a second with
+  no new event reads at most 600 pages with 1,000 and with 50,000 events, the two counts at most 20 apart. An events
+  table it cannot read fails the update and moves no watermark.
+- Source: owner task fanin-1574. Test: `internal/store/slots_horizon_test.go`. Mark: CHANGES (new).
+
 **SF-88**
 - An archived task keeps where it came from: its tombstone records `origin`, the first that matches of `fix` (fix
   lane), `follow_up` (label `learn` or `verify-maintain`, or a title that starts with `follow-up: `) and `planned`

@@ -5,6 +5,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -25,28 +26,6 @@ const BusyTimeout = 5 * time.Second
 
 const walMode = "wal"
 
-// The store's sentinels.
-var (
-	// ErrNotFound is returned when the row asked for does not exist.
-	ErrNotFound = errors.New("store: not found")
-	// ErrLateRecorded is a late_result of a run and kind that already has one (SCENARIOS WD-20); nothing was written.
-	ErrLateRecorded = errors.New("store: late result already recorded")
-	// ErrInvalid is returned for a record that misses a field the store needs.
-	ErrInvalid = errors.New("store: invalid record")
-	// ErrRunLive is a run that would start on a slot a live run still holds; nothing was written.
-	ErrRunLive = errors.New("store: a live run holds the slot")
-	// ErrCorrupt is returned when a stored value cannot be read back or the database file is damaged.
-	ErrCorrupt = errors.New("store: corrupt data")
-	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
-	ErrStaleRevision = errors.New("store: stale task revision")
-	// ErrMigration is returned when the schema cannot be brought up to date.
-	ErrMigration = errors.New("store: migration failed")
-	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
-	ErrSchemaMismatch = errors.New("store: schema version mismatch")
-	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
-	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
-)
-
 // Store is an open fanin database. It is safe for concurrent use.
 type Store struct {
 	// keepTail writes a live run's tail out before the migration that drops runs.tail; nil has none (SQ-43).
@@ -55,6 +34,8 @@ type Store struct {
 	// reader is a query-only connection the stats update derives on, so it never holds db (SCENARIOS SF-35).
 	reader *sql.DB
 	cache  *cacheConnector
+	// readerCache connects reader; nil on a read-only store, whose reader is db.
+	readerCache *cacheConnector
 	// reads is the read-only store Reader serves from, a pool of ReadPoolConns; nil on a read-only store.
 	reads *Store
 	// maint is the connection the WAL checkpoint runs on, so a reader it waits for never holds db.
@@ -105,6 +86,9 @@ type openConfig struct {
 	freeSpace func(dir string) (uint64, error)
 	log       *slog.Logger
 	keepTail  TailKeeper
+	// countPages is WithPageCount's; wrap, set by tests only, replaces the driver connector of db.
+	countPages bool
+	wrap       func(driver.Connector) driver.Connector
 }
 
 // WithoutSync stops SQLite from fsyncing each commit; for tests, a crash may lose the file.
@@ -171,7 +155,10 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	if err != nil {
 		return nil, fmt.Errorf("store: open %s: %w", path, err)
 	}
-	cache := &cacheConnector{Connector: base, readHook: cfg.readHook}
+	cache := &cacheConnector{Connector: base, readHook: cfg.readHook, countPages: cfg.countPages}
+	if cfg.wrap != nil {
+		cache.Connector = cfg.wrap(base)
+	}
 	db := sql.OpenDB(cache)
 	// One writer connection, as SQLite serialises writers anyway; a read-only store is a read pool.
 	db.SetMaxOpenConns(1)
@@ -179,13 +166,15 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		db.SetMaxOpenConns(ReadPoolConns)
 	}
 	reader := db
+	var readerCache *cacheConnector
 	if !cfg.readOnly {
 		rc, err := sqlite.NewConnector(fmt.Sprintf("file:%s?_pragma=busy_timeout(%d)&_pragma=query_only(1)",
 			path, BusyTimeout.Milliseconds()))
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("store: open the reader of %s: %w", path, err), db.Close())
 		}
-		reader = sql.OpenDB(rc)
+		readerCache = &cacheConnector{Connector: rc, countPages: cfg.countPages}
+		reader = sql.OpenDB(readerCache)
 		reader.SetMaxOpenConns(1)
 	}
 	if cfg.limits == (openLimits{}) {
@@ -205,14 +194,18 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 		maint = sql.OpenDB(mc)
 		maint.SetMaxOpenConns(1)
 	}
-	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
+	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
 	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	if !cfg.readOnly {
-		reads, err := open(ctx, path, clk, migrations, ReadOnly(), WithCost(cfg.cost))
+		poolOpts := []Option{ReadOnly(), WithCost(cfg.cost)}
+		if cfg.countPages {
+			poolOpts = append(poolOpts, WithPageCount())
+		}
+		reads, err := open(ctx, path, clk, migrations, poolOpts...)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("store: open the read pool of %s: %w", path, err), s.Close())
 		}
