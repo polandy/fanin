@@ -220,8 +220,9 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    and telling the worker to push with `git push` and report `done_pr`. The worker's word alone never registers a
    branch (RH-36).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
-   A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
-   (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`
+   A Deliverer's `faninmcp.ErrPushRefused` (step 6) stays a 403 `forbidden` refusal. Any other Deliverer error, or an
+   answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered` (502 `delivery_failed`) with its cause; none
+   is ever a success (RH-37). `fanind` wires `sched.BranchDelivery`
    (`cmd/fanind/push.go`); `sched.NoDeliverer`, which refuses every push with that error, is the fail-closed stand-in
    for a fanind that runs without forges.
 

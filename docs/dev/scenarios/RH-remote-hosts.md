@@ -53,8 +53,8 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: —. Mark: CHANGES (new).
 
 **RH-10**
-- A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
-  without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
+- A spawn step (the feed, the worktree, the run files) that fails with `ErrHostUnreachable` ends the run failed and
+  queues the task behind `spawn_retry` without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
   naming the host and the fix, and no worktree is prepared.
 - Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`, `TestFeedPushOverADroppedSSHIsUnreachableRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`, `TestSpawnUnreachableHostRetriesRH10`. Mark: CHANGES (new).
 
@@ -209,6 +209,6 @@ and `git` on PATH in the integration tests.
 
 **RH-37**
 - `fanin_push` takes `branch` and optional `title` and `body`, hands them to the `sched.Deliverer` and answers its
-  PR; a Deliverer error, or an answer without a PR number or URL, is an error (502 `delivery_failed`, a tool error),
-  never a success.
-- Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
+  PR. A Deliverer's `faninmcp.ErrPushRefused` (a protected branch, RH-24) stays a 403 refusal; any other Deliverer
+  error, or an answer without a PR number or URL, is 502 `delivery_failed`. Both are tool errors, never a success.
+- Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `TestRH24PusherKeepsTheDelivererRefusal`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
