@@ -30,6 +30,7 @@ func TestReviewFactsOC63(t *testing.T) {
 			rr.Expect(logArgv, tc.log)
 			if !tc.pass {
 				rr.Expect(packagesArgv(strings.Repeat("1", 16), "internal/x/"), pkgX)
+				rr.Expect(showArgv(strings.Repeat("1", 16), srcFile), testutil.Reply{})
 			}
 			rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 			rr.Expect(removeArgv, testutil.Reply{})
