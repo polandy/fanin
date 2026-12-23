@@ -1,5 +1,5 @@
 // Package guard enforces the worker rules that Claude Code's hooks can check before a command runs and when a
-// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-8).
+// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-15).
 package guard
 
 import (
@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/verify"
 	"github.com/polandy/fanin/internal/worktree"
@@ -90,7 +92,7 @@ func New(d Deps) (*Service, error) {
 // Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
 // when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or
 // with private data in its added lines is denied, so is a symbolic link of a dependency dir to a path outside the
-// worktree (GD-11); anything else passes.
+// worktree (GD-11), and so is a push of a broken test-first order (GD-13); anything else passes.
 func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -140,6 +142,9 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	}
 	if push {
 		if ans, deny := s.checkForce(ctx, p, task, tree, pushes, log); deny {
+			return ans, nil
+		}
+		if ans, deny := s.checkOrder(ctx, p, task, run.ID, tree, pushes, log); deny {
 			return ans, nil
 		}
 		return s.checkPush(ctx, id, token, p, tree, log)
@@ -245,15 +250,11 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 	if !plain && len(leases) == 0 {
 		return faninmcp.HookAnswer{}, false
 	}
-	own := task.Branch
-	if own == "" {
-		out, err := s.git(ctx, tree, "branch", "--show-current")
-		if err != nil {
-			log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
-			return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and push again",
-				err)), true
-		}
-		own = strings.TrimSpace(out)
+	own, err := s.ownBranch(ctx, task, tree)
+	if err != nil {
+		log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and push again",
+			err)), true
 	}
 	lease := leaseCommand(own)
 	if plain {
@@ -285,6 +286,100 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 // leaseCommand is the force push the guard lets through for the branch own.
 func leaseCommand(own string) string {
 	return fmt.Sprintf("git push %s origin %s", flagLease, own)
+}
+
+// ownBranch is the task's branch, the current branch of the worktree before the task has one.
+func (s *Service) ownBranch(ctx context.Context, task model.Task, tree string) (string, error) {
+	if task.Branch != "" {
+		return task.Branch, nil
+	}
+	out, err := s.git(ctx, tree, "branch", "--show-current")
+	return strings.TrimSpace(out), err
+}
+
+// checkOrder denies a push of the task branch whose test-first order the review would report as broken, and one whose
+// order cannot be computed (SCENARIOS GD-13 to GD-15).
+func (s *Service) checkOrder(ctx context.Context, p config.Project, task model.Task, run model.RunID, tree string,
+	pushes []gitCall, log *slog.Logger) (faninmcp.HookAnswer, bool) {
+	refuse := func(err error) (faninmcp.HookAnswer, bool) {
+		log.WarnContext(ctx, "guard: cannot check the test-first order, push denied", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: push denied, cannot check the test-first order (%v); fix that and push again",
+			err)), true
+	}
+	if ok, err := s.reportsOrder(p); err != nil {
+		return refuse(err)
+	} else if !ok {
+		return faninmcp.HookAnswer{}, false
+	}
+	own, err := s.ownBranch(ctx, task, tree)
+	if err != nil {
+		return refuse(err)
+	}
+	for _, c := range pushes {
+		src := c.pushSource(own)
+		if src == "" {
+			continue
+		}
+		head, err := s.git(ctx, tree, "rev-parse", "--verify", "--end-of-options", src+"^{commit}")
+		if err != nil {
+			return refuse(err)
+		}
+		broken, err := review.PushOrder(ctx, s.d.Runner, review.Request{Project: p.Name, TaskID: task.ID, RunID: run,
+			Dir: tree, Head: strings.TrimSpace(head)}, p.Base, p.ReviewSkipPaths)
+		if err != nil {
+			return refuse(err)
+		}
+		if broken != nil {
+			log.WarnContext(ctx, "guard: push denied, test-first order broken", "commit", broken.Commit)
+			return denyAnswer(fmt.Sprintf("fanin: push denied, the test-first order is broken: commit %s changes source "+
+				"before any test-only commit; its files: %s\nFix: put the failing tests in a commit of their own before it; "+
+				"a rewrite of your own task branch is pushed with --force-with-lease, as a command of its own after the "+
+				"rewrite:\n%s", broken.Commit, broken.FileList(), leaseCommand(own))), true
+		}
+	}
+	return faninmcp.HookAnswer{}, false
+}
+
+// reportsOrder reports whether fanind's review states the test-first order for p: it reviews GitHub projects only.
+func (s *Service) reportsOrder(p config.Project) (bool, error) {
+	if p.Forge == "" {
+		return false, nil
+	}
+	f, ok := s.d.Config.Current().Forges[p.Forge]
+	if !ok {
+		return false, fmt.Errorf("guard: forge %q of project %s is not configured; add it to forges.yaml", p.Forge, p.Name)
+	}
+	return f.Kind == config.ForgeGitHub, nil
+}
+
+// pushSource is the revision a push call sends to the branch own, HEAD when it names no refspec or one the shell
+// expands; "" when it sends none to own.
+func (c gitCall) pushSource(own string) string {
+	if c.has("--delete", "-d") {
+		return ""
+	}
+	if i := slices.IndexFunc(c.args, func(a string) bool { return strings.ContainsAny(a, "<>") }); i >= 0 {
+		c.args = c.args[:i] // a redirect is no refspec
+	}
+	var specs []string
+	for _, a := range c.args {
+		if !strings.HasPrefix(a, "-") {
+			specs = append(specs, strings.TrimPrefix(a, "+"))
+		}
+	}
+	if len(specs) < 2 {
+		return refHead
+	}
+	for i, dst := range c.pushTargets(own) {
+		src, _, _ := strings.Cut(specs[i+1], ":")
+		switch {
+		case strings.ContainsAny(specs[i+1], "$`"):
+			return refHead
+		case strings.TrimPrefix(dst, "+") == own:
+			return src
+		}
+	}
+	return ""
 }
 
 // checkPush runs the verify tier unless this very head and tree already passed it.

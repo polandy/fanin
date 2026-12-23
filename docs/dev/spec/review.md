@@ -153,7 +153,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   posts nothing. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
-  run (OC-63).
+  run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
+  GD-13).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
