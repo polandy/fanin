@@ -186,6 +186,11 @@ error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` a
 hooks (SQ-15). `store.WithReadHook(func(query string) error)` runs before each query of the writer connection, and
 an error from it fails that read (SQ-14). fanind never sets either (SQ-16).
 
+`store.WithPageCount()` makes `PageReads()` count the database pages read from the file since `Open` by the writer,
+the stats reader and the read pool (the maintenance connection is not counted): each connection adds SQLite's cache
+misses after a statement runs and after its rows close. Without the option nothing is read and `PageReads` is 0. A
+driver connection that cannot report them fails `Open` with `ErrNoPageCount` (SQ-49).
+
 ### Event write budget (SCENARIOS SQ-22 to SQ-25)
 
 `AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
@@ -221,14 +226,16 @@ run numbers per task in memory, loaded on a miss. A read inside a `Transition` n
 back dictionary row frees its id for another name; it reads the one row instead. An id no dictionary holds, or a run
 number the task does not have, is `ErrCorrupt`. Aggregate reads (counts, rates, metrics) name the ids in SQL.
 
-The table has two indexes, (`task_id`, `seq`) and (`type_id`, `seq`). There is no project index: the newest event of
+The table has three indexes, (`task_id`, `seq`), (`type_id`, `seq`) and `events_task_type` (`task_id`, `type_id`, `seq`;
+migration 0118). There is no project index: the newest event of
 each project is the row `project_latest` the append keeps, which `LatestEvents` and `LastEventAt` (the time of the
 project's newest event) read, and the retention pass repoints a row whose event it deleted. A read of one type in one
 project (`LastProjectEvent`, `ProjectEventsAfter`, the revert lookup, the red evidence) searches (`type_id`, `seq`)
 and filters `project_id`: an index (`type_id`, `project_id`, `seq`) would sort every plain type read in a temp B-tree,
 as `EXPLAIN QUERY PLAN` shows. `EventsFiltered` with only a project walks `seq` in order and filters the project, so a
-page stops at its limit (AC-34). Task reads that also name a type (`LastTaskEvent`, `TaskEventsOfType`, `NudgeCounts`)
-keep the planner on the task index. `TestEventReadPlans` runs every events read of the store and checks its plan: an
+page stops at its limit (AC-34). A read by task and type uses `events_task_type` (`LastTaskEvent`, `LatestEventsOf`,
+`TaskEventsOfType`, `NudgeCounts`, `QueuedBy`), so it costs a few pages per task however many other events the task
+holds (SQ-48); only `NudgeCounts` sorts its matched rows in a temp B-tree for its own `GROUP BY`. `TestEventReadPlans` runs every events read of the store and checks its plan: an
 index or the `seq` key, no full scan except the whole-log counts, the time-window task list and the retention pass,
 and no temp B-tree for an `ORDER BY seq` except a read of several types, which sorts only the rows it matched.
 

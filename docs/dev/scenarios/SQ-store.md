@@ -314,3 +314,19 @@
   that fails fails the ledger write too, and the ledger keeps the earlier rows only. Migration 0106 backfills the rollup
   from the existing ledger.
 - Source: owner task fanin-859 (2026-12-12). Test: `internal/store/usage_daily_test.go`. Mark: NEW.
+
+**SQ-48**
+- A read by task and type (`LatestEventsOf`, `LastTaskEvent`, `Tx.LastTaskEvent`, `TaskEventsOfType`,
+  `Tx.TaskEventsOfType`, `NudgeCounts`, `Tx.QueuedBy`) searches `events_task_type` (`task_id`, `type_id`, `seq`) with
+  no scan and no temp B-tree (`NudgeCounts` groups in one). `LatestEventsOf` of 20 tasks reads at most 3 pages more
+  per task with 5,000 other events each than with 10; `LastTaskEvent` of a type the task lacks reads at most 8 pages.
+  A store from before the migration gains the index and reads the same events.
+- Source: owner task fanin-1570 (2026-12-23), `docs/dev/spec/store.md` (Event rows). Test:
+  `internal/store/typeindex_test.go`. Mark: NEW.
+
+**SQ-49**
+- With `WithPageCount()`, `PageReads` rises on a read of the writer, of `Reader()` and on `UpdateStats`; without the
+  option it is 0. A driver connection without `sqlite.DBStatus` fails `Open` with `ErrNoPageCount`, naming the
+  connection.
+- Source: owner task fanin-1570 (2026-12-23), `docs/dev/spec/store.md` (Transactions). Test:
+  `internal/store/typeindex_test.go`. Mark: NEW.
