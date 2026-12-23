@@ -114,6 +114,7 @@
     "confirmation_closed",
     "skipped_precheck",
     "cron_missed",
+    "stack_changed",
     "owner_note"
   ],
   "heartbeat_event": "heartbeat",
@@ -231,6 +232,7 @@
     "confirmation_closed",
     "skipped_precheck",
     "cron_missed",
+    "stack_changed",
     "owner_note"
   ]
 }

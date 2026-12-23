@@ -211,7 +211,7 @@ func (r *renderSetup) script(claude ...testutil.Reply) {
 		r.rr.Expect([]string{gitBin, "-C", r.dir, "rev-list", "--parents", "-n", "1", headSHA}, ownCommit)
 	}
 	r.rr.Expect([]string{gitBin, "-C", r.dir, gitWorktree, "add", "-q", "--detach", r.wt, headSHA}, testutil.Reply{})
-	r.rr.Expect([]string{gitBin, "-C", r.dir, "log", "--reverse", "--first-parent", nameOnly, "--format=\x1e%H", "origin/main.." + headSHA}, testFirstLog)
+	r.rr.Expect([]string{gitBin, "-C", r.dir, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnly, "--format=\x1e%H", "origin/main.." + headSHA}, testFirstLog)
 	for _, c := range claude {
 		r.rr.Expect(claudeArgv, c)
 	}
