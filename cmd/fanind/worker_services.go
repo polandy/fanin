@@ -26,7 +26,7 @@ type workerSvcs struct {
 
 // workerServices builds the services behind the worker tools.
 func workerServices(live config.Source, reports *report.Service, svc *owner.Service, st *store.Store, fg *forges,
-	trees runtime.Runner, log *slog.Logger) (workerSvcs, error) {
+	trees runtime.Runner, verifier pushVerifier, log *slog.Logger) (workerSvcs, error) {
 	var (
 		w   workerSvcs
 		err error
@@ -44,7 +44,8 @@ func workerServices(live config.Source, reports *report.Service, svc *owner.Serv
 		return workerSvcs{}, err
 	}
 	if w.push, err = sched.NewPusher(sched.PusherDeps{Runs: reports, Config: live, Deliverer: pushDeliverer(live, st, fg),
-		Worktree: sched.WorktreeOf(st), Heads: sched.GitBranchWork{Runner: trees}, Store: st, Log: log}); err != nil {
+		Worktree: sched.WorktreeOf(st), Heads: sched.GitBranchWork{Runner: trees}, HostHeads: pushHeads(live, trees), Store: st, Log: log,
+		Guard: pushGuard{runner: trees, verify: verifier}}); err != nil {
 		return workerSvcs{}, err
 	}
 	return w, nil

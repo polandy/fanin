@@ -3,6 +3,7 @@ package github_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -47,6 +48,19 @@ func TestBranchChecks(t *testing.T) {
 		}}
 		if diff := cmp.Diff(want, got); err != nil || diff != "" {
 			t.Errorf("BranchChecks err %v (-want +got):\n%s", err, diff)
+		}
+	})
+	t.Run("GH-102_the_branch_head_check_carries_the_run_id_of_its_url", func(t *testing.T) {
+		c, r := newClient(t)
+		run := checkRun("ci", completed, success, doneAt, doneAt)
+		run["detailsUrl"] = "https://github.com/acme/widget/actions/runs/123/job/456"
+		r.Expect(argv, testutil.Reply{Stdout: marshal(t, branchDoc(false, run))})
+		got, err := c.BranchChecks(context.Background(), repo, baseBranch)
+		if err != nil || len(got.Checks) != 1 || got.Checks[0].RunID != 123 {
+			t.Errorf("BranchChecks = %#v, %v; want one check of run 123", got, err)
+		}
+		if !strings.Contains(github.BranchChecksQuery, "detailsUrl") {
+			t.Errorf("BranchChecksQuery does not ask for detailsUrl:\n%s", github.BranchChecksQuery)
 		}
 	})
 	t.Run("UI-30_the_head_carries_its_commit_headline", func(t *testing.T) {
