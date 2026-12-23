@@ -101,6 +101,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`FV`](scenarios/FV-formal-verification.md): Formal verification
 - [`VU`](scenarios/VU-verify-run-record.md): Verify run record
 - [`TR`](scenarios/TR-failure-triage.md): Failure triage
+- [`XP`](scenarios/XP-cross-project.md): Waits between projects
 - [`QD`](scenarios/QD-quota-dispatch.md): Quota-aware dispatch
 - [`RC`](scenarios/RC-red-cause-lessons.md): Red-cause lessons
 - [`FX`](scenarios/FX-fix-admission.md): Fix admission
