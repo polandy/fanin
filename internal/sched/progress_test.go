@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,9 +33,48 @@ func (h *harness) onLoop(fn func(context.Context)) {
 	})
 }
 
-// disarmTimers disarms the armed timers of task id whose kind keep accepts.
+// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
+func (h *harness) uncheck() {
+	h.t.Helper()
+	h.unchecked.Store(true)
+	h.settled()
+	h.quiet()
+}
+
+// holdCheck returns while the progress check of a step that read every event runs hold on the loop goroutine.
+func (h *harness) holdCheck(hold func()) {
+	h.t.Helper()
+	var target atomic.Int64
+	entered := make(chan struct{})
+	h.onLoop(func(context.Context) {
+		h.beforeCheck = func() {
+			if n := target.Load(); n > 0 && h.s.cursor >= n && target.CompareAndSwap(n, 0) {
+				close(entered)
+				hold()
+			}
+		}
+	})
+	last, err := h.st.LastEventSeq(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	target.Store(last + 1)
+	h.marker()
+	for { // take the loop's waits, else a wait left unread blocks the marker's step
+		select {
+		case <-entered:
+			return
+		case <-h.waiting:
+		}
+	}
+}
+
+// disarmTimers disarms the armed timers of task id whose kind keep accepts, with the progress check off from here on.
 func (h *harness) disarmTimers(id model.TaskID, keep func(kind string) bool) {
 	h.t.Helper()
+	if !h.unchecked.Load() {
+		h.uncheck()
+	}
 	all, err := h.st.ArmedTimers(h.t.Context())
 	if err != nil {
 		h.t.Fatal(err)

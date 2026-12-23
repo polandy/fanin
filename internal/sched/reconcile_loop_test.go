@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -35,14 +36,6 @@ func (r *mergeRig) failRepair(wait time.Duration) {
 	r.advance(wait)
 }
 
-// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
-func (r *mergeRig) uncheck() {
-	r.t.Helper()
-	r.unchecked.Store(true)
-	r.settled()
-	r.quiet()
-}
-
 // repairCount is the stored count of the reconcile repairs of reason on task id.
 func (r *mergeRig) repairCount(id model.TaskID, reason string) int {
 	r.t.Helper()
@@ -61,34 +54,37 @@ func TestUncheckWaitsForTheCheckInFlight(t *testing.T) {
 		r.settled()
 		var found []string
 		r.onViolation = func(v string) { found = append(found, v) }
-		var target atomic.Int64
-		entered, release := make(chan struct{}), make(chan struct{})
-		r.beforeCheck = func() {
-			if n := target.Load(); n > 0 && r.s.cursor >= n && target.CompareAndSwap(n, 0) {
-				close(entered)
-				<-release
-			}
-		}
 		r.uncheck()
-		last, err := r.st.LastEventSeq(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		target.Store(last + 1)
-		r.marker()
-		for in := false; !in; { // take the loop's waits, else a wait quiet left unread blocks the marker's step
-			select {
-			case <-entered:
-				in = true
-			case <-r.waiting:
-			}
-		}
+		release := make(chan struct{})
+		r.holdCheck(func() { <-release })
 		r.disarmTimers("a1", gateTimer)
 		n := r.harness.waits.Load()
 		close(release)
 		r.until(func() bool { return r.harness.waits.Load() > n })
 		if len(found) != 0 {
 			t.Fatalf("violations = %q, want none after uncheck", found)
+		}
+	})
+	t.Run("WD-8_disarmTimers_waits_for_the_progress_check_in_flight", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.startOwner("a1")
+		h.settled()
+		var found []string
+		h.onLoop(func(context.Context) { h.onViolation = func(v string) { found = append(found, v) } })
+		h.holdCheck(func() {
+			for !h.unchecked.Load() {
+				all, err := h.st.ArmedTimers(context.WithoutCancel(t.Context()))
+				if err != nil || !slices.ContainsFunc(all, func(tm store.Timer) bool { return tm.TaskID == "a1" }) {
+					return
+				}
+			}
+		})
+		h.disarmTimers("a1", func(string) bool { return true })
+		n := h.waits.Load()
+		h.until(func() bool { return h.waits.Load() > n })
+		if len(found) != 0 {
+			t.Fatalf("violations = %q, want none for timers the test disarmed", found)
 		}
 	})
 }
