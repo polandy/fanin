@@ -10,7 +10,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
 
 **QL-2**
-- Given: an unknown key, a block with neither `mirror` nor `guard_paths`, an empty `mirror`, an unknown `preset` or `nightly` value, a bad `report` name, a
+- Given: an unknown key, a block with neither `mirror` nor a non-empty `guard_paths`, an empty `mirror`, an unknown `preset` or `nightly` value, a bad `report` name, a
   `promote_after` or `auto_task_limit` below 1, a duplicate glob, or `quality` under `defaults`.
 - Then: the load fails with the file and the pointer.
 - Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).

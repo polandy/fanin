@@ -219,7 +219,7 @@
       "description": "the project's quality ladder: the CI mirror command, its report and the files only the owner may loosen (SCENARIOS QL-1)",
       "type": "object",
       "additionalProperties": false,
-      "anyOf": [{"required": ["mirror"]}, {"required": ["guard_paths"]}],
+      "anyOf": [{"required": ["mirror"]}, {"required": ["guard_paths"], "properties": {"guard_paths": {"minItems": 1}}}],
       "properties": {
         "preset": {"description": "check presets the project's quality setup is built from", "type": "array", "uniqueItems": true, "items": {"enum": ["go", "web-ts", "php", "nix", "shell"]}},
         "mirror": {"description": "the one CI mirror command; the push hook and the gate run it with sh -c in the worktree", "type": "string", "minLength": 1},

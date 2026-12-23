@@ -86,7 +86,7 @@ quality:
 | `lesson_budget_bytes` | integer, 256 to 16384 | `2048` | most bytes of the lessons block of a worker prompt |
 
 An absent `quality` changes nothing. The block is a project key only, never under `defaults`; an unknown key inside
-it is an error (QL-2). A block names `mirror`, `guard_paths` or both: with neither it is an error that names
+it is an error (QL-2). A block names `mirror`, a non-empty `guard_paths` or both: with neither it is an error that names
 `/quality`. A project with `guard_paths` alone has its guard files held for the owner's go and runs no mirror
 (QL-41); the other keys of the block apply as usual. `config effective` prints it with its defaults filled in (QL-3). Go: `config.Project.Quality`
 (`*config.Quality`), next to `ReviewChecks`; the defaults come from `project.schema.json`.

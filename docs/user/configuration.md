@@ -499,7 +499,7 @@ quality:
   lesson_budget_bytes: 2048 # default 2048, 256 to 16384
 ```
 
-The block needs `mirror`, `guard_paths` or both; an unknown key under `quality` is an error. Without `mirror` the
+The block needs `mirror`, a non-empty `guard_paths` or both; an unknown key under `quality` is an error. Without `mirror` the
 project keeps its `verify` steps and `guard_paths` still holds loosenings for your go. `fanin config effective <project>` shows the block
 with its defaults.
 
