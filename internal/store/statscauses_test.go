@@ -15,6 +15,7 @@ const (
 	causeOther = "c-2"
 	retryLabel = "Retry gate"
 	retrySlug  = "retry-gate"
+	resumeSlug = "resume"
 )
 
 // seedCauseTask creates a task with labels in project p.
@@ -56,10 +57,10 @@ func TestStatsCausesSF89(t *testing.T) {
 	seedCauseEvent(t, s, model.EventGateVerdict, "q", causeOther, model.Attrs{model.AttrVerdict: string(model.VerdictGreen)})
 	seedCauseEvent(t, s, model.EventOwnerIntervened, "q", causeOther, model.Attrs{model.AttrKind: model.InterventionHoldLift})
 	seedCauseEvent(t, s, model.EventOwnerIntervened, "p", "", model.Attrs{model.AttrKind: model.InterventionHoldAdd})
-	seedCauseEvent(t, s, model.EventQuestionAnswered, "p", causeTask, model.Attrs{model.AttrCause: "stuck"})
+	seedCauseEvent(t, s, model.EventQuestionAnswered, "p", causeTask, model.Attrs{model.AttrCause: string(model.QuestionStuck)})
 	answered := clk.Now()
 	seedCauseEvent(t, s, model.EventQuestionAnswered, "p", causeTask,
-		model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "resume"})
+		model.Attrs{model.AttrCause: string(model.QuestionStuck), model.AttrAnswer: resumeSlug})
 	end := clk.Now()
 	mustUpdate(t, s)
 
@@ -172,7 +173,7 @@ func TestStatsCausesKeptSF89(t *testing.T) {
 		seedCauseEvent(t, s, model.EventGateVerdict, project, id,
 			model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrRedCause: string(model.RedLint)})
 		seedCauseEvent(t, s, model.EventQuestionAnswered, project, id,
-			model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "resume"})
+			model.Attrs{model.AttrCause: string(model.QuestionStuck), model.AttrAnswer: resumeSlug})
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.SetTaskState(ctx, id, model.TaskGating, ""); err != nil {
 				return err
