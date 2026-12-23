@@ -516,7 +516,11 @@ Lessons: each review finding counts a hit on its rule as a lesson of the project
 lesson not hit for `lesson_decay_weeks` moves to a cold archive; a new hit brings it back. The most-hit lessons go into
 every worker prompt as a `Lessons from past reviews` block of at most `lesson_budget_bytes`; the rest wait in the
 archive. A lesson whose rung is `compiler` or `check` never goes into a prompt: once it has `promote_after` hits,
-fanin queues one task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` of them open at once.
+fanin queues one high-priority task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` check
+tasks open at once. `fanin stats learn` lists it with cause `review:<rule>` and judges it one `lessons.window` after its
+merge: `ineffective` when 2 or more later tasks still got the finding, `effective` when none did in 30 reviewed tasks,
+else `inconclusive`. An ineffective check gets one follow-up task `check: close the gaps of <rule>`; if that does not
+hold the rule either, you get one note and no further task.
 `report` and `nightly` are only read and checked for now.
 
 ## worker-kinds.yaml
