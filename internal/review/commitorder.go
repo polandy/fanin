@@ -37,20 +37,24 @@ type commit struct {
 	comments map[string]bool
 }
 
+// kind classes file f of the commit: its path, corrected by what a look at the content found.
+func (c commit) kind(f string) fileKind {
+	switch {
+	case c.helpers[f]:
+		return kindTest
+	case c.comments[f]:
+		return kindOther
+	}
+	return kindOf(f)
+}
+
 // orderVerdict is the test-first order of commits, oldest first: the first commit touching source against the first
 // touching tests. Docs and other files count as neither. The reason names the commits.
 func orderVerdict(commits []commit) (verdict, reason string) {
 	firstTest, firstSource := -1, -1
 	for i, c := range commits {
 		for _, f := range c.files {
-			kind := kindOf(f)
-			if c.helpers[f] {
-				kind = kindTest
-			}
-			if c.comments[f] {
-				kind = kindOther
-			}
-			switch kind {
+			switch c.kind(f) {
 			case kindTest:
 				if firstTest < 0 {
 					firstTest = i
