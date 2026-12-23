@@ -522,8 +522,12 @@ These scenarios cover how merges are serialised and what happens after one.
   again and a go given meanwhile ask the same and merge nothing. A block reported while a merge is in flight, before
   its forge call (e.g. it waits for the lock, reads the gate again or ends held), stops that merge and asks once.
 - The block outlives a handover: a newer run without a result does not end it, so a green head of that run asks too. It
-  ends when a newer run reports a result, or when the owner, asked about it, resumes the task or retries its gate. A
-  resume by fanind itself or an answer to another question does not end it.
+  ends when a newer run reports a result, when a late `done_pr` of the blocked run is adopted (SC-20, SC-40), or when
+  the owner answers the question about it with a resume or `retry gate`. Only the move right after that question counts:
+  once fanind moved the task on, a resume or retry answers another question and the block stands. fanind's own resume
+  and its auto answer (OA-23) do not end it either.
+- `retry gate` on that question gates the head the PR has, unchanged or not, whether the newest run reported the block,
+  reported nothing or still works. A failed head read is repeated as in GH-28, one a stop cut off is taken on the start.
 - Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
 
 **MG-42**

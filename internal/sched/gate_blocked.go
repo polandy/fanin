@@ -40,8 +40,8 @@ func openBlock(ctx context.Context, st *store.Store, runs []model.Run) (model.Ru
 	return run, !answered, nil
 }
 
-// blockAnswered reports whether the owner resumed the task or retried its gate after being asked about the block of
-// run. A resume by fanind itself, or an answer to another question, is none.
+// blockAnswered reports whether the owner resumed the task or retried its gate as the move right after the question
+// about the block of run. Any other move in between, or an answer fanind gave itself, is none.
 func blockAnswered(ctx context.Context, st *store.Store, run model.Run) (bool, error) {
 	facts, err := st.RunDecisionFacts(ctx, run.ID)
 	if err != nil {
@@ -57,11 +57,23 @@ func blockAnswered(ctx context.Context, st *store.Store, run model.Run) (bool, e
 		case ev.Seq <= facts.ResultSeq:
 		case slices.Contains(blockQuestions(run), ev.Detail):
 			asked = true
-		case asked && (strings.HasPrefix(ev.Detail, owner.ResumeDetail) || strings.HasPrefix(ev.Detail, owner.RetryGateDetail)):
+		case asked && ownerAnswer(ev.Detail):
 			return true, nil
+		default:
+			asked = false
 		}
 	}
 	return false, nil
+}
+
+// ownerAnswer reports whether the task_state detail is a resume or gate retry the owner gave, not fanind's auto answer.
+func ownerAnswer(detail string) bool {
+	for _, lead := range []string{owner.ResumeDetail, owner.RetryGateDetail} {
+		if reason, ok := strings.CutPrefix(detail, lead); ok {
+			return !strings.HasPrefix(reason, ": "+owner.AutoAnswerReason)
+		}
+	}
+	return false
 }
 
 // blockQuestions are the stored details of the moves that ask the owner about the block of run: the plain question

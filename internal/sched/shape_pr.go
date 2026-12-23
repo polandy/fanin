@@ -58,9 +58,9 @@ func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.E
 	if task.State != model.TaskRunning && task.State != model.TaskNeedsOwner {
 		return nil
 	}
-	run, err := s.d.Store.Run(ctx, ev.RunID)
-	if err != nil {
-		return fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
+	run, retried, err := s.reportedRun(ctx, p, task, ev)
+	if retried || err != nil {
+		return err
 	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil

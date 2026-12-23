@@ -67,6 +67,64 @@ func mergePR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	return last, t.PR, true
 }
 
+// retriedPR is the newest of runs and the PR whose head a gate retry of task t reads although that run reported no PR:
+// it has no result, or the owner answered its block (SCENARIOS MG-41).
+func (s *GateControl) retriedPR(ctx context.Context, t model.Task, runs []model.Run) (model.Run, int, bool, error) {
+	run, pr, ok := mergePR(t, runs)
+	if !ok || t.Shape != model.ShapePR || t.State != model.TaskRunning {
+		return model.Run{}, 0, false, nil
+	}
+	if run.Result == nil {
+		return run, pr, true, nil
+	}
+	if _, blocked := standingBlock(runs[len(runs)-1:]); !blocked {
+		return model.Run{}, 0, false, nil
+	}
+	answered, err := blockAnswered(ctx, s.d.Store, run)
+	if err != nil {
+		return model.Run{}, 0, false, fmt.Errorf("sched: read the owner's answer to the block of %s: %w", run.ID, err)
+	}
+	return run, pr, answered, nil
+}
+
+// gateRetried reads the head of retriedPR for ev; a run still at work counts as reported first, as after a head move.
+// It reports false when the run's own result decides.
+func (s *GateControl) gateRetried(ctx context.Context, p config.Project, t model.Task, ev model.Event) (bool, error) {
+	runs, err := s.d.Store.Runs(ctx, t.ID)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
+	}
+	run, pr, ok, err := s.retriedPR(ctx, t, runs)
+	if err != nil || !ok || run.ID != ev.RunID {
+		return false, err
+	}
+	switch run.State {
+	case model.RunReported:
+	case model.RunWorking, model.RunStalled:
+		if ev.Type != model.EventGateRetried {
+			return false, nil
+		}
+		if run, err = s.host.headReport(ctx, p, run); err != nil {
+			return false, err
+		}
+	default:
+		return false, nil
+	}
+	return true, s.host.clashHold(ctx, p, t, run, pr, func(cur model.Run) error { return s.checkHead(ctx, p, cur, pr) })
+}
+
+// reportedRun is the run of ev, whose result decides next; retried says gateRetried took ev instead.
+func (s *GateControl) reportedRun(ctx context.Context, p config.Project, t model.Task, ev model.Event) (run model.Run,
+	retried bool, err error) {
+	if retried, err = s.gateRetried(ctx, p, t, ev); retried || err != nil {
+		return run, retried, err
+	}
+	if run, err = s.d.Store.Run(ctx, ev.RunID); err != nil {
+		return run, false, fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
+	}
+	return run, false, nil
+}
+
 // noMergePR logs and returns ErrNoMergePR for gating task id with the kind of its newest run's result.
 func (s *MergeQueue) noMergePR(ctx context.Context, p config.Project, id model.TaskID, runs []model.Run) error {
 	var run model.RunID

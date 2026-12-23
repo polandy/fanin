@@ -52,7 +52,8 @@ assertion lines cut first, and a test failure inside the task's
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
-`result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
+`result_reported` would. When the newest run has no result, or reported a block the owner answered, it reads the head of
+the task's own PR (`gateRetried`, MG-41); a run still at work counts as reported first, as after a head move. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
 ## Scope question answers (SC-6, SC-17, SC-19)

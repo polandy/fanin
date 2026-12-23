@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -811,6 +812,83 @@ func TestMergeGuardFaults(t *testing.T) {
 		t.Run(c.name+"_fails_on_each_unreadable_or_unwritable_store_call", func(t *testing.T) {
 			if n := stepSweep(t, pendingStepRig, c.step); n == 0 {
 				t.Fatal("the step made no store call")
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-41
+func TestGateRetryFaults(t *testing.T) {
+	p := config.Project{Name: projAlpha}
+	task := model.Task{ID: "a1", Project: projAlpha, Title: titleLoop, State: model.TaskRunning, Shape: model.ShapePR, PR: prNumber}
+	res := blockedFor(model.ReasonNeedsDecision)
+	older := model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, State: model.RunRolledOver, Result: &donePR}
+	blocked := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, State: model.RunReported, Result: &res}
+
+	t.Run("MG-41_an_unreadable_answer_to_the_block_fails_the_head_retry_and_reads_no_head", func(t *testing.T) {
+		g, _ := newUnitGate(t, Deps{Store: closedStore(t, clock.NewManual(epoch))})
+		err := g.fireHeadRetry(t.Context(), p, store.Timer{TaskID: "a1", Kind: TimerHeadRetry}, task, []model.Run{older, blocked})
+		if err == nil || !strings.Contains(err.Error(), "read the owner's answer to the block of "+string(blocked.ID)) {
+			t.Errorf("fireHeadRetry = %v, want the unreadable answer named with its run", err)
+		}
+	})
+
+	t.Run("MG-41_unreadable_facts_on_a_restart_after_a_gate_retry_are_an_error", func(t *testing.T) {
+		rc, _ := newUnitReconciler(t, Deps{Store: closedStore(t, clock.NewManual(epoch))})
+		if err := rc.resumeRetry(t.Context(), p, older); err == nil || !strings.Contains(err.Error(), "read the facts") {
+			t.Errorf("resumeRetry = %v, want the read error", err)
+		}
+	})
+
+	t.Run("MG-41_a_restart_leaves_a_gate_retry_past_the_cursor_to_the_first_step", func(t *testing.T) {
+		st := storetest.Open(t, clock.NewManual(epoch))
+		rc, host := newUnitReconciler(t, Deps{Store: st})
+		if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error { return tx.CreateTask(ctx, task) }); err != nil {
+			t.Fatal(err)
+		}
+		if err := rc.resumeRetry(t.Context(), p, older); err != nil || len(host.events) != 1 {
+			t.Fatalf("resumeRetry without a retry = %v, events %v; want one event", err, host.events)
+		}
+		if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateRetried, Project: projAlpha, TaskID: "a1"})
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := rc.resumeRetry(t.Context(), p, older); err != nil || len(host.events) != 1 {
+			t.Errorf("resumeRetry = %v, events %v; want the retry left to the first step", err, host.events)
+		}
+	})
+
+	for _, c := range []struct {
+		name  string
+		state model.RunState
+		event model.EventType
+		want  error
+	}{
+		{"a_run_at_work_that_cannot_be_marked_reported_fails_the_step", model.RunWorking, model.EventGateRetried, errStoreFault},
+		{"a_run_that_ended_without_a_result_is_not_gated", model.RunFailed, model.EventGateRetried, nil},
+		{"a_run_at_work_is_not_gated_without_a_gate_retry", model.RunWorking, model.EventResultReported, nil},
+	} {
+		t.Run("MG-41_"+c.name, func(t *testing.T) {
+			st := storetest.Open(t, clock.NewManual(epoch))
+			run := model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, Slot: 1, Token: "t1", State: model.RunWorking}
+			if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.CreateTask(ctx, task); err != nil {
+					return err
+				}
+				if err := tx.CreateRun(ctx, run); err != nil || c.state == model.RunWorking {
+					return err
+				}
+				return tx.SetRunState(ctx, run.ID, c.state, "ended by the test")
+			}); err != nil {
+				t.Fatal(err)
+			}
+			g, host := newUnitGate(t, Deps{Store: st})
+			host.reportErr = errStoreFault
+			gated, err := g.gateRetried(t.Context(), p, task, model.Event{Type: c.event, TaskID: "a1", RunID: run.ID})
+			if gated || !errors.Is(err, c.want) {
+				t.Errorf("gateRetried = %t, %v; want false, %v", gated, err, c.want)
 			}
 		})
 	}
