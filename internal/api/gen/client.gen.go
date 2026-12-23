@@ -2855,6 +2855,8 @@ type WhoAmI struct {
 
 // Why Why names in one sentence what holds a task, for fanin why (SCENARIOS BR-12, ST-7).
 type Why struct {
+	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+	Gate       *Gate         `json:"gate,omitempty"`
 	ReasonCode WhyReasonCode `json:"reason_code"`
 	Sentence   string        `json:"sentence"`
 

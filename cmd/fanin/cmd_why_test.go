@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -53,15 +54,15 @@ func TestWhyGatePhaseST9(t *testing.T) {
 		return wire.Why{ReasonCode: "gate", Sentence: "CI runs: 9 of 12 green.", Gate: &wire.Gate{
 			Phase: string(phase), Word: "CI runs", WaitsOn: waitsOn, Since: gateT0.Add(-7 * time.Minute), Head: "bb8b927",
 			Base:   wire.GateBase{State: "behind", Behind: 3},
-			CI:     wire.GateCI{State: "running", Green: 9, Total: 12, Open: []string{"test", "e2e"}, Failed: []string{"lint"}},
-			Review: wire.GateReview{State: "ready"},
+			CI:     wire.GateCI{State: "running", Green: 9, Total: 12, Open: []string{"unit", "e2e"}, Failed: []string{"lint"}},
+			Review: wire.GateReview{State: string(model.GateReviewReady)},
 			Turn:   wire.GateTurn{State: "queued", Position: 2, Ahead: "a0"}}}
 	}
 	t.Run("ST-9_a_gating_task_shows_phase_conditions_and_next_look", func(t *testing.T) {
 		want := "a1  CI runs 7 min  head bb8b927\n\n" +
 			"CI runs: 9 of 12 green.\n\n" +
 			"  up to date   behind 3\n" +
-			"  CI           running  9/12 · open: test, e2e · failed: lint\n" +
+			"  CI           running  9/12 · open: unit, e2e · failed: lint\n" +
 			"  review       ready\n" +
 			"  merge turn   queued  behind a0\n\n" +
 			"who acts: CI\n" +
@@ -71,7 +72,7 @@ func TestWhyGatePhaseST9(t *testing.T) {
 		}
 	})
 	t.Run("ST-9_a_narrow_terminal_cuts_the_condition_rows", func(t *testing.T) {
-		out := why(t, answer(model.GatePhaseCI, "ci"), map[string]string{"COLUMNS": "10"})
+		out := why(t, answer(model.GatePhaseCI, "ci"), map[string]string{envColumns: "10"})
 		for _, row := range []string{"  up to date   behind\n", "  CI           running\n", "  merge turn   queued\n"} {
 			if !strings.Contains(out, row) {
 				t.Errorf("why = %q, want the row %q", out, row)
@@ -83,7 +84,7 @@ func TestWhyGatePhaseST9(t *testing.T) {
 			phase           model.GatePhase
 			waitsOn, ending string
 		}{
-			{model.GatePhaseGo, "owner", "who acts: you\nnext look: after your action\n"},
+			{model.GatePhaseGo, gate.WaitsOnOwner, "who acts: you\nnext look: after your action\n"},
 			{model.GatePhaseUnreadable, "forge", "who acts: the forge\nnext look: at the latest in 60 s\n"},
 			{model.GatePhaseFixing, "worker", "who acts: the worker\nnext look: at the latest in 30 s\n"},
 			{model.GatePhaseCatchUp, "fanin", "who acts: fanind\nnext look: at the latest in 30 s\n"},

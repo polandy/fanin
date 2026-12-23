@@ -108,3 +108,30 @@ gamma  loop=idle  worker=0  merge=stale (r0)  last: 2026-03-04T05:06:07Z hold_se
 | `open` | non-zero counts of ready, blocked (a dependency is still open), paused, needs-owner and failed tasks, then each active hold (`ci hold (fix <task>)`); `-` when nothing is open |
 
 An unreachable daemon or an unknown state in the snapshot is an error with exit 1, never an empty status.
+
+## Gate phase lines (SCENARIOS ST-8 to ST-10)
+
+`status`, `overview` and `why` print the gate of a gating task from the snapshot's `gate` object ([gate](gate.md)
+"Gate phase"). The words are the daemon's (`word`, `sentence`); the CLI derives no phase.
+
+A task line is `<id>  <word>  <time>  #<pr>  <detail>`:
+
+- `<time>` is the age of `since`: `40 s`, `7 min` or `1 h 35 min`, `-` without one. `#<pr>` is omitted without a PR.
+- `<detail>` is `G/T` in `ci_runs` (checks green of all), then `, about N min` while the ETA is ahead, then
+  `; review ready`; `CI G/T` in `review_runs` with checks; `behind <task>` in `merge_turn` behind a task; else the
+  sentence.
+
+Tasks that wait on the owner come first under `needs you`, oldest first. The others follow under `gating` in the
+order `merging`, `merge_turn`, `ci_runs`, `review_runs`, `catching_up`, `being_fixed`, `held`, `unreadable`, then a
+phase the CLI does not know; within a phase the oldest first. A task without `since` sorts after those with one.
+`status` puts the groups under the project's line; `overview` prints one `Gate` block of all shown projects before the
+boards. An empty group, or no gating task at all, prints nothing.
+
+`why` prints, for an answer with `gate`: `<id>  <word> <time>  head <head>`, the answer's sentence, the conditions
+`up to date` (`yes`, `behind N`, `conflict`, `unknown`), `CI` (`<state>  G/T`, then ` · open: <names>` and
+` · failed: <names>` when there are any), `review` and `merge turn` (state, `behind <task>`), then `who acts:` and
+`next look:` (`after your action` when it waits on the owner, else when fanind reads the gate again at the latest).
+Without `gate` it prints the sentence alone.
+
+`$COLUMNS` is the width; unset or unreadable means no limit. A wider task line loses its detail; a wider condition row
+of `why` is cut, never before the end of its state.

@@ -6318,6 +6318,8 @@ components:
           type: string
           format: date-time
           description: 'Since is when the reason began.'
+        gate:
+          $ref: '#/components/schemas/Gate'
     Worker:
       type: object
       description: >-

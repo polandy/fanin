@@ -242,8 +242,8 @@ func TestStatus(t *testing.T) {
 			t.Fatalf("exit %d, stderr %s", code, errOut)
 		}
 		want := "open: waits 2 (active PR #7 of a1)"
-		if len(lines) != 1 || !strings.HasSuffix(lines[0], want) {
-			t.Errorf("status = %q, want it to end in %q", lines, want)
+		if len(lines) != 3 || !strings.HasSuffix(lines[0], want) || lines[1] != "  gating" {
+			t.Errorf("status = %q, want the project line to end in %q, then the gating task", lines, want)
 		}
 	})
 
@@ -337,7 +337,7 @@ func TestStatusGatePhaseST8(t *testing.T) {
 	ci := gating("a1", 606, model.GatePhaseCI, "CI runs", "ci", 7*time.Minute)
 	eta := gateT0.Add(6 * time.Minute)
 	ci.Gate.CI = wire.GateCI{State: "running", Green: 9, Total: 12}
-	ci.Gate.Review.State = "ready"
+	ci.Gate.Review.State = string(model.GateReviewReady)
 	ci.Gate.ETA = &eta
 	owner := gating("a2", 0, model.GatePhaseGo, "Ready for your go", "owner", 95*time.Minute)
 	url := serveSnapshot(t, gateSnapshot(ci, owner))
@@ -366,12 +366,12 @@ func TestStatusGatePhaseST8(t *testing.T) {
 			"    a2  Ready for your go  1 h 35 min\n" +
 			"  gating\n" +
 			"    a1  CI runs  7 min  #606\n"
-		if diff := cmp.Diff(want, status(t, map[string]string{"COLUMNS": "40"})); diff != "" {
+		if diff := cmp.Diff(want, status(t, map[string]string{envColumns: "40"})); diff != "" {
 			t.Errorf("status (-want +got):\n%s", diff)
 		}
 	})
 	t.Run("ST-8_an_unreadable_width_means_no_limit", func(t *testing.T) {
-		if got := status(t, map[string]string{"COLUMNS": "wide"}); !strings.Contains(got, "review ready") {
+		if got := status(t, map[string]string{envColumns: "wide"}); !strings.Contains(got, "review ready") {
 			t.Errorf("status = %q, want the detail", got)
 		}
 	})

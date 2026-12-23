@@ -193,7 +193,7 @@ func TestWhyRouteGateST9(t *testing.T) {
 		whyTask(t, e, "w1", model.TaskQueued)
 		resp := e.do(t, http.MethodGet, "/api/v1/tasks/w1/why", ownerToken, nil)
 		var body map[string]any
-		if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		if err := json.Unmarshal(resp.Body, &body); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
 		if _, ok := body["gate"]; ok || body["reason_code"] == nil {

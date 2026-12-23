@@ -56,7 +56,7 @@ These read-only views move to the snapshot API and the UI.
 **ST-7**
 - Given: `GET /api/v1/tasks/{id}/why` (read tier), `fanin why <task>` or the owner MCP tool `fanin_why`.
 - Then: the route answers `{reason_code, sentence, since}` (BR-12); the CLI prints the sentence, the tool answers the
-  JSON. An unknown task is 404 and a CLI error; an unreadable store is 500, never a guessed reason.
+  JSON; a gating task adds `gate` (ST-9). An unknown task is 404 and a CLI error; an unreadable store is 500, never a guessed reason.
 - Source: arch review E26, owner task fanin-483. Test: `internal/api/why_route_test.go`, `cmd/fanin/cmd_why_test.go`,
   `internal/ownermcp/ownermcp_test.go`. Mark: CHANGES (new).
 
@@ -71,7 +71,7 @@ These read-only views move to the snapshot API and the UI.
 **ST-9**
 - Given: `fanin why <task>` or `GET /api/v1/tasks/{id}/why` for a gating task.
 - Then: the answer carries the snapshot's `gate` object, and reason `gate` has the gate's sentence; a gate that
-  cannot be built is an error. The CLI prints the phase, the sentence, the four merge conditions, who acts and the
+  cannot be built is an error. A stale verdict keeps its sentence, which names both heads (UI-31). The CLI prints the phase, the sentence, the four merge conditions, who acts and the
   next look. Without a gate it prints the sentence alone.
 - Source: owner task fanin-995. Test: `internal/api/why_route_test.go`, `cmd/fanin/cmd_why_test.go`.
   Mark: CHANGES (new).
