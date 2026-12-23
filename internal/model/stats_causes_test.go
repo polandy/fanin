@@ -7,6 +7,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
+const resumeKey = "answer:stuck:resume"
+
 // TestCauseKeysSF89: see SCENARIOS SF-89. The keys come from the three events; infra and unlabelled answers count nowhere.
 func TestCauseKeysSF89(t *testing.T) {
 	for _, tc := range []struct {
@@ -18,7 +20,7 @@ func TestCauseKeysSF89(t *testing.T) {
 		{"infra", Event{Type: EventGateVerdict, Attrs: Attrs{AttrVerdict: string(VerdictRed), AttrRedCause: string(RedInfra)}}, ""},
 		{"green", Event{Type: EventGateVerdict, Attrs: Attrs{AttrVerdict: string(VerdictGreen)}}, ""},
 		{"owner", Event{Type: EventOwnerIntervened, Attrs: Attrs{AttrKind: InterventionHoldLift}}, "owner:" + InterventionHoldLift},
-		{"answer", Event{Type: EventQuestionAnswered, Attrs: Attrs{AttrCause: "stuck", AttrAnswer: "resume"}}, "answer:stuck:resume"},
+		{"answer", Event{Type: EventQuestionAnswered, Attrs: Attrs{AttrCause: "stuck", AttrAnswer: "resume"}}, resumeKey},
 		{"answer without cause", Event{Type: EventQuestionAnswered, Attrs: Attrs{AttrAnswer: "text"}}, "answer:none:text"},
 		{"answer without attr", Event{Type: EventQuestionAnswered, Attrs: Attrs{AttrCause: "stuck"}}, ""},
 		{"other event", Event{Type: EventMerged}, ""},
@@ -87,9 +89,9 @@ func TestCauseRowsSF90(t *testing.T) {
 	}
 	t.Run("SF-90_answers_counted_after_the_previous_window_began", func(t *testing.T) {
 		cur := CauseStats{Gated: 100, Oldest: old, AnswersFrom: window.From,
-			Counts: []CauseCount{{Key: "answer:stuck:resume", Tasks: 30}}}
+			Counts: []CauseCount{{Key: resumeKey, Tasks: 30}}}
 		prev := CauseStats{Gated: 100, Oldest: old, AnswersFrom: window.From,
-			Counts: []CauseCount{{Key: "answer:stuck:resume", Tasks: 2}}}
+			Counts: []CauseCount{{Key: resumeKey, Tasks: 2}}}
 		if rows := CauseRows(cur, prev, window, DefaultTargets()); len(rows) != 1 || rows[0].Status != StatusTooLittleData {
 			t.Errorf("rows = %+v, want too_little_data", rows)
 		}

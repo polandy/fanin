@@ -79,8 +79,8 @@ func TestStatsCausesRouteSF91(t *testing.T) {
 	}{
 		{"unreadable_store", &fakeCauses{err: errors.New("disk gone")}, url.Values{}, http.StatusInternalServerError},
 		{"without_reader", nil, url.Values{}, http.StatusInternalServerError},
-		{"unknown_range", &fakeCauses{}, url.Values{"range": {"3w"}}, http.StatusBadRequest},
-		{"unknown_project", &fakeCauses{}, url.Values{paramProject: {"nope"}}, http.StatusBadRequest},
+		{"unknown_range", &fakeCauses{}, url.Values{paramRange: {"3w"}}, http.StatusBadRequest},
+		{"unknown_project", &fakeCauses{}, url.Values{paramProject: {nope}}, http.StatusBadRequest},
 	} {
 		t.Run("SF-91_"+tc.name, func(t *testing.T) {
 			if resp := statsGet(t, causesEnv(t, tc.f), "causes", tc.q, nil); resp.StatusCode != tc.want {

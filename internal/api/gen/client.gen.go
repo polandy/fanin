@@ -1868,6 +1868,31 @@ type StatsCacheLoss struct {
 	Waits       int     `json:"waits"`
 }
 
+// StatsCauseRow StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+type StatsCauseRow struct {
+	Key           string   `json:"key"`
+	PreviousRate  *float32 `json:"previous_rate"`
+	PreviousTasks int      `json:"previous_tasks"`
+	Rate          *float32 `json:"rate"`
+
+	// Status Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).
+	Status string `json:"status"`
+	Tasks  int    `json:"tasks"`
+}
+
+// StatsCauses StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+type StatsCauses struct {
+	// AnswersFrom AnswersFrom is the oldest counted answer; absent while none is counted.
+	AnswersFrom   *time.Time      `json:"answers_from,omitempty"`
+	From          time.Time       `json:"from"`
+	Gated         int             `json:"gated"`
+	PreviousGated int             `json:"previous_gated"`
+	Project       string          `json:"project"`
+	Range         string          `json:"range"`
+	Rows          []StatsCauseRow `json:"rows"`
+	To            time.Time       `json:"to"`
+}
+
 // StatsCompare StatsCompare is every measure before and after a marker over two windows of equal length.
 type StatsCompare struct {
 	// After StatsCompareWindow is one side of a compare: the span (from, to].
@@ -3130,6 +3155,15 @@ type GetStatsCacheLossParams struct {
 	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
 }
 
+// GetStatsCausesParams defines parameters for GetStatsCauses.
+type GetStatsCausesParams struct {
+	// Range The window, e.g. 24h or 7d; empty is 7d.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
+}
+
 // GetStatsCompareParams defines parameters for GetStatsCompare.
 type GetStatsCompareParams struct {
 	// Marker The ID of a marker from GET /api/v1/stats/markers; an unknown one is a 404, a non-number a 400.
@@ -4113,6 +4147,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 	GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsCauses Recurring costs against the window before
+	//
+	// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+	//
+	// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+	GetStatsCauses(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatsCompare Every stats metric before and after a marker
 	//
@@ -5905,6 +5946,23 @@ func (c *Client) GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdow
 // Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 func (c *Client) GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatsCacheLossRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsCauses Recurring costs against the window before
+//
+// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+//
+// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+func (c *Client) GetStatsCauses(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsCausesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9562,6 +9620,72 @@ func NewGetStatsCacheLossRequest(server string, params *GetStatsCacheLossParams)
 	return req, nil
 }
 
+// NewGetStatsCausesRequest constructs an http.Request for the GetStatsCauses method
+func NewGetStatsCausesRequest(server string, params *GetStatsCausesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/causes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetStatsCompareRequest constructs an http.Request for the GetStatsCompare method
 func NewGetStatsCompareRequest(server string, params *GetStatsCompareParams) (*http.Request, error) {
 	var err error
@@ -12731,6 +12855,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 	GetStatsCacheLossWithResponse(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*GetStatsCacheLossResponse, error)
+
+	// GetStatsCausesWithResponse Recurring costs against the window before
+	//
+	// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+	GetStatsCausesWithResponse(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*GetStatsCausesResponse, error)
 
 	// GetStatsCompareWithResponse Every stats metric before and after a marker
 	//
@@ -16694,6 +16827,61 @@ func (r GetStatsCacheLossResponse) ContentType() string {
 	return ""
 }
 
+type GetStatsCausesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsCauses
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsCausesResponse) GetJSON200() *StatsCauses {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsCausesResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsCausesResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsCausesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsCausesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsCausesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsCausesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetStatsCompareResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -20630,6 +20818,21 @@ func (c *ClientWithResponses) GetStatsCacheLossWithResponse(ctx context.Context,
 	return ParseGetStatsCacheLossResponse(rsp)
 }
 
+// GetStatsCausesWithResponse Recurring costs against the window before
+//
+// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+func (c *ClientWithResponses) GetStatsCausesWithResponse(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*GetStatsCausesResponse, error) {
+	rsp, err := c.GetStatsCauses(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsCausesResponse(rsp)
+}
+
 // GetStatsCompareWithResponse Every stats metric before and after a marker
 //
 // Each metric over two windows of equal length that meet at the marker, with the samples of both sides, a too_little_data flag below the configured minimum sample and the project mix of both sides. A marker younger than the window shrinks both sides to its age; a marker that has not yet passed is a 400 (SCENARIOS SF-39).
@@ -24113,6 +24316,46 @@ func ParseGetStatsCacheLossResponse(rsp *http.Response) (*GetStatsCacheLossRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest StatsCacheLoss
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsCausesResponse parses an HTTP response from a GetStatsCausesWithResponse call
+func ParseGetStatsCausesResponse(rsp *http.Response) (*GetStatsCausesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsCausesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsCauses
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

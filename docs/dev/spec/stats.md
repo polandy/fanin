@@ -78,6 +78,36 @@ its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touc
   `by=cause` for `owner_touches`. The gate is not changed: the numbers only measure.
 - `fanin stats report` prints one line: the touches, the touch-free share and the touches by cause.
 
+## Recurring costs (SF-89 to SF-92)
+
+One table says which costs recur and whether they moved. `model.CauseKeyOf` builds the keys:
+
+| Key | Event |
+|---|---|
+| `red:<cause>` | a red `gate_verdict` (`model.RedCauseOf`); `infra` is left out |
+| `owner:<kind>` | `owner_intervened`, by its `kind` attribute |
+| `answer:<cause>:<answer>` | `question_answered` with the `answer` attribute (EA-16); `<cause>` is its `cause` attribute, `none` when empty |
+
+`Store.StatsCauses(project, from, to)` reads the live events of `(from, to]` and counts per key the distinct tasks
+and the events, next to the gated tasks (distinct tasks with any `gate_verdict`). Events of tasks labelled `learn`
+or `learn-fix` and events of no task count nowhere. It also reads the time of the oldest stored event and of the
+oldest counted answer; events written before the `answer` attribute have none and count nowhere.
+
+A row holds the key and, for the window and the window of the same length before it, the tasks and their rate per
+100 gated tasks. Its status follows the regression rule of the stats (`stats.regression`, default 20 % and 20
+samples, where a sample is a gated task):
+
+- `too_little_data`: either window has too few gated tasks, or the window before starts before the oldest stored
+  event, or, for an `answer:` key, before the oldest counted answer.
+- `regressed` / `improved`: the rate rose / fell by more than the relative limit.
+- `steady`: everything else, including a key that had no task in the window before (no change can be computed; the
+  two rates show it).
+
+Rows are sorted by tasks of the window, then key, at most 30; a key of the window before alone is a row with 0
+tasks. `GET /api/v1/stats/causes?range=7d&project=p` and `fanin stats causes [--range 7d] [--project P]` show them;
+an unreadable store is a 500, never an empty table. `fanin stats report` ends with the block "Recurring costs", the
+first five rows; a failed read prints its error there and the rest of the report stays.
+
 ## Slot occupancy (metrics M04)
 
 Scenarios SF-9 to SF-12. `capacity_changed` (attrs `host`, `slots`, `reachable`) is a daemon event: fanind records

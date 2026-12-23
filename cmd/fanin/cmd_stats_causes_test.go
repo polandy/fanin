@@ -40,7 +40,9 @@ func causesServer(t *testing.T, status int, body string, query *string) map[stri
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_, _ = io.WriteString(w, body)
+		if _, err := io.WriteString(w, body); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return map[string]string{envURL: srv.URL, envToken: statusToken}
@@ -61,7 +63,7 @@ func TestStatsCausesSF92(t *testing.T) {
 		if d := cmp.Diff(statsCausesWant, out); d != "" {
 			t.Errorf("output (-want +got):\n%s", d)
 		}
-		if query != "project="+projAlpha+"&range=7d" {
+		if query != "range=7d&project="+projAlpha {
 			t.Errorf("query = %q", query)
 		}
 	})

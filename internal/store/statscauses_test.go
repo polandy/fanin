@@ -13,6 +13,8 @@ import (
 const (
 	causeTask  = "c-1"
 	causeOther = "c-2"
+	retryLabel = "Retry gate"
+	retrySlug  = "retry-gate"
 )
 
 // seedCauseTask creates a task with labels in project p.
@@ -124,9 +126,9 @@ func TestAnswerAttrEA16(t *testing.T) {
 		by           model.AnsweredBy
 		want         string
 	}{
-		{"an owner option", "Retry gate", model.AnsweredByOwner, "retry-gate"},
-		{"an owner option with typed text", "Retry gate: after the fix", model.AnsweredByOwner, "retry-gate"},
-		{"a self-help option", "Retry gate", model.AnsweredByFanin, "retry-gate"},
+		{"an owner option", retryLabel, model.AnsweredByOwner, retrySlug},
+		{"an owner option with typed text", "Retry gate: after the fix", model.AnsweredByOwner, retrySlug},
+		{"a self-help option", retryLabel, model.AnsweredByFanin, retrySlug},
 		{"owner free text", "do something else", model.AnsweredByOwner, "text"},
 		{"a moved-on close", "the task moved on", model.AnsweredByFanin, ""},
 		{"answered in the pane", "answered in the pane", model.AnsweredByPane, ""},
@@ -137,7 +139,7 @@ func TestAnswerAttrEA16(t *testing.T) {
 			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "q1", TaskID: causeTask, Project: "p",
 					Kind: model.QuestionStuck, Cause: model.StopOther, Question: "p: stuck, what now?", AllowText: true,
-					Options: []model.Option{{Label: "Retry gate"}, {Label: "cancel"}}})
+					Options: []model.Option{{Label: retryLabel}, {Label: "cancel"}}})
 				if err != nil {
 					return err
 				}

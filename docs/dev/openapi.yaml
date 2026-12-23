@@ -2714,6 +2714,37 @@ paths:
                 $ref: '#/components/schemas/StatsLearn'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/causes:
+    get:
+      summary: Recurring costs against the window before
+      description: >-
+        The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+      operationId: get_stats_causes
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'The window, e.g. 24h or 7d; empty is 7d.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCauses'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
@@ -6835,6 +6866,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsLearnTask'
+    StatsCauseRow:
+      type: object
+      description: >-
+        StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+      required: [key, tasks, rate, previous_tasks, previous_rate, status]
+      properties:
+        key:
+          type: string
+        tasks:
+          type: integer
+        rate:
+          type: number
+          nullable: true
+        previous_tasks:
+          type: integer
+        previous_rate:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).'
+    StatsCauses:
+      type: object
+      description: >-
+        StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+      required: [range, project, from, to, gated, previous_gated, rows]
+      properties:
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        answers_from:
+          type: string
+          format: date-time
+          description: 'AnswersFrom is the oldest counted answer; absent while none is counted.'
+        gated:
+          type: integer
+        previous_gated:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCauseRow'
     StatsAfterWindowEdge:
       type: object
       description: >-
