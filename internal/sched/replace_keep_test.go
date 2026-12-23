@@ -275,7 +275,7 @@ func TestReplacementWaitsForACancelBetweenTheReads(t *testing.T) {
 			waits, waitErr = r.s.branchWait(ctx, r.alpha(), r.task(replR1))
 			// The second handle signals no change to the loop's store; this write does, as a real cancel would.
 			markErr = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
 				return err
 			})
 		})
