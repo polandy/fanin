@@ -6320,6 +6320,10 @@ components:
           description: 'Since is when the reason began.'
         gate:
           $ref: '#/components/schemas/Gate'
+        next_look:
+          type: string
+          format: date-time
+          description: 'NextLook is when the armed gate timer of a gating task is due; absent when none is armed.'
     Worker:
       type: object
       description: >-

@@ -111,7 +111,7 @@ func TestWhyGatePhaseST9(t *testing.T) {
 			{name: "overdue", in: -time.Second, ending: "next look: due now\n"},
 			{name: "no_timer", none: true, ending: "who acts: CI\n"},
 		} {
-			w := answer(model.GatePhaseCI, "ci")
+			w := answer(model.GatePhaseReview, "ci")
 			due := gateT0.Add(c.in)
 			if w.NextLook = &due; c.none {
 				w.NextLook = nil

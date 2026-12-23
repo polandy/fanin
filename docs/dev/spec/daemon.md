@@ -115,7 +115,9 @@ An unreachable daemon or an unknown state in the snapshot is an error with exit 
 "Gate phase"). The words are the daemon's (`word`, `sentence`); the CLI derives no phase.
 
 `GET /api/v1/tasks/{id}/why` answers a gating task with that `gate` object, and reason `gate` takes its sentence. A
-stale verdict keeps the reason's own sentence, which names both heads (SCENARIOS UI-31).
+stale verdict keeps the reason's own sentence, which names both heads (SCENARIOS UI-31). `next_look` is the due time
+of the task's first armed gate timer (`gate_retry`, `gate_wait`, `gate_settle`, `gate_poll`), absent without one: only
+the daemon knows the backoff, the poll interval and a review's re-gate.
 
 A task line is `<id>  <word>  <time>  #<pr>  <detail>`:
 
@@ -130,11 +132,12 @@ phase the CLI does not know; within a phase the oldest first. A task without `si
 `status` puts the groups under the project's line; `overview` prints one `Gate` block of all shown projects before the
 boards. An empty group, or no gating task at all, prints nothing.
 
-`why` prints, for an answer with `gate`: `<id>  <word> <time>  head <head>`, the answer's sentence, the conditions
+`why` prints, for an answer with `gate`: `<id>  <word> <time>  head <head>` (7 characters of the head), the answer's sentence, the conditions
 `up to date` (`yes`, `behind N`, `conflict`, `unknown`), `CI` (`<state>  G/T`, then ` · open: <names>` and
 ` · failed: <names>` when there are any), `review` and `merge turn` (state, `behind <task>`), then `who acts:` and
-`next look:` (`after your action` when it waits on the owner, else when fanind reads the gate again at the latest).
-Without `gate` it prints the sentence alone.
+`next look:`: `after your action` when it waits on the owner; else `at the latest in <time until next_look, rounded
+up>`, preceded by `when a check finishes, ` in `ci_runs`, or `due now` once it passed. Without `next_look` there is no
+`next look:` line. Without `gate` `why` prints the sentence alone.
 
 `$COLUMNS` is the width; unset or unreadable means no limit. A wider task line loses its detail; a wider condition row
 of `why` is cut, never before the end of its state.

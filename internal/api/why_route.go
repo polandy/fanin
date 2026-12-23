@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -26,15 +27,10 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
 				return
 			}
-			window, windowErr := doneWindow(r)
 			why, in, err := s.whyOf(r.Context(), model.TaskID(id))
-			var gate *wire.Gate
+			var view *wire.Gate
 			if err == nil && in.Task.State == model.TaskGating {
-				if windowErr != nil {
-					WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, windowErr.Error())
-					return
-				}
-				gate, err = s.gateOf(r, in.Task.ID, window)
+				view, err = s.gateOf(r, in.Task.ID)
 			}
 			switch {
 			case errors.Is(err, store.ErrNotFound):
@@ -45,10 +41,13 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusInternalServerError, wire.CodeInternal,
 					"the store could not be read: "+err.Error())
 			default:
-				out := wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence, Since: why.Since, Gate: gate}
+				out := wire.Why{ReasonCode: string(why.Code), Sentence: why.Sentence, Since: why.Since, Gate: view}
+				if view != nil {
+					out.NextLook = nextGateTimer(in.Timers)
+				}
 				// A stale verdict keeps its own sentence, which names both heads (SCENARIOS UI-31).
-				if gate != nil && why.Code == WhyGate && in.GateHead == "" {
-					out.Sentence = gate.Sentence
+				if view != nil && why.Code == WhyGate && in.GateHead == "" {
+					out.Sentence = view.Sentence
 				}
 				WriteJSON(w, http.StatusOK, out)
 			}
@@ -76,8 +75,8 @@ func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, WhyInput, err
 }
 
 // gateOf is the snapshot's gate object of task id (SCENARIOS ST-9), nil when the snapshot has none.
-func (s *Server) gateOf(r *http.Request, id model.TaskID, window time.Duration) (*wire.Gate, error) {
-	snap, err := buildSnapshot(s, r, 0, window)
+func (s *Server) gateOf(r *http.Request, id model.TaskID) (*wire.Gate, error) {
+	snap, err := buildSnapshot(s, r, 0, DefaultDoneSince)
 	if err != nil {
 		return nil, fmt.Errorf("build the gate of task %q: %w", id, err)
 	}
@@ -85,6 +84,18 @@ func (s *Server) gateOf(r *http.Request, id model.TaskID, window time.Duration) 
 		return snap.Tasks[i].Gate, nil
 	}
 	return nil, nil
+}
+
+// gateTimerKinds are the timers whose firing reads a gate again.
+var gateTimerKinds = []string{gate.TimerRetry, gate.TimerWait, gate.TimerSettle, gate.TimerPoll}
+
+// nextGateTimer is the due time of the first gate timer of timers, which are ordered by due time; nil without one.
+func nextGateTimer(timers []ArmedTimer) *time.Time {
+	i := slices.IndexFunc(timers, func(t ArmedTimer) bool { return slices.Contains(gateTimerKinds, t.Kind) })
+	if i < 0 {
+		return nil
+	}
+	return &timers[i].DueAt
 }
 
 // whyInput gathers the facts WhyOf reads about open task t; the queued wait comes from the snapshot's setWaiting.

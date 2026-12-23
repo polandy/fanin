@@ -58,7 +58,7 @@ Under each project line, and before the lanes, the gating tasks show where their
 
 ```
   needs you
-    a2  Ready for your go  12 min  #616  Ready for your go: CI 12/12 green, review ready.
+    a2  Waits for your go  12 min  #616  Green on 1a2b3c4; it merges on your go.
   gating
     a1  CI runs  7 min  #606  9/12, about 6 min; review ready
 ```
@@ -75,11 +75,11 @@ fanin why t1    # task t1 waits for the owner's answer to question q3.
 ```
 
 `fanin why <task>` prints in one sentence what holds a task, from `GET /api/v1/tasks/{id}/why` (read token), which
-answers `{reason_code, sentence, since}` and, for a gating task, `gate` (the object of the snapshot). A gating task
-prints more than the sentence:
+answers `{reason_code, sentence, since}` and, for a gating task, `gate` (the object of the snapshot) and `next_look`
+(when its armed gate timer is due). A gating task prints more than the sentence:
 
 ```
-a1  CI runs 7 min  head bb8b927...
+a1  CI runs 7 min  head bb8b927
 
 CI runs on bb8b927: 9 of 12 green, test and e2e still running.
 
@@ -92,7 +92,8 @@ who acts: CI
 next look: when a check finishes, at the latest in 30 s
 ```
 
-The sentence of reason `gate` is the gate's own; after a new head it still names the old and the new one. The first reason that applies wins:
+The `next look` line is missing when no gate timer is armed. The sentence of reason `gate` is the gate's own; after a
+new head it still names the old and the new one. The first reason that applies wins:
 
 1. `terminal`: the task is done or canceled.
 2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,

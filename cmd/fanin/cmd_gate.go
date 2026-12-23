@@ -20,10 +20,12 @@ import (
 const (
 	gateTitle    = "Gate"
 	gateNeedsYou = "needs you"
-	gateGating   = "gating"
+	gateGating   = string(model.TaskGating)
 	// gateLabelWidth aligns the values of the condition rows of fanin why.
 	gateLabelWidth = 13
 	envColumns     = "COLUMNS"
+	// gateHeadLen is how much of a head is shown, as the gate sentences show it.
+	gateHeadLen = 7
 )
 
 // cliGateClock dates the age of a gate phase; tests replace it.
@@ -155,7 +157,7 @@ func renderWhyGate(id string, w wire.Why, now time.Time, width int) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "%s%s%s %s", id, fieldSpacer, g.Word, gateAge(now, g.Since))
 	if g.Head != "" {
-		sb.WriteString(fieldSpacer + "head " + g.Head)
+		sb.WriteString(fieldSpacer + "head " + g.Head[:min(len(g.Head), gateHeadLen)])
 	}
 	fmt.Fprintf(&sb, "\n\n%s\n\n", w.Sentence)
 	row := func(label, state, rest string) {
@@ -189,20 +191,34 @@ func renderWhyGate(id string, w wire.Why, now time.Time, width int) string {
 		ahead = fieldSpacer + "behind " + g.Turn.Ahead
 	}
 	row("merge turn", g.Turn.State, ahead)
-	fmt.Fprintf(&sb, "\nwho acts: %s\nnext look: %s\n", cmp.Or(gateActors[g.WaitsOn], g.WaitsOn), nextLook(g))
+	fmt.Fprintf(&sb, "\nwho acts: %s\n", cmp.Or(gateActors[g.WaitsOn], g.WaitsOn))
+	if next := nextLook(g, w.NextLook, now); next != "" {
+		fmt.Fprintf(&sb, "next look: %s\n", next)
+	}
 	return sb.String()
 }
 
-// nextLook says when fanind looks at the gate again at the latest.
-func nextLook(g wire.Gate) string {
-	latest := func(d time.Duration) string { return fmt.Sprintf("at the latest in %d s", int(d.Seconds())) }
-	switch {
-	case g.WaitsOn == gate.WaitsOnOwner:
+// nextLook says when fanind looks at the gate again at the latest; empty when no timer says.
+func nextLook(g wire.Gate, due *time.Time, now time.Time) string {
+	if g.WaitsOn == gate.WaitsOnOwner {
 		return "after your action"
-	case model.GatePhase(g.Phase) == model.GatePhaseCI:
-		return "when a check finishes, " + latest(gate.WatchInterval)
-	case model.GatePhase(g.Phase) == model.GatePhaseUnreadable:
-		return latest(gate.RetryInterval)
 	}
-	return latest(gate.WatchInterval)
+	if due == nil {
+		return ""
+	}
+	left := due.Sub(now)
+	if left <= 0 {
+		return "due now"
+	}
+	unit := time.Second
+	if left >= time.Minute {
+		unit = time.Minute
+	}
+	// Rounded up, so the line stays an upper bound.
+	left = (left + unit - 1).Truncate(unit)
+	latest := "at the latest in " + gateAge(now, now.Add(-left))
+	if model.GatePhase(g.Phase) == model.GatePhaseCI {
+		return "when a check finishes, " + latest
+	}
+	return latest
 }
