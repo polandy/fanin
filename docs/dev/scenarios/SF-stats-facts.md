@@ -444,3 +444,10 @@
   other projects' tokens and runs out. The Stats view's Routing card shows both splits.
 - Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).
+
+**SF-88**
+- An archived task keeps where it came from: its tombstone records `origin`, the first that matches of `fix` (fix
+  lane), `follow_up` (label `learn` or `verify-maintain`, or a title that starts with `follow-up: `) and `planned`
+  (everything else). A tombstone without one reads as `follow_up` with that title, else as unknown, never as
+  `planned`; a value outside these is a corrupt store error naming the table and the id.
+- Source: owner task fanin-1544. Test: `internal/store/origin_test.go`. Mark: CHANGES (new).
