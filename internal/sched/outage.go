@@ -203,7 +203,7 @@ func (s *Scheduler) regateOutage(ctx context.Context, p config.Project, id model
 	if err != nil {
 		return err
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if task.State != model.TaskGating || !ok {
 		return nil
 	}

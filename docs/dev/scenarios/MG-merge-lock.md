@@ -500,8 +500,8 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/sched/gate_go_again_test.go`. Mark: NEW.
 
 **MG-40**
-- Given: a gating task whose newest run reported something other than `done_pr` (e.g. `blocked`) while another run of
-  the task reported the PR.
+- Given: a gating task whose newest run reported something other than `done_pr` that a green gate answers (e.g.
+  `blocked` with `verify_red_outside_diff`) while another run of the task reported the PR.
 - Then: once the gate is green, or on the owner's go, that PR merges exactly once, after the gate was read again under
   the merge lock; no second `gated` question opens. A red second read merges nothing and sends the worker back (MG-2).
 - A PR that fanind opened for a pushed branch (GT-1) is in the task only, not in a run's result: it merges in the same
@@ -510,3 +510,19 @@ These scenarios cover how merges are serialised and what happens after one.
   step fails with `ErrNoMergePR`.
 - Source: owner task fanin-1234 (a green PR never merged, and the go changed nothing). Test:
   `internal/sched/merge_serial_test.go`, `internal/sched/open_pushed_test.go`. Mark: NEW.
+
+**MG-41**
+- Given: a gating PR task whose newest run reported `blocked` with `needs_decision`, `needs_secret`, `env_broken` or no
+  reason, e.g. after a head move put the task into the gate.
+- Then: the PR never merges on a green gate: the task goes to `needs_owner` with the worker's text and one question, at
+  once, or with the green verdict when a gate read, review, check or merge was in flight. A held merge that starts
+  again and a go given meanwhile ask the same and merge nothing. A newer `done_pr` ends the block.
+- Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
+
+**MG-42**
+- Given: a gating task whose own PR (`tasks.pr`) is not the one a `done_pr` of its runs names, e.g. an earlier run
+  reported another PR whose gate never started.
+- Then: only the task's own PR is gated and merged, also on a gate timer. Without a `tasks.pr` an older run's `done_pr`
+  merges nothing.
+- Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`,
+  `internal/sched/open_pushed_test.go`. Mark: NEW.

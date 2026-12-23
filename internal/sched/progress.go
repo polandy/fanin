@@ -284,7 +284,7 @@ func (s *Reconciler) reconcileGaps(ctx context.Context, p config.Project, t mode
 	if err := s.host.adoptLate(ctx, p, t, runs); err != nil {
 		return err
 	}
-	if err := s.host.adoptReportedLate(ctx, p, t, runs, asked); err != nil {
+	if moved, err := s.host.adoptReportedLate(ctx, p, t, runs, asked); moved || err != nil {
 		return err
 	}
 	g := s.gapsOf(t, runs, timers, asked, leased)

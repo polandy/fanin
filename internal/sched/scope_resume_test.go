@@ -355,14 +355,15 @@ func TestGatingTaskLateResult(t *testing.T) {
 		run := r.gatingLate(model.Result{Kind: model.ResultDonePR, PR: prSecond})
 		r.advance(ReconcileEvery)
 		r.until(func() bool { late, _ := r.reconciledLate(); return late == 1 })
-		r.drained()
+		r.quiet()
+		r.noBackground()
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, ReconcileLateAsked) || !strings.Contains(got, "#43") ||
 			!strings.Contains(got, "#42") {
 			t.Errorf("task detail = %q, want the question to name #43 and the task's own #42", got)
 		}
-		r.armGateTimer("a1")
 		r.advance(ReconcileEvery)
-		r.drained()
+		r.quiet()
+		r.noBackground()
 		if got := r.task("a1"); got.State != model.TaskNeedsOwner || got.PR != prNumber {
 			t.Errorf("a1 = %s with #%d, want %s with #%d", got.State, got.PR, model.TaskNeedsOwner, prNumber)
 		}
@@ -386,7 +387,7 @@ func TestGatingTaskLateResult(t *testing.T) {
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
 		var err error
 		r.onLoop(func(ctx context.Context) {
-			err = r.s.adoptReportedLate(ctx, r.alpha(), task, runs, false)
+			_, err = r.s.adoptReportedLate(ctx, r.alpha(), task, runs, false)
 		})
 		if err == nil || !strings.Contains(err.Error(), "injected fault") {
 			t.Errorf("adoptReportedLate = %v, want the store's error", err)
@@ -406,6 +407,17 @@ func lateStepRig(t *testing.T) (*mergeRig, func() model.Run) {
 
 // see SCENARIOS SC-40
 func TestGatingTaskLateResultFaults(t *testing.T) {
+	t.Run("SC-40_each_unreadable_or_unwritable_store_call_of_the_question_about_another_PR_fails_the_pass", func(t *testing.T) {
+		n := stepSweep(t, func(t *testing.T) (*mergeRig, func() model.Run) {
+			r := prRig(t, guardConfig())
+			return r, func() model.Run { return r.gatingLate(model.Result{Kind: model.ResultDonePR, PR: prSecond}) }
+		}, func(r *mergeRig, ctx context.Context, a swept) error {
+			return r.s.reconcileGaps(ctx, r.alpha(), a.task, a.runs, nil, false, false)
+		})
+		if n < 4 {
+			t.Errorf("store calls = %d, want the lease and event reads, the move and its record", n)
+		}
+	})
 	t.Run("SC-40_each_unreadable_or_unwritable_store_call_of_the_adoption_fails_the_pass", func(t *testing.T) {
 		n := stepSweep(t, lateStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.reconcileGaps(ctx, r.alpha(), a.task, a.runs, nil, false, false)

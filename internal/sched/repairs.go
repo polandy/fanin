@@ -278,7 +278,7 @@ func (s *Reconciler) driveMergeError(ctx context.Context, p config.Project, t mo
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileMergeError); err != nil || !ok {
 		return err
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		delete(s.host.mergeErrs(), t.ID)
 		if err := s.recordReconciled(ctx, p, t.ID, "", ReconcileMergeError, nil); err != nil {
@@ -360,7 +360,7 @@ func (s *Reconciler) repairNoGate(ctx context.Context, p config.Project, t model
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
 		return err
 	}
-	if run, pr, ok := gatedPR(runs); ok {
+	if run, pr, ok := gatedPR(t, runs); ok {
 		if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
 			if leaseRefused(err) {
 				return errRepairRefused

@@ -108,8 +108,9 @@ func checkMergeDeps(d Deps) error {
 	return nil
 }
 
-// startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger,
-// merges nothing. regate, or a newest result other than done_pr, reads the gate again under the lock (SCENARIOS MG-40).
+// startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger, merges nothing,
+// and a standing block asks the owner instead (SCENARIOS MG-41). regate, or a newest result that is no done_pr of
+// that PR, reads the gate again under the lock (SCENARIOS MG-40).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
@@ -137,11 +138,14 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if task.State != model.TaskGating {
 		return nil
 	}
+	if run, ok := standingBlock(runs); ok && task.Shape == model.ShapePR {
+		return s.host.askBlocked(ctx, p, run)
+	}
 	run, pr, ok := mergePR(task, runs)
 	if !ok {
 		return s.noMergePR(ctx, p, id, runs)
 	}
-	regate = regate || !holdsPR(run)
+	regate = regate || !holdsPR(run) || run.Result.PR != pr
 	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
 }
 

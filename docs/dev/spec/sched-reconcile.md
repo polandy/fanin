@@ -85,7 +85,7 @@ transaction with the repair where the repair is a store write:
   armed one limit from now (`working run without its stall or timeout timer: armed again`).
 - A gating task with a gate wait in progress, no gate turn, held merge or live activity lease (a pre-go check,
   merge or review), and no gate timer: the gate is read in the same pass (`gate wait without a gate read: gate
-  read again`). The PR is the one the newest `done_pr` result of the task's runs names, so a later run without a
+  read again`). The PR is the task's own (`tasks.pr`, MG-42) once a run reported a `done_pr`, so a later run without a
   result neither strands the task nor leaves a fired gate timer without a read. A task with no such result is
   never left silent, when its gate timer fires or after a restart (SP-21): when a run reported `pushed` or the newest
   has no result, the gate of the task's own PR is read (MG-40). Without such a PR a latest `blocked` result asks the
@@ -119,9 +119,10 @@ transaction with the repair where the repair is a store write:
   it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
   reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
 - A gating task in the same position (SC-40), e.g. a run that reported `blocked` and whose PR head moved the task into
-  the gate: a late `done_pr` with its `pr` attr is adopted in the same way, once, and the gate goes on. The owner is
-  never asked for a late result of a gating task: any other kind changes nothing and records nothing. While the task
-  has an open question the late result waits; the pass after the answer adopts it.
+  the gate: a late `done_pr` for the task's own PR (`tasks.pr`) is adopted in the same way, once, and the gate goes
+  on. One that names another PR, or none, is never adopted: the task goes to `needs_owner` with one question that names
+  both PRs, and nothing merges. Any other kind changes nothing and records nothing. While the task has an open question,
+  or a gate read, review, check or merge in flight, the late result waits for a later pass.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.

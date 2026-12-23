@@ -15,6 +15,9 @@ import (
 // ResumeAdoptDetail is the run_state detail of a reported run sent back to work to take its late done_pr.
 const ResumeAdoptDetail = "late done_pr adopted"
 
+// lateOtherPR ends the question about a late done_pr that names a PR a gating task does not own.
+const lateOtherPR = ": it names #%d, the task's PR is #%d"
+
 // lateReport is a result a reported run sent after its report: its kind, its PR and the seq of its late_result.
 type lateReport struct {
 	kind model.ResultKind
@@ -56,44 +59,53 @@ func adoptReported(ctx context.Context, tx *store.Tx, id model.RunID, pr int) er
 }
 
 // adoptReportedLate is the safety net for a running or gating task whose live run is reported, no question is open
-// and a late result came after the report: a done_pr is adopted, anything else asks the owner of a running
-// task once and is left alone on a gating one (SCENARIOS SC-20, SC-40).
+// and a late result came after the report: a done_pr is adopted, on a gating task only for the task's own PR; any
+// other done_pr, and another kind on a running task, asks the owner once (SCENARIOS SC-20, SC-40).
+// asked then ends the pass for the task: the move took its timers.
 func (s *Scheduler) adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run,
-	asked bool) error {
-	if asked || t.State != model.TaskRunning && t.State != model.TaskGating || len(runs) == 0 {
-		return nil
+	open bool) (asked bool, err error) {
+	if open || t.State != model.TaskRunning && t.State != model.TaskGating || len(runs) == 0 {
+		return false, nil
 	}
 	run := runs[len(runs)-1]
 	if run.State != model.RunReported {
-		return nil
+		return false, nil
 	}
 	late, err := s.lateOfReport(ctx, run)
 	if err != nil || late.kind == "" {
-		return err
+		return false, err
 	}
 	adopt := late.kind == model.ResultDonePR && late.pr > 0
-	if t.State == model.TaskGating && !adopt {
-		return nil
+	what := fmt.Sprintf("%s (%s)", run.ID, late.kind)
+	if t.State == model.TaskGating {
+		if late.kind != model.ResultDonePR {
+			return false, nil
+		}
+		if busy, err := s.turnInFlight(ctx, t.ID); busy || err != nil {
+			return false, err // the next pass decides
+		}
+		if adopt = adopt && late.pr == t.PR; !adopt {
+			what += fmt.Sprintf(lateOtherPR, late.pr, t.PR)
+		}
 	}
 	evs, err := s.d.Store.Events(ctx, t.ID)
 	if err != nil {
-		return fmt.Errorf("sched: read the events of %s: %w", t.ID, err)
+		return false, fmt.Errorf("sched: read the events of %s: %w", t.ID, err)
 	}
 	for _, ev := range evs {
 		if ev.Type == model.EventReconciled && ev.RunID == run.ID && ev.Seq > late.seq && isLateReason(ev.Detail) {
-			return nil
+			return false, nil
 		}
 	}
-	what := fmt.Sprintf("%s (%s)", run.ID, late.kind)
 	if adopt {
-		return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAdopted+what, func(ctx context.Context, tx *store.Tx) error {
+		return false, s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAdopted+what, func(ctx context.Context, tx *store.Tx) error {
 			return adoptReported(ctx, tx, run.ID, late.pr)
 		})
 	}
 	if err := s.askOwner(ctx, p, run, model.StopOther, ReconcileLateAsked+what); err != nil {
-		return err
+		return false, err
 	}
-	return s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAsked+what, nil)
+	return true, s.recordReconciled(ctx, p, t.ID, run.ID, ReconcileLateAsked+what, nil)
 }
 
 // pendingScopeAnswer is the run's newest answered scope question when its answer came after the run's last report,

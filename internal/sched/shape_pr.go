@@ -42,13 +42,20 @@ const (
 	ConflictNudges = 1
 )
 
-// finishPR ends or gates a running PR task by its reported result; other tasks are left alone.
+// finishPR ends or gates a running PR task by its reported result and asks about a block reported while it gates;
+// other tasks are left alone.
 func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	if task.Shape != model.ShapePR || (task.State != model.TaskRunning && task.State != model.TaskNeedsOwner) {
+	if task.Shape != model.ShapePR {
+		return nil
+	}
+	if task.State == model.TaskGating {
+		return s.blockedReported(ctx, p, task.ID)
+	}
+	if task.State != model.TaskRunning && task.State != model.TaskNeedsOwner {
 		return nil
 	}
 	run, err := s.d.Store.Run(ctx, ev.RunID)
@@ -202,6 +209,9 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 	}
 	if res.Verdict == gate.Red {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
+	}
+	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
+		return err
 	}
 	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
 		return err

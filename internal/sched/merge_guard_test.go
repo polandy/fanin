@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -166,6 +167,30 @@ func TestStandingBlockNeverMerges(t *testing.T) {
 	})
 }
 
+// see SCENARIOS MG-41
+func TestStandingBlock(t *testing.T) {
+	blocked := func(reason model.BlockedReason) *model.Result {
+		return &model.Result{Kind: model.ResultBlocked, Reason: reason}
+	}
+	for _, c := range []struct {
+		name string
+		runs []model.Run
+		want bool
+	}{
+		{"MG-41_no_run", nil, false},
+		{"MG-41_no_result", []model.Run{{ID: "r1"}}, false},
+		{"MG-41_a_red_check_outside_the_diff_is_answered_by_green", []model.Run{{ID: "r1", Result: blocked(model.ReasonVerifyRedOutsideDiff)}}, false},
+		{"MG-41_a_block_without_a_reason_stands", []model.Run{{ID: "r1", Result: blocked("")}}, true},
+		{"MG-41_a_newer_done_pr_ends_the_block", []model.Run{{ID: "r1", Result: blocked(model.ReasonNeedsSecret)}, {ID: "r2", Result: &donePR}}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, got := standingBlock(c.runs); got != c.want {
+				t.Errorf("standingBlock = %t, want %t", got, c.want)
+			}
+		})
+	}
+}
+
 // see SCENARIOS MG-42
 func TestMergesTheGatedPR(t *testing.T) {
 	pushed := model.Result{Kind: model.ResultPushed, Branch: headBranch}
@@ -211,4 +236,53 @@ func TestMergesTheGatedPR(t *testing.T) {
 			t.Errorf("verdicts = %q, want one, on #42", got)
 		}
 	})
+}
+
+// see SCENARIOS MG-41, MG-42
+func TestMergeGuardFaults(t *testing.T) {
+	// report stores the block in the swept step itself, so no earlier step has asked about it.
+	report := func(r *mergeRig, ctx context.Context, a swept) error {
+		return r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunResult(ctx, a.run.ID, blockedFor(model.ReasonNeedsSecret))
+		})
+	}
+	for _, c := range []struct {
+		name string
+		step loopStep
+	}{
+		{"MG-41_a_report_during_the_gate", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := report(r, ctx, a); err != nil {
+				return err
+			}
+			return r.s.finishPR(ctx, r.alpha(), model.Event{TaskID: "a1", RunID: a.run.ID})
+		}},
+		{"MG-41_a_merge_start", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := report(r, ctx, a); err != nil {
+				return err
+			}
+			return r.s.startMerge(ctx, r.alpha(), "a1", false)
+		}},
+		{"MG-41_a_green_gate", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := report(r, ctx, a); err != nil {
+				return err
+			}
+			return r.s.gatedPR(ctx, r.alpha(), a.run, a.task, model.GateVerdict{PR: prNumber, Head: headFirst},
+				gate.Result{Verdict: gate.Green, Head: headFirst}, nil, nil)
+		}},
+		{"MG-42_a_second_read_of_the_gate", func(r *mergeRig, ctx context.Context, a swept) error {
+			return r.s.readAgain(ctx, r.alpha(), a.run, prNumber, false)
+		}},
+		{"MG-42_a_recheck_of_a_stuck_green", func(r *mergeRig, ctx context.Context, _ swept) error {
+			return r.s.recheckGreen(ctx, r.alpha(), "a1", model.GateVerdict{PR: prNumber, Head: headFirst})
+		}},
+		{"MG-42_a_review_pause", func(r *mergeRig, ctx context.Context, a swept) error {
+			return r.s.pauseReview(ctx, r.alpha(), a.run, model.StopOther, "paused by the test")
+		}},
+	} {
+		t.Run(c.name+"_fails_on_each_unreadable_or_unwritable_store_call", func(t *testing.T) {
+			if n := stepSweep(t, pendingStepRig, c.step); n == 0 {
+				t.Fatal("the step made no store call")
+			}
+		})
+	}
 }
