@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Costs · Report · fanin</title>
+<style>
+:root{color-scheme:light dark;
+--bg:#fafafa;--card:#fff;--overlay:#fff;--fg:#1a1a1a;--muted:#5f636b;--line:#d8d8d8;--line-strong:#868b94;
+--accent:#2557d6;--accent-bg:#e7eefc;--ok:#15803d;--ok-fg:#12733f;--warn:#b45309;--bad:#b91c1c;
+--you:#8a5000;--you-bg:#fff1d6;--auto:#4a5568;--auto-bg:#eceef2;--bad-bg:#fde3e3;--ok-bg:#def5e6;
+--pal-blue:#2f5bd8;--pal-amber:#b87309;--pal-violet:#8a46d9;--pal-teal:#0f8a7e;--pal-rose:#d1365a;
+--scrim:rgba(10,12,16,.45);--shadow-2:0 10px 30px rgba(0,0,0,.25);--mark:#12141a;--brand-amber:#e8930c;
+--font:system-ui,sans-serif;--fs-meta:12px;--fs-sec:13px;--fs-body:15px;--fs-title:18px;--fs-display:24px;--lh:1.45;
+--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--r-1:6px;--r-2:10px;--r-3:14px;--target:44px;--bar-h:52px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14161a;--card:#1d2026;--overlay:#272c35;--fg:#e8e8e8;--muted:#a3a9b1;--line:#333842;--line-strong:#7a8294;--accent:#8fb0ff;--accent-bg:#1c2a4a;--ok:#6fcf97;--ok-fg:#6fdc9b;--warn:#f0a04b;--bad:#ff8a8f;--you:#ffc565;--you-bg:#3a2a0c;--auto:#b4bcc9;--auto-bg:#262b34;--bad-bg:#3d1a1d;--ok-bg:#143222;--pal-blue:#7ea2ff;--pal-amber:#e6a43a;--pal-violet:#b98af5;--pal-teal:#3cc4b4;--pal-rose:#f07592;--mark:#eceef2;--brand-amber:#ffb020;--shadow-2:0 10px 30px rgba(0,0,0,.55)}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14161a;--card:#1d2026;--overlay:#272c35;--fg:#e8e8e8;--muted:#a3a9b1;--line:#333842;--line-strong:#7a8294;--accent:#8fb0ff;--accent-bg:#1c2a4a;--ok:#6fcf97;--ok-fg:#6fdc9b;--warn:#f0a04b;--bad:#ff8a8f;--you:#ffc565;--you-bg:#3a2a0c;--auto:#b4bcc9;--auto-bg:#262b34;--bad-bg:#3d1a1d;--ok-bg:#143222;--pal-blue:#7ea2ff;--pal-amber:#e6a43a;--pal-violet:#b98af5;--pal-teal:#3cc4b4;--pal-rose:#f07592;--mark:#eceef2;--brand-amber:#ffb020;--shadow-2:0 10px 30px rgba(0,0,0,.55)}
+@media (max-width:1099px){:root{--fs-meta:.8125rem;--fs-sec:.875rem;--fs-body:1rem;--fs-title:1.25rem;--fs-display:1.5rem}}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs-body)/var(--lh) var(--font);overflow-wrap:anywhere}
+a{color:var(--accent)}button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3,h4,p,dl,dd,dt,ul,ol{margin:0;padding:0}ul,ol{list-style:none}h1{font-size:var(--fs-display);line-height:1.2}h2{font-size:var(--fs-title);line-height:1.3}h3{font-size:var(--fs-body);line-height:1.3}
+.muted{color:var(--muted)}.meta{font-size:var(--fs-meta);color:var(--muted)}.sec{font-size:var(--fs-sec)}.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mk{background:var(--card);border-bottom:1px dashed var(--line-strong);padding:0 12px;font-size:var(--fs-sec)}
+.mk summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted)}
+.mk .g{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.mk .g b{min-width:64px}
+.mk a{min-height:44px;min-width:44px;padding:4px 10px;border:1px solid var(--line-strong);border-radius:var(--r-1);background:var(--card);text-decoration:none;color:var(--fg);display:inline-flex;align-items:center;justify-content:center}
+.mk a[aria-current]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.top{background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--sp-2);padding:6px var(--sp-3);min-height:56px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;color:var(--fg);min-height:var(--target)}
+.logo i{width:22px;height:22px;border-radius:6px;background:var(--mark);position:relative;flex:none}.logo i:after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:var(--brand-amber);border:2px solid var(--card)}
+.live{font-size:var(--fs-meta);color:var(--ok-fg);display:flex;align-items:center;gap:5px;white-space:nowrap}.live:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}.live.off{color:var(--bad)}.live.load{color:var(--muted)}
+.top nav{display:none;gap:4px;margin-left:var(--sp-4)}.grow{flex:1;min-width:0}
+main{padding:0 var(--sp-3) 96px;max-width:1360px;margin:0 auto}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:35;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr)}
+.tabs a,.top nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;text-decoration:none;color:var(--muted);font-size:var(--fs-sec);font-weight:600;position:relative}
+.tabs a[aria-current],.top nav a[aria-current]{color:var(--accent)}.tabs a[aria-current]:before{content:"";position:absolute;top:0;left:20%;right:20%;height:3px;background:var(--accent)}
+.banner{background:var(--bad-bg);color:var(--bad);padding:0 var(--sp-3);display:flex;gap:var(--sp-3);align-items:center;font-size:var(--fs-sec);min-height:44px;position:fixed;left:0;right:0;bottom:56px;z-index:34}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-3);min-width:0}
+.btn{min-height:var(--target);min-width:var(--target);padding:0 14px;border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--card);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:var(--fg);gap:6px;font-size:var(--fs-sec)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}:root[data-theme=dark] .btn.pri{color:#0d1424}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .btn.pri{color:#0d1424}}
+.btn.quiet{border-color:transparent;color:var(--accent);background:none}.btn:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-bg)}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-size:var(--fs-meta);font-weight:600;white-space:nowrap;background:var(--auto-bg);color:var(--auto)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.ok{background:var(--ok-bg);color:var(--ok-fg)}.pill.you{background:var(--you-bg);color:var(--you)}
+.pill.hyp{background:none;border:1px dashed var(--line-strong);color:var(--muted)}
+/* crumbs + head */
+.crumbs{display:flex;align-items:center;height:44px;overflow:hidden;font-size:var(--fs-sec);white-space:nowrap;margin-top:4px}
+.crumbs a,.crumbs span.here{display:inline-flex;align-items:center;min-height:44px;min-width:44px;text-decoration:none;font-weight:600;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.crumbs a{justify-content:flex-start}.crumbs span.here{color:var(--fg);min-width:0;display:block;line-height:44px}.crumbs i{font-style:normal;color:var(--muted);padding:0 6px;flex:none}
+.crumbs a.first{flex:none}
+.ph1{display:flex;align-items:center;gap:var(--sp-2);height:44px;overflow:hidden}.ph1 h1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.sub1{height:22px;line-height:22px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-sec);color:var(--muted)}
+/* range bar */
+.rb{position:sticky;top:0;z-index:30;background:var(--bg);margin:0 calc(-1*var(--sp-3));padding:4px var(--sp-3);border-bottom:1px solid var(--line);display:flex;gap:4px;align-items:center;height:var(--bar-h)}
+.rb .btn{padding:0 10px}.rb .step{width:44px;padding:0;font-size:20px;flex:none}
+.rb .lab{flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:0;line-height:1.15;padding:2px 10px;overflow:hidden}
+.rb .lab b{white-space:nowrap}.rb .lab small{font-size:var(--fs-meta);color:var(--muted);font-weight:500;white-space:nowrap}
+.rb .cmpb{flex:none;max-width:42%;overflow:hidden;white-space:nowrap}.rb .cmpb span{overflow:hidden;text-overflow:ellipsis}
+.rb .chips{display:none}
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:40}#scrim{z-index:45}.rb.has-panel{z-index:46}
+.panel,.sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--overlay);border-radius:var(--r-3) var(--r-3) 0 0;box-shadow:var(--shadow-2);padding:var(--sp-3) var(--sp-3) var(--sp-4);max-height:88vh;overflow-y:auto;display:grid;gap:var(--sp-3);grid-template-columns:minmax(0,1fr)}
+.panel h2,.sheet h2{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pre{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.opt{display:flex;gap:10px;align-items:center;min-height:var(--target);padding:4px 0;border-top:1px solid var(--line);cursor:pointer;font-size:var(--fs-sec)}.opt:first-of-type{border-top:0}
+.opt input{width:20px;height:20px;margin:0;flex:none;accent-color:var(--accent)}
+/* sections */
+.sect{margin-top:var(--sp-4)}.sect>h2{display:flex;align-items:center;gap:6px;min-height:44px}.sect>h2 .grow{font:inherit}
+.q{font-size:var(--fs-sec);color:var(--muted);margin:-6px 0 8px;min-height:20px}
+.help{width:44px;height:44px;border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0;border-radius:50%}
+.help i{font-style:normal;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-strong);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;color:var(--muted)}
+.tip{position:fixed;z-index:60;background:var(--overlay);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--shadow-2);padding:10px 12px;font-size:var(--fs-sec);width:min(340px,calc(100vw - 24px))}
+.tip b{display:block;margin-bottom:2px}
+.g2{display:grid;gap:var(--sp-3);grid-template-columns:minmax(0,1fr)}
+/* answer */
+.ans{border-left:6px solid var(--accent)}
+.ans .say{font-size:var(--fs-title);line-height:1.35;font-weight:600;min-height:calc(1.35em*6)}@media (min-width:400px){.ans .say{min-height:calc(1.35em*5)}}
+.ans .say b{font-variant-numeric:tabular-nums}
+.cells{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2);margin-top:var(--sp-2)}
+.cell{border:1px solid var(--line);border-radius:var(--r-2);padding:8px 10px;min-width:0;height:96px;overflow:hidden;display:flex;flex-direction:column}
+.cell .l{font-size:var(--fs-meta);color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:18px;line-height:18px}
+.cell b{font-size:20px;line-height:28px;height:28px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell .s{font-size:var(--fs-meta);color:var(--muted);line-height:17px;height:34px;overflow:hidden}
+.cell.fc{height:114px}
+.cell .s.better{color:var(--ok-fg)}.cell .s.worse{color:var(--bad)}
+.cell.hyp{border-style:dashed}
+.hypline{margin-top:var(--sp-2);border:1px dashed var(--line-strong);border-radius:var(--r-2);padding:8px 10px;font-size:var(--fs-sec);min-height:76px;display:flex;gap:8px;align-items:center}
+.hypline p{flex:1;min-width:0}
+.mm{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--auto-bg);margin-top:auto}
+.mm i{display:block;height:100%}.mm .f{background:var(--accent)}.mm .t{background:var(--warn)}.mm .r{background:var(--accent);opacity:.35}.mm .e{background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 5px)}
+/* made of */
+.stk{display:flex;height:22px;border-radius:5px;overflow:hidden;background:var(--auto-bg);margin:6px 0 4px}.stk i{display:block;height:100%;min-width:2px}
+.row{display:grid;grid-template-columns:14px minmax(0,1fr) auto 20px;gap:8px;align-items:center;min-height:52px;padding:4px 0;border-top:1px solid var(--line);text-decoration:none;color:var(--fg);font-size:var(--fs-sec);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;cursor:pointer}
+.row.static{cursor:default}.row .sw{width:12px;height:12px;border-radius:3px}
+.row .n{min-width:0;display:flex;flex-direction:column}.row .n b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.row .n small{font-size:var(--fs-meta);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .v{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;flex-direction:column}.row .v small{font-weight:500;font-size:var(--fs-meta);color:var(--muted)}
+.row .ch{color:var(--muted);font-size:20px;text-align:center}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}.sw.fee{background:var(--accent)}.sw.fee2{background:var(--pal-teal)}.sw.fee3{background:var(--pal-violet)}.sw.fee4{background:var(--pal-rose)}
+.sw.ontop{background:repeating-linear-gradient(45deg,var(--warn) 0 2px,transparent 2px 5px);border:1.5px solid var(--warn)}
+.sw.hyp{background:none;border:1.5px dashed var(--line-strong)}.sw.unk{background:repeating-linear-gradient(45deg,var(--line-strong) 0 1px,transparent 1px 4px);border:1px solid var(--line-strong)}
+.foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:6px;min-height:44px}
+/* charts */
+.chartc>h2.bh{height:3.9em;overflow:hidden;align-items:flex-start}.chartc>.meta{height:3.9em;overflow:hidden}
+.chartc.hyp{border-style:dashed}.mo{min-height:calc(22px + 10px + 52px*7 + 56px + 44px)}@media (min-width:700px){.chartc>h2.bh{height:2.6em}.chartc>.meta{height:2.6em}}
+.cv{height:170px;position:relative;outline-offset:2px;border-radius:6px;touch-action:pan-y;-webkit-user-select:none;user-select:none;cursor:crosshair}
+.cv svg{display:block;position:absolute;inset:0;width:100%;height:100%}
+.cv text{font-size:11px;fill:var(--muted);font-family:var(--font)}.cv text.hl{paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.cv .gl{stroke:var(--line);stroke-width:1}.cv .ax{stroke:var(--line-strong)}.cv .band{fill:var(--accent-bg)}.cv .cband{fill:none;stroke:var(--line-strong);stroke-dasharray:3 3}
+.cv .bf{fill:var(--accent)}.cv .bt{fill:url(#hatchTop);stroke:var(--warn);stroke-width:1}.cv .part{opacity:.45}.cv .cur{stroke:var(--fg);stroke-width:1.2}
+.cv .na{fill:url(#hatchNa)}.cv .hv{fill:none;stroke:var(--fg);stroke-width:1.4;stroke-dasharray:4 3;opacity:.8}.cv .hd{fill:var(--card);stroke:var(--fg);stroke-width:1.4}
+.rd{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px;margin:8px 0 0;font-size:var(--fs-sec);font-variant-numeric:tabular-nums}
+.rd>div{min-width:0}.rd dt,.rd dd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rd dt{font-size:var(--fs-meta);color:var(--muted);height:18px;line-height:18px}.rd dd{height:22px;line-height:22px;font-weight:600}
+.rd .w{grid-column:1/-1}.rd .w dd{font-weight:700}
+.rd .cat{grid-column:1/-1;display:grid;grid-template-columns:14px minmax(0,1fr) 7.5em;gap:8px;align-items:center;height:24px}.rd .cat dt{font-size:var(--fs-sec);color:var(--fg);height:24px;line-height:24px}.rd .cat dd{text-align:right;height:24px;line-height:24px}
+.leg{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:var(--fs-meta);color:var(--muted);min-height:20px;margin-top:4px}.leg span{display:inline-flex;align-items:center;gap:4px}.leg i{width:10px;height:10px;border-radius:2px;display:inline-block}
+/* table */
+.ctl{display:grid;gap:6px;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg .btn{padding:0 10px}
+.seg.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.lst{min-height:calc(60px*10)}
+.lr{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(18px,auto);gap:2px 8px;align-items:center;height:60px;border-top:1px solid var(--line);text-decoration:none;color:var(--fg);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;padding:0;cursor:pointer;font-size:var(--fs-sec);overflow:hidden}
+.lr.static{cursor:default}.lr:hover:not(.static){background:var(--accent-bg)}
+.lr .n{min-width:0;display:flex;flex-direction:column;gap:3px}.lr .n b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr .n small{font-size:var(--fs-meta);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lr .bar{display:block;height:6px;border-radius:3px;background:var(--auto-bg);overflow:hidden}.lr .bar i{display:block;height:100%;background:var(--accent);border-radius:3px}
+.lr.hypv .bar i{background:repeating-linear-gradient(90deg,var(--line-strong) 0 4px,transparent 4px 7px)}
+.lr .v{text-align:right;display:flex;flex-direction:column;white-space:nowrap;font-variant-numeric:tabular-nums}.lr .v b{font-weight:700}.lr .v small{font-size:var(--fs-meta);color:var(--muted)}
+.lr .v small.better{color:var(--ok-fg)}.lr .v small.worse{color:var(--bad)}
+.lr .ch{color:var(--muted);font-size:20px;text-align:center}
+.lr.tot{border-top:2px solid var(--line-strong);cursor:default}.lr.tot .n b{font-weight:700}
+.lr .c2{display:none}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 12px;font-size:var(--fs-sec)}.kv dd{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-sec);overflow-wrap:normal}th,td{text-align:right;padding:8px 6px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}thead th{border-top:0;color:var(--muted);font-weight:600;font-size:var(--fs-meta)}tbody th{font-weight:600}tfoot td,tfoot th{border-top:2px solid var(--line-strong);font-weight:700}
+@media (max-width:699px){table.stack thead{display:none}table.stack tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;padding:8px 0;border-top:1px solid var(--line)}
+ table.stack th,table.stack td{border:0;padding:2px 0;text-align:left}table.stack tbody th,table.stack tfoot th{grid-column:1/-1}table.stack td:before{content:attr(data-l) ": ";color:var(--muted);font-weight:400}table.stack td:empty{display:none}}
+/* tiles */
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.tile{border:1px solid var(--line);border-radius:var(--r-2);padding:10px;background:var(--card);display:flex;flex-direction:column;min-width:0;height:172px;overflow:hidden}
+.tile.hyp{border-style:dashed}.tile .l{font-size:var(--fs-sec);font-weight:600;line-height:1.25;height:2.5em;overflow:hidden}
+.tile b{font-size:20px;line-height:30px;height:30px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .s{font-size:var(--fs-meta);color:var(--muted);line-height:1.3;overflow:hidden;flex:1}
+.tile .s.better{color:var(--ok-fg)}.tile .s.worse{color:var(--bad)}
+.blk{background:var(--card);border:1px solid var(--line);border-radius:var(--r-2);padding:var(--sp-3);min-width:0}
+.blk>h3,.blk>h2.bh{display:flex;align-items:center;gap:6px;min-height:44px;font-size:var(--fs-body);line-height:1.3}.blk>h3 span,.blk>h2.bh span{flex:1;min-width:0}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 4em;gap:8px;align-items:center;font-size:var(--fs-sec);min-height:32px}
+.meter .bar{display:block;height:8px;border-radius:4px;background:var(--auto-bg);overflow:hidden}.meter .bar i{display:block;height:100%;background:var(--accent)}.meter b{text-align:right;font-variant-numeric:tabular-nums}
+.find{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-2)}
+.fd{border:1px solid var(--line);border-radius:var(--r-2);padding:10px 12px;background:var(--card);display:flex;flex-direction:column;gap:4px;min-height:150px}
+.fd .fv{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.fd p{font-size:var(--fs-sec);flex:1}.fd .btn{align-self:flex-start}
+.notice{background:var(--you-bg);color:var(--you);border-radius:var(--r-2);padding:8px 12px;font-size:var(--fs-sec);margin-top:var(--sp-2)}
+.notice ul{list-style:disc;padding-left:18px}
+.skel{background:var(--auto-bg);border-radius:var(--r-2);animation:pulse 1.2s infinite alternate}@keyframes pulse{to{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}*{transition:none!important}}
+.toast{position:fixed;left:12px;right:12px;bottom:68px;z-index:70;background:var(--fg);color:var(--bg);border-radius:var(--r-2);padding:6px 6px 6px 14px;font-size:var(--fs-sec);box-shadow:var(--shadow-2);display:flex;align-items:center;gap:8px;min-height:44px}
+.toast span{flex:1}.toast .btn{background:none;color:var(--bg);border-color:var(--bg)}
+details.fold>summary{cursor:pointer;min-height:var(--target);display:flex;align-items:center;font-weight:600;color:var(--accent)}
+details.fold ul{list-style:disc;padding-left:20px;font-size:var(--fs-sec);display:grid;gap:4px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.fld{display:grid;gap:2px;font-size:var(--fs-sec);font-weight:600;min-width:0}
+.fld input,.fld select{min-height:var(--target);border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--card);padding:0 8px;min-width:0;width:100%;font-size:max(16px,1rem);font-weight:400}
+.fld input:disabled{opacity:.5}.fld.bad input{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.hint{font-size:var(--fs-meta);color:var(--muted);height:34px;overflow:hidden;line-height:17px}
+.msg{border:1px solid var(--line);border-radius:var(--r-2);padding:8px 10px;font-size:var(--fs-sec);height:76px;overflow:hidden}.msg.bad{border-color:var(--bad);color:var(--bad)}
+.acts{display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:4px}.acts .btn{min-height:52px}
+.sub{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;min-height:56px;border-top:1px solid var(--line);font-size:var(--fs-sec)}.sub:first-of-type{border-top:0}
+.sub .n{display:flex;flex-direction:column;min-width:0}.sub .n small{color:var(--muted);font-size:var(--fs-meta)}
+.empty{text-align:center;padding:32px 12px;display:grid;gap:10px;justify-items:center}
+@media (max-width:359px){.rb .lab small{display:none}}
+@media (min-width:700px){.cells{grid-template-columns:repeat(3,minmax(0,1fr))}.cell,.cell.fc{height:132px}.cell .s{height:51px}.ans .say{min-height:calc(1.35em*3)}}
+@media (min-width:700px){
+ .panel{position:absolute;left:var(--sp-3);right:auto;bottom:auto;top:calc(100% + 4px);border-radius:var(--r-3);width:420px}.panel.p-cmp{left:auto;right:var(--sp-3)}
+ .panel+.scrim,.scrim.clear{background:transparent}
+ .find{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .toast{left:auto;right:24px;bottom:72px;max-width:420px}
+ 
+ .lr{grid-template-columns:minmax(0,2.2fr) repeat(4,minmax(0,1fr)) 44px}.lr .c2{display:block;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .lst{min-height:calc(60px*10 + 44px)}.lr.head{height:44px;font-size:var(--fs-meta);color:var(--muted);font-weight:600;cursor:default;border-top:0}.lr .v small.only-ph{display:none}
+ 
+ .ctl{grid-template-columns:minmax(0,1fr) auto;align-items:center}.seg.two{display:flex}
+}
+@media (max-width:699px){.lr.head{display:none}}
+@media (min-width:1100px){
+ .tabs{display:none}.top nav{display:flex}.top nav a{flex-direction:row;padding:0 14px;min-height:var(--target);border-radius:var(--r-2)}.top nav a[aria-current]{background:var(--accent-bg)}
+ main{padding-bottom:48px}.banner{bottom:0}
+ .sheet{left:50%;right:auto;bottom:auto;top:8vh;transform:translateX(-50%);width:560px;border-radius:var(--r-3);max-height:84vh}
+ .g2{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);align-items:start}.g2.even{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .rb .lab{flex:none}.rb .chips{display:flex;flex:1;gap:4px}.rb .chips .btn{padding:0 10px}
+ .tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.find{grid-template-columns:repeat(4,minmax(0,1fr))}.ans .say{min-height:calc(1.35em*2)}
+ .toast{bottom:24px}
+}
+
+.lr.simple{grid-template-columns:minmax(0,1fr) auto 18px!important}
+
+.ans .foot{display:grid;grid-template-columns:minmax(0,1fr);gap:0;justify-items:start}.ans .foot .btn{height:44px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:block;line-height:44px;padding:0 8px}
+@media (min-width:480px){.ans .foot{grid-template-columns:auto auto;justify-content:space-between}}
+.hypline{min-height:122px}@media (min-width:400px){.hypline{min-height:100px}}@media (min-width:700px){.hypline{min-height:76px}}
+</style></head>
+<body><div id="app"></div>
+<script>
+'use strict';
+/* ---------- invented data: every figure on the page is a sum of the runs generated here ---------- */
+var MS=864e5,D0=Date.UTC(2026,8,1),NDAYS=113,TODAY=112,NOWFRAC=0.585,NOWTXT='14:02';
+var PROJ=['quill','harbor','lantern','ember'],PCOL={quill:'var(--pal-blue)',harbor:'var(--pal-teal)',lantern:'var(--pal-amber)',ember:'var(--pal-violet)'};
+var MODEL={opus:'anthropic',sonnet:'anthropic',haiku:'anthropic','lumen-mini':'lumen'};
+var PRICE={opus:[4,5,0.2,20],sonnet:[2,2.5,0.1,10],haiku:[0.1,0.125,0.01,0.5],'lumen-mini':[0.3,0.3,0.03,1.2]};
+var PRICE_FROM={'lumen-mini':75},PRICE_CHECKED='22 Dec 2026';
+var KINDS=['input','cache_write','cache_read','output'],KNAME={input:'Input',cache_write:'Cache write',cache_read:'Cache read',output:'Output'};
+var WNAME={build:'Build',fix:'Fix round',review:'Review',verify:'Verify',catchup:'Catch-up',analysis:'Analysis'};
+var XNAME={first:'Went straight in',fixround:'Fix rounds',rereview:'Repeated reviews',failedrun:'Failed runs',abandoned:'Cancelled or failed tasks'};
+var VNAME={anthropic:'Anthropic (Claude plan)',lumen:'Lumen (pay per token)'};
+var BNAME={plan:'on the plan',credits:'at API cost (plan used up)',metered:'pay per token',unknown:'not recorded'};
+var BASE={build:[30e3,450e3,7e6,55e3],fix:[16e3,220e3,3.6e6,28e3],review:[14e3,90e3,6e5,6e3],verify:[8e3,60e3,5e5,4e3],catchup:[6e3,90e3,9e5,6e3],analysis:[40e3,250e3,1.5e6,30e3]};
+var TITLES=['the export keeps the column order','a retry after a timeout keeps its place','the importer skips empty rows','search matches a word with a hyphen','the list remembers its sort order','a failed upload says which file','the cache is cleared after a rename','dates follow the chosen zone','a long name no longer breaks the row','the queue drains in order after a restart','the report names the missing field','two saves at once keep both changes','the preview loads the first page only','an empty folder shows its hint','the sync stops at a full disk and says so','the filter keeps its value on reload','a renamed tag updates every note','the parser accepts a trailing comma','the limit is checked before the write','a locked file is reported, not skipped','the digest groups by day','undo restores the selection','the index is rebuilt in the background','a second window sees the change'];
+function rng(seed){var s=seed>>>0;return function(){s=(s+0x6D2B79F5)>>>0;var t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
+var runs=[],tasks=[],taskById={},runById={},ciSec=[],OUTLIER=null;
+(function(){
+ var R=rng(20261222),seq={quill:300,harbor:180,lantern:90,ember:0},d,pi;
+ for(d=0;d<NDAYS;d++){ciSec.push({quill:0,harbor:0,lantern:0,ember:0})}
+ function billOf(prov,d,hour){if(prov==='lumen')return'metered';if(d<49)return'unknown';if((d===108&&hour>=17)||d===109||(d===110&&hour<18))return'credits';return'plan'}
+ function mk(p,d){
+  var id=p+'-'+(++seq[p]),mr=R(),model=mr<0.6?'sonnet':mr<0.84?'opus':mr<0.92?'haiku':(d>=61?'lumen-mini':'sonnet');
+  var size=Math.exp((R()+R()+R()-1.5)*0.9);
+  if(p==='harbor'&&d===100&&!OUTLIER){size=11;model='opus';OUTLIER=id}
+  var t={id:id,p:p,title:TITLES[Math.floor(R()*TITLES.length)],model:model,d0:d,outcome:'merged',runs:[],fix:0,size:size},day=d,nrev=0;
+  function add(work,m,f,state){var dd=Math.min(TODAY,day),hour=dd===TODAY?Math.floor(R()*14):7+Math.floor(R()*14),i,tok=[],usd=[],priced=!(PRICE_FROM[m]>dd),v=0;
+   for(i=0;i<4;i++){tok.push(Math.round(BASE[work][i]*f*(0.8+0.4*R())));usd.push(priced?Math.round(tok[i]*PRICE[m][i]):-1);if(priced)v+=usd[i]}
+   var r={id:id+'.'+(t.runs.length+1),n:t.runs.length+1,t:t,p:p,d:dd,hour:hour,work:work,model:m,prov:MODEL[m],bill:billOf(MODEL[m],dd,hour),state:state||'succeeded',tok:tok,usd:usd,v:priced?v:-1,rev:0};
+   if(work==='review'){nrev++;r.rev=nrev}
+   if(work==='build'||work==='fix')ciSec[dd][p]+=Math.round(900+900*R());
+   t.runs.push(r);runs.push(r);runById[r.id]=r}
+  if(R()<0.06){add('analysis','opus',size);t.outcome='done'}
+  else{var o=R(),cancel=o<0.08,fail=o>=0.08&&o<0.11;
+   if(R()<0.07)add('build',model,size*0.5,'failed');
+   add('build',model,size);
+   if(cancel){t.outcome='canceled';t.runs[t.runs.length-1].state='canceled'}
+   else{add('review','opus',Math.sqrt(size));
+    var fr=R(),k=fr<0.55?0:fr<0.83?1:fr<0.95?2:3,j;
+    for(j=0;j<k;j++){if(R()<0.3)day++;add('fix',model,size);add('review','opus',Math.sqrt(size))}
+    t.fix=k;
+    if(R()<0.3)add('verify','sonnet',1);
+    if(R()<0.15){if(R()<0.5)day++;add('catchup',model,1)}
+    if(fail){t.outcome='failed';t.runs[t.runs.length-1].state='timed_out'}
+    else{ciSec[Math.min(TODAY,day)][p]+=600}}
+   if(t.outcome==='merged'&&(day>TODAY||(d>=TODAY-1&&R()<0.6)))t.outcome='open'}
+  t.dEnd=Math.min(day,TODAY);tasks.push(t);taskById[id]=t}
+ for(d=0;d<NDAYS;d++){var dow=(2+d)%7,wk=(dow===0||dow===6)?0.3:1,growth=0.75+0.45*d/112,burst=(d>=106&&d<=110)?1.6:1;
+  for(pi=0;pi<4;pi++){var p=PROJ[pi];if(p==='ember'&&d<49)continue;
+   var n=[2.4,1.6,0.9,0.5][pi]*wk*growth*burst,cnt=Math.floor(n)+(R()<n-Math.floor(n)?1:0);if(d===TODAY)cnt=Math.ceil(cnt*0.6);
+   for(var i=0;i<cnt;i++)mk(p,d)}}
+ runs.forEach(function(r){var t=r.t;r.x=(t.outcome==='canceled'||t.outcome==='failed')?'abandoned':(r.state==='failed'||r.state==='timed_out')?'failedrun':r.work==='fix'?'fixround':(r.work==='review'&&r.rev>1)?'rereview':'first'});
+ runs.sort(function(a,b){return a.d-b.d||a.hour-b.hour||(a.id<b.id?-1:1)});
+})();
+/* atoms: one per run and kind of token, in day order */
+var NA=runs.length*4,A_v=new Float64Array(NA),A_tok=new Float64Array(NA),dayStart=[];
+(function(){var i,d=0;dayStart[0]=0;for(i=0;i<runs.length;i++){while(d<runs[i].d){d++;dayStart[d]=i*4}for(var k=0;k<4;k++){A_v[i*4+k]=runs[i].usd[k];A_tok[i*4+k]=runs[i].tok[k]}}while(d<NDAYS){d++;dayStart[d]=NA}})();
+/* fixed costs: dated periods; days are day numbers since 1 Sep 2026 */
+var SUBS=[
+ {id:'claude',name:'Claude plan',kind:'model',prov:'anthropic',home:'planfee',sw:'fee',periods:[{from:0,to:90,monthly:160,cur:'USD',label:'Plan M'},{from:91,monthly:180,cur:'CHF',per:0.9,label:'Plan L, billed in CHF'}]},
+ {id:'github',name:'GitHub plan',kind:'ci',home:'capacity',sw:'fee2',periods:[{from:14,to:108,monthly:4,cur:'USD',label:'20 jobs at once'},{from:109,monthly:21,cur:'USD',label:'40 jobs at once'}]},
+ {id:'s1',name:'Staging server',kind:'other',provider:'Cloudbank',project:'harbor',sw:'fee3',periods:[{from:30,monthly:12,cur:'CHF',per:0.9}]},
+ {id:'s2',name:'Error tracker',kind:'other',provider:'Faultline',project:'',sw:'fee4',periods:[{from:30,to:90,monthly:9,cur:'USD'}]}
+],subVer=0,MOCK={state:'live'};
+function subsNow(){return SUBS.filter(function(s){return!(MOCK.state==='nofee'&&s.id==='claude')})}
+function dim(d){var x=new Date(D0+d*MS);return new Date(Date.UTC(x.getUTCFullYear(),x.getUTCMonth()+1,0)).getUTCDate()}
+function perOf(s,d){for(var i=0;i<s.periods.length;i++){var p=s.periods[i];if(d>=p.from&&(p.to==null||d<=p.to))return p}return null}
+function usdOf(p){return p.cur==='CHF'?p.monthly/p.per:p.monthly}
+function feeDay(s,d,full){var p=perOf(s,d);if(!p)return null;return Math.round(usdOf(p)*1e6/dim(d)*((d===TODAY&&!full)?NOWFRAC:1))}
+/* allocation of one window: model plans by the API value of the plan's rows, the forge plan by CI runner time, the rest direct */
+var allocCache={};
+function onTop(r){return r.bill==='credits'||r.bill==='metered'}
+function alloc(a,b){var key=a+'-'+b+'-'+subVer+'-'+MOCK.state;if(allocCache[key])return allocCache[key];
+ var i0=dayStart[a],i1=dayStart[b+1],res={i0:i0,atom:{},fee:{},miss:{},byP:{},shared:{},un:{},unWhy:{}};
+ subsNow().forEach(function(s){var F=0,miss=0,d,f,i;for(d=a;d<=b;d++){f=feeDay(s,d);if(f==null)miss++;else F+=f}
+  if(s.kind==='other'){if(miss===b-a+1){res.fee[s.id]=0;res.miss[s.id]=0;res.byP[s.id]={};return}miss=0}
+  res.fee[s.id]=miss===b-a+1?null:F;res.miss[s.id]=miss;res.byP[s.id]={};
+  if(res.fee[s.id]==null)return;
+  if(s.kind==='model'){var B=0,arr=new Float64Array(i1-i0);
+   for(i=i0;i<i1;i++){var r=runs[i>>2];if(r.prov===s.prov&&!onTop(r)&&A_v[i]>0)B+=A_v[i]}
+   if(B<=0){res.un[s.id]=F;res.unWhy[s.id]='nothing ran on this plan in the period'}
+   else{var fr=[],sum=0;for(i=i0;i<i1;i++){r=runs[i>>2];if(r.prov===s.prov&&!onTop(r)&&A_v[i]>0){var x=F*A_v[i]/B,q=Math.floor(x);arr[i-i0]=q;sum+=q;fr.push([x-q,i])}}
+    fr.sort(function(u,v){return v[0]-u[0]||u[1]-v[1]});for(i=0;i<F-sum;i++)arr[fr[i][1]-i0]+=1}
+   res.atom[s.id]=arr}
+  else if(s.kind==='ci'){var tot=0,per={},from=MOCK.state==='partial'?999:0;PROJ.forEach(function(p){per[p]=0});
+   for(d=Math.max(a,from);d<=b;d++)PROJ.forEach(function(p){per[p]+=ciSec[d][p];tot+=ciSec[d][p]});
+   if(tot<=0){res.un[s.id]=F;res.unWhy[s.id]=MOCK.state==='partial'?'the use of the CI runners was not read (GitHub not reached since 11:40)':'no CI job ran in the period'}
+   else{var fr2=[],sum2=0;PROJ.forEach(function(p){var x=F*per[p]/tot,q=Math.floor(x);res.byP[s.id][p]=q;sum2+=q;fr2.push([x-q,p])});
+    fr2.sort(function(u,v){return v[0]-u[0]||(u[1]<v[1]?-1:1)});for(i=0;i<F-sum2;i++)res.byP[s.id][fr2[i][1]]+=1}}
+  else if(s.project){res.byP[s.id][s.project]=F}
+  else res.shared[s.id]=F});
+ return allocCache[key]=res}
+/* scope: filters picked on the way down. p project, t task, r run, w kind of work, m model, v provider, k kind of token, x rework class, c cost part */
+function rowLevel(S){return!!(S.t||S.r||S.w||S.m||S.v||S.k||S.x)}
+function subById(id){for(var i=0;i<SUBS.length;i++)if(SUBS[i].id===id)return SUBS[i];return null}
+function matchRun(S,r){if(S.p&&r.p!==S.p)return false;if(S.t&&r.t.id!==S.t)return false;if(S.r&&r.id!==S.r)return false;if(S.w&&r.work!==S.w)return false;if(S.m&&r.model!==S.m)return false;if(S.v&&r.prov!==S.v)return false;if(S.x&&r.x!==S.x)return false;
+ if(S.c){if(S.c==='ontop')return onTop(r);var s=subById(S.c);if(!s||s.kind!=='model')return false;return r.prov===s.prov&&!onTop(r)}return true}
+function blank(){return{parts:{},ontop:0,otUnTok:0,value:0,tok:0,unTok:0,unModels:{},runs:{},nruns:0,known:true}}
+function addAtom(g,al,i,r,S){var k=i&3;g.tok+=A_tok[i];if(!g.runs[r.id]){g.runs[r.id]=1;g.nruns++}
+ if(A_v[i]<0){g.unTok+=A_tok[i];g.unModels[r.model]=1;if(onTop(r))g.otUnTok+=A_tok[i];return}
+ g.value+=A_v[i];if(onTop(r)){if(!S.c||S.c==='ontop')g.ontop+=A_v[i]}
+ for(var id in al.atom){if(S.c&&S.c!==id)continue;var x=al.atom[id][i-al.i0];if(x)g.parts[id]=(g.parts[id]||0)+x}}
+function paidOf(g){var s=g.ontop,id;for(id in g.parts)s+=g.parts[id];return s}
+function feesOf(g){return paidOf(g)-g.ontop}
+function projParts(g,al,S,p){subsNow().forEach(function(s){if(s.kind==='model'||(S.c&&S.c!==s.id))return;var x=al.byP[s.id]&&al.byP[s.id][p];if(x)g.parts[s.id]=(g.parts[s.id]||0)+x})}
+function cost(S,a,b){var al=alloc(a,b),g=blank(),i,i1=dayStart[b+1];
+ for(i=dayStart[a];i<i1;i++){var r=runs[i>>2];if(!matchRun(S,r))continue;if(S.k&&KINDS[i&3]!==S.k)continue;addAtom(g,al,i,r,S)}
+ if(!rowLevel(S)){(S.p?[S.p]:PROJ).forEach(function(p){projParts(g,al,S,p)});
+  if(!S.p)subsNow().forEach(function(s){if(S.c&&S.c!==s.id)return;var x=(al.shared[s.id]||0)+(al.un[s.id]||0);if(x)g.parts[s.id]=(g.parts[s.id]||0)+x})}
+ g.merged=mergedIn(S,a,b);g.feeKnown=al.fee.claude!=null||MOCK.state!=='nofee';g.al=al;return g}
+function mergedIn(S,a,b,f){var n=0;if(S.r||S.w||S.v||S.k||S.x||S.c)return null;tasks.forEach(function(t){if(t.outcome!=='merged'||t.dEnd<a||t.dEnd>b)return;if(S.p&&t.p!==S.p)return;if(S.t&&t.id!==S.t)return;if(S.m&&t.model!==S.m)return;if(f&&!f(t))return;n++});return n}
+function dimKey(by,r,i){return by==='project'?r.p:by==='task'?r.t.id:by==='run'?r.id:by==='work'?r.work:by==='model'?r.model:by==='provider'?r.prov:by==='rework'?r.x:KINDS[i&3]}
+function groups(S,a,b,by){var al=alloc(a,b),m={},order=[],i,i1=dayStart[b+1],extra=[];
+ function G(k){if(!m[k]){m[k]=blank();m[k].key=k;order.push(k)}return m[k]}
+ for(i=dayStart[a];i<i1;i++){var r=runs[i>>2];if(!matchRun(S,r))continue;if(S.k&&KINDS[i&3]!==S.k)continue;addAtom(G(dimKey(by,r,i)),al,i,r,S)}
+ if(!rowLevel(S)){
+  if(by==='project'){PROJ.forEach(function(p){if(S.p&&S.p!==p)return;var t=blank();projParts(t,al,S,p);if(paidOf(t)>0)projParts(G(p),al,S,p)});
+   if(!S.p){var e=blank(),u=blank(),en=[],un=[];e.key='shared';u.key='un';subsNow().forEach(function(s){if(S.c&&S.c!==s.id)return;
+    if(al.shared[s.id]){e.parts[s.id]=al.shared[s.id];en.push(s.name)}
+    if(al.un[s.id]){u.parts[s.id]=al.un[s.id];un.push(s.name)}});
+   if(en.length){e.label=en.length===1?'Shared: '+en[0]:'Shared subscriptions ('+en.length+')';e.sub=en.length===1?'names no project, so it is not split':en.join(', ');extra.push(e)}
+   if(un.length){u.label=un.length===1?'Not assigned: '+un[0]:'Not assigned ('+un.length+')';u.sub=un.length===1?al.unWhy[subsNow().filter(function(s){return al.un[s.id]})[0].id]:un.join(', ');extra.push(u)}}}
+  else{var e2=blank(),names=[];e2.key='ponly';(S.p?[S.p]:PROJ).forEach(function(p){projParts(e2,al,S,p)});
+   if(!S.p)subsNow().forEach(function(s){if(S.c&&S.c!==s.id)return;var x=(al.shared[s.id]||0)+(al.un[s.id]||0);if(x)e2.parts[s.id]=(e2.parts[s.id]||0)+x});
+   for(var id in e2.parts)names.push(subById(id).name);
+   if(names.length){e2.label='Counted per project only';e2.sub=names.join(', ');e2.why='These fees do not depend on single runs: the GitHub plan is split by the CI runner time of each project, other subscriptions belong to a project or to none. Below the project they stay one line, so the list still adds up.';extra.push(e2)}}}
+ var list=order.map(function(k){var g=m[k];g.merged=by==='project'?mergedIn(S,a,b,function(t){return t.p===k}):by==='model'?mergedIn(S,a,b,function(t){return t.model===k}):null;return g});
+ return{list:list,extra:extra}}
+function labelOf(by,k){if(by==='project')return k;if(by==='work')return WNAME[k];if(by==='model')return k;if(by==='provider')return VNAME[k];if(by==='kind')return KNAME[k];if(by==='rework')return XNAME[k];if(by==='task')return k;if(by==='run'){var r=runById[k];return'Run '+r.n+' · '+WNAME[r.work]}return k}
+/* the plan's weekly allowance: share used per week (Mon to Sun), recorded from 20 Oct */
+var weekUsed={};
+(function(){var w,v={},i;for(i=0;i<NA;i++){var r=runs[i>>2];if(r.prov!=='anthropic'||A_v[i]<0)continue;w=Math.floor((r.d+1)/7);v[w]=(v[w]||0)+A_v[i]}
+ var cap=v[Math.floor(105/7)]*0.9;for(w in v)weekUsed[w]=Math.min(100,Math.round(100*v[w]/cap))})();
+function usedShare(a,b){var s=0,n=0,d;for(d=Math.max(a,49);d<=b;d++){s+=weekUsed[Math.floor((d+1)/7)]||0;n++}return n?s/n:null}
+
+/* ---------- helpers ---------- */
+function h(tag,a,kids){var e=document.createElement(tag),k;if(a)for(k in a){var v=a[k];if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k==='html')e.innerHTML=v;else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?'':v)}
+ if(kids!=null)(Array.isArray(kids)?kids:[kids]).forEach(function(c){if(c==null||c===false)return;e.appendChild(typeof c==='object'?c:document.createTextNode(String(c)))});return e}
+function cents(u){return Math.round(u/1e4)}
+function fc(c){var neg=c<0;c=Math.abs(c);var s=String(Math.floor(c/100)).replace(/\B(?=(\d{3})+(?!\d))/g,','),r=c%100;return(neg?'−':'')+s+'.'+(r<10?'0':'')+r}
+function usd(u){return fc(cents(u))+' USD'}
+function usdn(u){return fc(cents(u))}
+function tok(n){return n>=1e9?(n/1e9).toFixed(2)+' bn':n>=1e6?(n/1e6).toFixed(1)+' M':n>=1e3?Math.round(n/1e3)+' k':String(Math.round(n))}
+function pct(x){return Math.round(x*100)+' %'}
+var MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function dt(d){return new Date(D0+d*MS)}
+function dfm(d){var x=dt(d);return x.getUTCDate()+' '+MON[x.getUTCMonth()]}
+function dfw(d){return DOW[dt(d).getUTCDay()]+' '+dfm(d)}
+function iso(d){return dt(d).toISOString().slice(0,10)}
+function dayIdx(s){var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||'');if(!m)return null;return Math.round((Date.UTC(+m[1],+m[2]-1,+m[3])-D0)/MS)}
+function span(a,b){return a===b?dfm(a):dfm(a)+' – '+dfm(b)}
+/* ---------- address: #report/costs/<p:quill>/<w:fix>/<t:quill-412>/<r:quill-412.2>?range=30d&cmp=prev&by=task&show=paid ---------- */
+var DIMS={p:'project',t:'task',r:'run',w:'work',m:'model',v:'provider',k:'kind',x:'rework',c:'part'},DKEY={project:'p',task:'t',run:'r',work:'w',model:'m',provider:'v',kind:'k',rework:'x'};
+var DEF={range:'30d',cmp:'prev',show:'paid'},KEEP=['range','from','to','cmp','by','show','all','sheet','state','theme','chrome','cov'];
+var L={page:'costs',trail:[],S:{},q:{}};
+function parseLoc(){var hs=decodeURIComponent(location.hash.replace(/^#/,''))||'report/costs',qi=hs.indexOf('?'),path=qi<0?hs:hs.slice(0,qi),q={},S={},trail=[];
+ (location.search.replace(/^\?/,'')+'&'+(qi<0?'':hs.slice(qi+1))).split('&').forEach(function(kv){if(!kv)return;var i=kv.indexOf('=');q[i<0?kv:kv.slice(0,i)]=i<0?'1':kv.slice(i+1)});
+ var seg=path.split('/'),page=seg[0]==='stub'?'stub':'costs';
+ if(page==='costs')seg.slice(2).forEach(function(s){var i=s.indexOf(':'),k=s.slice(0,i),v=s.slice(i+1);if(DIMS[k]&&v&&!S[k]){S[k]=v;trail.push({k:k,v:v})}});
+ if(S.t&&!taskById[S.t]){delete S.t;trail=trail.filter(function(x){return x.k!=='t'})}if(S.r&&!runById[S.r]){delete S.r;trail=trail.filter(function(x){return x.k!=='r'})}
+ for(var k in DEF)if(!q[k])q[k]=DEF[k];
+ L={page:page,stub:seg.slice(1),trail:trail,S:S,q:q}}
+function href(trail,patch){var q={},k;for(k in L.q)q[k]=L.q[k];for(k in patch||{})q[k]=patch[k];
+ var parts=[];KEEP.forEach(function(k){if(q[k]!=null&&q[k]!==''&&q[k]!==DEF[k]&&!(location.search.indexOf(k+'=')>=0&&(k==='chrome'||k==='theme')))parts.push(k+'='+q[k])});
+ return'#report/costs'+trail.map(function(x){return'/'+x.k+':'+x.v}).join('')+(parts.length?'?'+parts.join('&'):'')}
+function go(trail,patch,replace){var u=href(trail,patch);if(replace){history.replaceState(null,'',u);parseLoc();render()}else location.hash=u}
+function setq(patch){go(L.trail,patch,true)}
+/* ---------- window ---------- */
+var PRE={'7d':[106,112,'7 days'],'30d':[83,112,'30 days'],month:[91,112,'This month'],last:[61,90,'Last month'],'90d':[23,112,'90 days'],all:[0,112,'All']};
+function win(){var q=L.q,a,b,name;if(q.from&&q.to&&dayIdx(q.from)!=null&&dayIdx(q.to)!=null){a=Math.max(0,dayIdx(q.from));b=Math.min(TODAY,dayIdx(q.to));if(b<a)b=a;name=null}else{var p=PRE[q.range]||PRE['30d'];a=p[0];b=p[1];name=p[2]}
+ var n=b-a+1,w={a:a,b:b,n:n,name:name||(n===1?dfw(a):n+' days'),days:span(a,b)+(b===TODAY?' · until '+NOWTXT:'')};
+ if(q.cmp!=='none'){if(a-n>=0)w.prev={a:a-n,b:a-1};else w.prevNo='not recorded before 1 Sep'}return w}
+function shift(dir){var w=win(),a=w.a+dir*w.n,b=w.b+dir*w.n,k;if(a<0||b>TODAY)return;for(k in PRE)if(PRE[k][0]===a&&PRE[k][1]===b){setq({range:k,from:'',to:''});return}setq({from:iso(a),to:iso(b),range:''})}
+/* ---------- words a newcomer needs ---------- */
+var HELP={
+ paid:['Paid','Real money: the fixed fees of the days in this period plus the API cost on top. Nothing else is in this figure.'],
+ fixed:['Fixed fees','What you pay whether fanin works or not: the Claude plan, the GitHub plan and other subscriptions. A monthly fee is counted per calendar day, so 30 days of a 31-day month cost 30/31 of the fee.'],
+ ontop:['API cost on top','Real money beside the plan fee: work that ran while the plan was used up, or through a provider that is paid per token. fanin counts it at the published API prices; your statement is what counts.'],
+ api:['At API prices','The same tokens multiplied by the published price per token. Nobody paid this amount: it says what the work was worth, and it is never added to real money. Drawn dashed everywhere.'],
+ alloc:['Allocated','A flat fee cannot be measured per project, so it is split by a rule. The Claude plan is split by the share each part has of the token value in this period; the GitHub plan by the time the CI jobs of each project ran; a subscription with a project goes to that project. The parts always add up to the total. This is a view for you, not a bill.'],
+ token:['Tokens','The unit a model counts text in, roughly three quarters of a word. Input is what the model reads, output what it writes. Cache write stores a long context for reuse, cache read reuses it at a tenth of the price.'],
+ work:['Kind of work','Build: the first run on a task. Fix round: a run after a red check or a review that sent the work back. Review: fanin reads the pull request. Verify: the change is tried in the running app. Catch-up: the branch takes over the main branch. Analysis: planning and picking, no code.'],
+ rework:['Rework','Work that had to be done again or was thrown away: fix rounds, a review after the first one, runs that failed, and everything spent on tasks that were cancelled or failed. Each run counts in one class only.'],
+ forecast:['Where the month is heading','Fixed fees of the whole calendar month are known and certain. API cost on top is estimated: what was paid so far, plus the remaining days at the pace of a quiet day (lower end) and of a busy day (upper end) of the last 28 days.'],
+ unused:['Unused allowance','A plan gives an allowance per week. This is the share of it that was not used, averaged over the weeks of the period, as the meter of the provider reports it. It is an estimate and is not part of any sum.'],
+ worth:['Worth against paid','The value of the tokens at API prices divided by what was really paid. Above 1 the plan was cheaper than paying per token.'],
+ ppm:['Paid per merged pull request','Everything paid in the period, also for work that was not merged, divided by the pull requests merged in it.'],
+ ponly:['Counted per project only','The GitHub plan is split by the CI runner time of each project; other subscriptions belong to a project or to none. Below the project they stay one line so the list adds up.'],
+ runner:['CI runner','A machine at GitHub that runs the checks of a pull request. The GitHub plan sets how many may run at once.'],
+ round:['Rounding','Amounts are counted in millionths of a dollar and shown in cents. When the rounded rows do not add up to the rounded total, the difference is shown as its own line instead of hidden in a row.']};
+
+/* ---------- small parts ---------- */
+var CUR=null,CHARTS=[],TIPID=null,UNDO=null,SER={};
+function live(t){var n=document.getElementById('live');if(n)n.textContent=t}
+function helpBtn(id){return h('button',{class:'help',type:'button','aria-label':'Explain: '+HELP[id][0],'aria-expanded':'false','data-help':id,onclick:function(e){e.stopPropagation();e.preventDefault();tip(id,e.currentTarget)}},h('i',{text:'?','aria-hidden':'true'}))}
+function closeTip(){var t=document.getElementById('tip');if(t)t.remove();document.querySelectorAll('[data-help][aria-expanded=true]').forEach(function(b){b.setAttribute('aria-expanded','false')});TIPID=null}
+function tip(id,btn){var was=TIPID;closeTip();if(was===id)return;TIPID=id;btn.setAttribute('aria-expanded','true');
+ var t=h('div',{class:'tip',id:'tip',role:'note'},[h('b',{text:HELP[id][0]}),h('span',{text:HELP[id][1]})]);document.body.appendChild(t);
+ var r=btn.getBoundingClientRect(),w=t.offsetWidth,ht=t.offsetHeight,vw=document.documentElement.clientWidth,vh=window.innerHeight;
+ t.style.left=Math.max(12,Math.min(vw-w-12,r.left+r.width/2-w/2))+'px';t.style.top=(r.bottom+ht+8>vh&&r.top-ht-8>0?r.top-ht-6:r.bottom+6)+'px'}
+function toast(text,undo){var o=document.getElementById('toast');if(o)o.remove();UNDO=undo||null;
+ var t=h('div',{class:'toast',id:'toast',role:'status'},[h('span',{text:text}),undo?h('button',{class:'btn',type:'button',text:'Undo',onclick:function(){var u=UNDO;UNDO=null;t.remove();if(u)u()}}):null]);document.body.appendChild(t)}
+function partName(id){return id==='ontop'?'API cost on top':(subById(id)||{name:id}).name}
+function crumbLabel(x){return x.k==='r'?'Run '+runById[x.v].n:x.k==='w'?WNAME[x.v]:x.k==='v'?VNAME[x.v].split(' (')[0]:x.k==='k'?KNAME[x.v]+' tokens':x.k==='x'?XNAME[x.v]:x.k==='c'?partName(x.v):x.v}
+var DIMNAME={project:'Project',task:'Task',run:'Run',work:'Kind of work',model:'Model',provider:'Provider',kind:'Kind of token',rework:'First time or rework'};
+function dimsFor(S){var d=[];if(S.r)return d;if(S.c&&S.c!=='ontop'&&subById(S.c)&&subById(S.c).kind!=='model')return S.p?[]:['project'];
+ if(S.t)d.push('run');else{if(!S.p)d.push('project');d.push('task')}
+ if(!S.w)d.push('work');if(!S.m)d.push('model');if(!S.v&&!S.m)d.push('provider');if(!S.k)d.push('kind');if(!S.x)d.push('rework');return d}
+function byNow(){var d=dimsFor(L.S);return d.indexOf(L.q.by)>=0?L.q.by:d[0]}
+function lens(){return L.q.show==='value'?'value':'paid'}
+function scopeWord(){var t=L.trail;if(!t.length)return'fanin';return t.map(crumbLabel).join(', ')}
+function sig(){return L.trail.map(function(x){return x.k+x.v}).join('/')+'|'+subVer+'|'+MOCK.state}
+/* ---------- forecast of the calendar month (all projects) ---------- */
+function forecast(){var m0=91,m1=121,fixAll=0,fixSo=0,d;subsNow().forEach(function(s){for(d=m0;d<=m1;d++){var f=feeDay(s,d,true);if(f!=null)fixAll+=f;if(d<=TODAY){f=feeDay(s,d);if(f!=null)fixSo+=f}}});
+ var so=cost({},m0,TODAY).ontop,days=[],sum=0;for(d=TODAY-28;d<TODAY;d++){var x=cost({},d,d).ontop;days.push(x);sum+=x}days.sort(function(a,b){return a-b});
+ var med=days[14],mean=sum/28,rem=(m1-TODAY)+(1-NOWFRAC);return{fixAll:fixAll,fixSo:fixSo,so:so,lo:fixAll+so+rem*med,hi:fixAll+so+rem*Math.max(med,mean),otLo:so+rem*med,otHi:so+rem*Math.max(med,mean)}}
+/* ---------- chart series ---------- */
+function stepsFor(w){var a0=Math.max(0,Math.min(TODAY-(w.n<=14?56:w.n<=45?91:119)+1,w.a)),byDay=TODAY-a0+1<=62,steps=[],d;
+ if(byDay)for(d=a0;d<=TODAY;d++)steps.push({a:d,b:d,label:dfw(d)});
+ else{d=a0;while(d<=TODAY){var e=Math.min(TODAY,d+6-((d+1)%7));steps.push({a:d,b:e,label:span(d,e)});d=e+1}}
+ return{steps:steps,byDay:byDay}}
+function series(w,by){var key=sig()+'|'+w.a+'-'+w.b+'|'+by;if(SER[key])return SER[key];var S=L.S,sf=stepsFor(w),top=[];
+ if(by){var g=groups(S,w.a,w.b,by).list.slice().sort(function(x,y){return y.value-x.value});top=g.slice(0,4).map(function(x){return x.key})}
+ sf.steps.forEach(function(s){var c=cost(S,s.a,s.b);s.fix=feesOf(c);s.top=c.ontop;s.paid=s.fix+s.top;s.value=c.value;s.parts=top.map(function(){return 0}).concat([0]);
+  if(by)groups(S,s.a,s.b,by).list.forEach(function(x){var i=top.indexOf(x.key);s.parts[i<0?top.length:i]+=x.value});
+  s.inr=s.b>=w.a&&s.a<=w.b;s.partial=s.b>=TODAY});
+ sf.top=top;sf.by=by;return SER[key]=sf}
+function nice(m){if(m<=0)return 1;var e=Math.pow(10,Math.floor(Math.log10(m))),f=m/e;return(f<=1?1:f<=2?2:f<=5?5:10)*e}
+var PARTCOL=['var(--pal-blue)','var(--pal-teal)','var(--pal-amber)','var(--pal-violet)','var(--line-strong)'],PARTPAT=['','url(#pH)','url(#pD)','','url(#pH)'];
+function partCol(by,key,i){return by==='project'&&PCOL[key]?PCOL[key]:PARTCOL[i]}
+function drawChart(host,sf,kind){var W=Math.max(240,host.clientWidth||320),H=170,pl=2,pr=2,pt=16,pb=20,n=sf.steps.length,slot=(W-pl-pr)/n,bw=Math.max(2,Math.min(26,slot*0.72)),max=0,i,s='';
+ sf.steps.forEach(function(st){max=Math.max(max,kind==='paid'?st.paid:st.value)});var ym=nice(max/1e6)*1e6;
+ function Y(v){return pt+(H-pt-pb)*(1-v/ym)}function X(i){return pl+slot*i+slot/2}
+ s+='<defs><pattern id="hatchTop" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--card)"/><rect width="2.4" height="5" fill="var(--warn)"/></pattern><pattern id="pH" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.6" height="5" fill="var(--card)" opacity=".75"/></pattern><pattern id="pD" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.1" fill="var(--card)" opacity=".85"/></pattern></defs>';
+ var f=-1,l=-1;sf.steps.forEach(function(st,i){if(st.inr){if(f<0)f=i;l=i}});
+ if(f>=0)s+='<rect class="band" x="'+(pl+slot*f)+'" y="'+pt+'" width="'+(slot*(l-f+1))+'" height="'+(H-pt-pb)+'"/>';
+ [0,0.5,1].forEach(function(k){s+='<line class="'+(k?'gl':'ax')+'" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(ym*k)+'" y2="'+Y(ym*k)+'"/>'});
+ for(i=0;i<n;i++){var st=sf.steps[i],x=X(i)-bw/2,cls=st.partial?' part':'';
+  if(kind==='paid'){if(st.fix>0)s+='<rect class="bf'+cls+'" x="'+x+'" y="'+Y(st.fix)+'" width="'+bw+'" height="'+(Y(0)-Y(st.fix))+'"/>';
+   if(st.top>0)s+='<rect class="bt'+cls+'" x="'+(x+0.5)+'" y="'+Y(st.paid)+'" width="'+(bw-1)+'" height="'+Math.max(1,Y(st.fix)-Y(st.paid))+'"/>'}
+  else{var acc=0;st.parts.forEach(function(v,j){if(v<=0)return;var y1=Y(acc+v),hh=Y(acc)-y1,col=partCol(sf.by,sf.top[j],j);acc+=v;
+    s+='<rect class="'+cls+'" x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+hh+'" fill="'+col+'"'+(st.partial?' opacity=".45"':'')+'/>';if(PARTPAT[j])s+='<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+hh+'" fill="'+PARTPAT[j]+'"/>'})}}
+ [1,0.5].forEach(function(k){s+='<text class="hl" x="'+(pl+3)+'" y="'+(Y(ym*k)-3)+'">'+fc(Math.round(ym*k/1e4)).replace(/\.00$/,'')+'</text>'});
+ var every=Math.max(1,Math.ceil(n/(W<420?4:7)));for(i=0;i<n;i+=every)s+='<text x="'+Math.min(W-34,Math.max(2,X(i)-bw/2))+'" y="'+(H-5)+'">'+dfm(sf.steps[i].a)+'</text>';
+ s+='<line class="cur" x1="0" x2="0" y1="'+(pt-6)+'" y2="'+(H-pb)+'" style="display:none"/>';
+ host.innerHTML='<svg role="img" aria-hidden="true" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+s+'</svg>';
+ var line=host.querySelector('.cur');
+ function idx(e){var r=host.getBoundingClientRect();return Math.max(0,Math.min(n-1,Math.floor((e.clientX-r.left-pl*r.width/W)/(slot*r.width/W))))}
+ host.onpointerdown=function(e){setCur(idx(e),true)};host.onpointermove=function(e){if(e.pointerType==='mouse'||e.buttons)setCur(idx(e))};
+ host.onkeydown=function(e){var c=CUR==null?n-1:CUR;if(e.key==='ArrowLeft')c--;else if(e.key==='ArrowRight')c++;else if(e.key==='Home')c=0;else if(e.key==='End')c=n-1;else return;e.preventDefault();setCur(Math.max(0,Math.min(n-1,c)),true)};
+ return function(i){line.style.display='';line.setAttribute('x1',X(i));line.setAttribute('x2',X(i))}}
+function setCur(i,say){if(CUR===i)return;CUR=i;CHARTS.forEach(function(c){c(i)});if(say){var st=CHARTS.step&&CHARTS.step(i);if(st)live('Reading '+st.label+' in both charts: paid '+usd(st.paid)+', at API prices '+usd(st.value))}}
+function rdField(label,cls,id){return h('div',{class:cls||''},[h('dt',{text:label}),h('dd',{id:id,text:'–'})])}
+/* ---------- the page ---------- */
+function crumbs(){var t=L.trail,n=h('nav',{class:'crumbs','aria-label':'Where you are'}),i;
+ n.appendChild(h('a',{class:'first',href:'#stub/report',text:'‹ Report'}));n.appendChild(h('i',{text:'/','aria-hidden':'true'}));
+ if(!t.length)n.appendChild(h('span',{class:'here','aria-current':'page',text:'Costs'}));
+ else{n.appendChild(h('a',{href:href([],{by:'',all:''}),text:'Costs'}));
+  for(i=0;i<t.length;i++){n.appendChild(h('i',{text:'›','aria-hidden':'true'}));if(i===t.length-1)n.appendChild(h('span',{class:'here','aria-current':'page',text:crumbLabel(t[i])}));else n.appendChild(h('a',{href:href(t.slice(0,i+1),{by:'',all:''}),text:crumbLabel(t[i])}))}}
+ return n}
+function rangeBar(w){var off=MOCK.state==='offline',rb=h('div',{class:'rb','data-pos':'rangebar'});
+ rb.appendChild(h('button',{class:'btn step',type:'button','aria-label':'Earlier period','data-fk':'rb-prev',disabled:w.a-w.n<0,onclick:function(){shift(-1)},text:'‹'}));
+ rb.appendChild(h('button',{class:'btn lab',type:'button','data-fk':'rb-range','aria-haspopup':'dialog',onclick:function(){panel('range')}},[h('b',{text:w.name}),h('small',{text:w.days})]));
+ rb.appendChild(h('button',{class:'btn step',type:'button','aria-label':'Later period','data-fk':'rb-next',disabled:w.b+w.n>TODAY,onclick:function(){shift(1)},text:'›'}));
+ var ch=h('div',{class:'chips'});['7d','30d','month','last','90d','all'].forEach(function(k){ch.appendChild(h('button',{class:'btn',type:'button','data-fk':'chip-'+k,'aria-pressed':(!L.q.from&&L.q.range===k)?'true':'false',text:PRE[k][2],onclick:function(){setq({range:k,from:'',to:''})}}))});rb.appendChild(ch);
+ rb.appendChild(h('button',{class:'btn cmpb',type:'button','data-fk':'rb-cmp','aria-haspopup':'dialog',onclick:function(){panel('cmp')}},h('span',{text:L.q.cmp==='none'?'No comparison':w.prev?'vs '+span(w.prev.a,w.prev.b):'vs before'})));
+ return rb}
+function panel(kind){closePanel();var w=win(),rb=document.querySelector('.rb'),p=h('div',{class:'panel p-'+kind,role:'dialog','aria-modal':'true','aria-label':kind==='range'?'Choose the period':'Compare with'});
+ function close(){closePanel();var b=document.querySelector('[data-fk=rb-'+kind+']');if(b)b.focus()}
+ if(kind==='range'){p.appendChild(h('h2',null,[h('span',{text:'Period'}),h('button',{class:'btn quiet',type:'button',text:'Close',onclick:close})]));var pre=h('div',{class:'pre'});
+  ['7d','30d','month','last','90d','all'].forEach(function(k){pre.appendChild(h('button',{class:'btn',type:'button','aria-pressed':(!L.q.from&&L.q.range===k)?'true':'false',onclick:function(){closePanel();setq({range:k,from:'',to:''})}},PRE[k][2]+' · '+span(PRE[k][0],PRE[k][1])))});p.appendChild(pre);
+  p.appendChild(h('p',{class:'meta',text:'The calendar and the typed days are the ones of the approved range bar of Report; they are not drawn again in this mockup.'}))}
+ else{p.appendChild(h('h2',null,[h('span',{text:'Compare with'}),h('button',{class:'btn quiet',type:'button',text:'Close',onclick:close})]));
+  [['prev','The period before'+(w.prev?' ('+span(w.prev.a,w.prev.b)+')':''),'Every figure shows its change.'],['none','Nothing','No arrows and no old values.']].forEach(function(o){
+   p.appendChild(h('label',{class:'opt'},[h('input',{type:'radio',name:'cmp',checked:L.q.cmp===o[0],onchange:function(){closePanel();setq({cmp:o[0]})}}),h('span',null,[h('b',{text:o[1]}),h('br'),h('span',{class:'meta',text:o[2]})])]))})}
+ rb.appendChild(p);rb.classList.add('has-panel');document.body.appendChild(h('div',{class:'scrim clear',id:'scrim',onclick:close}));var f=p.querySelector('button,input');if(f)f.focus()}
+function closePanel(){document.querySelectorAll('.panel,#scrim').forEach(function(n){n.remove()});var rb=document.querySelector('.rb.has-panel');if(rb)rb.classList.remove('has-panel')}
+function answer(w,g,gp){var S=L.S,paid=paidOf(g),fees=feesOf(g),scoped=L.trail.length>0,noFee=MOCK.state==='nofee',fcst=forecast(),card=h('section',{class:'card ans','data-pos':'answer','aria-labelledby':'ans-h'});
+ var say=h('p',{class:'say',id:'ans-h','data-paid':cents(paid)}),d=gp?paid-paidOf(gp):null,period=w.name==='All'?'Since 1 Sep':w.name==='This month'||w.name==='Last month'?w.name:'In '+(PRE[L.q.range]&&!L.q.from?'these '+w.name:w.days);
+ function B(t){return h('b',{text:t})}
+ if(noFee)say.append(period+', the fixed fees are ',B('not known'),': no plan fee is set. API cost on top was ',B(usd(g.ontop)),'.');
+ else{if(!scoped)say.append(period+' fanin cost ',B(usd(paid)),': '+usdn(fees)+' fixed fees and '+usdn(g.ontop)+' API cost on top.');
+  else say.append(period+' ',B(crumbLabel(L.trail[L.trail.length-1])),' carried ',B(usd(paid)),(rowLevel(S)||S.p?' (allocated)':'')+': '+usdn(fees)+' of the fixed fees and '+usdn(g.ontop)+' API cost on top.');
+  if(d!=null)say.append(' That is ',B(Math.abs(cents(d))===0?'the same as':usdn(Math.abs(d))+' USD '+(d>0?'more than':'less than')),' before.')}
+ card.appendChild(say);
+ var cells=h('div',{class:'cells'});
+ cells.appendChild(h('div',{class:'cell'},[h('span',{class:'l',text:'Paid in this period'}),h('b',{id:'c-paid',text:noFee?'not known':usd(paid)}),h('span',{class:'s',text:noFee?'on top '+usdn(g.ontop)+' · fees not known':'fixed '+usdn(fees)+' · on top '+usdn(g.ontop)})]));
+ var c2;if(L.q.cmp==='none')c2=['No comparison','–',''];else if(!gp)c2=['Against the period before','–',w.prevNo||''];else if(noFee)c2=['Against the period before','not known','needs the plan fee of both periods'];else{var pp=paidOf(gp);c2=['Against the period before',(d>=0?'+':'−')+usdn(Math.abs(d))+' USD','was '+usd(pp)+(pp>0?' · '+(d>=0?'up ':'down ')+(d/pp>=3?Math.round(d/pp+1)+'×':pct(Math.abs(d)/pp)):''),cents(d)===0?'':d>0?'worse':'better']}
+ cells.appendChild(h('div',{class:'cell'},[h('span',{class:'l',text:c2[0]}),h('b',{text:c2[1]}),h('span',{class:'s '+(c2[3]||''),text:(c2[3]==='worse'?'↑ ':c2[3]==='better'?'↓ ':'')+c2[2]})]));
+ var hi=fcst.hi,mm=h('span',{class:'mm','aria-hidden':'true'},[h('i',{class:'f',style:'width:'+100*fcst.fixSo/hi+'%'}),h('i',{class:'t',style:'width:'+100*fcst.so/hi+'%'}),h('i',{class:'r',style:'width:'+100*(fcst.fixAll-fcst.fixSo)/hi+'%'}),h('i',{class:'e',style:'width:'+100*(fcst.otHi-fcst.so)/hi+'%'})]);
+ cells.appendChild(h('div',{class:'cell fc'},[h('span',{class:'l',text:'December is heading to'}),h('b',{text:noFee?'not known':fc(Math.round(fcst.lo/1e6)*100).replace('.00','')+' – '+fc(Math.round(fcst.hi/1e6)*100).replace('.00','')+' USD'}),h('span',{class:'s',text:(L.trail.length?'all projects · ':'')+'fixed '+usdn(fcst.fixAll)+' is certain · on top '+usdn(fcst.otLo)+' to '+usdn(fcst.otHi)+' is an estimate'}),mm]));
+ card.appendChild(cells);
+ var hyp=h('div',{class:'hypline','data-pos':'hypline'},[h('p',{'data-value':cents(g.value)},['The same tokens would have cost ',h('b',{class:'num',text:usd(g.value)}),' at API prices. No money was spent on this: it is what the work was worth'+(paid>0&&!noFee?', '+(g.value/paid).toFixed(1)+'× what was paid.':'.')]),helpBtn('api')]);
+ card.appendChild(hyp);
+ var nf=findings(w,g).length,unk=unknowns(w).length;
+ card.appendChild(h('div',{class:'foot','data-pos':'ansfoot'},[h('a',{class:'btn quiet',href:'#find',onclick:function(e){e.preventDefault();jump('find')},text:nf+(nf===1?' thing':' things')+' you can do ↓'}),h('a',{class:'btn quiet',href:'#cover',onclick:function(e){e.preventDefault();L.q.cov='1';var dd=document.getElementById('cov');if(dd)dd.open=true;jump('cover')},text:unk?unk+(unk===1?' part is':' parts are')+' not known ↓':'What these numbers cover ↓'})]));
+ return card}
+function jump(id){var n=document.getElementById(id);if(n){n.scrollIntoView({block:'start'});n.focus({preventScroll:true})}}
+function unknowns(w){var out=[],al=alloc(w.a,w.b),g=cost({},w.a,w.b);
+ if(MOCK.state==='nofee')out.push('No plan fee is set, so the fixed fees and every paid figure are not known. Set it on the Plan fee page.');
+ subsNow().forEach(function(s){if(al.fee[s.id]!=null&&al.miss[s.id]>0)out.push(s.name+': no fee is known for '+al.miss[s.id]+' of the '+w.n+' days. Those days are counted as not known, not as free.');if(al.un[s.id])out.push(s.name+': '+usd(al.un[s.id])+' is not assigned to a project, because '+al.unWhy[s.id]+'.')});
+ if(w.a<49)out.push('Before 20 Oct fanin did not record whether a run was on the plan. API cost on top is not known for those days; their tokens count as covered by the fee.');
+ if(g.unTok>0)out.push(tok(g.unTok)+' tokens ('+pct(g.unTok/g.tok)+' of all, model '+Object.keys(g.unModels).join(', ')+') have no price'+(g.otUnTok?'; they were paid per token, so the API cost on top is higher than shown by an amount fanin cannot know':'')+'. They are in no amount.');
+ if(w.prevNo&&L.q.cmp!=='none')out.push('The period before is '+w.prevNo+': no change is shown.');
+ return out}
+function madeOf(w,g){var S=L.S,paid=paidOf(g),al=g.al,blk=h('section',{class:'blk mo','data-pos':'madeof','aria-labelledby':'mo-h'}),rows=[];
+ blk.appendChild(h('h2',{class:'bh',id:'mo-h'},[h('span',{text:'What it is made of'}),helpBtn('fixed')]));
+ subsNow().forEach(function(s){var v=g.parts[s.id]||0,known=al.fee[s.id]!=null;if(!v&&!(known===false&&!L.trail.length))return;var p=perOf(s,w.b)||perOf(s,w.a)||s.periods[s.periods.length-1];
+  var ended=s.kind==='other'&&perOf(s,w.b)==null,sm=(ended?'ended '+dfm(p.to)+' · ':'')+(p.cur==='CHF'?p.monthly+' CHF a month ('+usdn(usdOf(p)*1e6)+' USD at '+p.per.toFixed(2)+')':p.monthly+' USD a month')+' · '+(s.kind==='model'?'split by token value':s.kind==='ci'?'split by CI runner time':s.project?'counted for '+s.project:'shared');
+  if(known&&al.miss[s.id])sm='no fee known for '+al.miss[s.id]+' of '+w.n+' days · '+sm;
+  rows.push({id:s.id,sw:s.sw,name:s.name,sm:known?sm:'no period covers these days',v:v,known:known})});
+ if(MOCK.state==='nofee'&&!L.trail.length)rows.unshift({id:'claude',sw:'unk',name:'Claude plan',sm:'no plan fee is set',v:0,known:false,stub:'#stub/planfee'});
+ if(g.ontop>0||g.otUnTok>0)rows.push({id:'ontop',sw:'ontop',name:'API cost on top',sm:(g.otUnTok?'plus '+tok(g.otUnTok)+' tokens without a price: not known · ':'')+'counted at API prices, per run',v:g.ontop,known:true});
+ var stk=h('div',{class:'stk','aria-hidden':'true'});rows.forEach(function(r){if(r.v>0)stk.appendChild(h('i',{class:'sw '+r.sw,style:'width:'+100*r.v/paid+'%;border-radius:0;border-width:0'}))});blk.appendChild(stk);
+ var sum=0;rows.forEach(function(r){sum+=cents(r.v);var can=!S.c&&r.known&&r.v>0&&!r.stub,a={class:'row'+(can||r.stub?'':' static'),'data-c':cents(r.v),'data-fk':'mo-'+r.id},kids=[h('span',{class:'sw '+r.sw,'aria-hidden':'true'}),h('span',{class:'n'},[h('b',{text:r.name}),h('small',{text:r.sm})]),h('span',{class:'v num'},[r.known?usd(r.v):'not known',h('small',{text:r.known&&paid>0?pct(r.v/paid)+' of paid':''})]),h('span',{class:'ch','aria-hidden':'true',text:can||r.stub?'›':''})];
+  if(r.stub){a.href=r.stub;blk.appendChild(h('a',a,kids))}else if(can){a.href=href(L.trail.concat([{k:'c',v:r.id}]),{by:'',all:''});blk.appendChild(h('a',a,kids))}else blk.appendChild(h('div',a,kids))});
+ var rd=cents(paid)-sum;if(rd)blk.appendChild(h('div',{class:'row static','data-c':rd},[h('span'),h('span',{class:'n'},h('b',{text:'Rounding difference'})),h('span',{class:'v num',text:usd(rd*1e4)}),h('span')]));
+ blk.appendChild(h('div',{class:'row static','data-total':cents(paid),style:'border-top:2px solid var(--line-strong)'},[h('span'),h('span',{class:'n'},h('b',{text:'Paid in total'})),h('span',{class:'v num',text:MOCK.state==='nofee'?'not known':usd(paid)}),h('span')]));
+ blk.appendChild(h('div',{class:'foot'},[h('span',{class:'meta',text:'Each part opens where it went.'}),h('button',{class:'btn',type:'button','data-fk':'fixed-open','data-act':'1',disabled:MOCK.state==='offline',onclick:function(){setq({sheet:'fixed'})},text:'Fixed costs…'})]));
+ return blk}
+function charts(w){var by=byNow()||'project',sf=series(w,by==='run'||by==='task'?'work':by),wrap=h('div',{class:'g2 even','data-pos':'charts'}),n=sf.steps.length,unit=sf.byDay?'day':'week',vals=sf.steps.filter(function(s){return!s.partial}).map(function(s){return s.paid}).sort(function(a,b){return a-b}),hi=sf.steps.reduce(function(m,s){return s.paid>m.paid?s:m},sf.steps[0]);
+ var c1=h('section',{class:'blk chartc','aria-labelledby':'ch1-h'}),c2=h('section',{class:'blk chartc hyp','aria-labelledby':'ch2-h'});
+ c1.appendChild(h('h2',{class:'bh',id:'ch1-h'},[h('span',{text:'Paid per '+unit+': usually '+usd(vals[Math.floor(vals.length/2)]||0)+', at most '+usd(hi.paid)+' ('+hi.label.replace(/^(\d+) (\w+) – (\d+) \2$/,'$1–$3 $2')+')'}),helpBtn('paid')]));
+ c1.appendChild(h('p',{class:'meta',text:'Shown: '+(sf.byDay?'the last '+Math.round(n/7)+' weeks, by day':'since '+dfm(sf.steps[0].a)+', by week')+'. The tinted band is the chosen period. Bars start at zero.'}));
+ var v1=h('div',{class:'cv',tabindex:'0',role:'group','data-fk':'cv1','aria-label':'Chart: paid per '+unit+'. Arrow keys read a '+unit+'; the values are in the fields below and in the table.'});c1.appendChild(v1);
+ c1.appendChild(h('div',{class:'leg'},[h('span',null,[h('i',{class:'sw fee'}),'Fixed fees']),h('span',null,[h('i',{class:'sw ontop'}),'API cost on top']),h('span',null,[h('i',{style:'opacity:.45;background:var(--accent)'}),unit+' not over'])]));
+ c1.appendChild(h('dl',{class:'rd'},[rdField('Reading','w','r1-when'),rdField('Paid','','r1-paid'),rdField('Fixed fees','','r1-fix'),rdField('API cost on top','','r1-top'),rdField('One period earlier','','r1-cmp')]));
+ c1.appendChild(h('div',{class:'foot'},[h('button',{class:'btn',type:'button','data-fk':'zoom',text:'Show only this '+unit,onclick:function(){var s=sf.steps[CUR==null?n-1:CUR];go(L.trail,{from:iso(s.a),to:iso(s.b),range:''})}}),valuesTable(sf,unit)]));
+ var topn=sf.top.map(function(k){return labelOf(sf.by,k)}).concat(['Other']);
+ c2.appendChild(h('h2',{class:'bh',id:'ch2-h'},[h('span',{text:'Would have cost at API prices · no money spent'}),helpBtn('api')]));
+ c2.appendChild(h('p',{class:'meta',text:'By '+DIMNAME[sf.by].toLowerCase()+'. The value of the tokens, on its own scale; never added to what was paid.'}));
+ var v2=h('div',{class:'cv',tabindex:'0',role:'group','data-fk':'cv2','aria-label':'Chart: value at API prices per '+unit+', by '+DIMNAME[sf.by]+'. Arrow keys read a '+unit+'.'});c2.appendChild(v2);
+ var rd2=h('dl',{class:'rd'},[rdField('Reading','','r2-when'),rdField('At API prices','','r2-val')]);
+ topn.forEach(function(nm,j){rd2.appendChild(h('div',{class:'cat'},[h('span',{class:'sw','aria-hidden':'true',style:'background:'+partCol(sf.by,sf.top[j],j>=sf.top.length?4:j)}),h('dt',{text:nm}),h('dd',{id:'r2-p'+j,text:'–'})]))});
+ for(var pad=topn.length;pad<5;pad++)rd2.appendChild(h('div',{class:'cat','aria-hidden':'true'}));
+ c2.appendChild(rd2);wrap.appendChild(c1);wrap.appendChild(c2);
+ CHARTS=[];CHARTS.step=function(i){return sf.steps[i]};
+ CHARTS.mount=function(){var a=drawChart(v1,sf,'paid'),b=drawChart(v2,sf,'value'),shiftN=sf.byDay?w.n:Math.round(w.n/7);CHARTS.length=0;CHARTS.push(a,b,function(i){var s=sf.steps[i],e=sf.steps[i-shiftN];
+   T('r1-when',s.label+(s.partial?' · not over':''));T('r1-paid',usd(s.paid));T('r1-fix',usd(s.fix));T('r1-top',usd(s.top));T('r1-cmp',L.q.cmp==='none'?'–':e?usd(e.paid):'not shown');T('r2-when',s.label+(s.partial?' · not over':''));T('r2-val',usd(s.value));s.parts.forEach(function(v,j){T('r2-p'+j,usd(v))})});
+  var ck=unit+'|'+n+'|'+sf.steps[0].a;if(CHARTS.key0!==undefined&&false)d=0;if(window.CURKEY!==ck){CUR=null;window.CURKEY=ck}var d=CUR;CUR=null;if(d==null||d>=n){d=n-1;while(d>0&&sf.steps[d].partial)d--}setCur(d)};
+ return wrap}
+function T(id,t){var n=document.getElementById(id);if(n&&n.textContent!==t)n.textContent=t}
+function valuesTable(sf,unit){var d=h('details',{class:'fold',style:'flex-basis:100%'},[h('summary',{text:'Values as a table, newest first'})]),tb=h('tbody');
+ sf.steps.slice().reverse().forEach(function(s){tb.appendChild(h('tr',null,[h('th',{scope:'row',text:s.label+(s.partial?' (not over)':'')}),h('td',{'data-l':'Paid',text:usdn(s.paid)}),h('td',{'data-l':'Fixed fees',text:usdn(s.fix)}),h('td',{'data-l':'On top',text:usdn(s.top)}),h('td',{'data-l':'At API prices',text:usdn(s.value)})]))});
+ d.appendChild(h('table',{class:'stack'},[h('thead',null,h('tr',null,['The '+unit,'Paid','Fixed fees','On top','At API prices (not money)'].map(function(t){return h('th',{scope:'col',text:t})}))),tb]));
+ d.open=!!L.q.vt;d.addEventListener('toggle',function(){L.q.vt=d.open?'1':''});return d}
+
+/* ---------- where it belongs: the deep dive ---------- */
+var MAXR=5;
+function rowSmall(by,g){if(by==='task'){var t=taskById[g.key];return t.title+' · '+(t.outcome==='open'?'in work':t.outcome)}
+ if(by==='run'){var r=runById[g.key];return r.model+' · '+dfm(r.d)+', '+(r.hour<10?'0':'')+r.hour+':00 · '+r.state.replace('_',' ')}
+ return(g.merged!=null?g.merged+' merged · ':'')+g.nruns+(g.nruns===1?' run':' runs')}
+function where(w,g,gp){var S=L.S,by=byNow(),ln=lens(),dims=dimsFor(S),sec=h('section',{class:'sect',id:'where','data-pos':'where',tabindex:'-1','aria-labelledby':'wh-h'});
+ sec.appendChild(h('h2',{id:'wh-h'},[h('span',{class:'grow',text:S.r?'This run':'Where it belongs'}),helpBtn('alloc')]));
+ if(S.r){sec.appendChild(runCard(w,g));return sec}
+ if(!dims.length){sec.appendChild(h('div',{class:'blk lst'},h('p',{class:'sec',text:'This fee is counted per project and is not split further.'})));return sec}
+ var M=function(x){return ln==='paid'?paidOf(x):x.value},gr=groups(S,w.a,w.b,by),prev={},total=M(g);
+ if(w.prev)groups(S,w.prev.a,w.prev.b,by).list.forEach(function(x){prev[x.key]=M(x)});
+ var list=gr.list.filter(function(x){return x.tok>0||paidOf(x)>0}).sort(function(a,b){return M(b)-M(a)||(a.key<b.key?-1:1)}),all=L.q.all==='1',vis=all?list:list.slice(0,MAXR),rest=all?[]:list.slice(MAXR),max=list.length?M(list[0]):0;
+ var ctl=h('div',{class:'ctl','data-pos':'ctl'}),seg=h('div',{class:'seg',role:'group','aria-label':'Split by'});
+ dims.forEach(function(d){seg.appendChild(h('button',{class:'btn',type:'button','data-fk':'by-'+d,'aria-pressed':d===by?'true':'false',text:DIMNAME[d],onclick:function(){setq({by:d,all:''})}}))});
+ var seg2=h('div',{class:'seg two',role:'group','aria-label':'Show'});[['paid','Paid, allocated'],['value','At API prices']].forEach(function(o){seg2.appendChild(h('button',{class:'btn',type:'button','data-fk':'show-'+o[0],'aria-pressed':ln===o[0]?'true':'false',text:o[1],onclick:function(){setq({show:o[0]})}}))});
+ ctl.appendChild(seg);ctl.appendChild(seg2);sec.appendChild(ctl);
+ var box=h('div',{class:'blk'}),lst=h('div',{class:'lst',id:'lst'}),heads=ln==='paid'?['Paid, allocated','Fixed fees','API cost on top','At API prices']:['At API prices','Tokens','Per merged pull request','Against before'],csv=[[DIMNAME[by]].concat(ln==='paid'?['Paid allocated USD','Fixed fees USD','API cost on top USD','At API prices USD (not money)','Tokens']:['At API prices USD (not money)','Tokens','Merged pull requests','Before USD'])],sumC=0;
+ lst.appendChild(h('div',{class:'lr head','aria-hidden':'true'},[h('span',{text:DIMNAME[by]})].concat(heads.map(function(t,i){return h('span',{class:i?'c2':'v',style:i?'':'text-align:right',text:t})})).concat([h('span')])));
+ function chg(x){if(L.q.cmp==='none'||!w.prev||MOCK.state==='nofee')return null;var p=prev[x.key];if(p==null||p<=0)return{t:'new',c:''};var d=(M(x)-p)/p;return{t:d>=3?'↑ '+Math.round(d+1)+'×':(d>=0?'↑ ':'↓ ')+pct(Math.abs(d)),c:Math.abs(d)<0.05?'':d>0?'worse':'better'}}
+ function line(x,o){o=o||{};var m=M(x),c=cents(m);sumC+=c;var ch=o.static?null:chg(x),name=o.label||labelOf(by,x.key),cols;
+  if(ln==='paid')cols=[usdn(feesOf(x)),usdn(x.ontop),x.tok?usdn(x.value):'–'];else cols=[x.tok?tok(x.tok):'–',x.merged?usdn(x.value/x.merged):'–',ch?ch.t:'–'];
+  csv.push([name].concat(ln==='paid'?[fc(c),usdn(feesOf(x)),usdn(x.ontop),usdn(x.value),Math.round(x.tok)]:[fc(c),Math.round(x.tok),x.merged==null?'':x.merged,prev[x.key]!=null?usdn(prev[x.key]):'']));
+  var kids=[h('span',{class:'n'},[h('b',null,[by==='project'&&PCOL[x.key]&&!o.static?h('i',{class:'dot','aria-hidden':'true',style:'display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:'+PCOL[x.key]}):null,name]),o.static?h('small',{text:o.sub||''}):h('span',{class:'bar','aria-hidden':'true',style:o.more?'visibility:hidden':''},h('i',{style:'width:'+(max>0?Math.min(100,Math.max(1,100*m/max)):0)+'%'})),o.static?null:h('small',{text:o.sub||rowSmall(by,x)})]),
+   h('span',{class:'v'},[h('b',{text:o.unknown?'not known':usd(m)}),h('small',{class:'only-ph '+(ch?ch.c:''),text:(total>0&&!o.unknown?pct(m/total):'')+(ch?' · '+ch.t:'')})])].concat(cols.map(function(t){return h('span',{class:'c2',text:o.unknown||o.blank?'':t})}));
+  if(o.help)kids.push(helpBtn(o.help));else kids.push(h('span',{class:'ch','aria-hidden':'true',text:o.static?'':'›'}));
+  var a={class:'lr'+(o.static?' static':'')+(ln==='value'?' hypv':''),'data-c':c,'data-key':x.key||''};
+  if(o.static)return h('div',a,kids);
+  if(o.more){a['data-fk']='more';a.type='button';a.onclick=function(){setq({all:'1'})};return h('button',a,kids)}
+  a.href=href(L.trail.concat([{k:DKEY[by],v:x.key}]),{by:'',all:''});a['data-fk']='row-'+x.key;return h('a',a,kids)}
+ vis.forEach(function(x){lst.appendChild(line(x))});
+ if(rest.length){var agg=blank();agg.key='more';rest.forEach(function(x){agg.value+=x.value;agg.tok+=x.tok;agg.ontop+=x.ontop;agg.nruns+=x.nruns;for(var id in x.parts)agg.parts[id]=(agg.parts[id]||0)+x.parts[id]});lst.appendChild(line(agg,{more:true,label:rest.length+' more',sub:'Show all '+list.length}))}
+ if(ln==='paid')gr.extra.forEach(function(x){lst.appendChild(line(x,{static:true,label:x.label,sub:x.sub||'',help:x.key==='ponly'?'ponly':'alloc'}))});
+ if(ln==='value'&&g.unTok>0){var u=blank();u.key='unpriced';lst.appendChild(line(u,{static:true,unknown:true,label:'No price: '+Object.keys(g.unModels).join(', '),sub:tok(g.unTok)+' tokens are in no amount'}))}
+ var rd=cents(total)-sumC;if(rd){var r0=blank();r0.key='rounding';r0.value=rd*1e4;r0.ontop=ln==='paid'?rd*1e4:0;lst.appendChild(line(r0,{static:true,blank:true,label:'Rounding difference',sub:'so that the rows add up to the total',help:'round'}))}
+ var tot=h('div',{class:'lr tot static','data-total':cents(total)},[h('span',{class:'n'},h('b',{text:'Total, as in the answer above'})),h('span',{class:'v'},h('b',{text:MOCK.state==='nofee'&&ln==='paid'?'not known':usd(total)}))].concat(ln==='paid'?[usdn(feesOf(g)),usdn(g.ontop),usdn(g.value)].map(function(t){return h('span',{class:'c2',text:t})}):[h('span',{class:'c2',text:tok(g.tok)}),h('span',{class:'c2',text:g.merged?usdn(g.value/g.merged):'–'}),h('span',{class:'c2'})]).concat([h('span')]));
+ lst.appendChild(tot);box.appendChild(lst);
+ box.appendChild(h('div',{class:'foot'},[h('span',{class:'meta',style:'flex:1;min-width:200px',text:ln==='paid'?'Allocated: each row is its own cost on top plus its share of the fixed fees. A row opens one level down.':'No money: tokens at the published API prices. A row opens one level down.'}),all&&list.length>MAXR?h('button',{class:'btn quiet',type:'button','data-fk':'less',text:'Show fewer',onclick:function(){setq({all:''})}}):null,h('button',{class:'btn',type:'button','data-fk':'csv',text:'Download as CSV',onclick:function(){download(csv)}})]));
+ sec.appendChild(box);return sec}
+function download(rows){var s=rows.map(function(r){return r.map(function(c){c=String(c);return/[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')}).join('\n'),a=h('a',{href:'data:text/csv;charset=utf-8,'+encodeURIComponent(s),download:'fanin-costs-'+(scopeWord().replace(/[^a-z0-9]+/gi,'-'))+'.csv'});document.body.appendChild(a);a.click();a.remove();toast('The table was saved as a CSV file.')}
+function runCard(w,g){var r=runById[L.S.r],box=h('div',{class:'blk','data-pos':'runcard'}),priced=r.v>=0,tb=h('tbody'),sum=0,P=PRICE[r.model];
+ box.appendChild(h('dl',{class:'kv'},[['Task',h('a',{href:'#stub/task/'+r.t.id,style:'display:inline-flex;min-height:44px;align-items:center',text:r.t.id+': '+r.t.title+' ›'})],['Kind of work',WNAME[r.work]],['Model and provider',r.model+' · '+VNAME[r.prov].split(' (')[0]],['Billed',BNAME[r.bill]],['Started',dfw(r.d)+', '+(r.hour<10?'0':'')+r.hour+':00'],['Ended as',r.state.replace('_',' ')]].reduce(function(a,p){a.push(h('dt',{text:p[0]}));a.push(h('dd',null,p[1]));return a},[])));
+ var tv=0;KINDS.forEach(function(k,i){if(L.S.k&&L.S.k!==k)return;if(priced){sum+=cents(r.usd[i]);tv+=r.usd[i]}tb.appendChild(h('tr',{'data-c':priced?cents(r.usd[i]):0},[h('th',{scope:'row',text:KNAME[k]}),h('td',{'data-l':'Tokens',text:Math.round(r.tok[i]).toLocaleString('en-GB')}),h('td',{'data-l':'Price per million',text:priced?P[i]+' USD':'no price'}),h('td',{'data-l':'At API prices',text:priced?usd(r.usd[i]):'not known'})]))});
+ var rd=priced?cents(tv)-sum:0;if(rd)tb.appendChild(h('tr',{'data-c':rd},[h('th',{scope:'row',text:'Rounding difference'}),h('td'),h('td'),h('td',{'data-l':'At API prices',text:usd(rd*1e4)})]));
+ box.appendChild(h('table',{class:'stack',style:'margin-top:12px'},[h('thead',null,h('tr',null,['Kind of token','Tokens','Price per million','At API prices'].map(function(t){return h('th',{scope:'col',text:t})}))),tb,h('tfoot',null,h('tr',{'data-total':priced?cents(tv):0},[h('th',{scope:'row',text:L.S.k?'These tokens at API prices':'This run at API prices'}),h('td'),h('td'),h('td',{'data-l':'Sum',text:priced?usd(tv):'not known'})]))]));
+ box.appendChild(h('p',{class:'sec',style:'margin-top:10px',text:onTop(r)?'This run was billed '+BNAME[r.bill]+': its '+(priced?usd(r.v):'cost')+' is real money on top of the plan fee.':'This run was '+BNAME[r.bill]+': no money beside the fee. Its share of the plan fee in this period is '+usd(feesOf(g))+' (allocated by token value).'}));
+ box.appendChild(h('p',{class:'meta',style:'margin-top:6px',text:priced?'Price used: the published API price of '+r.model+' in force on '+dfm(r.d)+', last checked '+PRICE_CHECKED+'.':'No price is configured for '+r.model+' on '+dfm(r.d)+'. Unknown is not free: the run is in no amount.'}));
+ return box}
+/* ---------- is it money well spent ---------- */
+function spent(w,g,gp){var S=L.S,paid=paidOf(g),noFee=MOCK.state==='nofee',sec=h('section',{class:'sect','data-pos':'spent','aria-labelledby':'sp-h'}),tiles=h('div',{class:'tiles'});
+ sec.appendChild(h('h2',{id:'sp-h'},h('span',{class:'grow',text:'Is it money well spent?'})));
+ function tile(l,b,s,cls,help,hyp){tiles.appendChild(h('div',{class:'tile'+(hyp?' hyp':'')},[h('span',{class:'l',style:'display:flex;align-items:flex-start;gap:4px'},[h('span',{style:'flex:1',text:l}),help?helpBtn(help):null]),h('b',{text:b}),h('span',{class:'s '+(cls||''),text:s})]))}
+ var m=g.merged,ppm=m?paid/m:null,pm=gp&&gp.merged?paidOf(gp)/gp.merged:null,d=ppm!=null&&pm?(ppm-pm)/pm:null;
+ tile('Paid per merged pull request',noFee||ppm==null?'–':usd(ppm),noFee?'Not known as long as no plan fee is set.':m==null?'Not counted for this selection: merges belong to tasks.':m===0?'No pull request was merged in this period.':(d==null?'':(d>=0?'↑ ':'↓ ')+pct(Math.abs(d))+' against before · ')+m+' merged · at API prices '+usdn(g.value/m)+' (the key figure of Report)',d==null||Math.abs(d)<0.05?'':d>0?'worse':'better','ppm');
+ var rw=groups(S,w.a,w.b,'rework').list,rv=0,rp=0;rw.forEach(function(x){if(x.key!=='first'){rv+=x.value;rp+=paidOf(x)}});
+ tile('Went into rework',S.x?'–':g.value>0?pct(rv/g.value):'–',S.x?'You are looking at one class of it.':'of the token value · '+usd(rp)+' of what was paid, allocated','', 'rework');
+ var us=usedShare(w.a,w.b),cl=g.al.fee.claude;
+ tile('Unused plan allowance',us==null?'not known':pct(1-us/100),us==null?'Not recorded before 20 Oct.':'about '+(cl!=null&&!noFee?usd(cl*(1-us/100))+' of the Claude plan fee':'')+' · all projects · estimate','','unused');
+ tile('Worth against paid',paid>0&&!noFee?(g.value/paid).toFixed(1)+'×':'–',paid>0&&!noFee?usdn(g.value)+' at API prices against '+usdn(paid)+' paid':'Nothing to compare without a fee.','','worth',true);
+ sec.appendChild(tiles);
+ var two=h('div',{class:'g2 even',style:'margin-top:8px'}),b1=h('div',{class:'blk','data-pos':'rework'}),b2=h('div',{class:'blk','data-pos':'planfit'});
+ b1.appendChild(h('h3',null,[h('span',{text:'What the rework was'}),helpBtn('rework')]));
+ ['fixround','rereview','failedrun','abandoned'].forEach(function(k){var x=rw.filter(function(y){return y.key===k})[0]||blank(),can=!S.x&&x.tok>0,a={class:'lr simple'+(can?'':' static'),'data-fk':'rw-'+k},kids=[h('span',{class:'n'},[h('b',{text:XNAME[k]}),h('small',{text:x.nruns+(x.nruns===1?' run':' runs')+' · '+usdn(x.value)+' at API prices'})]),h('span',{class:'v'},[h('b',{text:usd(paidOf(x))}),h('small',{text:g.value>0?pct(x.value/g.value)+' of the value':''})]),h('span',{class:'ch','aria-hidden':'true',text:can?'›':''})];
+  if(can){a.href=href(L.trail.concat([{k:'x',v:k}]),{by:'',all:''});b1.appendChild(h('a',a,kids))}else b1.appendChild(h('div',a,kids))});
+ b2.appendChild(h('h3',null,[h('span',{text:'Is the plan the right size?'}),helpBtn('unused')]));
+ var wk=[];for(var i=12;i<=15;i++)wk.push(weekUsed[i]);var full=wk.filter(function(x){return x>=100}).length,mx=Math.max.apply(null,wk),ot=cost({},84,111).ontop,pv=cost({c:'claude'},w.a,w.b);
+ b2.appendChild(h('p',{class:'sec',style:'min-height:6.2em',text:noFee?'Without a plan fee there is nothing to judge.':full?'In '+full+' of the last 4 full weeks the plan was used up, and work went on at API cost: '+usd(ot)+' on top. A larger plan pays off only if its extra fee is below what you pay on top in a usual month. A smaller plan would not fit: the fullest week used all of it.':mx<50?'In the last 4 full weeks at most '+mx+' % of the weekly allowance was used. A plan with half the allowance would have been enough.':'The plan fits: the fullest of the last 4 weeks used '+mx+' % of the allowance and none was used up.'}));
+ b2.appendChild(h('p',{class:'sec',style:'margin-top:6px;min-height:3.1em',text:noFee?'':'Paying per token instead would have cost '+usd(pv.value)+' in this period; the Claude plan cost '+usd(g.al.fee.claude||0)+'.'}));
+ b2.appendChild(h('h3',{style:'margin-top:8px'},h('span',{text:'Use of the plan now · does not follow the period'})));
+ [['5-hour window',62,'resets 16:40'],['This week',81,'resets Thu 09:00']].forEach(function(mt){b2.appendChild(h('div',{class:'meter'},[h('span',null,[mt[0],h('br'),h('span',{class:'meta',text:mt[2]})]),h('span',{class:'bar','aria-hidden':'true'},h('i',{style:'width:'+mt[1]+'%'})),h('b',{text:mt[1]+' %'})]))});
+ b2.appendChild(h('div',{class:'foot'},[h('a',{class:'btn quiet',href:'#stub/planfee',text:'Plan fee and its periods ›'})]));
+ two.appendChild(b1);two.appendChild(b2);sec.appendChild(two);return sec}
+/* ---------- what you can do ---------- */
+function findings(w,g){var S=L.S,out=[],d,i;
+ if(g.ontop>0&&!S.c){var f=-1,l=-1,s=0;for(d=w.a;d<=w.b;d++){var c=cost(S,d,d);if(c.ontop>s*0+2e6){if(f<0)f=d;l=d}}
+  if(f>=0)out.push({t:'Work ran at API cost',v:usd(g.ontop),p:'On '+span(f,l)+' the plan was used up and work went on at API cost. That was real money on top of the fee. You decide whether fanin waits instead: the setting is on the Plan fee page.',b:'Open '+span(f,l),u:href(L.trail.concat([{k:'c',v:'ontop'}]),{from:iso(f),to:iso(l),range:'',by:'',all:''}),b2:'The setting ›',u2:'#stub/planfee'})}
+ if(!S.x){var rw=groups(S,w.a,w.b,'rework').list,rv=0,rp=0;rw.forEach(function(x){if(x.key!=='first'){rv+=x.value;rp+=paidOf(x)}});
+  if(g.value>0&&rv/g.value>0.1)out.push({t:'Rework takes '+pct(rv/g.value)+' of the token value',v:usd(rp),p:'Fix rounds, repeated reviews, failed runs and cancelled tasks carried this much of what was paid (allocated). The largest class shows where a clearer task text or an earlier check would save most.',b:'Show by first time or rework',u:href(L.trail,{by:'rework',all:''}),hash:'where'})}
+ if(!S.t&&!S.r){var ts=[],vals=[];groups(S,w.a,w.b,'task').list.forEach(function(x){var t=taskById[x.key];if(t.outcome==='merged'){vals.push(x.value);ts.push(x)}});vals.sort(function(a,b){return a-b});var med=vals[Math.floor(vals.length/2)]||0,top=ts.sort(function(a,b){return b.value-a.value})[0];
+  if(top&&med>0&&top.value/med>=5)out.push({t:top.key+' cost '+Math.round(top.value/med)+'× a usual pull request',v:usd(top.value)+' at API prices',p:'A usual merged pull request was worth '+usd(med)+' in this period. This one is far above it: its runs show where the tokens went.',b:'Open '+top.key,u:href(L.trail.concat([{k:'t',v:top.key}]),{by:'',all:''})})
+  if(!S.m){var n=0,v=0;tasks.forEach(function(t){if(t.outcome==='merged'&&t.model==='opus'&&t.fix===0&&t.size<0.7&&t.dEnd>=w.a&&t.dEnd<=w.b&&(!S.p||t.p===S.p)){n++;t.runs.forEach(function(r){if(r.model==='opus'&&r.work!=='review'&&r.v>0)v+=r.v})}});
+   if(n>=3)out.push({t:n+' small pull requests ran on opus',v:'about '+usd(v/2)+' at API prices',p:'They merged without a fix round and were small. On sonnet the same tokens are worth half: no money on a plan, but that much allowance is free for other work.',b:'Show the work on opus',u:href(L.trail.concat([{k:'m',v:'opus'}]),{by:'task',all:''})})}}
+ var us=usedShare(w.a,w.b);if(us!=null&&us<50&&!L.trail.length)out.push({t:'Less than half of the plan was used',v:pct(1-us/100)+' unused',p:'On average only '+Math.round(us)+' % of the weekly allowance was used in this period. A smaller plan may be enough; compare the prices on the Plan fee page.',b:'Plan fee ›',u:'#stub/planfee'});
+ if(g.unTok>0)out.push({t:pct(g.unTok/g.tok)+' of the tokens have no price',v:tok(g.unTok)+' tokens',p:'The model '+Object.keys(g.unModels).join(', ')+' had no price on these days, so its tokens are in no amount. The prices are kept in the configuration file; the list shows which are missing.',b:'Prices used…',sheet:'prices'});
+ return out.slice(0,4)}
+function findSec(w,g){var sec=h('section',{class:'sect',id:'find',tabindex:'-1','data-pos':'find','aria-labelledby':'fi-h'}),box=h('div',{class:'find',style:'min-height:150px'}),fs=findings(w,g);
+ sec.appendChild(h('h2',{id:'fi-h'},h('span',{class:'grow',text:'What you can do'})));
+ if(!fs.length)box.appendChild(h('div',{class:'fd'},[h('b',{text:'Nothing stands out'}),h('p',{text:'No cost in this period is far from the usual. There is nothing to act on.'})]));
+ fs.forEach(function(f,i){var a={class:'btn','data-fk':'find-'+i,text:f.b};if(f.sheet){a.type='button';a.onclick=function(){setq({sheet:f.sheet})}}else{a.href=f.u;if(f.hash)a.onclick=function(e){e.preventDefault();setq({by:'rework',all:''});jump('where')}}
+  box.appendChild(h('div',{class:'fd'},[h('b',{text:f.t}),h('span',{class:'fv',text:f.v}),h('p',{text:f.p}),h('div',{style:'display:flex;gap:8px;flex-wrap:wrap'},[h(f.sheet?'button':'a',a),f.b2?h('a',{class:'btn quiet',href:f.u2,text:f.b2}):null])]))});
+ sec.appendChild(box);return sec}
+function cover(w){var sec=h('section',{class:'sect',id:'cover',tabindex:'-1','data-pos':'cover','aria-labelledby':'co-h'}),un=unknowns(w);
+ sec.appendChild(h('h2',{id:'co-h'},h('span',{class:'grow',text:'What these numbers cover'})));
+ if(un.length)sec.appendChild(h('div',{class:'notice',role:'note'},[h('b',{text:'Not known in this period'}),h('ul',null,un.map(function(t){return h('li',{text:t})}))]));
+ var d=h('details',{class:'fold',id:'cov'},[h('summary',{text:'How it is counted, what is left out, how long it is kept'}),h('ul',null,[
+  'Showback, not a bill: fanin shows where the money belongs. Nobody is charged.',
+  'Real money and the value at API prices are two columns and are never added. Value is drawn dashed.',
+  'Fixed fees count per calendar day of your time zone. The Claude plan is split by token value in the shown period, the GitHub plan by CI runner time per project, a subscription with a project goes to that project, one without stays a shared line.',
+  'An allocated figure belongs to its period: the weeks of a month add up to the month in total, not per project.',
+  'Amounts in CHF are counted in USD at the rate typed for their period. fanin looks no rate up.',
+  'Not counted: your own use of the same account outside fanin, extra CI minutes billed by GitHub, repositories fanin does not work on.',
+  'Tasks and runs can be opened for 400 days. Older periods stop at project, model, kind of work and day; those sums are kept without limit.',
+  'API cost on top is counted by fanin at the published prices. Your statement is what counts.'].map(function(t){return h('li',{text:t})}))]);
+ d.open=L.q.cov==='1';d.addEventListener('toggle',function(){L.q.cov=d.open?'1':''});sec.appendChild(d);
+ sec.appendChild(h('div',{class:'foot'},[h('button',{class:'btn quiet',type:'button','data-fk':'prices',text:'Prices used…',onclick:function(){setq({sheet:'prices'})}}),h('span',{class:'meta',text:'Counted up to '+NOWTXT+' · prices last checked '+PRICE_CHECKED})]));return sec}
+
+/* ---------- sheets: fixed costs (the settings), one subscription, prices ---------- */
+function perText(p){return(p.cur==='CHF'?p.monthly+' CHF a month ('+usdn(usdOf(p)*1e6)+' USD at 1 USD = '+p.per.toFixed(2)+' CHF)':p.monthly+' USD a month')+' · from '+dfm(p.from)+(p.to!=null?' to '+dfm(p.to):', until further notice')}
+function closeSheet(){var back=SHEETBACK;setq({sheet:''});var b=back&&document.querySelector('[data-fk="'+back+'"]');if(b)b.focus({preventScroll:true})}
+var SHEETBACK=null,DRAFT=null;
+function sheet(){var k=L.q.sheet,off=MOCK.state==='offline';if(!k)return null;var sh=h('div',{class:'sheet',role:'dialog','aria-modal':'true','aria-labelledby':'sh-h','data-pos':'sheet'});
+ function head(t){return h('h2',{id:'sh-h'},[h('span',{text:t}),h('button',{class:'btn quiet',type:'button','data-fk':'sh-close',text:'Close',onclick:closeSheet})])}
+ if(k==='prices'){sh.appendChild(head('Prices used'));sh.appendChild(h('p',{class:'meta',text:'The published API prices, in USD per million tokens. They are kept in the configuration file; this list only reads them. Does not follow the period.'}));
+  var tb=h('tbody');Object.keys(PRICE).forEach(function(m){var P=PRICE[m];tb.appendChild(h('tr',null,[h('th',{scope:'row',text:m}),h('td',{'data-l':'Input',text:P[0]}),h('td',{'data-l':'Cache write',text:P[1]}),h('td',{'data-l':'Cache read',text:P[2]}),h('td',{'data-l':'Output',text:P[3]}),h('td',{'data-l':'In force from',text:dfm(PRICE_FROM[m]||0)})]))});
+  sh.appendChild(h('table',{class:'stack'},[h('thead',null,h('tr',null,['Model','Input','Cache write','Cache read','Output','In force from'].map(function(t){return h('th',{scope:'col',text:t})}))),tb]));
+  sh.appendChild(h('p',{class:'sec',text:'No price: lumen-mini before 15 Nov. Its tokens of those days are in no amount. Last checked '+PRICE_CHECKED+'.'}));return sh}
+ if(k==='fixed'){sh.appendChild(head('Fixed costs'));sh.appendChild(h('p',{class:'meta',text:'Everything fanin counts as a fixed fee. Each has one place where it is changed.'}));
+  SUBS.forEach(function(s){var p=s.periods[s.periods.length-1],btn=s.kind==='model'?h('a',{class:'btn quiet',href:'#stub/planfee',text:'Plan fee ›'}):s.kind==='ci'?h('a',{class:'btn quiet',href:'#stub/capacity',text:'Capacity ›'}):h('button',{class:'btn',type:'button','data-fk':'ed-'+s.id,disabled:off,text:'Change',onclick:function(){DRAFT=null;setq({sheet:'edit:'+s.id})}});
+   sh.appendChild(h('div',{class:'sub'},[h('span',{class:'n'},[h('b',{text:s.name+(s.kind==='other'?' · '+s.provider:'')}),h('small',{text:perText(p)}),h('small',{text:s.kind==='model'?'Changed on the Plan fee page':s.kind==='ci'?'Changed with the runner limit, in Capacity':s.project?'Counted for '+s.project:'Shared: counted for no project'})]),btn]))});
+  sh.appendChild(h('div',{class:'acts'},[h('button',{class:'btn pri',type:'button','data-fk':'sub-new',disabled:off,text:'Add a subscription',onclick:function(){DRAFT=null;setq({sheet:'new'})}})]));
+  if(off)sh.appendChild(h('p',{class:'meta',text:'Off while offline.'}));return sh}
+ var s=k==='new'?null:subById(k.slice(5)),p=s?s.periods[s.periods.length-1]:null;
+ if(!DRAFT||DRAFT.k!==k)DRAFT=s?{name:s.name,provider:s.provider,project:s.project||'',from:iso(p.from),to:p.to!=null?iso(p.to):'',monthly:String(p.monthly),cur:p.cur,per:p.per?String(p.per):''}:{name:'',provider:'',project:'',from:iso(TODAY),to:'',monthly:'',cur:'USD',per:''};
+ DRAFT.k=k;var D=DRAFT;sh.appendChild(head(s?'Change the subscription':'Add a subscription'));
+ function fld(label,key,type,extra){var a={type:type||'text',value:D[key],'data-fk':'f-'+key,'data-key':key,oninput:function(e){D[key]=e.target.value;verdict()}};for(var x in extra||{})a[x]=extra[x];return h('label',{class:'fld',id:'fl-'+key},[label,h('input',a)])}
+ var proj=h('select',{'data-fk':'f-project',onchange:function(e){D.project=e.target.value;verdict()}},[h('option',{value:'',text:'None (shared)'})].concat(PROJ.map(function(x){return h('option',{value:x,text:x,selected:D.project===x})})));
+ var cur=h('select',{'data-fk':'f-cur',onchange:function(e){D.cur=e.target.value;var r=document.querySelector('[data-key=per]');r.disabled=D.cur!=='CHF';verdict()}},['USD','CHF'].map(function(x){return h('option',{value:x,text:x,selected:D.cur===x})}));
+ sh.appendChild(h('div',{class:'fields'},[fld('Name','name','text',{maxlength:'60'}),fld('Provider','provider','text',{maxlength:'40'})]));
+ sh.appendChild(h('div',{class:'fields'},[fld('First day','from','date'),fld('Last day (optional)','to','date')]));
+ sh.appendChild(h('div',{class:'fields'},[fld('Fee per month','monthly','text',{inputmode:'decimal'}),h('label',{class:'fld'},['Currency',cur])]));
+ sh.appendChild(h('div',{class:'fields'},[fld('1 USD = … CHF','per','text',{inputmode:'decimal',disabled:D.cur!=='CHF',placeholder:'Not needed for USD'}),h('label',{class:'fld'},['Project (optional)',proj])]));
+ sh.appendChild(h('p',{class:'hint',id:'ed-hint',text:''}));
+ var msg=h('div',{class:'msg',id:'ed-msg',role:'status'});sh.appendChild(msg);
+ var save=h('button',{class:'btn pri',type:'button','data-fk':'ed-save',text:'Save',onclick:function(){var v=check();if(v.err)return;var before=JSON.stringify(SUBS);
+   var per={from:dayIdx(D.from),monthly:+D.monthly,cur:D.cur};if(D.to)per.to=dayIdx(D.to);if(D.cur==='CHF')per.per=+D.per;
+   if(s){s.name=D.name.trim();s.provider=D.provider.trim();s.project=D.project;s.periods[s.periods.length-1]=per}else SUBS.push({id:'s'+(SUBS.length+1),name:D.name.trim(),kind:'other',provider:D.provider.trim(),project:D.project,sw:'fee4',periods:[per]});
+   subVer++;SER={};DRAFT=null;setq({sheet:''});toast('Saved: '+D.name.trim()+', '+perText(per)+'.',function(){SUBS=JSON.parse(before);subVer++;SER={};render();toast('Undone.')})}});
+ var acts=h('div',{class:'acts'},[s?h('button',{class:'btn',type:'button','data-fk':'ed-rm',disabled:off,style:'margin-right:auto;color:var(--bad)',text:'Remove',onclick:function(){var before=JSON.stringify(SUBS);SUBS=SUBS.filter(function(x){return x!==s});subVer++;SER={};DRAFT=null;setq({sheet:''});toast('Removed: '+s.name+'. Every figure follows at once.',function(){SUBS=JSON.parse(before);subVer++;SER={};render();toast('Undone.')})}}):null,h('button',{class:'btn',type:'button','data-fk':'ed-cancel',text:'Cancel',onclick:function(){DRAFT=null;setq({sheet:'fixed'})}}),save]);
+ sh.appendChild(acts);
+ function check(){var m=parseFloat(D.monthly),r=parseFloat(D.per),f=dayIdx(D.from),t=D.to?dayIdx(D.to):null;
+  if(!D.name.trim())return{err:'name is empty; write what the subscription is called, at most 60 characters',f:'name'};
+  if(f==null)return{err:'from "'+D.from+'" is not a calendar day; pick the first day the fee counts',f:'from'};
+  if(t!=null&&t<f)return{err:'to '+D.to+' is before from '+D.from+'; end the period on or after its first day, or leave the last day empty',f:'to'};
+  if(!/^\d+(\.\d{1,2})?$/.test(D.monthly.trim())||!(m>0))return{err:'monthly "'+D.monthly+'" is not a fee; write the monthly fee above 0 with at most 2 decimals, for example 12 or 12.50',f:'monthly'};
+  if(D.cur==='CHF'&&!(r>0))return{err:'per_usd is missing for a fee in CHF; write how many CHF one USD cost, for example 0.90 for "1 USD = 0.90 CHF"',f:'per'};
+  var u=D.cur==='CHF'?m/r:m;return{ok:'From '+dfm(f)+(t!=null?' to '+dfm(t):', until further notice')+': '+usdn(u*1e6)+' USD a month'+(D.cur==='CHF'?' ('+m+' CHF at '+r+')':'')+', '+(D.project?'counted for '+D.project+'.':'shared: counted for no project.')+' About '+usdn(u*1e6/30.4)+' USD a day.'}}
+ function verdict(){var v=check();document.querySelectorAll('.sheet .fld').forEach(function(n){n.classList.remove('bad')});var calm=!D.seen&&D.k==='new';D.seen=1;msg.className='msg'+(v.err&&!calm?' bad':'');msg.textContent=(v.err?(calm?'To save, fill in: ':'Not saved yet: '):'What changes: ')+(v.err||v.ok);
+  if(v.err&&!calm){var n=document.getElementById('fl-'+v.f);if(n)n.classList.add('bad')}save.disabled=!!v.err||off;
+  T('ed-hint',D.cur==='CHF'?'Costs are counted in USD: type the rate from your statement. fanin looks no rate up.':'The monthly price as on the invoice. A fee in CHF needs its rate.')}
+ sh.mount=verdict;return sh}
+/* ---------- stub pages, states, shell ---------- */
+function stub(){var s=L.stub,t={planfee:['Plan fee','The approved Plan fee page (its own draft): the periods of the Claude plan fee, the fee in CHF with its rate, "Plan against API prices" and the setting "When the plan is used up". Costs reads this list and changes nothing in it.'],capacity:['Capacity','The Capacity group of Report (its own draft): the GitHub plan with its limit of jobs at once and its price, and the use of the CI runners. Costs reads the price and the runner time per project from there.'],report:['Report','The approved Report page. Its group "Cost and tokens" keeps its five figures and the chart "Paid against API prices", and links to Costs.'],task:['Task '+(s[1]||''),'The approved task page with its runs, checks and pull request.']}[s[0]]||['Not in this mockup',''];
+ return h('div',{class:'card',style:'margin-top:16px'},[h('h1',{text:t[0]}),h('p',{class:'sec',style:'margin:8px 0 12px',text:t[1]+' This page is not part of the Costs mockup.'}),h('button',{class:'btn pri',type:'button',text:'‹ Back to Costs',onclick:function(){if(history.length>1)history.back();else location.hash='#report/costs'}})])}
+function skeleton(){var m=h('div',{'aria-busy':'true'},[h('p',{class:'sr',text:'Loading the costs'})]);[[180],[300],[330],[540],[300]].forEach(function(x){m.appendChild(h('div',{class:'skel',style:'height:'+x[0]+'px;margin-top:16px'}))});return m}
+function shell(){var app=document.getElementById('app'),q=L.q,off=MOCK.state==='offline';app.textContent='';
+ if(q.chrome!=='0'){var mk=h('details',{class:'mk'},[h('summary',{text:'Mockup controls (not part of the product)'})]),g1=h('div',{class:'g'},[h('b',{text:'State'})]),g2=h('div',{class:'g'},[h('b',{text:'Theme'})]),g3=h('div',{class:'g'},[h('b',{text:'Jump to'})]);
+  [['live','Live'],['loading','Loading'],['offline','Offline'],['partial','Partly read'],['nofee','No plan fee'],['error','Read error'],['empty','Empty']].forEach(function(o){g1.appendChild(h('a',{href:href(L.trail,{state:o[0]==='live'?'':o[0]}),'aria-current':MOCK.state===o[0]?'true':null,text:o[1]}))});
+  [['','System'],['light','Light'],['dark','Dark']].forEach(function(o){g2.appendChild(h('a',{href:href(L.trail,{theme:o[0]}),'aria-current':(q.theme||'')===o[0]?'true':null,text:o[1]}))});
+  [['Overview',href([],{by:'',all:''})],['A project',href([{k:'p',v:'quill'}],{by:'',all:''})],['Fix rounds of a project',href([{k:'p',v:'quill'},{k:'w',v:'fix'}],{by:'',all:''})],['The costly task',href([{k:'t',v:OUTLIER}],{by:'',all:''})],['One run',href([{k:'t',v:OUTLIER},{k:'r',v:OUTLIER+'.1'}],{by:'',all:''})],['The days at API cost',href([{k:'c',v:'ontop'}],{from:'2026-12-18',to:'2026-12-20',range:'',by:'',all:''})]].forEach(function(o){g3.appendChild(h('a',{href:o[1],text:o[0]}))});
+  mk.appendChild(g1);mk.appendChild(g2);mk.appendChild(g3);mk.open=MKOPEN;mk.addEventListener('toggle',function(){MKOPEN=mk.open});app.appendChild(mk)}
+ app.appendChild(h('header',{class:'top'},[h('a',{class:'logo',href:'#report/costs'},[h('i',{'aria-hidden':'true'}),'fanin']),h('nav',{'aria-label':'Main'},['Inbox','Work','Report','Ask'].map(function(n){return h('a',{href:n==='Report'?'#stub/report':'#stub/x','aria-current':n==='Report'?'page':null,text:n})})),h('span',{class:'grow'}),h('span',{class:'live'+(off?' off':MOCK.state==='loading'?' load':''),text:off?'Offline since 13:58':MOCK.state==='loading'?'Loading':'Live · '+NOWTXT})]));
+ app.appendChild(h('main',{id:'main'}));
+ app.appendChild(h('nav',{class:'tabs','aria-label':'Main'},['Inbox','Work','Report','Ask'].map(function(n){return h('a',{href:n==='Report'?'#stub/report':'#stub/x','aria-current':n==='Report'?'page':null,text:n})})));
+ app.appendChild(h('p',{class:'sr',id:'live','aria-live':'polite'}));
+ if(off)app.appendChild(h('div',{class:'banner',role:'status'},[h('span',{style:'flex:1',text:'No connection. These are the numbers of 13:58; changes are off.'}),h('button',{class:'btn',type:'button',text:'Try again',onclick:function(){toast('Still no connection.')}})]))}
+var MKOPEN=false;
+function render(){window.RHASH=location.hash;var fk=document.activeElement&&document.activeElement.getAttribute&&document.activeElement.getAttribute('data-fk'),sy=window.scrollY;
+ closeTip();closePanel();document.querySelectorAll('.sheet,#shscrim').forEach(function(n){n.remove()});
+ MOCK.state=L.q.state||'live';document.documentElement.setAttribute('data-theme',L.q.theme||'');if(!L.q.theme)document.documentElement.removeAttribute('data-theme');
+ shell();var main=document.getElementById('main');CHARTS=[];
+ if(L.page==='stub'){main.appendChild(stub());window.scrollTo(0,0);return}
+ var w=win();main.appendChild(crumbs());
+ var last=L.trail[L.trail.length-1],title=!last?'Costs':last.k==='t'?last.v+': '+taskById[last.v].title:crumbLabel(last);
+ main.appendChild(h('div',{class:'ph1'},h('h1',{id:'h1',tabindex:'-1',text:title})));
+ main.appendChild(h('p',{class:'sub1',text:(L.trail.length?'Costs of '+scopeWord()+' · ':'What fanin costs and where it belongs · ')+w.days+(w.prev&&L.q.cmp!=='none'?' · compared with '+span(w.prev.a,w.prev.b):'')}));
+ main.appendChild(rangeBar(w));
+ if(MOCK.state==='error'){main.appendChild(h('div',{class:'card empty',style:'margin-top:16px',role:'alert'},[h('h2',{text:'The costs are not readable'}),h('p',{class:'sec',text:'fanin answered with an error (500: the plan fee setting is unreadable). No number is shown, because an old one could be wrong.'}),h('button',{class:'btn pri',type:'button',text:'Try again',onclick:function(){toast('Still not readable.')}})]));return}
+ if(MOCK.state==='loading'){main.appendChild(skeleton());return}
+ var g=cost(L.S,w.a,w.b),gp=w.prev?cost(L.S,w.prev.a,w.prev.b):null;
+ if(MOCK.state==='empty'||(g.tok===0&&paidOf(g)===0)){main.appendChild(h('div',{class:'card empty',style:'margin-top:16px'},[h('h2',{text:'No cost is recorded in this period'}),h('p',{class:'sec',text:'Nothing ran and no fee covers these days'+(L.trail.length?' for '+scopeWord():'')+'. fanin records costs since 1 Sep 2026.'}),h('a',{class:'btn pri',href:href([],{range:'30d',from:'',to:'',state:'',by:'',all:''}),text:'Show 30 days, all projects'})]));return}
+ main.appendChild(h('div',{style:'margin-top:12px'},answer(w,g,gp)));
+ var two=h('div',{class:'g2',style:'margin-top:12px'});two.appendChild(madeOf(w,g));two.appendChild(charts(w));main.appendChild(two);
+ main.appendChild(where(w,g,gp));if(!L.S.r){main.appendChild(spent(w,g,gp));main.appendChild(findSec(w,g))}main.appendChild(cover(w));
+ CHARTS.mount();
+ var sh=sheet();if(sh){document.body.appendChild(h('div',{class:'scrim',id:'shscrim',onclick:closeSheet}));document.body.appendChild(sh);if(sh.mount)sh.mount();if(!fk||!sh.querySelector('[data-fk="'+fk+'"]')){var f=sh.querySelector('input,button');if(f)f.focus()}}
+ window.scrollTo(0,sy);
+ if(fk){var n=document.querySelector('[data-fk="'+fk+'"]');if(n&&n!==document.activeElement)n.focus({preventScroll:true})}}
+var LASTSHEET='';
+window.addEventListener('hashchange',function(){var before=L.trail.length,sy=window.scrollY;parseLoc();render();window.scrollTo(0,sy);if(L.page==='costs'){live('Showing '+scopeWord()+', '+win().name);if(L.trail.length!==before){var wsec=document.getElementById('h1');if(wsec&&!document.activeElement.getAttribute('data-fk'))wsec.focus({preventScroll:true})}}});
+window.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(TIPID){var b=document.querySelector('[data-help][aria-expanded=true]');closeTip();if(b)b.focus();return}if(document.querySelector('.panel')){closePanel();return}if(L.q.sheet)closeSheet()});
+document.addEventListener('click',function(e){if(TIPID&&!e.target.closest('.tip'))closeTip();var b=e.target.closest('[data-fk]');if(b&&!b.closest('.sheet')&&!L.q.sheet)SHEETBACK=b.getAttribute('data-fk')},true);
+window.addEventListener('scroll',function(){if(TIPID)closeTip()},{passive:true});
+var RZ=0;window.addEventListener('resize',function(){clearTimeout(RZ);RZ=setTimeout(function(){if(CHARTS.mount&&L.page==='costs'&&document.querySelector('.cv'))CHARTS.mount()},80)});
+parseLoc();render();
+</script>
+</body></html>
