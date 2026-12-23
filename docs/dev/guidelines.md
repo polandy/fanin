@@ -306,6 +306,22 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
+A `pull_request` or `merge_group` run runs every job. A push to `main` first runs the `reuse` job
+(`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge usually yields the tree the pull request head
+already passed. The other jobs are skipped, and the run is green, only when all of this holds:
+
+- exactly one merged pull request into `main` has the pushed commit as its merge commit;
+- that pull request's head commit has the same tree hash as the pushed commit;
+- on that head, the newest GitHub Actions check run of each of `lint`, `checks`, `test`, `coverage`, `integration`,
+  `flake` and `render` is completed with success.
+
+Anything else is a full run: no pull request (a direct push), another tree, a red, pending, skipped or missing check,
+an API error or an unexpected answer. The script never waits or retries. The other jobs run under `!cancelled()`
+(`test` under `always()`), so a `reuse` job that is skipped or fails also means a full run. A reused run does not run
+the identical tree a second time: what changes outside the tree (the tools the Nix cache serves, time, the network)
+is next exercised by the next pull request run. A new CI job needs the same `needs` and `if`, and a new required
+check joins the list in the script.
+
 CodeQL is not a general PR check: `.github/workflows/codeql.yml` runs on push to `main`, weekly (Monday 04:17 UTC) and on
 manual dispatch. It runs on `pull_request` only when the PR changes that workflow file (`paths` filter), so a change to
 it is tested before merge and the PR queue stays free otherwise. It needs GitHub's default code-scanning setup switched
