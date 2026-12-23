@@ -75,6 +75,73 @@ func TestBaseWatchOpensCIHold(t *testing.T) {
 }
 
 // see SCENARIOS MG-24
+func TestBaseWatchSkipsTheRead(t *testing.T) {
+	watch := func(r *mergeRig) (readErr, err error) {
+		var p config.Project
+		r.onLoop(func(context.Context) { p = r.alpha() })
+		return r.s.watchBase(r.t.Context(), p)
+	}
+	for _, tc := range []struct {
+		name    string
+		arrange func(*mergeRig)
+		logs    string
+	}{
+		{"MG-24_a_held_project_lock_skips_the_read", func(r *mergeRig) {
+			if err := r.st.AcquireLock(r.t.Context(), store.LockRequest{Project: projAlpha, Holder: "merge/a1",
+				Lease: BaseWatchEvery}); err != nil {
+				r.t.Fatal(err)
+			}
+		}, BaseWatchLockedLog},
+		{"MG-24_a_standing_ci_hold_skips_the_read", func(r *mergeRig) {
+			r.addTask(ownerTask("f1"))
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldCI, Reason: CIFixTitle + baseMain,
+					FixTask: "f1", BaseSHA: redSHA})
+				return err
+			})
+		}, BaseWatchHeldLog},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1)}
+			r := watchRig(t, base, nil)
+			r.start()
+			tc.arrange(r)
+			readErr, err := watch(r)
+			if readErr != nil || err != nil {
+				t.Fatalf("watchBase = %v, %v, want a silent skip", readErr, err)
+			}
+			if !r.logged(tc.logs)() {
+				t.Errorf("log lacks %q:\n%s", tc.logs, r.logs.String())
+			}
+			if len(base.started) != 0 {
+				t.Error("the base was read")
+			}
+		})
+	}
+
+	t.Run("MG-24_an_unwritable_project_lock_is_an_error", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+		r.start()
+		r.fault("project_locks", "INSERT")
+		if readErr, err := watch(r); readErr != nil || err == nil || !strings.Contains(err.Error(), "take the project lock of "+projAlpha) {
+			t.Errorf("watchBase = %v, %v, want only the lock error", readErr, err)
+		}
+	})
+
+	t.Run("MG-24_a_lock_that_cannot_be_released_is_left_to_its_lease", func(t *testing.T) {
+		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}, nil)
+		r.start()
+		r.fault("project_locks", "DELETE")
+		if readErr, err := watch(r); readErr != nil || err != nil {
+			t.Fatalf("watchBase = %v, %v, want none", readErr, err)
+		}
+		if !r.logged("base watch lock not released")() {
+			t.Errorf("log lacks the release failure:\n%s", r.logs.String())
+		}
+	})
+}
+
+// see SCENARIOS MG-24
 func TestBaseWatchOneReadAtATime(t *testing.T) {
 	base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1), release: make(chan struct{})}
 	r := watchRig(t, base, nil)
