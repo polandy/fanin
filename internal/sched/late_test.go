@@ -77,10 +77,11 @@ func (h *harness) renamed(table string) (restore func()) {
 }
 
 func TestUnreadableStoreOnTheLoop(t *testing.T) {
-	for _, table := range []string{"tasks", "runs", tableTimers, "leases"} {
+	for _, table := range []string{"tasks", "runs", tableTimers, "leases", tableQuestions} {
 		t.Run("WD-8_an_unreadable_"+table+"_table_fails_the_reconcile_read", func(t *testing.T) {
 			h := newHarness(t, testConfig())
 			h.unchecked.Store(true)
+			h.withOwner() // the open questions are read only with an owner
 			h.start()
 			h.startOwner("a1")
 			restore := h.renamed(table)
