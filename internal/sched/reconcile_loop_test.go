@@ -33,19 +33,11 @@ func (r *mergeRig) failRepair(wait time.Duration) {
 	r.advance(wait)
 }
 
-// strand removes the gate timer of a1 once no gate read is left that could arm it again, with the progress check off.
+// strand removes the gate timer of a1.
 func (r *mergeRig) strand() {
 	r.t.Helper()
 	r.uncheck()
 	r.disarmTimers("a1", gateTimer)
-}
-
-// uncheck turns the progress check off before it waits out the steps in flight, so no check reads the store after.
-func (r *mergeRig) uncheck() {
-	r.t.Helper()
-	r.unchecked.Store(true)
-	r.settled()
-	r.quiet()
 }
 
 // repairCount is the stored count of the reconcile repairs of reason on task id.
