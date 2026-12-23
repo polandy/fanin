@@ -93,12 +93,12 @@ secret-name rule is not repeated, since it may be a pasted token.
 `hosts.<name>.address` (string, required): the ssh destination. `local`, the host `fanind` runs on, is built in
 and may not be listed.
 
-Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6; prepared, not yet
-scheduled): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
+Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
 the state dir, default `mirrors/<host>`). Rules beyond the schema:
 
-- A host with some but not all of `fanin_path`, `workdir` and `tunnel_port`, named by a `loop: fanin` project, is
-  refused (`remote-host-keys`); a host with none keeps the `loop-fanin-local-host` refusal.
+- A host without `fanin_path`, `workdir` or `tunnel_port`, named by a `loop: fanin` project, is refused
+  (`remote-host-keys`).
+- Two `loop: fanin` projects on different hosts with the same clone or worktree path are refused (`remote-host-path`).
 - On such a project `worker_runtime` must be `hc` (`remote-host-runtime`); an `opencode` kind or fallback
   (`remote-host-kind`) and a `verify_run` (`remote-host-verify-run`) are refused.
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused

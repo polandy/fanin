@@ -153,10 +153,6 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := c.checkRemoteHost(path, p); err != nil {
 		return err
 	}
-	if p.Loop == LoopFanin && p.Host != HostLocal {
-		return refErr(path, "/loop", p.Loop, ruleLoopRemote, "not scheduled for project "+projectOfPath(path)+" on remote host "+p.Host,
-			"set loop: "+LoopBash+" there until remote hosts are scheduled")
-	}
 	if _, ok := c.Forges[p.Forge]; !ok {
 		return refErr(path, "/forge", p.Forge, ruleForgeKnown, "not a forge of "+fileForges, "add it to "+fileForges)
 	}

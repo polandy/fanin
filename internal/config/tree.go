@@ -51,8 +51,6 @@ const (
 	ruleHostObserve = "host-observe-only"
 	// ruleLanes is a lanes setting serial_parallel lanes cannot run (SCENARIOS CH-67).
 	ruleLanes = "lanes"
-	// ruleLoopRemote is a loop: fanin project on a host that is not local.
-	ruleLoopRemote = "loop-fanin-local-host"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
 	ruleInstructionsSize = "instructions-size"
 	// ruleInstructionsBoth is the rule a project with instructions and instructions_file breaks.

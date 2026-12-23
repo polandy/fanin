@@ -35,7 +35,7 @@ func PushPRBody(req PushRequest) string {
 
 // BranchDelivery is the Deliverer of fanin_push: it fetches a remote run's branch from the host's worktree into the
 // project's mirror (a local run's is in the checkout), pushes it to origin fast-forward only with the control host's
-// credential and opens or reuses its PR. Nothing is run or written on the host (RH-23, RH-25).
+// credential and opens or reuses its PR. The host then gets only the refs origin has (RH-23, RH-25, RH-39).
 type BranchDelivery struct {
 	// Local runs git on the control host.
 	Local runtime.Runner
@@ -49,6 +49,8 @@ type BranchDelivery struct {
 	Mirror func(p config.Project) string
 	// Host is the worker host a remote project names.
 	Host func(name string) (mirror.Host, error)
+	// Feed makes origin/<base> and origin/<branch> current in a remote project's clone after a push.
+	Feed BaseFeed
 	// Worktree is the worktree path of a run of task with hint (WorktreeOf).
 	Worktree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 }
@@ -81,29 +83,75 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 	}
 	pr, opened, err := prStep{git: git, forge: client, repo: d.Repo, rejected: ErrPushRejected}.deliver(ctx, p, ref,
 		branch, title, body)
+	if isRemote(p) && errors.Is(err, ErrPushRejected) {
+		return faninmcp.PushAnswer{}, d.rejected(ctx, p, branch, err)
+	}
 	if err != nil {
 		return faninmcp.PushAnswer{}, err
+	}
+	if isRemote(p) {
+		if err := d.feedBack(ctx, p, branch); err != nil {
+			return faninmcp.PushAnswer{}, err
+		}
 	}
 	return faninmcp.PushAnswer{Pushed: strings.TrimSpace(sha), PR: pr.Number, URL: d.PRURL(p, pr.Repo, pr.Number),
 		Opened: opened}, nil
 }
 
-// fetch fetches the run's branch from its worktree on the host into RemoteRefPrefix of the mirror and returns the
-// mirror; git reads the worktree over ssh, so nothing is written on the host.
+// rejected is the refusal of a push over a newer origin/<branch>, which is fed to the host so the worker can merge it.
+func (d BranchDelivery) rejected(ctx context.Context, p config.Project, branch string, cause error) error {
+	if err := d.feedBack(ctx, p, branch); err != nil {
+		return fmt.Errorf("%w; %w", cause, err)
+	}
+	return fmt.Errorf("%w; origin/%s is up to date in the worktree now: merge it, then call %s again", cause, branch,
+		PushToolName)
+}
+
+// feedBack feeds origin's branch and base to the host's clone, so what is pushed counts as pushed there (RH-39).
+func (d BranchDelivery) feedBack(ctx context.Context, p config.Project, branch string) error {
+	if d.Feed == nil {
+		return fmt.Errorf("%w: project %s on host %s; wire BranchDelivery.Feed", ErrNoBaseFeed, p.Name, p.Host)
+	}
+	if err := d.Feed.Feed(ctx, p, p.Base, branch); err != nil {
+		return fmt.Errorf("sched: feed origin/%s back to host %s: %w; call %s again", branch, p.Host, err, PushToolName)
+	}
+	return nil
+}
+
+// PushTree pushes src of the worktree at tree on p's host to origin's branch through the mirror, never forced, and
+// feeds the branch back. It is the push of fanind's own git work in a remote worktree (RH-39).
+func (d BranchDelivery) PushTree(ctx context.Context, p config.Project, tree, src, branch string) error {
+	dir, err := d.fetchTree(ctx, p, tree, src, branch)
+	if err != nil {
+		return err
+	}
+	if _, err := gitAt(ctx, d.Local, dir, "push", "-q", "origin", RemoteRefPrefix+branch+":"+localHeads+branch); err != nil {
+		return fmt.Errorf("sched: push %s of project %s from its mirror: %w", branch, p.Name, err)
+	}
+	return d.feedBack(ctx, p, branch)
+}
+
+// fetch fetches the run's branch from its worktree on the host into the mirror and returns the mirror.
 func (d BranchDelivery) fetch(ctx context.Context, req PushRequest) (string, error) {
 	p, branch := req.Project, req.Branch
-	host, err := d.Host(p.Host)
-	if err != nil {
-		return "", fmt.Errorf("%w: project %s: host %s: %w; set the host's address in hosts.yaml", ErrPushFetch,
-			p.Name, p.Host, err)
-	}
 	tree, ok, err := d.Worktree(ctx, p, req.Task, req.Run.Hint)
 	if err != nil {
 		return "", fmt.Errorf("sched: worktree of task %s for the push of %s: %w", req.Task.ID, branch, err)
 	}
 	if !ok || tree == "" {
 		return "", fmt.Errorf("%w: task %s has no worktree on host %s; report blocked env_broken", ErrPushFetch,
-			req.Task.ID, host.Name)
+			req.Task.ID, p.Host)
+	}
+	return d.fetchTree(ctx, p, tree, localHeads+branch, branch)
+}
+
+// fetchTree fetches src of the worktree at tree on p's host into RemoteRefPrefix+branch of the mirror and returns the
+// mirror; git reads the worktree over ssh, so nothing is written on the host.
+func (d BranchDelivery) fetchTree(ctx context.Context, p config.Project, tree, src, branch string) (string, error) {
+	host, err := d.Host(p.Host)
+	if err != nil {
+		return "", fmt.Errorf("%w: project %s: host %s: %w; set the host's address in hosts.yaml", ErrPushFetch,
+			p.Name, p.Host, err)
 	}
 	dir := d.Mirror(p)
 	if dir == "" {
@@ -111,7 +159,7 @@ func (d BranchDelivery) fetch(ctx context.Context, req PushRequest) (string, err
 			p.Name, host.Name)
 	}
 	argv := []string{gitBin, "-C", dir, "fetch", "-q", host.Address + ":" + tree,
-		"+" + localHeads + branch + ":" + RemoteRefPrefix + branch}
+		"+" + src + ":" + RemoteRefPrefix + branch}
 	if _, err := d.Local.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitLimit("fetch"),
 		Env: []string{mirror.EnvSSHCommand + "=" + host.SSHCommand}}); err != nil {
 		return "", fmt.Errorf("%w: fetch %s from %s:%s into %s: %w; check the host's ssh access and that the branch "+

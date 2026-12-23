@@ -18,17 +18,22 @@ import (
 type arbiters struct {
 	a      *arbiter.Arbiter
 	events storeEvents
+	forges *forges
 }
 
 var _ sched.Arbiter = (*arbiters)(nil)
 
 // newArbiters returns the arbiter; st records each ruling's token usage.
-func newArbiters(runner runtime.Runner, st *store.Store) *arbiters {
-	return &arbiters{a: arbiter.New(headless.New(runner)), events: storeEvents{st: st}}
+func newArbiters(runner runtime.Runner, st *store.Store, fg *forges) *arbiters {
+	return &arbiters{a: arbiter.New(headless.New(runner)), events: storeEvents{st: st}, forges: fg}
 }
 
 // Rule asks the arbiter for its ruling on in.Ledger and books its token usage on the task.
 func (r *arbiters) Rule(ctx context.Context, p config.Project, run model.Run, in arbiter.Input) (arbiter.Result, error) {
+	p, err := r.forges.control(p)
+	if err != nil {
+		return arbiter.Result{}, err
+	}
 	res, u, err := r.a.Rule(ctx, arbiter.Config{Model: p.ArbiterModel, Timeout: p.ReviewTimeout.Std()}, p.Path, in)
 	rec := model.TokenUsage{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Model: p.ArbiterModel,
 		Phase: model.PhaseReview, Label: "arbiter of " + string(run.TaskID),

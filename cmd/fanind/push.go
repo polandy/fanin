@@ -79,6 +79,7 @@ func pushDelivery(live config.Source, st sched.OpenSource, fg *forges) sched.Bra
 			return fg.mirrorDir(p)
 		},
 		Host:     pushHosts(live, fg.runner),
+		Feed:     fg.feed,
 		Worktree: sched.WorktreeOf(st),
 	}
 }

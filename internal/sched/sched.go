@@ -136,9 +136,8 @@ func New(d Deps) (*Scheduler, error) {
 		if p.Loop != config.LoopFanin {
 			continue
 		}
-		if !d.Config.HostOf(p).Local {
-			return nil, fmt.Errorf("%w: project %s runs on host %q; set loop: %s there until remote hosts are "+
-				"scheduled", ErrRemoteHost, p.Name, p.Host, config.LoopBash)
+		if err := d.checkHost(d.Config, p); err != nil {
+			return nil, err
 		}
 		s.projects = append(s.projects, p)
 	}

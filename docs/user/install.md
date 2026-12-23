@@ -129,6 +129,39 @@ of the unit carry it:
 A `systemctl stop` or `restart` can therefore take up to 45 minutes while a review runs. Run `fanin drain` first
 to see what is in flight.
 
+## Remote worker hosts
+
+A project with `loop: fanin` and `host: <name>` runs its Claude workers on that host over ssh. `fanind` stays on the control
+host, holds all credentials and does the pushing. Set up each worker host once:
+
+1. **ssh key.** The user `fanind` runs as logs in to the host with a key and no prompt, and knows its host key:
+   `ssh -o BatchMode=yes <address> true` succeeds.
+2. **Programs.** `git`, `curl`, `claude` (logged in) and hc are on the host, and the `fanin` binary of the same version as
+   `fanind` at `fanin_path`. No forge token and no git credential belong there.
+3. **hc.** On the control host run `hc machine add --name <name> <address>` with the name used in hosts.yaml; `hc machine ls`
+   lists it.
+4. **hosts.yaml.** Set `address`, `fanin_path`, `workdir` and a free `tunnel_port`
+   ([hosts.yaml](configuration.md)). `fanind` keeps an ssh reverse tunnel from that loopback port to its own API, so the
+   host's sshd must allow remote forwarding (`AllowTcpForwarding`).
+5. **Mirror.** On the control host clone each project once as a bare mirror under the state directory, as `fanind`'s user;
+   that user's git credential must reach `origin`. Pushes and reads of `origin` go through it:
+
+   ```sh
+   m=<store dir>/state/mirrors/<host>/<project>.git
+   git clone --bare <origin url> "$m"
+   git -C "$m" config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+   git -C "$m" fetch origin
+   ```
+
+6. **Project.** Set `host: <name>`, `loop: fanin` and `worker_runtime: hc`; `path` is the clone's path on the host, which
+   `fanind` creates when missing. Then restart `fanind`.
+
+Security: the tunnel's port on the host's loopback is open to every local user there, and only the run token guards
+the API behind it. Use hosts whose users you trust with the workers' work.
+
+For now `fanind` warns at start that it does not yet check a worker host's health before it starts a worker there, and
+that the run directories of finished runs (`<workdir>/runs/`) stay on the host; delete old ones by hand.
+
 ## Opencode sandbox
 
 Opencode workers run as the sandbox user `aiagent` in its clone `/srv/aiagent/<project>`; fanind calls `sudo -n`,
