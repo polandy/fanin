@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -51,8 +52,12 @@ func (f *fakeDeliverer) Deliver(_ context.Context, req PushRequest) (faninmcp.Pu
 
 func newPusher(t *testing.T, runs PushRuns, d Deliverer) *Pusher {
 	t.Helper()
-	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: runs, Config: config.Config{Projects: []config.Project{
-		{Name: pushProj, Base: pushBaseBr}}}, Deliverer: d}))
+	deps := PusherDeps{Runs: runs, Config: config.Config{Projects: []config.Project{
+		{Name: pushProj, Base: pushBaseBr}}}, Deliverer: d}
+	if f, ok := runs.(fakePushRuns); ok {
+		deps.Heads = &fakeHeads{branch: f.branch}
+	}
+	p, err := NewPusher(pusherDeps(t, deps))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,11 +67,17 @@ func newPusher(t *testing.T, runs PushRuns, d Deliverer) *Pusher {
 // pusherDeps fills the collaborators a case does not set with a readable worktree and an empty store.
 func pusherDeps(t *testing.T, d PusherDeps) PusherDeps {
 	t.Helper()
+	if d.Guard == nil {
+		d.Guard = &fakeGuard{}
+	}
 	if d.Worktree == nil {
 		d.Worktree = fixedTree(pushTree, true, nil)
 	}
 	if d.Heads == nil {
-		d.Heads = &fakeHeads{}
+		d.Heads = &fakeHeads{branch: pushRunBr}
+	}
+	if d.HostHeads == nil {
+		d.HostHeads = func(string) (PushHeads, error) { return &fakeHeads{branch: pushRunBr}, nil }
 	}
 	if d.Store == nil {
 		d.Store = openStore(t)
@@ -78,8 +89,9 @@ func fixedTree(path string, ok bool, err error) func(context.Context, config.Pro
 	return func(context.Context, config.Project, model.Task, string) (string, bool, error) { return path, ok, err }
 }
 
-// fakeHeads answers the checked-out branch of pushTree and records each worktree read.
+// fakeHeads answers the checked-out branch and commit of pushTree and records each branch read.
 type fakeHeads struct {
+	sha    string
 	branch string
 	err    error
 	got    []string
@@ -89,6 +101,8 @@ func (f *fakeHeads) Head(_ context.Context, tree string) (string, error) {
 	f.got = append(f.got, tree)
 	return f.branch, f.err
 }
+
+func (f *fakeHeads) HeadCommit(context.Context, string) (string, error) { return f.sha, f.err }
 
 func okDeliverer() *fakeDeliverer {
 	return &fakeDeliverer{res: faninmcp.PushAnswer{Pushed: pushSHA, PR: 12, URL: pushPRURL, Opened: true}}
@@ -109,6 +123,137 @@ func TestRH37PushHandsTheRunBranchToTheDeliverer(t *testing.T) {
 		Branch: pushRunBr, Title: "feat: x", Body: pushWhy}}
 	if diff := cmp.Diff(want, d.got); diff != "" {
 		t.Errorf("RH-37: delivery (-want +got):\n%s", diff)
+	}
+}
+
+// fakeGuard records the worktree of each check and answers err.
+type fakeGuard struct {
+	err error
+	got []string
+}
+
+func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) error {
+	f.got = append(f.got, tree)
+	return f.err
+}
+
+// see SCENARIOS RH-22
+func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
+	refusal := fmt.Errorf("%w: verify fail at step test", faninmcp.ErrPushRefused)
+	broken := errors.New("store is locked")
+	cases := []struct {
+		name       string
+		guard      error
+		noTree     bool
+		refused    bool
+		mention    string
+		checked    []string
+		deliveries int
+	}{
+		{name: "guard_passes", checked: []string{pushTree}, deliveries: 1},
+		{name: "guard_refuses", guard: refusal, refused: true, mention: "verify fail at step test", checked: []string{pushTree}},
+		{name: "guard_fails", guard: broken, refused: true, mention: broken.Error(), checked: []string{pushTree}},
+		{name: "run_without_a_tree", noTree: true, refused: true, mention: "no worktree"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, g := okDeliverer(), &fakeGuard{err: tc.guard}
+			deps := PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: d, Guard: g,
+				Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}
+			if tc.noTree {
+				deps.Worktree = fixedTree("", false, nil)
+			}
+			p, err := NewPusher(pusherDeps(t, deps))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
+				t.Fatalf("RH-22: Push = %v, want refused %t", err, tc.refused)
+			}
+			if tc.refused && !strings.Contains(err.Error(), tc.mention) {
+				t.Errorf("RH-22: message %q does not name %q", err, tc.mention)
+			}
+			if diff := cmp.Diff(tc.checked, g.got); diff != "" {
+				t.Errorf("RH-22: guard checks (-want +got):\n%s", diff)
+			}
+			if len(d.got) != tc.deliveries {
+				t.Errorf("RH-22: %d deliveries, want %d", len(d.got), tc.deliveries)
+			}
+		})
+	}
+}
+
+// movingGuard runs move while the tier "runs".
+type movingGuard struct{ move func() }
+
+func (g movingGuard) Check(context.Context, config.Project, model.RunID, string, string) error {
+	g.move()
+	return nil
+}
+
+// see SCENARIOS RH-22: the checked worktree has the delivered branch checked out, before and after the tier.
+func TestRH22PushChecksTheCommitItDelivers(t *testing.T) {
+	const host = "box"
+	cases := []struct {
+		name    string
+		host    string
+		heads   fakeHeads
+		hostErr error
+		move    func(*fakeHeads)
+		mention string
+	}{
+		{name: "local_branch_checked_out", heads: fakeHeads{branch: pushRunBr, sha: pushSHA}},
+		{name: "remote_branch_checked_out", host: host, heads: fakeHeads{branch: pushRunBr, sha: pushSHA}},
+		{name: "another_branch", heads: fakeHeads{branch: pushOther}, mention: pushOther},
+		{name: "another_branch_on_the_host", host: host, heads: fakeHeads{branch: pushOther}, mention: pushOther},
+		{name: "detached_head", heads: fakeHeads{err: errors.New("not a symbolic ref")}, mention: "not a symbolic ref"},
+		{name: "unknown_host", host: host, hostErr: errors.New("no such host"), mention: "no such host"},
+		{name: "commit_during_the_tier", heads: fakeHeads{branch: pushRunBr, sha: pushSHA},
+			move: func(h *fakeHeads) { h.sha = "beef" }, mention: "moved"},
+		{name: "switched_during_the_tier", heads: fakeHeads{branch: pushRunBr, sha: pushSHA},
+			move: func(h *fakeHeads) { h.branch = pushOther }, mention: pushOther},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, heads := okDeliverer(), tc.heads
+			deps := PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: d,
+				Guard: movingGuard{func() {
+					if tc.move != nil {
+						tc.move(&heads)
+					}
+				}},
+				Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr, Host: tc.host}}}}
+			// The worktree of a remote project is read on its host only.
+			other := &fakeHeads{branch: "read-on-the-wrong-host"}
+			if tc.host == "" {
+				deps.Heads = &heads
+				deps.HostHeads = func(string) (PushHeads, error) { return other, nil }
+			} else {
+				deps.Heads = other
+				deps.HostHeads = func(name string) (PushHeads, error) {
+					if name != host {
+						t.Errorf("RH-22: host %q, want %q", name, host)
+					}
+					return &heads, tc.hostErr
+				}
+			}
+			p, err := NewPusher(pusherDeps(t, deps))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+			if tc.mention == "" {
+				if err != nil || len(d.got) != 1 {
+					t.Fatalf("RH-22: Push = %v (%d deliveries), want one delivery", err, len(d.got))
+				}
+				return
+			}
+			if !errors.Is(err, faninmcp.ErrPushRefused) || !strings.Contains(err.Error(), tc.mention) || len(d.got) != 0 {
+				t.Errorf("RH-22: Push = %v (%d deliveries), want faninmcp.ErrPushRefused naming %q and none", err,
+					len(d.got), tc.mention)
+			}
+		})
 	}
 }
 
@@ -217,7 +362,7 @@ func TestRH36PushRegistersTheWorktreeBranchOfALocalRun(t *testing.T) {
 			if got := storedBranch(t, st); got != pushRunBr {
 				t.Errorf("RH-36: stored branch %q, want %q", got, pushRunBr)
 			}
-			if diff := cmp.Diff([]string{pushTree}, heads.got); diff != "" {
+			if diff := cmp.Diff([]string{pushTree, pushTree, pushTree}, heads.got); diff != "" {
 				t.Errorf("RH-36: worktrees read (-want +got):\n%s", diff)
 			}
 		})
@@ -334,7 +479,9 @@ func TestNewPusherNeedsEveryDep(t *testing.T) {
 		"no_deliverer": func(d *PusherDeps) { d.Deliverer = nil },
 		"no_worktree":  func(d *PusherDeps) { d.Worktree = nil },
 		"no_heads":     func(d *PusherDeps) { d.Heads = nil },
+		"no_hostheads": func(d *PusherDeps) { d.HostHeads = nil },
 		"no_store":     func(d *PusherDeps) { d.Store = nil },
+		"no_guard":     func(d *PusherDeps) { d.Guard = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := pusherDeps(t, PusherDeps{Runs: fakePushRuns{}, Config: config.Config{}, Deliverer: NoDeliverer{}})

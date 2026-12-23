@@ -82,6 +82,8 @@ type Check struct {
 	// Workflow is the workflow of a check run; empty for a commit status.
 	Workflow string
 	State    CheckState
+	// RunID is the workflow run of a check run; zero for a commit status or a check without a run url.
+	RunID int64
 	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
 	// StartedAt is when a check run started, whatever its state; zero for a commit status or a queued run.

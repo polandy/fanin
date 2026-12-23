@@ -540,7 +540,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: the project of CH-60 and a running holder A whose scope is to widen into a path in the `allowed_paths` of
   another open task: a `blocked` report whose `widen_paths` a push was refused on, a red `fanin/scope`, or the
   worker's scope question that recommends widening.
-- Then: fanind does not widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
+- Then: a companion of the task's own change widens as in SC-37 and SC-38. For any other such path fanind does not
+  widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
   A refused push or red scope raises the scope question with the rule `a path is in the allowed_paths of another
   open task of this serial project (serial_parallel: disjoint)`; a worker's scope question stays open for the owner.
   A widening into paths no other open task holds widens as in SC-4 and SC-30. The owner's own `fanin task scope`
@@ -738,3 +739,26 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   given-up merge on a green head did the same). Test: `internal/sched/serial_lanes_test.go`,
   `internal/sched/own_sync_test.go`,
   `internal/model/serial_lanes_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-78**
+- Given: a run whose branch builds on the open PR of another task at a known head.
+- Then: the relation is stored on the run, survives a restart of fanind and is handed to the task's next run, with the
+  accepted done head emptied. An ended relation is neither active nor handed on, and a done or canceled task has no
+  active one. A relation without a head or with an unknown end is refused; an unreadable store is an error, never
+  "none". In words it reads `stacked on <task>, in sync with <short head>`, or `behind <task>` once the predecessor's
+  head moved on.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`, `internal/model/stack_test.go`. Mark: CHANGES
+  (new).
+
+**CH-79**
+- Given: an open PR of a task, and a task whose branch builds on it.
+- Then: the two never wait on each other in the admission of open PRs; a third task waits for both.
+- Source: owner task fanin-1311. Test: `internal/model/stack_test.go`. Mark: CHANGES (new).
+
+**CH-80**
+- Given: a task with `after` tasks.
+- Then: there is one task it could build on only when exactly one `after` task is still open, resolved through
+  `superseded_by`; none or several give none, and so does any open edge at the verified level, also beside a plain edge
+  to the same task, and any `after` task that ended canceled or failed without a successor, also beside an open one.
+  An unreadable store is an error.
+- Source: owner task fanin-1311. Test: `internal/store/stack_test.go`. Mark: CHANGES (new).

@@ -17,7 +17,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
   checks that it is the run's own branch and pushes it without force (see [remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37)).
-  A local run may use it too.
+  A local run may use it too. fanind runs the push guard's tier before it delivers; a tier that is not green answers
+  403 with the outcome and nothing is pushed.
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -33,6 +34,10 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 | `FANIN_URL` | the daemon's base URL (also `--url`) |
 | `FANIN_RUN_ID` | the run's ID |
 | `FANIN_RUN_TOKEN` | the run's report token; never logged, never in the snapshot |
+
+The `env` of every Claude run's `settings.json` sets `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0` (`sched.EnvMCPIdle`): Claude
+Code otherwise ends a `fanin_push` call, which answers only after its checks, after 30 minutes (see
+[remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37), SCENARIOS RH-22).
 
 ## What reaches a child
 
@@ -112,6 +117,15 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
   gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
   before (AW-55).
+- The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
+  AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
+  While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit,
+  then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
+  refusal is a `progress` event with the attr `description_refused`, so it survives a restart, and the next `done_pr`
+  is accepted for the review to decide. A refusal the event write budget would drop is not made. A PR or file list
+  that fails, is rate limited or takes over 20 seconds accepts the report with a warning, and a project without
+  `loop: fanin` is not checked. A `result.json` has no answer channel: its refusal is only logged, the file stays and
+  the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
 - A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).

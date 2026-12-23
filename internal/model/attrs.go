@@ -292,6 +292,9 @@ var (
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
+// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description (SCENARIOS AW-66).
+const AttrDescriptionRefused = "description_refused"
+
 // AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
 const AttrInheritedFrom = "inherited_from"
 
@@ -300,9 +303,9 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
 		AttrReady: {values: []string{AttrTrue}}, AttrPR: {integer: true}, AttrSummary: {}, AttrGate: {}, AttrRepo: {},
 		AttrHead: {}, AttrRed: {}, AttrCause: {}, AttrRepeat: {values: []string{AttrTrue}}, AttrReviewer: {}, AttrRedCause: valueSet(AllRedCauses)},
-	EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
+	EventStackChanged: {AttrKind: valueSet(AllStackSteps), AttrHead: {}, AttrNote: {}}, EventClashDetected: {AttrNote: {}}, EventTaskExpedited: {AttrStartNow: {values: []string{AttrTrue}}, AttrInheritedFrom: {}},
 	EventHoldSet: holdSpec, EventHoldLifted: holdSpec,
-	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}},
+	EventProgress:     {AttrVerifyStep: {}, AttrVerifyOutcome: {}, AttrDescriptionRefused: {values: []string{AttrTrue}}},
 	EventReviewResult: {AttrVerdict: reviewSpec, AttrRound: {integer: true}, AttrHead: {}, AttrFailedFacts: {}}, EventReviewRequested: {AttrHead: {}, AttrReason: {values: AllReviewRequests}},
 	EventTriaged:   {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},

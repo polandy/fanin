@@ -257,6 +257,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	reports := report.New(st, d.clock, log)
 	reports.RefuseCommits(commitKinds(live))
+	reports.CheckDescriptions(prDescriptions{cfg: live, st: st, forges: parts.forges})
 	defer startResultWatch(ctx, cfg.Store, st, reports, log, d)()
 	defer startSelfDeploy(ctx, cfg, st, log, d)()
 	verifier, err := newVerifier(live, reports, st, log, d)
@@ -266,7 +267,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), log)
+	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier, log)
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}

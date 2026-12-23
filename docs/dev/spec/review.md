@@ -121,8 +121,9 @@ The prompt keeps what fanind read itself apart from what the worker says:
   fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
   unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
   prompt as before (VF-42).
-- **Commits, oldest first** (OC-60): first, `git log --reverse --first-parent --name-only origin/<base>..<head>`, so the
-  PR's own commits in parent-chain order (a merge from the base lists no files and hides the base's commits), each with
+- **Commits, oldest first** (OC-60): first,
+  `git log --reverse --first-parent --diff-merges=off --name-only origin/<base>..<head>`, so the PR's own commits in
+  parent-chain order (a merge from the base lists no files and hides the base's commits), each with
   its files (at most 100 commits and 30 files each in the prompt). fanind computes the **test-first order** itself
   from all of them: the first commit that changes a source file against the first that changes a test file (`_test.go`,
   `*.test.*`, `*.spec.*`, a name starting with `test_` or `test-` or ending in `_test` or `-test` before its extension
@@ -253,6 +254,8 @@ decision and links the spec section it changed.
   `fanind-decision-spec` blocker turns a ready verdict into not ready, and its comment and the worker's nudge carry the
   candidates. The candidates are the questions no item quotes (case and spacing ignored, one question per item): help
   for the worker only. The count alone decides; fanind does not match item text against questions for the verdict.
+- The missing list is `review.MissingDecisions`, which the answer of a worker's `done_pr` report uses too, so the
+  report and the review never disagree (SCENARIOS AW-66, [worker contract](worker-contract.md#report-fields)).
 - A decision is reflected when its text names the repo path of a spec document the PR changes (a relative link or a
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.

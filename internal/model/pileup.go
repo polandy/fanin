@@ -62,6 +62,8 @@ type OpenPR struct {
 	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on, with no green gate or a
 	// merge fanind gave up: a lanes project parks it and frees its lane (SCENARIOS CH-77).
 	AwaitsOwner bool
+	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-79).
+	StackOn TaskID
 	// Queued marks a holder that waits for its own next run, such as a resumed one.
 	Queued bool
 }
@@ -247,6 +249,7 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
 	}
+	prs = withoutStackPartners(t.ID, prs)
 	if limits.Serial && len(limits.Lanes) > 0 {
 		return admitInLanes(t, prs, limits)
 	}
