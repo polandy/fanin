@@ -275,8 +275,8 @@ These scenarios cover how merges are serialised and what happens after one.
   - With no head known (no ready head, e.g. loop state of an older version), nothing merges: the merge re-gates
     under the lock and is logged; only a head the re-gate reads green merges.
   - A restart between the verdict and the merge binds the persisted ready head.
-  - A Gitea PR without CI (NOCI, GT-8) has no verdict head: its go re-gates, reads the head and merges it only
-    while that read still finds no checks; checks that started meanwhile give a new gate turn, an unreadable head
+  - A Gitea PR without CI (NOCI, GT-8) records the head its gate read, and the go is for that head: it re-gates and
+    merges that head only while the read still finds no checks; another head without checks merges nothing; checks that started meanwhile give a new gate turn, an unreadable head
     asks the owner.
   - `Merger.Merge` with an empty head is `forge.ErrNoHead` in every adapter and calls no forge.
 - Source: arch review E05. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
@@ -498,3 +498,42 @@ These scenarios cover how merges are serialised and what happens after one.
   once.
 - Source: incident 2026-12-22 (the owner was asked a second time for the same head). Test:
   `internal/sched/gate_go_again_test.go`. Mark: NEW.
+
+**MG-40**
+- Given: a gating task whose newest run reported something other than `done_pr` that a green gate answers (e.g.
+  `blocked` with `verify_red_outside_diff`) while another run of the task reported the PR.
+- Then: once the gate is green, or on the owner's go, that PR merges exactly once, after the gate was read again under
+  the merge lock; no second `gated` question opens. A red second read merges nothing and sends the worker back (MG-2).
+- A PR that fanind opened for a pushed branch (GT-1) is in the task only, not in a run's result: it merges in the same
+  way, also after its checks were pending or fanind restarted.
+- That second read merges a Gitea head without any check only when the owner's go was given for that very head (GT-8).
+  Without such a go, also after a wait for the lock, it is pending: the gate reads on and ends NOCI, ready for the go.
+- A merge that started on its own is no go: a PR that needs one after such a pending read waits for it.
+- A gating task with no PR at all merges nothing: one warning names the task and the newest result's kind, and the
+  step fails with `ErrNoMergePR`.
+- Source: owner task fanin-1234 (a green PR never merged, and the go changed nothing). Test:
+  `internal/sched/merge_serial_test.go`, `internal/sched/open_pushed_test.go`. Mark: NEW.
+
+**MG-41**
+- Given: a gating PR task whose newest run reported `blocked` with `needs_decision`, `needs_secret`, `env_broken` or no
+  reason, e.g. after a head move put the task into the gate.
+- Then: the PR never merges on a green gate: the task goes to `needs_owner` with the worker's text and one question, at
+  once, or with the green verdict when a gate read, review, check or merge was in flight. A held merge that starts
+  again and a go given meanwhile ask the same and merge nothing. A block reported while a merge is in flight, before
+  its forge call (e.g. it waits for the lock, reads the gate again or ends held), stops that merge and asks once.
+- The block outlives a handover: a newer run without a result does not end it, so a green head of that run asks too. It
+  ends when a newer run reports a result, when a late `done_pr` of the blocked run is adopted (SC-20, SC-40), or when
+  the owner answers the question about it with a resume or `retry gate`. Only the move right after that question counts:
+  once fanind moved the task on, a resume or retry answers another question and the block stands. fanind's own resume
+  and its auto answer (OA-23) do not end it either.
+- `retry gate` on that question gates the head the PR has, unchanged or not, whether the newest run reported the block,
+  reported nothing or still works. A failed head read is repeated as in GH-28, one a stop cut off is taken on the start.
+- Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
+
+**MG-42**
+- Given: a gating task whose own PR (`tasks.pr`) is not the one a `done_pr` of its runs names, e.g. an earlier run
+  reported another PR whose gate never started.
+- Then: only the task's own PR is gated and merged, also on a gate timer. Without a `tasks.pr` an older run's `done_pr`
+  merges nothing.
+- Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`,
+  `internal/sched/open_pushed_test.go`. Mark: NEW.

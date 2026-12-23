@@ -132,11 +132,15 @@ func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id mod
 	if s.d.Gates == nil {
 		return s.askStuckGreen(ctx, p, id, v, v.Head)
 	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
 	runs, err := s.d.Store.Runs(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok {
 		return nil
 	}
@@ -229,7 +233,7 @@ func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t mo
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		return nil
 	}

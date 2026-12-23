@@ -100,8 +100,9 @@ func checkMergeDeps(d Deps) error {
 	return nil
 }
 
-// startMerge begins the merge of a gating task whose latest run reported a PR; a task already merging, or no
-// Merger, merges nothing. regate reads the gate again under the lock.
+// startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger, merges nothing,
+// and a standing block asks the owner instead (SCENARIOS MG-41). regate, or a newest result that is no done_pr of
+// that PR, reads the gate again under the lock (SCENARIOS MG-40).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
@@ -126,14 +127,24 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s for its merge: %w", id, err)
 	}
-	if task.State != model.TaskGating || len(runs) == 0 {
+	if task.State != model.TaskGating {
 		return nil
 	}
-	run := runs[len(runs)-1]
-	if run.Result == nil || run.Result.Kind != model.ResultDonePR {
-		return nil
+	if task.Shape == model.ShapePR {
+		run, ok, err := openBlock(ctx, s.d.Store, runs)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return s.host.askBlocked(ctx, p, run)
+		}
 	}
-	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: run.Result.PR, shape: task.Shape, regate: regate})
+	run, pr, ok := mergePR(task, runs)
+	if !ok {
+		return s.noMergePR(ctx, p, id, runs)
+	}
+	regate = regate || !holdsPR(run) || run.Result.PR != pr
+	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease
@@ -256,6 +267,9 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if end, stop := s.host.preMerge(ctx, j, head); stop {
 		return end
 	}
+	if end, stop := s.mergeBlocked(ctx, j); stop {
+		return end
+	}
 	err = s.d.Merger.Merge(ctx, j.p, j.pr, head)
 	if errors.Is(err, forge.ErrHeadMoved) {
 		return s.host.movedEnd(ctx, j, head)
@@ -310,6 +324,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case end.held:
 		s.host.heldMerges()[j.run.TaskID] = j
 		err = s.heldStill(ctx, j)
+	case end.blocked:
+		// It asks the owner, or merges again when a newer report ended the block.
+		err = s.startMerge(ctx, j.p, j.run.TaskID, true)
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.clashTell(ctx, j.p, end.clashed, true)
@@ -352,11 +369,17 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	}
 }
 
-// heldStill retries a held merge whose hold was lifted before the loop recorded it as held.
+// heldStill retries a held merge whose hold was lifted before the loop recorded it as held; a block reported
+// meanwhile asks the owner without waiting for the lift.
 func (s *MergeQueue) heldStill(ctx context.Context, j mergeJob) error {
 	_, held, err := s.d.Store.MergeHold(ctx, j.p.Name, j.run.TaskID, j.pr)
-	if err != nil || held {
+	if err != nil {
 		return err
+	}
+	if held {
+		if blocked, err := s.blockStands(ctx, j); err != nil || !blocked {
+			return err
+		}
 	}
 	return s.startMerge(ctx, j.p, j.run.TaskID, true)
 }
