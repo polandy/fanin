@@ -110,7 +110,7 @@ func kindOf(p string) fileKind {
 
 func short(sha string) string { return sha[:min(len(sha), shortSHA)] }
 
-// parseCommits reads `git log --reverse --first-parent --name-only --format=%x1e%H` output.
+// parseCommits reads `git log --reverse --first-parent --diff-merges=off --name-only --format=%x1e%H` output.
 func parseCommits(out string) []commit {
 	var cs []commit
 	for _, chunk := range strings.Split(out, commitMark) {
@@ -136,8 +136,8 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]c
 		return nil, model.Fact{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
 			req.Number, pr.BaseBranch)
 	}
-	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--name-only",
-		"--format="+commitMark+"%H", remote+"/"+pr.BaseBranch+".."+pr.HeadSHA)
+	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--diff-merges=off",
+		"--name-only", "--format="+commitMark+"%H", remote+"/"+pr.BaseBranch+".."+pr.HeadSHA)
 	if err != nil {
 		return nil, model.Fact{}, fmt.Errorf("review: the commits of %s#%d for the test-first order: %w", req.Repo,
 			req.Number, err)
@@ -163,7 +163,8 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 		return model.Fact{}, err
 	}
 	verdict, reason := orderVerdict(commits)
-	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR (git log --reverse --first-parent), oldest first; a merge "+
+	fmt.Fprintf(b, "\n## %s\n\nFirst-parent commits of the PR "+
+		"(git log --reverse --first-parent --diff-merges=off), oldest first; a merge "+
 		"commit from the base lists no files:\n", CommitOrderHeader)
 	for i, c := range commits {
 		if i == maxCommits {
