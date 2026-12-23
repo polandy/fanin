@@ -43,7 +43,6 @@ var freshOpenBaseline = map[string]bool{
 	"internal/permission/service_test.go":            true,
 	"internal/reload/reload_test.go":                 true,
 	"internal/render/render_test.go":                 true,
-	"internal/report/report_test.go":                 true,
 	"internal/reserve/reserve_test.go":               true,
 	"internal/resultwatch/feed_test.go":              true,
 	"internal/sched/faults_test.go":                  true,
