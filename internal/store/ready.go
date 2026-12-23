@@ -48,6 +48,41 @@ func (s *Store) ReadyOf(ctx context.Context, tasks []model.Task) ([]model.Task, 
 	return ready, nil
 }
 
+// AfterFree reports whether every after edge of t is met.
+func (s *Store) AfterFree(ctx context.Context, t model.Task) (bool, error) {
+	return s.edgesFree(ctx, t, func(id model.TaskID) (model.Task, error) { return s.TaskRef(ctx, id) })
+}
+
+// OnlyOpenAfter returns the one task t still waits on, resolved through superseded_by; ok is false when it waits on
+// none, on several, on a verified edge or on a canceled or failed task (SCENARIOS CH-80).
+func (s *Store) OnlyOpenAfter(ctx context.Context, t model.Task) (on model.Task, ok bool, err error) {
+	for _, dep := range t.After {
+		one := t
+		one.After = []model.TaskID{dep}
+		free, err := s.AfterFree(ctx, one)
+		if err != nil {
+			return model.Task{}, false, err
+		}
+		if free {
+			continue
+		}
+		id, err := s.ResolveAfter(ctx, dep)
+		if err != nil {
+			return model.Task{}, false, fmt.Errorf("store: resolve wait %s of task %s: %w", dep, t.ID, err)
+		}
+		if t.NeedsVerified(dep) || (on.ID != "" && on.ID != id) {
+			return model.Task{}, false, nil
+		}
+		if on, err = s.Task(ctx, id); err != nil {
+			return model.Task{}, false, err
+		}
+		if on.State == model.TaskCanceled || on.State == model.TaskFailed {
+			return model.Task{}, false, nil
+		}
+	}
+	return on, on.ID != "", nil
+}
+
 // ResolveAfter returns the end of the superseded_by chain from task id (see SCENARIOS CH-17).
 func (s *Store) ResolveAfter(ctx context.Context, id model.TaskID) (model.TaskID, error) {
 	end, err := model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return s.TaskRef(ctx, id) })
