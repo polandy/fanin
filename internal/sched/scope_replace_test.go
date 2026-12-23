@@ -10,13 +10,18 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // replaceRig starts task a1, built by edit, holding widenBase, and pauses b1 holding owned, so b1 stays open
 // without a run.
-func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*model.Task)) (*mergeRig, model.Run) {
+func replaceRig(t *testing.T, cfg config.Config, owned []string, edit func(*model.Task), opts ...store.Option) (*mergeRig, model.Run) {
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
+	if len(opts) > 0 {
+		r.storeOpts = append(r.storeOpts, opts...)
+		r.reopen()
+	}
 	r.withOwner()
 	r.bw = &fakeBranchWork{rt: r.rt, changed: append(slices.Clone(plainFiles), "CHANGELOG.md", ".github/workflows/ci.yml")}
 	r.branches = r.bw
