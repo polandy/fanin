@@ -94,6 +94,7 @@ type gateHost interface {
 	hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error)
 	headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head string) (why string, foreign bool, err error)
+	headReport(ctx context.Context, p config.Project, run model.Run) (model.Run, error)
 	hygieneHead(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
 	liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error)
