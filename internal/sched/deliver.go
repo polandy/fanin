@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -27,6 +28,15 @@ type PushRuns interface {
 type PushHeads interface {
 	Head(ctx context.Context, tree string) (string, error)
 	HeadCommit(ctx context.Context, tree string) (string, error)
+}
+
+// HeadCommit is the commit tree has checked out (RH-22).
+func (g GitBranchWork) HeadCommit(ctx context.Context, tree string) (string, error) {
+	out, err := g.git(ctx, tree, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(out), nil
 }
 
 // PushStore records a run's branch; *store.Store is the real one.
