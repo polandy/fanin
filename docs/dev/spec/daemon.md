@@ -114,6 +114,9 @@ An unreachable daemon or an unknown state in the snapshot is an error with exit 
 `status`, `overview` and `why` print the gate of a gating task from the snapshot's `gate` object ([gate](gate.md)
 "Gate phase"). The words are the daemon's (`word`, `sentence`); the CLI derives no phase.
 
+`GET /api/v1/tasks/{id}/why` answers a gating task with that `gate` object, and reason `gate` takes its sentence. A
+stale verdict keeps the reason's own sentence, which names both heads (SCENARIOS UI-31).
+
 A task line is `<id>  <word>  <time>  #<pr>  <detail>`:
 
 - `<time>` is the age of `since`: `40 s`, `7 min` or `1 h 35 min`, `-` without one. `#<pr>` is omitted without a PR.
