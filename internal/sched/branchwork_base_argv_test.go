@@ -8,7 +8,7 @@ import (
 
 func TestMergeBaseRead(t *testing.T) {
 	p := testConfig().Projects[0]
-	argv := []string{gitBin, "-C", treeA1, "merge-base", "HEAD", "origin/" + p.Base}
+	argv := []string{gitBin, "-C", treeA1, "merge-base", headRev, "origin/" + p.Base}
 	t.Run("BR-18_the_merge_base_is_read_from_the_base_branch", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(argv, testutil.Reply{Stdout: ownRedBase + "\n"})

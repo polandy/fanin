@@ -5,13 +5,13 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/prompt"
+	"github.com/polandy/fanin/internal/store"
 )
 
 const (
@@ -35,17 +35,18 @@ func (f *mergeBaseBranches) MergeBase(context.Context, config.Project, string) (
 // baseCheckLog is a failed-log reader that also answers the checks of a commit.
 type baseCheckLog struct {
 	fakeFailLog
-	mu     sync.Mutex
 	checks []forge.Check
 	err    error
-	asked  []string
+	// when set, ChecksOn signals entered and answers once hold is closed
+	entered, hold chan struct{}
 }
 
 func (f *baseCheckLog) ChecksOn(_ context.Context, _ config.Project, sha string) ([]forge.Check, error) {
 	offLoop("FailLog.ChecksOn")
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.asked = append(f.asked, sha)
+	if f.hold != nil {
+		f.entered <- struct{}{}
+		<-f.hold
+	}
 	return f.checks, f.err
 }
 
@@ -124,7 +125,7 @@ func (r *mergeRig) checkSentBack(run model.Run) {
 	if n := r.questionsOf("a1"); n != 0 {
 		r.t.Errorf("open questions = %d, want none", n)
 	}
-	detail := OwnRedDetail + ownRedCheck + "; head aaaaaaaaaaaa, merge base bbbbbbbbbbbb"
+	detail := OwnRedDetail + ownRedCheck + "; head aaaaaaa, merge base bbbbbbb"
 	if got := r.events("a1", model.EventWorkerNudged); !slices.Contains(got, detail) {
 		r.t.Errorf("worker_nudged = %q, want %q among them", got, detail)
 	}
@@ -263,6 +264,69 @@ func TestOwnRedUnreadable(t *testing.T) {
 		r.stuckQuestion("a1")
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
 			t.Errorf("nudges = %q, want none", got)
+		}
+	})
+}
+
+// awaitRead drives the loop until a held ChecksOn was entered.
+func (r *mergeRig) awaitRead(f *baseCheckLog) {
+	r.untilOff(func() bool {
+		select {
+		case <-f.entered:
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+// release lets a held ChecksOn answer; a second call does nothing.
+func release(f *baseCheckLog) {
+	select {
+	case <-f.hold:
+	default:
+		close(f.hold)
+	}
+}
+
+func TestOwnRedMovedOn(t *testing.T) {
+	held := func(t *testing.T) (*mergeRig, model.Run, *baseCheckLog) {
+		t.Helper()
+		r, run := ownRedRig(t, ownRed())
+		log, ok := r.failLog.(*baseCheckLog)
+		if !ok {
+			t.Fatalf("failLog = %T", r.failLog)
+		}
+		// Two slots: one for each of the two reads.
+		log.entered, log.hold = make(chan struct{}, 2), make(chan struct{})
+		t.Cleanup(func() { release(log) })
+		r.report(run, ownRed().res)
+		r.awaitRead(log)
+		return r, run, log
+	}
+	t.Run("BR-18_a_task_cancelled_during_the_read_gets_no_nudge", func(t *testing.T) {
+		r, run, log := held(t)
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetTaskState(ctx, "a1", model.TaskCanceled, "owner")
+		})
+		r.until(r.taskIn("a1", model.TaskCanceled))
+		release(log)
+		r.noBackground()
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 0 {
+			t.Errorf("nudges = %q, want none", got)
+		}
+	})
+	t.Run("BR-18_a_report_replaced_during_the_read_is_read_again_and_nudged_once", func(t *testing.T) {
+		r, run, log := held(t)
+		next := ownRed().res
+		next.Text = "still red"
+		r.report(run, next)
+		r.awaitRead(log)
+		release(log)
+		r.noBackground()
+		r.checkSentBack(run)
+		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
+			t.Errorf("nudges = %q, want one", got)
 		}
 	})
 }

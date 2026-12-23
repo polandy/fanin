@@ -88,6 +88,9 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
 			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))
 		}
+		if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+			return err
+		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
 		}
@@ -112,6 +115,9 @@ func blockedCause(reason model.BlockedReason) model.StopCause {
 // or pauses it (SCENARIOS BR-2, BR-5, BR-15).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
+	if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+		return err
+	}
 	key := model.SuspectKey(res.Test)
 	n, err := s.nudgesOf(ctx, task.ID, prompt.NudgeVerifyRed)
 	if err != nil {
