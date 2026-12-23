@@ -730,4 +730,59 @@ tf_repo nomain && git -C "$tmp/tf/nomain" update-ref -d refs/remotes/origin/main
 expect fail "test-first fails closed without origin/main" bash -c "cd '$tmp/tf/nomain' && '$PWD/scripts/check-test-first.sh'; [ \$? -eq 2 ] && exit 1"
 expect pass "test-first passes on the repo tree" scripts/check-test-first.sh
 
+# ci-reuse: a fake gh serves the recorded answers; a case directory overrides single files of green/
+mkdir -p "$tmp/fakegh"
+cat > "$tmp/fakegh/gh" <<'FAKE'
+#!/usr/bin/env bash
+[ "$1" = api ] || exit 97
+shift
+[ "$1" = --paginate ] && shift
+[ $# -eq 1 ] || exit 97
+case $1 in
+  repos/polandy/fanin/commits/8a2225f79c79ae4620bd63ecf70135446b0e2334/pulls) f=pulls ;;
+  repos/polandy/fanin/git/commits/*) sha=${1##*/}; f=commit-${sha:0:7} ;;
+  "repos/polandy/fanin/commits/5e3d6799a7ecde51cd6549f353a633d857e5ed21/check-runs?per_page=100&filter=all") f=check-runs ;;
+  *) exit 97 ;;
+esac
+if [ -f "$FAKE_GH_CASE/$f.error" ]; then cat "$FAKE_GH_CASE/$f.error" >&2; exit 1; fi
+if [ -f "$FAKE_GH_CASE/$f.json" ]; then cat "$FAKE_GH_CASE/$f.json"; else cat "$FAKE_GH_GREEN/$f.json"; fi
+FAKE
+chmod +x "$tmp/fakegh/gh"
+cr=scripts/testdata/ci-reuse
+reuse_case() { # reuse_case <pass|fail> <case dir> <reason> <name>: exit status and the one line it says
+  local want=$1 dir=$2 reason=$3 name=$4 out got
+  out=$(PATH="$tmp/fakegh:$PATH" FAKE_GH_CASE="$dir" FAKE_GH_GREEN="$cr/green" \
+    scripts/ci-reuse.sh polandy/fanin 8a2225f79c79ae4620bd63ecf70135446b0e2334 2>/dev/null)
+  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
+  if [ "$got" = "$want" ] && [[ "$out" == *"$reason"* && "$out" != *$'\n'* ]]; then echo "ok   $name"
+  else echo "FAIL $name: wanted $want with '$reason', got $got: $out" >&2; failures=$((failures + 1)); fi
+}
+reuse_case pass "$cr/green" "reuse: pull request head" "ci-reuse same tree and green"
+reuse_case fail "$cr/red-check" "integration failure" "ci-reuse same tree and one red check"
+reuse_case fail "$cr/pending-check" "coverage in_progress" "ci-reuse same tree and a pending check"
+reuse_case fail "$cr/different-tree" "differs from the tree" "ci-reuse different tree"
+reuse_case fail "$cr/no-pr" "0 merged pull requests" "ci-reuse no pull request"
+reuse_case fail "$cr/two-prs" "2 merged pull requests" "ci-reuse two pull requests"
+reuse_case fail "$cr/api-error" "cannot read the check runs" "ci-reuse API error"
+reuse_case fail "$cr/malformed-json" "unexpected check runs" "ci-reuse malformed JSON"
+reuse_edit() { # reuse_edit <pass|fail> <file> <jq filter> <reason> <name>: green with one answer changed
+  local d="$tmp/reuse-edit"
+  rm -rf "$d"; mkdir -p "$d"
+  jq "$3" "$cr/green/$2.json" > "$d/$2.json"
+  reuse_case "$1" "$d" "$4" "$5"
+}
+newer='.check_runs += [.check_runs[] | select(.name == "lint") | .id += 1 | .conclusion = "failure"]'
+reuse_edit fail check-runs "$newer" "lint failure" "ci-reuse a newer red run beats an older green one"
+older='.check_runs += [.check_runs[] | select(.name == "lint") | .id -= 1 | .conclusion = "failure"]'
+reuse_edit pass check-runs "$older" "reuse: pull request head" "ci-reuse a newer green run beats an older red one"
+reuse_edit fail check-runs 'del(.check_runs[] | select(.name == "render"))' "render missing" "ci-reuse a missing check"
+reuse_edit fail check-runs '(.check_runs[] | select(.name == "flake")).conclusion = "skipped"' "flake skipped" "ci-reuse a skipped check"
+reuse_edit fail check-runs '.check_runs[].app.slug = "other-app"' "lint missing" "ci-reuse checks of another app do not count"
+reuse_edit fail check-runs '{message: "Not Found"}' "unexpected check runs" "ci-reuse check runs of an unexpected shape"
+reuse_edit fail pulls '.[0].merged_at = null' "0 merged pull requests" "ci-reuse an unmerged pull request"
+reuse_edit fail pulls '.[0].base.ref = "other"' "0 merged pull requests" "ci-reuse a pull request into another branch"
+reuse_edit fail pulls '.[0].merge_commit_sha = .[0].head.sha' "0 merged pull requests" "ci-reuse another merge commit"
+reuse_edit fail pulls '{message: "Not Found"}' "unexpected pull requests" "ci-reuse pull requests of an unexpected shape"
+reuse_edit fail commit-5e3d679 'del(.tree)' "cannot read the tree" "ci-reuse a head commit without a tree"
+
 [ "$failures" -eq 0 ]

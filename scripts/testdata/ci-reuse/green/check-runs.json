@@ -1,0 +1,125 @@
+{
+ "total_count": 12,
+ "check_runs": [
+  {
+   "id": 158406163926,
+   "name": "test",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:52:47Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400653084,
+   "name": "test-rest",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:52Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652876,
+   "name": "test-shuffle-sched",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:51Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652873,
+   "name": "test-shuffle-rest",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:50Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652846,
+   "name": "test-sched",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:51Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652753,
+   "name": "flake",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:51Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652741,
+   "name": "integration",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:49Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652711,
+   "name": "checks",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:51Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652687,
+   "name": "lint",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:51Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652592,
+   "name": "render",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:49Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400652292,
+   "name": "coverage",
+   "status": "completed",
+   "conclusion": "success",
+   "started_at": "2026-12-23T07:42:50Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  },
+  {
+   "id": 158400557077,
+   "name": "automerge",
+   "status": "completed",
+   "conclusion": "skipped",
+   "started_at": "2026-12-23T07:42:33Z",
+   "app": {
+    "slug": "github-actions"
+   }
+  }
+ ]
+}
