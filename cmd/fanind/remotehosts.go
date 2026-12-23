@@ -26,6 +26,7 @@ const mirrorFetchSpec = "+refs/heads/*:refs/remotes/origin/*"
 const (
 	gitPush     = "push"
 	gitLsRemote = "ls-remote"
+	gitRemotes  = "remote"
 	forceFlag   = "--force"
 )
 
@@ -133,7 +134,7 @@ func (g hostGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, erro
 			return runtime.Result{}, g.push(ctx, p, dir, args)
 		case gitFetch:
 			return runtime.Result{}, g.fetch(ctx, p, dir, args)
-		case gitLsRemote, gitRemote:
+		case gitLsRemote, gitRemotes:
 			return g.local.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", g.delivery.Mirror(p)}, args...),
 				Timeout: cmd.Timeout})
 		}
