@@ -58,6 +58,17 @@ func (h *harness) reconciled(id model.TaskID, reason string) {
 }
 
 func TestReconcile(t *testing.T) {
+	t.Run("WD-8_a_timer_the_test_removes_behind_the_loop_is_no_violation", func(t *testing.T) {
+		r := strandedGate(t)
+		var found []string
+		r.onViolation = func(v string) { found = append(found, v) }
+		r.disarmTimers("a1", gateTimer)
+		r.onLoop(func(context.Context) {}) // a whole step, its check included, after the disarm
+		if len(found) != 0 {
+			t.Errorf("violations = %q, want none for a gap the test made itself", found)
+		}
+	})
+
 	t.Run("WD-8_a_live_run_nobody_observes_is_observed_again", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)
