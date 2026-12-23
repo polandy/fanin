@@ -16,13 +16,13 @@ import (
 
 // see SCENARIOS RH-30, RH-31: a probed host carries its state; its live runs are unknown while it is not up.
 func TestRH30HostsCarryTheProbedState(t *testing.T) {
-	const cause, task2, task3 = "tunnel refused", "p-2", "p-3"
+	const cause, run2, task2, task3 = "tunnel refused", "p-2-r1", "p-2", "p-3"
 	since := t0
 	lost := []wire.Worker{
-		{Agent: "p-2-r1", Project: "p", TaskID: task2, Status: wire.WorkerUnknown, Kind: wire.WorkerManaged},
+		{Agent: run2, Project: "p", TaskID: task2, Status: wire.WorkerUnknown, Kind: wire.WorkerManaged},
 		{Agent: "p-3-r1", Project: "p", TaskID: task3, Status: wire.WorkerUnknown, Kind: wire.WorkerManaged},
 	}
-	listed := []wire.Worker{{Agent: "p-2-r1", Project: "p", TaskID: task2, Session: "b1", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged}}
+	listed := []wire.Worker{{Agent: run2, Project: "p", TaskID: task2, Session: "b1", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged}}
 	cases := []struct {
 		name    string
 		state   model.HostState
@@ -44,7 +44,7 @@ func TestRH30HostsCarryTheProbedState(t *testing.T) {
 			f := newFleet(t, config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox}}}, hc, clock.NewManual(t0))
 			f.deps.Managed = func(context.Context) ([]Managed, error) {
 				return []Managed{{Host: hostBox, Agent: "p-3-r1", Project: "p", TaskID: task3},
-					{Host: hostBox, Agent: "p-2-r1", Project: "p", TaskID: task2},
+					{Host: hostBox, Agent: run2, Project: "p", TaskID: task2},
 					{Host: config.HostLocal, Agent: "p-9-r1", Project: "p", TaskID: "p-9"}}, nil
 			}
 			f.deps.Health = func(host string) (model.HostHealth, bool) {
