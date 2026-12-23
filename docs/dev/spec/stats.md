@@ -288,7 +288,7 @@ searches the `events_type` index (SF-43).
 - A later read is cut from the kept rows (`model.Data.Window`: `(from, to]` by row time, slot hours from the hour of
   `from` up to `to`) when no write committed since and its window starts at or after the kept start. The cut equals
   a read of the tables, since the kept rows include everything after the start and nothing changed.
-- Any committed write (a transition, a stats update, a ledger or CI row), a window that starts earlier, a move of the
+- Any committed write (a transition that changed a row, a stats update, a ledger or CI row), a window that starts earlier, a move of the
   ledger cut (`model.RawLedgerSpan`, once an hour) or a failed read sends the next read to the tables again; a failed read is never kept. One lock serves concurrent reads, so a
   cold view costs one read of the tables.
 - The cache only sees fanind's own writes: fanind is the single writer of its store. A read-only store

@@ -383,8 +383,8 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
   keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition` that changed a row.
 - The snapshot answers with `ETag: "<last event seq>-<config generation>-<body hash>"` and `Cache-Control: no-cache`;
   a matching `If-None-Match` gets 304 without a body (AC-18). The server keeps the last built snapshot, one entry,
-  keyed by the last event sequence, `Store.WriteCount` (every committed write, so a lock or lease without an event
-  counts), the config generation (`api.Config.ConfigGeneration`, `config.Live.Generation`: one per reload), the done
+  keyed by the last event sequence, `Store.WriteCount` (every committed write except a `Transition` that changed no
+  row, so a lock or lease without an event counts), the config generation (`api.Config.ConfigGeneration`, `config.Live.Generation`: one per reload), the done
   window, the in-memory drain and limits and the self-deploy record file. A request with the same key inside
   `api.SnapshotCacheMaxAge` (10 s) is answered from it without building: 304 to a matching tag, else the cached body.
   Past the max age it is built again, so the hosts and the clock-derived values show within 10 s; an unchanged body

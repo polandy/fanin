@@ -380,8 +380,8 @@ func corrupt(what, id string, err error) error {
 // op is the write hook's op of a transition: Transition with the event types it appended.
 func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
 
-// Changed returns a channel that is closed after the next committed Transition that changed a row. Take it before reading, then
-// wait on it, so a commit in between is never missed.
+// Changed returns a channel that is closed after the next committed Transition that changed a row. Take it before
+// reading, then wait on it, so a commit in between is never missed.
 func (s *Store) Changed() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
