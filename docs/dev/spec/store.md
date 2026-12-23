@@ -483,3 +483,8 @@ check-name fragments in `model.ClassifyCI`; a project-config override is a later
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
 `stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
 only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
+
+A stats update reads the slot horizon (`stats_state.slot_horizon`, the latest event time) from its watermark on:
+the stored value covers the events up to `last_seq`, and the update takes the larger of it and the latest `at` of the
+events after `last_seq`. With no stored horizon (a zero mark) it reads all events once. An update with nothing to
+derive therefore does not walk the `events` table (SF-63).
