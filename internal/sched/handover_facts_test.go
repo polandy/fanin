@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -417,6 +419,36 @@ func TestBillableBudget(t *testing.T) {
 		h.quiet()
 		if got := len(h.runs("a1")); got != 1 {
 			t.Errorf("runs = %d, want no handover below the billable limit", got)
+		}
+	})
+}
+
+// see SCENARIOS SP-39
+func TestHandoverLaunchRead(t *testing.T) {
+	t.Run("SP-39_an_unreadable_runs_read_delays_the_launch_and_fails_nothing", func(t *testing.T) {
+		parallel(t)
+		h := newHarness(t, wallConfig())
+		var failed atomic.Bool
+		h.storeOpts = append(h.storeOpts, store.WithReadHook(func(string) error {
+			if strings.Contains(string(debug.Stack()), ").launchHandedOver(") && failed.CompareAndSwap(false, true) {
+				return errStoreFault
+			}
+			return nil
+		}))
+		h.reopen()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.clk.Advance(wallMax)
+		h.until(failed.Load)
+		h.onLoop(func(context.Context) {}) // the failed step ended, so its retry is armed
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Fatalf("task = %s after the failed read, want running", got)
+		}
+		h.advance(RetryAfter)
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want running", got)
 		}
 	})
 }
