@@ -221,16 +221,16 @@ func TestReplacementWaitsForAnUnreadCancel(t *testing.T) {
 		r.addTask(repl)
 		r.quiet()
 
-		var cancelErr, dispatchErr error
+		var cancelErr, dispatchErr, runsErr error
 		var early []model.Run
 		r.onLoop(func(ctx context.Context) {
 			cancelErr = r.questions.(*owner.Service).Cancel(ctx, run.TaskID, replR1, whyReplace)
 			dispatchErr = r.s.dispatch(ctx)
-			early, _ = r.st.Runs(ctx, replR1)
+			early, runsErr = r.st.Runs(ctx, replR1)
 		})
 
-		if cancelErr != nil || dispatchErr != nil {
-			t.Fatalf("cancel a1 for r1: %v, dispatch: %v", cancelErr, dispatchErr)
+		if err := errors.Join(cancelErr, dispatchErr, runsErr); err != nil {
+			t.Fatalf("cancel a1 for r1, dispatch, read the runs: %v", err)
 		}
 		if len(early) != 0 {
 			t.Fatalf("r1 runs %+v before a1's cancel is read, want none", early)
