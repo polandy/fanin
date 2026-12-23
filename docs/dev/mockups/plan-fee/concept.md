@@ -375,6 +375,8 @@ month. That chart follows Report's rules: bars from zero for what was paid per s
 top hatched on it), the API value as hollow dots on a dashed line because it is not money, the title computed as
 a finding, one reading line, the table under it. The mockup's view "The trend in Report" shows it.
 
+On the plan fee page "paid" always means plan fee plus API cost on top: paid for the plan. The cost view (Costs) counts the CI plan and other subscriptions into "paid" and keeps this sum under the name "paid for the plan" (PlanPaidUSD, plan_paid_usd); the plan fee page reads that field once other fixed fees exist.
+
 ## 8. Plan used up: API cost on top
 
 ### What a run really tells (read on 2026-12-22)
@@ -513,6 +515,7 @@ line), in the sheet, in "Prices used" of Report, and as a line of `fanin doctor`
 - **The amount on the provider's statement.** No signal carries it; on top is fanin's count at API prices.
 - **The long-prompt rate of Haiku**, batch, fast mode and regional rates (section 9).
 - Currencies other than USD and CHF, an invoice import, and a fee per project (the fee is split by API share).
+- The price of the CI plan of a forge account (GitHub Free, Pro, ...): it has its own dated periods with the same rules, kept in the store row "ci_plan" (CI capacity). The cost view adds the two; neither list stores the other's amounts.
 
 ## 11. Requirements
 
