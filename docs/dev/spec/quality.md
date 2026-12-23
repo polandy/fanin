@@ -17,7 +17,8 @@ checks are built; the behaviour is tracked in `scripts/scenario-open.txt`.
 
 The pr-review comment ends with one fenced `fanin-findings` block before the verdict line: a JSON array of
 `{rule, layer, path, severity}` with an optional one-line `lesson` (QL-31). `layer` is a ladder rung (`compiler`, `check`, `verify`, `review`, `human`),
-`severity` is `blocker`, `major` or `minor`, `rule` a catalogue id or a new key. `review.ParseFindings` reads it; a
+`severity` is `blocker`, `major` or `minor`, `rule` a catalogue id or a new key, kept normalised ([rule keys](learn.md#rule-keys), LR-23).
+`review.ParseFindings` reads it; a
 missing, repeated, unclosed or malformed block is `ErrUnreadable`, so the run retries once and then fails: a review
 never turns into a verdict without findings. fanind stores each finding as a `review_finding` event (detail: the
 finding as JSON) in the transaction of `review_posted` and `/metrics` counts them as
