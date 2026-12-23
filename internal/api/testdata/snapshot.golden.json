@@ -662,6 +662,7 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
+      "stack_changed",
       "owner_note"
     ],
     "refresh_types": [
@@ -777,6 +778,7 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
+      "stack_changed",
       "owner_note"
     ]
   },

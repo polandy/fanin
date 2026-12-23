@@ -210,7 +210,7 @@ func TestDaemonFacts(t *testing.T) {
 		r.Expect(originArgv, origin)
 		r.Expect(viewArgv, testutil.Reply{Stdout: view})
 		r.Expect([]string{gitProgram, "-C", p.Path, "fetch", "-q", "origin", ghHeadBranch}, testutil.Reply{})
-		r.Expect([]string{gitProgram, "-C", p.Path, "log", "--reverse", "--first-parent", nameOnlyFlag, "--format=\x1e%H",
+		r.Expect([]string{gitProgram, "-C", p.Path, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnlyFlag, "--format=\x1e%H",
 			"origin/main.." + reviewHead}, testutil.Reply{Stdout: "\x1e1111111\n\nx_test.go\n\x1e2222222\n\nx.go\n"})
 		head, facts, err := rv.Facts(t.Context(), p, ghPRNumber)
 		if err != nil {

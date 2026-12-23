@@ -1,13 +1,20 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/mergecheck"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 const (
@@ -75,5 +82,91 @@ func TestRH37PushWithoutForgesFailsClosed(t *testing.T) {
 	}
 	if _, ok := pushDeliverer(cfg, nil, f).(sched.BranchDelivery); !ok {
 		t.Error("deliverer with forges: want sched.BranchDelivery")
+	}
+}
+
+// fakePushVerify counts its runs and answers res or err.
+type fakePushVerify struct {
+	res   faninmcp.VerifyResult
+	err   error
+	calls int
+}
+
+func (f *fakePushVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
+	f.calls++
+	return f.res, f.err
+}
+
+// see SCENARIOS RH-22
+func TestRH22PushGuard(t *testing.T) {
+	const tree = "/srv/worktrees/alpha-t1"
+	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
+	notGreen := func(o faninmcp.Outcome, step string) faninmcp.VerifyResult {
+		return faninmcp.VerifyResult{Outcome: o, Step: step, Detail: "why " + string(o)}
+	}
+	cases := []struct {
+		name     string
+		host     string
+		merge    error
+		verify   fakePushVerify
+		refused  bool
+		mention  string
+		verified int
+	}{
+		{name: "pass", verify: fakePushVerify{res: pass}, verified: 1},
+		{name: "fail", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeFail, "test")}, refused: true,
+			mention: "verify fail at step test", verified: 1},
+		{name: "timeout", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeTimeout, "test")}, refused: true,
+			mention: "verify timeout at step test", verified: 1},
+		{name: "busy", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeBusy, "test")}, refused: true,
+			mention: "verify busy at step test", verified: 1},
+		{name: "no_steps_configured", verify: fakePushVerify{err: verify.ErrNotConfigured}, verified: 1},
+		{name: "no_steps_but_a_path_outside_the_scope", verify: fakePushVerify{res: notGreen(faninmcp.OutcomeFail, "scope")},
+			refused: true, mention: "at step scope", verified: 1},
+		{name: "no_worktree", verify: fakePushVerify{err: verify.ErrNoWorktree}, refused: true,
+			mention: verify.ErrNoWorktree.Error(), verified: 1},
+		{name: "verify_cannot_run", verify: fakePushVerify{err: errors.New("sh: not found")}, refused: true,
+			mention: "sh: not found", verified: 1},
+		{name: "bad_merge", merge: &runtime.ExitError{Code: 1, StderrTail: "conflict marker in a.go"}, refused: true,
+			mention: "conflict marker in a.go"},
+		{name: "remote_project", host: hostBox, verify: fakePushVerify{res: pass}, verified: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			if tc.host == "" {
+				r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
+			}
+			v := tc.verify
+			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
+				"run-secret", tree)
+			r.Done()
+			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
+				t.Fatalf("RH-22: Check = %v, want refused %t", err, tc.refused)
+			}
+			if tc.refused && (!strings.Contains(err.Error(), tc.mention) ||
+				!strings.HasSuffix(err.Error(), "fix it and call fanin_push again")) {
+				t.Errorf("RH-22: message %q, want it to name %q and end with the way on", err, tc.mention)
+			}
+			if v.calls != tc.verified {
+				t.Errorf("RH-22: verify ran %d times, want %d", v.calls, tc.verified)
+			}
+		})
+	}
+}
+
+// see SCENARIOS RH-22
+func TestRH22PushHeadsReadTheWorktreeOnItsHost(t *testing.T) {
+	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox, Address: pushAddr}}}
+	heads := pushHeads(cfg, testutil.NewRecordingRunner(t))
+	h, err := heads(hostBox)
+	if err != nil {
+		t.Fatalf("host box: %v", err)
+	}
+	if g, ok := h.(sched.GitBranchWork); !ok || g.Runner == nil {
+		t.Errorf("heads = %T, want sched.GitBranchWork with the host's runner", h)
+	}
+	if _, err := heads("gone"); !errors.Is(err, errNoPushHost) {
+		t.Errorf("unknown host: err = %v, want errNoPushHost", err)
 	}
 }
