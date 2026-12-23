@@ -60,7 +60,7 @@ const (
 	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
-	// AttrHost is the host of a capacity_changed.
+	// AttrHost is the host of a capacity_changed, host_state or host_held.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
 	AttrSlots = "slots"
@@ -329,6 +329,8 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
+	EventHostState:      {AttrHost: {}, AttrHostWas: valueSet(AllHostStates), AttrHostState: valueSet(AllHostStates)},
+	EventHostHeld:       {AttrHost: {}, AttrHostState: valueSet(AllHostStates)},
 	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
 	EventDeployWaiting:  {AttrReason: waitSpec},
 	EventDeployStarted:  {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},

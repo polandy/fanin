@@ -663,6 +663,8 @@
       "skipped_precheck",
       "cron_missed",
       "stack_changed",
+      "host_state",
+      "host_held",
       "owner_note"
     ],
     "refresh_types": [
@@ -779,6 +781,8 @@
       "skipped_precheck",
       "cron_missed",
       "stack_changed",
+      "host_state",
+      "host_held",
       "owner_note"
     ]
   },

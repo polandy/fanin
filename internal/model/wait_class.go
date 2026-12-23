@@ -27,13 +27,14 @@ var waitKindClass = map[WaitKind]WaitClass{
 	WaitFixLane:       WaitPlanned,
 	WaitDuplicate:     WaitStuck,
 	WaitModelQuota:    WaitPlanned,
+	WaitHost:          WaitPlanned,
 }
 
 // Class is the class of a wait of kind k; empty for a kind without a mapping.
 func (k WaitKind) Class() WaitClass { return waitKindClass[k] }
 
 // AllSkipKinds lists every SkipKind.
-var AllSkipKinds = []SkipKind{SkipActivePR, SkipParkedCeiling, SkipHold, SkipFixLane}
+var AllSkipKinds = []SkipKind{SkipActivePR, SkipParkedCeiling, SkipHold, SkipFixLane, SkipHost}
 
 // skipKindWait is the wait kind each skip kind shows as.
 var skipKindWait = map[SkipKind]WaitKind{
@@ -41,6 +42,7 @@ var skipKindWait = map[SkipKind]WaitKind{
 	SkipParkedCeiling: WaitParkedCeiling,
 	SkipHold:          WaitHold,
 	SkipFixLane:       WaitFixLane,
+	SkipHost:          WaitHost,
 }
 
 // WaitKind is the wait kind the skip shows as.

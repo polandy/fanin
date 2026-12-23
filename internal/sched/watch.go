@@ -44,6 +44,9 @@ type watch struct {
 	hooked bool
 	// submitted is set once unsent input got the scheduler's Enter, until the worker works again (AW-44).
 	submitted bool
+	// hostDown is set while the run's host is not up; gen tells an observation from the ones before it (RH-31).
+	hostDown bool
+	gen      int
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
@@ -61,7 +64,7 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 		return
 	}
 	delete(s.netDown, run.TaskID)
-	run.Worker = model.Worker{Host: run.Worker.Host, Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
+	run.Worker = model.Worker{Host: storedHost(p, run), Agent: h.Agent, Workspace: h.Workspace, Tab: h.Tab, Pane: h.Pane,
 		Runtime: h.Runtime}
 	now := s.d.Clock.Now()
 	live, cancelled := false, false
@@ -197,9 +200,14 @@ func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
 // onRunEvent applies one runtime event; working moves a stalled run back, stalled marks it and climbs the stall
 // ladder unless the hooks send the heartbeat, idle climbs the silent-stop ladder, background starts the hold, a
 // dialog asks the owner and a pane answer closes the question (AW-4, AW-5, AW-9, AW-10, AW-11, AW-23, AW-29, WA-3).
+// While the host is not up no event is judged (RH-31).
 func (s *Scheduler) onRunEvent(ctx context.Context, w *watch, ev runtime.RunEvent) {
 	defer s.applied.Add(1)
 	if s.watched[w.run.ID] != w {
+		return
+	}
+	if s.watchDown(w) {
+		s.park(w)
 		return
 	}
 	now := s.d.Clock.Now()

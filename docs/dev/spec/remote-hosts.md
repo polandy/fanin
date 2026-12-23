@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -289,22 +289,37 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 
 | State | When |
 |---|---|
-| `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout) or its answer is unreadable |
-| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build matches only its own commit) |
-| `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process is in its backoff |
+| `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout), the command failed (a `fanin` without `host-probe`), or its answer is unreadable |
+| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build is `dev+<commit>` and matches only its own commit; one without a commit matches nothing) |
+| `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process has ended and is in its backoff |
 | `up` | none of the above |
 
 - The state is kept in memory, set at start to `unreachable` until the first probe answers, and each change
-  appends one `host_state` event (subject the host, detail old and new state and the cause).
+  appends one `host_state` event (a daemon event; attrs `host`, `host_was`, `host_state`; detail old and new state
+  and the cause). The in-memory state changes first; an event that cannot be written is tried again after the next
+  probe. The first probe runs 5 s after the start, so the tunnel can come up before it.
+- The tunnel supervisor's own last probe does not count: `host-probe` asks through the same tunnel and is newer.
+  `fanin host-probe` exits 0 with `tunnel: down` and an `error` when the tunnel does not answer.
 - `fanin doctor` adds a `remote-host` row per worker host (subject the host): `ssh <address> true` without a
   prompt, the version, `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
   answers. It replaces the `skip` that a remote project's rows get today.
-- `GET /api/v1/fleet` and `fanin status` show each host's state; a host that is not `up` carries the cause.
+- `GET /api/v1/snapshot` `hosts` ([api: Host](api.md#host)) and `fanin status` show each host's state; a host that
+  is not `up` carries the cause. There is no `/api/v1/fleet` route: `snapshot.hosts` is the fleet view.
 - Dispatch starts nothing on a host that is not `up`: no spawn, no handover's fresh run, no fix run. The reason is
   `host <name> <state>` (the dispatcher's admission reason, WD-13). A queued task waits; no stuck budget is spent.
+  It is the queue wait kind `host` (planned) and raises no stalled loop. A task whose host goes down during its
+  model pick stays queued.
+- A handover or nudge that falls due for a live run on such a host is kept, the newest one per run, and runs once the
+  host is `up`; one `host_held` event per run and state records it. It is dropped when the run ended or the task
+  left `running` and `gating`. It is kept in memory: after a restart the gate and the run timers bring it up again.
+- A host no probe covers counts as `unreachable`: a start is never a guess.
 - The live runs of a host that is not `up` show status `unknown` (WD-11's unknown stretch: an unknown never ends a
   run, the stall and worker timers are spared, the owner is asked only after `unknown_status_limit`). A run's
-  status is read again when the host is `up`.
+  status is read again when the host is `up`, with a fresh stall window. Until then no observation is retried, and
+  `snapshot.hosts` lists these runs as workers with status `unknown`, whatever `hc` answered; `fanin status` names
+  them on the host's line. The run stores its host (`runs.host`) when its worker starts.
+- The gate is built before remote projects are scheduled: `ErrRemoteHost` still refuses them until the spawn, feed
+  and delivery parts are wired.
 
 ## Refused at load (RH-32 to RH-34)
 

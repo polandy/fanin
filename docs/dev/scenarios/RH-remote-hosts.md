@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30 and RH-31 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -162,7 +162,7 @@ and `git` on PATH in the integration tests.
 - The probe sets a host `unreachable` on ssh failure or an unreadable answer, else `version_mismatch` on a version
   other than fanind's, else `tunnel_down` without a tunnel answer, else `up`; each change appends one `host_state`
   event and a host is `unreachable` until its first probe.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosthealth` `TestRH28ProbeStates`, `TestRH28UnreachableUntilTheFirstProbe`, `TestRH28EachChangeIsRecordedOnce`, `TestRH28AFailedRecordIsTriedAgain`, `TestRH28BuildVersion`; `cmd/fanin` `TestRH28HostProbe`; `cmd/fanind` `TestRH28EveryTunnelHostIsProbed`, `TestRH28ChangeAppendsOneHostStateEvent`. Mark: CHANGES (new).
 
 **RH-29**
 - `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, version, `fanin_path`, `workdir`,
@@ -170,13 +170,14 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: —. Mark: CHANGES (new).
 
 **RH-30**
-- `GET /api/v1/fleet` and `fanin status` show each host's state and, when it is not `up`, the cause.
-- Source: —. Test: —. Mark: CHANGES (new).
+- `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.
+- Source: —. Test: `internal/fleet` `TestRH30HostsCarryTheProbedState`; `internal/api` `TestHostLoad`; `cmd/fanin` `TestRH30StatusHostLines`. Mark: CHANGES (new).
 
 **RH-31**
 - A host that is not `up` gets no spawn, handover or fix run, with the admission reason `host <name> <state>`, and its
-  live runs show status `unknown`: no run ends, stalls or idles on it.
-- Source: —. Test: —. Mark: CHANGES (new).
+  live runs show status `unknown`: no run ends, stalls or idles on it. A nudge or handover due meanwhile runs once
+  the host is `up`, and a run is observed again with a fresh stall window.
+- Source: —. Test: `internal/sched` `TestHostGateHoldsStarts`, `TestHostGateLiveRuns`, `TestHostGateHoldsSteps`, `TestHostGateSparesLocalRuns`. Mark: CHANGES (new).
 
 **RH-32**
 - A project on a remote worker host with `worker_runtime: herdr` or no `worker_runtime` is refused at load
