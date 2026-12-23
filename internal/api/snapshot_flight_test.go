@@ -129,3 +129,43 @@ func TestAC39WaiterLeavesWithItsContext(t *testing.T) {
 		t.Errorf("build = %v", err)
 	}
 }
+
+// see SCENARIOS AC-39: the build does not end with the request that started it, and its waiters get the entry.
+func TestAC39BuildOutlivesTheRequestThatStartedIt(t *testing.T) {
+	joined := make(chan struct{})
+	c := snapCache{joined: func() { close(joined) }}
+	key := snapKey{seq: 1}
+	release, started := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var buildErr error
+	built := make(chan error, 1)
+	safego.Go(context.Background(), slog.Default(), func(context.Context) {
+		_, err := c.load(ctx, key, time.Time{}, func(ctx context.Context) (snapEntry, error) {
+			close(started)
+			<-release
+			buildErr = ctx.Err()
+			return snapEntry{key: key, tag: "built"}, ctx.Err()
+		})
+		built <- err
+	})
+	<-started
+	var got snapEntry
+	waited := make(chan error, 1)
+	safego.Go(context.Background(), slog.Default(), func(context.Context) {
+		var err error
+		got, err = c.load(context.Background(), key, time.Time{}, func(context.Context) (snapEntry, error) {
+			return snapEntry{}, errors.New("the waiter built")
+		})
+		waited <- err
+	})
+	<-joined
+	cancel()
+	close(release)
+	if err := <-waited; err != nil || got.tag != "built" {
+		t.Errorf("waiter = %q, %v, want the built entry", got.tag, err)
+	}
+	if err := <-built; err != nil || buildErr != nil {
+		t.Errorf("build = %v, its context = %v, want both live", err, buildErr)
+	}
+}
