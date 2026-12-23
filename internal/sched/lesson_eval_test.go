@@ -134,11 +134,11 @@ func TestCheckEvaluation(t *testing.T) {
 		h.start()
 		h.checkRow("c1", model.LearnCheck, "")
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			if err := tx.CreateTask(ctx, model.Task{ID: "open", Project: projAlpha, Title: "check: enforce x",
+			if err := tx.CreateTask(ctx, model.Task{ID: "c-open", Project: projAlpha, Title: "check: enforce x",
 				Shape: model.ShapePR, State: model.TaskBacklog}); err != nil {
 				return err
 			}
-			return tx.CreateLearn(ctx, model.LearnTask{TaskID: "open", Project: projAlpha,
+			return tx.CreateLearn(ctx, model.LearnTask{TaskID: "c-open", Project: projAlpha,
 				Cause: model.ReviewRuleCause("x"), Kind: model.LearnCheck, Window: evalWindow})
 		})
 		h.advance(time.Hour)

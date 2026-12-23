@@ -102,12 +102,17 @@ func (s *Scheduler) judgeCheck(ctx context.Context, p config.Project, r model.Le
 		s.logFor(p.Name, queued, "").InfoContext(ctx, checkFollowUp, "cause", r.Cause, "parent", r.TaskID)
 	}
 	if v == model.VerdictIneffective && r.Kind == model.LearnFollowUp {
-		n := notify.Note{Project: p.Name, TaskID: r.TaskID, Text: fmt.Sprintf(checkNote, p.Name, rule)}
-		if err := s.d.Notify.Notify(ctx, n); err != nil {
-			log.ErrorContext(ctx, "sched: check note failed", "err", err)
-		}
+		s.noteUnheld(ctx, p.Name, r.TaskID, rule)
 	}
 	return nil
+}
+
+// noteUnheld tells the owner that the follow-up check task did not hold rule either.
+func (s *Scheduler) noteUnheld(ctx context.Context, project string, task model.TaskID, rule string) {
+	n := notify.Note{Project: project, TaskID: task, Text: fmt.Sprintf(checkNote, project, rule)}
+	if err := s.d.Notify.Notify(ctx, n); err != nil {
+		s.logFor(project, task, "").ErrorContext(ctx, "sched: check note failed", "err", err)
+	}
 }
 
 // queueGaps creates the follow-up of the ineffective check first and its learn row.
