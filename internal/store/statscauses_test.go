@@ -61,6 +61,7 @@ func TestStatsCausesSF89(t *testing.T) {
 	seedCauseEvent(t, s, model.EventQuestionAnswered, "p", causeTask,
 		model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "resume"})
 	end := clk.Now()
+	mustUpdate(t, s)
 
 	all := []CauseCountWant{
 		{"answer:stuck:resume", 1, 1}, {"owner:" + model.InterventionHoldLift, 1, 1}, {"red:lint", 1, 3},
@@ -153,5 +154,89 @@ func TestAnswerAttrEA16(t *testing.T) {
 				t.Errorf("answer attr = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestStatsCausesKeptSF89: see SCENARIOS SF-89. Archiving and pruning a task take nothing from the recurring costs.
+func TestStatsCausesKeptSF89(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newStore(t)
+	start := clk.Now()
+	for _, id := range []string{causeTask, causeOther} {
+		createTasks(t, s, id)
+	}
+	for _, id := range []model.TaskID{causeTask, causeOther} {
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.SetTaskState(ctx, id, model.TaskRunning, "")
+		})
+		seedCauseEvent(t, s, model.EventGateVerdict, project, id,
+			model.Attrs{model.AttrVerdict: string(model.VerdictRed), model.AttrRedCause: string(model.RedLint)})
+		seedCauseEvent(t, s, model.EventQuestionAnswered, project, id,
+			model.Attrs{model.AttrCause: "stuck", model.AttrAnswer: "resume"})
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, id, model.TaskGating, ""); err != nil {
+				return err
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventMerged, Project: project, TaskID: id}); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, id, model.TaskDone, "")
+		})
+		clk.Advance(time.Hour)
+	}
+	end := clk.Now()
+	mustUpdate(t, s)
+	read := func(when string) model.CauseStats {
+		t.Helper()
+		got, err := s.StatsCauses(ctx, "", start.Add(-time.Second), end)
+		if err != nil {
+			t.Fatalf("%s: %v", when, err)
+		}
+		return got
+	}
+	want := read("live")
+	if want.Gated != 2 || len(want.Counts) != 2 || want.AnswersFrom.IsZero() || !want.Oldest.Equal(start) {
+		t.Fatalf("live = %+v, want two gated tasks and two keys since %v", want, start)
+	}
+	check := func(when string) {
+		t.Helper()
+		if d := cmp.Diff(want, read(when)); d != "" {
+			t.Errorf("%s (-live +got):\n%s", when, d)
+		}
+	}
+	clk.Advance(archiveWindow + 24*time.Hour)
+	b := archiveAt(clk.Now(), archiveDir(t))
+	b.Limit = 1
+	if got := mustArchive(t, s, b); got.Tasks != 1 {
+		t.Fatalf("archived %+v, want one task", got)
+	}
+	check("SF-89 after the archive")
+	clk.Advance(pruneWindow)
+	if got := mustPrune(t, s, batchAt(clk.Now())); got.Tasks != 1 {
+		t.Fatalf("pruned %+v, want one task", got)
+	}
+	check("SF-89 after the prune")
+	if _, err := s.RebuildStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("SF-89 after a rebuild")
+}
+
+// TestStatsCausesRelabelledSF89: see SCENARIOS SF-89. A task labelled learn after its events loses its costs.
+func TestStatsCausesRelabelledSF89(t *testing.T) {
+	ctx := context.Background()
+	s, clk := newStore(t)
+	seedCauseTask(t, s, causeTask, "p")
+	seedCauseEvent(t, s, model.EventOwnerIntervened, "p", causeTask,
+		model.Attrs{model.AttrKind: model.InterventionHoldLift})
+	mustUpdate(t, s)
+	if _, err := s.db.ExecContext(ctx, `UPDATE tasks SET labels = '["learn"]' WHERE id = ?`, causeTask); err != nil {
+		t.Fatal(err)
+	}
+	seedCauseEvent(t, s, model.EventTaskEdited, "p", causeTask, nil)
+	mustUpdate(t, s)
+	got, err := s.StatsCauses(ctx, "", clk.Now().Add(-time.Hour), clk.Now())
+	if err != nil || len(got.Counts) != 0 {
+		t.Errorf("StatsCauses = %+v, %v; want no cost", got, err)
 	}
 }
