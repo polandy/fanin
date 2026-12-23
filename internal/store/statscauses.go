@@ -2,16 +2,17 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
 )
 
-// StatsCauses counts the recurring costs of project (every project when empty) in the window (from, to] from the
-// live events; tasks labelled learn or learn-fix count nowhere (SCENARIOS SF-89).
+// StatsCauses counts the recurring costs of project (every project when empty) in the window (from, to] from
+// cause_hits, which the stats update fills and archive and prune keep (SCENARIOS SF-89).
 func (s *Store) StatsCauses(ctx context.Context, project string, from, to time.Time) (model.CauseStats, error) {
 	out, err := s.statsCauses(ctx, project, toDB(from), toDB(to))
 	if err != nil {
@@ -20,53 +21,31 @@ func (s *Store) StatsCauses(ctx context.Context, project string, from, to time.T
 	return out, nil
 }
 
+// causeWindow selects the hits of a project ("" for all) at ?1 < at <= ?2.
+const causeWindow = ` FROM cause_hits WHERE at > ?1 AND at <= ?2 AND (?3 = '' OR project = ?3)`
+
 func (s *Store) statsCauses(ctx context.Context, project string, lo, hi int64) (model.CauseStats, error) {
 	var out model.CauseStats
-	skip, err := s.learnTaskIDs(ctx)
+	rows, err := s.db.QueryContext(ctx, `SELECT key, COUNT(DISTINCT task_id), COUNT(*)`+causeWindow+`
+		AND key != '' GROUP BY key ORDER BY key`, lo, hi, project)
 	if err != nil {
 		return out, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.type_id IN (`+typeID+`, `+typeID+`, `+typeID+`)
-		AND e.at > ? AND e.at <= ? AND (? = '' OR e.project_id = `+projectID+`) ORDER BY e.seq`,
-		string(model.EventGateVerdict), string(model.EventOwnerIntervened), string(model.EventQuestionAnswered),
-		lo, hi, project, project)
+	out.Counts, err = scanAll(rows, func(sc scanner) (model.CauseCount, error) {
+		var c model.CauseCount
+		err := sc.Scan(&c.Key, &c.Tasks, &c.Events)
+		return c, err
+	})
 	if err != nil {
 		return out, err
 	}
-	evs, err := s.evq().all(ctx, rows)
-	if err != nil {
-		return out, err
-	}
-	gated := map[model.TaskID]bool{}
-	tasks := map[string]map[model.TaskID]bool{}
-	events := map[string]int{}
-	for _, ev := range evs {
-		if ev.TaskID == "" || skip[ev.TaskID] {
-			continue
-		}
-		if ev.Type == model.EventGateVerdict {
-			gated[ev.TaskID] = true
-		}
-		if key, ok := model.CauseKeyOf(ev); ok {
-			if tasks[key] == nil {
-				tasks[key] = map[model.TaskID]bool{}
-			}
-			tasks[key][ev.TaskID] = true
-			events[key]++
-		}
-	}
-	out.Gated = len(gated)
-	for key, ids := range tasks {
-		out.Counts = append(out.Counts, model.CauseCount{Key: key, Tasks: len(ids), Events: events[key]})
-	}
-	slices.SortFunc(out.Counts, func(a, b model.CauseCount) int { return strings.Compare(a.Key, b.Key) })
 	var oldest, answers int64
 	if err := s.db.QueryRowContext(ctx, `SELECT
-		COALESCE((SELECT MIN(at) FROM events), 0),
-		COALESCE((SELECT MIN(e.at) FROM events e WHERE e.type_id = `+typeID+`
-			AND CASE WHEN json_valid(e.attrs) THEN json_extract(e.attrs, '$.answer') IS NOT NULL END), 0)`,
-		string(model.EventQuestionAnswered)).Scan(&oldest, &answers); err != nil {
-		return model.CauseStats{}, err
+		(SELECT COUNT(DISTINCT task_id)`+causeWindow+` AND gated != 0),
+		COALESCE(NULLIF((SELECT at FROM cause_since WHERE id = 1), 0), (SELECT MIN(at) FROM events), 0),
+		COALESCE((SELECT MIN(at) FROM cause_hits WHERE key LIKE 'answer:%'), 0)`, lo, hi, project).
+		Scan(&out.Gated, &oldest, &answers); err != nil {
+		return out, err
 	}
 	if oldest != 0 {
 		out.Oldest = fromDB(oldest)
@@ -77,24 +56,33 @@ func (s *Store) statsCauses(ctx context.Context, project string, lo, hi int64) (
 	return out, nil
 }
 
-// learnTaskIDs are the tasks whose events count in no recurring cost.
-func (s *Store) learnTaskIDs(ctx context.Context) (map[model.TaskID]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM tasks WHERE labels LIKE ? OR labels LIKE ?`,
-		`%"`+model.LabelLearn+`"%`, `%"`+model.LabelLearnFix+`"%`)
+// writeCauseHits replaces the recurring cost hits of one task.
+func writeCauseHits(ctx context.Context, tx *sql.Tx, id model.TaskID, hits []model.CauseHit) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cause_hits WHERE task_id = ?`, string(id)); err != nil {
+		return fmt.Errorf("store: clear the cause hits of task %q: %w", id, err)
+	}
+	for _, h := range hits {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cause_hits (task_id, seq, project, key, gated, at)
+			VALUES (?, ?, ?, ?, ?, ?)`, string(id), h.Seq, h.Project, h.Key, boolToDB(h.Gated), toDB(h.At)); err != nil {
+			return fmt.Errorf("store: write the cause hit of task %q at event %d: %w", id, h.Seq, err)
+		}
+	}
+	return nil
+}
+
+// taskLabels reads the labels of a task; a task without a row has none.
+func taskLabels(ctx context.Context, q querier, id model.TaskID) ([]string, error) {
+	var raw string
+	var labels []string
+	err := q.QueryRowContext(ctx, `SELECT labels FROM tasks WHERE id = ?`, string(id)).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && raw == "" {
+		return nil, nil
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(raw), &labels)
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("store: read the labels of task %q: %w", id, err)
 	}
-	ids, err := scanAll(rows, func(sc scanner) (model.TaskID, error) {
-		var id string
-		err := sc.Scan(&id)
-		return model.TaskID(id), err
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[model.TaskID]bool, len(ids))
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out, nil
+	return labels, nil
 }

@@ -88,17 +88,21 @@ One table says which costs recur and whether they moved. `model.CauseKeyOf` buil
 | `owner:<kind>` | `owner_intervened`, by its `kind` attribute |
 | `answer:<cause>:<answer>` | `question_answered` with the `answer` attribute (EA-16); `<cause>` is its `cause` attribute, `none` when empty |
 
-`Store.StatsCauses(project, from, to)` reads the live events of `(from, to]` and counts per key the distinct tasks
-and the events, next to the gated tasks (distinct tasks with any `gate_verdict`). Events of tasks labelled `learn`
-or `learn-fix` and events of no task count nowhere. It also reads the time of the oldest stored event and of the
-oldest counted answer; events written before the `answer` attribute have none and count nowhere.
+`Store.UpdateStats` writes each task's cost events and gate verdicts to `cause_hits`, one row per event, next to its
+facts. Archive and prune keep those rows, as they keep the facts, so every range stays complete (they are deleted
+with the facts after 400 days). Events of tasks labelled `learn` or `learn-fix` and events of no task get no row.
+`Store.StatsCauses(project, from, to)` reads `(from, to]` from there and counts per key the distinct tasks and the
+events, next to the gated tasks (distinct tasks with any `gate_verdict`); like the facts it follows the event log
+by up to one stats update. It also reads the time of the oldest counted answer and the time the rows are complete
+from: the oldest event at the first update, or, for tasks archived or pruned before the table existed, the finish of
+the last such task. Events written before the `answer` attribute have none and count nowhere.
 
 A row holds the key and, for the window and the window of the same length before it, the tasks and their rate per
 100 gated tasks. Its status follows the regression rule of the stats (`stats.regression`, default 20 % and 20
 samples, where a sample is a gated task):
 
-- `too_little_data`: either window has too few gated tasks, or the window before starts before the oldest stored
-  event, or, for an `answer:` key, before the oldest counted answer.
+- `too_little_data`: either window has too few gated tasks, or the window before starts before the rows are
+  complete, or, for an `answer:` key, before the oldest counted answer.
 - `regressed` / `improved`: the rate rose / fell by more than the relative limit.
 - `steady`: everything else, including a key that had no task in the window before (no change can be computed; the
   two rates show it).

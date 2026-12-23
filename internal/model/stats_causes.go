@@ -76,7 +76,7 @@ type CauseStats struct {
 	Counts []CauseCount
 	// Gated is the number of distinct tasks with a gate verdict in the window.
 	Gated int
-	// Oldest is the time of the oldest stored event, AnswersFrom of the oldest counted answer; zero without one.
+	// Oldest is from when the counts are complete, AnswersFrom the oldest counted answer; zero without one.
 	Oldest, AnswersFrom time.Time
 }
 

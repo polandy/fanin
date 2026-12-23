@@ -1427,7 +1427,7 @@ gated tasks 50, before 40; answers counted since 2026-11-20 09:30
 Key              Tasks  Per 100  Before  Per 100  Status
 red:lint         20     40.0     10      25.0     regressed
 red:test         5      10.0     12      30.0     improved
-owner:hold_lift  1      2.0      0       -        too_little_data
+owner:hold_lift  1      2.0      0       0.0      steady
 ```
 
 A key is a red cause (`red:`), an owner workaround (`owner:`) or an answer to an owner question (`answer:<question
@@ -1435,7 +1435,8 @@ kind>:<option>`, `text` for a free-text answer). `Tasks` counts the distinct tas
 100` the same per 100 tasks that got a gate verdict; `Before` and its rate are the window of the same length before.
 `regressed` and `improved` mean the rate moved by more than the `stats.regression` limit (20 percent); a key new in
 this window stays `steady`, so read the two rates. `too_little_data` means a window has fewer than 20 gated tasks or
-reaches back before the stored events (for answers: before answers were counted). Learn tasks count nowhere. The
+reaches back before the recorded history (for answers: before answers were counted). Archived tasks stay counted;
+learn tasks count nowhere. The
 weekly report (`fanin stats report`) ends with the first five rows.
 
 ## Worktrees and logs

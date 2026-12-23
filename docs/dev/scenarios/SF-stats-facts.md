@@ -456,14 +456,14 @@
 - The recurring costs of a window count, per key `red:<cause>` (not `infra`), `owner:<kind>` and
   `answer:<cause>:<answer>`, the distinct tasks and the events in `(from, to]`, next to the distinct gated tasks.
   Tasks labelled `learn` or `learn-fix`, events of no task and answers without the `answer` attribute count nowhere.
-  An unreadable store is an error.
+  Archiving or pruning a task, or a rebuild after it, changes none of these figures. An unreadable store is an error.
 - Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`, `internal/store/statscauses_test.go`.
   Mark: CHANGES (new).
 
 **SF-90**
 - A row's status is `regressed` or `improved` when its rate per 100 gated tasks rose or fell past the stats
   regression rule against the window before, else `steady`. It is `too_little_data` with fewer gated tasks than the
-  minimum in either window, or when the window before starts before the oldest stored event (for an `answer:` key:
+  minimum in either window, or when the window before starts before the counts are complete (for an `answer:` key:
   before the oldest counted answer). Rows are sorted by tasks of the window, then key, at most 30.
 - Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`. Mark: CHANGES (new).
 

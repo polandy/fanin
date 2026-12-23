@@ -79,7 +79,9 @@ type derivedTask struct {
 	id   model.TaskID
 	tf   model.TaskFacts
 	runs []model.RunFacts
-	keep bool
+	// causes are the task's cause_hits rows.
+	causes []model.CauseHit
+	keep   bool
 }
 
 // written maps the tasks whose rows the plan replaces to their facts.
@@ -165,6 +167,13 @@ func writeStats(ctx context.Context, tx *sql.Tx, now time.Time, p *statsPlan) er
 		if err := writeTaskFacts(ctx, tx, d); err != nil {
 			return err
 		}
+		if err := writeCauseHits(ctx, tx, d.id, d.causes); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE cause_since SET at = COALESCE((SELECT MIN(at) FROM events), 0)
+		WHERE id = 1 AND at = 0`); err != nil {
+		return fmt.Errorf("store: set from when the cause hits are complete: %w", err)
 	}
 	if err := writeSlots(ctx, tx, p.slots); err != nil {
 		return err
@@ -195,10 +204,14 @@ func deriveTask(ctx context.Context, q eventQuerier, now time.Time, id model.Tas
 	if err != nil {
 		return derivedTask{}, err
 	}
+	labels, err := taskLabels(ctx, q, id)
+	if err != nil {
+		return derivedTask{}, err
+	}
 	tf, rfs := model.Derive(in)
 	tf.Version = model.FactsVersion
 	keep := !tf.FinishedAt.IsZero() && tf.FinishedAt.Before(now.Add(-model.FactsRetention))
-	return derivedTask{id: id, tf: tf, runs: rfs, keep: keep}, nil
+	return derivedTask{id: id, tf: tf, runs: rfs, causes: model.CauseHits(labels, in.Events), keep: keep}, nil
 }
 
 // writeTaskFacts replaces the fact rows of one task.
