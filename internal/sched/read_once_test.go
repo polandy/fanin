@@ -14,7 +14,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -50,11 +49,10 @@ func TestLivenessReadsProjectOnce(t *testing.T) {
 
 // The task reads a step makes at most once per store state, each named by a part of its query.
 const (
-	readTasks   = "FROM tasks WHERE project = ?\n\t\tORDER BY created_at, id"
-	readRuns    = "FROM runs WHERE task_id IN ("
-	readEnded   = "SELECT r.slot, r.state, t.state FROM runs r"
-	readStarts  = "WHERE start_now = 1"
-	readTickLen = 24 * time.Hour
+	readTasks  = "FROM tasks WHERE project = ?\n\t\tORDER BY created_at, id"
+	readRuns   = "FROM runs WHERE task_id IN ("
+	readEnded  = "SELECT r.slot, r.state, t.state FROM runs r"
+	readStarts = "WHERE start_now = 1"
 )
 
 // stepReads are the reads of the kept kind; a rig counts them and fails the one named by broken.
@@ -68,7 +66,6 @@ type readRig struct {
 	mu     sync.Mutex
 	reads  map[string]int
 	broken string
-	ticks  int
 }
 
 // queuedIn is a pr task of the owner in project.
@@ -161,14 +158,11 @@ func (r *readRig) write(ctx context.Context, fn func(ctx context.Context, tx *st
 	}
 }
 
-// tick commits a write that adds no event, so whatever was read before it is stale.
+// tick counts a write, so whatever was read before it is stale.
 func (r *readRig) tick(ctx context.Context) {
-	r.ticks++
-	r.write(ctx, func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.ArmTimer(ctx, store.Timer{Project: projAlpha, Kind: intake.CronTimerPrefix + "tick",
-			DueAt: epoch.Add(time.Duration(r.ticks) * readTickLen)})
-		return err
-	})
+	if err := r.touched(ctx); err != nil {
+		r.t.Error(err)
+	}
 }
 
 // see SCENARIOS SQ-52

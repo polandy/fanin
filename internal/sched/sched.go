@@ -111,7 +111,10 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
-	quota      quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
+	// views and starts are the task reads kept while the store commits no write (SCENARIOS SQ-52).
+	views  map[string]viewAt
+	starts startsAt
+	quota  quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.

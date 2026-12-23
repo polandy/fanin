@@ -27,6 +27,8 @@ type Admission struct {
 	gaps gapState
 	// violated holds the keys of each project's standing invariant violations, noted once (FX-5, FX-6).
 	violated map[string]map[string]bool
+	// endedSlots are the slots of each project's ended tasks, kept while the store commits no write (SQ-52).
+	endedSlots map[string]slotsAt
 }
 
 // admissionHost is what Admission calls outside itself: the project view, the quota plan, the spawn's worktree and
@@ -89,7 +91,7 @@ type admissionHost interface {
 
 func newAdmission(d *Deps, host admissionHost) Admission {
 	return Admission{d: d, host: host, picking: map[model.TaskID]reservation{},
-		violated: map[string]map[string]bool{}}
+		violated: map[string]map[string]bool{}, endedSlots: map[string]slotsAt{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.
