@@ -34,6 +34,15 @@ func (h *harness) withOwner() *owner.Service {
 	return svc
 }
 
+// loseRun ends the loop and then fails the run: the task keeps its state without one, a gap WD-8 must not see.
+func (h *harness) loseRun(id model.RunID) {
+	h.t.Helper()
+	h.stop()
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetRunState(ctx, id, model.RunFailed, "worker gone")
+	})
+}
+
 // sendHeld is send for an event whose step fails: the retry holds the next step, so it waits only for the apply.
 func (h *harness) sendHeld(agent string, ev runtime.RunEvent) {
 	h.t.Helper()
@@ -292,9 +301,7 @@ func TestOwnerDelivery(t *testing.T) {
 			h.rt.mu.Unlock()
 		}, runtime.ErrPromptRefused},
 		{"OA-3_an_ended_run_records_nothing", func(h *harness, run model.Run) {
-			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
-			})
+			h.loseRun(run.ID)
 		}, ErrNoWorker},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -343,10 +350,7 @@ func TestOwnerDelivery(t *testing.T) {
 		h.withOwner()
 		h.start()
 		run := h.startOwner("a1")
-		h.tx(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetRunState(ctx, run.ID, model.RunFailed, "worker gone")
-		})
-		h.quiet()
+		h.loseRun(run.ID)
 		err := OwnerDelivery{Store: h.st, Runtime: h.rt}.Deliver(h.t.Context(), owner.Delivery{
 			Question: model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "a1", RunID: run.ID, Kind: model.QuestionTool},
 			Mode:     owner.DeliverPrompt, Text: "x"})

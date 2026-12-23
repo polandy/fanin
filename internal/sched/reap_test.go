@@ -2,13 +2,16 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -36,9 +39,15 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 		first := h.startOwner("a1")
 		second := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, State: model.RunWorking,
 			Worker: model.Worker{Agent: AgentName("a1", 2), Pane: "w1:p2"}}
-		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.CreateRun(ctx, second) })
-		h.quiet()
-		h.cancelTask("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) { // no step sees the unobserved run of a task not yet canceled (WD-8)
+			err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return tx.CreateRun(ctx, second) })
+			svc := owner.New(h.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
+			err = errors.Join(err, svc.Cancel(ctx, "a1", "", cancelReason))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		h.until(h.stopped(first.Worker.Agent))
 		h.until(h.stopped(second.Worker.Agent))
 		h.advance(ReconcileEvery)
