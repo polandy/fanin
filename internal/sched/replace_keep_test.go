@@ -3,7 +3,10 @@ package sched
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -11,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -208,6 +212,86 @@ func TestReplacementWaitsForTheBranch(t *testing.T) {
 		}
 		if b := r.task(replR1).Branch; b != branchB {
 			t.Errorf("r1 branch = %q, want %q", b, branchB)
+		}
+	})
+}
+
+// see SCENARIOS SP-36
+func TestReplacementWaitsForAnUnreadCancel(t *testing.T) {
+	t.Run("SP-36_a_dispatch_before_the_cancel_is_read_does_not_start_the_replacement", func(t *testing.T) {
+		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB })
+		repl := ownerTask(replR1)
+		repl.Branch = branchB
+		r.addTask(repl)
+		r.quiet()
+
+		var cancelErr, dispatchErr, runsErr error
+		var early []model.Run
+		r.onLoop(func(ctx context.Context) {
+			cancelErr = r.questions.(*owner.Service).Cancel(ctx, run.TaskID, replR1, whyReplace)
+			dispatchErr = r.s.dispatch(ctx)
+			early, runsErr = r.st.Runs(ctx, replR1)
+		})
+
+		if err := errors.Join(cancelErr, dispatchErr, runsErr); err != nil {
+			t.Fatalf("cancel a1 for r1, dispatch, read the runs: %v", err)
+		}
+		if len(early) != 0 {
+			t.Fatalf("r1 runs %+v before a1's cancel is read, want none", early)
+		}
+		r.until(r.runIn(RunID(replR1, 1), model.RunWorking))
+		if got := r.bw.salvaged(); len(got) != 1 || got[0].branch != branchB {
+			t.Errorf("salvages = %+v, want a1's work pushed to %s", got, branchB)
+		}
+	})
+}
+
+// see SCENARIOS SP-36
+func TestReplacementWaitsForACancelBetweenTheReads(t *testing.T) {
+	t.Run("SP-36_a_cancel_committed_while_the_holders_are_read_still_holds_the_replacement", func(t *testing.T) {
+		var armed atomic.Bool
+		var cancel func()
+		r, run := replaceRig(t, widenConfig(), plainFiles, func(a *model.Task) { a.Branch = branchB },
+			store.WithReadHook(func(query string) error {
+				if strings.Contains(query, "FROM tasks WHERE project") && armed.CompareAndSwap(true, false) {
+					cancel()
+				}
+				return nil
+			}))
+		repl := ownerTask(replR1)
+		repl.Branch = branchB
+		r.addTask(repl)
+		r.quiet()
+
+		// The loop's store holds its one writer connection inside the hook, so the cancel takes a second handle.
+		second := storetest.OpenFile(t, r.path, r.clk, nil)
+		second.SetPhaser(phaser{stats: r.s.d.Stats})
+		other := owner.New(second, nil, slog.New(slog.DiscardHandler))
+		var cancelErr, waitErr, markErr error
+		var waits bool
+		r.onLoop(func(ctx context.Context) {
+			cancel = func() { cancelErr = other.Cancel(ctx, run.TaskID, replR1, whyReplace) }
+			armed.Store(true)
+			waits, waitErr = r.s.branchWait(ctx, r.alpha(), r.task(replR1))
+			// The second handle signals no change to the loop's store; this write does, as a real cancel would.
+			markErr = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
+				return err
+			})
+		})
+
+		if err := errors.Join(cancelErr, waitErr, markErr); err != nil {
+			t.Fatalf("cancel a1 for r1 between the reads of branchWait: %v", err)
+		}
+		if armed.Load() {
+			t.Fatal("branchWait never read the tasks, so a1 was not cancelled")
+		}
+		if !waits {
+			t.Fatal("r1 may start although a1's cancel is unread, want it to wait")
+		}
+		r.until(r.runIn(RunID(replR1, 1), model.RunWorking))
+		if got := r.bw.salvaged(); len(got) != 1 || got[0].branch != branchB {
+			t.Errorf("salvages = %+v, want a1's work pushed to %s", got, branchB)
 		}
 	})
 }
