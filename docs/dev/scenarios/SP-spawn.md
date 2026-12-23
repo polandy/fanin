@@ -290,8 +290,9 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: off the loop the scheduler stops the run's live worker, commits what is uncommitted (hooks skipped) and,
   when `HEAD` holds commits past `origin/<base>`, pushes it to `wip/<task>`, or to the replacement's branch when the
   replacement continues the run's branch. A queued replacement without a branch and without a run then continues
-  the pushed branch. The replacement is not dispatched, and the reaper leaves the worktree and branch, until the push
-  answered. A failed push is logged, the worktree stays (SW-9) and the replacement starts fresh.
+  the pushed branch. The replacement is not dispatched while the scheduler has not yet read the
+  cancellation, and then, like the reaper leaving the worktree and branch, waits until the push answered. A failed
+  push is logged, the worktree stays (SW-9) and the replacement starts fresh.
 - Source: owner task fanin-971 (2026-12-14: two finished commits stayed in a kept worktree).
   Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`. Mark: CHANGES (C-LOOP).
 
