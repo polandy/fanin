@@ -311,9 +311,9 @@ func dropArchived(ctx context.Context, tx *sql.Tx, l model.ArchiveLine, file str
 		return false, fmt.Errorf("store: encode the waits of task %q: %w", id, err)
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO task_tombstones (id, project, title, state, pr, superseded_by,
-		after_ids, created_at, finished_at, archived_at, archive_file) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		after_ids, created_at, finished_at, archived_at, archive_file, origin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(id), task.Project, task.Title, string(task.State), task.PR, string(task.SupersededBy), string(after),
-		toDB(task.CreatedAt), l.FinishedAt, toDB(now), file); err != nil {
+		toDB(task.CreatedAt), l.FinishedAt, toDB(now), file, string(originOf(task))); err != nil {
 		return false, fmt.Errorf("store: write the tombstone of task %q: %w", id, err)
 	}
 	for _, t := range slices.Backward(archiveTables) {

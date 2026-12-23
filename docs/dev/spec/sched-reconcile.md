@@ -204,6 +204,26 @@ reaper for that pass; the reconcile pass itself never fails on it.
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge
 cleanup and the review's leftover guard (SW-12, SW-13); `Deps.Cleaner.Cleanup` takes the task id for it.
 
+### Run temp directories (SW-22, SW-23)
+
+After the resources, the reaper removes the [temp directory](worker-contract.md#the-runs-temp-directory) of each run
+that has ended for good (`Deps.Temp`, `runtmp.Dirs`): its worker is marked closed, its task holds no review or verify
+lease, and its task is `done`, `canceled` or `failed`, or the run ended and a newer run of the task replaced it. A paused run
+therefore keeps its directory until its task ends or gets a new run. The directories are no rows of `resources`: the
+loop remembers the ones it made, and the sweep finds the rest.
+
+The sweep runs in the first pass after fanind's start and every `TempSweepEvery` (24 h). It lists the root of every
+scheduled project's host and takes each run directory there: one of a run the store does not know goes, any other by the
+rule above, never by age. Only a direct child of the root that is named like a run ID, is a directory and no symlink and
+belongs to fanind's user is ever removed; anything else is logged once with its path and left alone. Nothing outside the
+root is touched. A tree with read-only directories in it goes too.
+
+Listing and removal run off the loop, one batch at a time, and none starts in a drain. A failed removal is logged with
+the path and tried again by the next sweep; it changes no task. An unreadable root or store removes nothing.
+
+A second fanind of the same user on one host must have its own `TMPDIR`: a run its store does not know is over for it.
+The verify-fanin skill sets one, and the daemon tests keep no run directories unless they name a base.
+
 The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
 failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a
 driver, a running task with a slot but no run or picker, or an open question that names no open task (nor the fix

@@ -52,7 +52,9 @@ const (
 	FlagMachine = "--machine"
 	AgentKind   = runtime.KindClaude
 	// PathCommand prepends a directory to the pane shell's PATH; %s is the directory.
-	PathCommand   = "set -gx PATH %s $PATH"
+	PathCommand = "set -gx PATH %s $PATH"
+	// EnvCommand exports one variable in the pane's shell: its name, then its quoted value.
+	EnvCommand    = "set -gx %s '%s'"
 	KeyEnter      = "enter"
 	permissionArg = "auto"
 )
@@ -169,6 +171,11 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHa
 			return fmt.Errorf("cannot put %s on PATH in pane %s: %w", spec.PathDir, h.Pane, err)
 		}
 	}
+	if env := runtime.ClaudeTempEnv(spec.TempDir); len(env) > 0 {
+		if _, err := r.herdr(ctx, h.Host, "pane", "run", h.Pane, exports(env)); err != nil {
+			return fmt.Errorf("cannot set the temp directory %s in pane %s: %w", spec.TempDir, h.Pane, err)
+		}
+	}
 	if err := r.startAgent(ctx, spec, h); err != nil {
 		return err
 	}
@@ -176,6 +183,19 @@ func (r *Runtime) run(ctx context.Context, spec runtime.RunSpec, h runtime.RunHa
 		return err
 	}
 	return r.awaitWorking(ctx, h, spec)
+}
+
+// fishQuote escapes a value for fish's single quotes.
+var fishQuote = strings.NewReplacer(`\`, `\\`, `'`, `\'`)
+
+// exports is the shell line that exports every KEY=value of env.
+func exports(env []string) string {
+	cmds := make([]string, 0, len(env))
+	for _, kv := range env {
+		name, value, _ := strings.Cut(kv, "=")
+		cmds = append(cmds, fmt.Sprintf(EnvCommand, name, fishQuote.Replace(value)))
+	}
+	return strings.Join(cmds, "; ")
 }
 
 // closeFailed closes the pane a failed start leaves behind, except one with a trust dialog for the owner
