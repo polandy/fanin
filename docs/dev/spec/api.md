@@ -394,11 +394,11 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
   builds again. The entry also keeps the facts it was built from: `GET /api/v1/tasks/{id}/why` uses them while its key
   (default done window) matches and the entry is inside the max age, else it reads them itself and caches nothing; a
   gating task's `why` shapes its snapshot once from them (AC-38).
-- `GET /api/v1/tasks` reads the newest `gate_verdict` and `triaged` event of all listed tasks, one query per type, and
-  no other event (AC-37).
   `application/json` answers are gzipped when the client accepts it; the event stream never is. Embedded static files
   carry an `ETag` from the commit and the file hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min).
   (UI-R08)
+- The open task list (`GET /api/v1/tasks` without an ended `state`) reads the newest `gate_verdict` and `triaged`
+  event of all listed tasks, one query per type, and no other event (AC-37).
 
 - The stream answers with `Cache-Control: no-cache` and `X-Accel-Buffering: no`, so a buffering reverse proxy passes
   each event on at once. An idle stream gets `event: heartbeat` with an empty `data:` line every

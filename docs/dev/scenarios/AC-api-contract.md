@@ -301,7 +301,8 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 **AC-39**
 - Given: 8 concurrent snapshot requests of one cache key.
 - Then: one build answers all of them; a failed build gives each its error and is not cached, the next request builds;
-  a waiter whose request ends returns while the build runs on.
+  a waiter whose request ends returns while the build runs on; the build also runs on when the request that started it
+  ends, and its waiters get the entry.
 - Source: owner's task fanin-1572. Test: `internal/api/snapshot_flight_test.go`
   (`TestAC39ConcurrentRequestsBuildOnce`, `TestAC39FailedBuildReachesEveryWaiter`,
-  `TestAC39WaiterLeavesWithItsContext`). Mark: CHANGES (new).
+  `TestAC39WaiterLeavesWithItsContext`, `TestAC39BuildOutlivesTheRequestThatStartedIt`). Mark: CHANGES (new).
