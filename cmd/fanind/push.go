@@ -6,10 +6,14 @@ import (
 	"fmt"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/mirror"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/verify"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // gitSSHCommand is GIT_SSH_COMMAND for a git that reaches a worker host: sshexec.Runner's own options.
@@ -17,6 +21,39 @@ const gitSSHCommand = sshexec.Program + " -o BatchMode=yes -o ConnectTimeout=" +
 
 // errNoPushHost is a remote project whose host hosts.yaml does not name as an ssh worker host.
 var errNoPushHost = errors.New("fanind: no worker host for the push")
+
+// pushAgain ends every refusal of pushGuard.
+const pushAgain = "fix it and call fanin_push again"
+
+// pushVerifier runs a run's verify tier; *verify.Service is the real one.
+type pushVerifier interface {
+	Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error)
+}
+
+// pushGuard is fanin_push's sched.PushGuard: the checks of a worker's git push (RH-22).
+type pushGuard struct {
+	runner runtime.Runner
+	verify pushVerifier
+}
+
+// Check runs the merge check of a local project, then the verify tier, which checks the scope first.
+func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) error {
+	if p.Host == "" || p.Host == config.HostLocal {
+		if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
+			return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
+		}
+	}
+	res, err := g.verify.Run(ctx, id, token)
+	switch {
+	case errors.Is(err, verify.ErrNotConfigured):
+		return nil
+	case err != nil:
+		return fmt.Errorf("%w: the verify tier could not run: %w; %s", faninmcp.ErrPushRefused, err, pushAgain)
+	case res.Outcome != faninmcp.OutcomePass:
+		return fmt.Errorf("%w: %s\n%s", faninmcp.ErrPushRefused, res.Text(), pushAgain)
+	}
+	return nil
+}
 
 // pushDeliverer is fanin_push's Deliverer: pushDelivery, or sched.NoDeliverer when fanind runs without forges.
 func pushDeliverer(live config.Source, st sched.OpenSource, fg *forges) sched.Deliverer {
@@ -43,6 +80,18 @@ func pushDelivery(live config.Source, st sched.OpenSource, fg *forges) sched.Bra
 		},
 		Host:     pushHosts(live, fg.runner),
 		Worktree: sched.WorktreeOf(st),
+	}
+}
+
+// pushHeads reads a worktree on a worker host, for sched.PusherDeps HostHeads.
+func pushHeads(live config.Source, base runtime.Runner) func(name string) (sched.PushHeads, error) {
+	hosts := pushHosts(live, base)
+	return func(name string) (sched.PushHeads, error) {
+		h, err := hosts(name)
+		if err != nil {
+			return nil, err
+		}
+		return sched.GitBranchWork{Runner: h.Runner}, nil
 	}
 }
 
