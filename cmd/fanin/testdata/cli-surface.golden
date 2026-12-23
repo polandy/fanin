@@ -35,10 +35,10 @@ commands:
   worktrees
 
 flags (file function: --name kind):
-cmd_answer.go runAnswer: --note string
-cmd_answer.go runAnswer: --question string
-cmd_answer.go runAnswer: --revision int64
-cmd_answer.go runAnswer: --text string
+cmd_answer.go answerFlags: --note string
+cmd_answer.go answerFlags: --question string
+cmd_answer.go answerFlags: --revision int64
+cmd_answer.go answerFlags: --text string
 cmd_backup.go runBackup: --dir string
 cmd_backup.go runBackup: --keep int
 cmd_config.go decl: --json literal
@@ -129,8 +129,8 @@ cmd_task_expedite.go runTaskExpedite: --force bool
 cmd_task_expedite.go runTaskExpedite: --now bool
 cmd_task_expedite.go runTaskExpedite: --reason string
 cmd_task_history.go runTaskEvents: --limit int
-cmd_task_resume.go runTaskResume: --note string
-cmd_task_resume.go runTaskResume: --reason string
+cmd_task_resume.go resumeFlags: --note string
+cmd_task_resume.go resumeFlags: --reason string
 cmd_task_scope.go runTaskScope: --add value
 cmd_task_scope.go runTaskScope: --reason string
 cmd_tui.go runTUI: --ascii bool
