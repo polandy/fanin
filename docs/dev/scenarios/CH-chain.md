@@ -759,5 +759,6 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a task with `after` tasks.
 - Then: there is one task it could build on only when exactly one `after` task is still open, resolved through
   `superseded_by`; none or several give none, and so does any open edge at the verified level, also beside a plain edge
-  to the same task. An unreadable store is an error.
+  to the same task, and any `after` task that ended canceled or failed without a successor, also beside an open one.
+  An unreadable store is an error.
 - Source: owner task fanin-1311. Test: `internal/store/stack_test.go`. Mark: CHANGES (new).

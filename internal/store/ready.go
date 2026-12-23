@@ -54,7 +54,7 @@ func (s *Store) AfterFree(ctx context.Context, t model.Task) (bool, error) {
 }
 
 // OnlyOpenAfter returns the one task t still waits on, resolved through superseded_by; ok is false when it waits on
-// none, on several or on a verified edge (SCENARIOS CH-80).
+// none, on several, on a verified edge or on a canceled or failed task (SCENARIOS CH-80).
 func (s *Store) OnlyOpenAfter(ctx context.Context, t model.Task) (on model.Task, ok bool, err error) {
 	for _, dep := range t.After {
 		one := t
@@ -75,6 +75,9 @@ func (s *Store) OnlyOpenAfter(ctx context.Context, t model.Task) (on model.Task,
 		}
 		if on, err = s.Task(ctx, id); err != nil {
 			return model.Task{}, false, err
+		}
+		if on.State == model.TaskCanceled || on.State == model.TaskFailed {
+			return model.Task{}, false, nil
 		}
 	}
 	return on, on.ID != "", nil
