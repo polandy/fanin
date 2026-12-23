@@ -61,6 +61,19 @@ func TestCommentOnlyChangeOC71(t *testing.T) {
 			}
 		})
 	}
+	t.Run("OC-71_an_extension_without_comment_rule_reads_no_diff", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(fetchArgv, testutil.Reply{})
+		rr.Expect(logArgv, logOf([]string{"web/a.css"}))
+		_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
+		if err != nil {
+			t.Fatalf("Facts: %v", err)
+		}
+		rr.Done()
+		if len(facts) != 1 || facts[0].Pass {
+			t.Errorf("facts = %+v, want a broken order", facts)
+		}
+	})
 	t.Run("OC-71_an_unreadable_diff_is_an_error", func(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(fetchArgv, testutil.Reply{})
