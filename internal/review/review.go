@@ -131,6 +131,8 @@ type Request struct {
 	Waivers []Waiver
 	// Decisions are the questions the task's runs decided with fanin_decide, not overturned or void (SCENARIOS OC-68).
 	Decisions []string
+	// KnownKeys are the project's rule keys a finding should reuse (SCENARIOS LR-21).
+	KnownKeys []RuleKey
 }
 
 // Result is a posted verdict.

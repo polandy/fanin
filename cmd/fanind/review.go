@@ -28,7 +28,9 @@ type reviews struct {
 	// rm is the reaper's removal of a registered review worktree.
 	rm treeReleaser
 	// temp makes the run's temp directory; nil leaves the review fanind's TMPDIR.
-	temp sched.RunTemp
+	temp  sched.RunTemp
+	clock clock.Clock
+	log   *slog.Logger
 }
 
 // treeReleaser removes a registered resource through the reaper's removal; sched.Remover is the real one.
@@ -45,7 +47,7 @@ var (
 func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Logger, st *store.Store,
 	rm treeReleaser) *reviews {
 	return &reviews{forges: f, rt: headless.New(runner), runner: runner, events: storeEvents{st: st, rm: rm}, st: st,
-		rm: rm}
+		rm: rm, clock: clk, log: log}
 }
 
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
@@ -68,29 +70,16 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	if err != nil {
 		return sched.ReviewOutcome{}, err
 	}
-	waivers, err := taskWaivers(ctx, r.st, run.TaskID)
+	req, err := r.request(ctx, p, run, pr)
 	if err != nil {
-		return sched.ReviewOutcome{}, fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
-	}
-	decisions, err := taskDecisions(ctx, r.st, run.TaskID)
-	if err != nil {
-		return sched.ReviewOutcome{}, fmt.Errorf("fanind: decisions of %s for the review of PR #%d: %w", run.TaskID, pr, err)
-	}
-	ledger, err := prLedger(ctx, r.st, p.Name, pr)
-	if err != nil {
-		return sched.ReviewOutcome{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
-	}
-	round, err := reviewRound(ctx, r.st, run.TaskID)
-	if err != nil {
-		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
+		return sched.ReviewOutcome{}, err
 	}
 	tmp, err := agentTemp(ctx, r.temp, run.ID)
 	if err != nil {
 		return sched.ReviewOutcome{}, err
 	}
-	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, review.Request{Project: p.Name,
-		TaskID: run.TaskID, RunID: run.ID, Repo: repo, Number: pr, Head: head, Since: since, Dir: p.Path, TempDir: tmp, Claim: run.Result,
-		Ledger: ledger, Round: round, Waivers: waivers, Decisions: decisions})
+	req.Repo, req.Head, req.Since, req.TempDir = repo, head, since, tmp
+	res, err := review.New(r.rt, r.runner, f, r.events, cfg).Review(ctx, req)
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: review PR #%d of project %s: %w", pr, p.Name, err)
 	}
@@ -100,6 +89,48 @@ func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, p
 	}
 	return sched.ReviewOutcome{Head: res.HeadSHA, Verdict: verdict, Findings: res.Findings,
 		Blockers: res.Blockers, Description: res.Description, Facts: res.Facts}, nil
+}
+
+// request is the review request of PR pr of p with what the store holds for it.
+func (r *reviews) request(ctx context.Context, p config.Project, run model.Run, pr int) (review.Request, error) {
+	waivers, err := taskWaivers(ctx, r.st, run.TaskID)
+	if err != nil {
+		return review.Request{}, fmt.Errorf("fanind: owner waivers of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+	}
+	decisions, err := taskDecisions(ctx, r.st, run.TaskID)
+	if err != nil {
+		return review.Request{}, fmt.Errorf("fanind: decisions of %s for the review of PR #%d: %w", run.TaskID, pr, err)
+	}
+	ledger, err := prLedger(ctx, r.st, p.Name, pr)
+	if err != nil {
+		return review.Request{}, fmt.Errorf("fanind: blocker ledger of PR #%d of project %s: %w", pr, p.Name, err)
+	}
+	round, err := reviewRound(ctx, r.st, run.TaskID)
+	if err != nil {
+		return review.Request{}, fmt.Errorf("fanind: review round of %s for PR #%d: %w", run.TaskID, pr, err)
+	}
+	return review.Request{Project: p.Name, TaskID: run.TaskID, RunID: run.ID, Number: pr, Dir: p.Path,
+		Claim: run.Result, Ledger: ledger, Round: round, Waivers: waivers, Decisions: decisions,
+		KnownKeys: r.knownKeys(ctx, p.Name, run)}, nil
+}
+
+// knownKeys are the rule keys of project's recent findings. They are a hint, not a verdict input, so an unreadable
+// store is logged and gives none (SCENARIOS LR-22).
+func (r *reviews) knownKeys(ctx context.Context, project string, run model.Run) []review.RuleKey {
+	if r.st == nil {
+		return nil
+	}
+	keys, err := r.st.RuleKeys(ctx, project, r.clock.Now().Add(-review.KnownKeysWindow), review.KnownKeysMax)
+	if err != nil {
+		r.log.Warn("review runs without the known rule keys", "project", project, "task_id", run.TaskID,
+			"run_id", run.ID, "err", err)
+		return nil
+	}
+	var out []review.RuleKey
+	for _, k := range keys {
+		out = append(out, review.RuleKey{Key: k.Key, Layer: k.Layer})
+	}
+	return out
 }
 
 // Facts recomputes the facts a review states for the current head of PR pr of p, in the project's checkout

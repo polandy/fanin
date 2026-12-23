@@ -148,6 +148,13 @@ The prompt keeps what fanind read itself apart from what the worker says:
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
+- **Known rule keys of this project; reuse one when it fits, write a new key only for a new rule**
+  (`Request.KnownKeys`, LR-21): after the waivers, one line `- <key> (<layer>)` per key. The keys are the 40 with the
+  most distinct tasks among the project's `review_finding` events of the last 28 days, ties by key; the layer is that
+  of the key's newest finding. Archived tasks are not read, so with the default `archive_after` (14 days) the block
+  covers about 14 days. The block is at most 2000 bytes, cut by dropping whole lines from the end; without a finding
+  there is no block. It is a hint and no verdict input: an unreadable store gives no block, logs a warning and the
+  review runs (LR-22).
 - **Worker's report (unverified claims)**: the kind, PR or branch and text of the run's last `fanin_report`
   (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
   name a claim the evidence contradicts as a finding.
