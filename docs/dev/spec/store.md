@@ -266,8 +266,13 @@ may keep it. Each remaining reader moves onto facts the same way and leaves the 
 
 ## Feed for the API
 
-- `Changed()` returns a channel that closes after the next committed `Transition`; take it before reading, then wait
-  on it. A rolled-back transaction does not close it.
+- `Changed()` returns a channel that closes after the next committed `Transition` that changed a row; take it before
+  reading, then wait on it. A rolled-back transaction does not close it.
+- `Transition` compares SQLite's `total_changes()` before `fn` and after the phase sync. Equal values mean the commit
+  changed no row: it closes no `Changed` channel and adds nothing to `WriteCount`, while the write hook runs and the
+  event budget and the left states are applied as after any commit. So a transition whose only event the write budget
+  dropped wakes nobody (SQ-50). An UPDATE that matches a row counts as a change even when it writes the same values.
+  Every other committed write counts in `WriteCount`, whatever it changed.
 - `EventsAfter(ctx, seq, limit)` reads events above `seq` in append order; `LastEventSeq` is the newest `seq`
   (0 when empty); `AllHolds` lists the active holds of every project; `Locks` lists every lock row, expired leases
   included; `LatestEvents` returns the newest event of each project. `OpenTaskQuestion` is the newest open question of a

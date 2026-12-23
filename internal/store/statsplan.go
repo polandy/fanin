@@ -36,7 +36,7 @@ func (s *Store) refreshStats(ctx context.Context, rebuild bool, derived func() e
 	}
 	asked := s.clock.Now()
 	var began time.Time
-	err = s.inTx(ctx, named(op), func(tx *sql.Tx) error {
+	err = s.inTx(ctx, named(op), nil, func(tx *sql.Tx) error {
 		began = s.clock.Now()
 		return writeStats(ctx, tx, start, p)
 	})

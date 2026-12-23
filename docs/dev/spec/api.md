@@ -380,7 +380,7 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
   task history follow the pages themselves.
 - One SSE event per log entry: `id: <seq>`, `event: <type>` (a `model.EventType`) and `data:` the `wire.Event` JSON.
 - The handler takes `Store.Changed()` before it reads, then waits on that channel, the request context and a
-  keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition`.
+  keep-alive timer; nothing polls. `Store.Changed` closes after each committed `Transition` that changed a row.
 - The snapshot answers with `ETag: "<last event seq>-<config generation>-<body hash>"` and `Cache-Control: no-cache`;
   a matching `If-None-Match` gets 304 without a body (AC-18). The server keeps the last built snapshot, one entry,
   keyed by the last event sequence, `Store.WriteCount` (every committed write, so a lock or lease without an event

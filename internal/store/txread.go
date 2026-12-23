@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/polandy/fanin/internal/model"
@@ -40,4 +41,12 @@ func (t *Tx) TaskEventsOfType(ctx context.Context, id model.TaskID, typ model.Ev
 		return nil, fmt.Errorf("store: read the %s events of task %q: %w", typ, id, err)
 	}
 	return t.evq().all(ctx, rows)
+}
+
+// totalChanges is the number of rows tx's connection has changed since it opened.
+func totalChanges(ctx context.Context, tx *sql.Tx) (n int64, err error) {
+	if err := tx.QueryRowContext(ctx, "SELECT total_changes()").Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: read the change count: %w", err)
+	}
+	return n, nil
 }
