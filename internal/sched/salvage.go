@@ -145,11 +145,40 @@ func (s *Scheduler) continueSalvaged(ctx context.Context, repl model.TaskID, bra
 // holdingStates are the states of a task whose worker works or may work again in its worktree (SP-37).
 var holdingStates = []model.TaskState{model.TaskRunning, model.TaskNeedsOwner, model.TaskPaused}
 
+// cancelUnread reports whether a task t replaces was cancelled by an event the loop has not applied yet (SP-36).
+func (s *Scheduler) cancelUnread(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {
+	for from := s.cursors[p.Name]; ; {
+		evs, err := s.d.Store.EventsAfter(ctx, from, EventBatch)
+		if err != nil {
+			return false, fmt.Errorf("sched: read the events after %d: %w", from, err)
+		}
+		for _, ev := range evs {
+			from = ev.Seq
+			if ev.Project != p.Name || ev.Type != model.EventTaskCancelled {
+				continue
+			}
+			old, err := s.d.Store.Task(ctx, ev.TaskID)
+			if err != nil {
+				return false, fmt.Errorf("sched: read cancelled task %s: %w", ev.TaskID, err)
+			}
+			if old.SupersededBy == id {
+				return true, nil
+			}
+		}
+		if len(evs) < EventBatch {
+			return false, nil
+		}
+	}
+}
+
 // branchWait reports whether task t may not start yet: the work of the task it replaces is being pushed, or another
 // task of p that is running, needs the owner or is paused holds the branch t continues (SCENARIOS SP-36, SP-37).
 func (s *Scheduler) branchWait(ctx context.Context, p config.Project, t model.Task) (bool, error) {
 	if s.salvaging[t.ID] {
 		return true, nil
+	}
+	if unread, err := s.cancelUnread(ctx, p, t.ID); unread || err != nil {
+		return unread, err
 	}
 	if t.Branch == "" {
 		return false, nil
