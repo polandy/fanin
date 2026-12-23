@@ -273,7 +273,8 @@ type querier interface {
 }
 
 // inTx runs fn in one write transaction and commits it when fn returns nil; op names the write for the write hook.
-func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) error) error {
+// WriteCount moves when counted, asked after the commit, is nil or true.
+func (s *Store) inTx(ctx context.Context, op func() string, counted func() bool, fn func(tx *sql.Tx) error) error {
 	asked := s.clock.Now()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -293,12 +294,14 @@ func (s *Store) inTx(ctx context.Context, op func() string, fn func(tx *sql.Tx) 
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("store: commit: %w", err)
 	}
-	s.committed.Add(1)
+	if counted == nil || counted() {
+		s.committed.Add(1)
+	}
 	return nil
 }
 
 // WriteCount counts the committed writes since Open, so a reader can tell that state changed without an event,
-// such as a lock or a lease (SCENARIOS AC-18).
+// such as a lock or a lease (SCENARIOS AC-18); a Transition that changed no row is none (SCENARIOS SQ-50).
 func (s *Store) WriteCount() uint64 { return s.committed.Load() }
 
 // named is the op of a write named after its Store method.
@@ -382,8 +385,8 @@ func corrupt(what, id string, err error) error {
 // op is the write hook's op of a transition: Transition with the event types it appended.
 func (t *Tx) op() string { return "Transition(" + strings.Join(t.written, ",") + ")" }
 
-// Changed returns a channel that is closed after the next committed Transition. Take it before reading, then
-// wait on it, so a commit in between is never missed.
+// Changed returns a channel that is closed after the next committed Transition that changed a row. Take it before
+// reading, then wait on it, so a commit in between is never missed.
 func (s *Store) Changed() <-chan struct{} {
 	s.mu.Lock()
 	defer s.mu.Unlock()
