@@ -214,6 +214,9 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"tasks_fail_the_clash_read", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { _, err := h.s.clashRead(ctx, h.alpha(), 7); return err },
 			failTasks},
+		{"tasks_fail_the_clash_wait_read", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.clashResumeRead(ctx, h.alpha()); return err },
+			failTasks},
 		{"task_fails_the_live_run_read", nil, taskQuery, 0,
 			func(h *harness, ctx context.Context) error {
 				_, _, err := h.s.liveRun(ctx, "a1", RunID("a1", 1))
