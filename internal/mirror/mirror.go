@@ -110,7 +110,12 @@ func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branch
 		push = append(push, "+"+remotePrefix+n+":"+remotePrefix+n)
 	}
 	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: fetch, Timeout: runtime.GitLimit("fetch")}); err != nil {
-		if gone := f.missing(ctx, dir, branches, err); gone != "" {
+		gone, askErr := f.missing(ctx, dir, branches, err)
+		if askErr != nil {
+			return fmt.Errorf("%w: project %s: ask origin for its branches: %w; the fetch into %s failed: %w", ErrFeed,
+				p.Name, askErr, dir, err)
+		}
+		if gone != "" {
 			return fmt.Errorf("%w: %w: project %s: origin has no branch %s: %w; fix: push it", ErrFeed,
 				worktree.ErrBranchMissing, p.Name, gone, err)
 		}
@@ -126,20 +131,24 @@ func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branch
 }
 
 // missing is the first of branches origin says it does not have after the fetch failed with fetchErr, else "". Only
-// that answer counts: after a network error nothing is asked, and any other failure to ask is no answer (SP-41).
-func (f *Feeder) missing(ctx context.Context, dir string, branches []string, fetchErr error) string {
+// that answer counts: after a network error nothing is asked, one while asking is returned, and any other failure to
+// ask is no answer (SP-41).
+func (f *Feeder) missing(ctx context.Context, dir string, branches []string, fetchErr error) (string, error) {
 	if runtime.IsNetworkError(fetchErr) {
-		return ""
+		return "", nil
 	}
 	for _, b := range branches {
 		_, err := f.Local.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", dir, "ls-remote", "--exit-code",
 			remoteName, headsPrefix + b}, Timeout: runtime.GitLimit("ls-remote")})
 		var exit *runtime.ExitError
 		if errors.As(err, &exit) && exit.Code == lsRemoteMissing {
-			return b
+			return b, nil
+		}
+		if runtime.IsNetworkError(err) {
+			return "", err
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // ensure makes the bare mirror at dir: an existing one stays, a missing one is cloned from the origin URL.
