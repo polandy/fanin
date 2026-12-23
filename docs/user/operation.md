@@ -54,6 +54,18 @@ A project with `serial_parallel: lanes` gets one line per lane under its project
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
 lane and are not listed.
 
+Under each project line, and before the lanes, the gating tasks show where their gate is, in the web UI's words:
+
+```
+  needs you
+    a2  Waits for your go  12 min  #616  Green on 1a2b3c4; it merges on your go.
+  gating
+    a1  CI runs  7 min  #606  9/12, about 6 min; review ready
+```
+
+Each line has the task, the phase, how long it has lasted, the PR and a detail. Tasks that wait on you come first.
+With `$COLUMNS` set, a line that is too long loses its detail.
+
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
 ## fanin why
@@ -63,7 +75,25 @@ fanin why t1    # task t1 waits for the owner's answer to question q3.
 ```
 
 `fanin why <task>` prints in one sentence what holds a task, from `GET /api/v1/tasks/{id}/why` (read token), which
-answers `{reason_code, sentence, since}`. The first reason that applies wins:
+answers `{reason_code, sentence, since}` and, for a gating task, `gate` (the object of the snapshot) and `next_look`
+(when its armed gate timer is due). A gating task prints more than the sentence:
+
+```
+a1  CI runs 7 min  head bb8b927
+
+CI runs on bb8b927: 9 of 12 green, test and e2e still running.
+
+  up to date   yes
+  CI           running  9/12 · open: test, e2e
+  review       ready
+  merge turn   none
+
+who acts: CI
+next look: when a check finishes, at the latest in 30 s
+```
+
+The `next look` line is missing when no gate timer is armed. The sentence of reason `gate` is the gate's own; after a
+new head it still names the old and the new one. The first reason that applies wins:
 
 1. `terminal`: the task is done or canceled.
 2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,
@@ -1118,7 +1148,7 @@ the command exits 2. Setup: [API](api.md#mcp).
 - `fanin_queue_batch` (`project`, `ops` with `task`, `priority`, `place`, `ref`, optional `revision`): same as `fanin task batch`; answers the revision and the undo batch to send back as is.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
-- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.
+- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence`, `since` and, for a gating task, `gate`; same as `fanin why`.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
 client can ask before a destructive call. An argument a tool does not know is refused with the JSON-RPC error -32602
@@ -1269,7 +1299,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
-- `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
+- `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
+  `fanin status` lists them, then each project's board: done this run, next, waiting for owner (with the
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
   number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
