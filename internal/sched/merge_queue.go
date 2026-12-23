@@ -37,6 +37,7 @@ type MergeQueue struct {
 // loop state it reads.
 type mergeHost interface {
 	admitFixLane(ctx context.Context, j mergeJob, h model.Hold) (admitted bool, end mergeEnd)
+	askBlocked(ctx context.Context, p config.Project, run model.Run) error
 	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	awaitSync(ctx context.Context, p config.Project, run model.Run, sync ownSync) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)

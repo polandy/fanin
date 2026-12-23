@@ -206,7 +206,7 @@ func (s *Reconciler) drivePostMerge(ctx context.Context, p config.Project, t mod
 	if s.stepOf(t.ID, ReconcilePostMerge) == repairWait {
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := mergePR(t, runs)
 	if !ok || s.d.Gates == nil {
 		return s.postMergeRead(ctx, p, t.ID, forge.PR{State: forge.StateMerged}, nil)
 	}
@@ -257,7 +257,7 @@ func (s *Reconciler) postMergeRead(ctx context.Context, p config.Project, id mod
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcilePostMerge); err != nil || !ok {
 		return err
 	}
-	run, num, ok := gatedPR(runs)
+	run, num, ok := mergePR(t, runs)
 	if pr.State == forge.StateMerged || !ok {
 		if err := s.recordReconciled(ctx, p, id, run.ID, ReconcilePostMerge, nil); err != nil {
 			return err
@@ -278,7 +278,7 @@ func (s *Reconciler) driveMergeError(ctx context.Context, p config.Project, t mo
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileMergeError); err != nil || !ok {
 		return err
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		delete(s.host.mergeErrs(), t.ID)
 		if err := s.recordReconciled(ctx, p, t.ID, "", ReconcileMergeError, nil); err != nil {
@@ -360,7 +360,7 @@ func (s *Reconciler) repairNoGate(ctx context.Context, p config.Project, t model
 	if ok, err := s.gateRepair(ctx, p, t, runs, ReconcileNoGate); err != nil || !ok {
 		return err
 	}
-	if run, pr, ok := gatedPR(runs); ok {
+	if run, pr, ok := gatedPR(t, runs); ok {
 		if err := s.host.gateTurn(ctx, p, run, pr); err != nil {
 			if leaseRefused(err) {
 				return errRepairRefused

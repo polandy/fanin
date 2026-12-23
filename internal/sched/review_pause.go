@@ -29,6 +29,10 @@ type reviewPause struct {
 // past the reviewed one sends the task back to the gate instead of asking the owner (SCENARIOS AW-65).
 func (s *Scheduler) pauseReview(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
 	detail string) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
@@ -41,7 +45,7 @@ func (s *Scheduler) pauseReview(ctx context.Context, p config.Project, run model
 		// The worker is closed and its work saved: nothing is left that could move the head.
 		run.Worker.Pane = ""
 	}
-	last, pr, ok := gatedPR(runs)
+	last, pr, ok := gatedPR(task, runs)
 	gated := s.heads.gated[run.TaskID]
 	if !ok || last.ID != run.ID || last.State != model.RunReported || gated == "" || run.Worker.Pane == "" {
 		return s.toOwner(ctx, p, run, model.TaskPaused, cause, detail)

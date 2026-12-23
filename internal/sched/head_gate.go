@@ -96,7 +96,7 @@ func headTarget(t model.Task, runs []model.Run, owed bool) (model.Run, int, bool
 	if t.Shape != model.ShapePR || (t.State != model.TaskRunning && t.State != model.TaskGating) {
 		return model.Run{}, 0, false
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok || t.State == model.TaskGating {
 		return run, pr, ok
 	}
@@ -336,11 +336,15 @@ func (s *Scheduler) kindTimers(ctx context.Context, task model.TaskID, kinds []s
 // readAgain serves a gate read asked for while run's was in flight: the newest run's when a fresh run superseded run,
 // else run's own unless its step was final.
 func (s *Scheduler) readAgain(ctx context.Context, p config.Project, run model.Run, pr int, final bool) error {
+	task, err := s.d.Store.Task(ctx, run.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
+	}
 	runs, err := s.d.Store.Runs(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 	}
-	if next, npr, ok := gatedPR(runs); ok && next.ID != run.ID {
+	if next, npr, ok := gatedPR(task, runs); ok && next.ID != run.ID {
 		return s.gateAgain(ctx, p, next, npr)
 	}
 	if final {
