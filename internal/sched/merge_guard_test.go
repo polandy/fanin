@@ -562,6 +562,7 @@ func TestBlockAnswered(t *testing.T) {
 	envPause := paused + string(model.ReasonEnvBroken) + ": " + res.Text
 	resumed, retried := owner.ResumeDetail+": go on", owner.RetryGateDetail+": go on"
 	auto := ": " + owner.AutoAnswerReason + "q1"
+	ownRed := BlockedDetail + agent + ": " + OwnRedDetail + "test; head h2, merge base b1: " + res.Text
 	for _, c := range []struct {
 		name          string
 		before, after []string
@@ -573,6 +574,9 @@ func TestBlockAnswered(t *testing.T) {
 		{"asked_and_gate_retried", nil, []string{blocked, retried}, true},
 		{"an_env_pause_resumed", nil, []string{envPause, resumed}, true},
 		{"a_repeated_env_pause_resumed", nil, []string{paused + RepeatedEnvDetail + res.Text, resumed}, true},
+		{"an_own_red_question_resumed", nil, []string{ownRed, resumed}, true},
+		{"an_own_red_question_retried", nil, []string{ownRed, retried}, true},
+		{"an_own_red_question_after_which_fanind_moved_the_task_on", nil, []string{ownRed, HoldRequeueDetail, paused + "budget spent", resumed}, false},
 		{"a_resume_by_fanind_itself", nil, []string{envPause, RestartResumeDetail + agent + ": " + res.Text}, false},
 		{"another_question_resumed", nil, []string{paused + "#42 RED", resumed}, false},
 		{"a_resume_before_the_question", nil, []string{resumed, blocked}, false},
