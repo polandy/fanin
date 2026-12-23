@@ -88,9 +88,14 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
 | `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, the pr-images route `api.MaxPRImagesBodyBytes`, every other route 1 MiB |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
-| `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
+| `test` | string | required for `verify_red_outside_diff`, optional for `needs_decision`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
 | `widen_paths` | string array | optional on `blocked`, refused otherwise; at most 20 (`model.MaxWidenPaths`); the exact files outside `allowed_paths` a push was refused on, each capped like `text`; fanind weighs them with its widening rule (SCENARIOS SC-9) |
 
+- `verify_red_outside_diff` is for a check that is also red on the base, or red for a cause no file of the repository
+  explains. A check that is red on the head and green on the base is the worker's own, also when the failing test is
+  not in its diff: the worker fixes it when the file is inside `allowed_paths`, else asks a scope question for exactly
+  that file. A worker that reports it anyway is checked by fanind and, once, sent back with `nudge-own-red`
+  ([own red](sched-tasks.md#blocked-reasons-br-1-to-br-8), SCENARIOS BR-18).
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
 - Each report is one `result_reported` event whose detail is the kind; `issue`, `nothing` and `blocked` arrive as
