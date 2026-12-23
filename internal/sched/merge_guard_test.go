@@ -167,6 +167,90 @@ func TestStandingBlockNeverMerges(t *testing.T) {
 	})
 }
 
+// waitingMerge gates a1 green while its second run still works and holds the merge on the project lock; it returns
+// that run.
+func (r *mergeRig) waitingMerge() model.Run {
+	r.t.Helper()
+	r.f.answer(pendingPR())
+	r.start()
+	first := r.startPR("a1", "")
+	r.report(first, donePR)
+	r.until(func() bool { return r.loopOf("a1").Gate != nil })
+	next := r.nextRun(first, nil)
+	r.ghostLock()
+	r.f.answer(greenPR())
+	r.armGateTimer("a1")
+	r.await(r.waits)
+	return next
+}
+
+// blockInMerge reports res for run next while the merge of a1 is in flight, which asks nobody yet.
+func (r *mergeRig) blockInMerge(next model.Run, res model.Result) {
+	r.t.Helper()
+	r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, next.ID, res) })
+	r.until(r.runIn(next.ID, model.RunReported))
+	r.quiet()
+	if got := r.task("a1").State; got != model.TaskGating {
+		r.t.Errorf("a1 = %s while the merge is in flight, want %s", got, model.TaskGating)
+	}
+}
+
+// see SCENARIOS MG-41
+func TestBlockDuringMerge(t *testing.T) {
+	res := blockedFor(model.ReasonNeedsDecision)
+
+	t.Run("MG-41_a_block_reported_while_the_merge_waits_for_the_lock_asks_once_and_never_merges", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		next := r.waitingMerge()
+		r.blockInMerge(next, res)
+		r.releaseGhost()
+		r.until(func() bool { return r.task("a1").State != model.TaskGating })
+		r.asksForBlock(res)
+	})
+
+	t.Run("MG-41_a_block_reported_during_the_re-gate_under_the_lock_asks_once_and_never_merges", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		next := r.waitingMerge()
+		held, release := r.f.holdRead(func(forge.PR) bool { return true })
+		r.releaseGhost()
+		r.await(held)
+		r.blockInMerge(next, res)
+		release()
+		r.until(func() bool { return r.task("a1").State != model.TaskGating })
+		r.asksForBlock(res)
+	})
+
+	t.Run("MG-41_a_block_reported_in_a_merge_that_ends_held_asks_without_waiting_for_the_lift", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		r.withOwner()
+		next := r.waitingMerge()
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "held by the test"})
+			return err
+		})
+		r.blockInMerge(next, res)
+		r.releaseGhost()
+		r.until(r.hasEvent("a1", model.EventMergeHeld))
+		r.noBackground()
+		r.asksForBlock(res)
+	})
+
+	t.Run("MG-41_a_red_check_outside_the_diff_reported_during_the_merge_still_merges", func(t *testing.T) {
+		r := prRig(t, guardedGate())
+		next := r.waitingMerge()
+		red := blockedFor(model.ReasonVerifyRedOutsideDiff)
+		red.Test = "internal/sched/other_test.go"
+		r.blockInMerge(next, red)
+		r.releaseGhost()
+		r.until(r.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{merged42, hooked42}, r.log.all()); diff != "" {
+			t.Errorf("merges (-want +got):\n%s", diff)
+		}
+	})
+}
+
 // see SCENARIOS MG-41
 func TestStandingBlock(t *testing.T) {
 	blocked := func(reason model.BlockedReason) *model.Result {
