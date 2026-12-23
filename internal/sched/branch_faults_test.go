@@ -136,6 +136,44 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) }, failTasks},
 		{"tasks_fail_a_raised_stall", nil, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.raiseStall(ctx, h.alpha(), nil, 0) }, failTasks},
+		{"tasks_fail_the_liveness_read", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				_, _, err := h.s.livenessInput(ctx, h.alpha())
+				return err
+			}, failTasks},
+		{"tasks_fail_the_invariant_check", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.checkInvariants(ctx, h.alpha()); return err }, failTasks},
+		{"tasks_fail_the_load", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.load(ctx, h.alpha()); return err }, failTasks},
+		{"tasks_fail_the_slots_of_a_gate_return", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { _, err := h.s.returnMax(ctx, h.alpha(), "a1"); return err }, failTasks},
+		{"tasks_fail_the_paused_lane_fill", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { return h.s.fillPausedLane(ctx, h.alpha()) }, failTasks},
+		{"tasks_fail_the_gated_watch", nil, tasksQuery, 0,
+			func(h *harness, ctx context.Context) error { return h.s.watchGated(ctx, h.alpha()) }, failTasks},
+		{"runs_fail_the_liveness_read", addLaneTask, "FROM runs WHERE task_id IN (", 0,
+			func(h *harness, ctx context.Context) error {
+				_, _, err := h.s.livenessInput(ctx, h.alpha())
+				return err
+			},
+			"read the runs of the tasks"},
+		{"ended_slots_fail_the_liveness_read", nil, "SELECT r.slot, r.state, t.state", 0,
+			func(h *harness, ctx context.Context) error {
+				_, _, err := h.s.livenessInput(ctx, h.alpha())
+				return err
+			},
+			"read the slots of the ended tasks"},
+		{"ended_slots_fail_the_stall_watch", nil, "SELECT r.slot, r.state, t.state", 0,
+			func(h *harness, ctx context.Context) error { return h.s.watchStall(ctx, h.alpha()) },
+			"read the slots of the ended tasks"},
+		{"start_now_marks_fail_the_start_now_pick", nil, "WHERE start_now = 1", 0,
+			func(h *harness, ctx context.Context) error { _, _, err := h.s.startNowTask(ctx, h.alpha()); return err },
+			"read the start now tasks"},
+		{"ready_tasks_fail_the_liveness_read", addForeignWait, taskQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				_, _, err := h.s.livenessInput(ctx, h.alpha())
+				return err
+			}, failReady},
 		{"tasks_fail_the_park_watch", withOwner, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.watchFixPark(ctx, h.alpha()) }, failTasks},
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
