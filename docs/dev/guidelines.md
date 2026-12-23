@@ -354,9 +354,9 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
-- **Source rules.** `check-source-rules` runs the tests that judge the tree itself (migration numbers, layering,
-  golden files), which also stay in the test jobs, so a broken rule is red in `ci-checks` and in a worker's push
-  hook. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+- **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
+  that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
+  break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
   `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-42).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
