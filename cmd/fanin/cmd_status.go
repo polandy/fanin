@@ -68,6 +68,7 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 			return err
 		}
 		out.Println(line)
+		out.Printf("%s", renderGate(snap.Tasks, []string{p}, cliGateClock.Now(), columns(g.Getenv)))
 		out.Printf("%s", renderLanes(snap, p))
 		out.Printf("%s", renderMilestones(snap.Milestones, p))
 	}
