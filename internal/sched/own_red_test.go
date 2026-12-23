@@ -59,6 +59,7 @@ type ownRedCase struct {
 	head, base []forge.Check
 	baseErr    error
 	checksErr  error
+	prErr      error
 	noMerge    bool // the branch work offers no merge base
 	noPR       bool
 	res        model.Result
@@ -84,7 +85,7 @@ func ownRedRig(t *testing.T, c ownRedCase) (*mergeRig, model.Run) {
 		r.branches = &work.fakeBranchWork
 	}
 	r.failLog = &baseCheckLog{checks: c.base, err: c.checksErr}
-	r.prs = &fakePRViews{pr: forge.PR{Number: prNumber, HeadSHA: ownRedHead, Checks: c.head}}
+	r.prs = &fakePRViews{pr: forge.PR{Number: prNumber, HeadSHA: ownRedHead, Checks: c.head}, err: c.prErr}
 	r.withOwner()
 	r.start()
 	task := ownerTask("a1")
@@ -238,6 +239,7 @@ func TestOwnRedUnreadable(t *testing.T) {
 		name string
 		edit func(*ownRedCase)
 	}{
+		{"BR-18_an_unreadable_PR_view_is_not_own_red", func(c *ownRedCase) { c.prErr = forge.ErrUnreadable }},
 		{"BR-18_an_unreadable_merge_base_is_not_own_red", func(c *ownRedCase) { c.baseErr = down }},
 		{"BR-18_unreadable_base_checks_are_not_own_red", func(c *ownRedCase) { c.checksErr = forge.ErrUnreadable }},
 		{"BR-18_a_branch_work_without_merge_base_is_not_own_red", func(c *ownRedCase) { c.noMerge = true }},
