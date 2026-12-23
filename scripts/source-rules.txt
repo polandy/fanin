@@ -1,0 +1,27 @@
+# The source rules scripts/check-source-rules.sh runs: "<package> <TestName> [integration]".
+# The first group runs alone and stops the script when red.
+./internal/store TestMigrationsAreSequential
+./internal/store TestNoWriteHookInProduction
+./internal/model TestNoStateLiteralsOutsideModel
+./internal/model TestNoAttrValueInDetail
+./internal/model TestNoDetailParsingOutsideLegacy
+./internal/model TestNoVerdictDetailParsing
+./internal/model TestEventClassesSQ25
+./internal/model TestQL21StoreAllowListStaysStrict
+./internal/model TestQL35DomainServicesDenyEdges
+./internal/model TestQL36ConfigDeniesForge
+./internal/storetest TestFreshOpenRatchet
+./internal/sched TestNoEventReadsInDecisions
+./internal/sched TestGateReaderWrappersForwardEveryAssertedInterface
+./internal/sched TestEveryStopNamesACause
+./internal/sched TestRigClosuresTakeTheirOwnT
+./internal/owner TestStuckDescriptionsLiveInTheTable
+./internal/api TestSnapshotGolden
+./internal/api TestAC19SnapshotNamesTheStream
+./internal/api TestOpenAPIDocumentsEveryRoute
+./internal/api TestOpenAPISchemasMatchWire
+./cmd/fanin TestCLIOpensStoreReadOnly
+./cmd/fanin TestConfigEffective
+./cmd/fanin TestCLISurfaceGolden
+./cmd/fanind TestLoopsGuardEveryLoopFP19
+./cmd/fanind TestAnalysisEndToEnd integration

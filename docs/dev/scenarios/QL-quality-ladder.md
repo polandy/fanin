@@ -274,3 +274,12 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   that loosens a guarded file is RED with cause `owner` (QL-6), the same PR without the loosening passes.
 - Source: task fanin-1381. Test: `internal/config/quality_test.go`, `internal/verify/verify_test.go`,
   `cmd/fanind/guard_only_test.go`. Mark: CHANGES (new).
+
+**QL-42**
+- Given: the list `scripts/source-rules.txt` of source-rule tests, run by `scripts/check-source-rules.sh`.
+- Then: `ci-checks` runs it first, one `go test` per package and tag in list order; a listed test that fails, is
+  skipped or does not exist is red with its rerun command; a red first group (the migration numbers) stops the run,
+  a later one lets the other groups run on; a missing or empty list and a malformed line exit 2. Every listed test
+  exists in its package.
+- Source: task fanin-1309. Test: `scripts/test-checks.sh`, `internal/scenariocheck/source_rules_test.go`.
+  Mark: CHANGES (new).

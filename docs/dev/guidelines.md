@@ -331,8 +331,9 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-source-rules (first in ci-checks) check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
+check-source-rules: ; scripts/check-source-rules.sh   # the rules of scripts/source-rules.txt
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
 check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go' cmd internal pkg
@@ -353,6 +354,10 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Source rules.** `check-source-rules` runs the tests that judge the tree itself (migration numbers, layering,
+  golden files), which also stay in the test jobs, so a broken rule is red in `ci-checks` and in a worker's push
+  hook. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-42).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
