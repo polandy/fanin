@@ -76,11 +76,8 @@ func (s *Scheduler) judgeCheck(ctx context.Context, p config.Project, r model.Le
 		queued, full = "", false
 		if follow {
 			open, err := tx.OpenCheckTasks(ctx, p.Name)
-			if err != nil {
+			if full = open >= p.Quality.AutoTaskLimit; err != nil || full {
 				return err
-			}
-			if full = open >= p.Quality.AutoTaskLimit; full {
-				return nil
 			}
 			if queued, err = queueGaps(ctx, tx, p.Name, r, rule, leaks, found); err != nil {
 				return err
