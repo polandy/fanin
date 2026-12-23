@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
@@ -237,6 +238,14 @@ func TestBlockDuringMerge(t *testing.T) {
 		r.asksForBlock(res)
 	})
 
+	t.Run("MG-41_unreadable_runs_right_before_the_forge_call_stop_the_merge_with_an_error", func(t *testing.T) {
+		q, _ := newUnitQueue(t, Deps{Merger: unitMerger{}, Store: closedStore(t, clock.NewManual(epoch))})
+		j := mergeJob{run: model.Run{ID: "r1", TaskID: "a1"}, pr: prNumber, shape: model.ShapePR}
+		if end, stop := q.mergeBlocked(t.Context(), j); !stop || end.err == nil || end.blocked {
+			t.Errorf("mergeBlocked = %+v, %t; want the merge stopped with the read error", end, stop)
+		}
+	})
+
 	t.Run("MG-41_a_red_check_outside_the_diff_reported_during_the_merge_still_merges", func(t *testing.T) {
 		r := prRig(t, guardedGate())
 		next := r.waitingMerge()
@@ -352,6 +361,18 @@ func TestMergeGuardFaults(t *testing.T) {
 			}
 			return r.s.gatedPR(ctx, r.alpha(), a.run, a.task, model.GateVerdict{PR: prNumber, Head: headFirst},
 				gate.Result{Verdict: gate.Green, Head: headFirst}, nil, nil)
+		}},
+		{"MG-41_a_merge_that_ended_held", func(r *mergeRig, ctx context.Context, a swept) error {
+			if err := r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "held by the test"})
+				return err
+			}); err != nil {
+				return err
+			}
+			if err := report(r, ctx, a); err != nil {
+				return err
+			}
+			return r.s.heldStill(ctx, mergeJob{p: r.alpha(), run: a.run, pr: prNumber, shape: model.ShapePR})
 		}},
 		{"MG-42_a_second_read_of_the_gate", func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.readAgain(ctx, r.alpha(), a.run, prNumber, false)
