@@ -55,7 +55,7 @@ func blockAnswered(ctx context.Context, st *store.Store, run model.Run) (bool, e
 	for _, ev := range evs {
 		switch {
 		case ev.Seq <= facts.ResultSeq:
-		case slices.Contains(blockQuestions(run), ev.Detail):
+		case asksBlock(run, ev.Detail):
 			asked = true
 		case asked && ownerAnswer(ev.Detail):
 			return true, nil
@@ -74,6 +74,13 @@ func ownerAnswer(detail string) bool {
 		}
 	}
 	return false
+}
+
+// asksBlock reports whether the task_state detail asks the owner about the block of run: one of blockQuestions, or the
+// own red question, whose text also names the red checks (SCENARIOS BR-18).
+func asksBlock(run model.Run, detail string) bool {
+	return slices.Contains(blockQuestions(run), detail) ||
+		strings.HasPrefix(detail, BlockedDetail+run.Worker.Agent+": "+OwnRedDetail)
 }
 
 // blockQuestions are the stored details of the moves that ask the owner about the block of run: the plain question

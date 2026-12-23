@@ -32,7 +32,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   |---|---|
   | A newer run reports a result of any kind, or fanind hands it the late result of a run after the block (WD-10) | yes; a new `blocked` is a new block |
   | A late `done_pr` of the blocked run is adopted: by the reconcile pass (SC-20, SC-40, WD-10) or the owner's repair (WD-31) | yes, the worker's own later report |
-  | The owner answers the block's question: resume (also with text, `open pr`, `close PR`, or from the parked question of that same stop, CH-8) or `retry gate` | yes, only as the move right after the question |
+  | The owner answers the block's question, also when it names an own red (BR-18): resume (also with text, `open pr`, `close PR`, or from the parked question of that same stop, CH-8) or `retry gate` | yes, only as the move right after the question |
   | The owner resumes or retries after any other move, so on another question | no |
   | fanind's auto answer to the block's question (`fanin answered question`, OA-23) | no |
   | fanind moves the task itself: restart, stall, fix merged, hold lifted, head move, handover, blocker accepted | no |
