@@ -39,10 +39,15 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Then: the gate is RED with cause `owner` and a reason naming each file, the kind of loosening and the line, even
   when every check is green; the owner's go for that PR releases it. The task then waits in `gating` as ready for
   go with one owner question (MG-15), never in `needs_owner`. A tightening diff stays green. An unreadable
-  file list or diff is an error, never a pass.
-- Source: issue Q-01, Q-09. Test: `internal/loosen/loosen_test.go`, `internal/gate/guard_test.go`,
-  `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`,
-  `internal/sched/attrs_test.go`, `internal/sched/gate_go_test.go`. Mark: CHANGES (new).
+  file list or diff is an error, never a pass. A guarded suppression list (`*suppressions.json`) is judged by its
+  content at the merge base and the head: one that only shrinks stays green, a new entry or a higher count is RED and
+  named with both counts, a list that does not parse exactly, is no regular file (a symlink) or shows no file mode in
+  the diff (a pure rename) is ambiguous, and a failed read is an error.
+- Source: issue Q-01, Q-09, task fanin-1237. Test: `internal/loosen/loosen_test.go`,
+  `internal/loosen/suppressions_test.go`, `internal/gate/guard_test.go`,
+  `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/mergebase_test.go`,
+  `internal/forge/gitea/read_test.go`, `internal/forge/gitea/mergebase_test.go`, `internal/sched/attrs_test.go`,
+  `internal/sched/gate_go_test.go`, `internal/sched/reader_forward_test.go`. Mark: CHANGES (new).
 
 **QL-7**
 - Given: a finding seen `quality.promote_after` times.

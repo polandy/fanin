@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -48,17 +48,9 @@ func newEnvTask(t *testing.T, task model.Task) *env {
 	t.Helper()
 	ctx := context.Background()
 	clk := clock.NewManual(t0)
-	path := filepath.Join(t.TempDir(), "fanin.db")
-	st, err := store.Open(ctx, path, clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
-	err = st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	path := storetest.Path(t)
+	st := storetest.OpenFile(t, path, clk, nil)
+	err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, task); err != nil {
 			return err
 		}
