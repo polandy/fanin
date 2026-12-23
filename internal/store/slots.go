@@ -99,8 +99,13 @@ type slotPlan struct {
 // nothing to compute.
 func planSlots(ctx context.Context, q querier, p *statsPlan, seq int64) (*slotPlan, error) {
 	upTo, prevNs := p.newLast, p.mark.horizon
-	var horizonNs int64
-	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq <= ?`, upTo).Scan(&horizonNs); err != nil {
+	// A stored horizon covers the events up to the watermark, so only later ones are read.
+	var from, horizonNs int64
+	if prevNs > 0 {
+		from = p.mark.last
+	}
+	if err := q.QueryRowContext(ctx, `SELECT COALESCE(MAX(at), 0) FROM events WHERE seq > ? AND seq <= ?`,
+		from, upTo).Scan(&horizonNs); err != nil {
 		return nil, fmt.Errorf("store: read the last event time: %w", err)
 	}
 	horizon := fromDB(max(prevNs, horizonNs))

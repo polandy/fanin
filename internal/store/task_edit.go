@@ -24,7 +24,7 @@ func (t *Tx) Started(ctx context.Context, id model.TaskID) (bool, error) {
 // QueuedBy returns the actor that queued task id: the actor of its task_created event (SCENARIOS IN-11).
 func (t *Tx) QueuedBy(ctx context.Context, id model.TaskID) (string, error) {
 	var actor string
-	err := t.tx.QueryRowContext(ctx, `SELECT e.actor FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+	err := t.tx.QueryRowContext(ctx, `SELECT e.actor FROM events e WHERE e.task_id = ? AND e.type_id = `+typeID+`
 		ORDER BY e.seq LIMIT 1`,
 		string(id), string(model.EventTaskCreated)).Scan(&actor)
 	if err != nil {
