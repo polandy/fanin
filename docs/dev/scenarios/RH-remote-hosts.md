@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -17,7 +17,7 @@ and `git` on PATH in the integration tests.
 **RH-3**
 - With `control_master: true` the argv carries `ControlMaster=auto`, `ControlPath=<state>/ssh/<host>.sock` and
   `ControlPersist=10m`; without it none of the three.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH3ControlMaster`; `internal/config` `TestControlMasterKeyRH3`; `internal/hosttunnel` `TestRH3ProbeSharesTheControlConnection`; `cmd/fanind` `TestControlPathFollowsTheHostKeyRH3`. Mark: CHANGES (new).
 
 **RH-4**
 - `Cmd.Dir` and `Cmd.Env` reach the remote command as `cd <dir> &&` and `env K=V`, and `Cmd.Stdin` is passed
@@ -56,7 +56,7 @@ and `git` on PATH in the integration tests.
 - A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
   without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
   naming the host and the fix, and no worktree is prepared.
-- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`. Mark: CHANGES (new).
+- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`, `TestFeedPushOverADroppedSSHIsUnreachableRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`, `TestSpawnUnreachableHostRetriesRH10`. Mark: CHANGES (new).
 
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
@@ -87,7 +87,7 @@ and `git` on PATH in the integration tests.
 - A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again. The tunnel's own
   state is `down` until a probe of the health route through it answers, then `up`; a failed probe or an exit sets
   it `down` with the cause.
-- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`, `TestRH15SupervisorCannotTouchRuns`. Mark: CHANGES (new).
 
 **RH-16**
 - A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote
@@ -138,7 +138,7 @@ and `git` on PATH in the integration tests.
 
 **RH-24**
 - `fanin_push` refuses, before any push, a run branch that is the base, `main`, `master` or protected on the forge.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestRH24ProtectedBranchIsRefusedBeforeAnyPush`, `TestRH24PusherKeepsTheDelivererRefusal`, `TestRH36PushRefusesEveryBranchButTheRunsOwn`; `internal/forge/github`, `internal/forge/gitea` `TestBranchProtectedRH24`. Mark: CHANGES (new).
 
 **RH-25**
 - A first `fanin_push` opens the PR through the forge client and answers `opened: true`; a later one reuses the open
@@ -181,16 +181,16 @@ and `git` on PATH in the integration tests.
 **RH-32**
 - A project on a remote worker host with `worker_runtime: herdr` or no `worker_runtime` is refused at load
   (rule `remote-runtime-hc`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-33**
 - A project on a remote worker host with an opencode `worker_kind` or `fallback` is refused at load
   (rule `remote-no-opencode`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-34**
 - A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-35**
 - `POST /api/v1/runs/{id}/push` (`fanin_push`) checks the run token first: a missing or wrong token is 401 and a run

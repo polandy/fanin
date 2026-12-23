@@ -138,7 +138,7 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		Title: in.Title, Body: in.Body})
 	if err != nil {
 		log.WarnContext(ctx, "sched: push not delivered", "branch", run.Branch, "err", err)
-		if errors.Is(err, faninmcp.ErrPushNotDelivered) {
+		if errors.Is(err, faninmcp.ErrPushNotDelivered) || errors.Is(err, faninmcp.ErrPushRefused) {
 			return faninmcp.PushAnswer{}, err
 		}
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: branch %s: %w", faninmcp.ErrPushNotDelivered, run.Branch, err)

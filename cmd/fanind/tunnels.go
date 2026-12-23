@@ -21,7 +21,8 @@ func tunnelHosts(cfg config.Config) []hosttunnel.Host {
 			continue
 		}
 		seen[p.Host] = true
-		out = append(out, hosttunnel.Host{Name: p.Host, Address: h.Address, Port: h.TunnelPort})
+		out = append(out, hosttunnel.Host{Name: p.Host, Address: h.Address, Port: h.TunnelPort,
+			ControlPath: controlPath(cfg, h)})
 	}
 	slices.SortFunc(out, func(a, b hosttunnel.Host) int { return cmp.Compare(a.Name, b.Name) })
 	return out

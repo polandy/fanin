@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -109,7 +110,7 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
 		return
 	}
-	network := runtime.IsNetworkError(cause)
+	network := runtime.IsNetworkError(cause) || errors.Is(cause, sshexec.ErrHostUnreachable)
 	if network && s.retryNetwork(ctx, p, run, cause) {
 		return
 	}

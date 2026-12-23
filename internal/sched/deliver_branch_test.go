@@ -305,7 +305,6 @@ func TestRH25EveryFailedStepIsAnErrorNamingIt(t *testing.T) {
 			h.local.Expect(rhRevArgv, testutil.Reply{ExitCode: 128})
 		}, wantIs: ErrPushFetch, want: rhRevParse},
 		{name: "repo_unreadable", setup: func(h *rhDelivery, _ *rhForge) {
-			h.expectRemotePush(testutil.Reply{})
 			h.d.Repo = func(context.Context, config.Project) (string, error) { return "", errBoom }
 		}, wantIs: errBoom, want: "repo"},
 		{name: "list_fails", setup: func(h *rhDelivery, f *rhForge) {
@@ -362,8 +361,8 @@ func TestRH24ProtectedBranchIsRefusedBeforeAnyPush(t *testing.T) {
 		f    *rhForge
 		want error
 	}{
-		{"protected", &rhForge{protected: []string{rhBranch}}, faninmcp.ErrPushRefused},
-		{"unreadable", &rhForge{protErr: boom}, boom},
+		{"the forge protects it", &rhForge{protected: []string{rhBranch}}, faninmcp.ErrPushRefused},
+		{"the forge cannot be read", &rhForge{protErr: boom}, boom},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newRHDelivery(t, tc.f)

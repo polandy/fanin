@@ -30,6 +30,7 @@ func remoteTree(hosts, gamma string) map[string]string {
 	return files
 }
 
+// see SCENARIOS RH-32, RH-33, RH-34
 // TestLoadRemoteHostKeysRH5 covers SCENARIOS RH-5 and RH-6: the host keys load, a worker host without them, with a
 // clashing tunnel port, a bad runtime or kind, a verify_run or a bad mirror_dir is refused naming key, value and fix.
 func TestLoadRemoteHostKeysRH5(t *testing.T) {

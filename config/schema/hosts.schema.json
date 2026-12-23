@@ -19,6 +19,7 @@
           "workdir": {"description": "absolute path of the host's run directories; required for a worker host (RH-5)", "type": "string", "pattern": "^/"},
           "tunnel_port": {"description": "loopback port of the host's reverse tunnel to fanind, unique across hosts; required for a worker host (RH-5)", "type": "integer", "minimum": 1024, "maximum": 65535},
           "mirror_dir": {"description": "control-side mirror directory under the state dir, relative without ..; default mirrors/<host> (RH-6)", "type": "string", "minLength": 1},
+          "control_master": {"description": "share one ssh connection per host through a socket under the state dir; default false (RH-3)", "type": "boolean"},
           "observe": {"description": "show the host in the fleet view only; no project may run there", "type": "boolean"}
         }
       }

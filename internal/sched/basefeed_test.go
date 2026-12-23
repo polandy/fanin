@@ -124,16 +124,10 @@ func TestPrepareTreeRemoteWithoutFeedFailsClosedRH10(t *testing.T) {
 }
 
 // see SCENARIOS RH-10
-func TestSpawnFeedUnreachableRetriesRH10(t *testing.T) {
-	cfg := netConfig()
-	cfg.Projects[0].Host = "build1"
-	h := newHarness(t, cfg)
+func TestSpawnUnreachableHostRetriesRH10(t *testing.T) {
+	h := newHarness(t, netConfig())
 	h.withOwner()
-	files := h.files.(Files)
-	files.Remotes = map[string]RemoteHost{"build1": {FS: &fakeHost{}, FaninPath: testFanin, Workdir: testWorkdir,
-		TunnelPort: testTunnel}}
-	h.files = files
-	h.feed = &fakeFeed{err: fmt.Errorf("feed: %w", sshexec.ErrHostUnreachable)}
+	h.wt.errs = []error{fmt.Errorf("sched: feed the base: %w", sshexec.ErrHostUnreachable)}
 	h.start()
 	h.addTask(ownerTask("a1"))
 	h.until(func() bool {
@@ -143,10 +137,9 @@ func TestSpawnFeedUnreachableRetriesRH10(t *testing.T) {
 	if n := h.questionsOf("a1"); n != 0 {
 		t.Errorf("open questions = %d, want none", n)
 	}
-	if got := h.runState(RunID("a1", 1)); got != model.RunFailed {
+	if got := h.run(RunID("a1", 1)).State; got != model.RunFailed {
 		t.Errorf("run = %s, want %s", got, model.RunFailed)
 	}
-	if n := len(h.rt.starts()); n != 0 {
-		t.Errorf("starts = %d, want none", n)
-	}
+	h.nextSpawnRetry()
+	h.until(h.runIn(RunID("a1", 2), model.RunWorking))
 }
