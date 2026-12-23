@@ -233,7 +233,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
 			}
 			if err == nil && !settled {
-				step.Result = tap.stampRed(step)
+				step.Result = tap.stampNoCI(tap.stampRed(step))
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
 			if err == nil && !settled && !step.Final && tap.ok {

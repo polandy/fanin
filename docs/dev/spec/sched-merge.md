@@ -16,8 +16,10 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   PR, the gate is read again under the lock before the merge (MG-40). A gating task without such a PR merges nothing:
   `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
   `ErrNoMergePR`.
-- A standing block never merges (MG-41, `standingBlock`): the newest run reported `blocked` for any reason but
-  `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. The task goes to
+- A standing block never merges (MG-41, `openBlock`): the newest run with a result reported `blocked` for any reason
+  but `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. It outlives a
+  handover: it ends only when a newer run reports a result, or when the owner, asked about it, resumes the task or
+  retries its gate. A resume by fanind itself or an answer to another question does not end it. The task goes to
   `needs_owner` with `blocked <agent>: <text>`, as in BR-3, and its gate ends. The owner is asked as soon as the
   report arrives; while a gate read, review or check is in flight, the green verdict asks instead. Each merge
   start of a PR task checks it again, so a held merge or a go given before the owner saw the block asks too and merges
@@ -48,8 +50,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
   ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
-  verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
-  binds the merge to that head while it still has no checks (a different go head is a moved head).
+  verdict (GT-8) records the head its gate read, so its go is for that head: it re-gates, and a Gitea re-gate that finds
+  no checks reads the PR once more and merges that head while it still has no checks (a different head is a moved head).
+  Without a go for a head, a re-gate that finds no checks is pending and never merges (MG-40): the gate reads on and ends
+  NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
+  pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
   nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
   The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the

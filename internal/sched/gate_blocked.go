@@ -3,33 +3,85 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // MergeBlockedLog is logged when a merge stops because its worker reported a standing block meanwhile.
 const MergeBlockedLog = "sched: merge stopped, the worker reported a block"
 
-// standingBlock is the newest of runs when it reported blocked for a reason a green gate does not disprove: only a
-// red check outside the diff is answered by green checks (SCENARIOS MG-41).
+// standingBlock is the newest of runs with a result when it reported blocked for a reason a green gate does not
+// disprove: only a red check outside the diff is answered by green checks (SCENARIOS MG-41).
 func standingBlock(runs []model.Run) (model.Run, bool) {
-	if len(runs) == 0 {
-		return model.Run{}, false
+	for _, run := range slices.Backward(runs) {
+		if run.Result == nil {
+			continue
+		}
+		return run, run.Result.Kind == model.ResultBlocked && run.Result.Reason != model.ReasonVerifyRedOutsideDiff
 	}
-	last := runs[len(runs)-1]
-	if last.Result == nil || last.Result.Kind != model.ResultBlocked ||
-		last.Result.Reason == model.ReasonVerifyRedOutsideDiff {
-		return model.Run{}, false
+	return model.Run{}, false
+}
+
+// openBlock is the standingBlock of runs that the owner has not answered yet.
+func openBlock(ctx context.Context, st *store.Store, runs []model.Run) (model.Run, bool, error) {
+	run, ok := standingBlock(runs)
+	if !ok {
+		return model.Run{}, false, nil
 	}
-	return last, true
+	answered, err := blockAnswered(ctx, st, run)
+	if err != nil {
+		return model.Run{}, false, fmt.Errorf("sched: read the owner's answer to the block of %s: %w", run.ID, err)
+	}
+	return run, !answered, nil
+}
+
+// blockAnswered reports whether the owner resumed the task or retried its gate after being asked about the block of
+// run. A resume by fanind itself, or an answer to another question, is none.
+func blockAnswered(ctx context.Context, st *store.Store, run model.Run) (bool, error) {
+	facts, err := st.RunDecisionFacts(ctx, run.ID)
+	if err != nil {
+		return false, err
+	}
+	evs, err := st.TaskEventsOfType(ctx, run.TaskID, model.EventTaskState)
+	if err != nil {
+		return false, err
+	}
+	asked := false
+	for _, ev := range evs {
+		switch {
+		case ev.Seq <= facts.ResultSeq:
+		case slices.Contains(blockQuestions(run), ev.Detail):
+			asked = true
+		case asked && (strings.HasPrefix(ev.Detail, owner.ResumeDetail) || strings.HasPrefix(ev.Detail, owner.RetryGateDetail)):
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// blockQuestions are the stored details of the moves that ask the owner about the block of run: the plain question
+// and the two pauses of an env_broken report.
+func blockQuestions(run model.Run) []string {
+	paused, text := PausedDetail+run.Worker.Agent+": ", run.Result.Text
+	return []string{model.CapField(blockedDetail(run)), model.CapField(paused + string(model.ReasonEnvBroken) + ": " + text),
+		model.CapField(paused + RepeatedEnvDetail + text)}
+}
+
+// blockedDetail is the detail of the question about the block of run, with the worker's text.
+func blockedDetail(run model.Run) string {
+	return BlockedDetail + run.Worker.Agent + ": " + run.Result.Text
 }
 
 // askBlocked ends the gate of the task of blocked run and asks the owner with the worker's text.
 func (s *GateControl) askBlocked(ctx context.Context, p config.Project, run model.Run) error {
 	delete(s.host.gateStates(), run.TaskID)
 	delete(s.host.heldMerges(), run.TaskID)
-	return s.host.askOwner(ctx, p, run, blockedCause(run.Result.Reason), BlockedDetail+run.Worker.Agent+": "+run.Result.Text)
+	return s.host.askOwner(ctx, p, run, blockedCause(run.Result.Reason), blockedDetail(run))
 }
 
 // blockedInGate asks the owner about a standing block of gating task; asked is false when there is none.
@@ -38,9 +90,9 @@ func (s *GateControl) blockedInGate(ctx context.Context, p config.Project, id mo
 	if err != nil {
 		return false, fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, ok := standingBlock(runs)
-	if !ok {
-		return false, nil
+	run, ok, err := openBlock(ctx, s.d.Store, runs)
+	if err != nil || !ok {
+		return false, err
 	}
 	return true, s.askBlocked(ctx, p, run)
 }
@@ -91,6 +143,6 @@ func (s *MergeQueue) blockStands(ctx context.Context, j mergeJob) (bool, error) 
 	if err != nil {
 		return false, fmt.Errorf("sched: read the runs of %s for a block: %w", j.run.TaskID, err)
 	}
-	_, blocked := standingBlock(runs)
-	return blocked, nil
+	_, blocked, err := openBlock(ctx, s.d.Store, runs)
+	return blocked, err
 }

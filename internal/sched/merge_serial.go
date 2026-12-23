@@ -130,8 +130,14 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 	if task.State != model.TaskGating {
 		return nil
 	}
-	if run, ok := standingBlock(runs); ok && task.Shape == model.ShapePR {
-		return s.host.askBlocked(ctx, p, run)
+	if task.Shape == model.ShapePR {
+		run, ok, err := openBlock(ctx, s.d.Store, runs)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return s.host.askBlocked(ctx, p, run)
+		}
 	}
 	run, pr, ok := mergePR(task, runs)
 	if !ok {

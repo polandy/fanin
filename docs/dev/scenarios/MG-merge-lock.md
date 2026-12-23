@@ -275,8 +275,8 @@ These scenarios cover how merges are serialised and what happens after one.
   - With no head known (no ready head, e.g. loop state of an older version), nothing merges: the merge re-gates
     under the lock and is logged; only a head the re-gate reads green merges.
   - A restart between the verdict and the merge binds the persisted ready head.
-  - A Gitea PR without CI (NOCI, GT-8) has no verdict head: its go re-gates, reads the head and merges it only
-    while that read still finds no checks; checks that started meanwhile give a new gate turn, an unreadable head
+  - A Gitea PR without CI (NOCI, GT-8) records the head its gate read, and the go is for that head: it re-gates and
+    merges that head only while the read still finds no checks; another head without checks merges nothing; checks that started meanwhile give a new gate turn, an unreadable head
     asks the owner.
   - `Merger.Merge` with an empty head is `forge.ErrNoHead` in every adapter and calls no forge.
 - Source: arch review E05. Test: `internal/sched/merge_queue_test.go`, `internal/sched/merge_bind_test.go`, `cmd/fanind/merge_test.go`,
@@ -506,6 +506,9 @@ These scenarios cover how merges are serialised and what happens after one.
   the merge lock; no second `gated` question opens. A red second read merges nothing and sends the worker back (MG-2).
 - A PR that fanind opened for a pushed branch (GT-1) is in the task only, not in a run's result: it merges in the same
   way, also after its checks were pending or fanind restarted.
+- That second read merges a Gitea head without any check only when the owner's go was given for that very head (GT-8).
+  Without such a go, also after a wait for the lock, it is pending: the gate reads on and ends NOCI, ready for the go.
+- A merge that started on its own is no go: a PR that needs one after such a pending read waits for it.
 - A gating task with no PR at all merges nothing: one warning names the task and the newest result's kind, and the
   step fails with `ErrNoMergePR`.
 - Source: owner task fanin-1234 (a green PR never merged, and the go changed nothing). Test:
@@ -517,8 +520,10 @@ These scenarios cover how merges are serialised and what happens after one.
 - Then: the PR never merges on a green gate: the task goes to `needs_owner` with the worker's text and one question, at
   once, or with the green verdict when a gate read, review, check or merge was in flight. A held merge that starts
   again and a go given meanwhile ask the same and merge nothing. A block reported while a merge is in flight, before
-  its forge call (e.g. it waits for the lock, reads the gate again or ends held), stops that merge and asks once. A
-  newer `done_pr` ends the block.
+  its forge call (e.g. it waits for the lock, reads the gate again or ends held), stops that merge and asks once.
+- The block outlives a handover: a newer run without a result does not end it, so a green head of that run asks too. It
+  ends when a newer run reports a result, or when the owner, asked about it, resumes the task or retries its gate. A
+  resume by fanind itself or an answer to another question does not end it.
 - Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`. Mark: NEW.
 
 **MG-42**

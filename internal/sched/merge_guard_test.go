@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // olderPR is the PR an earlier run of a1 reported and no gate of a1 ever read.
@@ -350,6 +351,9 @@ func TestBlockOutlivesHandover(t *testing.T) {
 			t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
 		}
 		answer(t, r.owner(), "a1", q, strconv.Itoa(i+1))
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.f.answer(headed(greenPR(), movedHead))
+		r.advance(ReconcileEvery)
 		mergedAfter(t, r, 1)
 	})
 }
@@ -375,6 +379,75 @@ func TestStandingBlock(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			if _, got := standingBlock(c.runs); got != c.want {
 				t.Errorf("standingBlock = %t, want %t", got, c.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-41
+func TestBlockAnswered(t *testing.T) {
+	res := blockedFor(model.ReasonEnvBroken)
+	agent := "a1-1"
+	blocked, paused := BlockedDetail+agent+": "+res.Text, PausedDetail+agent+": "
+	envPause := paused + string(model.ReasonEnvBroken) + ": " + res.Text
+	resumed, retried := owner.ResumeDetail+": go on", owner.RetryGateDetail+": go on"
+	for _, c := range []struct {
+		name          string
+		before, after []string
+		want          bool
+	}{
+		{"nobody_asked", nil, nil, false},
+		{"asked_only", nil, []string{blocked}, false},
+		{"asked_and_resumed", nil, []string{blocked, resumed}, true},
+		{"asked_and_gate_retried", nil, []string{blocked, retried}, true},
+		{"an_env_pause_resumed", nil, []string{envPause, resumed}, true},
+		{"a_repeated_env_pause_resumed", nil, []string{paused + RepeatedEnvDetail + res.Text, resumed}, true},
+		{"a_resume_by_fanind_itself", nil, []string{envPause, RestartResumeDetail + agent + ": " + res.Text}, false},
+		{"another_question_resumed", nil, []string{paused + "#42 RED", resumed}, false},
+		{"a_resume_before_the_question", nil, []string{resumed, blocked}, false},
+		{"the_same_question_before_this_report", []string{blocked, resumed}, nil, false},
+	} {
+		t.Run("MG-41_"+c.name, func(t *testing.T) {
+			st := storetest.Open(t, clock.NewManual(epoch))
+			run := model.Run{ID: "r1", TaskID: "a1", Number: 1, Slot: 1, Token: "t1", State: model.RunWorking,
+				Worker: model.Worker{Agent: agent}}
+			moves := func(ctx context.Context, tx *store.Tx, details []string) error {
+				for _, d := range details {
+					task, err := tx.Task(ctx, "a1")
+					if err != nil {
+						return err
+					}
+					next := model.TaskNeedsOwner
+					if task.State == next {
+						next = model.TaskRunning
+					}
+					if err := tx.SetTaskState(ctx, "a1", next, d); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+			if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: titleLoop, State: model.TaskRunning, Shape: model.ShapePR}); err != nil {
+					return err
+				}
+				if err := tx.CreateRun(ctx, run); err != nil {
+					return err
+				}
+				if err := moves(ctx, tx, c.before); err != nil {
+					return err
+				}
+				if err := tx.SetRunResult(ctx, run.ID, res); err != nil {
+					return err
+				}
+				return moves(ctx, tx, c.after)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			run.Result = &res
+			got, err := blockAnswered(t.Context(), st, run)
+			if err != nil || got != c.want {
+				t.Errorf("blockAnswered = %t, %v; want %t", got, err, c.want)
 			}
 		})
 	}
@@ -469,6 +542,11 @@ func TestMergeGuardFaults(t *testing.T) {
 				return err
 			}
 			return r.s.heldStill(ctx, mergeJob{p: r.alpha(), run: a.run, pr: prNumber, shape: model.ShapePR})
+		}},
+		{"MG-40_a_ready_verdict_after_a_merge_without_a_go", func(r *mergeRig, ctx context.Context, a swept) error {
+			r.s.goAgain["a1"] = true
+			return r.s.mergeOrReady(ctx, r.alpha(), a.run, model.GateVerdict{PR: prNumber, Head: headFirst},
+				gate.Result{Verdict: gate.GreenCode, Head: headFirst}, false, GateCodeNote)
 		}},
 		{"MG-42_a_second_read_of_the_gate", func(r *mergeRig, ctx context.Context, a swept) error {
 			return r.s.readAgain(ctx, r.alpha(), a.run, prNumber, false)
