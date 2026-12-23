@@ -545,3 +545,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
   owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
   (new).
+
+**OC-71**
+- Given: a PR whose commits change docs and, in a source file, only blank or whole-line comment lines (such as the one
+  comment citing a moved section); or the same with a code line, a code line with a trailing comment, a directive comment
+  (`//nolint`, `//go:build`, `// eslint-disable`, `// @ts-ignore`), or a new, deleted, renamed, binary or mode-changed file.
+- Then: the comment-only file is no source change, so the first is `not applicable`; each of the others stays source and
+  `broken` without a test commit. A diff git cannot show is an error, never a verdict.
+- Source: owner task fanin-1403 (a docs PR that corrected one comment was reported as broken order, a finding no worker
+  could fix). Test: `internal/review/commentonly_test.go`, `internal/review/commentonly_integration_test.go`. Mark:
+  CHANGES (new).

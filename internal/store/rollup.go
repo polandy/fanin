@@ -217,6 +217,9 @@ func deleteOldFacts(ctx context.Context, tx *sql.Tx, now time.Time) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM slot_spans WHERE ended_at > 0 AND ended_at < ?`, cut); err != nil {
 		return fmt.Errorf("store: delete the old slot spans: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM cause_hits WHERE at < ?`, cut); err != nil {
+		return fmt.Errorf("store: delete the old cause hits: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM task_facts WHERE finished_at > 0 AND finished_at < ?`, cut); err != nil {
 		return fmt.Errorf("store: delete the old task facts: %w", err)
 	}
