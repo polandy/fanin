@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 // watch is what the loop knows of one live run's worker.
@@ -107,6 +108,9 @@ func (s *Scheduler) spawnFailed(ctx context.Context, p config.Project, run model
 		return
 	}
 	if runtime.IsRefLockError(cause) && s.requeueLocked(ctx, p, run, cause) {
+		return
+	}
+	if errors.Is(cause, worktree.ErrBranchMissing) && s.startFresh(ctx, p, run) {
 		return
 	}
 	network := runtime.IsNetworkError(cause)

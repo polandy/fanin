@@ -92,22 +92,21 @@ func TestSpawnMissingBranch(t *testing.T) {
 	})
 
 	t.Run("SP-41_the_fresh_prompt_is_that_of_a_task_that_never_had_a_branch", func(t *testing.T) {
-		prompts := map[string]string{}
-		for name, branch := range map[string]string{"gone": goneBranch, "none": ""} {
+		promptOf := func(branch string, errs ...error) string {
 			h := newHarness(t, testConfig())
-			n := 1
-			if branch != "" {
-				h.wt.errs, n = []error{errGone}, 2
-			}
+			h.wt.errs = errs
 			h.start()
 			task := continuing(0)
 			task.Branch = branch
 			h.addTask(task)
-			h.until(h.runIn(RunID(goneTask, n), model.RunWorking))
-			prompts[name] = h.startSpec(AgentName(goneTask, n)).Prompt
+			h.until(h.runIn(RunID(goneTask, len(errs)+1), model.RunWorking))
+			return h.startSpec(AgentName(goneTask, len(errs)+1)).Prompt
 		}
-		if diff := cmp.Diff(prompts["none"], prompts["gone"]); diff != "" {
-			t.Errorf("prompt differs from a fresh task's (-want +got):\n%s", diff)
+		want := promptOf("")
+		for name, errs := range map[string][]error{"at_once": {errGone}, "after_a_locked_start": {errGone, errRefLock}} {
+			if diff := cmp.Diff(want, promptOf(goneBranch, errs...)); diff != "" {
+				t.Errorf("%s: prompt differs from a fresh task's (-want +got):\n%s", name, diff)
+			}
 		}
 	})
 
