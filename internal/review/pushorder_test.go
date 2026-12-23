@@ -14,11 +14,14 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const lowRiskDocs = "assets/**"
+const (
+	lowRiskDocs = "assets/**"
+	gitDiff     = "diff"
+)
 
 var (
 	firstSHA  = strings.Repeat("1", 16)
-	filesArgv = []string{gitBin, "-C", repoDir, "diff", nameOnly, "-z", "origin/main..." + headSHA}
+	filesArgv = []string{gitBin, "-C", repoDir, gitDiff, nameOnly, "-z", "origin/main..." + headSHA}
 )
 
 // TestPushOrderGD13 covers SCENARIOS GD-13 to GD-15: the order of a head before any PR exists.
