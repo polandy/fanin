@@ -62,7 +62,9 @@ func askHealth(ctx context.Context, base string) error {
 	if err != nil {
 		return fmt.Errorf("read the health route: %w", err)
 	}
-	defer res.Body.Close() //nolint:errcheck // nothing is read from the body
+	if err := res.Body.Close(); err != nil {
+		return fmt.Errorf("close the health answer: %w", err)
+	}
 	if res.StatusCode != http.StatusOK {
 		return fmt.Errorf("the health route answered %s", res.Status)
 	}
