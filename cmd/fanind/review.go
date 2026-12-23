@@ -122,7 +122,7 @@ func (r *reviews) knownKeys(ctx context.Context, project string, run model.Run) 
 	}
 	keys, err := r.st.RuleKeys(ctx, project, r.clock.Now().Add(-review.KnownKeysWindow), review.KnownKeysMax)
 	if err != nil {
-		r.log.Warn("review runs without the known rule keys", "project", project, "task_id", run.TaskID,
+		r.log.WarnContext(ctx, "review runs without the known rule keys", "project", project, "task_id", run.TaskID,
 			"run_id", run.ID, "err", err)
 		return nil
 	}

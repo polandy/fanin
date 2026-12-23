@@ -19,7 +19,7 @@ func TestLRRuleKeyNormalise(t *testing.T) {
 		{"spaces_and_slash", "Test First / Order", "test-first-order"},
 		{"sixty_characters", long, long[:40]},
 		{"punctuation_only", "?!./", "unkeyed"},
-		{"already_normal", "test-names", "test-names"},
+		{"already_normal", "lock-order", "lock-order"},
 		{"outer_runs_and_non_ascii", " _Über  QL-1_ ", "ber-ql-1"},
 		{"cut_leaves_no_trailing_dash", strings.Repeat("b", 39) + " tail", strings.Repeat("b", 39)},
 	}
