@@ -34,9 +34,10 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
 **BR-5**
-- Given: a task that already got `nudge-verify-red` reports `verify_red_outside_diff` again.
-- Then: the task is paused with the test in the detail, the fix task is queued (the second naming), no second
-  nudge is sent and only the OA-13 stuck question is open.
+- Given: a task that already got `nudge-verify-red` reports `verify_red_outside_diff` again and no open fix task
+  covers the test (BR-15), or BR-15 and BR-16 rule the wait out.
+- Then: the task is paused with the test in the detail, no second nudge is sent and only the OA-13 stuck question is
+  open.
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
 **BR-7**
@@ -113,3 +114,31 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   the worker environment first (...), then resume: <text>`, so the OA-13 stuck question explains the loop instead of
   offering a bare resume. A different cause pauses as BR-4 says.
 - Source: owner task fanin-814. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-15**
+- Given: a task reports `verify_red_outside_diff` with no nudge left (BR-5; an analysis task has none) and the test
+  has an open fix task: the one this report queues, the open task that names the test (BR-11), or the newest unfinished
+  `fix_task` recorded for the test.
+- Then: the run ends canceled and the task is queued again with an `after` wait on the fix task, with one
+  `task_resumed`: `fix wait: <test> is red outside the diff; waits for fix task <id> to merge, then merge
+  origin/<base>, run verify and push`. No owner question opens. Once the fix task is done the task starts a new run whose
+  handover carries that text. A fix task that ends canceled or failed is handled as any `after` wait on such a task.
+- The task waits at most once for one fix task, read from its `task_resumed` events. The same test red again after a fix
+  the task waited for merged asks the owner as BR-5 says, also when a new fix task is open.
+- A store error while parking is returned; the task keeps its state and no wait is written.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-16**
+- Given: the open fix task of BR-15 or GH-101 is the reporting task itself or waits on it, directly or through a chain:
+  an `after` wait (through `superseded_by`), a duplicate, a ci hold the task lifts that keeps the fix task queued, or a
+  pause on a suspect test the task fixes.
+- Then: the task is not parked; it stops with the question of BR-5 or GH-33.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-17**
+- Given: a task about to wait on a fix task (BR-15, GH-101) that is outside the fix lane and has not started, while the
+  waiting task's open PR fills `max_active_prs` or holds a serial project.
+- Then: the fix task and every unfinished task it waits after join the fix lane, predecessors first, in the transaction
+  that writes the wait. They start whatever the PR limits say, and the merge of the fix resumes the waiting task. A
+  duplicate stays behind the lane task it duplicates. A failed lane write writes no wait either.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).

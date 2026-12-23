@@ -33,6 +33,9 @@ const (
 		"goroutines parked in t.Parallel() only wait for it."
 )
 
+// CutMark is the first line of a log whose start was cut away; Parse reads it as Digest.Cut (SCENARIOS GH-101).
+const CutMark = "[fanin: the start of this log was cut]\n"
+
 // The kinds of a failing step.
 const (
 	// KindFail is a step with failing tests or a plain failure.
@@ -91,6 +94,8 @@ func (j Job) Label() string {
 // Digest is the summary of a failed CI log.
 type Digest struct {
 	Jobs []Job
+	// Cut is true when the log was cut, so jobs or failing tests may be missing.
+	Cut bool
 	// Unreadable is why no digest could be built, or empty.
 	Unreadable string
 }
@@ -137,6 +142,7 @@ type group struct {
 // Parse builds the digest of a `gh run view --log-failed` log: tab-separated job, step and timestamped message
 // per line. Lines without those columns count as one unnamed job.
 func Parse(log string) Digest {
+	log, isCut := strings.CutPrefix(log, CutMark)
 	var groups []*group
 	byKey := map[[2]string]*group{}
 	for _, line := range strings.Split(log, "\n") {
@@ -161,7 +167,7 @@ func Parse(log string) Digest {
 	if len(groups) == 0 {
 		return Digest{Unreadable: "the log is empty"}
 	}
-	var d Digest
+	d := Digest{Cut: isCut}
 	for _, g := range groups {
 		d.Jobs = append(d.Jobs, g.finish())
 	}
