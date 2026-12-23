@@ -72,12 +72,14 @@ func rhRequest(p config.Project) PushRequest {
 // rhDelivery is a BranchDelivery on a recording local runner, a host whose runner must stay unused and f.
 type rhDelivery struct {
 	local, remote *testutil.RecordingRunner
+	feed          *fakeFeed
 	d             BranchDelivery
 }
 
 func newRHDelivery(t *testing.T, f *rhForge) rhDelivery {
 	t.Helper()
 	local, remote := testutil.NewRecordingRunner(t), testutil.NewRecordingRunner(t)
+	feed := &fakeFeed{}
 	d := BranchDelivery{
 		Local: local,
 		Forge: func(context.Context, config.Project) (OCForge, error) { return f, nil },
@@ -89,6 +91,7 @@ func newRHDelivery(t *testing.T, f *rhForge) rhDelivery {
 			return rhURL
 		},
 		Mirror: func(config.Project) string { return rhMirror },
+		Feed:   feed,
 		Host: func(name string) (mirror.Host, error) {
 			if name != rhHost {
 				return mirror.Host{}, errors.New("unknown host " + name)
@@ -99,7 +102,7 @@ func newRHDelivery(t *testing.T, f *rhForge) rhDelivery {
 			return rhWorktree, true, nil
 		},
 	}
-	return rhDelivery{local: local, remote: remote, d: d}
+	return rhDelivery{local: local, remote: remote, feed: feed, d: d}
 }
 
 // expectRemotePush scripts the fetch, rev-parse and push of a remote delivery; push answers pushReply.
@@ -163,7 +166,7 @@ func TestRH23RemoteDeliveryFetchesIntoTheMirrorAndPushesFastForwardOnly(t *testi
 func TestRH23NonFastForwardIsRejectedWithoutRetryOrPR(t *testing.T) {
 	f := &rhForge{}
 	h := newRHDelivery(t, f)
-	h.expectRemotePush(testutil.Reply{ExitCode: 1, Stderr: "! [rejected] (non-fast-forward)"})
+	h.expectRemotePush(testutil.Reply{ExitCode: 1, Stderr: rhRejected})
 
 	_, err := h.d.Deliver(t.Context(), rhRequest(rhProject()))
 	if !errors.Is(err, ErrPushRejected) {
