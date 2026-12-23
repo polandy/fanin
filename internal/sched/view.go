@@ -87,3 +87,13 @@ func readView(ctx context.Context, st *store.Store, p config.Project) (projectVi
 	}
 	return projectView{tasks: tasks, runs: runs}, nil
 }
+
+// openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
+// its reason and unpark trigger (SCENARIOS CH-8). It reads the store itself, so a caller off the loop may use it.
+func (s *Admission) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
+	v, err := readView(ctx, s.d.Store, p)
+	if err != nil {
+		return nil, err
+	}
+	return s.openPRsOf(ctx, p, v)
+}

@@ -12,16 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
-// its reason and unpark trigger (SCENARIOS CH-8). It reads the store itself, so a caller off the loop may use it.
-func (s *Admission) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
-	v, err := readView(ctx, s.d.Store, p)
-	if err != nil {
-		return nil, err
-	}
-	return s.openPRsOf(ctx, p, v)
-}
-
 // openPRsOf is openPRs over a view read just before.
 func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error) {
 	var open []model.OpenPR
