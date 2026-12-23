@@ -169,11 +169,7 @@ func TestReviewTestFirstRepoTestFilesOC61(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run("OC-61_"+tt.name, func(t *testing.T) {
-			var diffs [][]string
-			if tt.diffOf != "" {
-				diffs = append(diffs, showArgv(oldSHA, tt.diffOf))
-			}
-			p := orderPrompt(t, tt.log, diffs...)
+			p := orderPrompt(t, tt.log, diffQueries(oldSHA, tt.diffOf)...)
 			for _, w := range tt.want {
 				if !strings.Contains(p, w) {
 					t.Errorf("prompt lacks %q:\n%s", w, p)
