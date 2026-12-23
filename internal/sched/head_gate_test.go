@@ -131,6 +131,21 @@ func TestHeadGate(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-40_a_second_gate_start_of_the_gated_head_starts_no_turn", func(t *testing.T) {
+		r, run := pushedRig(t)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		r.gateStarts(2)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		head := headed(pendingPR(), headSecond)
+		var err error
+		r.onLoop(func(ctx context.Context) { err = r.s.startGate(ctx, r.alpha(), run, prNumber, &head) })
+		if err != nil {
+			t.Fatalf("startGate = %v, want nil", err)
+		}
+		r.wantGateStarts(2)
+	})
+
 	t.Run("GH-40_a_push_of_another_branch_starts_nothing", func(t *testing.T) {
 		r, _ := pushedRig(t)
 		r.f.answer(headed(pendingPR(), headSecond))

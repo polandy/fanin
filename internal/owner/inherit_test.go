@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -146,7 +146,7 @@ func TestReplacementInheritsTheFix(t *testing.T) {
 		}
 	})
 	t.Run("OA-63_a_store_failure_rolls_the_cancel_back", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "fanin.db")
+		path := storetest.Path(t)
 		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
 		if err != nil {
 			t.Fatal(err)
@@ -230,7 +230,7 @@ func TestReplacementInheritsTheExpedite(t *testing.T) {
 		}
 	})
 	t.Run("OA-103_a_store_failure_rolls_the_supersede_back", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "fanin.db")
+		path := storetest.Path(t)
 		st, err := store.Open(ctx, path, clock.NewManual(time.Unix(0, 0)))
 		if err != nil {
 			t.Fatal(err)
