@@ -73,7 +73,6 @@ type ProjectResolver func(project string) (wire.ProjectInfo, error)
 // Config is what New needs.
 type Config struct {
 	Source Source
-	// onSnapshotJoin is called by a snapshot request about to wait on another's build; for tests.
 	onSnapshotJoin func()
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
