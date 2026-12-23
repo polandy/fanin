@@ -3,10 +3,12 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -95,6 +97,31 @@ func TestRunStacks(t *testing.T) {
 		read(t, s, "a2-r2", model.RunStack{}, false)
 		read(t, s, "a2-r1", ended, true)
 	})
+	t.Run("CH-78_a_done_task_has_no_active_stack", func(t *testing.T) {
+		s := seed(t)
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, "a2", model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, "a2", model.TaskDone, "")
+		})
+		active(t, s)
+	})
+	t.Run("CH-78_the_stack_survives_a_restart", func(t *testing.T) {
+		path, clk := filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0)
+		s := openStore(t, path, clk)
+		createTasks(t, s, "a1", "a2")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			if err := tx.CreateRun(ctx, run(1)); err != nil {
+				return err
+			}
+			return tx.SetRunStack(ctx, want)
+		})
+		if err := s.Close(); err != nil {
+			t.Fatal(err)
+		}
+		active(t, openStore(t, path, clk), want)
+	})
 	t.Run("CH-78_a_canceled_task_has_no_active_stack", func(t *testing.T) {
 		s := seed(t)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
@@ -158,6 +185,14 @@ func TestOnlyOpenAfter(t *testing.T) {
 			return tx.SetTaskSupersededBy(ctx, id, by)
 		}
 	}
+	end := func(id model.TaskID, to model.TaskState) func(context.Context, *Tx) error {
+		return func(ctx context.Context, tx *Tx) error {
+			if err := tx.SetTaskState(ctx, id, model.TaskRunning, ""); err != nil {
+				return err
+			}
+			return tx.SetTaskState(ctx, id, to, "")
+		}
+	}
 	cases := []struct {
 		name     string
 		after    []model.TaskID
@@ -172,6 +207,10 @@ func TestOnlyOpenAfter(t *testing.T) {
 		{name: "CH-80_two_edges_to_one_replacement", after: []model.TaskID{"a1", "a3"}, seed: replace("a1", "a3"), want: "a3"},
 		{name: "CH-80_two_open_after_tasks", after: []model.TaskID{"a1", "a3"}},
 		{name: "CH-80_no_open_after_task", after: []model.TaskID{"a1"}, seed: finish("a1")},
+		{name: "CH-80_a_canceled_one_without_successor", after: []model.TaskID{"a1"}, seed: end("a1", model.TaskCanceled)},
+		{name: "CH-80_a_failed_one_without_successor", after: []model.TaskID{"a1"}, seed: end("a1", model.TaskFailed)},
+		{name: "CH-80_a_dead_one_beside_an_open_one", after: []model.TaskID{"a1", "a3"}, seed: end("a3", model.TaskCanceled)},
+		{name: "CH-80_an_open_one_after_a_dead_one", after: []model.TaskID{"a3", "a1"}, seed: end("a3", model.TaskFailed)},
 		{name: "CH-80_a_verified_edge", after: []model.TaskID{"a1"}, verified: []model.TaskID{"a1"}},
 		{name: "CH-80_a_verified_second_edge_to_the_same_task", after: []model.TaskID{"a3", "a1"},
 			verified: []model.TaskID{"a1"}, seed: replace("a1", "a3")},
