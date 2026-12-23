@@ -20,13 +20,13 @@ const (
 	statsLessons   = "lessons"
 )
 
-const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], fanin stats learn [--project P], or fanin stats lessons [--project P]"
+const statsUsage = "stats needs an action: fanin stats rebuild, fanin stats report [--range 7d] [--project P], or fanin stats breakdown [--metric M] [--by project|model|size|kind|cause] [--range R] [--project P], or fanin stats after-windows [--project P] [--since 14d], fanin stats learn [--project P], fanin stats causes [--range 7d] [--project P], or fanin stats lessons [--project P]"
 
 func init() {
 	register(Command{
 		Name: statsCmd,
 		Summary: "rebuild the metrics facts from the event log and the ledger, or break a measure down by project or kind: " +
-			"stats rebuild | stats breakdown | stats after-windows | stats learn | stats lessons; stats report prints the weekly report",
+			"stats rebuild | stats breakdown | stats after-windows | stats learn | stats causes | stats lessons; stats report prints the weekly report",
 		Run: runStats,
 	})
 }
@@ -47,6 +47,8 @@ func runStats(ctx context.Context, g Globals, out cli.Output, args []string) err
 		return runStatsBreakdown(ctx, g, out, args[1:])
 	case statsAfterWins:
 		return runStatsAfterWindows(ctx, g, out, args[1:])
+	case statsCauses:
+		return runStatsCauses(ctx, g, out, args[1:])
 	case statsLearn:
 		return runStatsLearn(ctx, g, out, args[1:])
 	case statsLessons:

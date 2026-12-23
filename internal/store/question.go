@@ -97,6 +97,9 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	agrees := answersRecommendation(q, answer)
 	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer()),
 		model.AttrCause: string(q.Kind)}
+	if a, ok := answerAttr(q, answer, by); ok {
+		attrs[model.AttrAnswer] = a
+	}
 	if by == model.AnsweredByOwner {
 		arbiter, err := t.AskedFromArbiter(ctx, id)
 		if err != nil {
@@ -131,13 +134,28 @@ func (t *Tx) AskedFromArbiter(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// answerAttr is the answer attr of answer to q: the chosen option's slug, or text for the owner's free text; a
+// close that names no option has none (SCENARIOS EA-16).
+func answerAttr(q model.OwnerQuestion, answer string, by model.AnsweredBy) (string, bool) {
+	for _, o := range q.Options {
+		if picks(answer, o.Label) {
+			return model.AnswerSlug(o.Label), true
+		}
+	}
+	return model.AnswerText, by == model.AnsweredByOwner
+}
+
+// picks reports whether answer is label, with or without typed text.
+func picks(answer, label string) bool {
+	return answer == label || strings.HasPrefix(answer, label+": ")
+}
+
 // answersRecommendation reports whether answer is the recommended option's label, with or without typed text.
 func answersRecommendation(q model.OwnerQuestion, answer string) bool {
 	if q.Recommended < 0 || q.Recommended >= len(q.Options) {
 		return false
 	}
-	label := q.Options[q.Recommended].Label
-	return answer == label || strings.HasPrefix(answer, label+": ")
+	return picks(answer, q.Options[q.Recommended].Label)
 }
 
 // CloseTaskQuestions answers every open question of a task of kind with answer, oldest first, as fanin's own

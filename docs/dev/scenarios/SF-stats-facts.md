@@ -458,3 +458,30 @@
   (everything else). A tombstone without one reads as `follow_up` with that title, else as unknown, never as
   `planned`; a value outside these is a corrupt store error naming the table and the id.
 - Source: owner task fanin-1544. Test: `internal/store/origin_test.go`. Mark: CHANGES (new).
+
+**SF-89**
+- The recurring costs of a window count, per key `red:<cause>` (not `infra`), `owner:<kind>` and
+  `answer:<cause>:<answer>`, the distinct tasks and the events in `(from, to]`, next to the distinct gated tasks.
+  Tasks labelled `learn` or `learn-fix`, events of no task and answers without the `answer` attribute count nowhere.
+  Archiving or pruning a task, or a rebuild after it, changes none of these figures. An unreadable store is an error.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`, `internal/store/statscauses_test.go`.
+  Mark: CHANGES (new).
+
+**SF-90**
+- A row's status is `regressed` or `improved` when its rate per 100 gated tasks rose or fell past the stats
+  regression rule against the window before, else `steady`. It is `too_little_data` with fewer gated tasks than the
+  minimum in either window, or when the window before starts before the counts are complete (for an `answer:` key:
+  before the oldest counted answer). Rows are sorted by tasks of the window, then key, at most 30.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-91**
+- `GET /api/v1/stats/causes?range=&project=` answers the rows with both rates and the status, and `answers_from`
+  once an answer is counted. An unreadable store is a 500, never an empty table; an unknown range or project is 400.
+- Source: owner task fanin-1565. Test: `internal/api/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-92**
+- `fanin stats causes [--range] [--project]` prints one line per key with both rates and the status and from when
+  answers are counted; a failed read exits non-zero. `fanin stats report` ends with the block "Recurring costs",
+  its first five rows, or the read error.
+- Source: owner task fanin-1565. Test: `cmd/fanin/cmd_stats_causes_test.go`, `cmd/fanin/cmd_stats_report_test.go`.
+  Mark: CHANGES (new).
