@@ -93,6 +93,45 @@ func TestGateRateLimit(t *testing.T) {
 		}
 	})
 
+	for _, tc := range []struct {
+		name  string
+		known bool
+	}{
+		{"GH-94_four_known_resets_in_a_row_do_not_end_the_gate", true},
+		{"GH-94_four_guessed_resets_end_it", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := clock.NewManual(start)
+			f := &fakeForge{}
+			w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+			var st gate.State
+			var step gate.Step
+			for i := 1; i <= 4 && !step.Final; i++ {
+				reset := clk.Now().Add(50 * time.Minute)
+				f.reads = []read{{err: &forge.RateLimitedError{Until: reset, Known: tc.known, Detail: "quota"}}}
+				var err error
+				if step, err = w.Turn(context.Background(), &fakeTimers{}, st); err != nil {
+					t.Fatalf("turn %d: %v", i, err)
+				}
+				if step.Final {
+					continue
+				}
+				if !step.RateLimitedUntil.Equal(reset) || !step.Timer.DueAt.Equal(reset.Add(gate.RateLimitMargin)) {
+					t.Fatalf("turn %d waits until %s, timer %s; want the reset %s", i, step.RateLimitedUntil,
+						step.Timer.DueAt, reset)
+				}
+				st = step.State
+				clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+			}
+			if tc.known && (step.Final || st.RateLimits != 0) {
+				t.Errorf("step %+v with %d counted, want a fourth wait and nothing counted", step, st.RateLimits)
+			}
+			if !tc.known && (!errors.Is(step.Err, gate.ErrUnreachable) || st.RateLimits != 3) {
+				t.Errorf("step %+v with %d counted, want gate unreachable after 3", step, st.RateLimits)
+			}
+		})
+	}
+
 	t.Run("GH-94_a_good_read_between_limits_restarts_the_count", func(t *testing.T) {
 		running := pendingPR(check("ci", forge.CheckPending, 0), review(forge.CheckSuccess, 1, ""))
 		f := &fakeForge{reads: []read{{err: limitedAt(time.Minute)}, {pr: running}, {err: limitedAt(20 * time.Minute)},

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -18,8 +19,128 @@ import (
 const (
 	primaryStderr   = "GraphQL: API rate limit already exceeded for user ID 1234."
 	secondaryStderr = "gh: You have exceeded a secondary rate limit. (HTTP 403)\nretry-after: 90"
+	noneUsedUp      = `{"resources":{"core":{"remaining":4200},"graphql":{"remaining":40}}}`
 	resetStderr     = "gh: API rate limit exceeded (HTTP 403)\nx-ratelimit-remaining: 0\nx-ratelimit-reset: 1795600980"
 )
+
+var rateLimitArgv = []string{"gh", api, "rate_limit"}
+
+const resetNotRead = "forge: rate limit reset not read, waiting the default"
+
+// usedUp is a rate_limit document; a resource with a zero reset has points left.
+func usedUp(core, graphql time.Time) string {
+	res := func(reset time.Time) string {
+		if reset.IsZero() {
+			return `{"limit":5000,"remaining":4200,"reset":1}`
+		}
+		return fmt.Sprintf(`{"limit":5000,"remaining":0,"reset":%d}`, reset.Unix())
+	}
+	return fmt.Sprintf(`{"resources":{"core":%s,"graphql":%s}}`, res(core), res(graphql))
+}
+
+// limitedCall fails one PR view with stderr; reads answer the rate_limit calls that follow it.
+func limitedCall(t *testing.T, stderr string, reads ...testutil.Reply) (*github.Client, *bytes.Buffer, error) {
+	t.Helper()
+	r := testutil.NewRecordingRunner(t)
+	t.Cleanup(r.Done)
+	var buf bytes.Buffer
+	c := github.New(r, clock.NewManual(start), slog.New(slog.NewTextHandler(&buf, nil)), github.WithSecondaryRetries(0))
+	r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: stderr})
+	for _, read := range reads {
+		r.Expect(rateLimitArgv, read)
+	}
+	_, err := c.PR(context.Background(), repo, number)
+	return c, &buf, err
+}
+
+func wantReset(t *testing.T, err error, until time.Time, known bool) {
+	t.Helper()
+	got, ok := forge.RateLimitUntil(err)
+	if !ok || !got.Equal(until) || forge.RateLimitKnown(err) != known {
+		t.Errorf("until = %v (%v), known %v; want %v, known %v", got, ok, forge.RateLimitKnown(err), until, known)
+	}
+}
+
+// see SCENARIOS GH-103
+func TestPrimaryReset(t *testing.T) {
+	in := func(d time.Duration) time.Time { return start.Add(d) }
+	header := func(at time.Time) string {
+		return fmt.Sprintf("gh: API rate limit exceeded (HTTP 403)\nx-ratelimit-remaining: 0\nx-ratelimit-reset: %d", at.Unix())
+	}
+
+	t.Run("GH-103_a_primary_limit_without_a_reset_takes_it_from_rate_limit", func(t *testing.T) {
+		c, _, err := limitedCall(t, primaryStderr, testutil.Reply{Stdout: usedUp(time.Time{}, in(50*time.Minute))})
+		wantReset(t, err, in(50*time.Minute), true)
+		if until, ok := c.RateLimitedUntil(); !ok || !until.Equal(in(50*time.Minute)) {
+			t.Errorf("RateLimitedUntil = %v (%v), want the reset", until, ok)
+		}
+	})
+
+	t.Run("GH-103_both_resources_used_up_take_the_later_reset", func(t *testing.T) {
+		for _, doc := range []string{
+			usedUp(in(20*time.Minute), in(40*time.Minute)), usedUp(in(40*time.Minute), in(20*time.Minute)),
+		} {
+			_, _, err := limitedCall(t, primaryStderr, testutil.Reply{Stdout: doc})
+			wantReset(t, err, in(40*time.Minute), true)
+		}
+	})
+
+	t.Run("GH-103_a_known_reset_50_minutes_away_is_not_cut_to_15", func(t *testing.T) {
+		_, _, err := limitedCall(t, header(in(50*time.Minute)))
+		wantReset(t, err, in(50*time.Minute), true)
+	})
+
+	t.Run("GH-103_a_reset_past_the_cap_is_cut_to_one_hour_plus_margin", func(t *testing.T) {
+		_, _, err := limitedCall(t, header(in(3*time.Hour)))
+		wantReset(t, err, in(forge.PrimaryResetMaxWait), true)
+		_, _, err = limitedCall(t, primaryStderr, testutil.Reply{Stdout: usedUp(in(3*time.Hour), time.Time{})})
+		wantReset(t, err, in(forge.PrimaryResetMaxWait), true)
+	})
+
+	t.Run("GH-103_a_header_reset_that_is_not_ahead_is_read_from_rate_limit", func(t *testing.T) {
+		_, _, err := limitedCall(t, header(start), testutil.Reply{Stdout: usedUp(in(30*time.Minute), time.Time{})})
+		wantReset(t, err, in(30*time.Minute), true)
+	})
+
+	t.Run("GH-103_retry_after_is_a_guess_and_reads_nothing", func(t *testing.T) {
+		_, _, err := limitedCall(t, "gh: API rate limit exceeded (HTTP 403)\nretry-after: 86400")
+		wantReset(t, err, in(forge.RateLimitMaxWait), false)
+	})
+
+	t.Run("GH-103_a_failed_rate_limit_read_waits_the_default", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, reason string
+			reply        testutil.Reply
+		}{
+			{"call_fails", "exit status", testutil.Reply{ExitCode: 1, Stderr: "boom"}},
+			{"bad_json", "invalid character", testutil.Reply{Stdout: "nope"}},
+			{"nothing_used_up", "no resource is used up", testutil.Reply{Stdout: noneUsedUp}},
+			{"reset_in_the_past", "not after now", testutil.Reply{Stdout: usedUp(start, in(-time.Minute))}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, buf, err := limitedCall(t, primaryStderr, tc.reply)
+				wantReset(t, err, in(forge.RateLimitDefaultWait), false)
+				out := buf.String()
+				if strings.Count(out, resetNotRead) != 1 || !strings.Contains(out, tc.reason) {
+					t.Errorf("log = %q, want one warning naming %q", out, tc.reason)
+				}
+			})
+		}
+	})
+
+	t.Run("GH-103_a_call_held_back_by_the_backoff_keeps_known", func(t *testing.T) {
+		for _, known := range []bool{true, false} {
+			doc := noneUsedUp
+			if known {
+				doc = usedUp(time.Time{}, in(50*time.Minute))
+			}
+			c, _, first := limitedCall(t, primaryStderr, testutil.Reply{Stdout: doc})
+			_, held := c.PR(context.Background(), repo, number)
+			want, _ := forge.RateLimitUntil(first)
+			wantReset(t, held, want, known)
+		}
+	})
+}
 
 func TestRateLimit(t *testing.T) {
 	cases := []struct {
@@ -37,6 +158,9 @@ func TestRateLimit(t *testing.T) {
 			t.Cleanup(r.Done)
 			c := github.New(r, clock.NewManual(start), nil, github.WithSecondaryRetries(0))
 			r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: tc.stderr})
+			if tc.stderr == primaryStderr {
+				r.Expect(rateLimitArgv, testutil.Reply{Stdout: noneUsedUp})
+			}
 			_, err := c.PR(context.Background(), repo, number)
 			if !errors.Is(err, forge.ErrRateLimited) || errors.Is(err, forge.ErrAuth) {
 				t.Fatalf("error = %v, want the rate limit class and not auth", err)
@@ -76,14 +200,15 @@ func TestRateLimit(t *testing.T) {
 		t.Cleanup(r.Done)
 		c := github.New(r, clk, nil)
 		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: primaryStderr})
+		r.Expect(rateLimitArgv, testutil.Reply{Stdout: noneUsedUp})
 		if _, err := c.PR(context.Background(), repo, number); !errors.Is(err, forge.ErrRateLimited) {
 			t.Fatalf("first call error = %v, want a rate limit", err)
 		}
 		if _, err := c.PR(context.Background(), repo, number); !errors.Is(err, forge.ErrRateLimited) {
 			t.Errorf("second call error = %v, want the backoff's rate limit", err)
 		}
-		if got := len(r.Calls()); got != 1 {
-			t.Errorf("gh calls = %d, want 1: the second call never ran", got)
+		if got := len(r.Calls()); got != 2 {
+			t.Errorf("gh calls = %d, want 2: the failed call and the reset read, not the second call", got)
 		}
 		until, ok := c.RateLimitedUntil()
 		if !ok || !until.Equal(start.Add(forge.RateLimitDefaultWait)) {
@@ -101,7 +226,6 @@ func TestRateLimit(t *testing.T) {
 }
 
 func TestBudgetReport(t *testing.T) {
-	budgetArgv := []string{"gh", api, "rate_limit"}
 	doc := `{"resources":{"core":{"limit":5000,"remaining":4200},"graphql":{"limit":5000,"remaining":40}}}`
 	t.Run("GH-37_a_low_graphql_budget_is_logged_once_per_interval", func(t *testing.T) {
 		clk := clock.NewManual(start)
@@ -111,7 +235,7 @@ func TestBudgetReport(t *testing.T) {
 		log := slog.New(slog.NewTextHandler(&buf, nil))
 		c := github.New(r, clk, log, github.WithBudgetWatch())
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		r.Expect(budgetArgv, testutil.Reply{Stdout: doc})
+		r.Expect(rateLimitArgv, testutil.Reply{Stdout: doc})
 		if _, err := c.PR(context.Background(), repo, number); err != nil {
 			t.Fatal(err)
 		}
@@ -126,7 +250,7 @@ func TestBudgetReport(t *testing.T) {
 		}
 		clk.Advance(forge.BudgetCheckInterval)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		r.Expect(budgetArgv, testutil.Reply{Stdout: doc})
+		r.Expect(rateLimitArgv, testutil.Reply{Stdout: doc})
 		if _, err := c.PR(context.Background(), repo, number); err != nil {
 			t.Fatal(err)
 		}
