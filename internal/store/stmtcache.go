@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
+
+	"modernc.org/sqlite"
 )
 
 // maxCachedStmts bounds the statements one connection keeps prepared; a query past it is prepared for each run.
@@ -40,6 +42,9 @@ type cacheConnector struct {
 	prepares atomic.Int64
 	// queries counts the queries its connections ran.
 	queries atomic.Int64
+	// countPages makes its connections add the pages they read to pageReads.
+	countPages bool
+	pageReads  atomic.Int64
 	// readHook is the store's test-only read hook; nil runs every query.
 	readHook func(query string) error
 }
@@ -55,7 +60,13 @@ func (c *cacheConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		return nil, errors.Join(fmt.Errorf("store: driver connection %T lacks the context query, exec and session "+
 			"methods; use modernc.org/sqlite", conn), conn.Close())
 	}
-	return &cacheConn{baseConn: base, owner: c, stmts: map[string]*cachedStmt{}}, nil
+	cc := &cacheConn{baseConn: base, owner: c, stmts: map[string]*cachedStmt{}}
+	if c.countPages {
+		if cc.status, ok = conn.(sqlite.DBStatus); !ok {
+			return nil, errors.Join(fmt.Errorf("%w: %T", ErrNoPageCount, conn), conn.Close())
+		}
+	}
+	return cc, nil
 }
 
 // cacheConn is one connection with its kept statements. database/sql never uses a connection from two goroutines
@@ -64,6 +75,8 @@ type cacheConn struct {
 	baseConn
 	owner *cacheConnector
 	stmts map[string]*cachedStmt
+	// status reports the page reads; nil counts none.
+	status sqlite.DBStatus
 }
 
 // cachedStmt is a kept statement; busy while rows it returned are open.
@@ -116,14 +129,18 @@ func (c *cacheConn) QueryContext(ctx context.Context, query string, args []drive
 		return nil, err
 	}
 	if s == nil {
-		return c.baseConn.QueryContext(ctx, query, args)
+		rows, err := c.baseConn.QueryContext(ctx, query, args)
+		if err != nil || c.status == nil {
+			return rows, err
+		}
+		return &countedRows{Rows: rows, conn: c}, nil
 	}
 	rows, err := s.stmt.QueryContext(ctx, args)
 	if err != nil {
 		return nil, err
 	}
 	s.busy = true
-	return &cachedRows{Rows: rows, stmt: s}, nil
+	return &cachedRows{Rows: rows, stmt: s, conn: c}, nil
 }
 
 // ExecContext runs query through its kept statement.
@@ -132,6 +149,7 @@ func (c *cacheConn) ExecContext(ctx context.Context, query string, args []driver
 	if err != nil {
 		return nil, err
 	}
+	defer c.notePages()
 	if s == nil {
 		return c.baseConn.ExecContext(ctx, query, args)
 	}
@@ -154,10 +172,13 @@ func (c *cacheConn) Close() error {
 type cachedRows struct {
 	driver.Rows
 	stmt *cachedStmt
+	conn *cacheConn
 }
 
 // Close closes the rows and frees the statement.
 func (r *cachedRows) Close() error {
 	r.stmt.busy = false
-	return r.Rows.Close()
+	err := r.Rows.Close()
+	r.conn.notePages()
+	return err
 }
