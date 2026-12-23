@@ -34,3 +34,9 @@ func (h HostHealth) Up() bool { return h.State == HostUp }
 
 // HostReason is the admission reason of a start that host in state holds (SCENARIOS RH-31).
 func HostReason(host string, state HostState) string { return "host " + host + " " + string(state) }
+
+func init() {
+	attrSchema[EventHostState] = map[string]attrSpec{AttrHost: {}, AttrHostWas: valueSet(AllHostStates),
+		AttrHostState: valueSet(AllHostStates)}
+	attrSchema[EventHostHeld] = map[string]attrSpec{AttrHost: {}, AttrHostState: valueSet(AllHostStates)}
+}

@@ -145,8 +145,8 @@ func TestHostGateHoldsStarts(t *testing.T) {
 			defer h.far.mu.Unlock()
 			h.far.state = model.HostTunnelDown
 		}
-		h.addTask(model.Task{ID: "a1", Title: "pick me", Prompt: "do a1"})
-		h.until(func() bool { return strings.Contains(h.logs.String(), "the picked task waits") })
+		h.addTask(model.Task{ID: "a1", Title: "pick me", Prompt: promptA1})
+		h.until(func() bool { return strings.Contains(h.logs.String(), "the picked task waits for the host") })
 		h.quiet()
 		if n := len(h.rt.starts()); n != 0 || h.task("a1").State != model.TaskQueued {
 			t.Errorf("starts = %d, task %s, want none and queued", n, h.task("a1").State)
@@ -154,7 +154,7 @@ func TestHostGateHoldsStarts(t *testing.T) {
 	})
 	t.Run("RH-31_a_host_nobody_probes_is_unreachable", func(t *testing.T) {
 		for _, d := range []*Deps{{}, {Hosts: &fakeHosts{state: model.HostUp}}} {
-			if got, want := d.hostHold(config.Project{Host: "other"}), "host other unreachable"; got != want {
+			if got, want := d.hostHold(config.Project{Host: otherCase}), "host other unreachable"; got != want {
 				t.Errorf("hostHold = %q, want %q", got, want)
 			}
 			if got := d.hostHold(config.Project{Host: config.HostLocal}); got != "" {

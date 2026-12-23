@@ -181,7 +181,7 @@ func (s *Scheduler) holdForHost(ctx context.Context, p config.Project, run model
 		}
 	}
 	s.oweHost(run.ID, hostOwed{project: p.Name, task: run.TaskID, state: h.State, step: step})
-	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: "+what+" waits for the host", "host", host,
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: step waits for the host", "step", what, "host", host,
 		"state", h.State, "cause", h.Cause)
 	return true, nil
 }

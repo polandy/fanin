@@ -227,7 +227,7 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 		return
 	}
 	if why := s.d.hostHold(p); why != "" {
-		log.InfoContext(ctx, "sched: "+why+", the picked task waits")
+		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
 		return
 	}
 	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {

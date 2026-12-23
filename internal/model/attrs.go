@@ -329,8 +329,6 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
-	EventHostState:      {AttrHost: {}, AttrHostWas: valueSet(AllHostStates), AttrHostState: valueSet(AllHostStates)},
-	EventHostHeld:       {AttrHost: {}, AttrHostState: valueSet(AllHostStates)},
 	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
 	EventDeployWaiting:  {AttrReason: waitSpec},
 	EventDeployStarted:  {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},

@@ -18,12 +18,12 @@ import (
 func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
-			"w1": {Name: "w1", Address: "fanin@example.org", FaninPath: remoteFanin, Workdir: "/w", TunnelPort: 7421},
-			"w2": {Name: "w2", Address: "w2.example.org", Observe: true},
+			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/w", TunnelPort: 7421},
+			"w2": {Name: "w2", Address: "orch.example.org", Observe: true},
 		},
 		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}},
 	}
-	want := []hosthealth.Host{{Name: "w1", Address: "fanin@example.org", FaninPath: remoteFanin, Port: 7421}}
+	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421}}
 	if d := cmp.Diff(want, healthHosts(cfg)); d != "" {
 		t.Fatalf("probed hosts (-want +got):\n%s", d)
 	}
