@@ -330,3 +330,19 @@
   connection.
 - Source: owner task fanin-1570 (2026-12-23), `docs/dev/spec/store.md` (Transactions). Test:
   `internal/store/typeindex_test.go`. Mark: NEW.
+
+**SQ-50**
+- A `Transition` whose `fn` writes nothing, only reads, or updates no row leaves `WriteCount` and the `Changed` channel
+  as they were; one that inserts a row closes the channel and adds 1. One whose only event the write budget dropped is
+  silent too, and the drop still counts in `SuppressedCounts`. A change count that cannot be read rolls the
+  transition back and is returned.
+- Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/store.md` (Feed for the API). Test:
+  `internal/store/idlecommit_test.go`. Mark: NEW.
+
+**SQ-51**
+- Given: a ci hold that names a working fix task and an expedited fix-lane task that is ready but has no lane slot.
+- Then: the loop parks. The log holds one `hold_passed`; one post to the loop makes exactly one step, which opens no
+  transaction and leaves `WriteCount`; a real write wakes the loop again. A `hold_passed` that cannot be read is an
+  error naming the task and the hold, and nothing is written.
+- Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
+  `internal/sched/idle_hold_test.go`. Mark: NEW.

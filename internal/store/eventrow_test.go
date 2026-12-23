@@ -173,7 +173,7 @@ func TestLeanEventRows(t *testing.T) {
 		if at, ok, err := s.LastEventAt(ctx, project); err != nil || !ok || !at.Equal(t0.Add(2*time.Minute)) {
 			t.Errorf("LastEventAt = %v, %v, %v; want the nudge's time", at, ok, err)
 		}
-		err := s.inTx(ctx, named("test"), func(tx *sql.Tx) error {
+		err := s.inTx(ctx, named("test"), nil, func(tx *sql.Tx) error {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM events WHERE type_id IN (SELECT id FROM event_types
 				WHERE name IN (?, ?))`, string(model.EventWorkerNudged), string(model.EventMerged)); err != nil {
 				return err

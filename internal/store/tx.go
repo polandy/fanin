@@ -42,22 +42,35 @@ func (t *Tx) Now() time.Time { return t.now }
 
 // Transition runs fn in one transaction. It commits when fn returns nil and rolls back every row and event
 // otherwise. fn reads and writes only through tx: a Store method called inside fn blocks on the one connection.
+// A commit that changed no row signals no change and is no write of WriteCount (SCENARIOS SQ-50).
 func (s *Store) Transition(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
 	var t *Tx
-	err := s.inTx(ctx, func() string { return t.op() }, func(tx *sql.Tx) error {
+	var before, after int64
+	changed := func() bool { return after != before }
+	err := s.inTx(ctx, func() string { return t.op() }, changed, func(tx *sql.Tx) (err error) {
+		if before, err = totalChanges(ctx, tx); err != nil {
+			return err
+		}
 		t = &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), budget: s.budget,
 			phaser: s.phaser(), names: s.names}
 		if err := fn(ctx, t); err != nil {
 			return err
 		}
-		return t.syncPhases(ctx)
+		if err := t.syncPhases(ctx); err != nil {
+			return err
+		}
+		after, err = totalChanges(ctx, tx)
+		return err
 	})
-	if err == nil {
-		s.budget.apply(t.now, t.staged, t.dropped)
-		s.observeLeft(t.left)
+	if err != nil {
+		return err
+	}
+	s.budget.apply(t.now, t.staged, t.dropped)
+	s.observeLeft(t.left)
+	if changed() {
 		s.signalChanged()
 	}
-	return err
+	return nil
 }
 
 // AppendEvent appends ev, stamped with the transaction time when At is zero, and returns its sequence number. An
