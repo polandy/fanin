@@ -288,6 +288,26 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 		g.asksAgainFor(goM1, "fanind did not make commit "+goM1)
 	})
 
+	t.Run("MG-43_a_draft_ends_the_go_carried_to_it_and_asks_again", func(t *testing.T) {
+		g := newGoRig(t)
+		g.base.next = map[string]string{}
+		g.asked()
+		g.base.moves(goH0)
+		g.answerGo()
+		g.step(func() bool { return len(g.base.updated()) == 1 })
+		draft := headed(greenPR(), goM1)
+		draft.Draft = true
+		g.f.answer(draft)
+		g.untilAsked(2)
+		g.noMerge()
+		if qs := g.gatedQuestions(); len(qs) != 1 || qs[0].Head != goM1 {
+			t.Errorf("open questions = %+v, want one for head %s", qs, goM1)
+		}
+		if diff := cmp.Diff([]string{"go for m1 ended: the PR is a draft"}, g.events("a1", model.EventGoEnded)); diff != "" {
+			t.Errorf("go_ended (-want +got):\n%s", diff)
+		}
+	})
+
 	t.Run("MG-43_a_conflicting_base_ends_the_go_and_a_fresh_run_merges_it", func(t *testing.T) {
 		g := newGoRig(t)
 		g.base.updateErr = fmt.Errorf("%w: merge conflict", forge.ErrNotMergeable)
