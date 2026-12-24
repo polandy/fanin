@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/verify"
@@ -129,14 +130,16 @@ func TestRH22PushGuard(t *testing.T) {
 			mention: "sh: not found", verified: 1},
 		{name: "bad_merge", merge: &runtime.ExitError{Code: 1, StderrTail: "conflict marker in a.go"}, refused: true,
 			mention: "conflict marker in a.go"},
-		{name: "remote_project", host: hostBox, verify: fakePushVerify{res: pass}, verified: 1},
+		{name: "remote_project", host: hostBox, merge: &runtime.ExitError{Code: 1, StderrTail: "conflict marker in a.go"},
+			refused: true, mention: "conflict marker in a.go"},
+		{name: "remote_project_clean_merge", host: hostBox, verify: fakePushVerify{res: pass}, verified: 1},
+		{name: "remote_host_unreachable", host: hostBox, merge: sshexec.ErrHostUnreachable, refused: true,
+			mention: sshexec.ErrHostUnreachable.Error()},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
-			if tc.host == "" {
-				r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
-			}
+			r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
 			v := tc.verify
 			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
 				"run-secret", tree)

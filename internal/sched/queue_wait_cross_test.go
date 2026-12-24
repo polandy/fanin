@@ -270,6 +270,27 @@ func TestXP_16_an_unreadable_task_of_the_other_project_fails_the_pass_and_record
 	}
 }
 
+// see SCENARIOS SP-31, SF-31
+func TestSP_31_unreadable_slots_fail_the_wait_pass_and_record_no_wait_reason(t *testing.T) {
+	h, q := queryFaulted(t, crossConfig(t))
+	h.start()
+	q1 := ownerTask("q1")
+	q1.Project, q1.State = projQuill, model.TaskQueued
+	in := model.LivenessInput{Tasks: []model.Task{q1}}
+	// failedOn counts a store write first, so the pass reads the slots again instead of keeping the last ones.
+	err := h.failedOn(q, "SELECT r.slot, r.state, t.state FROM runs", 0, func(ctx context.Context) error {
+		p, _ := h.s.project(projQuill)
+		return h.s.recordQueueWaits(ctx, p, in, model.Liveness{})
+	})
+	if want := "read the slots of the ended tasks of " + projQuill; !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("recordQueueWaits = %v, want the store fault with %q", err, want)
+	}
+	kinds, err := h.st.QueueWaits(t.Context(), projQuill)
+	if err != nil || len(kinds) != 0 {
+		t.Errorf("stored wait kinds = %v, %v; want none", kinds, err)
+	}
+}
+
 // see SCENARIOS XP-17
 func TestXP_17_a_passed_verified_wait_is_no_reason_a_failed_one_is_stuck(t *testing.T) {
 	for _, c := range []struct {

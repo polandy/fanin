@@ -139,17 +139,24 @@ func TestReconfigure(t *testing.T) {
 		}
 	})
 
-	t.Run("CR-8_an_added_project_on_a_remote_host_is_refused", func(t *testing.T) {
+	t.Run("CR-8_an_added_project_on_an_unwired_remote_host_is_refused", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		cfg := testConfig()
-		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: "far.example"}}
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
 		cfg.Projects = append(cfg.Projects, gammaProject(hostFar))
 		if err := h.reconfigure(cfg); !errors.Is(err, ErrRemoteHost) {
 			t.Fatalf("Reconfigure = %v, want ErrRemoteHost", err)
 		}
 		if h.scheduled(projGamma) {
 			t.Error("gamma is scheduled although the reload was refused")
+		}
+		h.s.d.RemoteHosts = map[string]bool{hostFar: true}
+		if err := h.reconfigure(cfg); err != nil {
+			t.Fatalf("Reconfigure with the host wired = %v, want nil", err)
+		}
+		if !h.scheduled(projGamma) {
+			t.Error("gamma is not scheduled on its wired host")
 		}
 	})
 
