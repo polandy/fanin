@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/gate"
@@ -30,6 +32,24 @@ func (g GitBranchWork) BaseFile(ctx context.Context, p config.Project, path stri
 	}
 	return res.Stdout, nil
 }
+
+// HolderDiffReader reads what a task's branch changed; an optional part of a BranchWork (SCENARIOS SC-41).
+type HolderDiffReader interface {
+	// BranchFiles lists the files of tree's commits past origin's base, a renamed file under both names.
+	BranchFiles(ctx context.Context, p config.Project, tree string) ([]string, error)
+}
+
+// BranchFiles lists the files HEAD of tree changed since it left origin's base.
+func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree string) ([]string, error) {
+	out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...HEAD", "--")
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(strings.Split(out, "\x00"), func(f string) bool { return f == "" }), nil
+}
+
+// errNoDiffReader is a started holder on a scheduler that cannot read branch diffs.
+var errNoDiffReader = errors.New("sched: no reader for the branch diff of another started task")
 
 // errNoBaseReader is a project with an owner-path list on a scheduler that cannot read base files.
 var errNoBaseReader = errors.New("sched: no reader for the owner-path list of the base branch")
@@ -65,36 +85,107 @@ func companionFacts(ctx context.Context, clashes ClashChecks, branches BranchWor
 	return c, nil
 }
 
-// startCompanions reads the companion facts off the loop and weighs the widening again with them, before any
-// replacement: done gets the result. Facts that cannot be read refuse it (SCENARIOS SC-37, SC-38).
-func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run model.Run, w widening) {
+// holderTrees lists the worktrees of the other started tasks that cover a file of files only by a glob or directory;
+// nil means holders are not weighed by their diff: a disjoint project (CH-62) or a path that is no exact file.
+func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.TaskID, files []string) (
+	map[model.TaskID]string, error) {
+	if disjoint(p) || slices.ContainsFunc(files, func(f string) bool { return !scope.ExactFile(f) }) {
+		return nil, nil
+	}
+	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	if err != nil {
+		return nil, fmt.Errorf("sched: read the tasks of %s to weigh a widening of %s: %w", p.Name, id, err)
+	}
+	trees := map[model.TaskID]string{}
+	for _, t := range tasks {
+		if t.ID == id || t.State.Terminal() || !slices.ContainsFunc(scope.Inside(t.AllowedPaths, files),
+			func(f string) bool { return !scope.NamedBy(t.AllowedPaths, f) }) {
+			continue
+		}
+		runs, err := s.d.Store.Runs(ctx, t.ID)
+		if err != nil {
+			return nil, fmt.Errorf("sched: read the runs of %s to weigh a widening of %s: %w", t.ID, id, err)
+		}
+		if !owner.HolderStarted(t, runs) {
+			continue
+		}
+		var hint string
+		if len(runs) > 0 {
+			hint = runs[len(runs)-1].Hint
+		}
+		tree, ok, err := s.treeFor(ctx, p, t, hint)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			trees[t.ID] = tree.Path
+		}
+	}
+	return trees, nil
+}
+
+// holderDiffs reads the branch diff of each tree; one that cannot be read is logged and left out, which refuses the
+// widening (SCENARIOS SC-44).
+func holderDiffs(ctx context.Context, log *slog.Logger, branches BranchWork, p config.Project,
+	trees map[model.TaskID]string) map[model.TaskID][]string {
+	if trees == nil {
+		return nil
+	}
+	diffs := map[model.TaskID][]string{}
+	for id, tree := range trees {
+		files, err := []string(nil), errNoDiffReader
+		if dr, ok := branches.(HolderDiffReader); ok {
+			files, err = dr.BranchFiles(ctx, p, tree)
+		}
+		if err != nil {
+			log.WarnContext(ctx, "sched: branch diff of another started task unreadable", "holder", id, "err", err)
+			continue
+		}
+		diffs[id] = files
+	}
+	return diffs
+}
+
+// startCompanions reads the companion facts and the diffs of the started holders off the loop and weighs the widening
+// again with them, before any replacement: done gets the result. Facts that cannot be read refuse it (SCENARIOS
+// SC-37, SC-38, SC-41, SC-44).
+func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run model.Run, w widening) error {
+	trees, err := s.holderTrees(ctx, p, run.TaskID, w.files)
+	if err != nil {
+		return err
+	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		facts, ferr := companionFacts(ctx, s.d.Clashes, s.d.Branches, p)
+		var diffs map[model.TaskID][]string
+		if ferr == nil {
+			diffs = holderDiffs(ctx, log, s.d.Branches, p, trees)
+		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			if err := s.weighCompanions(ctx, p, run, w, facts, ferr); err != nil {
+			if err := s.weighCompanions(ctx, p, run, w, facts, diffs, ferr); err != nil {
 				s.fail(ctx, err)
 			}
 		})
 	})
+	return nil
 }
 
 // weighCompanions is the loop part of startCompanions; a run that ended or a question answered meanwhile drops it.
 // With unreadable facts only the rule without companions can still pass: the scope or its holders may have changed.
 func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run model.Run, w widening,
-	facts *scope.CompanionFacts, ferr error) error {
+	facts *scope.CompanionFacts, diffs map[model.TaskID][]string, ferr error) error {
 	if gone, err := s.widenGone(ctx, run, w.question); err != nil || gone {
 		return err
 	}
 	if ferr != nil {
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx,
 			"sched: companion facts unreadable; weighing without companions", "paths", w.files, "err", ferr)
-		facts = nil
+		facts, diffs = nil, nil
 	}
-	refusal, err := s.widenTx(ctx, p, run, w, facts)
+	refusal, err := s.widenTx(ctx, p, run, w, facts, diffs)
 	if err != nil {
 		return err
 	}
@@ -102,6 +193,20 @@ func (s *Scheduler) weighCompanions(ctx context.Context, p config.Project, run m
 		refusal = scope.RefusedUnreadable
 	}
 	return s.widenRefused(ctx, p, run, w, refusal)
+}
+
+// recordRefused writes auto_refused with rule for the worker's scope question q; no question or no rule writes nothing
+// (SCENARIOS SC-46).
+func (s *Scheduler) recordRefused(ctx context.Context, q *model.OwnerQuestion, rule scope.Refusal) error {
+	if q == nil || rule == "" {
+		return nil
+	}
+	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		return owner.RefuseWidenTx(ctx, tx, *q, rule)
+	}); err != nil {
+		return fmt.Errorf("sched: record the refused scope question %s of %s: %w", q.ID, q.TaskID, err)
+	}
+	return nil
 }
 
 // widenGone reports whether the run ended or q was answered since the widening was first weighed.
@@ -123,12 +228,12 @@ func (s *Scheduler) widenGone(ctx context.Context, run model.Run, q *model.Owner
 	return open.ID != q.ID, nil
 }
 
-// widenTx applies owner.AutoWidenTx in one transaction, with facts for the companion pass when set; a review result
-// that cannot be read is a refusal.
+// widenTx applies owner.AutoWidenTx in one transaction, with facts for the companion pass and the holders' diffs when
+// set; a review result that cannot be read is a refusal.
 func (s *Scheduler) widenTx(ctx context.Context, p config.Project, run model.Run, w widening,
-	facts *scope.CompanionFacts) (scope.Refusal, error) {
+	facts *scope.CompanionFacts, diffs map[model.TaskID][]string) (scope.Refusal, error) {
 	aw := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: w.files, Enabled: p.ScopeAutoWiden, Why: w.why,
-		Question: w.question, Shared: p.ScopeSharedPaths, Companions: facts}
+		Question: w.question, Shared: p.ScopeSharedPaths, Companions: facts, Diffs: diffs}
 	if p.Quality != nil {
 		aw.GuardPaths = p.Quality.GuardPaths
 	}

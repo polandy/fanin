@@ -296,7 +296,7 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
+directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none is held by another started task (SC-29, SC-41) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
 of the current fix round stay at most `scope.MaxSelfWidened` (10, SC-39) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
 `docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
@@ -312,7 +312,8 @@ branch and no PR, and is not in the widening task's `after`. On a pass each such
 widened task, keeps its own `allowed_paths`, and the decision's reason names it (`<holders>, never started, now wait
 on <task>`). The running task keeps its run and its work; the holder starts once the task is done and takes its
 changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
-`scope.RefusedOtherTask`, and the replacement below applies.
+`scope.RefusedOtherTask` when it [holds the file](#what-a-started-task-holds-scenarios-sc-41-to-sc-45), and the
+replacement below applies.
 
 On a worker's scope question a holder is a task whose `allowed_paths` overlap a requested path (`scope.Overlaps`),
 the same relation the question rule refuses on, so a never-started task with a broad glob (`cmd/**/testdata/**`,
@@ -321,6 +322,36 @@ overlaps a glob only when the glob matches it; only two globs or directories are
 so `cmd/fanin/*.go` holds no `cmd/fanin/testdata/` file and neither refuses nor waits. Because the never-started
 holders are left out before the rule runs, a widening they alone held passes, and the replacement (which refuses a
 high-priority task, a task with a branch or a PR) is never tried for it.
+
+#### What a started task holds (SCENARIOS SC-41 to SC-45)
+
+For a request of exact files only, a started task (it has a run, a branch or a PR) holds a file when an entry of its
+`allowed_paths` names that file (`scope.NamedBy`) or the commits of its branch past `origin/<base>` changed it, a
+renamed file under both names. A glob or directory entry alone holds nothing (SC-41,
+[ADR-0033](../adr/0033-a-glob-holds-no-file.md)). Edits the holder has not committed are not part of its diff.
+
+`sched.startCompanions` reads the diffs off the loop with the companion facts, through the optional
+`sched.HolderDiffReader` of `Deps.Branches` (`GitBranchWork.BranchFiles` in the holder's worktree), for each started task
+that covers a requested file only by a glob. `owner.AutoWidenTx` gets them as `AutoWiden.Diffs`. A holder whose diff is
+missing (git failed, no worktree, no reader, started during the read) refuses its files with
+`scope.RefusedUnreadable`; that wins over `scope.RefusedOtherTask`, so no replacement is tried (SC-44). A
+companion passes whatever the diff says, so it needs none.
+
+The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
+only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
+holds all it covers when the request holds a glob or directory, when the holder never started but does not wait
+either (paused without a run, or in the task's `after`), and in a `serial_parallel: disjoint` project
+(`scope.RefusedSerialHolder`, CH-62), whose admission rests on scopes that do not overlap.
+
+On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision's reason names the files a glob
+covered. When both tasks come to edit the file, the later PR gets the merge conflict nudge.
+
+#### A refused scope question is recorded (SCENARIOS SC-46)
+
+Each time fanind weighs a worker's scope question and refuses it, `owner.RefuseWidenTx` appends `auto_refused` for the
+task and run with the attrs `rule` (the text of the `scope.Refusal`) and `question` (its ID), also when the replacement
+of SC-14 follows. `Tx.AnswerQuestion` puts the `rule` of the question's newest such event on its `question_answered`
+event, whoever answers. A scope question fanind raises itself has the rule in its text and writes no `auto_refused`.
 
 #### Companions another started task holds (SCENARIOS SC-37, SC-38)
 

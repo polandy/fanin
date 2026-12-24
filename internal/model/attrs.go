@@ -48,8 +48,14 @@ const (
 	AttrAdoptBranch = "adopt_branch"
 	// AttrAdoptPR is the number of that PR.
 	AttrAdoptPR = "adopt_pr"
-	// AttrQuestion is the ID of the question a question_asked event opened.
+	// AttrQuestion is the ID of the question a question_asked event opened or an auto_refused event left open.
 	AttrQuestion = "question"
+	// AttrRule is the widening rule that refused a worker's scope question (SCENARIOS SC-46).
+	AttrRule = "rule"
+	// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description (SCENARIOS AW-66).
+	AttrDescriptionRefused = "description_refused"
+	// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
+	AttrInheritedFrom = "inherited_from"
 	// AttrTaskRevision is the task revision a question_asked event was raised at.
 	AttrTaskRevision = "task_revision"
 	// AttrAnsweredBy is who answered a question.
@@ -292,12 +298,6 @@ var (
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
 
-// AttrDescriptionRefused marks the progress event of a done_pr refused for its PR description (SCENARIOS AW-66).
-const AttrDescriptionRefused = "description_refused"
-
-// AttrInheritedFrom marks a task_expedited copied from the superseded task it names (SCENARIOS OA-103).
-const AttrInheritedFrom = "inherited_from"
-
 // attrSchema lists the attrs keys of every event type that carries any.
 var attrSchema = map[EventType]map[string]attrSpec{
 	EventGateVerdict: {AttrVerdict: verdictSpec, AttrReason: valueSet(AllGateReasons),
@@ -324,7 +324,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
-	EventAutoRefused:  {AttrClass: {values: valueSet(AllStopClasses).values}},
+	EventAutoRefused:  {AttrClass: {values: valueSet(AllStopClasses).values}, AttrRule: {}, AttrQuestion: {}},
 	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
@@ -341,7 +341,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 		AttrKind:          valueSet([]QuestionClass{QuestionReal, QuestionArtefact}),
 		AttrAnsweredBy:    valueSet([]Answerer{AnswererOwner, AnswererOrchestrator, AnswererAuto}),
 		AttrArbiterAgreed: {values: []string{AttrTrue, "false"}},
-		AttrCause:         {}, AttrAnswer: {},
+		AttrCause:         {}, AttrAnswer: {}, AttrRule: {},
 	},
 }
 

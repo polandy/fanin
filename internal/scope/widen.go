@@ -37,9 +37,10 @@ const (
 	RefusedEntryCap  Refusal = "allowed_paths would hold more than 20 entries"
 	// RefusedOwnerPath is a companion another task holds that the project's owner-path list names (SCENARIOS SC-38).
 	RefusedOwnerPath Refusal = "a path another open task holds is on the owner-path list (gate.owner_paths_file)"
-	// RefusedUnreadable is a companion pass whose review result, base tree or owner-path list fanind cannot read.
-	RefusedUnreadable Refusal = "another open task holds a path, and the review result, base tree or owner-path " +
-		"list that could allow it is unreadable"
+	// RefusedUnreadable is a held path whose review result, base tree, owner-path list or holder's branch diff fanind
+	// cannot read (SCENARIOS SC-38, SC-44).
+	RefusedUnreadable Refusal = "another open task holds a path, and the review result, base tree, owner-path " +
+		"list or branch diff that could allow it is unreadable"
 	// RefusedSerialHolder replaces RefusedOtherTask in a serial_parallel disjoint project: the owner decides, and
 	// no task is replaced (SCENARIOS CH-62).
 	RefusedSerialHolder Refusal = "a path is in the allowed_paths of another open task of this serial project " +
@@ -58,6 +59,8 @@ type WidenFacts struct {
 	GuardPaths []string
 	// Others are the allowed_paths of the project's other open tasks.
 	Others [][]string
+	// Started are the other open tasks weighed by their branch diff instead of their globs (SCENARIOS SC-41).
+	Started []StartedHolder
 	// Shared are the project's scope_shared_paths.
 	Shared []string
 	// Enabled is the project's scope_auto_widen.
@@ -152,8 +155,8 @@ func literal(p string) string {
 func isPattern(p string) bool { return strings.ContainsAny(p, globChars) || strings.HasSuffix(p, "/") }
 
 // CheckWiden returns the first rule that keeps fanind from adding f.Paths to the scope on its own, or "" when it
-// may: switched on, exact files only, no guard path, no workflow file, none in another open task's scope
-// unless it is a companion of the task's own change, and both caps kept (SCENARIOS SC-4, SC-5, SC-37).
+// may: switched on, exact files only, no guard path, no workflow file, none another open task holds unless it is a
+// companion of the task's own change, and both caps kept (SCENARIOS SC-4, SC-5, SC-37, SC-41).
 func CheckWiden(f WidenFacts) Refusal {
 	if slices.ContainsFunc(f.Paths, func(p string) bool { return slices.Contains(f.Shared, p) }) {
 		return RefusedShared
