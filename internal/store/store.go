@@ -258,10 +258,18 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 			return err
 		}
 	}
+	return s.finishOpen(ctx, to)
+}
+
+// finishOpen runs the once-only steps after the migrations to version to; the compaction is last.
+func (s *Store) finishOpen(ctx context.Context, to int) error {
 	if err := s.confirmLegacyDecisions(ctx, to); err != nil {
 		return err
 	}
-	return s.moveLegacyCIRuns(ctx)
+	if err := s.moveLegacyCIRuns(ctx); err != nil {
+		return err
+	}
+	return s.compactOnce(ctx)
 }
 
 // querier is what *sql.DB and *sql.Tx share, so reads work inside and outside a transaction.
@@ -327,27 +335,6 @@ func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Re
 		s.committed.Add(1)
 	}
 	return res, err
-}
-
-func toDB(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixNano()
-}
-
-func fromDB(n int64) time.Time {
-	if n == 0 {
-		return time.Time{}
-	}
-	return time.Unix(0, n).UTC()
-}
-
-func boolToDB(b bool) int64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // scanAll reads every row with scan and closes rows.

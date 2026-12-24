@@ -177,8 +177,8 @@
 **SQ-29**
 - Given: a database file that does not exist yet, and one that exists from an older build.
 - Then: the new file is created with `auto_vacuum = INCREMENTAL`, and the writer sets `journal_size_limit` to
-  `store.JournalSizeLimit` (64 MB). An existing file keeps mode 0 until the owner runs a `VACUUM`; a pass vacuums
-  nothing in it.
+  `store.JournalSizeLimit` (64 MB). An older file that could not be compacted (SQ-54) keeps mode 0; a pass
+  vacuums nothing in it.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
 
 **SQ-30**
@@ -357,3 +357,20 @@
   open PRs off the loop makes its own read.
 - Source: owner task fanin-1573 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
   `internal/sched/read_once_test.go`. Mark: NEW.
+
+**SQ-53**
+- Given: a store before migration 0121 whose tasks hold runs of equal `queue_waiting` events.
+- Then: the migration deletes an event whose kind and text equal the task's `queue_waiting` event before it. Every
+  change, the newest one per task with its time, other event types and other tasks stay. The task facts, `project_latest`
+  and the next seq are as before; `event_run_ids` loses the rows of the deleted events. A failure rolls all of it back.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Retention). Test:
+  `internal/store/queue_wait_coalesce_test.go`. Mark: NEW.
+
+**SQ-54**
+- Given: a store file with `auto_vacuum` mode 0, opened for writing.
+- Then: `Open` compacts it once into incremental mode: the file is smaller, every row and the rowid order stay, and one
+  line `store: compacted` is logged. The next open, an incremental file and a read-only open do nothing.
+- Too little free space or an unreadable probe logs `store: compaction skipped`, a failed statement `store: compaction
+  failed`; the store opens in mode 0. A canceled context is an error.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Database). Test: `internal/store/compact_test.go`.
+  Mark: NEW.

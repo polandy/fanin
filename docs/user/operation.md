@@ -1388,7 +1388,7 @@ you get one notice (again at most once a day) and `GET /api/v1/health` answers `
    table where the build allows) and the events of the last hour per type. The table or event type that dominates
    is the writer to look for; a type far above the others usually comes with an `event-rate` notice.
 2. A big WAL with a normal file means a long-running reader that keeps the WAL from being checkpointed: find and stop it (an open `sqlite3`
-   shell or a stuck backup), or restart `fanind`. A file with many free bytes only needs `VACUUM` in a maintenance window, not more space.
+   shell or a stuck backup), or restart `fanind`. Free pages in the file are given back by the daily pass ([Storage maintenance](#storage-maintenance)).
 3. Fix the writer, then see the number fall back under the budget; health turns `ok` at the next sample. If the
    data is simply bigger now, raise `store_budget` and restart `fanind`.
 
@@ -1574,10 +1574,18 @@ INCREMENTAL`, giving up to 2000 freed pages back to the file system per pass. It
 maintained` with `wal_before`, `wal_after` and `pages_freed`. A reader that holds the WAL makes it log
 `sched: wal checkpoint busy, retrying` and run again after an hour.
 
-A database created by an older build has `auto_vacuum` mode 0: freed pages stay in the file. `fanin doctor` shows the
-mode in its `store-events` row. To switch it once, stop `fanind`, back up, then run
-`sqlite3 /var/lib/fanin/fanin.db 'PRAGMA auto_vacuum = INCREMENTAL; VACUUM;'` and start `fanind` again; the `VACUUM`
-needs free disk space of about the database size and takes a while on a large file.
+A database created by an older build has `auto_vacuum` mode 0 (see the `store-events` row of `fanin doctor`): freed pages
+stay in the file. `fanind` compacts such a file once when it starts; no manual `VACUUM` is needed. It logs one of:
+
+- `store: compacted` with `bytes_before`, `bytes_after` and `seconds`: done, later starts skip it.
+- `store: compaction skipped` with `need` and `free`: free that much disk space in `dir`, then restart `fanind`.
+- `store: compaction failed` with the `error`: fanind runs on with the file as it was; fix the cause, then restart.
+
+**First start after this upgrade.** Once, `fanind` backs up the database, removes repeated `queue_waiting` events and
+compacts the file before it answers: about 20 seconds per million event rows, with free disk space of about three times
+the database file. Give `scripts/upgrade.sh` a `--timeout` above that time (its default is 60 seconds), or it rolls back
+during the first start. With the shipped `WatchdogSec=180s`, start a store above roughly 8 million event rows once with
+the watchdog raised.
 
 ## Backup and restore
 
