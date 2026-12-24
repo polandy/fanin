@@ -50,7 +50,9 @@ and `git` on PATH in the integration tests.
 **RH-9**
 - The remote clone has no fetchable `origin` and no credential is written to the host: no forge token, git
   credential or `remote.origin.url` appears in any argv or file sent to the host.
-- Source: —. Test: —. Mark: CHANGES (new).
+- One task runs there from its start to the merged PR: the base is fed, the worktree prepared on the host, `fanin_push`
+  delivered by `fanind`, the worktree removed after the merge.
+- Source: —. Test: `cmd/fanind` `TestRH9RemoteTaskFromStartToMergedPR` (integration), `TestRH9RemoteHostsAreWiredWithAWarning`. Mark: CHANGES (new).
 
 **RH-10**
 - A spawn step (the feed, the worktree, the run files) that fails with `ErrHostUnreachable` ends the run failed and
@@ -101,7 +103,7 @@ and `git` on PATH in the integration tests.
 **RH-17**
 - A remote run never starts in herdr or headless: the scheduler refuses a remote spec of another runtime with
   `ErrWorkerKind` before any ssh call.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestRH17RemoteRunStartsInHCOnly`. Mark: CHANGES (new).
 
 **RH-18**
 - `fanin_verify` on a remote run runs each step as `sh -c <run>` in the remote worktree over the host runner, and the
@@ -132,7 +134,7 @@ and `git` on PATH in the integration tests.
 **RH-23**
 - `fanin_push` fetches the run's branch from the remote worktree into `refs/fanin/remote/<branch>` of the mirror and
   pushes it to `origin` without `+` or `--force`; a non-fast-forward refusal is `ErrPushRejected`, pushed once and
-  opens no PR. Nothing runs on or is written to the host; the fetch carries only the host runner's ssh options.
+  opens no PR. Nothing but the refs of RH-39 is written to the host; the fetch carries only the host runner's ssh options.
 - Source: —. Test: `internal/sched` `TestRH23RemoteDeliveryFetchesIntoTheMirrorAndPushesFastForwardOnly`,
   `TestRH23NonFastForwardIsRejectedWithoutRetryOrPR`, `cmd/fanind` `TestRH23PushHostsAreTheSSHHostsOfHostsYAML`. Mark: CHANGES (new).
 
@@ -205,11 +207,33 @@ and `git` on PATH in the integration tests.
 - A local run has no registered branch before its result. Its push registers the named branch and delivers it only
   when the run's own worktree has it checked out and it is not the base, `main` or `master`. A detached head, an
   unreadable or missing worktree, or another checked-out branch is 403 naming the branch and telling the worker to
-  `git push` and report `done_pr`; nothing is stored. A remote run without a branch is refused.
-- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `TestRH36PushRegistersTheWorktreeBranchOfALocalRun`, `TestRH36PushNeverRegistersABranchOnTheWorkersWordAlone`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
+  `git push` and report `done_pr`; nothing is stored. A remote run has the branch of its prepared worktree registered
+  from its start; one without a branch is refused.
+- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `TestRH36PushRegistersTheWorktreeBranchOfALocalRun`, `TestRH36PushNeverRegistersABranchOnTheWorkersWordAlone`, `TestRH36RemoteRunRegistersItsPreparedBranch`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
 
 **RH-37**
 - `fanin_push` takes `branch` and optional `title` and `body`, hands them to the `sched.Deliverer` and answers its
   PR. A Deliverer's `faninmcp.ErrPushRefused` (a protected branch, RH-24) stays a 403 refusal; any other Deliverer
   error, or an answer without a PR number or URL, is 502 `delivery_failed`. Both are tool errors, never a success.
 - Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `TestRH24PusherKeepsTheDelivererRefusal`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
+
+**RH-38**
+- What `fanind` reads of a remote project outside a run's worktree (review, clash and intake file lists, scope files,
+  pre-go check) it reads in the project's mirror; without one each is an error, and the host's path is never opened on
+  the control host.
+- The picker, plan, triage and arbiter runs read files, so each gets its own detached checkout of `origin/<base>`,
+  fetched right before and removed after the run; the plan's scope paths are checked against `origin/<base>`. A failed
+  fetch or checkout is an error before the run. The first run after a start removes checkouts a stopped `fanind` left.
+- Source: —. Test: `cmd/fanind` `TestRH38ControlSideOfARemoteProjectIsTheMirror`, `TestRH38HeadlessKindsReadABaseCheckout`, `TestRH38HeadlessKindsFailWithoutABaseCheckout`, `TestRH38HeadlessRunsSeeOriginsCurrentBase` (integration), `TestRH38ScopeReadsTheMirrorsBase`, `TestRH38TrackedFilesOfARemoteProjectComeFromTheMirror`. Mark: CHANGES (new).
+
+**RH-39**
+- `fanind`'s own git work in a remote worktree runs on the host; its push and fetch of `origin` go through the mirror,
+  a push never forced. After each push, also a rejected one of `fanin_push`, `origin/<base>` and `origin/<branch>` are
+  fed back to the host; a failed feed is an error.
+- Source: —. Test: `internal/sched` `TestRH39DeliveryFeedsTheBranchBack`, `TestRH39PushTreePushesThroughTheMirror`; `cmd/fanind` `TestRH39HostGitRunsWhereTheWorktreeIs`, `TestRH39HostGitReachesOriginThroughTheMirror`, `TestRH39MirrorFeedSetsTheFetchRefspecOnce`, `TestRH39GitWorkInARemoteWorktree` (integration). Mark: CHANGES (new).
+
+**RH-40**
+- The Stop hook judges a remote run's unpushed commits against `origin/<branch>`, which `fanind` feeds back after each
+  `fanin_push`, as the host's clone has no upstream. A delivered run may stop; an undelivered commit, a branch never
+  delivered, a detached head or an unreadable answer refuses the stop once, with `fanin_push` as the fix, never `git push`.
+- Source: —. Test: `internal/guard` `TestStopRemoteRunRH40`. Mark: CHANGES (new).

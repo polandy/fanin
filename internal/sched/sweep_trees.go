@@ -19,13 +19,14 @@ var ErrNotOwned = errors.New("skipped: not owned by any task; the reaper removes
 
 // sweepTrees removes the directories of a project's worktree_dir that belong to a done or canceled task, on each
 // reconcile pass, so the first pass after a start and the pass after a task ends both clean up. A directory no task
-// owns (another tool's worktree) is never removed, only reported once (SCENARIOS SW-18).
+// owns (another tool's worktree) is never removed, only reported once (SCENARIOS SW-18). A remote project's directory
+// is on its host and not swept.
 func (s *Scheduler) sweepTrees(ctx context.Context) {
 	if s.d.Worktrees == nil {
 		return
 	}
 	for _, p := range s.projects {
-		if p.WorktreeDir == "" {
+		if p.WorktreeDir == "" || isRemote(p) {
 			continue
 		}
 		if err := s.sweepProject(ctx, p); err != nil {

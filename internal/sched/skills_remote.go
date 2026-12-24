@@ -118,7 +118,7 @@ func (f Files) target(ctx context.Context, p config.Project, run model.Run) (run
 func (f Files) put(ctx context.Context, p config.Project, remote RemoteHost, dir, name, what string, run model.RunID,
 	v any) error {
 	if !isRemote(p) {
-		return writeJSON(filepath.Join(dir, name), what, run, v)
+		return f.writeJSON(filepath.Join(dir, name), what, run, v)
 	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -134,7 +134,7 @@ func (f Files) put(ctx context.Context, p config.Project, remote RemoteHost, dir
 	if err := os.MkdirAll(local, dirPerm); err != nil {
 		return fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run, err, f.Dir)
 	}
-	return writeData(filepath.Join(local, name), what+" copy", run, data)
+	return f.writeData(filepath.Join(local, name), what+" copy", run, data)
 }
 
 // CopySkills copies the skills directory localDir to skills.Dir(worktree) on p's host as a tar stream through the

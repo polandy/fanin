@@ -150,3 +150,51 @@ func groupKeys(gs []Group) []string {
 	}
 	return out
 }
+
+// TestTouchActorsSF73 covers SF-73: everyone but fanin touches, and the facts keep the kind of actor, not the name.
+func TestTouchActorsSF73(t *testing.T) {
+	const person = "person-a"
+	by := func(actor string, typ EventType, d time.Duration) Event {
+		e := ev(10, typ, func(e *Event) { e.Actor = actor })
+		e.At = e.At.Add(d)
+		return e
+	}
+	t.Run("SF-73_actor_kinds", func(t *testing.T) {
+		tests := []struct {
+			name, actor string
+			want        map[string]int
+		}{
+			{"owner key", ActorOwner, map[string]int{ActorKindOwnerKey: 1}},
+			{"confirm", ActorConfirm, map[string]int{ActorKindConfirm: 1}},
+			{"queue key", ActorQueue, map[string]int{ActorKindQueue: 1}},
+			{"a person", person, map[string]int{ActorKindPerson: 1}},
+			{"fanind", ActorFanind, nil},
+			{"empty", "", nil},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				for _, e := range []Event{by(tc.actor, EventOwnerGo, 0), answered(10, tc.actor, AnswererOwner, "")} {
+					f, _ := Derive(mergedTask(e))
+					if d := cmp.Diff(tc.want, f.TouchActors); d != "" {
+						t.Errorf("%s actors (-want +got):\n%s", e.Type, d)
+					}
+					if f.OwnerTouches != len(tc.want) || f.TouchFree() != (tc.want == nil) {
+						t.Errorf("%s: touches = %d, touch-free = %v", e.Type, f.OwnerTouches, f.TouchFree())
+					}
+				}
+			})
+		}
+	})
+	t.Run("SF-73_steering_by_a_person_is_no_touch", func(t *testing.T) {
+		f, _ := Derive(mergedTask(by(person, EventTaskPrioritized, 0), by(ActorFanind, EventTaskMoved, 0)))
+		if f.OwnerSteers != 1 || f.OwnerTouches != 0 || f.TouchActors != nil {
+			t.Errorf("steers/touches/actors = %d/%d/%v, want 1/0/nil", f.OwnerSteers, f.OwnerTouches, f.TouchActors)
+		}
+	})
+	t.Run("SF-73_two_actors_in_one_window_are_one_touch", func(t *testing.T) {
+		f, _ := Derive(mergedTask(by(person, EventOwnerGo, 0), by(ActorOwner, EventTaskResumed, TouchWindow)))
+		if d := cmp.Diff(map[string]int{ActorKindPerson: 1}, f.TouchActors); d != "" || f.OwnerTouches != 1 {
+			t.Errorf("touches = %d, actors (-want +got):\n%s", f.OwnerTouches, d)
+		}
+	})
+}

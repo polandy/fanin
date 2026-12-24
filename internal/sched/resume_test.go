@@ -136,12 +136,22 @@ func (h *harness) reopen() {
 }
 
 func TestRunFails(t *testing.T) {
-	t.Run("remote_host_is_refused", func(t *testing.T) {
+	t.Run("RH-9_unwired_remote_host_is_refused", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Host = hostFar
-		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: "far.example"}}
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
 		if _, err := New(Deps{Config: cfg}); !errors.Is(err, ErrRemoteHost) {
 			t.Errorf("New = %v, want %v", err, ErrRemoteHost)
+		}
+	})
+
+	t.Run("RH-9_wired_remote_host_is_scheduled", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Host = hostFar
+		cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
+		d := Deps{Config: cfg, RemoteHosts: map[string]bool{hostFar: true}}
+		if _, err := New(d); errors.Is(err, ErrRemoteHost) || !errors.Is(err, ErrMissingDep) {
+			t.Errorf("New = %v, want only the missing dependencies", err)
 		}
 	})
 

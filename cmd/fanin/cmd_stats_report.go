@@ -234,7 +234,7 @@ func sleLine(s wire.StatsSLE) string {
 	return line
 }
 
-// touchLine is the report line of the owner touches: their count, the touch-free share of the merges and the causes
+// touchLine is the report line of the touches by anyone who is not fanin: their count, the touch-free share of the merges and the causes
 // (SCENARIOS SF-61).
 func touchLine(sum wire.StatsSummary, causes wire.StatsBreakdown) string {
 	var free, touches wire.StatsMetric

@@ -236,7 +236,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		defer stop()
 	}
-	in := intake.New(live, st).WithTracked(intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles)
+	in := intake.New(live, st).WithTracked(trackedFiles(parts.forges, intake.GitProbe{Runner: exec.Runner{Secrets: d.secrets}}.TrackedFiles))
 	svc.SetFollowUps(followUps{in: in})
 	hooks, stopIntake, err := startIntake(ctx, cfg, st, in, log, d)
 	if err != nil {
@@ -268,7 +268,11 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
-	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, d), usePermissions(live, reports, st, svc, log)); err != nil {
+	gd := d
+	if parts.forges != nil {
+		gd.runner = parts.forges.treeRunner()
+	}
+	if err := errors.Join(useGuard(live, reports, verifier, st, parts.forges, log, gd), usePermissions(live, reports, st, svc, log)); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
 	workers, err := workerServices(live, reports, svc, st, parts.forges, runnerOf(d), verifier, log)
@@ -309,7 +313,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
-	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Clock: d.clock,
+	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)), Clock: d.clock,
 		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book, Temp: verifyTemp(runTempOf(cfg, d))})
 }
 
