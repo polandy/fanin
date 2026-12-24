@@ -21,7 +21,7 @@ type Unpushed interface {
 	Unpushed(ctx context.Context, p config.Project, branch string) ([]string, error)
 }
 
-// GitUnpushed asks git in the project's checkout, through the runner.
+// GitUnpushed asks git in the project's checkout on its host, through the runner.
 type GitUnpushed struct {
 	Runner runtime.Runner
 }
@@ -32,7 +32,7 @@ func (g GitUnpushed) Unpushed(ctx context.Context, p config.Project, branch stri
 	if branch == "" {
 		return nil, ErrNoBranch
 	}
-	res, err := g.Runner.Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout, Argv: []string{gitBin, "-C", p.Path, "log", "--format=%h %s",
+	res, err := RunnerOn(g.Runner, p).Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout, Argv: []string{gitBin, "-C", p.Path, "log", "--format=%h %s",
 		"refs/heads/" + branch, "--not", "--remotes", "--"}})
 	if err != nil {
 		return nil, fmt.Errorf("sched: list the unpushed commits of %s in %s: %w", branch, p.Path, err)

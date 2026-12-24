@@ -19,13 +19,13 @@ import (
 
 // BaseFileReader reads a file of the project's base branch; an optional part of a BranchWork (SCENARIOS SC-38).
 type BaseFileReader interface {
-	// BaseFile returns the content of path on origin's base in p's checkout.
+	// BaseFile returns the content of path on origin's base in p's checkout, on p's host.
 	BaseFile(ctx context.Context, p config.Project, path string) ([]byte, error)
 }
 
-// BaseFile reads path of origin's base from p's checkout.
+// BaseFile reads path of origin's base from p's checkout, on p's host.
 func (g GitBranchWork) BaseFile(ctx context.Context, p config.Project, path string) ([]byte, error) {
-	res, err := g.Runner.Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout,
+	res, err := RunnerOn(g.Runner, p).Run(ctx, runtime.Cmd{Timeout: runtime.GitTimeout,
 		Argv: []string{gitBin, "-C", p.Path, "show", "origin/" + p.Base + ":" + path}})
 	if err != nil {
 		return nil, fmt.Errorf("sched: read %s on origin/%s in %s: %w", path, p.Base, p.Path, err)
@@ -156,8 +156,12 @@ func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run m
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		facts, ferr := companionFacts(ctx, s.d.Clashes, s.d.Branches, p)
+		var facts *scope.CompanionFacts
 		var diffs map[model.TaskID][]string
+		at, ferr := s.d.onHostOf(ctx, p, run.TaskID)
+		if ferr == nil {
+			facts, ferr = companionFacts(ctx, s.d.Clashes, s.d.Branches, at)
+		}
 		if ferr == nil {
 			diffs = holderDiffs(ctx, log, s.d.Branches, p, trees)
 		}

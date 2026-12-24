@@ -192,6 +192,9 @@ type Task struct {
 	// Lane is the task's lane in a serial_parallel lanes project: the owner's, else the one intake derived from its
 	// allowed_paths; empty elsewhere (SCENARIOS CH-64, CH-65).
 	Lane string
+	// Host is the host the task runs on, kept from its first run until its worktree there is removed; empty is not
+	// chosen yet (SCENARIOS LD-14).
+	Host string
 	// Branch is the pushed branch the task continues instead of a new one; PR is its open PR, 0 when not named
 	// (see SCENARIOS SP-17, GH-15).
 	Branch       string

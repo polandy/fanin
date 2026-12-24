@@ -16,6 +16,8 @@ var (
 	ErrCorrupt = errors.New("store: corrupt data")
 	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
 	ErrStaleRevision = errors.New("store: stale task revision")
+	// ErrHostKept means a task was placed on another host than the one it keeps (SCENARIOS LD-14).
+	ErrHostKept = errors.New("store: task keeps its host")
 	// ErrMigration is returned when the schema cannot be brought up to date.
 	ErrMigration = errors.New("store: migration failed")
 	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
