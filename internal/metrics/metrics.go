@@ -50,6 +50,7 @@ var counters = []struct {
 	{"fanin_late_reports_total", "Results reported after their run was timed out or handed over.", model.EventLateResult, ""},
 	{"fanin_pick_fallbacks_total", "Picks the model made because the todo file did not parse.", model.EventPickFallback, ""},
 	{"fanin_merges_total", "PRs merged.", model.EventMerged, ""},
+	{"fanin_green_discarded_total", "Green CI results thrown away because a caught-up PR had to catch up again.", model.EventGreenDiscarded, ""},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventHookFailed, AdapterHook},
 	{"fanin_adapter_errors_total", "Failed calls of an adapter.", model.EventNotifyFailed, AdapterNotify},
 }

@@ -665,6 +665,7 @@
       "stack_changed",
       "host_state",
       "host_held",
+      "green_discarded",
       "owner_note"
     ],
     "refresh_types": [
@@ -783,6 +784,7 @@
       "stack_changed",
       "host_state",
       "host_held",
+      "green_discarded",
       "owner_note"
     ]
   },

@@ -41,6 +41,9 @@ func (s *Scheduler) step(ctx context.Context) {
 	if err == nil && !s.d.Drain.On() && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phaseDispatch, func() { err = s.dispatch(ctx) })
 	}
+	if err == nil && !s.d.Drain.On() {
+		s.timed(ctx, phaseMergeTurns, func() { err = s.advanceTurns(ctx) })
+	}
 	if err == nil {
 		s.timed(ctx, phaseStalls, func() { err = s.watchStalls(ctx) })
 	}
@@ -74,6 +77,7 @@ const (
 	phaseObservers   = "observers"
 	phaseMilestones  = "milestones"
 	phaseDispatch    = "dispatch"
+	phaseMergeTurns  = "merge_turns"
 	phaseStalls      = "stalls"
 	phaseOwed        = "owed"
 	phaseAutoAnswer  = "auto_answer"
