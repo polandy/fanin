@@ -57,7 +57,7 @@ renamed). A host that takes `loop: fanin` workers adds:
   host only `loop: bash` projects or `observe: true` use needs none of them.
 - Two `loop: fanin` projects on different hosts may not share a clone path or a worktree path (rule `remote-host-path`):
   a clone or worktree there would have two projects. A path never names its host: that is the owning task's
-  ([placement](placement.md#a-path-names-no-host)).
+  ([kept host](kept-host.md#a-path-names-no-host)).
 - A worker host added by a reload needs a restart of `fanind`: runners, run files and tunnels are wired at start.
 - Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
   `<state>/<mirror_dir>/<project>.git` (a bare repo).
@@ -140,7 +140,7 @@ not be removed is logged, and the first call after the next start removes it.
 goes through one runner (`hostGit`, `cmd/fanind/remotehosts.go`). It takes the directory from the command (`Dir`, else the
 first absolute path in the argv) and runs the command on the host of the task that owns that worktree; a command in the
 clone gets its host from the caller, and a remote project's path without either is an error
-([placement](placement.md#a-path-names-no-host)). The commands that need `origin` go through the mirror, as the host has none:
+([kept host](kept-host.md#a-path-names-no-host)). The commands that need `origin` go through the mirror, as the host has none:
 
 - `push … origin <src>:refs/heads/<branch>` fetches `<src>` from the worktree into the mirror, pushes it to `origin`
   without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.

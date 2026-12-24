@@ -15,7 +15,7 @@ import (
 var ErrTreeHost = errors.New("sched: cannot tell the host of the directory")
 
 // OnTaskHost is p on the host of task: the one task keeps, else the project's. Every step for a task or its run takes
-// its project from here once, before it uses the host (docs/dev/spec/placement.md, LD-14).
+// its project from here once, before it uses the host (docs/dev/spec/kept-host.md, LD-14).
 func OnTaskHost(p config.Project, task model.Task) config.Project {
 	p.Host = cmp.Or(task.Host, p.Host)
 	return p

@@ -1,6 +1,6 @@
-## Load placement
+## The kept host of a task
 
-The host of a task ([`spec/placement.md`](../spec/placement.md)). The scenarios of the
+The host of a task ([`spec/kept-host.md`](../spec/kept-host.md)). The scenarios of the
 [concept](../concepts/load-placement.md) move here with the code that builds them.
 
 **LD-14**

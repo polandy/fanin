@@ -1,7 +1,7 @@
-# Placement spec: the host of a task
+# Kept host spec: the host of a task
 
 Status: the kept host is built; choosing between several hosts is not. The concept is
-[load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
+[load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-kept-host.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. While a project names one host,
 that host is every task's host.
