@@ -273,6 +273,8 @@ func TestScopeStartedHolderRefusals(t *testing.T) {
 	}{
 		{"SC-42_a_holder_whose_branch_changed_the_file", widenConfig(), configGlob, globFile,
 			func(_ *mergeRig, w *diffBranchWork) { w.diff = []string{globFile} }, scope.RefusedOtherTask},
+		{"SC-52_an_escaped_bracket_in_the_name_of_a_changed_file", widenConfig(), configGlob, `config/x\].yaml`,
+			func(_ *mergeRig, w *diffBranchWork) { w.diff = []string{"config/x].yaml"} }, scope.RefusedOtherTask},
 		{"SC-43_a_holder_whose_entry_names_the_file", widenConfig(), globFile, globFile, nil, scope.RefusedOtherTask},
 		{"SC-44_a_holder_whose_diff_cannot_be_read", widenConfig(), configGlob, globFile,
 			func(_ *mergeRig, w *diffBranchWork) { w.diffErr = errDiff }, scope.RefusedUnreadable},
@@ -347,6 +349,7 @@ func TestHolderTreesUnreadableSC44(t *testing.T) {
 		"SC-44_unreadable_tasks_are_an_error":     "FROM tasks",
 		"SC-44_unreadable_runs_are_an_error":      "FROM runs WHERE task_id",
 		"SC-44_unreadable_worktrees_are_an_error": "FROM resources",
+		"SC-51_unreadable_reports_are_an_error":   "FROM events e WHERE e.task_id",
 	} {
 		t.Run(name, func(t *testing.T) {
 			h, q := queryFaulted(t, testConfig())

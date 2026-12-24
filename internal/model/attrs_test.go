@@ -26,6 +26,7 @@ func TestEventAttrs(t *testing.T) {
 		{"EA-1_answer", EventQuestionAnswered,
 			Attrs{AttrKind: string(QuestionReal), AttrAnsweredBy: string(AnswererOrchestrator)},
 			`{"answered_by":"orchestrator","kind":"real"}`},
+		{"SC-51_reported_pr", EventResultReported, Attrs{AttrPR: "42"}, `{"pr":"42"}`},
 		{"SC-46_refused_scope_question", EventAutoRefused, Attrs{AttrRule: "a rule", AttrQuestion: "q1"},
 			`{"question":"q1","rule":"a rule"}`},
 		{"SC-46_its_answer", EventQuestionAnswered, Attrs{AttrRule: "a rule"}, `{"rule":"a rule"}`},

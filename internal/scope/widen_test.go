@@ -192,3 +192,14 @@ func TestProtectedSC30(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS SC-52
+func TestExactFileEscapeSC52(t *testing.T) {
+	for p, want := range map[string]bool{"app/x].ts": true, `app/x\].ts`: false, `app/\[x\].ts`: false} {
+		t.Run("SC-52_"+p, func(t *testing.T) {
+			if got := scope.ExactFile(p); got != want {
+				t.Errorf("ExactFile(%q) = %v, want %v", p, got, want)
+			}
+		})
+	}
+}

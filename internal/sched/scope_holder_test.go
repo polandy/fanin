@@ -1,6 +1,9 @@
 package sched
 
 import (
+	"context"
+	"errors"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -8,8 +11,11 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/report"
 	"github.com/polandy/fanin/internal/scope"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // holderRig starts task a1 holding widenBase after b1 holding plainFiles: b1 waits on the paused z1 and stays
@@ -182,4 +188,177 @@ func TestSerialOptimisticWiden(t *testing.T) {
 			t.Errorf("a1 %s allowed_paths = %v, want it live and widened by %v", got.State, got.AllowedPaths, plainFiles)
 		}
 	})
+}
+
+// otherPR is a PR of b1 besides prNumber; no test gates it.
+const otherPR = prNumber + 1
+
+// headViews answers PRView with the head branch of each PR; one without a head fails.
+type headViews map[int]string
+
+func (v headViews) PRView(_ context.Context, _ config.Project, pr int) (forge.PR, error) {
+	offLoop("PRViews.PRView")
+	head, ok := v[pr]
+	if !ok {
+		return forge.PR{}, errNoForge
+	}
+	return forge.PR{Repo: repoAlpha, Number: pr, State: forge.StateOpen, HeadBranch: head}, nil
+}
+
+// forkViews answers every PR as one of a fork.
+type forkViews struct{ headViews }
+
+func (v forkViews) PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error) {
+	view, err := v.headViews.PRView(ctx, p, pr)
+	view.Fork = true
+	return view, err
+}
+
+// readHook is a diffBranchWork that calls hook during the diff read.
+type readHook struct {
+	*diffBranchWork
+	hook func()
+}
+
+func (h *readHook) BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error) {
+	h.hook()
+	return h.diffBranchWork.BranchFiles(ctx, p, tree, branch)
+}
+
+// see SCENARIOS SC-51
+func TestScopeHolderReportedPRSC51(t *testing.T) {
+	gated := func(r *mergeRig, run model.Run) {
+		r.reportPR(run, prNumber)
+		r.until(r.taskIn("b1", model.TaskGating))
+	}
+	asked := func(r *mergeRig, run model.Run) {
+		r.reportPR(run, prNumber)
+		r.until(r.taskIn("b1", model.TaskNeedsOwner))
+	}
+	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"}
+	noAttrs := func(r *mergeRig) {
+		r.sql(`UPDATE events SET attrs = '' WHERE detail = '` + string(model.ResultDonePR) + `'`)
+	}
+	event := func(r *mergeRig, ev model.Event) {
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.AppendEvent(ctx, ev)
+			return err
+		})
+	}
+	own := headViews{prNumber: headBranch}
+	cases := []struct {
+		name string
+		// branch is b1's; the gate reads PR prNumber on headBranch.
+		branch string
+		views  PRViews
+		act    func(r *mergeRig, run model.Run)
+		widens bool
+	}{
+		{"SC-51_a_pr_on_the_branch_of_the_holder_widens", headBranch, own, gated, true},
+		{"SC-51_a_pr_on_a_foreign_head_is_unreadable", oldBranch, own, asked, false},
+		{"SC-51_a_pr_whose_head_the_forge_does_not_answer_is_unreadable", headBranch, headViews{}, gated, false},
+		{"SC-51_a_pr_of_a_fork_is_unreadable", headBranch, forkViews{own}, gated, false},
+		{"SC-51_no_pr_reader_is_unreadable", headBranch, nil, gated, false},
+		{"SC-51_a_foreign_pr_a_later_report_replaced_is_unreadable", oldBranch, own,
+			func(r *mergeRig, run model.Run) {
+				asked(r, run)
+				r.report(run, blocked)
+			}, false},
+		{"SC-51_a_late_done_pr_on_another_head_is_unreadable", headBranch, headViews{prNumber: headBranch, otherPR: oldBranch},
+			func(r *mergeRig, run model.Run) {
+				gated(r, run)
+				rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
+				err := rep.Report(r.t.Context(), run.ID, string(run.Token), model.Result{Kind: model.ResultDonePR, PR: otherPR})
+				if !errors.Is(err, report.ErrResultStands) {
+					r.t.Fatalf("second report = %v, want %v", err, report.ErrResultStands)
+				}
+			}, false},
+		{"SC-51_an_old_report_event_without_its_pr_takes_the_result_of_the_run", headBranch, own,
+			func(r *mergeRig, run model.Run) {
+				gated(r, run)
+				noAttrs(r)
+			}, true},
+		{"SC-51_an_old_report_event_without_its_pr_that_was_replaced_is_unreadable", oldBranch, headViews{},
+			func(r *mergeRig, run model.Run) {
+				asked(r, run)
+				r.report(run, blocked)
+				noAttrs(r)
+			}, false},
+		{"SC-51_a_repeated_report_event_without_a_pr_widens", headBranch, own,
+			func(r *mergeRig, run model.Run) {
+				gated(r, run)
+				event(r, model.Event{Type: model.EventResultReported, Project: projAlpha, TaskID: "b1", RunID: run.ID,
+					Detail: string(model.ResultDonePR)})
+			}, true},
+		{"SC-51_a_done_pr_refused_for_its_description_is_unreadable", headBranch, own,
+			func(r *mergeRig, run model.Run) {
+				event(r, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "b1", RunID: run.ID,
+					Detail: "refused", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}})
+			}, false},
+		{"SC-51_a_done_pr_accepted_after_its_refusal_widens", headBranch, own,
+			func(r *mergeRig, run model.Run) {
+				event(r, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "b1", RunID: run.ID,
+					Detail: "refused", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}})
+				gated(r, run)
+			}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, run := prHolderRig(t, tc.branch, tc.views, nil)
+			tc.act(r, r.run(RunID("b1", 1)))
+			r.askScope(run, []string{globFile})
+			r.checkWeighed(tc.widens)
+		})
+	}
+
+	t.Run("SC-51_a_pr_reported_while_the_diff_is_read_is_unreadable", func(t *testing.T) {
+		var r *mergeRig
+		r, run := prHolderRig(t, oldBranch, own, func() {
+			err := r.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetRunResult(ctx, RunID("b1", 1), donePR)
+			})
+			if err != nil {
+				t.Errorf("report done_pr: %v", err)
+			}
+		})
+		r.askScope(run, []string{globFile})
+		r.checkWeighed(false)
+	})
+}
+
+// prHolderRig is globRig with b1 on branch and holding configGlob, a gate that reads PR prNumber pending on
+// headBranch, and views; onDiff, when set, runs during each diff read.
+func prHolderRig(t *testing.T, branch string, views PRViews, onDiff func()) (*mergeRig, model.Run) {
+	t.Helper()
+	r, run := globRig(t, widenConfig(), []string{configGlob}, func(r *mergeRig, w *diffBranchWork) {
+		r.f.answer(pendingPR())
+		if views != nil {
+			r.prs = views
+		}
+		if onDiff != nil {
+			r.branches = &readHook{diffBranchWork: w, hook: onDiff}
+		}
+	})
+	r.sql(`UPDATE tasks SET branch = '` + branch + `' WHERE id = 'b1'`)
+	return r, run
+}
+
+// reportPR reports done_pr for pr as run's worker does.
+func (r *mergeRig) reportPR(run model.Run, pr int) {
+	r.t.Helper()
+	rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
+	if err := rep.Report(r.t.Context(), run.ID, string(run.Token), model.Result{Kind: model.ResultDonePR, PR: pr}); err != nil {
+		r.t.Fatalf("report done_pr #%d: %v", pr, err)
+	}
+}
+
+// checkWeighed checks that fanind widened a1 by globFile, or refused its question as unreadable.
+func (r *mergeRig) checkWeighed(widens bool) {
+	r.t.Helper()
+	if widens {
+		r.until(r.hasEvent("a1", model.EventScopeWidened))
+		return
+	}
+	r.checkLeftOpen(scope.RefusedUnreadable)
+	r.checkRule(scope.RefusedUnreadable)
 }
