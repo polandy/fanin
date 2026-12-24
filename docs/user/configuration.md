@@ -294,7 +294,7 @@ number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The 
 host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 The same probe reads the host's load: cores, 1-minute load, memory, swap-out, CPU ticks (Linux only) and the free and
-total bytes of the filesystems of `workdir` and of each project's worktree dir. Nothing is configured, and no start is
+total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. Nothing is configured, and no start is
 held on these numbers yet. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
 

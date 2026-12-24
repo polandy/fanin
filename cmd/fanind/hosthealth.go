@@ -28,7 +28,7 @@ func healthHosts(cfg config.Config) []hosthealth.Host {
 func hostDisks(cfg config.Config, host string) []string {
 	disks := []string{cfg.Hosts[host].Workdir}
 	for _, p := range cfg.Projects {
-		if p.Loop != config.LoopFanin || p.Host != host {
+		if !slices.Contains(p.RemoteHosts(), host) {
 			continue
 		}
 		disks = append(disks, path.Dir(p.TreeRoot()))

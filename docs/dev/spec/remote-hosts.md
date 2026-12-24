@@ -397,7 +397,7 @@ order, so the note does not say older. A change of the note alone appends no eve
 `load` is the host's [load reading](placement.md#the-reading) (LD-5, LD-11). It changes no host state.
 
 - `--disk` (repeatable) names a filesystem to measure: the host's `workdir` and the worktree dir of each of its
-  `loop: fanin` projects (`worktree_dir`, else the checkout's parent).
+  `loop: fanin` projects that list the host (`worktree_dir`, else the checkout's parent).
 - A `fanin` below protocol 2 refuses an unknown flag. `fanind` sends `--disk` only when the host's last answer carried
   protocol 2 or higher; the first probe of a host and every probe of an older one send `--url` alone. So an older host
   stays `up` without a load, and a new one has its disk fields from the second probe.
