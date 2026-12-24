@@ -2,6 +2,7 @@ package review
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -125,7 +126,7 @@ func checkBlocker(b model.Blocker) error {
 		return fmt.Errorf("id %q, want letters, digits, . _ - and at most 32 characters", b.ID)
 	case !slices.Contains(model.AllBlockerClasses, b.Class):
 		return fmt.Errorf("class %q, want one of %v", b.Class, model.AllBlockerClasses)
-	case !slices.Contains(model.AllBlockerStatuses, b.Status):
+	case b.Status != model.BlockerMinor && !slices.Contains(model.AllBlockerStatuses, b.Status):
 		return fmt.Errorf("status %q, want one of %v", b.Status, model.AllBlockerStatuses)
 	case strings.TrimSpace(b.Summary) == "":
 		return fmt.Errorf("no summary")
@@ -162,8 +163,8 @@ func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 			"each done or open", missing)}
 	case len(minor) > 0:
 		return unreadableError{reason: fmt.Sprintf("has the open blockers %v without an `impact` the blocking rule "+
-			"names, want one of %v; give each its impact, or when none fits it is minor: take it out of the block, name "+
-			"it in the comment and set the verdict by the blockers that remain", minor, model.AllBlockingImpacts)}
+			"names, want one of %v; give each its impact and set the verdict by the blockers that remain open", minor,
+			model.AllBlockingImpacts)}
 	case verdict == NotReady && !standing:
 		return unreadableError{reason: "is Not ready without an open must-fix, critical, owner-decision or description blocker " +
 			"that has an id"}
@@ -216,13 +217,18 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	return b.String()
 }
 
-// readBlockers parses the blockers of a comment with verdict and checks them against the ledger the review was given.
-func readBlockers(body string, verdict Verdict, ledger []model.Blocker) ([]model.Blocker, error) {
-	blockers, err := ParseBlockers(body, verdict == NotReady || openLedger(ledger))
+// readBlockers parses the blockers of a comment with verdict and checks them against the blockers the first answer
+// held, none on the first try, and the ledger the review was given.
+func readBlockers(ctx context.Context, req Request, body string, verdict Verdict, held []model.Blocker) (
+	[]model.Blocker, error) {
+	blockers, err := ParseBlockers(body, verdict == NotReady || openLedger(req.Ledger) || len(held) > 0)
 	if err != nil || blockers == nil {
 		return blockers, err
 	}
-	return blockers, checkLedger(verdict, blockers, ledger)
+	if blockers, err = settleHeld(ctx, req, held, blockers); err != nil {
+		return nil, err
+	}
+	return blockers, checkLedger(verdict, blockers, req.Ledger)
 }
 
 // Waiver is one owner decision on the task: a question and the owner's answer.

@@ -84,6 +84,9 @@ const (
 	BlockerDone BlockerStatus = "done"
 	// BlockerAccepted is a blocker the owner accepted as it is; no review reopens it (SCENARIOS OC-50).
 	BlockerAccepted BlockerStatus = "accepted"
+	// BlockerMinor downgrades a blocker without a kind in the answer to a correction note; the review drops the entry
+	// after its check, so no ledger holds it (SCENARIOS OC-73).
+	BlockerMinor BlockerStatus = "minor"
 )
 
 // The option labels of a blocker question (SCENARIOS OC-29, OC-50).

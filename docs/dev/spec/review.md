@@ -84,13 +84,29 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
 
 - **Kinds.** Each kind is a `model.BlockerImpact` (`model.AllBlockingImpacts`, `Blocks()`). An open `must-fix`,
   `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
-  comment unreadable: one retry tells the reviewer to name the kind or to drop the finding to minor, then
-  `review.ErrUnreadable`. fanind never turns such a review into a ready one.
+  comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
+  a ready one.
+- **The retry keeps the first answer's blockers.** Whatever made the first answer unreadable, its open blockers that
+  make a review not ready are held (`internal/review/retry.go`), those with a kind too: they are logged and the
+  correction note names each. The second answer must list each again under the same ID as an open blocker, a critical
+  one as critical. A held blocker that is left out, `done` or turned into a `follow-up` makes the review
+  `review.ErrUnreadable`, whatever the verdict; the error and the log name it.
+- **Downgrade to minor.** Only a held blocker without a kind may become minor, and only by its own entry with
+  `"status": "minor"` (`model.BlockerMinor`). It is logged and taken out of the result, so no ledger holds it. A
+  `critical` blocker, one whose impact names security, one with a kind, an `owner-decision` and one of the stored
+  ledger cannot be downgraded. A first answer cannot use the status. A first answer whose blocker block does not
+  parse holds nothing.
 - **Exempt from the kind:** an `owner-decision` blocker, a blocker the stored ledger already knows (it may predate the
   kinds), a `done` one, and `fanind-decision-spec`, a requirement fanind checks itself (OC-52).
 - **Minor findings** stand in the comment. They never block and never queue a task. The review nudge asks the worker to
   fix every blocker and, in the same round, the minor findings the comment names; without a blocker there is no round
   and they are dropped.
+- **Late findings.** From round 2 on a new blocker that is not in the fix diff, not critical and quotes no project rule
+  becomes a follow-up (`ledger.Apply`), whatever its kind. Only the kinds `wrong-behaviour`, `data-loss` and
+  `security` queue a task (`model.AllBlockerImpacts`). So such a late `weakened-guard`, `untested-behaviour` or
+  `wrong-user-docs` finding neither blocks nor queues a task; it stays in the ledger as a follow-up.
+- **opencode reviews** return no `fanin-blockers` block. There the kinds are prompt text only: fanind reads the verdict
+  and checks no kind, and the correction retry holds no blockers.
 - **Precedence.** `prompt.BlockingRuleWins` follows the rule in the review prompts: a project's own review skill,
   `CLAUDE.md` or guideline that blocks on more loses. The project's repo is not changed.
 - **Unchanged:** the gate's own checks (CI, a review of the current head, the guard check, scope, the owner's go) and
@@ -139,8 +155,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `review.LogMax` bytes on a character boundary. Then the render files (below). Then, only for a project with
   `verify_run`, the **feature map upkeep** list (VF-41): `featuremap.TouchedWithoutUpdate` over the PR's files and the
   skill's `features/*.md` on the head, so the features whose `paths` changed while no feature file of the skill did.
-  fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
-  unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
+  fanind computes it, not the model. The prompt tells the review to name those features as a minor
+  finding (OC-73) unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
   prompt as before (VF-42).
 - **Commits, oldest first** (OC-60): first,
   `git log --reverse --first-parent --diff-merges=off --name-only origin/<base>..<head>`, so the PR's own commits in
