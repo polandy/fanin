@@ -19,28 +19,26 @@ func consumePauseOf(ctx context.Context, tx *store.Tx, p config.Project, task mo
 // fillPausedLane starts the one expedited fix-lane task a paused project may run; the pause stays in force for every
 // other task and no outcome of the fix task lifts it.
 func (s *Scheduler) fillPausedLane(ctx context.Context, p config.Project) error {
-	load, err := s.load(ctx, p)
-	if err != nil {
-		return err
+	for {
+		load, err := s.load(ctx, p)
+		if err != nil {
+			return err
+		}
+		if err := s.reserveReturns(ctx, p, &load); err != nil {
+			return err
+		}
+		slot := load.free(p.MaxParallel + laneSlots(p))
+		if slot == 0 {
+			return nil
+		}
+		task, ok, err := s.pickInOrder(ctx, p, s.pausedLaneTask)
+		if err != nil || !ok {
+			return err
+		}
+		if started, err := s.startPicked(ctx, p, task, slot, load.taken, laneStartNote); err != nil || started {
+			return err
+		}
 	}
-	if err := s.reserveReturns(ctx, p, &load); err != nil {
-		return err
-	}
-	slot := load.free(p.MaxParallel + laneSlots(p))
-	if slot == 0 {
-		return nil
-	}
-	task, ok, err := s.pickInOrder(ctx, p, s.pausedLaneTask)
-	if err != nil || !ok {
-		return err
-	}
-	if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
-		return err
-	}
-	if err := s.begin(ctx, p, task, slot, load.taken); err != nil {
-		return err
-	}
-	return s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil)
 }
 
 // pausedLaneTask is fixLaneTask while no other task holds the lane.
