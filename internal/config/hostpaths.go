@@ -10,6 +10,8 @@ import (
 const (
 	keyWorktreeDir = "worktree_dir"
 	ptrHostPaths   = "/host_paths"
+	// ruleHostPaths is a host_paths entry of a host the project does not list.
+	ruleHostPaths = "host-paths-listed"
 )
 
 // HostDirs are the clone and the worktree directory of a project on one host; an empty one is the project's own.
