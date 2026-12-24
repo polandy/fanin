@@ -614,6 +614,8 @@ func TestPhaseOf(t *testing.T) {
 			wait: model.WaitPredecessor, livePred: true}, "", time.Time{}},
 		{"WD-28_a_wait_behind_a_live_holder_has_no_budget", budgetFacts{task: task(model.TaskQueued),
 			wait: model.WaitActivePR, livePred: true}, "", time.Time{}},
+		{"WD-38_a_wait_behind_a_dead_holder_counts_from_its_state_change", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitActivePR, waitAt: at(2), predAt: at(7)}, model.PhaseQueuedBlocked, at(7)},
 		{"WD-28_the_parked_ceiling_keeps_the_clock_running", budgetFacts{task: task(model.TaskQueued),
 			wait: model.WaitParkedCeiling, livePred: true}, model.PhaseQueuedBlocked, at(0)},
 		{"WD-28_a_dead_predecessor_counts_from_its_state_change", budgetFacts{task: task(model.TaskQueued),

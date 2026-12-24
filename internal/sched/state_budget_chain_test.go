@@ -2,6 +2,9 @@ package sched
 
 import (
 	"context"
+	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,6 +41,58 @@ func (r *budgetRig) budgetAsked() []model.TaskID {
 		out = append(out, model.TaskID(q.TaskID))
 	}
 	return out
+}
+
+// move sets the state of id and syncs its events.
+func (r *budgetRig) move(id model.TaskID, st model.TaskState) {
+	r.h.t.Helper()
+	r.do(func(ctx context.Context, tx *store.Tx) error { return tx.SetTaskState(ctx, id, st, "test") })
+}
+
+// supersede replaces old by a new task in one transaction, as fanin task supersede does.
+func (r *budgetRig) supersede(old, by model.TaskID) {
+	r.h.t.Helper()
+	r.h.addTask(ownerTask(by))
+	r.do(func(ctx context.Context, tx *store.Tx) error { return owner.SupersedeTx(ctx, tx, old, by, "test") })
+}
+
+// serialRig is a budgetRig of a strictly serial project whose task h0 holds a PR in state.
+func serialRig(t *testing.T, state model.TaskState) *budgetRig {
+	t.Helper()
+	r := newBudgetRig(t)
+	r.h.cfg.Projects[0].Serial = true
+	r.restart()
+	r.h.seedOpenPR("h0", state)
+	r.sync()
+	return r
+}
+
+// wantAsked checks that exactly the tasks want have an open budget question.
+func (r *budgetRig) wantAsked(want ...model.TaskID) {
+	r.h.t.Helper()
+	got := r.budgetAsked()
+	if len(got) != len(want) {
+		r.h.t.Fatalf("budget questions for %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			r.h.t.Fatalf("budget questions for %v, want %v", got, want)
+		}
+	}
+}
+
+// wantNamed checks that the only budget question holds every part.
+func (r *budgetRig) wantNamed(parts ...string) {
+	r.h.t.Helper()
+	qs := r.questions()
+	if len(qs) != 1 {
+		r.h.t.Fatalf("budget questions = %d, want 1", len(qs))
+	}
+	for _, p := range parts {
+		if !strings.Contains(qs[0].Question, p) {
+			r.h.t.Errorf("question %q does not name %q", qs[0].Question, p)
+		}
+	}
 }
 
 // see SCENARIOS WD-28: a wait behind a live predecessor is planned; only the chain head carries a budget.
@@ -157,5 +212,281 @@ func TestStateBudgetChain(t *testing.T) {
 		if n := len(r.exceeded()); n != 2 {
 			t.Errorf("budget_exceeded = %d, want 2: the release is progress", n)
 		}
+	})
+}
+
+// see SCENARIOS WD-38: the queued_blocked budget runs only when nothing the waiter waits on moves.
+func TestStateBudgetWaitChain(t *testing.T) {
+	t.Run("WD-38_a_running_blocker_keeps_the_waiter_silent_past_24h", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask(budgetTask))
+		r.sync()
+		r.state(model.TaskRunning)
+		r.runTo(model.RunWorking, model.RunReported)
+		if r.due().IsZero() {
+			t.Fatal("no state_budget of the blocker, want its own budget armed")
+		}
+		r.queuedAfter("c1", budgetTask, model.WaitPredecessor)
+		r.at(72 * time.Hour)
+		if due := r.h.timers("c1")[TimerStateBudget]; !due.IsZero() {
+			t.Errorf("state_budget of c1 armed at %v, want none", due)
+		}
+		if got := r.budgetAsked(); slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want none for c1", got)
+		}
+	})
+
+	t.Run("WD-38_a_failed_predecessor_superseded_by_a_running_task_is_silent", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.sync()
+		r.move("x0", model.TaskRunning)
+		r.move("x0", model.TaskFailed)
+		r.supersede("x0", "x1")
+		r.move("x1", model.TaskRunning)
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		r.at(72 * time.Hour)
+		r.wantAsked()
+	})
+
+	t.Run("WD-38_superseding_it_later_re_arms_the_waiter", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.sync()
+		r.move("x0", model.TaskRunning)
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		r.at(time.Hour)
+		r.move("x0", model.TaskFailed)
+		if r.h.timers("c1")[TimerStateBudget].IsZero() {
+			t.Fatal("no state_budget of c1 behind the failed x0, want one armed")
+		}
+		r.at(2 * time.Hour)
+		r.supersede("x0", "x1")
+		if due := r.h.timers("c1")[TimerStateBudget]; !due.IsZero() {
+			t.Errorf("state_budget of c1 armed at %v after the supersede, want none", due)
+		}
+		r.at(72 * time.Hour)
+		r.wantAsked()
+	})
+
+	t.Run("WD-38_a_chain_where_nothing_moves_asks_exactly_once_and_names_the_stuck_end", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.sync()
+		r.move("x0", model.TaskRunning)
+		r.move("x0", model.TaskFailed)
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		r.queuedAfter("c2", "c1", model.WaitPredecessor)
+		r.at(96 * time.Hour)
+		r.wantAsked("c1")
+		r.wantNamed("Task c1", "It waits on x0, which is failed.")
+	})
+
+	t.Run("WD-38_an_unknown_predecessor_is_named_as_unknown", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.queuedAfter("c1", "ghost", model.WaitPredecessor)
+		r.at(24 * time.Hour)
+		r.wantNamed("It waits on ghost, which is unknown.")
+	})
+
+	t.Run("WD-38_an_active_pr_wait_behind_a_gating_holder_is_silent", func(t *testing.T) {
+		r := serialRig(t, model.TaskGating)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.at(72 * time.Hour)
+		if due := r.h.timers("c1")[TimerStateBudget]; !due.IsZero() {
+			t.Errorf("state_budget of c1 armed at %v, want none", due)
+		}
+		if got := r.budgetAsked(); slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want none for c1", got)
+		}
+	})
+
+	t.Run("WD-38_behind_a_paused_holder_the_question_names_it", func(t *testing.T) {
+		r := serialRig(t, model.TaskGating)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.at(time.Minute)
+		r.move("h0", model.TaskPaused)
+		if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(24*time.Hour+time.Minute); !got.Equal(want) {
+			t.Fatalf("state_budget of c1 due = %v, want %v: a day after h0 paused", got, want)
+		}
+		r.at(24*time.Hour + time.Minute)
+		r.wantAsked("c1")
+		r.wantNamed("It waits on h0, which is paused.")
+	})
+
+	t.Run("WD-38_behind_one_live_and_one_paused_holder_is_silent", func(t *testing.T) {
+		r := serialRig(t, model.TaskPaused)
+		r.h.seedOpenPRAt("h1", model.TaskGating, 2)
+		r.sync()
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.at(72 * time.Hour)
+		if due := r.h.timers("c1")[TimerStateBudget]; !due.IsZero() {
+			t.Errorf("state_budget of c1 armed at %v, want none", due)
+		}
+		if got := r.budgetAsked(); slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want none for c1", got)
+		}
+	})
+
+	t.Run("WD-38_without_a_holder_the_clock_runs", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.at(24 * time.Hour)
+		r.wantAsked("c1")
+		if q := r.questions()[0].Question; strings.Contains(q, "It waits on") {
+			t.Errorf("question %q names a task, want none", q)
+		}
+	})
+
+	t.Run("WD-38_a_parked_ceiling_wait_still_asks", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("r0"))
+		r.sync()
+		r.move("r0", model.TaskRunning)
+		r.queuedAfter("c1", "r0", model.WaitParkedCeiling)
+		r.at(24 * time.Hour)
+		r.wantAsked("c1")
+	})
+
+	t.Run("WD-38_a_reopened_store_keeps_the_deadline", func(t *testing.T) {
+		r := serialRig(t, model.TaskPaused)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		due := r.h.timers("c1")[TimerStateBudget]
+		if want := epoch.Add(24 * time.Hour); !due.Equal(want) {
+			t.Fatalf("state_budget of c1 due = %v, want %v", due, want)
+		}
+		r.at(10 * time.Hour)
+		st, err := store.Open(t.Context(), r.h.path, r.h.clk, store.WithoutSync())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := st.Close(); err != nil {
+				t.Error(err)
+			}
+		})
+		r.h.st = st
+		r.h.withOwner()
+		r.restart()
+		if got := r.h.timers("c1")[TimerStateBudget]; !got.Equal(due) {
+			t.Fatalf("state_budget of c1 due = %v after the reopen, want %v", got, due)
+		}
+		r.at(24 * time.Hour)
+		r.wantAsked("c1")
+	})
+
+	t.Run("WD-38_a_cyclic_chain_is_an_error_and_asks_nothing", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.h.addTask(ownerTask("x1"))
+		r.sync()
+		for _, id := range []model.TaskID{"x0", "x1"} {
+			r.move(id, model.TaskRunning)
+			r.move(id, model.TaskFailed)
+		}
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		r.h.sql(`UPDATE tasks SET superseded_by = 'x1' WHERE id = 'x0'`)
+		r.h.sql(`UPDATE tasks SET superseded_by = 'x0' WHERE id = 'x1'`)
+		tm := store.Timer{Project: projAlpha, TaskID: "c1", Kind: TimerStateBudget}
+		if err := r.s.fireStateBudget(t.Context(), r.h.cfg.Projects[0], tm); !errors.Is(err, model.ErrSupersedeCycle) {
+			t.Errorf("fireStateBudget = %v, want %v", err, model.ErrSupersedeCycle)
+		}
+		if err := r.s.budgetOnEvent(t.Context(), model.Event{Type: model.EventTaskState, Project: projAlpha,
+			TaskID: "c1"}); err != nil {
+			t.Fatalf("budgetOnEvent = %v, want the arm owed", err)
+		}
+		if !r.s.budgets.owed["c1"] {
+			t.Errorf("owed budgets = %v, want c1", r.s.budgets.owed)
+		}
+		r.wantAsked()
+	})
+}
+
+// see SCENARIOS WD-38: whichever read of the chain fails, the pass fails and the owner is not asked.
+func TestStateBudgetUnreadableChain(t *testing.T) {
+	rig := func(t *testing.T) (*budgetRig, *queryFault) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.State = testStateBudgets
+		cfg.Projects[0].Serial = true
+		h, q := queryFaulted(t, cfg)
+		h.withOwner()
+		r := &budgetRig{h: h}
+		r.restart()
+		return r, q
+	}
+	const maxReads = 200
+	// sweep fails the n-th read of the due budget of id for every n; the pass without a fault asks for id.
+	sweep := func(t *testing.T, r *budgetRig, q *queryFault, id model.TaskID) {
+		t.Helper()
+		r.h.clk.Advance(48 * time.Hour)
+		tm := store.Timer{Project: projAlpha, TaskID: id, Kind: TimerStateBudget}
+		for n := range maxReads {
+			q.set("SELECT", n)
+			err := r.s.fireStateBudget(t.Context(), r.h.cfg.Projects[0], tm)
+			q.set("", 0)
+			if err == nil {
+				if n == 0 {
+					t.Fatal("no read failed, want the chain read")
+				}
+				r.wantAsked(id)
+				return
+			}
+			if !errors.Is(err, errStoreFault) {
+				t.Fatalf("read %d: fireStateBudget = %v, want the store fault", n, err)
+			}
+			r.wantAsked()
+		}
+		t.Fatalf("fireStateBudget still fails after %d reads", maxReads)
+	}
+
+	t.Run("WD-38_a_failed_read_behind_a_paused_holder_is_an_error_and_asks_nothing", func(t *testing.T) {
+		r, q := rig(t)
+		r.h.seedOpenPR("h0", model.TaskPaused)
+		r.sync()
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		sweep(t, r, q, "c1")
+	})
+
+	t.Run("WD-38_a_failed_read_behind_a_superseded_task_is_an_error_and_asks_nothing", func(t *testing.T) {
+		r, q := rig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.h.addTask(ownerTask("x1"))
+		r.h.sql(`UPDATE tasks SET state = 'failed', superseded_by = 'x1' WHERE id = 'x0'`)
+		r.h.sql(`UPDATE tasks SET state = 'failed' WHERE id = 'x1'`)
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		sweep(t, r, q, "c1")
+	})
+
+	t.Run("WD-38_unreadable_waiters_are_armed_by_the_next_pass", func(t *testing.T) {
+		r, q := rig(t)
+		r.h.seedOpenPR("h0", model.TaskRunning)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'h0'`)
+		ev := model.Event{Type: model.EventTaskState, Project: projAlpha, TaskID: "h0"}
+		want := epoch.Add(24 * time.Hour)
+		for n := range maxReads {
+			r.h.sql(`DELETE FROM timers`)
+			r.s.budgets = budgetPass{started: true}
+			q.set("SELECT", n)
+			err := r.s.budgetOnEvent(t.Context(), ev)
+			q.set("", 0)
+			if err != nil {
+				t.Fatalf("read %d: budgetOnEvent = %v, want the arm owed", n, err)
+			}
+			clean := r.s.budgets.started && len(r.s.budgets.owed) == 0
+			if err := r.s.payBudgets(t.Context()); err != nil {
+				t.Fatalf("read %d: payBudgets = %v", n, err)
+			}
+			if got := r.h.timers("c1")[TimerStateBudget]; !got.Equal(want) {
+				t.Fatalf("read %d: state_budget of c1 due = %v, want %v", n, got, want)
+			}
+			if clean {
+				if n == 0 {
+					t.Fatal("no read failed, want an owed arm")
+				}
+				return
+			}
+		}
+		t.Fatalf("the arm is still owed after %d reads", maxReads)
 	})
 }
