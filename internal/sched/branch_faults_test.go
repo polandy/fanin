@@ -108,6 +108,10 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error { return h.s.reconcile(ctx, "a1") }, readTaskA1},
 		{"runs_fail_a_cancel", nil, runsQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.cancelled(ctx, h.alpha(), "a1") }, "runs of cancelled task a1"},
+		{"runs_fail_the_green_note_of_a_fix_task", addLaneTask, runsQuery, 0,
+			func(h *harness, ctx context.Context) error {
+				return h.s.tellFixGreen(ctx, h.alpha(), model.Hold{FixTask: "l1"})
+			}, "read the runs of l1"},
 		{"ready_tasks_fail_the_fix_lane_pick", addForeignWait, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			failReady},
