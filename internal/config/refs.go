@@ -72,6 +72,9 @@ func (t tree) checkRefs(c Config) error {
 				c.Picker.Kind, "list it under the kind's models")
 		}
 	}
+	if err := checkStatedLabels(t.path(fileFanin), "/local_labels", c.LocalLabels); err != nil {
+		return err
+	}
 	if err := c.checkHostKeys(t.path(fileHosts)); err != nil {
 		return err
 	}
@@ -142,15 +145,7 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := checkLanes(path, p); err != nil {
 		return err
 	}
-	if _, ok := c.Hosts[p.Host]; !ok && p.Host != HostLocal {
-		return refErr(path, "/host", p.Host, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
-			"add it to "+fileHosts+" or use "+HostLocal)
-	}
-	if c.Hosts[p.Host].Observe {
-		return refErr(path, "/host", p.Host, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
-			"use another host or drop observe from "+p.Host)
-	}
-	if err := c.checkRemoteHost(path, p); err != nil {
+	if err := c.checkProjectHosts(path, p); err != nil {
 		return err
 	}
 	if _, ok := c.Forges[p.Forge]; !ok {
@@ -218,6 +213,27 @@ func (c Config) checkProject(path string, p Project) error {
 			"use one of its models in "+fileWorkerKinds)
 	}
 	return nil
+}
+
+// checkProjectHosts checks the hosts p lists and what p needs of them.
+func (c Config) checkProjectHosts(path string, p Project) error {
+	for _, h := range p.HostNames() {
+		if _, ok := c.Hosts[h]; !ok && h != HostLocal {
+			return refErr(path, c.hostPointer(path, p, h), h, ruleHostKnown, "neither "+HostLocal+" nor a host of "+fileHosts,
+				"add it to "+fileHosts+" or use "+HostLocal)
+		}
+		if c.Hosts[h].Observe {
+			return refErr(path, c.hostPointer(path, p, h), h, ruleHostObserve, "an observe-only host of "+fileHosts+", shown in the fleet view only",
+				"use another host or drop observe from "+h)
+		}
+	}
+	if err := c.checkRemoteHost(path, p); err != nil {
+		return err
+	}
+	if err := c.checkMirrorDirs(path, p); err != nil {
+		return err
+	}
+	return c.checkNeeds(path, p)
 }
 
 // checkRuntimeKind refuses an opencode worker kind or fallback on a project whose workers run on hc.

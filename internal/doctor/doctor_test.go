@@ -136,7 +136,7 @@ func TestDoctor(t *testing.T) {
 	t.Run("OB-3_a_healthy_setup_is_ok_in_every_row", func(t *testing.T) {
 		res := run(t, writeConfig(t, nil), healthy(), env)
 		for _, r := range res {
-			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken) && r.Status == doctor.Skip {
+			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken || r.Check == doctor.CheckHostToolchain) && r.Status == doctor.Skip {
 				continue
 			}
 			if r.Status != doctor.OK {
