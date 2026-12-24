@@ -80,7 +80,10 @@ The host holds no forge credential and no git credential, and the remote clone h
    `+` or `-`, or holds `:`, whitespace, `..` or a glob character is `ErrRefused` before any command runs, so no
    refspec can write `refs/heads` and a checked-out branch is never touched. Every failure wraps `mirror.ErrFeed`
    (with `ErrHostUnreachable` when the host is down), names the host and the fix, and fails the spawn before any
-   worktree is prepared. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
+   worktree is prepared. When the fetch fails for another cause than the network, the feed asks origin for each
+   `branch` (`git ls-remote --exit-code`); one origin says it lacks makes the error `worktree.ErrBranchMissing` too, so
+   the task starts fresh as SP-41 says. A network error of that question is wrapped, so the spawn is retried (SP-32);
+   any other failure to ask leaves the fetch error. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
    The forge repo of a remote project is read from the mirror's `origin` (`git -C <mirror> remote get-url origin`),
    not from the host's clone, which has none.
 3. `Prepare` then runs `git worktree add -b <branch> <path> origin/<base>` on the host with no `git fetch`
