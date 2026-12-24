@@ -1,0 +1,62 @@
+package main
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hosthealth"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/storetest"
+)
+
+func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
+	cfg := config.Config{
+		Hosts: map[string]config.Host{
+			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/w", TunnelPort: 7421},
+			"w2": {Name: "w2", Address: "orch.example.org", Observe: true},
+		},
+		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}},
+	}
+	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421}}
+	if d := cmp.Diff(want, healthHosts(cfg)); d != "" {
+		t.Fatalf("probed hosts (-want +got):\n%s", d)
+	}
+	clk := clock.NewManual(time.Unix(0, 0))
+	m := newHostHealth(cfg, storetest.Open(t, clk), slog.New(slog.DiscardHandler), deps{clock: clk})
+	if h, ok := m.Health("w1"); !ok || h.State != model.HostUnreachable {
+		t.Errorf("health of w1 = %+v, %v, want unreachable before the first probe", h, ok)
+	}
+	if _, ok := m.Health("w2"); ok {
+		t.Error("an observed host is probed")
+	}
+}
+
+func TestRH28ChangeAppendsOneHostStateEvent(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.Open(t, clock.NewManual(time.Unix(0, 0)))
+	c := hosthealth.Change{Host: "w1", From: model.HostUp, To: model.HostTunnelDown, Cause: "refused"}
+	if err := recordHostState(st)(ctx, c); err != nil {
+		t.Fatalf("record: %v", err)
+	}
+	evs, err := st.EventsAfter(ctx, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evs) != 1 || evs[0].Type != model.EventHostState || evs[0].Detail != "w1: up -> tunnel_down: refused" {
+		t.Fatalf("events = %+v, want one host_state", evs)
+	}
+	want := model.Attrs{model.AttrHost: "w1", model.AttrHostWas: "up", model.AttrHostState: "tunnel_down"}
+	if d := cmp.Diff(want, evs[0].Attrs); d != "" {
+		t.Errorf("attrs (-want +got):\n%s", d)
+	}
+	c.To = "gone"
+	if err := recordHostState(st)(ctx, c); err == nil {
+		t.Error("an unknown state was recorded")
+	}
+}

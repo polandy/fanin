@@ -256,6 +256,10 @@ kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-n
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
 
+`fanind` probes such a host every 30 s over ssh with `<fanin_path> host-probe` and shows its state in `fanin status`
+and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (install `fanind`'s own `fanin` build at
+`fanin_path`). No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
+
 ```yaml
 forges:
   github:

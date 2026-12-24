@@ -239,9 +239,15 @@ func (s *Scheduler) fireQuotaResume(ctx context.Context, p config.Project, t sto
 }
 
 // deferNudge keeps a nudge due while the backoff lasts for the reset, where it is sent and counted in place of
-// the resume nudge; it reports whether it did (SCENARIOS GH-66).
+// the resume nudge; a host that is not up holds the nudge first (RH-31). It reports whether it did (SCENARIOS GH-66).
 func (s *Scheduler) deferNudge(ctx context.Context, p config.Project, run model.Run, name prompt.Name,
 	send func(context.Context) error) (bool, error) {
+	held, err := s.holdForHost(ctx, p, run, "nudge "+string(name), func(ctx context.Context, _ config.Project) error {
+		return send(ctx)
+	})
+	if err != nil || held {
+		return held, err
+	}
 	until, active := s.quotaUntil()
 	if !active || name == prompt.NudgeQuotaResumed {
 		return false, nil
