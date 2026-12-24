@@ -849,7 +849,9 @@ counts; its question recommends `Wait`, never a re-run, which would only add to 
 
 A budget does not count while the task only waits for fanind: a drain that refuses its next step, a verify of its
 reported run, or a fix round of a red PR waiting for a worker slot. You get no budget question and no `stalled`
-question then, and `fanin why` names the wait. Afterwards the budget starts anew. The wait is bounded: a drain holds
+question then, and `fanin why` names the wait. After a drain the short budgets
+(reported run, gate read, review start, red CI) start anew; the 24-hour queued wait is not restarted. A verify or slot
+wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
 ## Stuck reviews and the arbiter

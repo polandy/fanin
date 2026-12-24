@@ -385,7 +385,8 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-35**
 - Given: a running task whose latest run reported while fanind's verify of that run is in flight.
 - Then: the `reported` budget does not count and the task has the driver `verify`; `fanin why` answers `lease` and names the verify.
-  Once the call ends the budget starts anew. A verify still in flight `push_verify_timeout` after the report counts
+  Once the call ends, a budget that was
+  due while it ran starts anew from the last look that held it; one not yet due keeps its old due time. A verify still in flight `push_verify_timeout` after the report counts
   from the report, so the owner is asked.
 - Source: owner task fanin-1585 (2026-12-23: "no driver on 2 passes" and a budget question for a run in
   `drain.verifying`). Test: `internal/sched/state_budget_hold_test.go` (`TestStateBudgetVerify`, `TestDriverWaits`),
