@@ -559,6 +559,19 @@ func TestFailedSalvageFreesTheReplacement(t *testing.T) {
 		}
 		r.startsOn("", run.TaskID)
 	})
+	t.Run("SP-42_a_quarantined_cancel_of_an_unknown_task_is_no_error", func(t *testing.T) {
+		r, _ := replaceRig(t, widenConfig(), plainFiles, nil)
+		var err error
+		r.onLoop(func(ctx context.Context) {
+			err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+				return r.s.quarantinedSalvage(ctx, tx, model.Event{Type: model.EventTaskCancelled, Project: projAlpha,
+					TaskID: "gone"}, errLive)
+			})
+		})
+		if err != nil {
+			t.Errorf("quarantinedSalvage = %v, want nil", err)
+		}
+	})
 	fails := []struct {
 		name string
 		at   func(context.Context, string)
