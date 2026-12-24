@@ -31,19 +31,18 @@ func (s *Store) RegisterResource(ctx context.Context, r model.Resource) error {
 	return nil
 }
 
-// ReleaseResource marks the resource with id removed; one released already stays as it is.
+// ReleaseResource marks the resource with id removed; one released already stays as it is. The last worktree and
+// branch of a task take the task's host with them (SCENARIOS LD-14).
 func (s *Store) ReleaseResource(ctx context.Context, id int64) error {
-	if _, err := s.db.ExecContext(ctx, `UPDATE resources SET released_at = ?, last_error = ''
-		WHERE id = ? AND released_at IS NULL`, toDB(s.clock.Now()), id); err != nil {
+	if err := s.release(ctx, `id = ?`, id); err != nil {
 		return fmt.Errorf("store: release resource %d: %w", id, err)
 	}
 	return nil
 }
 
-// ReleaseResourceAt marks the open resource of kind at locator removed; none open is nil.
+// ReleaseResourceAt marks the open resource of kind at locator removed, like ReleaseResource; none open is nil.
 func (s *Store) ReleaseResourceAt(ctx context.Context, kind model.ResourceKind, locator string) error {
-	if _, err := s.db.ExecContext(ctx, `UPDATE resources SET released_at = ?, last_error = ''
-		WHERE kind = ? AND locator = ? AND released_at IS NULL`, toDB(s.clock.Now()), string(kind), locator); err != nil {
+	if err := s.release(ctx, `kind = ? AND locator = ?`, string(kind), locator); err != nil {
 		return fmt.Errorf("store: release %s %s: %w", kind, locator, err)
 	}
 	return nil

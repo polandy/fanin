@@ -122,7 +122,8 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   removed through `Remove`. A directory no task owns is never removed; one `resource_kept` event `skipped: not
   owned` names it, once. A directory of an open or failed task stays; a dirty
   or unpushed one stays and one `resource_kept` event per distinct failure names it. A project without `worktree_dir`
-  is not swept.
+  is not swept. Only this host's directory is swept, for tasks that ran here; one whose task is kept on another host
+  stays (LD-14).
 - Source: as SW-17. Test: `internal/sched/sweep_trees_test.go`. Mark: CHANGES (new).
 
 **SW-19**

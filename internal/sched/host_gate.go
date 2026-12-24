@@ -55,7 +55,7 @@ func (d *Deps) hostHold(p config.Project) string {
 	return model.HostReason(p.Host, h.State)
 }
 
-// runHost is the host run lives on.
+// runHost is the host run lives on; p is on the host of its task.
 func runHost(p config.Project, run model.Run) string { return cmp.Or(run.Worker.Host, p.Host) }
 
 // storedHost is the host stored with run's worker: a remote project's names the host the fleet lists the run on
@@ -69,11 +69,10 @@ func storedHost(p config.Project, run model.Run) string {
 
 // watchDown reports whether w's host is not up.
 func (s *Scheduler) watchDown(w *watch) bool {
-	p, ok := s.project(w.project)
-	if !ok {
+	if _, ok := s.project(w.project); !ok {
 		return false
 	}
-	_, down := s.d.hostDown(runHost(p, w.run))
+	_, down := s.d.hostDown(w.host)
 	return down
 }
 
@@ -136,7 +135,7 @@ func (s *Scheduler) payHost(ctx context.Context, p config.Project, configured bo
 		s.dropOwed(id, o)
 		return nil
 	}
-	if _, down := s.d.hostDown(runHost(p, last)); down {
+	if _, down := s.d.hostDown(runHost(OnTaskHost(p, task), last)); down {
 		return nil
 	}
 	s.dropOwed(id, o)
@@ -164,6 +163,10 @@ func (s *Scheduler) dropOwed(id model.RunID, o hostOwed) {
 // reports whether it did (RH-31).
 func (s *Scheduler) holdForHost(ctx context.Context, p config.Project, run model.Run, what string,
 	step func(ctx context.Context, p config.Project) error) (bool, error) {
+	p, err := s.d.onHostOf(ctx, p, run.TaskID)
+	if err != nil {
+		return true, err
+	}
 	host := runHost(p, run)
 	h, down := s.d.hostDown(host)
 	if !down {

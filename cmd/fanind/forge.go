@@ -46,6 +46,7 @@ type forges struct {
 	book         *verify.Book
 	reservations prReservations              // the numbers a PR's task reserved; nil checks none (CH-53)
 	learns       prLearnCause                // the cause of a PR's learn task; nil checks none (LR-8)
+	live         config.Source               // names each project's first host; nil takes the given project's (LD-14)
 	mirrorDir    func(config.Project) string // control-side mirror of a remote project; nil refuses them (RH-8)
 	trees        runtime.Runner              // runs git in the runs' worktrees where they are; nil is runner
 	feed         sched.BaseFeed              // feeds a remote project's clone; nil fails its pushes (RH-39)

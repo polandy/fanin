@@ -2,12 +2,14 @@
 
 Status: built are the config side (hosts, labels, needs), the load reading with its transport
 ([ADR-0034](../adr/0034-own-load-probe.md)) and the judge ([the rule](#the-rule)), a pure function. Nothing calls the
-judge yet, so no start is held or ordered by load: every start goes to the first host of a project's list ([concept](../concepts/load-placement.md)). Scenarios: [`LD`](../scenarios/LD-load-placement.md).
+judge yet, so no start is held or ordered by load: a task's first start goes to the first host of its project's list,
+and the task then keeps it ([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
+[`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
 
 `hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
-the home, where every start goes. `path` and `worktree_dir` are the same on every host.
+the home, where a task's first start goes. `path` and `worktree_dir` are the same on every host.
 
 ## Labels
 
@@ -22,8 +24,8 @@ characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `lo
 A task's needs are the union of its own needs (none until `task add` takes them), the project's `needs` and the
 needs of every `needs_rules` entry whose label the task carries (`config.Project.TaskNeeds`).
 
-Today needs are only checked when the config is loaded. No start is filtered by them: every task starts on the home,
-whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
+Today needs are only checked when the config is loaded. No start is filtered by them: every task's first run
+starts on the home, whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
 has every needed label, a hard filter that no priority, fix lane or start now passes, and a task without needs may
 start on every host of its project.
 

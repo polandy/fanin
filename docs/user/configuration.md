@@ -235,7 +235,7 @@ orchestrator agent. The hosts are read through `hc`, so each needs an entry in `
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
 project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
-every task still starts on the first host of the list, even if that host does not state what the task needs.
+every task's first run starts on the first host of the list, even if that host does not state what the task needs.
 Choosing a host by need and load is not built yet.
 
 `os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
@@ -441,6 +441,20 @@ review_screenshot_check: screenshots   # the check's name on the PR
 fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
+
+### The host a task keeps
+
+A task keeps the host of its first run until `fanind` has removed its worktree and local branch there, which it does
+once the task is done or canceled. Every later run of the task (a fix round, a handover, a resume) goes to that host,
+also after you reorder `hosts` or change `host`; the change applies to tasks that have not started yet. A new task
+that continues a branch starts on the host whose worktree has that branch.
+
+A queued task that waits with `host <H> is not configured` keeps a host that is no longer in `hosts.yaml`. `fanind`
+does not move it, since its work is in the worktree there. Either:
+
+- add `<H>` to `hosts.yaml` again, list it in `hosts` of a project and restart `fanind`; the task goes on by itself; or
+- give up the work on `<H>`: `fanin task cancel <task>` and queue the task again without its branch. The new task
+  starts on the first host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
 
 ## Verify run
 
@@ -673,7 +687,7 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. Every start goes to the first. All hosts share `path` and `worktree_dir` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A task's first start goes to the first; a started task [keeps its host](#the-host-a-task-keeps). All hosts share `path` and `worktree_dir` |
 | `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; do not set both |
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
@@ -748,7 +762,7 @@ Settings, in a project file or under `defaults`:
 | `fix_lane_slots` | integer ≥ 1 | `2` | fix-lane tasks (ci-hold fix, suspect fix, `--fix-for`, expedited) a project runs at once, past `max_parallel`; a parked one frees its slot, and a further one waits in lane order |
 | `return_slots` | integer ≥ 0 | `0` | slots past `max_parallel` that only a gate return uses: a gating PR that needs a fix, review, conflict or regate run starts it at once instead of waiting for a slot; new tasks never take them. Size it from the Stats measure `return_slot_wait_p50`/`p85`: a project whose red PRs wait long for a slot gains from one or two |
 | `serial` | bool | `false` | one task at a time through its merge. A task that has an open PR or a live worker holds the project while it works, asks you, is paused or failed with its PR open, gates, waits for its merge or gets a fix round; no other task starts, not even a `high` one, until it merges, you cancel it or it ends. Its own follow-up, a plan task and fix-lane tasks still start. The waiting task shows `waits on <task>: serial project, one task at a time through its merge`. Off, a task that waits on you frees its slot |
-| `serial_parallel` | `off`, `disjoint` or `lanes` | `off` | only with `serial: true`. `disjoint` lets a second (or further) task run, up to `max_parallel`, when its `allowed_paths` share no path with any task that holds the project (a live worker or an open PR). Globs count as overlapping when some file could match both (`src/**` overlaps `src/a.vue`; `scripts/a.sh` and `scripts/b.sh` do not). A task without `allowed_paths` always waits. An overlapping task shows `paths overlap <task>` in the queue. If a running task needs files another holder owns, fanind widens it only by companion files (see `scope_companions`); for any other it asks you, and never replaces the task. `lanes` runs one task per lane of `lanes` at a time, see `lanes` below. |
+| `serial_parallel` | `off`, `disjoint`, `lanes` or `optimistic` | `off` | only with `serial: true`. `disjoint` lets a second (or further) task run, up to `max_parallel`, when its `allowed_paths` share no path with any task that holds the project (a live worker or an open PR). Globs count as overlapping when some file could match both (`src/**` overlaps `src/a.vue`; `scripts/a.sh` and `scripts/b.sh` do not). A task without `allowed_paths` always waits. An overlapping task shows `paths overlap <task>` in the queue. If a running task needs files another holder owns, fanind widens it only by companion files (see `scope_companions`); for any other it asks you, and never replaces the task. `lanes` runs one task per lane of `lanes` at a time, see `lanes` below. `optimistic` starts any ready task, whatever its `allowed_paths`, while fewer than `max_parallel` tasks hold the project (a live worker or an open PR, also one that waits on you); it needs `max_parallel` 2 or more. Tasks may then change the same files: PRs still merge one at a time, and the later one takes the base in, with a conflict round when git cannot merge it, before its review and merge. At the limit a task shows `waits on <task>: serial project, <n> tasks hold it, max_parallel reached`. A running task that needs files another holder owns is handled as under `disjoint`. |
 | `lanes` | list of `name` and `paths` | none | only with `serial: true` and `serial_parallel: lanes`: one task per lane holds the project at a time (a live worker or an open PR, as for `serial`), so tasks of two lanes go through their merge side by side and two tasks of one lane never do. Leave `paths` off exactly one lane, the default lane; it takes every task no other lane covers. A task belongs to the lane you name with `fanin task add --lane`, else to the first lane whose `paths` cover all its `allowed_paths` apart from `docs/**`, `cmd/**/testdata/**` and `quality/**` (both lanes may change those; a conflict there is merged as usual), else to the default lane; a task without `allowed_paths` is in the default lane. `max_parallel` must equal the number of lanes and `max_active_prs` be at least that; `fanin config validate` refuses anything else. A task whose lane is busy shows `waits on <task>: lane <name> busy`; a task of a free lane starts beside it. A lane holder that waits on you (`needs_owner`, or `paused` for your answer, gate not green) is parked and frees its lane for the next queued task, while at most `max_parked_prs` holders wait on you; when you answer, it queues for its lane again and starts next, after the task that runs there. A pause that a retry, a fix or a lifted hold clears keeps the lane. Fix-lane tasks keep their own slots and hold no lane. Example: `lanes: [{name: ui, paths: ["internal/api/web/**"]}, {name: backend}]` with `max_parallel: 2` and `max_active_prs: 2`. A list of plain names (`lanes: [a, b]`) is the retired key it was before |
 | `loop_stall_after` | duration | `30m` | a project with ready tasks, no worker and no event for this long logs why each task is skipped and asks you one question with the cause and a recommended action |
 | `scope_auto_widen` | bool | `true` | exact files under `docs/dev/` and `docs/user/` are widened even when this is off (never with a guard, workflow, CI or secret file in the request); a PR that changes a file outside the task's `allowed_paths`: fanind adds the files itself, records `scope_widened` by `fanind` and one decision for your review, and re-posts `fanin/scope`; it asks you instead when a path is a glob, matches `quality.guard_paths` or a forge workflow directory, sits in another started task's `allowed_paths` and is no companion (see `scope_companions`), or the task would pass 10 such files in one fix round (a new round starts at the first red gate or review on a new head) or 20 entries |

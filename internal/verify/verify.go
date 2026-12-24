@@ -64,6 +64,8 @@ type Deps struct {
 	Leases *Leases
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
+	OnHost func(p config.Project, task model.Task) config.Project
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
@@ -77,8 +79,8 @@ type Service struct{ d Deps }
 
 // New returns the service; a missing collaborator is ErrDeps.
 func New(d Deps) (*Service, error) {
-	if d.Runs == nil || d.Runner == nil || d.Clock == nil || d.Leases == nil || d.Tree == nil {
-		return nil, fmt.Errorf("%w: set Runs, Runner, Clock, Leases and Tree on verify.Deps", ErrDeps)
+	if d.Runs == nil || d.Runner == nil || d.Clock == nil || d.Leases == nil || d.Tree == nil || d.OnHost == nil {
+		return nil, fmt.Errorf("%w: set Runs, Runner, Clock, Leases, Tree and OnHost on verify.Deps", ErrDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -100,6 +102,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if !ok {
 		return faninmcp.VerifyResult{}, notConfigured
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: resolve the worktree of task %s: %w", task.ID, err)
