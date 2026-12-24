@@ -502,3 +502,31 @@
   version 8), and a `touch_actors` that is no JSON fails the read.
 - Source: owner task fanin-1315. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`.
   Mark: CHANGES (new).
+
+**SF-93**
+- A review that started the model books exactly one ledger row of phase `review`, labelled `review of <repo>#<number>`,
+  with its tokens, also for an incremental review of a later round. When claude's `usage` is all zero (a review skill
+  with `context: fork`), the tokens are the sum over its `modelUsage`.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-94**
+- A review whose answer has no token count in `usage` or `modelUsage` books its row with `missing = 1`, never as zero.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-95**
+- A review with a correction retry books one row with the sum of its tries; it is missing only when no try gave a
+  reading.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**SF-96**
+- A review that fails after the model ran still books its row: a run that exits non-zero, times out or answers an
+  error, no review comment, a status that cannot be posted or a worktree that cannot be released. A model that never
+  started books nothing.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`,
+  `internal/runtime/headless/headless_test.go`. Mark: CHANGES (new).
+
+**SF-97**
+- A ledger that cannot be written fails the review with the cause.
+- Source: owner task fanin-1553. Test: `internal/review/review_test.go`. Mark: CHANGES (new).
