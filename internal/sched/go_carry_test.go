@@ -396,6 +396,32 @@ func TestGoCoversOnlyWhatItWasAskedFor(t *testing.T) {
 }
 
 // see SCENARIOS MG-43
+func TestUncoveredFindings(t *testing.T) {
+	red := func(reasons ...string) gate.Result {
+		return gate.Result{Verdict: gate.Red, Cause: gate.CauseOwner, Reasons: reasons}
+	}
+	noCI := gate.Result{Verdict: gate.NoCI}
+	for _, tc := range []struct {
+		name       string
+		asked, now gate.Result
+		why        goEnd
+	}{
+		{"a_green_head_needs_no_cover", gate.Result{}, gate.Result{Verdict: gate.Green}, ""},
+		{"fewer_findings_are_covered", red("a", "b"), red("b"), ""},
+		{"a_new_finding_is_not", red("a"), red("a", "b"), "it did not cover: b"},
+		{"missing_CI_the_go_was_given_for_is_covered", noCI, noCI, ""},
+		{"missing_CI_on_the_new_head_alone_is_not", red("a"), noCI, "it did not cover: no CI ran on the head"},
+	} {
+		t.Run("MG-43_"+tc.name, func(t *testing.T) {
+			s := &GateControl{covers: map[model.TaskID]goCover{"a1": {head: goH0, findings: ownerFindings(tc.asked)}}}
+			if got := s.uncovered("a1", goH0, tc.now); got != tc.why {
+				t.Errorf("uncovered = %q, want %q", got, tc.why)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-43
 func TestGoCarriedAcrossPureCatchUps(t *testing.T) {
 	merged := func(t *testing.T, g *goRig, head string, carried ...string) {
 		t.Helper()
@@ -607,7 +633,7 @@ func TestGoOfAGivenUpMergeIsNotCarried(t *testing.T) {
 			p = g.alpha()
 			g.s.goHead["a1"] = goH0
 			g.s.madeMerge("a1", goM1)
-			if err := g.s.settleGo(ctx, p, run, goM1, func(context.Context) error { return nil }); err != nil {
+			if err := g.s.settleGo(ctx, p, run, gate.Result{Head: goM1}, func(context.Context) error { return nil }); err != nil {
 				t.Error(err)
 			}
 		})
@@ -650,7 +676,7 @@ func TestGoSettledOnlyByTheLatestStep(t *testing.T) {
 			p := g.alpha()
 			g.s.goHead["a1"] = goH0
 			for _, n := range []*int{&first, &second} {
-				if err := g.s.settleGo(ctx, p, run, goM1, func(context.Context) error { *n++; return nil }); err != nil {
+				if err := g.s.settleGo(ctx, p, run, gate.Result{Head: goM1}, func(context.Context) error { *n++; return nil }); err != nil {
 					t.Error(err)
 				}
 			}

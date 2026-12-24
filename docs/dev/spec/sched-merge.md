@@ -238,6 +238,12 @@ itself and must meet all of these:
   no commit of it beyond the base).
 - `git merge-tree --write-tree` of both parents exits clean and gives exactly the commit's tree (`pureMerge`).
 
+The go must also cover what the gate of the new head needs the owner for (`uncovered`): each reason of a RED with cause
+`owner` (owner paths, a missing list, a loosened guard) and a NOCI verdict must be one the question for the go's head was
+asked with (`GateControl.covers`, set when the question is asked). The base can grow the owner-path list, so a pure merge
+can bring a finding the owner never saw. Reasons are compared as text, so a reason that changed at all asks again. The
+record is in memory only: after a restart a go is still carried to a head without such a finding, but not to one with it.
+
 The base is never read from git: a worker can point `origin` at a repo of its own. The compare runs with the forge client
 of fanind's config. Its repo name comes from `origin`, so once a project's `origin` named another repo since fanind
 started, `OnBase` answers `errOriginMoved` and the go ends, until a restart; renaming a repo costs the same.

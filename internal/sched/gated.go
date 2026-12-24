@@ -50,15 +50,16 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		if err := s.host.ready(ctx, p, run, v); err != nil {
 			return err
 		}
-		return s.askGated(ctx, p, run.TaskID, cause, res.Head,
+		return s.askGated(ctx, p, run.TaskID, cause, goCover{head: res.Head, findings: ownerFindings(res)},
 			fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 	})
 }
 
-// askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34). An
-// open one for another head, whose Go would be refused, is closed and asked anew (MG-43).
+// askGated asks the owner about task once while no gated question of it is open; its Go binds to the PR head
+// of about and covers its findings. An open one for another head, whose Go would be refused, is closed and asked anew (MG-43).
 func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.TaskID, cause model.StopCause,
-	head, text string) error {
+	about goCover, text string) error {
+	head := about.head
 	if s.d.Owner == nil {
 		return nil
 	}
@@ -85,6 +86,7 @@ func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.T
 	if _, err := s.d.Owner.AskNote(ctx, q); err != nil {
 		return fmt.Errorf("sched: ask the owner about the gated task %s: %w", id, err)
 	}
+	s.covers[id] = about
 	return nil
 }
 
@@ -229,7 +231,7 @@ func (s *GateControl) askStuckGreen(ctx context.Context, p config.Project, id mo
 		text = fmt.Sprintf("Task %s: PR #%d is green at head %s but neither merges nor waits for your go: no merge "+
 			"runs and nothing is held. Read fanind's log, or answer Go to merge that head.", id, v.PR, head)
 	}
-	return s.askGated(ctx, p, id, model.StopOther, head, text)
+	return s.askGated(ctx, p, id, model.StopOther, goCover{head: head}, text)
 }
 
 // armedTasks are the tasks with an armed timer.

@@ -37,6 +37,8 @@ type GateControl struct {
 	ciReading, ciUnread map[string]bool
 	// sharedReds is the red cause each PR task was last gated red on, for the shared-red hold (SCENARIOS FX-3).
 	sharedReds map[model.TaskID]sharedSeen
+	// covers is what each task's gated question asked about, in memory only: a restart forgets it (MG-43).
+	covers map[model.TaskID]goCover
 }
 
 // gateHost is what GateControl calls outside itself: leases, store transitions, runs, merges, notes and the loop
@@ -173,7 +175,7 @@ type gateHost interface {
 	inflightLeases() map[string]leased
 	slotWaiting() map[model.TaskID]*slotWait
 	view(ctx context.Context, p config.Project) (projectView, error)
-	settleGo(ctx context.Context, p config.Project, run model.Run, head string, next func(context.Context) error) error
+	settleGo(ctx context.Context, p config.Project, run model.Run, res gate.Result, next func(context.Context) error) error
 	standingGo(id model.TaskID, head string) bool
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)
@@ -184,7 +186,7 @@ func newGateControl(d *Deps, host gateHost) GateControl {
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
 		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
-		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}}
+		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, covers: map[model.TaskID]goCover{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

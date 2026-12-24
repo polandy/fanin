@@ -557,6 +557,9 @@ These scenarios cover how merges are serialised and what happens after one.
   replace ref or an `ours` driver named in `.gitattributes` makes no edited merge pure. Another merge on the go's head
   than the one fanind made ends the go, even a pure one, and so does a forge that names no merge commit. A base merge
   the worker made and fanind only pushed is not fanind's.
+- A go covers only the owner-path findings, guard loosenings and missing CI its question named: one that is new on the
+  new head, for example because the owner-path list on the base grew, or a finding after a restart that forgot the
+  question, ends the go and asks again.
 - An `origin` a worker rewrote never carries a go: a clean merge of a forged base is not pure, and an `origin` that named
   another repo since fanind started gives no answer.
 - A restart during the check before a question still leads to the question. A gate read started during a check voids its

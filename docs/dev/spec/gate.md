@@ -514,8 +514,8 @@ the list from the base branch (`forge.FileReader`), never from the PR head, so a
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
 reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
 it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
-merges it. The owner-path check runs before the `quality.guard_paths` loosening check and spares its diff read
-when it already holds the PR.
+merges it. The `quality.guard_paths` loosening check runs too, and one RED names the findings of both, so the owner
+sees everything the go releases and a go is not carried over a finding it did not name (MG-43).
 
 Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that

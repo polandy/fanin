@@ -206,7 +206,7 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 	if res.Verdict == gate.Red && res.Cause != gate.CauseOwner {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
 	}
-	return s.host.settleGo(ctx, p, run, res.Head, func(ctx context.Context) error {
+	return s.host.settleGo(ctx, p, run, res, func(ctx context.Context) error {
 		return s.gatedGreen(ctx, p, run, task, v, res, files, filesErr)
 	})
 }

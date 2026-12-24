@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -23,11 +25,45 @@ func (s *MergeQueue) madeMerge(id model.TaskID, commit string) {
 // goEnd is why an owner's go does not cover a new head.
 type goEnd string
 
-// settleGo judges a go of run's task given for another head than head off the loop, moves it to head or ends it, and
-// then runs next; without such a go next runs at once (SCENARIOS MG-43).
-func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Run, head string,
+// goCover is what the owner was asked about: the owner findings the gate had on head.
+type goCover struct {
+	head     string
+	findings []string
+}
+
+// ownerFindings are the reasons res needs the owner for; another head's go covers none that it was not asked with.
+func ownerFindings(res gate.Result) []string {
+	switch {
+	case res.Verdict == gate.Red && res.Cause == gate.CauseOwner:
+		return res.Reasons
+	case res.Verdict == gate.NoCI:
+		return []string{"no CI ran on the head"}
+	}
+	return nil
+}
+
+// uncovered is why the go of task id for from does not cover res, "" when it was asked with every finding of res.
+func (s *GateControl) uncovered(id model.TaskID, from string, res gate.Result) goEnd {
+	found := ownerFindings(res)
+	if len(found) == 0 {
+		return ""
+	}
+	c := s.covers[id]
+	if c.head != from {
+		return goEnd("no record of what it covered: " + strings.Join(found, "; "))
+	}
+	found = slices.DeleteFunc(slices.Clone(found), func(f string) bool { return slices.Contains(c.findings, f) })
+	if len(found) == 0 {
+		return ""
+	}
+	return goEnd("it did not cover: " + strings.Join(found, "; "))
+}
+
+// settleGo judges a go of run's task given for another head than res is for off the loop, moves it there or ends it,
+// and then runs next; without such a go next runs at once (SCENARIOS MG-43).
+func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Run, res gate.Result,
 	next func(context.Context) error) error {
-	id := run.TaskID
+	id, head := run.TaskID, res.Head
 	from := s.goHead[id]
 	if from == "" || head == "" || from == head {
 		return next(ctx)
@@ -41,6 +77,9 @@ func (s *Scheduler) settleGo(ctx context.Context, p config.Project, run model.Ru
 			}
 			if why == "" && !s.goAgain[id] {
 				why = "the merge it was for was given up"
+			}
+			if why == "" {
+				why = s.uncovered(id, from, res)
 			}
 			if why == "" {
 				if err := s.carryGo(ctx, p, run, from, head); err != nil {
@@ -96,8 +135,12 @@ func (s *Scheduler) carryGo(ctx context.Context, p config.Project, run model.Run
 		fmt.Sprintf("go carried from %s to %s: pure merge of %s", from, head, p.Base))
 	if err != nil {
 		s.goHead[id] = from
+		return err
 	}
-	return err
+	if c, ok := s.covers[id]; ok && c.head == from {
+		s.covers[id] = goCover{head: head, findings: c.findings}
+	}
+	return nil
 }
 
 // endGo ends the go of run's task, if it has one, because of why; head is the head it does not cover, "" when none is

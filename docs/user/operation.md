@@ -640,7 +640,8 @@ fanind merges the base into a PR that is behind it before it asks, so the questi
 the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks
 only once. This holds only for fanind's own merges that change nothing else. A commit by a worker, a hand edit in the
 merge, a conflict, a force-push, an answer fanind cannot read or a restart of fanind during the catch-up ends the go, and
-you are asked again. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
+you are asked again. So does a reason for asking that your go did not name, for example when a path of the PR was added
+to the owner-path list on the base meanwhile. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
 always asked again. To check its merges fanind keeps a bare copy of each such project under `purity/` in its state
 directory; it is safe to delete while fanind is stopped. If you point a project's `origin` at another repo, restart
 fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
