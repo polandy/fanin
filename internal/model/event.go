@@ -167,7 +167,7 @@ const (
 	// EventActivityCut records an activity the drain deadline canceled; its detail names the lease kind and subject
 	// (SCENARIOS RP-18).
 	EventActivityCut EventType = "activity_cut"
-	// EventDrainEnded records that a drain ended: its detail says which and whether it expired (SCENARIOS DP-17, DP-25).
+	// EventDrainEnded records that a deploy drain ended: its detail says whether it expired (SCENARIOS DP-17).
 	EventDrainEnded EventType = "drain_ended"
 	// EventPlanRequeued records a plan run that ended because fanind stops; the task stays queued at its plan revision
 	// and its detail names the revision (SCENARIOS PL-6).
