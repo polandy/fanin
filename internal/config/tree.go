@@ -370,6 +370,7 @@ func (t tree) build() (Config, error) {
 		if err := decodeStrict(d.path, merged, &p); err != nil {
 			return Config{}, err
 		}
+		p.Rank = cmp.Or(p.Rank, model.RankNormal)
 		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}

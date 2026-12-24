@@ -714,6 +714,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; `fanin doctor` runs it on each host, 60 s limit |
+| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |

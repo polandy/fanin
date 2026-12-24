@@ -73,7 +73,7 @@ var projectClasses = map[string]Class{
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "serial": ClassLive, "serial_parallel": ClassLive, "lanes": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
 	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_shared_paths": ClassLive, "scope_companions": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
 	"gate": ClassLive, "clash_series": ClassLive, "clash_gapless": ClassLive, "reserve_numbers": ClassLive, "pr_title_pattern": ClassLive, "commit_trailers": ClassLive, "quality": ClassLive, "permissions": ClassLive, "color": ClassLive,
-	"milestones": ClassLive, "quota_fallback": ClassLive, "needs": ClassLive, "needs_rules": ClassLive, "host_check": ClassLive,
+	"milestones": ClassLive, "quota_fallback": ClassLive, "needs": ClassLive, "needs_rules": ClassLive, "host_check": ClassLive, "rank": ClassLive,
 
 	"fallback": ClassNextRun, "worker_kind": ClassNextRun, "worker_runtime": ClassNextRun, "model": ClassNextRun, "worker_model": ClassNextRun,
 	"review_skill": ClassNextRun, "review_model": ClassNextRun, "review_kind": ClassNextRun, "arbiter": ClassNextRun, "arbiter_model": ClassNextRun,

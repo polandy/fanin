@@ -153,6 +153,9 @@ When several projects wait for one host's free slot, `hostload.Offers` gives the
 2. The fix lane goes first, then projects with rank `top`, then rank `normal`.
 3. Within each of these the offered task that has waited longest goes first, then the project name decides.
 
+Rank is the project key `rank`, default `normal` ([config](config.md)). The scheduler does not ask for this order yet,
+so the key changes no start.
+
 Rank reserves nothing: when no top project has an offer, a normal project gets the slot. A `low` task of a top project
 starts before a `high` task of a normal one.
 

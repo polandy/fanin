@@ -113,8 +113,11 @@ The order in which projects that wait for one host are served ([`spec/placement.
 **LD-18**
 - Given: waiting for host A: a `low` task of project P (rank `top`, 1 min), a `high` task of Q (rank `normal`, 10 min)
   and a task of R (rank `normal`, 5 min); then a fix-lane task of R as well.
-- Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q.
-- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
+- Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q. A project without `rank` is `normal`. Any other
+  value than `top` or `normal` fails the config load, naming the project's file, the value and the allowed ones. A
+  changed `rank` is live on reload.
+- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
+  `TestLD18RankIsLive`. Mark: CHANGES (new).
 
 **LD-19**
 - Given: two projects P1 and P2 of rank `top` and a project Q of rank `normal`; P1 picks a `high` task waiting 1 min

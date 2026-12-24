@@ -345,8 +345,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 
 **LD-18**
 - The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: the tasks start in that order on host A's free slots. A `rank` other than `top` or `normal` fails the
-  config load, naming the project, the value and the fix.
+- Still to test: the tasks start in that order on host A's free slots.
 
 **LD-19**
 - The order has [moved](../scenarios/LD-load-placement.md).
