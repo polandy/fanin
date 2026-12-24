@@ -594,13 +594,17 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
   four finished branches waited over an hour for the slot). Test: `internal/verify/lease_test.go`. Mark: NEW.
 
 **AW-68**
-- Given: a `verify` step passed in a worktree with a clean tree, the head and the fetched base commit the same
-  before and after the step, and a later call (the push guard, a call after `busy`) finds the same project, host,
-  worktree path, head, base commit, step name and command.
+- Given: a `verify` step passed in a worktree with a clean tree, the head, the fetched base commit and the
+  fingerprint of the tracked files (size, inode, mtime, ctime) the same before and after the step, and a later call
+  (the push guard, a call after `busy`) finds the same project, host, worktree path, head, base commit, step name
+  and command, and the ignored files as they were after the step (path, size, mtime, ctime).
 - Then: the step is not run again; it is listed in `passed`, takes no lease and counts as passed for the head. The
   token check and the scope check run on every call. A new head, a new base commit, an uncommitted or untracked
-  change, another worktree, a changed command, or an unreadable head, state or base runs the step. A step that
-  changes the tree, or during which the head moves, stores no pass; a fail or timeout forgets the pass. After a
+  change, another worktree, a changed command, an ignored file added, removed or changed since the pass, or an
+  unreadable head, state, base or fingerprint runs the step. A step that changes the tree, during which the head
+  moves, or during which a tracked file is changed and put back, stores no pass; a fail or timeout forgets the
+  pass. A step that writes ignored build output is reused; reuse is decided when the call starts, so a light step
+  that runs again and writes ignored output does not cost the heavy step after it its pass. After a
   wait for the lease the state is read again, so a pass stored meanwhile is used. Passes live in memory, one head
   per worktree, at most `verify.PassedMax`, oldest out first.
 - Source: incident 2026-12-24 (the push guard ran the whole tier again on the commit `fanin_verify` had just
