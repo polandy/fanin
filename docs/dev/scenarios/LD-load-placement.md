@@ -1,7 +1,8 @@
 ## Load-aware placement
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
-The judging of a reading is not built yet; its scenarios arrive with it.
+The judging of a reading is not built yet: the parts of LD-5 (a host is `unknown`) and LD-11 (pressure `warn` makes a
+host full) that judge stay in the [concept](../concepts/load-placement.md) until it is.
 
 **LD-5**
 - A probe answer without `memory_available`, or whose `load` is not the JSON reading, gives a reading that reports the

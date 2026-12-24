@@ -1,6 +1,6 @@
 # Load-aware placement
 
-A start is to be judged by the load of its worker host. Built so far: the reading and its transport
+A start is to be judged by the load of its worker host ([concept](../concepts/load-placement.md)). Built so far: the reading and its transport
 ([ADR-0034](../adr/0034-own-load-probe.md)). Nothing judges a reading or holds a start.
 
 ## The reading
