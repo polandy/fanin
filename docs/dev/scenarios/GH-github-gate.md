@@ -923,7 +923,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   run's push: the gate turn starts on it (hygiene and scope first, a widening included), the task goes to `gating`, and the
   run stays `working` with its timers and gets one `nudge-head-moved` naming the PR and the head. A merge of the base
   that fanind's hygiene pushes on the way counts as the same head.
-- A red verdict on it nudges the working run, never replacing it as a cold session; a green one merges as usual and ends
+- A red verdict on it nudges the run at work (working or stalled), never replacing it as a cold session; a green one merges as usual and ends
   the run `succeeded`. Any other head on a running task is the run's own push and reports it as in GH-39.
 - When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
 - Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
@@ -934,6 +934,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: after a widening the gate starts on that head once, also when the run has no `done_pr` of its own. While a step is
   in flight, or a `head_retry` timer is armed, no second turn starts on the head. A turn that ended without a gate start is
   started again by the next reconcile pass, without the owner. Only a head whose worker was sent back for a broken PR rule
-  (PH-10) waits for that worker. A scope question fanind raised on the way and the owner answered `Leave as is` gates the
+  (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
+  works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
   head with `fanin/scope` red (SC-6) and is not asked again.
 - Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.

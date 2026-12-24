@@ -48,7 +48,7 @@ func (s *Scheduler) coldWait(ctx context.Context, p config.Project, run model.Ru
 	if err != nil {
 		return 0, 0, false, fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 	}
-	if slices.ContainsFunc(runs, func(r model.Run) bool { return r.ID == run.ID && r.State == model.RunWorking }) {
+	if slices.ContainsFunc(runs, func(r model.Run) bool { return r.ID == run.ID && atWork(r) }) {
 		return wait, ttl, false, nil
 	}
 	return wait, ttl, len(runs) < p.Budgets.MaxRunsPerTask, nil

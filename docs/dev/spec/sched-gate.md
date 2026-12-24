@@ -224,6 +224,7 @@ read or a gate read in flight is read by the next pass.
 - the way to the gate ends without a gate start (GH-104): the next pass starts it again. While a step is in flight
   (`headStep`) or a `head_retry` timer is armed it goes on by itself. After a scope widening `gateReposted` starts the gate
   also for a run a head move brought there, which has no `done_pr`. A worker sent back for a broken PR rule is waited for.
+  A `head_retry` that fires while the run is still at work reads the head again and keeps the outage count of PH-15.
 - head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
   unless a gate read, a merge or a hold is in flight; the next pass retries then.
 - head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error

@@ -102,7 +102,7 @@ func (s *Scheduler) startAttrs(id model.RunID) model.Attrs {
 // carriedHead reports whether working run did not push sha: its branch had it when the run started, or fanind's own
 // base merge made it on the way to the gate (SCENARIOS GH-103).
 func (s *Scheduler) carriedHead(ctx context.Context, run model.Run, sha string) (bool, error) {
-	if run.State != model.RunWorking && run.State != model.RunStalled {
+	if !atWork(run) {
 		return false, nil
 	}
 	if s.heads.moving[run.TaskID] == sha {
@@ -118,6 +118,22 @@ func (s *Scheduler) carriedHead(ctx context.Context, run model.Run, sha string) 
 		}
 	}
 	return false, nil
+}
+
+// retryCarried reads the PR head of task again when its newest run is at work on a head turn that is still open; the
+// outage of that turn keeps counting (SCENARIOS GH-104, PH-15).
+func (s *Scheduler) retryCarried(ctx context.Context, p config.Project, task model.Task, runs []model.Run) bool {
+	run, pr, ok := headTarget(task, runs, false)
+	if !ok || !atWork(run) || s.heads.moving[task.ID] == "" {
+		return false
+	}
+	s.readHead(ctx, p, task.ID, run, pr)
+	return true
+}
+
+// atWork reports whether run is working or stalled.
+func atWork(run model.Run) bool {
+	return run.State == model.RunWorking || run.State == model.RunStalled
 }
 
 // tellCarried tells run once that its PR is gated on sha, which an earlier run pushed.
@@ -177,7 +193,7 @@ func toSucceeded(ctx context.Context, tx *store.Tx, id model.RunID, detail strin
 	if err != nil {
 		return err
 	}
-	if run.State == model.RunWorking || run.State == model.RunStalled {
+	if atWork(run) {
 		if err := toReported(ctx, tx, run, HeadDetail); err != nil {
 			return err
 		}
