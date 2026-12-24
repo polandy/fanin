@@ -180,7 +180,7 @@ within 0.1 of that lowest the fewest live workers; then the order of the list gi
 ## The spread
 
 A project that lists several hosts starts each new task on one of them (`internal/sched/place_spread.go`, the
-`Placer` when `fanind` wires no other). No load is read.
+`Placer` when `fanind` wires no other). It reads no load; [the keeper](#the-keeper) judges the host it chose.
 
 A host is left out for a task, each with its reason in the answer:
 
@@ -233,8 +233,9 @@ knows no reading, limit or mode itself.
 Without a `Placer` the scheduler uses [the spread](#the-spread), which for a project with one host gives the kept host,
 else the project's, whatever its load. `fanind` wires none yet.
 
-`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, the spread included, sets `WouldHold` and
-the reason of that host, and is told of each start. `fanind` wires the keeper there.
+`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, the spread included,
+sets `WouldHold` and the reason of that host, and is told of each start. `fanind` wires the keeper there. The log line of
+a start on one of several hosts names why the others were not chosen, never the load of the chosen one.
 
 ## The keeper
 
