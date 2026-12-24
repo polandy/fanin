@@ -20,19 +20,20 @@ import (
 )
 
 const (
-	oneCommit  = `{"commits":[{"messageHeadline":"a","messageBody":""}]}`
-	twoCommits = `{"commits":[{"messageHeadline":"a","messageBody":""},{"messageHeadline":"b","messageBody":""}]}`
-	newHead    = "fff999"
-	prURL      = "https://github.com/acme/widget/pull/42"
-	flagState  = "--state"
-	stateOpen  = "open"
-	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
+	fieldCommits = "commits"
+	oneCommit    = `{"commits":[{"messageHeadline":"a","messageBody":""}]}`
+	twoCommits   = `{"commits":[{"messageHeadline":"a","messageBody":""},{"messageHeadline":"b","messageBody":""}]}`
+	newHead      = "fff999"
+	prURL        = "https://github.com/acme/widget/pull/42"
+	flagState    = "--state"
+	stateOpen    = "open"
+	listFields   = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 	secondaryNoWait = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
 	secondaryWait30 = "gh: You have exceeded a secondary rate limit. (HTTP 403)\nretry-after: 30"
 )
 
-var commitsArgv = []string{"gh", "pr", verbView, "42", flagRepo, repo, flagJSON, "commits"}
+var commitsArgv = []string{"gh", "pr", verbView, "42", flagRepo, repo, flagJSON, fieldCommits}
 
 func noJitter(time.Duration) time.Duration { return 0 }
 

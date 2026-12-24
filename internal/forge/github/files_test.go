@@ -79,11 +79,10 @@ func TestFiles(t *testing.T) {
 				t.Fatalf("Files err %v (-want +got):\n%s", err, diff)
 			}
 		}
+		listed := prDoc()
+		listed["headRefOid"] = newHead
 		r.Expect([]string{"gh", "pr", verbList, flagRepo, repo, flagState, stateOpen, flagLimit, "1000", flagJSON,
-			listFields}, testutil.Reply{Stdout: marshal(t, []any{map[string]any{
-			"number": number, "title": title, "url": prURL, keyState: "OPEN", "headRefName": headBranch,
-			"headRefOid": newHead, "baseRefName": baseBranch,
-		}})})
+			listFields}, testutil.Reply{Stdout: marshal(t, []any{listed})})
 		r.Expect(viewArgv, viewWithHead(t, newHead))
 		r.Expect(headCompareArgv(newHead), compareDoc("modified:b.go"))
 		if _, err := c.ListOpen(ctx, repo); err != nil {
