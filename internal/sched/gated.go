@@ -50,7 +50,8 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 	})
 }
 
-// askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34).
+// askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34). An
+// open one for another head, whose Go would be refused, is closed and asked anew (MG-43).
 func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.TaskID, cause model.StopCause,
 	head, text string) error {
 	if s.d.Owner == nil {
@@ -61,9 +62,16 @@ func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.T
 		return fmt.Errorf("sched: read the open questions for the gated task %s: %w", id, err)
 	}
 	for _, q := range qs {
-		if q.TaskID == id && q.Kind == model.QuestionGated {
+		if q.TaskID != id || q.Kind != model.QuestionGated {
+			continue
+		}
+		if head == "" || q.Head == "" || q.Head == head {
 			return nil
 		}
+		if err := s.closeGated(ctx, id); err != nil {
+			return err
+		}
+		break
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Cause: cause, Question: text,
 		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: gatedGoHint},

@@ -65,7 +65,7 @@ type Scheduler struct {
 	accepting map[model.TaskID]string
 	// catchingUp marks the tasks whose branch is being caught up with the base before its review (SCENARIOS OC-21).
 	catchingUp map[model.TaskID]bool
-	// asides is the latest step off the loop that settles each task's go, asideSeq the last number given (MG-43).
+	// asides is the pending step off the loop that settles each task's go, asideSeq the last number given (MG-43).
 	asides   map[model.TaskID]uint64
 	asideSeq uint64
 	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).

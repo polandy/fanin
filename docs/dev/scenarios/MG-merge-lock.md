@@ -551,6 +551,9 @@ These scenarios cover how merges are serialised and what happens after one.
 - A hand edit in the merge, a conflict, a second parent off the base, an unreadable git answer, a worker commit on top, a
   merge of unknown author, a restart before the judgement or a merge given up before ends the go: `go_ended` names the
   reason, nothing merges and one new question names the new head.
+- A restart during the check before a question still leads to the question. A gate read started during a check voids its
+  answer, and a check that fails leaves a gate wait. A head that moves while a question is open closes that question and
+  asks one for the new head.
 - Source: owner task fanin-1612 (skipper-cd-63 and fanin-1571 each asked twice for an unchanged PR). Test:
   `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`,
   `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`. Mark: NEW.

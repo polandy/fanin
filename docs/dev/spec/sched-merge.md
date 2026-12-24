@@ -50,7 +50,8 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   gets a new ready verdict and waits for a new go (MG-12), unless the go is carried to it (MG-43, below).
 - After a wait for the lock, and on every retry of a held merge, the gate is read again (`gate.Watcher`): another
   merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
-  and the `nudge-regate` nudge; the go stands, so the next green report merges without a new go. A pending
+  and the `nudge-regate` nudge; a go bound to no head stands, so the next green report merges without a new go, while
+  a go bound to a head ends on the worker's fix commit and is asked again (MG-43, below). A pending
   re-gate reads the gate again on its timers and merges once it settles green. An unreadable re-gate, or none
   without `Deps.Gates`, goes to the owner.
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
@@ -215,7 +216,10 @@ the question is raised for that one.
 - An unreadable compare or a failed update is logged and the question is asked on the head as it is: the merge compares
   again and merges nothing stale (MG-29). An update refused as a conflict starts the conflict run (MG-23) instead of a
   question; one refused for a moved head gates again.
-- The head that is asked for is stored as the gated head, so its `Go` is not refused before the head poll saw it.
+- The head that is asked for is stored as the gated head, in the transaction of the ready verdict (`verdictTx`), so its
+  `Go` is not refused before the head poll saw it.
+- An open question for another head is closed and asked anew for the current one (`askGated`): its `Go` would be refused.
+  The next question gets a catch-up of its own.
 
 #### A go survives fanind's own catch-up (MG-43, `carry_go.go`)
 
@@ -239,8 +243,11 @@ the moved go are one transaction. The state is per task and its one PR, so a go 
 
 An analysis PR's go names no head, so it is not carried: a catch-up after it asks again.
 
-Both steps run off the loop (`aside`). A newer step, gate turn or merge of the task makes their answer void; only the
-fact that fanind made a merge is kept.
+Both steps run off the loop (`aside`). A newer step, any gate read started since (`gateRead` drops the pending step), a
+gate wait or a merge of the task, also a held or waiting one, makes their answer void; only the fact that fanind made a
+merge is kept. While a step is pending the task's stored loop phase is `reading`, so a restart reads the gate again and
+reaches the question; it ends with the ready verdict's transaction. A step whose end fails leaves a gate wait, so the
+reconciler reads the gate again.
 
 When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
 (`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge

@@ -8,7 +8,9 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // asideEnd applies on the loop what work off the loop brought; live is false when the task moved on meanwhile, so only
@@ -16,7 +18,8 @@ import (
 type asideEnd func(ctx context.Context, live bool) error
 
 // aside runs work for the green gate answer of run off the loop, then its end on the loop. A later one of the task, a
-// new gate turn, a merge or a task that left gating makes the end not live: that step decides instead.
+// new gate read, a merge or a task that left gating makes the end not live: that step decides instead. The task's
+// stored phase is reading until the end is done, so a restart reads the gate again; a failed end leaves a gate wait.
 func (s *Scheduler) aside(ctx context.Context, p config.Project, run model.Run,
 	work func(context.Context) asideEnd) error {
 	id := run.TaskID
@@ -26,24 +29,48 @@ func (s *Scheduler) aside(ctx context.Context, p config.Project, run model.Run,
 	s.goCounted(ctx, s.logFor(p.Name, id, run.ID), func(ctx context.Context) {
 		end := work(ctx)
 		s.post(ctx, func(ctx context.Context) {
-			latest := s.asides[id] == n
-			if latest {
-				delete(s.asides, id)
+			if ctx.Err() != nil {
+				return
 			}
-			if ctx.Err() != nil || s.gone(ctx, id) {
+			latest := s.asides[id] == n
+			defer func() {
+				if s.asides[id] == n {
+					delete(s.asides, id)
+				}
+			}()
+			if s.gone(ctx, id) {
 				return
 			}
 			stale, err := s.staleGate(ctx, run)
 			if err == nil {
-				_, waits := s.gates[id]
-				err = end(ctx, latest && !stale && !waits && s.busy[id] == turnIdle && !s.inFlight(id, model.LeaseMerge))
+				err = end(ctx, latest && !stale && !s.movedOn(id))
 			}
 			if err != nil {
+				if _, waits := s.gates[id]; latest && !waits {
+					s.gates[id] = gate.State{}
+				}
 				s.fail(ctx, fmt.Errorf("sched: settle the go of %s: %w", id, err))
 			}
 		})
 	})
 	return nil
+}
+
+// movedOn reports whether a gate read, a gate wait or a merge of task id decides instead of a step off the loop.
+func (s *Scheduler) movedOn(id model.TaskID) bool {
+	_, waits := s.gates[id]
+	_, held := s.held[id]
+	return waits || held || s.busy[id] != turnIdle || s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge)
+}
+
+// verdictTx is the transaction verdict v is written in: a ready one takes the loop state along, so the head it is for
+// and the end of the step that led to it are stored with it.
+func (s *Scheduler) verdictTx(v model.GateVerdict) func(context.Context,
+	func(context.Context, *store.Tx) error) error {
+	if v.Ready {
+		return s.transition
+	}
+	return s.d.Store.Transition
 }
 
 // askCurrent runs ask, which puts green PR pr up for the owner's go, once head holds the base: a head behind it is
@@ -59,9 +86,8 @@ func (s *Scheduler) askCurrent(ctx context.Context, p config.Project, run model.
 	put := func(ctx context.Context) error {
 		// The Go names this head, so it is the gated one before the head poll sees it (SCENARIOS MG-34).
 		s.heads.gated[id] = head
-		if err := s.flushLoop(ctx); err != nil {
-			return err
-		}
+		delete(s.asides, id)
+		delete(s.caughtUp, id)
 		return ask(ctx)
 	}
 	if s.d.BaseSync == nil || s.goAgain[id] {
