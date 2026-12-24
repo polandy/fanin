@@ -47,7 +47,7 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   every held merge again. The holds are checked only under the lock, so a merge that waits for the lock is not
   paused by the hold of the hook running before it.
 - Under `merge.policy: go` a go bound to a head always re-gates under the lock; a green head other than the go's
-  gets a new ready verdict and waits for a new go (MG-12).
+  gets a new ready verdict and waits for a new go (MG-12), unless the go is carried to it (MG-43, below).
 - After a wait for the lock, and on every retry of a held merge, the gate is read again (`gate.Watcher`): another
   merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
   and the `nudge-regate` nudge; the go stands, so the next green report merges without a new go. A pending
@@ -68,11 +68,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
   pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  nothing: the task gets a new gate turn, as for a moved re-gate, and the go is judged on the new green head (MG-43). The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
   The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
   update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
   scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
-  counts nothing. A go for the old head is dropped, as after any branch update. Once the head changed, `OnlyMerges`
+  counts nothing. The go for the old head stands until the new head is green and is judged then (MG-43). Once the head changed, `OnlyMerges`
   from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
   cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
   base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
@@ -202,9 +202,49 @@ head, and drops it, starting no merge, when the task's gated head is already ano
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
 
+#### The question is asked on a current head (MG-43, `go_current.go`)
+
+Before a green PR becomes ready for go, `askCurrent` compares its head with the base (`Deps.BaseSync.Behind`). This
+covers every PR that waits for a go: a guard loosening, a release PR, `merge.policy: go`, a draft, NOCI and an analysis
+PR. A head behind the base gets a branch update, no ready verdict and no question; the new head is gated (CI, review) and
+the question is raised for that one.
+
+- One catch-up per question: a head that is this catch-up's own result (the walk of `goCrosses` below, from the updated
+  head) is asked for even when the base moved again meanwhile, so a busy base never keeps the question back. An update
+  still without effect after `SyncGrace` is not sent again for the question either.
+- An unreadable compare or a failed update is logged and the question is asked on the head as it is: the merge compares
+  again and merges nothing stale (MG-29). An update refused as a conflict starts the conflict run (MG-23) instead of a
+  question; one refused for a moved head gates again.
+- The head that is asked for is stored as the gated head, so its `Go` is not refused before the head poll saw it.
+
+#### A go survives fanind's own catch-up (MG-43, `carry_go.go`)
+
+A standing go for another head than the one that just ended green is settled before the verdict is applied (`settleGo`).
+`goCrosses` walks from the new head back along the first parents to the go's head. Every commit on the way is judged by
+itself and must meet all of these:
+
+- fanind made it: its first parent is a head on which fanind merged the base, by a branch update the forge accepted or by
+  the catch-up it pushed itself (before a review, or when a run reports). The forge's answer names no commit, so a merge
+  is known by that parent. The list (`MergeQueue.made`) is in memory only.
+- It has two parents and the second one is a commit of `origin/<base>`.
+- `git merge-tree --write-tree` of both parents exits clean and gives exactly the commit's tree (`pureMerge`).
+
+Then the go moves to the new head with a `go_carried` event (`go carried from <old> to <new>: pure merge of <base>`,
+attrs `from` and `head`) and merges it under the lock as a go for that head; CI and the review of the new head count as
+for any other. Anything else ends the go with a `go_ended` event (`go for <old> ended: <reason>`, same attrs) and asks
+again: a commit of a worker, a base merge someone else made, a hand edit in the merge, a force-push, an unreadable
+answer of git or the store, a task without a worktree, a merge given up before. A base that conflicts ends the go at once
+(no `head` attr). A restart forgets who made a merge, so a go whose catch-up was not judged yet ends too. The event and
+the moved go are one transaction. The state is per task and its one PR, so a go never reaches another PR.
+
+An analysis PR's go names no head, so it is not carried: a catch-up after it asks again.
+
+Both steps run off the loop (`aside`). A newer step, gate turn or merge of the task makes their answer void; only the
+fact that fanind made a merge is kept.
+
 When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
 (`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
-starts instead of a new question (MG-39). Any other head, a standing go without that head or a draft drops it and
+starts instead of a new question (MG-39). Any other head the go was not carried to, a standing go without that head or a draft drops it and
 asks. A red that only the owner releases does not carry the draft mark, so for such a draft the re-gate under the
 lock refuses the merge and the next gate turn asks.
 

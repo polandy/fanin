@@ -317,7 +317,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	s.bindReady(run.TaskID, step.Result.Head)
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
-	return s.ready(ctx, p, run, v)
+	return s.askCurrent(ctx, p, run, pr, step.Result.Head, func(ctx context.Context) error { return s.ready(ctx, p, run, v) })
 }
 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).

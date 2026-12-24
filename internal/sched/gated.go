@@ -27,8 +27,8 @@ func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.R
 	return s.awaitGo(ctx, p, run, v, res, model.StopGuard, res.String())
 }
 
-// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once; a go
-// standing for that head of a non-draft PR merges instead (MG-39).
+// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once, for
+// a head that holds the base (MG-43); a go standing for that head of a non-draft PR merges instead (MG-39).
 func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, cause model.StopCause, why string) error {
 	delete(s.host.slotWaiting(), run.TaskID)
@@ -38,10 +38,16 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
 	s.host.bindReady(run.TaskID, res.Head)
-	if err := s.host.ready(ctx, p, run, v); err != nil || stands {
-		return err
+	if stands {
+		return s.host.ready(ctx, p, run, v)
 	}
-	return s.askGated(ctx, p, run.TaskID, cause, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
+	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		if err := s.host.ready(ctx, p, run, v); err != nil {
+			return err
+		}
+		return s.askGated(ctx, p, run.TaskID, cause, res.Head,
+			fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
+	})
 }
 
 // askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34).
@@ -242,9 +248,10 @@ func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t mo
 }
 
 // waitsOnSomething says whether gating task id has a worker turn, held merge, lease, gate wait, timer or slot wait that will
-// move it on its own, or a stuck green check in flight.
+// move it on its own, or a stuck green check or a catch-up in flight.
 func (s *GateControl) waitsOnSomething(ctx context.Context, id model.TaskID, armed map[model.TaskID]bool) bool {
-	if s.host.busyTurns()[id] != turnIdle || armed[id] || s.host.slotWaiting()[id] != nil || s.host.stuckReading()[id] {
+	if s.host.busyTurns()[id] != turnIdle || armed[id] || s.host.slotWaiting()[id] != nil || s.host.stuckReading()[id] ||
+		s.host.catchingUpOn(id) {
 		return true
 	}
 	if _, gating := s.host.gateStates()[id]; gating {

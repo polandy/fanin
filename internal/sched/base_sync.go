@@ -53,7 +53,11 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 		"pr", j.pr, "head", head, "behind", n)
 	err = s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
 	switch {
-	case err == nil, errors.Is(err, forge.ErrHeadMoved) && j.sync.head == head:
+	case err == nil:
+		end := s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()})
+		end.made = head
+		return end, true
+	case errors.Is(err, forge.ErrHeadMoved) && j.sync.head == head:
 		return s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()}), true
 	case errors.Is(err, forge.ErrHeadMoved):
 		return s.syncEnd(ctx, j, head, ownSync{}), true

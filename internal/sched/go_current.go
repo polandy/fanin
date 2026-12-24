@@ -1,0 +1,115 @@
+package sched
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+)
+
+// asideEnd applies on the loop what work off the loop brought; live is false when the task moved on meanwhile, so only
+// facts are kept and no step is taken.
+type asideEnd func(ctx context.Context, live bool) error
+
+// aside runs work for the green gate answer of run off the loop, then its end on the loop. A later one of the task, a
+// new gate turn, a merge or a task that left gating makes the end not live: that step decides instead.
+func (s *Scheduler) aside(ctx context.Context, p config.Project, run model.Run,
+	work func(context.Context) asideEnd) error {
+	id := run.TaskID
+	s.asideSeq++
+	n := s.asideSeq
+	s.asides[id] = n
+	s.goCounted(ctx, s.logFor(p.Name, id, run.ID), func(ctx context.Context) {
+		end := work(ctx)
+		s.post(ctx, func(ctx context.Context) {
+			latest := s.asides[id] == n
+			if latest {
+				delete(s.asides, id)
+			}
+			if ctx.Err() != nil || s.gone(ctx, id) {
+				return
+			}
+			stale, err := s.staleGate(ctx, run)
+			if err == nil {
+				_, waits := s.gates[id]
+				err = end(ctx, latest && !stale && !waits && s.busy[id] == turnIdle && !s.inFlight(id, model.LeaseMerge))
+			}
+			if err != nil {
+				s.fail(ctx, fmt.Errorf("sched: settle the go of %s: %w", id, err))
+			}
+		})
+	})
+	return nil
+}
+
+// askCurrent runs ask, which puts green PR pr up for the owner's go, once head holds the base: a head behind it is
+// updated first and its new head gated, so the go is asked for that one (SCENARIOS MG-43). A head that this very
+// catch-up made is asked for even when the base moved again, so a busy base never keeps the question back.
+// With a standing go nothing is asked and ask runs at once.
+func (s *Scheduler) askCurrent(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+	ask func(context.Context) error) error {
+	if head == "" {
+		return ask(ctx)
+	}
+	id := run.TaskID
+	put := func(ctx context.Context) error {
+		// The Go names this head, so it is the gated one before the head poll sees it (SCENARIOS MG-34).
+		s.heads.gated[id] = head
+		if err := s.flushLoop(ctx); err != nil {
+			return err
+		}
+		return ask(ctx)
+	}
+	if s.d.BaseSync == nil || s.goAgain[id] {
+		return put(ctx)
+	}
+	last, made := s.caughtUp[id], slices.Clone(s.made[id])
+	return s.aside(ctx, p, run, func(ctx context.Context) asideEnd {
+		updated, err := s.updateForGo(ctx, p, run, pr, head, last, made)
+		return func(ctx context.Context, live bool) error {
+			if updated {
+				s.madeMerge(id, head)
+			}
+			log := s.logFor(p.Name, id, run.ID)
+			switch {
+			case !live:
+				return nil
+			case updated:
+				log.InfoContext(ctx, "sched: head behind the base, updating the branch before the go is asked", "pr", pr,
+					"head", head)
+				s.caughtUp[id] = head
+				return s.awaitSync(ctx, p, run, ownSync{head: head, at: s.d.Clock.Now()})
+			case errors.Is(err, forge.ErrHeadMoved):
+				return s.armRegate(ctx, p, id, s.d.Clock.Now().Add(syncReread))
+			case errors.Is(err, forge.ErrNotMergeable):
+				j := mergeJob{p: p, run: run, pr: pr}
+				return s.conflictRun(ctx, j, mergeFailDetail(j, err))
+			case err != nil:
+				// The merge compares the head again, so asking on an unknown state merges nothing stale (MG-29).
+				log.WarnContext(ctx, "sched: branch not caught up before the go is asked", "pr", pr, "head", head, "err", err)
+			}
+			return put(ctx)
+		}
+	})
+}
+
+// updateForGo has the forge merge the base into the branch when head lacks it; updated is false for a head that is
+// current or that the last catch-up before the question, made on last, already gave.
+func (s *Scheduler) updateForGo(ctx context.Context, p config.Project, run model.Run, pr int, head, last string,
+	made []string) (updated bool, err error) {
+	n, err := s.d.BaseSync.Behind(ctx, p, pr, head)
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if last != "" && (last == head || s.goCrosses(ctx, p, run, last, head, made) == "") {
+		return false, nil
+	}
+	if err := s.d.BaseSync.UpdateBranch(ctx, p, pr, head); err != nil {
+		return false, err
+	}
+	return true, nil
+}

@@ -48,6 +48,8 @@ type gateHost interface {
 	adoptHead(ctx context.Context, p config.Project, run model.Run, task model.Task, head string) error
 	alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string
 	arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error
+	askCurrent(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+		ask func(context.Context) error) error
 	askForeignHead(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) error
 	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
@@ -59,6 +61,7 @@ type gateHost interface {
 		res model.Result) error
 	breakOrDiagnose(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, err error)
+	catchingUpOn(id model.TaskID) bool
 	catchUpThenReview(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head string) error
 	clashHold(ctx context.Context, p config.Project, task model.Task, run model.Run, pr int,
@@ -169,6 +172,7 @@ type gateHost interface {
 	inflightLeases() map[string]leased
 	slotWaiting() map[model.TaskID]*slotWait
 	view(ctx context.Context, p config.Project) (projectView, error)
+	settleGo(ctx context.Context, p config.Project, run model.Run, head string, next func(context.Context) error) error
 	standingGo(id model.TaskID, head string) bool
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)

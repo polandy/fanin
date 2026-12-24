@@ -200,15 +200,24 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 // the green verdict record of res; files and filesErr are the PR's changed files when needsFiles asked for them.
 func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task,
 	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
-	ref := "#" + strconv.Itoa(v.PR)
 	if err := s.host.noteQuality(ctx, run.TaskID, res); err != nil {
 		return err
 	}
-	if res.Verdict == gate.Red && res.Cause == gate.CauseOwner {
-		return s.needsGo(ctx, p, run, v, res)
-	}
-	if res.Verdict == gate.Red {
+	if res.Verdict == gate.Red && res.Cause != gate.CauseOwner {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
+	}
+	return s.host.settleGo(ctx, p, run, res.Head, func(ctx context.Context) error {
+		return s.gatedGreen(ctx, p, run, task, v, res, files, filesErr)
+	})
+}
+
+// gatedGreen applies a green final gate answer of a PR task, or a red only the owner releases, once a go given for an
+// earlier head is settled.
+func (s *GateControl) gatedGreen(ctx context.Context, p config.Project, run model.Run, task model.Task,
+	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
+	ref := "#" + strconv.Itoa(v.PR)
+	if res.Verdict == gate.Red {
+		return s.needsGo(ctx, p, run, v, res)
 	}
 	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
 		return err
@@ -254,7 +263,7 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 		return err
 	}
 	v.Summary = res.String() + "; " + note
-	return s.host.ready(ctx, p, run, v)
+	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error { return s.host.ready(ctx, p, run, v) })
 }
 
 // dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict: a

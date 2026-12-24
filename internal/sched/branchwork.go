@@ -69,6 +69,13 @@ type BaseMerges interface {
 	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
 }
 
+// PureMerges tells whether a commit is a merge of the base that adds nothing of its own; an optional part of a
+// BranchWork, so a go without it never crosses a head move (SCENARIOS MG-43).
+type PureMerges interface {
+	// PureMerge returns the first parent of commit; errNotPure says what else commit holds.
+	PureMerge(ctx context.Context, p config.Project, tree, commit string) (parent string, err error)
+}
+
 // TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
 type TrackedFiles interface {
 	Tracked(ctx context.Context, tree, path string) (bool, error)
@@ -248,6 +255,26 @@ func (g GitBranchWork) OnlyMerges(ctx context.Context, tree, from, to string) (b
 		return false, err
 	}
 	return strings.TrimSpace(own) == "0", nil
+}
+
+// PureMerge fetches origin in tree and returns the first parent of commit when commit is exactly the clean merge of a
+// commit on origin's base into that parent.
+func (g GitBranchWork) PureMerge(ctx context.Context, p config.Project, tree, commit string) (string, error) {
+	if _, err := g.git(ctx, tree, "fetch", "origin"); err != nil {
+		return "", err
+	}
+	git := func(ctx context.Context, args ...string) (string, error) { return g.git(ctx, tree, args...) }
+	parents, err := commitParents(ctx, git, commit)
+	if err != nil {
+		return "", err
+	}
+	if len(parents) != mergeParents {
+		return "", fmt.Errorf("%w: %s is no merge of two parents", errNotPure, commit)
+	}
+	if err := pureMerge(ctx, git, commit, parents[0], parents[1], "origin/"+p.Base); err != nil {
+		return "", err
+	}
+	return parents[0], nil
 }
 
 // Tracked reports whether git tracks path in tree; a path git excludes or does not know is not tracked.
