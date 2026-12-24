@@ -61,11 +61,9 @@ func (s *Scheduler) observe(ctx context.Context, w *watch) {
 // current is fn, skipped once a newer observation of w, or its host going down, replaced observation gen.
 func (s *Scheduler) current(w *watch, gen int, fn func(context.Context)) func(context.Context) {
 	return func(ctx context.Context) {
-		if w.gen != gen {
-			s.applied.Add(1)
-			return
+		if w.gen == gen {
+			fn(ctx)
 		}
-		fn(ctx)
 	}
 }
 
