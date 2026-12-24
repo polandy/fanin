@@ -98,14 +98,17 @@ new head it still names the old and the new one. The first reason that applies w
 1. `terminal`: the task is done or canceled.
 2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,
    needs-owner or failed with no open question.
-3. `hold`: a hold of the project, named with its kind and reason.
+3. `hold`: a hold of the project, named with its kind and reason, or a wait for the deploy: fanind drains and takes
+   the task's next step afterwards.
 4. `project_paused`: the project is paused.
 5. `after_tasks`: its after-tasks, resolved through `superseded_by`, are not done.
 6. `pr_limit`: it waits behind the project's open PR #n of task Y.
-7. `no_slot`: every worker slot is busy.
+7. `no_slot`: every worker slot is busy. For a red PR whose fix round waits, the running tasks that hold the slots
+   are named.
 8. `undriven`: fanind found nothing driving the task on two reconcile passes; the sentence names the repair you
-   confirm with `fanin task repair <task>` (see "Undriven tasks").
-9. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it.
+    confirm with `fanin task repair <task>` (see "Undriven tasks").
+9. `worker_running`: its worker runs; `lease`: fanind runs a lease (kind, since) for it, or still runs the verify of
+   the reported run, after which the gate starts.
 10. `gate`: it waits for CI, review, your go or a re-gate, on PR #n at head abc1234.
 11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
 12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
@@ -843,6 +846,11 @@ branch) is progress. While every pending check run of the head is queued and non
 the run stuck: the gate shows `CI on <head> waits for runners since HH:MM UTC` and only the `ci_backlog` budget
 counts; its question recommends `Wait`, never a re-run, which would only add to the queue. A PR waiting for your go has no budget: its age shows in the web UI and in
 `fanin_task_state_age_seconds`.
+
+A budget does not count while the task only waits for fanind: a drain that refuses its next step, a verify of its
+reported run, or a fix round of a red PR waiting for a worker slot. You get no budget question and no `stalled`
+question then, and `fanin why` names the wait. Afterwards the budget starts anew. The wait is bounded: a drain holds
+nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
 ## Stuck reviews and the arbiter
 

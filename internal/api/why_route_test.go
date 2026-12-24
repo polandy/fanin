@@ -281,8 +281,8 @@ func TestWhyRouteWaits(t *testing.T) {
 		e := newEnvConfig(t, func(c *Config) { c.Drain = sw })
 		reported(t, e)
 		sw.Start()
-		if got := why(t, e, "w1"); got.ReasonCode != string(WhyDraining) {
-			t.Errorf("why = %+v, want %q", got, WhyDraining)
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyHold) || !strings.Contains(got.Sentence, "deploy") {
+			t.Errorf("why = %+v, want %q", got, WhyHold)
 		}
 	})
 	t.Run("DP-25_the_deploy_drain_holds_a_queued_task", func(t *testing.T) {
@@ -292,8 +292,8 @@ func TestWhyRouteWaits(t *testing.T) {
 			_, err := tx.StartDeployDrain(ctx, 24*365*100*time.Hour)
 			return err
 		})
-		if got := why(t, e, "w1"); got.ReasonCode != string(WhyDraining) {
-			t.Errorf("why = %+v, want %q", got, WhyDraining)
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyHold) || !strings.Contains(got.Sentence, "deploy") {
+			t.Errorf("why = %+v, want %q", got, WhyHold)
 		}
 	})
 	t.Run("WD-35_a_verify_in_flight_is_named", func(t *testing.T) {
@@ -305,16 +305,19 @@ func TestWhyRouteWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer end()
-		if got := why(t, e, "w1"); got.ReasonCode != string(WhyVerify) {
-			t.Errorf("why = %+v, want %q", got, WhyVerify)
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyLease) || !strings.Contains(got.Sentence, "verify") {
+			t.Errorf("why = %+v, want %q", got, WhyLease)
 		}
 	})
 	t.Run("WD-36_a_slot_wait_names_the_task_that_holds_the_slot", func(t *testing.T) {
 		e := newEnv(t)
-		whyTask(t, e, "w1", model.TaskGating)
+		whyTask(t, e, "w1", model.TaskRunning)
 		whyTask(t, e, "holder", model.TaskRunning)
 		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-			v := model.GateVerdict{Gate: "github", PR: 7, Head: whyHead, State: model.VerdictRed, Reason: model.ReasonCIRed, At: t0}
+			if err := tx.SetTaskState(ctx, "w1", model.TaskGating, "test"); err != nil {
+				return err
+			}
+			v := model.GateVerdict{Gate: forgeGH, PR: 7, Head: whyHead, State: model.VerdictRed, Reason: model.ReasonCIRed, At: t0}
 			detail, attrs, err := v.Record()
 			if err != nil {
 				return err

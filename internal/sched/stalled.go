@@ -50,7 +50,7 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if s.host.quotaPlanned(p.Name) || s.d.hostHold(p) != "" {
+		if s.host.quotaPlanned(p.Name) || s.d.hostHold(p) != "" || s.host.startsHeld() {
 			delete(s.stalled, p.Name)
 		} else if err := s.watchStall(ctx, p); err != nil {
 			return err

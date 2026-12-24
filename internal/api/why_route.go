@@ -165,8 +165,41 @@ func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap w
 	if in.Leases, err = s.leasesOf(ctx, t.ID); err != nil {
 		return in, err
 	}
-	in.Timers, err = s.timersOf(ctx, t.ID)
-	return in, err
+	if in.Timers, err = s.timersOf(ctx, t.ID); err != nil {
+		return in, err
+	}
+	return in, s.whyWaits(ctx, f, &in)
+}
+
+// whyWaits reads the drain, the verify and the slot wait of in.Task.
+func (s *Server) whyWaits(ctx context.Context, f snapFacts, in *WhyInput) error {
+	t := in.Task
+	in.Draining = s.cfg.Drain.On()
+	d, on, err := s.Source().DeployDrain(ctx)
+	if err != nil {
+		return fmt.Errorf("read the deploy drain: %w", err)
+	}
+	in.DeployDraining = on && s.Clock().Now().Before(d.Until)
+	if n := len(in.Runs); n > 0 {
+		in.Verifying = slices.Contains(s.cfg.Drain.Verifying(), string(in.Runs[n-1].ID))
+	}
+	if t.State != model.TaskGating || in.Verdict == nil || in.Verdict.State != model.VerdictRed {
+		return nil
+	}
+	waits, err := s.Source().LatestEventsOf(ctx, model.EventSlotWaitStarted, []model.TaskID{t.ID})
+	if err != nil {
+		return fmt.Errorf("read the slot wait of task %q: %w", t.ID, err)
+	}
+	if ev, ok := waits[t.ID]; !ok || ev.At.Before(t.StateSince) {
+		return nil
+	}
+	in.SlotWait = true
+	for _, o := range f.tasks {
+		if o.Project == t.Project && o.State == model.TaskRunning {
+			in.SlotHolders = append(in.SlotHolders, o.ID)
+		}
+	}
+	return nil
 }
 
 // openAfter keeps the resolved after-tasks of t that are not done, or at the verified level not yet verified.

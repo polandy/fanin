@@ -194,7 +194,7 @@ func TestStateBudgetVerify(t *testing.T) {
 
 // see SCENARIOS WD-36
 func TestStateBudgetSlotWait(t *testing.T) {
-	gating := func(r *budgetRig, state model.VerdictState) {
+	gating := func(r *budgetRig, state model.Verdict) {
 		r.state(model.TaskRunning)
 		r.runTo(model.RunWorking, model.RunReported)
 		r.state(model.TaskGating)
@@ -267,6 +267,17 @@ func TestDriverWaits(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-34_a_drain_does_not_end_an_open_undriven_episode", func(t *testing.T) {
+		r := newHoldRig(t)
+		r.reported()
+		check(r)
+		r.drain()
+		check(r)
+		if n := len(r.h.eventsOf(budgetTask, model.EventDriven)); n != 0 {
+			t.Fatalf("driven = %d, want the episode to stay open", n)
+		}
+	})
+
 	t.Run("WD-35_a_verify_in_flight_drives_the_reported_run", func(t *testing.T) {
 		r := newHoldRig(t)
 		end, err := r.sw.BeginVerify(string(RunID(budgetTask, 1)))
@@ -282,6 +293,36 @@ func TestDriverWaits(t *testing.T) {
 		check(r)
 		if n := undriven(r); n != 1 {
 			t.Fatalf("undriven = %d after the verify, want 1", n)
+		}
+	})
+}
+
+// see SCENARIOS WD-34
+func TestSyncDrainFaults(t *testing.T) {
+	t.Run("WD-34_an_unreadable_drain_history_is_an_error", func(t *testing.T) {
+		r := newHoldRig(t)
+		r.s.drains.loaded = false
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := r.s.syncDrain(ctx); err == nil || r.s.drains.loaded {
+			t.Errorf("syncDrain = %v, loaded = %t, want an error and another try", err, r.s.drains.loaded)
+		}
+	})
+
+	t.Run("WD-34_an_unwritable_drain_end_is_tried_again", func(t *testing.T) {
+		r := newHoldRig(t)
+		r.drain()
+		if _, err := r.sw.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		r.h.fault("events", "INSERT")
+		if err := r.s.syncDrain(t.Context()); err == nil {
+			t.Fatal("syncDrain = nil, want the failed write")
+		}
+		r.h.clearFault("events", "INSERT")
+		r.syncDrains()
+		if n := len(r.h.daemonEvents(model.EventDrainEnded)); n != 1 {
+			t.Errorf("drain_ended = %d, want 1", n)
 		}
 	})
 }

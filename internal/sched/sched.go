@@ -67,6 +67,7 @@ type Scheduler struct {
 	catchingUp map[model.TaskID]bool
 	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).
 	deployDrainUntil time.Time
+	drains           drainClock
 	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails

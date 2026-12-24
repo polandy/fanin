@@ -24,7 +24,10 @@ func (s *Scheduler) step(ctx context.Context) {
 	}
 	s.retryAt = time.Time{}
 	var err error
-	s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
+	s.timed(ctx, phaseDeployDrain, func() { err = s.syncDrain(ctx) })
+	if err == nil {
+		s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
+	}
 	if err == nil {
 		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
 	}
