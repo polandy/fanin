@@ -646,7 +646,8 @@ func TestStop(t *testing.T) {
 }
 
 // TestStopRemoteRunRH40 covers a run on a worker host, whose clone has no upstream: the fed origin/<branch> tells what
-// is pushed, and fanin_push is the fix. See SCENARIOS RH-40.
+// is pushed, and fanin_push is the fix.
+// see SCENARIOS RH-40
 func TestStopRemoteRunRH40(t *testing.T) {
 	const key = "rev-list --count origin/feat/x..HEAD"
 	const keyBranch = "branch --show-current"
