@@ -135,6 +135,9 @@ func TestLD1OffAnswersTheProjectsHost(t *testing.T) {
 	s.d.Placer.Started(config.HostLocal, "a1-run-1", epoch)
 }
 
+// titlePicked is the title of a task whose model the picker chooses.
+const titlePicked = "picked"
+
 // see SCENARIOS LD-1
 func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 	t.Run("LD-1_a_picked_task_is_placed_twice_and_its_start_is_booked_once", func(t *testing.T) {
@@ -143,7 +146,7 @@ func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 		before := make(chan int, 1)
 		h.pk.during = func() { before <- len(pl.asked("a1")) }
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "picked"})
+		h.addTask(model.Task{ID: "a1", Title: titlePicked})
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		if n := <-before; n != 1 {
 			t.Errorf("questions before the pick = %d, want 1", n)
@@ -167,7 +170,7 @@ func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 		}}
 		h := placeHarness(t, testConfig(), pl)
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "picked"})
+		h.addTask(model.Task{ID: "a1", Title: titlePicked})
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		if n := h.pk.calls(); n != 2 {
 			t.Errorf("picks = %d, want 2: the first one met a host without room", n)
@@ -191,8 +194,8 @@ func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {
 		var both sync.WaitGroup
 		both.Add(2)
 		h.pk.during = func() { both.Done(); both.Wait() }
-		h.addTask(model.Task{ID: "a1", Title: "picked"})
-		h.addTask(inProject(model.Task{ID: "b1", Title: "picked"}, projBash))
+		h.addTask(model.Task{ID: "a1", Title: titlePicked})
+		h.addTask(inProject(model.Task{ID: "b1", Title: titlePicked}, projBash))
 		h.start()
 		h.until(func() bool { return len(pl.asked("a1")) >= 2 && len(pl.asked("b1")) >= 2 })
 		h.quiet()
@@ -211,7 +214,7 @@ func TestATaskWithoutAHostLetsTheNextOneStart(t *testing.T) {
 		setup      func(h *harness)
 	}{
 		{"fill", "a1", "a2", hostload.ClassOrdinary, func(h *harness) {
-			h.addTask(model.Task{ID: "a1", Title: "picked"})
+			h.addTask(model.Task{ID: "a1", Title: titlePicked})
 			h.addTask(ownerTask("a2"))
 		}},
 		{"start_now", "a1", "a2", hostload.ClassStartNow, func(h *harness) {
