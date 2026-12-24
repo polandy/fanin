@@ -248,8 +248,9 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `base_sync.go` | Backstops before a merge: clash and a head behind the base | - |
 | `bot_hold.go` | Switches a project's bot PR auto-merge according to its holds | `bot_hold_test.go` |
-| `carry_go.go` | Carries the owner's go across a head moved by base syncs | `carry_go_test.go` |
+| `carry_go.go` | Carries the owner's go across fanind's own pure base merges or ends it | `go_carry_test.go` |
 | `gate_blocked.go` | Stops a merge while the worker's blocked report stands | `merge_guard_test.go` |
+| `go_current.go` | Catches a PR up with the base before its go is asked | `go_carry_test.go` |
 | `merge_admit.go` | Records the admission of a fix lane merge past a ci hold | - |
 | `merge_conflict.go` | Answers an unmergeable PR with a conflict run or the owner | `merge_conflict_test.go` |
 | `merge_diff.go` | Adds the diff size of a merged PR to its merged event | `merge_diff_test.go` |
@@ -258,6 +259,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `mockup.go` | Asks the owner to approve a run's mockup before the merge | `mockup_test.go` |
 | `moved_rounds.go` | Counts merges refused for a moved head and asks the owner | `moved_rounds_test.go` |
 | `own_sync.go` | Remembers a requested base sync and whether the head followed | `own_sync_test.go` |
+| `own_repo.go` | fanind's own bare repos, in which a merge commit is judged | `branchwork_test.go`, `realgit/pure_merge_integration_test.go` |
+| `pure_merge.go` | Checks that a merge commit holds only a clean merge of the base | `pure_merge_test.go` |
 | `release_hold.go` | Arms hold timers and lifts release holds whose PR is merged or closed | `release_hold_test.go` |
 
 ## Clash and lanes

@@ -346,11 +346,11 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
 	case end.draft:
-		err = s.host.gateTurn(ctx, j.p, j.run, j.pr)
+		err = s.host.draftEnd(ctx, j)
 	case end.sync != nil:
-		err = s.host.awaitSync(ctx, j.p, j.run, *end.sync)
+		err = s.host.syncPending(ctx, j, end)
 	case end.moved:
-		err = s.host.headMoved(ctx, j, end.carry, end.own)
+		err = s.host.headMoved(ctx, j, end)
 	case end.conflict:
 		delete(s.policyRefused, j.run.TaskID)
 		s.forgetMoves(j.run.TaskID)

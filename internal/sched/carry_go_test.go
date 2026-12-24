@@ -43,17 +43,19 @@ func movedRig(t *testing.T, b *mergeOnlyBranches) *mergeRig {
 }
 
 func TestGoAcrossMovedHead(t *testing.T) {
-	t.Run("MG-33_a_422_on_merge_re-gates_the_new_head_and_merges_it_when_only_the_base_came_in", func(t *testing.T) {
+	t.Run("MG-33_a_base_merge_fanind_did_not_make_is_gated_again_and_asks_for_a_go_again", func(t *testing.T) {
 		b := &mergeOnlyBranches{only: true}
 		r := movedRig(t, b)
-		r.until(r.taskIn("a1", model.TaskDone))
-		if got := r.m.boundHeads(); len(got) != 2 || got[1] != movedHead {
-			t.Errorf("bound heads = %q, want the old head, then %s", got, movedHead)
+		r.verdicts(2)
+		r.noBackground()
+		if got := r.m.boundHeads(); len(got) != 1 {
+			t.Errorf("bound heads = %q, want only the refused attempt", got)
 		}
-		for _, q := range r.events("a1", model.EventTaskState) {
-			if q == string(model.TaskNeedsOwner) {
-				t.Errorf("task states = %q, want no owner question", r.events("a1", model.EventTaskState))
-			}
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s and no owner question for the refusal", got, model.TaskGating)
+		}
+		if got := r.events("a1", model.EventGoEnded); len(got) != 1 {
+			t.Errorf("go_ended = %q, want one", got)
 		}
 		if len(b.asks) == 0 || b.asks[0][1] != movedHead {
 			t.Errorf("OnlyMerges asks = %v, want one for %s", b.asks, movedHead)

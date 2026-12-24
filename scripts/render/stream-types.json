@@ -118,6 +118,8 @@
     "host_state",
     "host_held",
     "salvage_ended",
+    "go_carried",
+    "go_ended",
     "owner_note"
   ],
   "heartbeat_event": "heartbeat",
@@ -239,6 +241,8 @@
     "host_state",
     "host_held",
     "salvage_ended",
+    "go_carried",
+    "go_ended",
     "owner_note"
   ]
 }

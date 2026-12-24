@@ -73,7 +73,7 @@ type mergeEnd struct {
 	resume  bool   // with pending: the resumed merge runs again instead (GH-105)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
-	carry   string // the moved head the go still covers (MG-33)
+	made    string // the merge commit of fanind's branch update, "" when unknown (MG-43)
 	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// sync is the base sync the forge accepted while the PR still answers the old head: the gate reads on (MG-37).
 	sync *ownSync
