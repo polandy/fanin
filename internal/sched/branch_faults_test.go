@@ -13,6 +13,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// readOpenTasks is in the error of a failed read of the open tasks.
+const readOpenTasks = "read the open tasks"
+
 // readArmed is in the error of a failed read of the armed timers.
 const readArmed = "read the armed timers"
 

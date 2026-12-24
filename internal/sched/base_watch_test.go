@@ -177,7 +177,7 @@ func TestBaseWatchFailsAfterTheRead(t *testing.T) {
 	}{
 		{"MG-24_an_unreadable_last_hold_base_is_an_error", "", lastBase, false, "read the last ci hold base", 0},
 		{"MG-26_unreadable_open_tasks_are_a_failed_look_for_the_fix", "", "FROM tasks WHERE state NOT IN", true,
-			"read the open tasks", 0},
+			readOpenTasks, 0},
 		{"MG-26_unreadable_holds_are_a_failed_look_for_the_fix", lastBase, holdsRead, true, "read the holds of", 0},
 		{"MG-24_an_unreadable_hold_after_it_opened_is_an_error", taskCount, holdsRead, false, "read the holds of", 1},
 	} {

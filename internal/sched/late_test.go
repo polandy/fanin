@@ -83,7 +83,7 @@ func TestUnreadableStoreOnTheLoop(t *testing.T) {
 		skip        int
 		want        string
 	}{
-		{"open_tasks", "FROM tasks WHERE state NOT IN", 0, "read the open tasks"},
+		{"open_tasks", "FROM tasks WHERE state NOT IN", 0, readOpenTasks},
 		{"runs", "FROM runs WHERE task_id IN (", 0, "read the runs of 1 tasks"},
 		{"armed_timers", "FROM timers", 0, readArmed},
 		{"leases", "FROM leases", 0, "read the leases"},
