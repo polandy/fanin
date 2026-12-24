@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -19,14 +20,14 @@ var ErrNotOwned = errors.New("skipped: not owned by any task; the reaper removes
 
 // sweepTrees removes the directories of a project's worktree_dir that belong to a done or canceled task, on each
 // reconcile pass, so the first pass after a start and the pass after a task ends both clean up. A directory no task
-// owns (another tool's worktree) is never removed, only reported once (SCENARIOS SW-18). A remote project's directory
-// is on its host and not swept.
+// owns (another tool's worktree) is never removed, only reported once (SCENARIOS SW-18). Only this host is swept: the
+// directory of a remote project just for its tasks that ran here, and no task that ran elsewhere counts (LD-14).
 func (s *Scheduler) sweepTrees(ctx context.Context) {
 	if s.d.Worktrees == nil {
 		return
 	}
 	for _, p := range s.projects {
-		if p.WorktreeDir == "" || isRemote(p) {
+		if p.WorktreeDir == "" {
 			continue
 		}
 		if err := s.sweepProject(ctx, p); err != nil {
@@ -37,14 +38,20 @@ func (s *Scheduler) sweepTrees(ctx context.Context) {
 }
 
 func (s *Scheduler) sweepProject(ctx context.Context, p config.Project) error {
-	entries, err := os.ReadDir(p.WorktreeDir)
-	if err != nil {
-		return fmt.Errorf("read worktree_dir %s: %w; create it or fix the project's worktree_dir", p.WorktreeDir, err)
-	}
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
 		return fmt.Errorf("read the tasks of %s: %w", p.Name, err)
 	}
+	here := func(t model.Task) bool { return !isRemote(OnTaskHost(p, t)) }
+	if isRemote(p) && !slices.ContainsFunc(tasks, here) {
+		return nil
+	}
+	entries, err := os.ReadDir(p.WorktreeDir)
+	if err != nil {
+		return fmt.Errorf("read worktree_dir %s: %w; create it or fix the project's worktree_dir", p.WorktreeDir, err)
+	}
+	local := p
+	local.Host = config.HostLocal
 	for _, e := range entries {
 		if !e.IsDir() || !s.isTreeOf(p, e.Name()) {
 			continue
@@ -52,21 +59,21 @@ func (s *Scheduler) sweepProject(ctx context.Context, p config.Project) error {
 		s.reapScans++
 		dir := filepath.Join(p.WorktreeDir, e.Name())
 		var owner model.TaskID
-		open := false
+		keep := false
 		for _, t := range tasks {
 			if worktree.Owns(worktree.Prefix(p, string(t.ID)), dir) {
 				owner = t.ID
-				open = open || !t.State.Terminal()
+				keep = keep || !t.State.Terminal() || !here(t)
 			}
 		}
-		if open {
+		if keep {
 			continue
 		}
 		if owner == "" {
 			s.sweepKept(ctx, p, "", dir, ErrNotOwned)
 			continue
 		}
-		if err := s.d.Worktrees.Remove(ctx, p, dir); err != nil {
+		if err := s.d.Worktrees.Remove(ctx, local, dir); err != nil {
 			s.sweepKept(ctx, p, owner, dir, err)
 			continue
 		}

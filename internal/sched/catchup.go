@@ -43,7 +43,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		cur, err := r.PR(ctx, target.Repo, target.Number)
 		var rep hygiene.Report
 		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
+			rep, err = s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, cur)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)

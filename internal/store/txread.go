@@ -10,17 +10,17 @@ import (
 
 // Task reads one task inside the transaction.
 func (t *Tx) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
-	return readTask(ctx, t.tx, id)
+	return currentTask(ctx, t.tx, id)
 }
 
 // ProjectTasks reads the tasks of project inside the transaction, oldest first.
 func (t *Tx) ProjectTasks(ctx context.Context, project string) ([]model.Task, error) {
-	rows, err := t.tx.QueryContext(ctx, `SELECT `+taskColumns+` FROM tasks WHERE project = ?
+	rows, err := t.tx.QueryContext(ctx, `SELECT `+currentColumns+` FROM tasks WHERE project = ?
 		ORDER BY created_at, id`, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read tasks of project %q: %w", project, err)
 	}
-	return scanAll(rows, scanTask)
+	return scanAll(rows, scanCurrentTask)
 }
 
 // LastTaskEvent reads the newest event of type typ of task id inside the transaction; none is ErrNotFound.

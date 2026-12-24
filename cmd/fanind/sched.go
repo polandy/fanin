@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge/github"
@@ -134,6 +133,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	if err != nil {
 		return sched.Deps{}, nil, err
 	}
+	fg.live = live
 	fg.book = d.book
 	fg.reservations = st
 	fg.learns = st
@@ -156,7 +156,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	trees := hostTrees{Maker: worktree.NewHosted(runner, hosts), forges: fg}
 	files := sched.Files{Dir: filepath.Join(filepath.Dir(cfg.Store), RunsDir), DaemonURL: "http://" + cfg.Listen,
 		Kinds: cfg.WorkerKinds, Remotes: remotes}
-	sk := hostSkills{skillProvisioner: skillProvisioner{runner: runner}, live: live, files: files}
+	sk := hostSkills{skillProvisioner: skillProvisioner{runner: runner}, live: live, owner: hg.owner, files: files}
 	temp := runTempOf(cfg, d)
 	reviewer := newReviews(fg, runner, d.clock, log, st, sched.Remover{Trees: trees, Store: st})
 	reviewer.temp = temp
@@ -165,8 +165,8 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	rm := sched.Remover{Trees: trees, Store: st}
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: controlPicker{Picker: pk, dirs: dirs}, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: hg}, Notify: notifier, Gates: fg, Opener: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
-		Merger: fg, Cleaner: cleanup.New(hg, fg, rm), WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: controlPreGo{PreGoCheck: hook.NewPreGo(runner), dirs: dirs}, StateDir: state,
-		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Hosts: d.hosts, Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: runner}, Branches: sched.GitBranchWork{Runner: hg, Own: &sched.OwnRepos{Dir: filepath.Join(state, sched.OwnReposDir)}}, PRs: fg,
+		Merger: fg, Cleaner: hostCleaner{git: hg, forge: fg, rm: rm}, WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: controlPreGo{PreGoCheck: hook.NewPreGo(runner), dirs: dirs}, StateDir: state,
+		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Hosts: d.hosts, Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg}, Branches: sched.GitBranchWork{Runner: hg, Own: &sched.OwnRepos{Runner: runner, Dir: filepath.Join(state, sched.OwnReposDir)}}, PRs: fg,
 		Reviewer:    reviewer,
 		Temp:        temp,
 		Verifier:    verifier,

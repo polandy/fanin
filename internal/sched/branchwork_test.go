@@ -186,7 +186,7 @@ func TestGitBranchWork(t *testing.T) {
 		} {
 			r := testutil.NewRecordingRunner(t)
 			tc.script(r)
-			got, err := GitBranchWork{Runner: r, Own: &OwnRepos{Dir: "/state/purity"}}.PureMerge(t.Context(), p, "new")
+			got, err := GitBranchWork{Runner: r, Own: &OwnRepos{Runner: r, Dir: "/state/purity"}}.PureMerge(t.Context(), p, "new")
 			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, ErrNotPure) != tc.pure {
 				t.Errorf("%s: PureMerge = %q, %v; want %q, not pure %v", name, got, err, tc.want, tc.pure)
 			}

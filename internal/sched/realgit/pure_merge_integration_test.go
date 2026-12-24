@@ -54,7 +54,7 @@ func TestPureMergeOnRealGit(t *testing.T) {
 	edited := git(tree, "commit-tree", "HEAD^{tree}", "-p", pure+"^1", "-p", pure+"^2", "-m", "merge with an edit")
 
 	git(tree, "push", "-q", "origin", pure+":refs/heads/pure", edited+":refs/heads/edited")
-	own := &sched.OwnRepos{Dir: filepath.Join(t.TempDir(), "own")}
+	own := &sched.OwnRepos{Runner: exec.Runner{}, Dir: filepath.Join(t.TempDir(), "own")}
 	for _, tc := range []struct {
 		name, commit, parent string
 		want                 error
@@ -112,7 +112,7 @@ func (m *editedMerges) commit(dir, file, text string) {
 func newEditedMerges(t *testing.T, attributes, edit string) *editedMerges {
 	t.Helper()
 	m := &editedMerges{t: t, origin: filepath.Join(t.TempDir(), "origin"), tree: filepath.Join(t.TempDir(), "tree"),
-		own: sched.OwnRepos{Dir: filepath.Join(t.TempDir(), "own")}}
+		own: sched.OwnRepos{Runner: exec.Runner{}, Dir: filepath.Join(t.TempDir(), "own")}}
 	if err := os.Mkdir(m.origin, 0o700); err != nil {
 		t.Fatal(err)
 	}

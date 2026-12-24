@@ -49,6 +49,8 @@ type watch struct {
 	// hostDown is set while the run's host is not up; gen tells an observation from the ones before it (RH-31).
 	hostDown bool
 	gen      int
+	// host is where the run lives; it never moves (LD-14).
+	host string
 }
 
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
@@ -197,7 +199,12 @@ func (s *Scheduler) end(ctx context.Context, task model.Task, detail string, fai
 // watch observes the run's worker until it is unwatched; an observation that cannot start or ends leaves the
 // status unknown and is started again with a backoff (WD-11).
 func (s *Scheduler) watch(ctx context.Context, project string, run model.Run) {
-	w := &watch{project: project, run: run}
+	p, _ := s.project(project)
+	p, err := s.d.onHostOf(ctx, p, run.TaskID)
+	if err != nil {
+		s.fail(ctx, err)
+	}
+	w := &watch{project: project, run: run, host: runHost(p, run)}
 	s.watched[run.ID] = w
 	s.observe(ctx, w)
 }

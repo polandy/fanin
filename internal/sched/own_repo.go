@@ -28,8 +28,10 @@ var errNoOwnRepo = errors.New("sched: no repo of fanind's own to check a merge i
 // OwnRepos are bare repos under Dir, one per project, that only fanind writes: no worker's git config, attributes,
 // replace refs or objects reach them (SCENARIOS MG-43).
 type OwnRepos struct {
-	Dir string
-	mu  sync.Mutex // one check at a time: they share the fetched refs
+	// Runner runs git on fanind's own host.
+	Runner runtime.Runner
+	Dir    string
+	mu     sync.Mutex // one check at a time: they share the fetched refs
 }
 
 // ownEnv keeps the user's and the system's git config and attributes and all replace refs out of a git command.
@@ -46,19 +48,19 @@ func (g GitBranchWork) PureMerge(ctx context.Context, p config.Project, commit s
 	}
 	g.Own.mu.Lock()
 	defer g.Own.mu.Unlock()
-	url, err := g.git(ctx, p.Path, "remote", "get-url", "origin")
+	url, err := GitBranchWork{Runner: RunnerOn(g.Runner, p)}.git(ctx, p.Path, "remote", "get-url", "origin")
 	if err != nil {
 		return "", err
 	}
 	repo := filepath.Join(g.Own.Dir, p.Name+".git")
 	git := func(ctx context.Context, args ...string) (string, error) {
-		return g.own(ctx, repo, ownEnv(), args...)
+		return g.Own.git(ctx, repo, ownEnv(), args...)
 	}
 	if _, err := git(ctx, "init", "--quiet", "--bare", "--template=", repo); err != nil {
 		return "", err
 	}
 	// The fetch keeps the user's git config, which holds the credentials.
-	if _, err := g.own(ctx, repo, nil, "fetch", "--quiet", "--no-tags", strings.TrimSpace(url),
+	if _, err := g.Own.git(ctx, repo, nil, "fetch", "--quiet", "--no-tags", strings.TrimSpace(url),
 		"+refs/heads/"+p.Base+":"+ownBaseRef, "+"+commit+":"+ownCommitRef); err != nil {
 		return "", err
 	}
@@ -75,10 +77,10 @@ func (g GitBranchWork) PureMerge(ctx context.Context, p config.Project, commit s
 	return parents[0], nil
 }
 
-// own runs one git command in fanind's own repo with env.
-func (g GitBranchWork) own(ctx context.Context, repo string, env []string, args ...string) (string, error) {
+// git runs one git command in repo with env.
+func (o *OwnRepos) git(ctx context.Context, repo string, env []string, args ...string) (string, error) {
 	argv := []string{gitBin, "--git-dir=" + repo, "-c", "core.attributesFile=" + os.DevNull}
-	res, err := g.Runner.Run(ctx, runtime.Cmd{Argv: append(argv, args...), Env: env, Timeout: runtime.GitLimit(args...)})
+	res, err := o.Runner.Run(ctx, runtime.Cmd{Argv: append(argv, args...), Env: env, Timeout: runtime.GitLimit(args...)})
 	if err != nil {
 		return "", fmt.Errorf("sched: git %s in %s: %w", args[0], repo, err)
 	}
