@@ -105,7 +105,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: `gate.owner_paths_file` names a list of globs in the repo (fanin's own: `.fanin/owner-paths`).
 - Then: the gate reads the list from the PR's base branch; a green PR that changes a listed path, or the list file
   itself, is RED with cause `owner`, a reason naming the matched paths and `changes fanind's guard code; it needs
-  the owner's go for this PR`; the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
+  the owner's go for this PR`, together with the reasons of a loosened guard (QL-6); the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
   PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
   repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
 - Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
