@@ -309,6 +309,76 @@ func taskHostMigrated(t *testing.T) {
 	}
 }
 
+// The tasks of the pin migration test.
+const (
+	pinMigration = "0123"
+	hostLocal    = "local"
+	tTree        = "tree"
+	tBranchOnly  = "branch-only"
+	tFreed       = "freed"
+	tNoRun       = "no-run"
+	tFar         = "far"
+	tNext        = "next"
+	pinBranch    = "feat/pin"
+)
+
+// TestTaskHostPinMigration covers the store of SCENARIOS LD-14 that migration 0121 left without a host: a task whose
+// newest run was on the control host and that still has a worktree or a local branch there keeps `local`.
+func TestTaskHostPinMigration(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, pinMigration))
+	if err != nil {
+		t.Fatalf("open before the migration: %v", err)
+	}
+	ids := []string{tTree, tBranchOnly, tFreed, tNoRun, tFar, tNext}
+	createTasks(t, old, ids...)
+	mustTx(t, old, func(ctx context.Context, tx *Tx) error {
+		for i, id := range []string{tTree, tBranchOnly, tFreed, tFar} {
+			if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(id + "-1"), TaskID: model.TaskID(id), Number: 1, Slot: i + 1,
+				Branch: pinBranch + "-" + id}); err != nil {
+				return err
+			}
+		}
+		return tx.SetTaskBranch(ctx, tTree, pinBranch)
+	})
+	for _, id := range []string{tTree, tFreed, tNoRun, tFar} {
+		registerOf(t, old, model.ResourceWorktree, "/srv/"+id, model.TaskID(id))
+	}
+	registerOf(t, old, model.ResourceLocalBranch, "/srv/alpha:feat/only", tBranchOnly)
+	if err := old.ReleaseResourceAt(ctx, model.ResourceWorktree, "/srv/"+tFreed); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, old.db, "UPDATE tasks SET host = '' WHERE id != '"+tFar+"'")
+	mustExec(t, old.db, "UPDATE tasks SET host = '"+hostA+"' WHERE id = '"+tFar+"'")
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+	if err != nil {
+		t.Fatalf("open with the migration: %v", err)
+	}
+	closeOnCleanup(t, s)
+	got := map[string]string{}
+	for _, id := range ids {
+		got[id] = hostOf(t, s, model.TaskID(id))
+	}
+	want := map[string]string{tTree: hostLocal, tBranchOnly: hostLocal, tFreed: "", tNoRun: "", tFar: hostA,
+		tNext: ""}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("LD-14: hosts after the migration (-want +got):\n%s", diff)
+	}
+	if got, err := s.BranchHost(ctx, project, pinBranch, tNext); err != nil || got != hostLocal {
+		t.Errorf("LD-14: BranchHost of a branch in a worktree on the control host = %q %v, want %q", got, err, hostLocal)
+	}
+	if err := s.ReleaseResourceAt(ctx, model.ResourceWorktree, "/srv/"+tTree); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostOf(t, s, tTree); got != "" {
+		t.Errorf("LD-14: host after the worktree is released = %q, want it free", got)
+	}
+}
+
 // TestBranchHost covers the continued branch of SCENARIOS LD-14: an open worktree with the branch names the host.
 func TestBranchHost(t *testing.T) {
 	s, _ := newStore(t)
