@@ -365,7 +365,7 @@ func (s *GateControl) backToWork(ctx context.Context, p config.Project, run mode
 		if err != nil {
 			return err
 		}
-		// A run on a head it did not push works on through the gate (GH-103).
+		// A run on a head it did not push works on through the gate (GH-105).
 		if cur.State != model.RunWorking {
 			if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
 				return err

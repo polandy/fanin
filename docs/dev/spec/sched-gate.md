@@ -216,7 +216,7 @@ read or a gate read in flight is read by the next pass.
 - head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
   moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
   and the gate starts on that head.
-- the same, but the working run did not push that head (GH-103): the run stays `working` with its timers, gets one
+- the same, but the working run did not push that head (GH-105): the run stays `working` with its timers, gets one
   `nudge-head-moved`, and the gate starts on the head the same way. fanind knows it from the head origin had for the
   branch before the run's worker started (`BranchWork.RemoteHead`, follow-up runs only), stored as `head` on the
   `run_state` event that sets the run working. An unread one is logged, and every head then counts as the run's push. A

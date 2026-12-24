@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// see SCENARIOS GH-103, GH-104
+// see SCENARIOS GH-105, GH-104
 func TestCarriedHeadUnreadableStore(t *testing.T) {
 	r, run := pushedRig(t)
 	task := r.task("a1")
@@ -18,11 +18,11 @@ func TestCarriedHeadUnreadableStore(t *testing.T) {
 		name string
 		call func(ctx context.Context, p config.Project) error
 	}{
-		{"GH-103_the_start_head", func(ctx context.Context, _ config.Project) error {
+		{"GH-105_the_start_head", func(ctx context.Context, _ config.Project) error {
 			_, err := r.s.carriedHead(ctx, run, headSecond)
 			return err
 		}},
-		{"GH-103_the_nudges", func(ctx context.Context, p config.Project) error {
+		{"GH-105_the_nudges", func(ctx context.Context, p config.Project) error {
 			return r.s.tellCarried(ctx, p, run, prNumber, headSecond)
 		}},
 		{"GH-104_the_scope_answer", func(ctx context.Context, p config.Project) error {
@@ -58,7 +58,7 @@ func TestCarriedHeadUnreadableStore(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-103
+// see SCENARIOS GH-105
 func TestToReportedOfAStalledRun(t *testing.T) {
 	r, run := pushedRig(t)
 	r.tx(func(ctx context.Context, tx *store.Tx) error {

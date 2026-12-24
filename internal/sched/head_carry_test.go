@@ -115,9 +115,9 @@ func (r *mergeRig) wantNoQuestion() {
 	}
 }
 
-// see SCENARIOS GH-103
+// see SCENARIOS GH-105
 func TestCarriedHead(t *testing.T) {
-	t.Run("GH-103_a_head_the_previous_run_pushed_is_gated_after_a_widening_and_the_fresh_run_works_on", func(t *testing.T) {
+	t.Run("GH-105_a_head_the_previous_run_pushed_is_gated_after_a_widening_and_the_fresh_run_works_on", func(t *testing.T) {
 		r, run := carriedRig(t, plainFiles, false, headSecond, nil)
 		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
@@ -144,7 +144,7 @@ func TestCarriedHead(t *testing.T) {
 		r.wantNoQuestion()
 	})
 
-	t.Run("GH-103_a_head_the_fresh_run_pushed_itself_still_reports_it", func(t *testing.T) {
+	t.Run("GH-105_a_head_the_fresh_run_pushed_itself_still_reports_it", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.f.answer(headed(pendingPR(), headThird))
 		r.headSeen(projAlpha, headBranch)
@@ -157,7 +157,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_an_unread_start_head_is_logged_and_the_head_counts_as_the_runs_own", func(t *testing.T) {
+	t.Run("GH-105_an_unread_start_head_is_logged_and_the_head_counts_as_the_runs_own", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, "", errors.New("origin down"))
 		r.until(r.logged("sched: head at the run's start unread; a head seen now counts as its push"))
 		r.f.answer(headed(pendingPR(), headSecond))
@@ -168,7 +168,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_the_start_head_survives_a_restart", func(t *testing.T) {
+	t.Run("GH-105_the_start_head_survives_a_restart", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.restart()
 		r.f.answer(headed(pendingPR(), headSecond))
@@ -179,7 +179,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_a_green_carried_head_merges_and_ends_the_working_run", func(t *testing.T) {
+	t.Run("GH-105_a_green_carried_head_merges_and_ends_the_working_run", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.f.answer(headed(greenPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
@@ -189,7 +189,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_a_red_carried_head_nudges_the_working_run_and_never_replaces_it", func(t *testing.T) {
+	t.Run("GH-105_a_red_carried_head_nudges_the_working_run_and_never_replaces_it", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.withContext(run.ID, bigContext)
 		r.f.answer(headed(pendingPR(), headSecond))
@@ -208,7 +208,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_a_red_carried_head_never_replaces_a_stalled_run", func(t *testing.T) {
+	t.Run("GH-105_a_red_carried_head_never_replaces_a_stalled_run", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.withContext(run.ID, bigContext)
 		r.f.answer(headed(pendingPR(), headSecond))
@@ -227,7 +227,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_PH-15_a_forge_outage_on_a_carried_head_asks_once_at_the_bound", func(t *testing.T) {
+	t.Run("GH-105_PH-15_a_forge_outage_on_a_carried_head_asks_once_at_the_bound", func(t *testing.T) {
 		const outage = 5 * time.Minute
 		hy := &fakeHygiene{}
 		r, run := carriedRig(t, nil, false, headSecond, nil, func(r *mergeRig) {
@@ -268,7 +268,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_done_pr_of_the_fresh_run_starts_no_second_turn", func(t *testing.T) {
+	t.Run("GH-105_done_pr_of_the_fresh_run_starts_no_second_turn", func(t *testing.T) {
 		r, run := carriedRig(t, nil, false, headSecond, nil)
 		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
@@ -283,7 +283,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_a_scope_left_as_is_gates_the_carried_head_red_without_a_second_question", func(t *testing.T) {
+	t.Run("GH-105_a_scope_left_as_is_gates_the_carried_head_red_without_a_second_question", func(t *testing.T) {
 		r, _ := carriedRig(t, plainFiles, true, headSecond, nil)
 		r.f.answer(headed(pendingPR(), headSecond))
 		r.headSeen(projAlpha, headBranch)
@@ -296,7 +296,7 @@ func TestCarriedHead(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-103_a_base_merge_of_fanind_keeps_the_head_carried", func(t *testing.T) {
+	t.Run("GH-105_a_base_merge_of_fanind_keeps_the_head_carried", func(t *testing.T) {
 		r, run := carriedRig(t, plainFiles, true, headSecond, nil, func(r *mergeRig) {
 			r.hygiene = &fakeHygiene{}
 		})

@@ -156,7 +156,7 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 
 // headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40): a running
 // task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight. A working run stays at
-// work on a head it did not push and is told once (SCENARIOS GH-103); a turn that ended without a gate starts again
+// work on a head it did not push and is told once (SCENARIOS GH-105); a turn that ended without a gate starts again
 // (SCENARIOS GH-104).
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)

@@ -142,7 +142,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `review_requested` | `head`, `reason` (`fact`, `resume`, `restart`); `detail` is `#<pr>` (OC-63 to OC-65) |
 | `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it; `pr`, the merged PR's number, on every merge recorded since VF-29 |
 | `worker_nudged` | `kind` |
-| `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-103); the default `detail` is empty and the line is `<from> -> <to>` |
+| `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-105); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |

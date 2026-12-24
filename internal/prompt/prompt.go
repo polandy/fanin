@@ -68,7 +68,7 @@ const (
 	NudgeHygiene Name = "nudge-hygiene"
 	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
 	NudgeQuotaResumed Name = "nudge-quota-resumed"
-	// NudgeHeadMoved tells a fresh run that its PR is gated on a head an earlier run pushed (SCENARIOS GH-103).
+	// NudgeHeadMoved tells a fresh run that its PR is gated on a head an earlier run pushed (SCENARIOS GH-105).
 	NudgeHeadMoved Name = "nudge-head-moved"
 )
 

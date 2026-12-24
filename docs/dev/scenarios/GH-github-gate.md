@@ -410,7 +410,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
   the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing. A gate start
   that fails on the store, before or after the run went to `reported`, starts nothing; the next pass gates the head.
-  A head the run did not push is GH-103, a turn that ends before its gate GH-104.
+  A head the run did not push is GH-105, a turn that ends before its gate GH-104.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/sched/head_faults_test.go`. Mark: CHANGES.
 
@@ -428,7 +428,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-41**
 - Given: the gate was started on a head without a report, and the worker then reports `done_pr`.
 - Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running. The same holds
-  for the `done_pr` of a fresh run that worked on while its task was gated on an earlier run's head (GH-103).
+  for the `done_pr` of a fresh run that worked on while its task was gated on an earlier run's head (GH-105).
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
 
 **GH-42**
@@ -915,7 +915,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
   `internal/forge/github/branch_test.go`. Mark: NEW.
 
-**GH-103**
+**GH-105**
 - Given: a run pushed a head and was then handed over (e.g. a cold gate red, AW-64), so the fresh run starts on a
   branch whose head nobody gated yet. The head trigger (GH-39, GH-40) sees that head while the fresh run works.
 - Then: fanind reads the head origin has for the branch before the worker of a follow-up run starts and keeps it as `head`

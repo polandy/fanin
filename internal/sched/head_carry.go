@@ -13,7 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// StartHeadUnreadLog is logged when origin's head cannot be read at the start of a follow-up run (SCENARIOS GH-103).
+// StartHeadUnreadLog is logged when origin's head cannot be read at the start of a follow-up run (SCENARIOS GH-105).
 const StartHeadUnreadLog = "sched: head at the run's start unread; a head seen now counts as its push"
 
 // headStep runs fn, one step of task id's way from a head to its gate, in the background; the step ends once the loop
@@ -100,7 +100,7 @@ func (s *Scheduler) startAttrs(id model.RunID) model.Attrs {
 }
 
 // carriedHead reports whether working run did not push sha: its branch had it when the run started, or fanind's own
-// base merge made it on the way to the gate (SCENARIOS GH-103).
+// base merge made it on the way to the gate (SCENARIOS GH-105).
 func (s *Scheduler) carriedHead(ctx context.Context, run model.Run, sha string) (bool, error) {
 	if !atWork(run) {
 		return false, nil
@@ -187,7 +187,7 @@ func toReported(ctx context.Context, tx *store.Tx, run model.Run, detail string)
 	return tx.SetRunState(ctx, run.ID, model.RunReported, detail)
 }
 
-// toSucceeded ends the merged run id in tx; one still at work on a head it did not push is reported first (GH-103).
+// toSucceeded ends the merged run id in tx; one still at work on a head it did not push is reported first (GH-105).
 func toSucceeded(ctx context.Context, tx *store.Tx, id model.RunID, detail string) error {
 	run, err := tx.Run(ctx, id)
 	if err != nil {
