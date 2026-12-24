@@ -145,6 +145,9 @@ func (c Config) checkProject(path string, p Project) error {
 	if err := checkLanes(path, p); err != nil {
 		return err
 	}
+	if err := checkOptimistic(path, p); err != nil {
+		return err
+	}
 	if err := c.checkProjectHosts(path, p); err != nil {
 		return err
 	}

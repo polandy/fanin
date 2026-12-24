@@ -135,7 +135,7 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	switch sk.Kind {
 	case SkipActivePR:
 		if sk.Serial {
-			if w, ok := disjointWaiting(sk); ok {
+			if w, ok := besideWaiting(sk); ok {
 				return w
 			}
 			return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(sk.Wait.Task),
@@ -158,9 +158,9 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	return Waiting{Kind: WaitHold, Short: "held", Text: sk.Detail}
 }
 
-// disjointWaiting is the waiting line of a serial_parallel disjoint or lanes refusal; false for a plain serial one
-// (SCENARIOS CH-60, CH-64).
-func disjointWaiting(sk Skip) (Waiting, bool) {
+// besideWaiting is the waiting line of a serial_parallel disjoint, lanes or optimistic refusal; false for a plain
+// serial one (SCENARIOS CH-60, CH-64, CH-92).
+func besideWaiting(sk Skip) (Waiting, bool) {
 	on := sk.Wait.Task
 	w := Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(on)}
 	switch {
@@ -172,6 +172,8 @@ func disjointWaiting(sk Skip) (Waiting, bool) {
 	case sk.Overlap:
 		w.Short = "paths overlap " + string(on)
 		w.Text = fmt.Sprintf("waits on %s: paths overlap %s, which holds the serial project", on, on)
+	case sk.Optimistic:
+		w.Text = fmt.Sprintf("waits on %s: serial project, %d tasks hold it, max_parallel reached", on, sk.Holders)
 	case sk.Holders > 0:
 		w.Text = fmt.Sprintf("waits on %s: serial project, at most %d disjoint tasks at a time through their merge",
 			on, sk.Holders)
