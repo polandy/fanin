@@ -208,6 +208,49 @@ func TestHostGateLiveRuns(t *testing.T) {
 			t.Errorf("sent within the fresh stall window = %q, want none", got)
 		}
 	})
+	t.Run("RH-31_an_event_of_the_observation_before_the_host_went_down_is_dropped", func(t *testing.T) {
+		h := farHarness(t, model.HostUp)
+		run := h.startOwner("a1")
+		var ran int
+		var event func(context.Context)
+		h.onLoop(func(ctx context.Context) {
+			w := h.s.watched[run.ID]
+			event = h.s.current(w, w.gen, func(context.Context) { ran++ })
+			event(ctx)
+		})
+		if ran != 1 {
+			t.Fatalf("events run while the host is up = %d, want 1", ran)
+		}
+		h.setFar(model.HostUnreachable)
+		var counted int64
+		h.onLoop(func(ctx context.Context) {
+			before := h.s.applied.Load()
+			event(ctx)
+			counted = h.s.applied.Load() - before
+		})
+		if ran != 1 || counted != 0 {
+			t.Errorf("events run = %d, counted as applied = %d, want 1 and 0: the stale event is dropped", ran, counted)
+		}
+	})
+	t.Run("RH-31_an_event_read_before_the_loop_saw_the_host_go_down_is_not_judged", func(t *testing.T) {
+		h := farHarness(t, model.HostUp)
+		run := h.startOwner("a1")
+		var parked, unknown bool
+		h.onLoop(func(ctx context.Context) {
+			h.far.mu.Lock()
+			h.far.state = model.HostUnreachable
+			h.far.mu.Unlock()
+			w := h.s.watched[run.ID]
+			h.s.onRunEvent(ctx, w, runtime.RunEvent{Type: runtime.RunEventStalled})
+			parked, unknown = w.hostDown, w.unknown
+		})
+		if !parked || !unknown {
+			t.Errorf("parked = %v, unknown = %v, want both", parked, unknown)
+		}
+		if got := h.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run state = %s, want working", got)
+		}
+	})
 	t.Run("RH-31_the_worker_timeout_ends_no_run_on_a_down_host", func(t *testing.T) {
 		h := farHarness(t, model.HostUp)
 		run := h.startOwner("a1")
