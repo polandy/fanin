@@ -5,7 +5,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 )
 
 // carriedGate is a carriedRig whose task gates on head2, whose files are inside the scope, while the fresh run works on;
@@ -127,6 +129,27 @@ func TestHeadPushedOnACarriedGate(t *testing.T) {
 		}
 	})
 
+	t.Run("GH-105_a_head_seen_while_fanind_catches_the_branch_up_waits", func(t *testing.T) {
+		r, sc, run := carriedGate(t, nil)
+		r.onLoop(func(context.Context) { r.s.catchingUp["a1"] = true })
+		r.f.answer(headed(pendingPR(), headThird))
+		r.headSeen(projAlpha, headBranch)
+		r.until(func() bool { return r.f.prReads() > 0 })
+		r.drained()
+		if got := r.task("a1").State; got != model.TaskGating || sc.scopedOn(headThird) {
+			t.Errorf("task = %s, head3 scoped = %v, want gating and no scope check yet", got, sc.scopedOn(headThird))
+		}
+		r.onLoop(func(context.Context) {
+			delete(r.s.catchingUp, "a1")
+			r.s.madeMerge("a1", headThird)
+		})
+		r.headSeen(projAlpha, headBranch)
+		r.until(func() bool { return r.startsAt(headThird) == 1 })
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want %s", got, model.RunWorking)
+		}
+	})
+
 	t.Run("GH-105_a_gate_read_of_a_head_that_went_away_reads_the_gate_again", func(t *testing.T) {
 		r, _, run := carriedGate(t, nil)
 		r.f.answer(headed(greenPR(), headThird), headed(greenPR(), headSecond))
@@ -135,6 +158,79 @@ func TestHeadPushedOnACarriedGate(t *testing.T) {
 		r.until(r.taskIn("a1", model.TaskDone))
 		if got := r.startsAt(headThird); got != 0 {
 			t.Errorf("gate starts on head3 = %d, want none", got)
+		}
+	})
+}
+
+// see SCENARIOS SC-6
+func TestLeftScopeOfAMovedHead(t *testing.T) {
+	// leave asks about head2, moves the PR to next while the question is open and answers "Leave as is".
+	leave := func(t *testing.T, next forge.PR) (*mergeRig, model.OwnerQuestion) {
+		r, _ := carriedRig(t, plainFiles, true, headSecond, nil)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		q := r.scopeQuestion("a1")
+		r.drained()
+		r.f.answer(next)
+		answer(t, r.questions.(*owner.Service), "a1", q, "2")
+		return r, q
+	}
+	askedAgain := func(r *mergeRig, first model.OwnerQuestion) {
+		r.t.Helper()
+		for range 3 {
+			r.drained()
+			r.advance(ReconcileEvery)
+		}
+		r.drained()
+		if got := r.task("a1").State; got != model.TaskNeedsOwner {
+			r.t.Fatalf("task = %s, want %s", got, model.TaskNeedsOwner)
+		}
+		again := r.scopeQuestion("a1")
+		if again.ID == first.ID || again.Head != headThird || first.Head != headSecond {
+			r.t.Errorf("scope questions about %q, then %q; want head2 and head3", first.Head, again.Head)
+		}
+		if !r.scopes.(*fakeScopes).scopedOn(headThird) {
+			r.t.Error("fanin/scope never posted on head3")
+		}
+		if got := r.startsAt(headThird); got != 0 {
+			r.t.Errorf("gate starts on head3 = %d, want none", got)
+		}
+	}
+
+	t.Run("SC-6_a_head_pushed_while_the_question_was_open_is_checked_and_asked_again", func(t *testing.T) {
+		r, q := leave(t, headed(pendingPR(), headThird))
+		askedAgain(r, q)
+	})
+
+	t.Run("SC-6_a_slot_wait_never_merges_a_head_the_question_was_not_about", func(t *testing.T) {
+		r, _ := carriedRig(t, plainFiles, true, headSecond, nil, func(r *mergeRig) {
+			r.cfg.Projects[0].MaxParallel, r.cfg.Projects[0].MaxActivePRs = 1, 4
+		})
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		q := r.scopeQuestion("a1")
+		r.drained()
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(headed(greenPR(), headThird))
+		answer(t, r.questions.(*owner.Service), "a1", q, "2")
+		askedAgain(r, q)
+	})
+
+	t.Run("SC-6_a_question_answered_after_a_restart_keeps_its_head", func(t *testing.T) {
+		r, _ := carriedRig(t, plainFiles, true, headSecond, nil)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		q := r.scopeQuestion("a1")
+		r.drained()
+		r.stop()
+		var svc *owner.Service
+		r.restartWith(func(*fakeRuntime) { svc = r.withOwner() })
+		answer(t, svc, "a1", q, "2")
+		r.until(func() bool { return r.startsAt(headSecond) == 1 })
+		r.drained()
+		if got := r.events("a1", model.EventQuestionAsked); len(got) != 1 {
+			t.Errorf("questions = %q, want one", got)
 		}
 	})
 }
