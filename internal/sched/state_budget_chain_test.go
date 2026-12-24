@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
@@ -79,6 +80,14 @@ func (r *budgetRig) wantAsked(want ...model.TaskID) {
 		if got[i] != want[i] {
 			r.h.t.Fatalf("budget questions for %v, want %v", got, want)
 		}
+	}
+}
+
+// wantSilent checks that id has no open budget question; a holder may have its own.
+func (r *budgetRig) wantSilent(id model.TaskID) {
+	r.h.t.Helper()
+	if got := r.budgetAsked(); slices.Contains(got, id) {
+		r.h.t.Errorf("budget questions for %v, want none for %s", got, id)
 	}
 }
 
@@ -391,6 +400,173 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Errorf("owed budgets = %v, want c1", r.s.budgets.owed)
 		}
 		r.wantAsked()
+	})
+}
+
+// besideRig is a budgetRig of a serial project that admits holders side by side as set configures it, with waiter c1
+// recorded as waiting on the active PR once seed has set up the holders.
+func besideRig(t *testing.T, set func(*config.Project), seed func(h *harness)) *budgetRig {
+	t.Helper()
+	r := newBudgetRig(t)
+	p := &r.h.cfg.Projects[0]
+	p.Serial, p.MaxParallel = true, 5
+	set(p)
+	r.restart()
+	r.h.addTask(ownerTask("c1"))
+	seed(r.h)
+	r.sync()
+	r.waits("c1", model.WaitActivePR)
+	return r
+}
+
+// see SCENARIOS WD-38: only the holders that block this waiter decide its wait.
+func TestStateBudgetBlockingHolder(t *testing.T) {
+	lanes := func(p *config.Project) {
+		p.SerialParallel, p.MaxParkedPRs = config.SerialParallelLanes, 0
+		p.Lanes = []config.Lane{{Name: "core"}, {Name: "web", Paths: []string{"web/**"}}}
+	}
+	disjoint := func(p *config.Project) { p.SerialParallel = config.SerialParallelDisjoint }
+
+	t.Run("WD-38_a_live_PR_of_another_lane_does_not_silence_a_stuck_lane", func(t *testing.T) {
+		r := besideRig(t, lanes, func(h *harness) {
+			h.seedOpenPR("a0", model.TaskRunning)
+			h.sql(`UPDATE tasks SET lane = 'web' WHERE id = 'a0'`)
+			h.seedOpenPRAt("h0", model.TaskPaused, 2)
+		})
+		r.at(24 * time.Hour)
+		r.wantAsked("c1")
+		r.wantNamed("It waits on h0, which is paused.")
+	})
+
+	t.Run("WD-38_a_stuck_PR_of_another_lane_is_not_named", func(t *testing.T) {
+		r := besideRig(t, lanes, func(h *harness) {
+			h.seedOpenPR("a0", model.TaskPaused)
+			h.sql(`UPDATE tasks SET lane = 'web' WHERE id = 'a0'`)
+			h.seedOpenPRAt("h0", model.TaskRunning, 2)
+		})
+		r.at(72 * time.Hour)
+		r.wantAsked()
+	})
+
+	overlapping := func(stuck, moving model.TaskState) func(h *harness) {
+		return func(h *harness) {
+			h.seedOpenPR("a0", moving)
+			h.sql(`UPDATE tasks SET allowed_paths = '["b/**"]' WHERE id = 'a0'`)
+			h.seedOpenPRAt("h0", stuck, 2)
+			h.sql(`UPDATE tasks SET allowed_paths = '["a/**"]' WHERE id = 'h0'`)
+			h.sql(`UPDATE tasks SET allowed_paths = '["a/x.go"]' WHERE id = 'c1'`)
+		}
+	}
+	t.Run("WD-38_a_live_PR_beside_the_paths_does_not_silence_a_stuck_overlap", func(t *testing.T) {
+		r := besideRig(t, disjoint, overlapping(model.TaskPaused, model.TaskRunning))
+		r.at(24 * time.Hour)
+		r.wantAsked("c1")
+		r.wantNamed("It waits on h0, which is paused.")
+	})
+
+	t.Run("WD-38_a_stuck_PR_beside_the_paths_is_not_named", func(t *testing.T) {
+		r := besideRig(t, disjoint, overlapping(model.TaskRunning, model.TaskPaused))
+		r.at(72 * time.Hour)
+		r.wantAsked()
+	})
+}
+
+// see SCENARIOS WD-38: the clock of an unblocked waiter counts from when its blocker left, not from its queueing.
+func TestStateBudgetBlockerLeaves(t *testing.T) {
+	// leaves moves the blocker after 30h, checks nothing is asked and the next stall is asked a day later.
+	leaves := func(t *testing.T, r *budgetRig, blocker model.TaskID, to model.TaskState) {
+		t.Helper()
+		r.at(30 * time.Hour)
+		r.move(blocker, to)
+		r.sync()
+		r.at(30 * time.Hour)
+		r.wantSilent("c1")
+		if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(54*time.Hour); !got.Equal(want) {
+			t.Fatalf("state_budget of c1 due = %v, want %v: a day after %s left", got, want, blocker)
+		}
+		r.restart()
+		r.at(54 * time.Hour)
+		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want one for c1", got)
+		}
+	}
+
+	for _, to := range []model.TaskState{model.TaskPostMerge, model.TaskDone} {
+		t.Run("WD-38_the_only_holder_moving_to_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+			r := serialRig(t, model.TaskRunning)
+			r.queuedAfter("c1", "", model.WaitActivePR)
+			leaves(t, r, "h0", to)
+		})
+	}
+
+	t.Run("WD-38_the_last_after_task_finishing_asks_nothing_at_once", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("r0"))
+		r.sync()
+		r.move("r0", model.TaskRunning)
+		r.queuedAfter("c1", "r0", model.WaitPredecessor)
+		leaves(t, r, "r0", model.TaskDone)
+	})
+}
+
+// see SCENARIOS WD-38: what changes a wait without a state change of the holder arms the waiter too.
+func TestStateBudgetWaiterRearm(t *testing.T) {
+	t.Run("WD-38_a_merge_hold_on_a_gating_holder_arms_the_waiter", func(t *testing.T) {
+		r := serialRig(t, model.TaskGating)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		r.at(time.Hour)
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "stop"})
+			return err
+		})
+		if r.h.timers("c1")[TimerStateBudget].IsZero() {
+			t.Error("no state_budget of c1 behind the held h0, want one armed")
+		}
+	})
+
+	t.Run("WD-38_a_cycle_fails_the_start_pass_and_still_arms_the_other_tasks", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.addTask(ownerTask("x0"))
+		r.h.addTask(ownerTask("x1"))
+		r.sync()
+		r.queuedAfter("c1", "x0", model.WaitPredecessor)
+		r.queuedAfter("c2", "", model.WaitParkedCeiling)
+		r.h.sql(`UPDATE tasks SET state = 'failed', superseded_by = 'x1' WHERE id = 'x0'`)
+		r.h.sql(`UPDATE tasks SET state = 'failed', superseded_by = 'x0' WHERE id = 'x1'`)
+		r.h.sql(`DELETE FROM timers`)
+		r.s.budgets = budgetPass{}
+		if err := r.s.payBudgets(t.Context()); !errors.Is(err, model.ErrSupersedeCycle) {
+			t.Errorf("payBudgets = %v, want %v", err, model.ErrSupersedeCycle)
+		}
+		if r.h.timers("c2")[TimerStateBudget].IsZero() {
+			t.Error("no state_budget of c2 beside the cyclic c1, want one armed")
+		}
+		if err := r.s.payBudgets(t.Context()); !errors.Is(err, model.ErrSupersedeCycle) || !r.s.budgets.owed["c1"] {
+			t.Errorf("payBudgets = %v, owed %v; want the cycle again and c1 owed", err, r.s.budgets.owed)
+		}
+	})
+
+	t.Run("WD-38_a_failing_after_task_arms_a_waiter_of_another_project", func(t *testing.T) {
+		r := newBudgetRig(t)
+		other := &r.h.cfg.Projects[1]
+		other.Loop, other.Budgets.State = config.LoopFanin, testStateBudgets
+		r.restart()
+		r.h.addTask(ownerTask("r0"))
+		r.sync()
+		r.move("r0", model.TaskRunning)
+		waiter := ownerTask("c1")
+		waiter.Project, waiter.After = other.Name, []model.TaskID{"r0"}
+		r.h.addTask(waiter)
+		r.sync()
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.RecordQueueWait(ctx, other.Name, "c1", model.WaitPredecessor, "waits")
+			return err
+		})
+		r.at(time.Hour)
+		r.move("r0", model.TaskFailed)
+		if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(25*time.Hour); !got.Equal(want) {
+			t.Errorf("state_budget of c1 due = %v, want %v", got, want)
+		}
 	})
 }
 
