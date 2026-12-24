@@ -265,6 +265,11 @@ func TestBlockDuringMerge(t *testing.T) {
 	})
 }
 
+// holdGate holds the next PR read of a gate turn; the read signals held and returns on release.
+func (r *mergeRig) holdGate() (held <-chan struct{}, release func()) {
+	return r.f.holdRead(func(forge.PR) bool { return true })
+}
+
 // blockHandedOver reports res for run 2 of a1 while a gate read is in flight that ends red after the cache went cold;
 // it returns the run the handover started.
 func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
@@ -277,7 +282,7 @@ func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
 	next := r.nextRun(first, nil)
 	r.withContext(next.ID, bigContext)
 	r.f.answer(redPR())
-	held, release := r.f.holdRead(func(forge.PR) bool { return true })
+	held, release := r.holdGate()
 	r.clk.Advance(pastTTL)
 	r.await(held)
 	r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, next.ID, res) })
@@ -287,6 +292,36 @@ func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
 	r.until(r.runIn(RunID("a1", 3), model.RunWorking))
 	r.noBackground()
 	return r.run(RunID("a1", 3))
+}
+
+// see SCENARIOS MG-41
+func TestHoldGateSkipsHeadRead(t *testing.T) {
+	t.Run("MG-41_the_held_read_is_the_gate_turn's_when_the_pass_reads_the_head_first", func(t *testing.T) {
+		r := prRig(t, coldConfig())
+		r.f.answer(pendingPR())
+		r.start()
+		first := r.startPR("a1", "")
+		r.report(first, donePR)
+		r.until(func() bool { return r.loopOf("a1").Gate != nil })
+		r.noBackground()
+		r.f.answer(redPR())
+		held, release := r.holdGate()
+		// The interleaving of a clock that moves mid-step: the pass reads the head before gate_wait fires.
+		reads := r.f.prCalls()
+		r.onLoop(func(ctx context.Context) { r.s.readHead(ctx, r.alpha(), "a1", first, prNumber) })
+		r.untilOff(func() bool { return r.f.prCalls() > reads })
+		r.clk.Advance(pastTTL)
+		r.await(held)
+		r.untilOff(func() bool { return r.s.background.Load() == 1 })
+		var polling, turn bool
+		r.onLoop(func(context.Context) { polling, turn = r.s.heads.polls["a1"], r.s.busy["a1"] != turnIdle })
+		if polling || !turn {
+			t.Errorf("held with the head read in flight = %t and the gate turn in flight = %t, want only the gate turn",
+				polling, turn)
+		}
+		release()
+		r.noBackground()
+	})
 }
 
 // see SCENARIOS MG-41
