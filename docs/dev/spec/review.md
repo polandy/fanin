@@ -379,6 +379,12 @@ all passed) and asks for a fresh review of the same head in three cases, each re
 At most one fresh review runs per head: a fresh review that is still not ready pauses the task once with its open
 blocker IDs and nudges nobody (OC-67); a later owner resume on that head starts a worker with the current findings.
 
+A task held for its fresh review never holds up the dispatch (OC-72). Every pick of a fill (ordinary, fix lane, paused
+lane, ci hold fix, start now) reads its tasks through `Admission.startable`, which leaves out a task held this way, one
+a picker holds and one that waits on the quota. `begin` says whether a worker, picker or planner started; a pick that
+started nothing is passed over until the fill of that project ends, so the next ready task gets its chance, and
+`fix_admitted` is appended only after a start.
+
 ## The arbiter and the escalation ladder (SCENARIOS OC-31 to OC-37)
 
 `internal/arbiter` is a fresh headless agent on `arbiter_model` (default `opus`), read-only, with no worker slot: it
