@@ -53,7 +53,7 @@ func TestDroppedReportIsNotedSC54(t *testing.T) {
 		{"SC-54_the_same_result_again", &done, nil, curToken, done, ErrUnchanged, 0},
 		{"SC-54_the_same_pr_with_another_text", &done, nil, curToken, again, ErrUnchanged, 0},
 		{"SC-54_a_refused_commit", nil, func(_ *testing.T, e *env) {
-			e.svc.RefuseCommits(func(model.Task) (string, bool) { return "claude", false })
+			e.svc.RefuseCommits(func(model.Task) (string, bool) { return "worker", false })
 		}, curToken, commit, ErrCommitRefused, 1},
 		{"SC-54_a_report_of_an_ended_run", nil, end(model.RunFailed), curToken, onB, ErrStaleRun, 1},
 		{"SC-54_a_wrong_token", nil, nil, "guess", onB, ErrToken, 0},
