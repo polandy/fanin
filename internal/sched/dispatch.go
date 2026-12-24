@@ -31,9 +31,17 @@ func (s *Admission) dispatch(ctx context.Context) error {
 }
 
 // fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
-// host is not up gets the check alone (RH-31).
+// queued tasks all wait for their host gets the check alone (RH-31).
 func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
-	if s.d.hostHold(p) != "" {
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return err
+	}
+	held, err := s.d.hostsHold(ctx, p, v.tasks)
+	if err != nil {
+		return err
+	}
+	if held {
 		_, err := s.host.checkInvariants(ctx, p)
 		return err
 	}
@@ -232,7 +240,10 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
-	if why := s.d.hostHold(p); why != "" {
+	if why, err := s.d.startHold(ctx, p, task); err != nil {
+		s.host.fail(ctx, err)
+		return
+	} else if why != "" {
 		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
 		return
 	}
@@ -295,6 +306,10 @@ func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
+	p, err := s.d.startOn(ctx, p, task)
+	if err != nil {
+		return err
+	}
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return err
@@ -323,7 +338,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		run, err = writeRun(ctx, tx, task, hostName(p), slot, hint, branch, choice)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) {

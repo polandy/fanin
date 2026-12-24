@@ -82,8 +82,8 @@ type LivenessInput struct {
 	FixDepth map[TaskID]int
 	// LaneUnreadable is true when the store could not say whether the lane is free.
 	LaneUnreadable bool
-	// HostDown is the HostReason of a project host that is not up, else empty (SCENARIOS RH-31).
-	HostDown string
+	// HostDown is why the host of a ready task holds its start, for each one it holds (SCENARIOS RH-31, LD-14).
+	HostDown map[TaskID]string
 }
 
 // FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
@@ -155,8 +155,8 @@ func Evaluate(in LivenessInput) Liveness {
 }
 
 func skipOf(in LivenessInput, t Task) (Skip, bool) {
-	if in.HostDown != "" {
-		return Skip{Task: t.ID, Kind: SkipHost, Class: ReasonSelf, Event: "the host is up", Live: true, Detail: in.HostDown,
+	if why := in.HostDown[t.ID]; why != "" {
+		return Skip{Task: t.ID, Kind: SkipHost, Class: ReasonSelf, Event: "the host is up", Live: true, Detail: why,
 			Action: "check the host's ssh access, tunnel and fanin version; fanind probes it again by itself"}, true
 	}
 	switch adm := Admit(t, in.Open, in.Limits, in.FixLane[t.ID]); {

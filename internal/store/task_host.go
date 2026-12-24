@@ -78,6 +78,22 @@ func (s *Store) TreeOwner(ctx context.Context, dir string) (model.Task, bool, er
 	return task, true, nil
 }
 
+// BranchHost reads the host of the task of project other than self that has branch in an open worktree, "" when none
+// has (SCENARIOS LD-14).
+func (s *Store) BranchHost(ctx context.Context, project, branch string, self model.TaskID) (string, error) {
+	var host string
+	err := s.db.QueryRowContext(ctx, `SELECT t.host FROM tasks t JOIN resources r ON r.task_id = t.id
+		AND r.kind = 'worktree' AND r.released_at IS NULL WHERE t.project = ?1 AND t.id != ?3 AND t.host != ''
+		AND (t.branch = ?2 OR EXISTS (SELECT 1 FROM runs u WHERE u.task_id = t.id AND u.branch = ?2)
+		OR EXISTS (SELECT 1 FROM resources b WHERE b.task_id = t.id AND b.kind = 'local_branch'
+		AND b.released_at IS NULL AND substr(b.locator, -length(?2) - 1) = ':' || ?2))
+		ORDER BY r.id DESC LIMIT 1`, project, branch, string(self)).Scan(&host)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", fmt.Errorf("store: read the host of branch %s of %s: %w", branch, project, err)
+	}
+	return host, nil
+}
+
 // TaskHosts lists each host a task keeps once, sorted (SCENARIOS LD-14).
 func (s *Store) TaskHosts(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT host FROM tasks WHERE host != '' ORDER BY host`)
