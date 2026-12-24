@@ -912,6 +912,15 @@ deadline. The API snapshot shows it as `drain.deploy` (`since`, `until`). It is 
 predicate: restart only when `fanin deploy ready` prints `ready`. Unlike `fanin drain` it is stored and has an end,
 so a forgotten drain cannot hold work back for good.
 
+### The deploy record and its lock
+
+`deploy.json` in the state directory records the merged head, the deployed commit and the merged tasks no deploy has
+built yet. `fanin deploy merged` and `fanin deploy deployed` change it while they hold a lock on `deploy.lock` beside
+it, so a merge recorded during a deploy is not lost. The lock file is empty and stays there; leave it in place, since
+deleting it while a command runs lets a second one change the record at the same time. A command that cannot get the
+lock within 30 seconds changes nothing and fails with `deploy record <path> is locked by another fanin for 30 s; run
+the command again`: do that once the other `fanin deploy` command has ended.
+
 ## When fanind cannot gate its own fix
 
 `fanin/review` is a required check, and only a running fanind posts it. When a PR fixes fanind itself and the

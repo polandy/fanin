@@ -18,6 +18,9 @@ events, its run rows and its ledger rows; it reads no clock and no store.
 - Tokens: billable tokens of all ledger rows of the task (cache write 1.25, cache read 0.1, output 5), the nudge
   phase on its own, and `usd_eq`, which is NULL when any row has no price. A run's model is the one with the most
   billable tokens in that run.
+- Review rows are written per review run: each one that started the model books exactly one row of phase `review`, the
+  sum of its tries or `missing = 1` without a reading, also when the review fails (SF-93 to SF-97). When claude's
+  `usage` is all zero, as for a skill with `context: fork`, the tokens are the sum of its `modelUsage`.
 
 ## Watermark and update
 
