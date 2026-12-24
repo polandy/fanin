@@ -235,8 +235,8 @@ orchestrator agent. The hosts are read through `hc`, so each needs an entry in `
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
 project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
-every task's first run starts on the first host of the list, even if that host does not state what the task needs.
-Choosing a host by need and load is not built yet.
+a task's first run starts on one of the listed hosts ([several hosts](#a-project-on-several-hosts)), even if that
+host does not state what the task needs. Choosing a host by need and load is not built yet.
 
 `os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
 built yet: you may name them in needs, where nothing checks them, but not write them as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
@@ -258,6 +258,30 @@ host_check: "go version && golangci-lint version"
 A project whose `needs`, alone or with a rule's, no listed host states is refused when the config is loaded. `os:`
 and `arch:` needs are not judged then. `fanin doctor` warns when a stated `docker` label has no working
 `docker info`, or a stated `browser` has no `chromium`, `chromium-browser` or `google-chrome` on PATH.
+
+### Paths per host
+
+A host may keep the clone, or the runs' worktrees, somewhere else:
+
+```yaml
+# projects/alpha.yaml
+path: /srv/src/alpha
+hosts: [local, host-a]
+host_paths:
+  host-a:
+    path: /data/src/alpha
+    worktree_dir: /data/worktrees
+```
+
+A task's worktree, git commands and worker use the paths of the host the task is on. A host without an entry, here
+`local`, uses `path` and `worktree_dir`. What fanind reads for itself (review and picker checkouts, the CI mirror, the
+sweep of `worktree_dir`) takes the entry of `local`, else the project's own; a project whose first host is remote
+reads its bare mirror, as without `host_paths`. A change needs a restart. Before you move the clone or the worktrees
+of a host, let its tasks finish: fanind looks for them under the new paths.
+
+With `host_paths` two projects must stay apart on every host both use: not the same clone, no clone or worktree dir
+inside the other project's clone, and not the same worktree dir when their clones have the same directory name (rule
+`host-paths-apart`). The error names both projects, the host and the key to change.
 
 A project with any remote host in its list follows the remote rules for all of them: `loop: fanin` needs
 `worker_runtime: hc`, Claude kinds only and no `verify_run`.
@@ -284,7 +308,7 @@ hosts:
 
 A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
 kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`), and no `loop: fanin` project on another
-host may have the same clone or worktree path (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
+host may have the same clone or worktree path, `host_paths` included (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
 
@@ -442,6 +466,33 @@ fanind reviews each PR head once, after its checks are green. After a fix push o
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
 
+### A project on several hosts
+
+List the hosts in the project file; the control host is `local`:
+
+```yaml
+# projects/alpha.yaml
+hosts: [host-a, host-b]     # instead of host: host-a
+```
+
+Before the restart that reads it:
+
+- each worker host has its keys in `hosts.yaml` and the setup of [Remote worker hosts](install.md#remote-worker-hosts);
+- the repository is cloned on each host at the project's `path`, or the one its `host_paths` entry names
+  ([paths per host](#paths-per-host));
+- the project's mirror for each worker host exists on the control host (`fanin doctor` names the
+  `git clone --bare` for a missing one).
+
+Then `fanind` starts each new task on the listed host that is up and has the fewest live workers for its cores, on a
+tie the first of the list. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
+mirror gets no new task, the others go on (the mirror of the first listed host is needed by all of them: `fanind`
+reads the project through it), and `fanin why <task>` names the reason of each host when none takes the
+task. The project stops starting work only while none of its hosts is up. `max_parallel` is the project's limit over
+all its hosts together.
+
+To go back to one host, write `host: host-a` (or a list of one) and restart `fanind`: new tasks start there, and
+tasks that already started on another host finish there, so keep that host in `hosts.yaml` until they are done.
+
 ### The host a task keeps
 
 A task keeps the host of its first run until `fanind` has removed its worktree and local branch there, which it does
@@ -454,7 +505,7 @@ does not move it, since its work is in the worktree there. Either:
 
 - add `<H>` to `hosts.yaml` again, list it in `hosts` of a project and restart `fanind`; the task goes on by itself; or
 - give up the work on `<H>`: `fanin task cancel <task>` and queue the task again without its branch. The new task
-  starts on the first host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
+  starts on a host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
 
 ## Verify run
 
@@ -687,7 +738,8 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A task's first start goes to the first; a started task [keeps its host](#the-host-a-task-keeps). All hosts share `path` and `worktree_dir` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A task's first start goes to the first; a started task [keeps its host](#the-host-a-task-keeps). A host has the project's `path` and `worktree_dir` unless `host_paths` says otherwise |
+| `host_paths` | map of host name to `{path, worktree_dir}` | none | another clone or worktree dir on a listed host (`local` included), absolute, at least one of the two per entry; a key left out is the project's own. An entry of a host the project does not list is refused (rule `host-paths-listed`). What fanind reads for itself on the control host takes the entry of `local`, else the project's own (see [Paths per host](#paths-per-host)) |
 | `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; do not set both |
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
@@ -990,8 +1042,8 @@ config reloaded: live: projects.beta.max_parallel; next run: projects.beta.model
 | When | Keys |
 |---|---|
 | at once | `models`, `prices`, `hosts`, `worker_kinds`, a project file added or removed, and per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `serial`, `serial_parallel`, `lanes`, `shared_red_min_prs`, `budgets`, `merge`, `intake`, `loop_stall_after`, `auto_answer`, `auto_answer_grace`, `scope_auto_widen`, `scope_companions`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` |
-| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir`, `instructions` |
-| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `forge`, `base`, `loop` |
+| for the next run | the worker and its model (`worker_kind`, `worker_runtime`, `fallback`, `model`, `worker_model`, `roles`, `model_rules`), the review keys, the timeouts, the hooks and checks (`post_merge_hook`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_run`, `explore`), `todo_file`, `worktree_dir` (a project without `host_paths`), `instructions` |
+| after a restart only | `listen`, `store`, `log`, `owner_token_env`, `owner_confirm_token_env`, `queue_token_env`, `drain_timeout`, `api`, `self_deploy`, `notify`, `redaction`, `trusted_proxy`, `oidc`, `forges.yaml` (except that a `token_file` is read again at each reload), `picker`, `triggers.yaml`, and per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` |
 
 A raised `max_parallel` starts queued tasks on the next scheduler step. A lowered one stops no running worker;
 no new one starts until the running ones are below the new limit. A restart-only key keeps its old value and the

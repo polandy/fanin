@@ -22,15 +22,21 @@ const heldNudge = "nudge " + string(prompt.NudgeStall)
 
 var errStep = errors.New("step failed")
 
-// fakeHosts is the health of hostFar as the test sets it.
+// fakeHosts is the health of hostFar as the test sets it; with states it is the health of each host named there, and
+// no other host is probed.
 type fakeHosts struct {
-	mu    sync.Mutex
-	state model.HostState
+	mu     sync.Mutex
+	state  model.HostState
+	states map[string]model.HostState
 }
 
 func (f *fakeHosts) Health(host string) (model.HostHealth, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.states != nil {
+		state, ok := f.states[host]
+		return model.HostHealth{State: state}, ok
+	}
 	return model.HostHealth{State: f.state}, host == hostFar
 }
 
@@ -52,7 +58,7 @@ func (h *harness) moveFar() {
 		return
 	}
 	h.s.d.Hosts, h.s.d.Files = h.far, farFiles{h.files}
-	if p := &h.s.projects[0]; !isRemote(*p) {
+	if p := &h.s.projects[0]; !isRemote(*p) && len(p.Hosts) == 0 {
 		p.Host, p.WorkerRuntime = hostFar, config.WorkerRuntimeHC
 		h.s.d.BaseFeed = farFeed{}
 	}
