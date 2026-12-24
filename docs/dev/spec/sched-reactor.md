@@ -84,6 +84,11 @@ Between steps the loop blocks on the next store commit (`Store.Changed`), a runt
 start, the earliest armed timer, the next reconciliation pass, or ctx. Only Run's goroutine touches the
 scheduler's state. Pickers, starts and observers run in `safego.Go` and hand their result back to the loop.
 
+A step that changes no row parks: `Store.Changed` moves only when a commit changed one, so the loop does not wake
+itself and the next step waits for an outside wake. A check that runs on every step reads before it opens a
+transition: `hold_passed` of an expedited task under a ci hold is looked up first, and a recorded pass writes nothing
+(SQ-51).
+
 A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
 on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
 write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed

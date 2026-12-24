@@ -118,7 +118,7 @@ func (s *Store) ArchiveTasks(ctx context.Context, b ArchiveBatch) (Archived, err
 		return Archived{}, err
 	}
 	out := Archived{Files: len(slices.Compact(slices.Sorted(maps.Values(fileOf))))}
-	err = s.inTx(ctx, named("ArchiveTasks"), func(tx *sql.Tx) error {
+	err = s.inTx(ctx, named("ArchiveTasks"), nil, func(tx *sql.Tx) error {
 		out.Tasks, out.Changed = 0, 0
 		now := s.clock.Now()
 		for _, l := range lines {

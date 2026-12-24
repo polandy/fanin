@@ -22,6 +22,14 @@ type fakeReconcileHost struct {
 	projects []config.Project
 	failed   []error
 	posted   int
+	events   []model.Event
+}
+
+func (f *fakeReconcileHost) cursorOf(string) int64 { return 0 }
+
+func (f *fakeReconcileHost) onStoreEvent(_ context.Context, ev model.Event) error {
+	f.events = append(f.events, ev)
+	return nil
 }
 
 func (f *fakeReconcileHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {

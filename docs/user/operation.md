@@ -414,10 +414,12 @@ and answer 410.
   The MCP tools cannot accept warnings: complete the text and send `allowed_paths`, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
-  branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
+  branch that another worktree has checked out, one origin lacks (with `--pr`), the base branch, `--worker opencode` and
   `--branch` on an analysis or a plan are refused. When the worktree of a `done` or `canceled` task still has `B`
   checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
+  Without `--pr`, a `B` that origin no longer has when the task starts is dropped: the task starts on a new branch from
+  the base branch, and its events name the missing one. A network error while asking origin is retried and keeps `B`.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. A bracket in a segment is a
   character class (`[id]` matches `i` or `d`), so a SvelteKit or Next folder is written `\[id\]`; `task add` refuses an

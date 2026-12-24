@@ -21,7 +21,7 @@ const (
 // Quiet runs fn in one transaction like Transition but signals no change, so the commit wakes neither the
 // scheduler nor an SSE client. It is for telemetry: an event appended inside fn is ErrInvalid (SCENARIOS SQ-17).
 func (s *Store) Quiet(ctx context.Context, fn func(ctx context.Context, tx *Tx) error) error {
-	return s.inTx(ctx, named("Quiet"), func(tx *sql.Tx) error {
+	return s.inTx(ctx, named("Quiet"), nil, func(tx *sql.Tx) error {
 		return fn(ctx, &Tx{tx: tx, now: s.clock.Now(), actor: model.ActorFrom(ctx), cost: s.costTable(), quiet: true, names: s.names})
 	})
 }
@@ -179,7 +179,7 @@ const rollupSQL = `INSERT INTO telemetry_daily (day, kind, project, run_id, mode
 // transaction that signals no change, and returns how many rows went. Events are never touched (SCENARIOS SQ-18).
 func (s *Store) PruneTelemetry(ctx context.Context, before time.Time) (int64, error) {
 	var n int64
-	err := s.inTx(ctx, named("PruneTelemetry"), func(tx *sql.Tx) error {
+	err := s.inTx(ctx, named("PruneTelemetry"), nil, func(tx *sql.Tx) error {
 		for _, q := range []string{rollupSQL, rollupBeatSQL} {
 			if _, err := tx.ExecContext(ctx, q, toDB(before)); err != nil {
 				return fmt.Errorf("store: roll telemetry before %s into daily sums: %w", before.Format(time.RFC3339), err)
