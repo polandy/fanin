@@ -178,16 +178,9 @@ func (t Tidy) attempt(ctx context.Context, req Request) (caughtUp, error) {
 	if err != nil {
 		return caughtUp{}, err
 	}
-	var before string // HEAD when the base is merged
-	for _, ref := range []string{head, base} {
-		if ref == base {
-			if before, err = t.git(ctx, dir, "rev-parse", "HEAD"); err != nil {
-				return caughtUp{}, err
-			}
-		}
-		if _, err := t.git(ctx, dir, "merge", "--no-edit", ref); err != nil {
-			return caughtUp{conflict: true}, t.abort(ctx, dir, err)
-		}
+	before, conflict, err := t.mergeBoth(ctx, dir, head, base)
+	if err != nil || conflict {
+		return caughtUp{conflict: conflict}, err
 	}
 	if err := mergecheck.Check(ctx, t.Runner, dir, mergecheck.All); err != nil {
 		if _, resetErr := t.git(ctx, dir, "reset", "--hard", strings.TrimSpace(orig)); resetErr != nil {
@@ -208,6 +201,20 @@ func (t Tidy) attempt(ctx context.Context, req Request) (caughtUp, error) {
 		up.commit = strings.TrimSpace(merge)
 	}
 	return up, nil
+}
+
+// mergeBoth merges the remote head and then the base into HEAD of dir; before is HEAD between the two.
+func (t Tidy) mergeBoth(ctx context.Context, dir, head, base string) (before string, conflict bool, err error) {
+	if _, err := t.git(ctx, dir, "merge", "--no-edit", head); err != nil {
+		return "", true, t.abort(ctx, dir, err)
+	}
+	if before, err = t.git(ctx, dir, "rev-parse", "HEAD"); err != nil {
+		return "", false, err
+	}
+	if _, err := t.git(ctx, dir, "merge", "--no-edit", base); err != nil {
+		return "", true, t.abort(ctx, dir, err)
+	}
+	return before, false, nil
 }
 
 // abort leaves a failed merge: a conflict is aborted and is no error; any other merge failure is.

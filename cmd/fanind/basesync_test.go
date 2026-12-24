@@ -94,7 +94,7 @@ func TestForgesOnBase(t *testing.T) {
 		fs, p := assetRig(t, &aheadForge{}, 0)
 		r := testutil.NewRecordingRunner(t)
 		fs.runner = r
-		r.Expect(origin, testutil.Reply{ExitCode: 2, Stderr: "no remote"})
+		r.Expect(origin, testutil.Reply{ExitCode: 2, Stderr: "no such remote"})
 		if on, err := fs.OnBase(t.Context(), config.Project{Name: p.Name, Path: p.Path}, commit); on || err == nil {
 			t.Errorf("OnBase = %v, %v; want the unreadable origin", on, err)
 		}

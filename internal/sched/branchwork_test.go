@@ -172,7 +172,7 @@ func TestGitBranchWork(t *testing.T) {
 			want   string
 			pure   bool // the error is ErrNotPure
 		}{
-			"pure": {want: goH0, base: baseAnswer{on: "base"}, script: func(r *testutil.RecordingRunner) {
+			"pure": {want: goH0, base: baseAnswer{on: promptBase}, script: func(r *testutil.RecordingRunner) {
 				fetched(r, "new h0 base\n")
 				r.Expect(own(askMergeTree, "--write-tree", goH0, "base"), testutil.Reply{Stdout: tree + "\n"})
 				r.Expect(own("rev-parse", "new^{tree}"), testutil.Reply{Stdout: tree + "\n"})
@@ -195,7 +195,7 @@ func TestGitBranchWork(t *testing.T) {
 			}},
 			"a_worker_commit": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0\n") }},
 			"off_the_base":    {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
-			"no_forge_answer": {base: baseAnswer{on: "base", err: offline},
+			"no_forge_answer": {base: baseAnswer{on: promptBase, err: offline},
 				script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
 		} {
 			r := testutil.NewRecordingRunner(t)
