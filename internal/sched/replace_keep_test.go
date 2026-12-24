@@ -302,6 +302,8 @@ func TestReplacementWaitsForACancelBetweenTheReads(t *testing.T) {
 const (
 	// branchA2 is the branch a second replaced task continues.
 	branchA2 = "feat/a2"
+	// unknownTask is a task id without a row.
+	unknownTask = model.TaskID("gone")
 	// hintPicked is the task the fake picker names.
 	hintPicked = "picked work"
 	// salvageEnded is the event that records the end of a salvage.
@@ -565,7 +567,7 @@ func TestFailedSalvageFreesTheReplacement(t *testing.T) {
 		r.onLoop(func(ctx context.Context) {
 			err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 				return r.s.quarantinedSalvage(ctx, tx, model.Event{Type: model.EventTaskCancelled, Project: projAlpha,
-					TaskID: "gone"}, errLive)
+					TaskID: unknownTask}, errLive)
 			})
 		})
 		if err != nil {
@@ -688,7 +690,7 @@ func TestOwedSalvageAndTheReaper(t *testing.T) {
 	})
 	t.Run("SP-42_an_open_worktree_of_an_unknown_task_holds_nothing", func(t *testing.T) {
 		r, _ := replaceRig(t, widenConfig(), plainFiles, nil)
-		registerRes(t, r.st, model.ResourceWorktree, removerFixDir, "gone")
+		registerRes(t, r.st, model.ResourceWorktree, removerFixDir, unknownTask)
 		r.advance(ReconcileEvery)
 		r.startOwner(replR1)
 	})
