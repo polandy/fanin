@@ -78,6 +78,7 @@ type rig struct {
 
 	mu      sync.Mutex
 	changes []Change
+	told    []told
 	recErr  error
 	logs    lockedBuffer
 }
