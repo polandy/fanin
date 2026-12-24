@@ -114,29 +114,32 @@ func (s *Admission) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	}
 }
 
-// limits are the project's PR limits, with the serial_parallel disjoint or lanes rule of a serial project (SCENARIOS
-// CH-60, CH-64).
+// limits are the project's PR limits, with the serial_parallel rule of a serial project (SCENARIOS CH-60, CH-64,
+// CH-91).
 func limits(p config.Project) model.Limits {
-	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
-		Slots: p.MaxParallel, Overlap: scope.PathsOverlapExcept(p.ScopeSharedPaths)}
+	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial,
+		Disjoint:   p.Serial && p.SerialParallel == config.SerialParallelDisjoint,
+		Optimistic: p.Serial && p.SerialParallel == config.SerialParallelOptimistic,
+		Slots:      p.MaxParallel, Overlap: scope.PathsOverlapExcept(p.ScopeSharedPaths)}
 	if p.LanesOn() {
 		l.Lanes, l.DefaultLane = p.LaneNames(), p.DefaultLane()
 	}
 	return l
 }
 
-// holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a disjoint project, which the owner
-// answers instead of a replacement (SCENARIOS CH-62).
+// holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a sideBySide project, which the
+// owner answers instead of a replacement (SCENARIOS CH-62, CH-93).
 func holderRefusal(p config.Project, refusal scope.Refusal) scope.Refusal {
-	if refusal == scope.RefusedOtherTask && disjoint(p) {
+	if refusal == scope.RefusedOtherTask && sideBySide(p) {
 		return scope.RefusedSerialHolder
 	}
 	return refusal
 }
 
-// disjoint is true for a serial project with serial_parallel disjoint.
-func disjoint(p config.Project) bool {
-	return p.Serial && p.SerialParallel == config.SerialParallelDisjoint
+// sideBySide is true for a serial project with serial_parallel disjoint or optimistic, whose tasks hold it together.
+func sideBySide(p config.Project) bool {
+	l := limits(p)
+	return l.Disjoint || l.Optimistic
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).
