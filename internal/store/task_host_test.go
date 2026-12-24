@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"testing/fstest"
 
@@ -320,10 +321,23 @@ const (
 	tFar         = "far"
 	tNext        = "next"
 	pinBranch    = "feat/pin"
+	// A run that never launched has no pane and no host, wherever it was to start.
+	tNeverLaunched  = "never-launched"
+	tFarThenNever   = "far-then-never"
+	tLocalThenNever = "local-then-never"
+	tFarThenLocal   = "far-then-local"
+	pinPane         = "p1"
+	insertPinRun    = `INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at,
+		ended_at, host, pane, fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
+		VALUES (?, ?, ?, 1, ?, '', 'failed', '', 0, 0, ?, ?, 0, 0, 0, 0, 0, 0)`
 )
 
-// TestTaskHostPinMigration covers the store of SCENARIOS LD-14 that migration 0121 left without a host: a task whose
-// newest run was on the control host and that still has a worktree or a local branch there keeps `local`.
+// pinRun is a run of the pin migration test; one without a pane never launched.
+type pinRun struct{ host, pane string }
+
+// TestTaskHostPinMigration covers the store of SCENARIOS LD-14 that migration 0121 left without a host: a task that
+// still has a worktree or a local branch keeps the host of its newest run that launched, `local` for the control
+// host; a run that never launched proves no host.
 func TestTaskHostPinMigration(t *testing.T) {
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "fanin.db")
@@ -331,18 +345,22 @@ func TestTaskHostPinMigration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open before the migration: %v", err)
 	}
-	ids := []string{tTree, tBranchOnly, tFreed, tNoRun, tFar, tNext}
+	ids := []string{tTree, tBranchOnly, tFreed, tNoRun, tFar, tNext, tNeverLaunched, tFarThenNever, tLocalThenNever,
+		tFarThenLocal}
 	createTasks(t, old, ids...)
-	mustTx(t, old, func(ctx context.Context, tx *Tx) error {
-		for i, id := range []string{tTree, tBranchOnly, tFreed, tFar} {
-			if err := tx.CreateRun(ctx, model.Run{ID: model.RunID(id + "-1"), TaskID: model.TaskID(id), Number: 1, Slot: i + 1,
-				Branch: pinBranch + "-" + id}); err != nil {
-				return err
+	onLocal, onFar, never := pinRun{pane: pinPane}, pinRun{host: hostB, pane: pinPane}, pinRun{}
+	for id, runs := range map[string][]pinRun{tTree: {onLocal}, tBranchOnly: {onLocal}, tFreed: {onLocal}, tFar: {onLocal},
+		tNeverLaunched: {never}, tFarThenNever: {onFar, never}, tLocalThenNever: {onLocal, never},
+		tFarThenLocal: {onFar, onLocal, never}} {
+		for i, r := range runs {
+			if _, err := old.db.ExecContext(ctx, insertPinRun, id+"-"+strconv.Itoa(i+1), id, i+1, pinBranch+"-"+id,
+				r.host, r.pane); err != nil {
+				t.Fatal(err)
 			}
 		}
-		return tx.SetTaskBranch(ctx, tTree, pinBranch)
-	})
-	for _, id := range []string{tTree, tFreed, tNoRun, tFar} {
+	}
+	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.SetTaskBranch(ctx, tTree, pinBranch) })
+	for _, id := range []string{tTree, tFreed, tNoRun, tFar, tNeverLaunched, tFarThenNever, tLocalThenNever, tFarThenLocal} {
 		registerOf(t, old, model.ResourceWorktree, "/srv/"+id, model.TaskID(id))
 	}
 	registerOf(t, old, model.ResourceLocalBranch, "/srv/alpha:feat/only", tBranchOnly)
@@ -364,7 +382,7 @@ func TestTaskHostPinMigration(t *testing.T) {
 		got[id] = hostOf(t, s, model.TaskID(id))
 	}
 	want := map[string]string{tTree: hostLocal, tBranchOnly: hostLocal, tFreed: "", tNoRun: "", tFar: hostA,
-		tNext: ""}
+		tNext: "", tNeverLaunched: "", tFarThenNever: hostB, tLocalThenNever: hostLocal, tFarThenLocal: hostLocal}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("LD-14: hosts after the migration (-want +got):\n%s", diff)
 	}

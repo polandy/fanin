@@ -1,6 +1,9 @@
--- A task whose newest run was on the control host got no host from 0121, since runs.host is empty for a local run. While
--- its worktree or local branch is still there it keeps local, as a run started since would (SCENARIOS LD-14).
-UPDATE tasks SET host = 'local' WHERE host = ''
-    AND (SELECT u.host FROM runs u WHERE u.task_id = tasks.id ORDER BY u.number DESC LIMIT 1) = ''
-    AND EXISTS (SELECT 1 FROM resources r WHERE r.task_id = tasks.id AND r.kind IN ('worktree', 'local_branch')
-        AND r.released_at IS NULL);
+-- 0121 left a task without a host when its newest run had none: a run on the control host, or one that never launched.
+-- A task with a worktree or local branch left keeps the host of its newest run that launched, the one with a pane, and
+-- local where that run has no host. Without a launched run it stays free (SCENARIOS LD-14).
+UPDATE tasks SET host = COALESCE(NULLIF((SELECT r.host FROM runs r WHERE r.task_id = tasks.id AND r.pane != ''
+        ORDER BY r.number DESC LIMIT 1), ''), 'local')
+    WHERE host = ''
+        AND id IN (SELECT task_id FROM resources WHERE kind IN ('worktree', 'local_branch') AND released_at IS NULL
+            AND task_id IS NOT NULL)
+        AND id IN (SELECT task_id FROM runs WHERE pane != '');

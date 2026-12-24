@@ -84,7 +84,7 @@ func overlapSetup(t *testing.T, ch *fakeChanges) *harness {
 	return h
 }
 
-// addTogether creates the tasks in one transaction, a minute apart, so none starts before the others exist.
+// addTogether creates the tasks in one transaction, a second apart: a full ReconcileEvery could flag a1 undriven.
 func (h *harness) addTogether(tasks ...model.Task) {
 	h.t.Helper()
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -93,7 +93,7 @@ func (h *harness) addTogether(tasks ...model.Task) {
 			if err := tx.CreateTask(ctx, task); err != nil {
 				return err
 			}
-			h.clk.Advance(time.Minute)
+			h.clk.Advance(time.Second)
 		}
 		return nil
 	})

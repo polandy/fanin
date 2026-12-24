@@ -136,6 +136,10 @@ func TestLD21NoTwoProjectsShareTheDirsOfAHost(t *testing.T) {
 		{"LD-21_a_clone_inside_another_projects_clone", onLocal, localIs + "    path: /srv/gamma/sub\n", HostLocal},
 		{"LD-21_a_clone_around_another_projects_clone", onLocal, localIs + "    path: /srv\n", HostLocal},
 		{"LD-21_a_worktree_dir_inside_another_projects_clone", onLocal, localIs + "    worktree_dir: /srv/gamma/trees\n", HostLocal},
+		{"LD-21_the_clone_of_another_project_written_another_way", onLocal,
+			localIs + "    path: /srv/x/../gamma\n    worktree_dir: /data/trees\n", HostLocal},
+		{"LD-21_the_clone_of_another_project_with_a_slash_at_its_end", onLocal,
+			localIs + "    path: /srv/gamma/\n    worktree_dir: /data/trees\n", HostLocal},
 		{"LD-21_the_worktree_names_of_another_project", ownTrees + onLocal,
 			localIs + "    path: /data/gamma\n    worktree_dir: " + hpDir + "\n", HostLocal},
 	} {

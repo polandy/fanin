@@ -236,7 +236,8 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 		"it is a fact. Never judge the order from the listing yourself and never report it as a blocker when it is %q.",
 		verdict, reason, orderOK)
 	if verdict == orderBroken {
-		b.WriteString(" It is broken: report it as a must-fix blocker unless an owner decision below waives it.")
+		b.WriteString(" It is broken: name it in the comment as a minor finding unless an owner decision below waives it. Whether " +
+			"the changed behaviour has an effective test is a question of its own.")
 	}
 	b.WriteString("\n")
 	return fact, nil

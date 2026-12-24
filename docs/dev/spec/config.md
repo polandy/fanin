@@ -104,7 +104,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   only one and the same host.
 - Where one of two `loop: fanin` projects has `host_paths`, on a host both list they may not have the same clone, a
   clone or worktree dir inside the other's clone, or the same worktree names (`<worktree dir>/<clone name>-`)
-  (`host-paths-apart`). A shared worktree dir with clones of two names loads, and a pair without `host_paths` is
+  (`host-paths-apart`); the paths are compared cleaned (`..`, a slash at the end). A shared worktree dir with clones of two names loads, and a pair without `host_paths` is
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
@@ -201,7 +201,7 @@ Settings, in a project file or under `defaults`:
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; under `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run (OC-3) |
-| `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step for its host (AW-18, AW-19) |
+| `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step for its host (AW-18, AW-19, AW-67) |
 | `push_verify_timeout` | duration | `45m` | longest push guard hook: the verify tier it runs before a worker's `git push` (GD-1) |
 | `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question, except one for `AskUserQuestion` (PM-1, PM-9, [spec](permission.md)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |

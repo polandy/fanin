@@ -42,7 +42,7 @@ func (r *Reviewer) writeFeatureMap(ctx context.Context, b *strings.Builder, req 
 	for _, f := range touched {
 		fmt.Fprintf(b, "- %s (%s)\n", oneLine(f.Name, TextLimit), f.File)
 	}
-	b.WriteString("Name them in the verdict comment and mark the PR not ready (a blocker) unless the change is clearly " +
+	b.WriteString("Name them in the verdict comment as a minor finding unless the change is clearly " +
 		"internal and leaves what the feature file describes true. Fanind computed this list; do not recompute it.\n")
 	return nil
 }

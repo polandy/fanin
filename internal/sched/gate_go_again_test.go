@@ -116,6 +116,10 @@ func TestGoSurvivesPendingReRead(t *testing.T) {
 		if q := r.asksAgain(); !strings.Contains(q.Question, DraftNote) {
 			t.Errorf("question = %q, want it naming the draft", q.Question)
 		}
+		ended := []string{"go for " + greenPR().HeadSHA + " ended: the PR is a draft"}
+		if diff := cmp.Diff(ended, r.events("a1", model.EventGoEnded)); diff != "" {
+			t.Errorf("go_ended (-want +got):\n%s", diff)
+		}
 	})
 	t.Run("MG-39_a_guarded_diff_of_a_draft_merges_nothing_and_asks_once", func(t *testing.T) {
 		r := goPendingRig(t)

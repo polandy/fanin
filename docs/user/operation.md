@@ -657,7 +657,20 @@ lifts when main reads green. If main stays red after that merge, the hold stays 
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
 raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
 for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
-again once it is green. A gating task that is green but neither merges nor waits for you raises the same question
+again once it is green.
+
+fanind merges the base into a PR that is behind it before it asks, so the question is about an up-to-date head. When
+the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks
+only once. This holds only for fanind's own merges that change nothing else. A commit by a worker, a hand edit in the
+merge, a conflict, a force-push, an answer fanind cannot read or a restart of fanind during the catch-up ends the go, and
+you are asked again. So does a reason for asking that your go did not name, for example when a path of the PR was added
+to the owner-path list on the base meanwhile. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
+always asked again. To check its merges fanind keeps a bare copy of each such project under `purity/` in its state
+directory; it is safe to delete while fanind is stopped. If you point a project's `origin` at another repo, restart
+fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
+`go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
+
+A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
 with pending checks is gated instead.
 
@@ -878,6 +891,22 @@ question then, and `fanin why` names the wait. After a drain the short budgets
 (reported run, gate read, review start, red CI) start anew; the 24-hour queued wait is not restarted. A verify or slot
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
+
+## What makes a review not ready
+
+fanin's review answers "not ready" only for a real defect, in every project:
+
+1. wrong behaviour, or a requirement of the task that is not met;
+2. a security problem or a possible loss of data;
+3. a guard, check, CI rule or test that is weakened without your approval;
+4. changed behaviour without a test that fails without the change;
+5. user documentation that is wrong after the change.
+
+fanind itself also asks that each decision a PR names links its spec change (see
+[Worker MCP server](#worker-mcp-server)), and a question only you can answer still stops the PR. Everything else is
+minor, such as style, naming, developer docs or commit order. The review comment names it; the worker fixes it only when
+a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
+stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
 
 ## Stuck reviews and the arbiter
 
@@ -1220,7 +1249,9 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
   `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
-  host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
+  host's lease for `verify_timeout`; the run keeps its place in the host's queue for 10 minutes). A step that passed
+  on a clean commit is not run again for that commit, by `fanin_verify` or the push hook, and a running step is not
+  cut when its caller hangs up. A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
 - `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
   `class` (`secret`, `delete`, `release`, `deploy` or `irreversible`), optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or

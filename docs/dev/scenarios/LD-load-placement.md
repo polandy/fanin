@@ -112,9 +112,9 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   worker host, also with `local` first, whose host cannot be told is an error, never a local run.
 - The owner path list a companion widening reads (SC-38) comes from the clone on the task's host.
 - What `fanind` reads for itself stays on the project's host, wherever the task runs.
-- Migrating a store with running tasks fills the host from the newest run. A task whose newest run was on the control
-  host, with a worktree or local branch still open, keeps `local`; one whose rows are released, or without a run,
-  stays free.
+- Migrating a store with running tasks fills the host from the newest run. A task left without one, with a worktree or
+  local branch still open, keeps the host of its newest run that launched, `local` for the control host; a run that
+  never launched proves no host. A task whose rows are released, or without a launched run, stays free.
 - Source: concept load-placement. Test: `internal/store/task_host_test.go`, `internal/sched/task_host_test.go`,
   `internal/sched` `TestScopeCompanionReadsSC38`, `internal/verify` `TestVerifyRunsOnTheTasksHost`,
   `internal/guard` `TestStopAsksTheTasksHost`, `cmd/fanind/task_host_test.go`. Mark: CHANGES (new).
@@ -153,9 +153,9 @@ The order in which projects that wait for one host are served ([`spec/placement.
 - Given: a project with two hosts in its list, one of which has a `host_paths` entry with its own clone and worktree
   dir.
 - Then: a task works below the paths of its host, a host without an entry below the project's own. What fanind reads for
-  itself takes the entry of `local`, else the project's own. An entry of a host that is not listed, a relative path and
+  itself, `instructions_file` included, takes the entry of `local`, else the project's own. An entry of a host that is not listed, a relative path and
   a clone another project has on another host are refused; a change of an entry needs a restart. On one host an entry
   gives no two projects the same clone, a clone or worktree dir inside the other's clone, or the same worktree names; a
   shared worktree dir with two clone names loads, and so does every pair without `host_paths` that loaded before.
-- Source: —. Test: `internal/config` `TestLD21HostPaths`, `TestLD21NoTwoProjectsShareTheDirsOfAHost`, `internal/sched` `TestLD21EachTaskWorksBelowItsHostsClone`,
+- Source: —. Test: `internal/config` `TestLD21HostPaths`, `TestLD21NoTwoProjectsShareTheDirsOfAHost`, `internal/sched` `TestLD21EachTaskWorksBelowItsHostsClone`, `TestLD21TheInstructionsFileIsReadInTheControlHostsClone`,
   `cmd/fanind` `TestLD21FanindReadsTheControlHostsClone`. Mark: CHANGES (new).

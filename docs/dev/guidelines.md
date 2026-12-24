@@ -55,7 +55,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - A branch is `<type>/<slug>` in its own worktree. Check `git branch --show-current` before every commit and push.
 - The local CI mirror is green before every push.
 - The review of a PR is done by a fresh agent, never by its author: fanind reviews each green head. The author may run `/pr-review local diff, no PR yet` before the first push; the skill runs forked.
-- A nit is fixed in the same PR or dropped. Only a real defect outside the PR gets its own task: wrong behaviour for users, loss of data or a security hole (SCENARIOS OC-23, OC-28).
+- What makes a review not ready is the [blocking rule](spec/review.md#the-blocking-rule-scenarios-oc-73) (SCENARIOS OC-73); it wins over any stricter text here. A minor finding is fixed only in a fix round a blocker needs anyway, else dropped. Only a real defect outside the PR gets its own task: wrong behaviour for users, loss of data or a security hole (SCENARIOS OC-23, OC-28).
 
 ### Docs
 
@@ -438,9 +438,10 @@ Notes on the targets:
   `go run ./cmd/scenariocheck -prune`, then compare the other numbers with `scripts/ratchet-measure.sh`.
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
-  GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a
-  wall clock, and a package starves under the CPU of parallel ones. An integration test runs only the script cases
-  it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
+  GitHub CI runs it as its own step. One tagged file brings in its package's whole suite, so a package with a slow
+  suite keeps its tagged tests in a package of their own (`internal/sched/realgit`). Packages run one after the
+  other (`-p 1`): the per-package timeout is a wall clock, and a package starves under the CPU of parallel ones. An
+  integration test runs only the script cases it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
   `scripts/test-api-breaking.sh` alone (AC-3).
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the

@@ -319,6 +319,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 	}
 	base += deltaNote(req.Ledger, req.Since, pr.HeadSHA) + blockersOnly(req.Round)
 	prompt := base
+	var first firstAnswer
 	for try := 1; ; try++ {
 		out, err := r.rt.Run(ctx, headless.Spec{
 			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: req.env(),
@@ -346,7 +347,7 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 			res.Findings, err = ParseFindings(c.Body)
 		}
 		if err == nil {
-			res.Blockers, err = readBlockers(c.Body, verdict, req.Ledger)
+			res.Blockers, err = readBlockers(ctx, req, c.Body, verdict, first)
 		}
 		if err == nil {
 			err = uninspected(c.Body, ev.files)
@@ -372,22 +373,9 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		if try == MaxTries || !errors.As(err, &ue) {
 			return res, fmt.Errorf("review of %s#%d after %d tries: %w", req.Repo, req.Number, try, err)
 		}
-		prompt = base + correction(ue.reason)
+		first = readFirst(ctx, req, c.Body)
+		prompt = base + correction(ue.reason) + first.note()
 	}
-}
-
-// changed returns the newest comment that the run posted or edited.
-func changed(before, after []forge.Comment) (forge.Comment, bool) {
-	seen := make(map[int64]string, len(before))
-	for _, c := range before {
-		seen[c.ID] = c.Body
-	}
-	for i := len(after) - 1; i >= 0; i-- {
-		if body, ok := seen[after[i].ID]; !ok || body != after[i].Body {
-			return after[i], true
-		}
-	}
-	return forge.Comment{}, false
 }
 
 func runError(req Request, err error) error {

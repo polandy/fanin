@@ -101,6 +101,14 @@ func (c Config) checkHostDirsApart(path string, p Project) error {
 
 // dirsClash names how the dirs of a and b, both bound to one host, are in each other's way, "" when they are not.
 func dirsClash(a, b Project) string {
+	// A path is compared as the file system reads it, not as it is written.
+	a.Path, b.Path = pathpkg.Clean(a.Path), pathpkg.Clean(b.Path)
+	if a.WorktreeDir != "" {
+		a.WorktreeDir = pathpkg.Clean(a.WorktreeDir)
+	}
+	if b.WorktreeDir != "" {
+		b.WorktreeDir = pathpkg.Clean(b.WorktreeDir)
+	}
 	switch {
 	case a.Path == b.Path:
 		return "also the clone"

@@ -1,5 +1,5 @@
 // Package verify runs a project's fast verify tier in a run's worktree for the worker's fanin_verify tool
-// (docs/dev/spec/worker-contract.md, SCENARIOS AW-17 to AW-20).
+// (docs/dev/spec/worker-contract.md, SCENARIOS AW-17 to AW-20, AW-67 to AW-69).
 package verify
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/hook"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -53,7 +54,7 @@ type Runs interface {
 	ProgressAttrs(ctx context.Context, id model.RunID, token, text string, attrs model.Attrs) error
 }
 
-// Deps are the Service's collaborators; all are required.
+// Deps are the Service's collaborators; Config, Runs, Runner, Clock, Leases and Tree are required.
 type Deps struct {
 	Config config.Source
 	Runs   Runs
@@ -72,6 +73,10 @@ type Deps struct {
 	Book *Book
 	// Temp makes the temp directory of the run's steps on host; nil leaves them fanind's TMPDIR (SCENARIOS SP-39).
 	Temp func(ctx context.Context, host string, run model.RunID) (string, error)
+	// Passed, when set, lets a call skip the steps that passed on the same clean commit (SCENARIOS AW-68).
+	Passed *Passed
+	// Stop, when closed, kills the running steps: fanind is stopping. A caller that hangs up kills none (AW-69).
+	Stop <-chan struct{}
 }
 
 // Service runs verify tiers.
@@ -89,7 +94,8 @@ func New(d Deps) (*Service, error) {
 }
 
 // Run runs the steps of the run's project in order in its worktree and stops at the first that fails, times out
-// or finds the host lease busy. A step that cannot be run at all is an error, never a verdict.
+// or finds the host lease busy. A step that cannot be run at all is an error, never a verdict. A step that passed
+// on the same clean commit is not run again; a step that runs is not cut when ctx ends, but none starts after it.
 func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninmcp.VerifyResult, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -130,9 +136,13 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured
 	}
-	head, err := s.cleanHead(ctx, r, tree)
-	if err != nil {
+	st, err := s.state(ctx, r, p, tree)
+	if err != nil && s.d.Book != nil {
 		return faninmcp.VerifyResult{}, err
+	}
+	head := ""
+	if s.d.Book != nil && st.clean {
+		head = st.head
 	}
 	env := []string{hook.EnvProject + "=" + p.Name}
 	if s.d.Temp != nil {
@@ -142,17 +152,28 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		}
 		env = append(env, runtime.TempEnv(dir)...)
 	}
-	limit := p.VerifyTimeout.Std()
+	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st}
+	skip := s.reusedAtStart(c, steps)
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
-	for _, step := range steps {
+	for i, step := range steps {
+		if skip[i] && c.st.sameTracked(st) {
+			log.InfoContext(ctx, "verify: step passed on this commit before, not run again", "step", step.Name)
+			res.Passed = append(res.Passed, step.Name)
+			book = append(book, StepStatus{Name: step.Name, State: forge.StatusSuccess, Summary: DescriptionPass})
+			continue
+		}
 		if err := s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+step.Name,
 			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
-		out, err := s.step(ctx, r, p, step, tree, env, limit)
+		out, err := s.step(ctx, c, step)
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
+		}
+		if ctx.Err() != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: the caller left during step %q, which "+
+				"ended %s; call %s again: %w", p.Name, step.Name, out.Outcome, faninmcp.ToolVerify, context.Cause(ctx))
 		}
 		if out.Outcome != faninmcp.OutcomePass {
 			out.Passed = res.Passed
@@ -169,27 +190,6 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	log.InfoContext(ctx, "verify: done", "outcome", string(res.Outcome), "step", res.Step)
 	return res, s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
 		model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
-}
-
-// cleanHead is the worktree's head commit when Book is set and the tree has no uncommitted change, else empty.
-func (s *Service) cleanHead(ctx context.Context, r runtime.Runner, tree string) (string, error) {
-	if s.d.Book == nil {
-		return "", nil
-	}
-	head, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "rev-parse", "HEAD"}, Dir: tree,
-		Timeout: headReadTimeout})
-	if err != nil {
-		return "", fmt.Errorf("verify: read the head of %s: %w", tree, err)
-	}
-	dirty, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "status", "--porcelain"}, Dir: tree,
-		Timeout: headReadTimeout})
-	if err != nil {
-		return "", fmt.Errorf("verify: read the state of %s: %w", tree, err)
-	}
-	if strings.TrimSpace(string(dirty.Stdout)) != "" {
-		return "", nil
-	}
-	return strings.TrimSpace(string(head.Stdout)), nil
 }
 
 // scope compares the branch's changed paths with the task's allowed_paths, read now, with the matcher the gate's
@@ -260,35 +260,65 @@ func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Pr
 	return patches, nil
 }
 
-// step runs one step, under the host lease when it is heavy.
-func (s *Service) step(ctx context.Context, r runtime.Runner, p config.Project, step config.VerifyStep, tree string,
-	env []string, limit time.Duration) (faninmcp.VerifyResult, error) {
+// step runs one step, under the host lease when it is heavy, and settles its pass. The step runs until it ends,
+// its limit or fanind's stop, also when ctx ends meanwhile: the work of a caller that hung up is kept (AW-69).
+func (s *Service) step(ctx context.Context, c *tier, step config.VerifyStep) (faninmcp.VerifyResult, error) {
+	limit := c.p.VerifyTimeout.Std()
+	run, cancel := s.detached(ctx)
+	defer cancel()
 	if step.Heavy {
-		release, err := s.d.Leases.Take(ctx, s.d.Clock, p.Host, limit)
-		if errors.Is(err, ErrBusy) {
+		release, err := s.d.Leases.Take(ctx, s.d.Clock, c.p.Host, c.owner, limit)
+		var busy *BusyError
+		if errors.As(err, &busy) {
 			return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: step.Name, Detail: fmt.Sprintf(
-				"another heavy verify step held host %s for %s; call %s again", p.Host, limit, faninmcp.ToolVerify)}, nil
+				"another heavy verify step holds host %s; waited %s, place %d of %d in the queue, kept for %s: call %s again",
+				c.p.Host, limit, busy.Place, busy.Waiting, KeepPlace, faninmcp.ToolVerify)}, nil
 		}
 		if err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
 		defer release()
+		if s.d.Passed != nil {
+			// The wait may have been long: the tree may have moved, or another call passed this step meanwhile.
+			s.reread(run, c)
+			if s.reused(c, step) {
+				return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
+			}
+		}
 	}
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: tree,
-		Env: env, Timeout: limit})
+	res, err := c.r.Run(run, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: c.tree,
+		Env: c.env, Timeout: limit})
+	out := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var exit *runtime.ExitError
 	switch {
 	case err == nil:
-		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
 	case errors.Is(err, runtime.ErrTimeout):
-		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Step: step.Name,
+		out = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeTimeout, Step: step.Name,
 			Detail: fmt.Sprintf("killed after %s; set verify_timeout or make the step faster", limit),
-			Log:    excerpt(res)}, nil
+			Log:    excerpt(res)}
 	case errors.As(err, &exit):
-		return faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: step.Name,
-			Detail: "exit " + strconv.Itoa(exit.Code), Log: excerpt(res)}, nil
+		out = faninmcp.VerifyResult{Outcome: faninmcp.OutcomeFail, Step: step.Name,
+			Detail: "exit " + strconv.Itoa(exit.Code), Log: excerpt(res)}
+	default:
+		return faninmcp.VerifyResult{}, err
 	}
-	return faninmcp.VerifyResult{}, err
+	s.settle(run, c, step, out.Outcome)
+	return out, nil
+}
+
+// detached returns a context for a step with ctx's values that ends only with its cancel or when Stop closes.
+func (s *Service) detached(ctx context.Context) (context.Context, context.CancelFunc) {
+	run, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	if s.d.Stop != nil {
+		safego.Go(run, s.d.Log, func(run context.Context) {
+			select {
+			case <-s.d.Stop:
+				cancel()
+			case <-run.Done():
+			}
+		})
+	}
+	return run, cancel
 }
 
 // excerpt is the end of stdout then stderr, capped by faninmcp.VerifyLogLines and faninmcp.VerifyLogBytes.

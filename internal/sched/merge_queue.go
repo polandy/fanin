@@ -31,6 +31,9 @@ type MergeQueue struct {
 	movedRounds   map[model.TaskID]int // consecutive merges the forge refused for a moved head (MG-36)
 	// syncs is each task's base sync that the forge accepted and whose new head is not judged yet (MG-37).
 	syncs map[model.TaskID]ownSync
+	// made is the base merge commits of each task fanind made, caughtUp the head it last updated before asking for the go (MG-43).
+	made     map[model.TaskID][]string
+	caughtUp map[model.TaskID]string
 }
 
 // mergeHost is what MergeQueue calls outside itself: leases, store transitions, the gate, runs, notes and the
@@ -39,7 +42,7 @@ type mergeHost interface {
 	admitFixLane(ctx context.Context, j mergeJob, h model.Hold) (admitted bool, end mergeEnd)
 	askBlocked(ctx context.Context, p config.Project, run model.Run) error
 	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
-	awaitSync(ctx context.Context, p config.Project, run model.Run, sync ownSync) error
+	syncPending(ctx context.Context, j mergeJob, end mergeEnd) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	backToWork(ctx context.Context, p config.Project, run model.Run, detail string) error
 	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
@@ -54,13 +57,14 @@ type mergeHost interface {
 		text string) error
 	flushLoop(ctx context.Context) error
 	freezeOnGo(ctx context.Context, p config.Project, task model.Task) error
+	draftEnd(ctx context.Context, j mergeJob) error
 	gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error
 	giveUpMerge(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	goBackground(ctx context.Context, j mergeJob, res gate.Result) error
 	goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context))
 	gone(ctx context.Context, id model.TaskID) bool
 	hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error)
-	headMoved(ctx context.Context, j mergeJob, carry string, own bool) error
+	headMoved(ctx context.Context, j mergeJob, end mergeEnd) error
 	inFlight(id model.TaskID, kind model.LeaseKind) bool
 	learnFrom(ctx context.Context, j mergeJob)
 	liftGreen(ctx context.Context, p config.Project, h model.Hold, head forge.BranchHead) (bool, error)
@@ -106,7 +110,8 @@ type mergeHost interface {
 func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 	return MergeQueue{d: d, host: host, goAgain: map[model.TaskID]bool{}, readyHead: map[model.TaskID]string{},
 		goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
-		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{}}
+		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{},
+		made: map[model.TaskID][]string{}, caughtUp: map[model.TaskID]string{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

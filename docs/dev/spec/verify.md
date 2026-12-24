@@ -49,7 +49,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   an error, VF-15) and selects by the `internal/scope` globs: docs-only skips, a skill-only diff is exempt, a code
   file no feature covers selects all (VF-16). `Unmapped` and `TouchedWithoutUpdate` serve the maintenance check
   (VF-17). The review carries the `TouchedWithoutUpdate` list as evidence for a project with `verify_run`: a feature
-  whose paths changed without a feature-file change is named and the PR is not ready unless the change is clearly
+  whose paths changed without a feature-file change is named as a minor finding unless the change is clearly
   internal (VF-41 to VF-43, `docs/dev/spec/review.md`). `fanin doctor` row `feature-map` warns for a feature file
   whose paths match no file on `origin/<base>` (a stale map) and fails an unreadable one (VF-44).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
