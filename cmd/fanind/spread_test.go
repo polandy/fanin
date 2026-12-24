@@ -12,18 +12,21 @@ import (
 	"github.com/polandy/fanin/internal/mirror"
 )
 
+// hostBare is a host whose reading has no cores.
+const hostBare = "bare"
+
 // TestHostCores covers SCENARIOS LD-13: the cores of a worker host come from its newest reading, this host's are its
 // own, and a host without a usable reading has none.
 func TestHostCores(t *testing.T) {
 	four, zero := 4, 0
-	readings := map[string]hostload.Reading{hostBox: {Cores: &four}, hostNUC: {Cores: &zero}, "bare": {}}
+	readings := map[string]hostload.Reading{hostBox: {Cores: &four}, hostNUC: {Cores: &zero}, hostBare: {}}
 	cores := hostCores(func(h string) (hostload.Reading, bool) { r, ok := readings[h]; return r, ok }, 8)
 	for _, tc := range []struct {
 		host string
 		want int
 		ok   bool
 	}{
-		{config.HostLocal, 8, true}, {hostBox, 4, true}, {hostNUC, 0, false}, {"bare", 0, false}, {"unread", 0, false},
+		{config.HostLocal, 8, true}, {hostBox, 4, true}, {hostNUC, 0, false}, {hostBare, 0, false}, {"unread", 0, false},
 	} {
 		if got, ok := cores(tc.host); got != tc.want || ok != tc.ok {
 			t.Errorf("LD-13 cores of %s = %d, %v; want %d, %v", tc.host, got, ok, tc.want, tc.ok)
@@ -39,7 +42,7 @@ func TestHostCores(t *testing.T) {
 func TestHostMirror(t *testing.T) {
 	state := t.TempDir()
 	cfg := config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox}, hostNUC: {Name: hostNUC, MirrorDir: "blocked"}}}
-	p := config.Project{Name: "alpha"}
+	p := config.Project{Name: project}
 	check := hostMirror(config.NewLive(cfg), state)
 	if err := check(p, config.HostLocal); err != nil {
 		t.Errorf("LD-17 this host = %v, want no mirror needed", err)

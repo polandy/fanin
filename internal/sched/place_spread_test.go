@@ -65,6 +65,9 @@ func (h *harness) hostsOf(ids ...model.TaskID) []string {
 	return out
 }
 
+// pickTask is a task the picker is asked for.
+func pickTask(id model.TaskID) model.Task { return model.Task{ID: id, Title: "task " + string(id)} }
+
 func bothUp() map[string]model.HostState {
 	return map[string]model.HostState{hostFar: model.HostUp, hostNext: model.HostUp}
 }
@@ -126,12 +129,16 @@ func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
 	})
 	t.Run("LD-12_picked_tasks_whose_pickers_still_run_count_on_their_hosts", func(t *testing.T) {
 		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
-		gate := make(chan struct{})
-		h.pk.during = func() { <-gate }
+		gate, picking := make(chan struct{}), make(chan struct{}, 2)
+		h.pk.during = func() {
+			picking <- struct{}{}
+			<-gate
+		}
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "one"})
-		h.addTask(model.Task{ID: "a2", Title: "two"})
-		h.until(func() bool { return h.pk.calls() == 2 })
+		h.addTask(pickTask("a1"))
+		h.addTask(pickTask("a2"))
+		<-picking
+		<-picking
 		close(gate)
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
@@ -144,8 +151,8 @@ func TestLD12TwoTasksOfOneProjectRunOnTwoHosts(t *testing.T) {
 // TestLD12OneHostDownNeverStopsTheProject covers SCENARIOS LD-12.
 func TestLD12OneHostDownNeverStopsTheProject(t *testing.T) {
 	for name, states := range map[string]map[string]model.HostState{
-		"unreachable": {hostFar: model.HostUnreachable, hostNext: model.HostUp},
-		"not_probed":  {hostNext: model.HostUp},
+		"is_down":    {hostFar: model.HostUnreachable, hostNext: model.HostUp},
+		"not_probed": {hostNext: model.HostUp},
 	} {
 		t.Run("LD-12_the_first_host_"+name, func(t *testing.T) {
 			h := spreadHarness(t, []string{hostFar, hostNext}, states)
@@ -193,7 +200,7 @@ func TestLD17NoHostUpHoldsTheProject(t *testing.T) {
 			h.far.states[hostFar] = model.HostUnreachable
 		}
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "one"})
+		h.addTask(pickTask("a1"))
 		h.until(func() bool { return strings.Contains(h.logs.String(), "the picked task waits for the host") })
 		h.quiet()
 		if got := h.task("a1"); got.Host != "" || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
@@ -211,7 +218,7 @@ func TestLD17NoHostUpHoldsTheProject(t *testing.T) {
 			h.far.states[hostFar] = model.HostUnreachable
 		}
 		h.start()
-		h.addTask(model.Task{ID: "a1", Title: "one"})
+		h.addTask(pickTask("a1"))
 		h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 		if got := h.task("a1").Host; got != hostNext {
 			t.Errorf("a1 started on %q, want %s: %s went down during the pick", got, hostNext, hostFar)
@@ -446,5 +453,87 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
 	if got := h.task("a1").Host; got != hostNext {
 		t.Errorf("a1 started on %q, want %s", got, hostNext)
+	}
+}
+
+// TestLD17TheFirstHostsMirrorIsNeededForEveryHost covers SCENARIOS LD-17: fanind reads a project through the mirror of
+// its first host, so without it no host takes a task, the control host included.
+func TestLD17TheFirstHostsMirrorIsNeededForEveryHost(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, config.HostLocal, hostNext}, bothUp())
+	h.hostMirror = func(_ config.Project, host string) error {
+		if host == hostFar {
+			return errNoMirror
+		}
+		return nil
+	}
+	h.start()
+	h.quiet()
+	got, err := h.placeOf(model.Task{ID: "a1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := "the project's first host far: " + errNoMirror.Error()
+	want := Placement{Candidates: []Candidate{
+		{Host: hostFar, Reason: PlaceReason{Kind: PlaceNoMirror, Text: "host far: " + errNoMirror.Error()}},
+		{Host: config.HostLocal, Reason: PlaceReason{Kind: PlaceNoMirror, Text: first}},
+		{Host: hostNext, Reason: PlaceReason{Kind: PlaceNoMirror, Text: first}}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("placement (-want +got):\n%s", diff)
+	}
+}
+
+// TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost covers SCENARIOS LD-13: the kind the next run starts with
+// decides, not the task's own.
+func TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, config.HostLocal}, map[string]model.HostState{hostFar: model.HostUp})
+	h.start()
+	h.quiet()
+	h.onLoop(func(context.Context) {
+		h.s.quota.plan.fallback = map[model.TaskID]config.QuotaCandidate{"a1": {Kind: intake.KindOpencode}}
+	})
+	got, err := h.placeOf(model.Task{ID: "a1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Host != config.HostLocal || got.Candidates[0].Reason.Kind != PlaceWorkerKind {
+		t.Errorf("placement = %+v, want %s and %s refused as %s", got, config.HostLocal, hostFar, PlaceWorkerKind)
+	}
+}
+
+// TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp covers SCENARIOS LD-12 and LD-17.
+func TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		states map[string]model.HostState
+		want   bool
+	}{
+		{"LD-12_the_first_host_down", map[string]model.HostState{hostFar: model.HostUnreachable, hostNext: model.HostUp}, false},
+		{"LD-17_both_down", map[string]model.HostState{hostFar: model.HostUnreachable, hostNext: model.HostTunnelDown}, true},
+		{"LD-17_neither_probed", map[string]model.HostState{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := spreadHarness(t, []string{hostFar, hostNext}, tc.states)
+			h.start()
+			h.quiet()
+			var held bool
+			var err error
+			h.onLoop(func(ctx context.Context) { held, err = h.s.d.hostsHold(ctx, h.alpha(), nil) })
+			if err != nil || held != tc.want {
+				t.Errorf("hostsHold = %v, %v; want %v", held, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestLD17ATaskNoHostTakesSpendsNoPicker covers SCENARIOS LD-17.
+func TestLD17ATaskNoHostTakesSpendsNoPicker(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	h.hostMirror = func(config.Project, string) error { return errNoMirror }
+	h.start()
+	h.addTask(pickTask("a1"))
+	h.until(func() bool { return len(h.hostWaits("a1")) > 0 })
+	h.quiet()
+	if got := h.pk.calls(); got != 0 || len(h.runs("a1")) != 0 {
+		t.Errorf("%d picker calls and %d runs, want none while no host takes the task", got, len(h.runs("a1")))
 	}
 }
