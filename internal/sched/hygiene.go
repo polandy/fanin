@@ -60,12 +60,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				if s.heads.moving[run.TaskID] == head.HeadSHA {
 					s.heads.moving[run.TaskID] = next.HeadSHA
 				}
-				var nudged bool
-				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && nudged {
-					s.sentBackOn(run.TaskID, next.HeadSHA)
-				} else if err == nil {
-					err = s.scopeOrGate(ctx, p, run, task, pr, next)
-				}
+				err = s.tidied(ctx, p, run, task, pr, next, rep.Violations)
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
 				err = derr
 			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
@@ -79,6 +74,20 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		})
 	})
 	return nil
+}
+
+// tidied goes on with the repaired head: a broken PR rule sends the worker back on it, else the scope is checked.
+func (s *Scheduler) tidied(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
+	head forge.PR, violations []string) error {
+	nudged, err := s.ruleNudge(ctx, p, run, violations)
+	if err != nil {
+		return err
+	}
+	if nudged {
+		s.sentBackOn(run.TaskID, head.HeadSHA)
+		return nil
+	}
+	return s.scopeOrGate(ctx, p, run, task, pr, head)
 }
 
 // RuleNudges is how many pr_title_pattern and commit_trailers nudges a task gets; a head still in violation after

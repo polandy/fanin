@@ -170,3 +170,17 @@ func toReported(ctx context.Context, tx *store.Tx, run model.Run, detail string)
 	}
 	return tx.SetRunState(ctx, run.ID, model.RunReported, detail)
 }
+
+// toSucceeded ends the merged run id in tx; one still at work on a head it did not push is reported first (GH-103).
+func toSucceeded(ctx context.Context, tx *store.Tx, id model.RunID, detail string) error {
+	run, err := tx.Run(ctx, id)
+	if err != nil {
+		return err
+	}
+	if run.State == model.RunWorking || run.State == model.RunStalled {
+		if err := toReported(ctx, tx, run, HeadDetail); err != nil {
+			return err
+		}
+	}
+	return tx.SetRunState(ctx, id, model.RunSucceeded, detail)
+}
