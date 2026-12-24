@@ -101,7 +101,7 @@ func project(name, host string, steps ...config.VerifyStep) config.Project {
 
 func newService(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
 	t.Helper()
-	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(),
+	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(), OnHost: onHost,
 		Hosts: func(string) (runtime.Runner, error) { return r, nil },
 		Tree: func(_ context.Context, p config.Project, _ model.Task, _ string) (string, bool, error) {
 			return testTree, p.WorkerKind != intake.KindOpencode, nil
