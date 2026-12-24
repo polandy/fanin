@@ -97,7 +97,7 @@ func newTHRig(t *testing.T) thRig {
 	t.Helper()
 	cfg := config.Config{Store: filepath.Join(t.TempDir(), "fanin.db"), Hosts: map[string]config.Host{},
 		Forges: map[string]config.Forge{"gh": {Kind: config.ForgeGitHub}},
-		Projects: []config.Project{{Name: thProject, Path: "/srv/src/gamma", WorktreeDir: thTrees, Base: baseBranch,
+		Projects: []config.Project{{Name: thProject, Path: hgClone, WorktreeDir: thTrees, Base: baseBranch,
 			Host: thHostA, Forge: "gh", Loop: config.LoopFanin},
 			// Another project wires host B.
 			{Name: "delta", Path: "/srv/src/delta", Base: baseBranch, Host: thHostB, Forge: "gh", Loop: config.LoopFanin}}}
@@ -327,9 +327,9 @@ func TestPathOfAProjectWithAWorkerHostNamesNoHost(t *testing.T) {
 		"local_only":                     {[]string{config.HostLocal}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cfg := config.Config{Projects: []config.Project{{Name: thProject, Path: "/srv/src/gamma", WorktreeDir: thTrees,
+			cfg := config.Config{Projects: []config.Project{{Name: thProject, Path: hgClone, WorktreeDir: thTrees,
 				Host: config.HostLocal, Hosts: tc.hosts, Loop: config.LoopFanin}}}
-			for _, dir := range []string{"/srv/src/gamma", cfg.Projects[0].TreeRoot() + "9-gone"} {
+			for _, dir := range []string{hgClone, cfg.Projects[0].TreeRoot() + "9-gone"} {
 				if _, ok, err := hostAt(t.Context(), cfg, noOwner, dir); ok || !errors.Is(err, tc.want) {
 					t.Errorf("LD-14: host of %s = %t, %v; want no owner and %v", dir, ok, err, tc.want)
 				}
