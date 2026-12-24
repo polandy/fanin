@@ -592,10 +592,10 @@ func (h *harness) quiet() {
 	h.untilRead(func() bool { return h.cursor.Load() >= seq }, true)
 }
 
-// marker appends a marker event and returns its seq.
 // markerDetail marks an event a test appends only to wake the loop.
 const markerDetail = "marker"
 
+// marker appends a marker event and returns its seq.
 func (h *harness) marker() int64 {
 	h.t.Helper()
 	var seq int64

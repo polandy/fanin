@@ -211,6 +211,10 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	return nil
 }
 
+// PickedWaitsLog is logged when a picked task stays queued for a branch or for the work of a task it replaces
+// (SCENARIOS SP-42).
+const PickedWaitsLog = "sched: the picked task waits for its branch or for the work of a task it replaces"
+
 // picked spawns the picked task, ends the task idle on NOTHING (PK-3), and spawns with no hint on a failed
 // pick, so the worker chooses its own task (PK-4).
 func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskID, slot int, res pick.Result,
@@ -266,6 +270,13 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 		return
 	default:
 		hint, mdl = res.Task, res.Model
+	}
+	if wait, err := s.host.branchWait(ctx, p, task); err != nil {
+		s.host.fail(ctx, fmt.Errorf("sched: read what %s waits for before a spawn: %w", id, err))
+		return
+	} else if wait {
+		log.InfoContext(ctx, PickedWaitsLog)
+		return
 	}
 	if err := s.spawn(ctx, p, task, slot, hint, mdl); err != nil {
 		s.host.fail(ctx, err)
