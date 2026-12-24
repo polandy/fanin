@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -241,87 +240,75 @@ func (h *readHook) BranchFiles(ctx context.Context, p config.Project, tree, bran
 	return h.diffBranchWork.BranchFiles(ctx, p, tree, branch)
 }
 
-// see SCENARIOS SC-51
-func TestScopeHolderReportedPRSC51(t *testing.T) {
-	// asked ends in the owner's hands for a foreign head and, as the rig gives a pending gate no waits, for an own one.
-	asked := func(r *mergeRig, run model.Run) {
-		r.reportPR(run, prNumber)
-		r.until(r.taskIn("b1", model.TaskNeedsOwner))
+// reports lets the worker of run report each result in turn; one after the first is late, or dropped as a repeat.
+func (r *mergeRig) reports(run model.Run, results ...model.Result) {
+	r.t.Helper()
+	rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
+	for i, res := range results {
+		err := rep.Report(r.t.Context(), run.ID, string(run.Token), res)
+		if late := errors.Is(err, report.ErrResultStands); late != (i > 0) || err != nil && !late {
+			r.t.Fatalf("report %d = %v", i, err)
+		}
+		if i == 0 && res.Kind == model.ResultDonePR {
+			// The rig gives a pending gate no waits, so a done_pr ends in the owner's hands.
+			r.until(r.taskIn("b1", model.TaskNeedsOwner))
+		}
 		r.drained()
 	}
-	noAttrs := func(r *mergeRig) {
-		r.sql(`UPDATE events SET attrs = '' WHERE detail = '` + string(model.ResultDonePR) + `'`)
-	}
-	event := func(r *mergeRig, ev model.Event) {
-		r.tx(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.AppendEvent(ctx, ev)
-			return err
-		})
-	}
+}
+
+// holderCase is one state of the holder b1 on branch and what it does to a widening by globFile; "" widens.
+type holderCase struct {
+	name   string
+	branch string
+	views  PRViews
+	act    func(r *mergeRig, run model.Run)
+	rule   scope.Refusal
+}
+
+// check runs c: b1's only run has recorded its branch, act happens, then a1 asks for globFile.
+func (c holderCase) check(t *testing.T) {
+	t.Run(c.name, func(t *testing.T) {
+		r, run := prHolderRig(t, c.branch, c.views, nil)
+		b1 := r.run(RunID("b1", 1))
+		r.sql(`UPDATE runs SET branch = '` + c.branch + `' WHERE task_id = 'b1'`)
+		c.act(r, b1)
+		r.askScope(run, []string{globFile})
+		r.checkWeighed(c.rule)
+	})
+}
+
+// says is an act that reports results.
+func says(results ...model.Result) func(*mergeRig, model.Run) {
+	return func(r *mergeRig, run model.Run) { r.reports(run, results...) }
+}
+
+// reportOn is a result of kind that names pr and branch.
+func reportOn(kind model.ResultKind, pr int, branch string) model.Result {
+	return model.Result{Kind: kind, PR: pr, Branch: branch}
+}
+
+// see SCENARIOS SC-50, SC-51, SC-53
+func TestScopeHolderResultNamesItsBranch(t *testing.T) {
+	const other = "feat/other"
 	own := headViews{prNumber: headBranch}
-	cases := []struct {
-		name string
-		// branch is b1's; the gate reads PR prNumber on headBranch.
-		branch string
-		views  PRViews
-		act    func(r *mergeRig, run model.Run)
-		widens bool
-	}{
-		{"SC-51_a_pr_on_the_branch_of_the_holder_widens", headBranch, own, asked, true},
-		{"SC-51_a_pr_on_a_foreign_head_is_unreadable", oldBranch, own, asked, false},
-		{"SC-51_a_pr_whose_head_the_forge_does_not_answer_is_unreadable", headBranch, headViews{}, asked, false},
-		{"SC-51_a_pr_of_a_fork_is_unreadable", headBranch, forkViews{own}, asked, false},
-		{"SC-51_no_pr_reader_is_unreadable", headBranch, nil, asked, false},
-		{"SC-51_a_foreign_pr_a_later_report_replaced_is_unreadable", oldBranch, own,
-			func(r *mergeRig, run model.Run) {
-				asked(r, run)
-				r.report(run, blockedOnKey)
-			}, false},
-		{"SC-51_a_late_done_pr_on_another_head_is_unreadable", headBranch, headViews{prNumber: headBranch, otherPR: oldBranch},
-			func(r *mergeRig, run model.Run) {
-				asked(r, run)
-				rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
-				err := rep.Report(r.t.Context(), run.ID, string(run.Token), model.Result{Kind: model.ResultDonePR, PR: otherPR})
-				if !errors.Is(err, report.ErrResultStands) {
-					r.t.Fatalf("second report = %v, want %v", err, report.ErrResultStands)
-				}
-			}, false},
-		{"SC-51_an_old_report_event_without_its_pr_takes_the_result_of_the_run", headBranch, own,
-			func(r *mergeRig, run model.Run) {
-				asked(r, run)
-				noAttrs(r)
-			}, true},
-		{"SC-51_an_old_report_event_without_its_pr_that_was_replaced_is_unreadable", oldBranch, headViews{},
-			func(r *mergeRig, run model.Run) {
-				asked(r, run)
-				r.report(run, blockedOnKey)
-				noAttrs(r)
-			}, false},
-		{"SC-51_a_repeated_report_event_without_a_pr_widens", headBranch, own,
-			func(r *mergeRig, run model.Run) {
-				asked(r, run)
-				event(r, model.Event{Type: model.EventResultReported, Project: projAlpha, TaskID: "b1", RunID: run.ID,
-					Detail: string(model.ResultDonePR)})
-			}, true},
-		{"SC-51_a_done_pr_refused_for_its_description_is_unreadable", headBranch, own,
-			func(r *mergeRig, run model.Run) {
-				event(r, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "b1", RunID: run.ID,
-					Detail: "refused", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}})
-			}, false},
-		{"SC-51_a_done_pr_accepted_after_its_refusal_widens", headBranch, own,
-			func(r *mergeRig, run model.Run) {
-				event(r, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "b1", RunID: run.ID,
-					Detail: "refused", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}})
-				asked(r, run)
-			}, true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r, run := prHolderRig(t, tc.branch, tc.views, nil)
-			tc.act(r, r.run(RunID("b1", 1)))
-			r.askScope(run, []string{globFile})
-			r.checkWeighed(tc.widens)
-		})
+	for _, c := range []holderCase{
+		{"SC-51_a_pr_on_the_branch_of_the_holder_widens", headBranch, own, says(donePR), ""},
+		{"SC-53_a_pr_and_branch_of_the_holder_widen", headBranch, own,
+			says(reportOn(model.ResultDonePR, prNumber, headBranch)), ""},
+		{"SC-51_a_pr_on_a_foreign_head_is_unreadable", oldBranch, own, says(donePR), scope.RefusedUnreadable},
+		{"SC-51_a_pr_whose_head_the_forge_does_not_answer_is_unreadable", headBranch, headViews{}, says(donePR),
+			scope.RefusedUnreadable},
+		{"SC-51_a_pr_of_a_fork_is_unreadable", headBranch, forkViews{own}, says(donePR), scope.RefusedUnreadable},
+		{"SC-51_no_pr_reader_is_unreadable", headBranch, nil, says(donePR), scope.RefusedUnreadable},
+		{"SC-53_a_pr_on_another_head_commit_is_unreadable", headBranch, movedViews{own}, says(donePR), scope.RefusedUnreadable},
+		{"SC-53_a_done_pr_that_names_another_branch_is_unreadable", headBranch, own,
+			says(reportOn(model.ResultDonePR, prNumber, other)), scope.RefusedUnreadable},
+		{"SC-50_a_run_recorded_on_another_branch_is_unreadable", headBranch, own, func(r *mergeRig, _ model.Run) {
+			r.sql(`UPDATE runs SET branch = '` + other + `' WHERE task_id = 'b1'`)
+		}, scope.RefusedUnreadable},
+	} {
+		c.check(t)
 	}
 
 	t.Run("SC-51_a_pr_reported_while_the_diff_is_read_is_unreadable", func(t *testing.T) {
@@ -335,73 +322,75 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 			}
 		})
 		r.askScope(run, []string{globFile})
-		r.checkWeighed(false)
+		r.checkWeighed(scope.RefusedUnreadable)
 	})
 }
 
-// see SCENARIOS SC-53
-func TestScopeHolderNamedOnAnotherBranchSC53(t *testing.T) {
+// see SCENARIOS SC-54
+func TestScopeHolderReportStateSC54(t *testing.T) {
 	const other = "feat/other"
-	onOwn := func(kind model.ResultKind, pr int) model.Result {
-		return model.Result{Kind: kind, PR: pr, Branch: headBranch}
-	}
-	named := func(kind model.ResultKind, pr int) model.Result {
-		return model.Result{Kind: kind, PR: pr, Branch: other}
-	}
-	// say reports each result as the worker does; one after the first is kept as a late result.
-	say := func(results ...model.Result) func(*mergeRig, model.Run) {
+	event := func(typ model.EventType, attrs model.Attrs) func(*mergeRig, model.Run) {
 		return func(r *mergeRig, run model.Run) {
-			rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
-			for i, res := range results {
-				err := rep.Report(r.t.Context(), run.ID, string(run.Token), res)
-				if late := errors.Is(err, report.ErrResultStands); late != (i > 0) || err != nil && !late {
-					r.t.Fatalf("report %d = %v", i, err)
-				}
-				r.drained()
+			r.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: projAlpha, TaskID: "b1", RunID: run.ID,
+					Detail: "noted", Attrs: attrs})
+				return err
+			})
+		}
+	}
+	both := func(acts ...func(*mergeRig, model.Run)) func(*mergeRig, model.Run) {
+		return func(r *mergeRig, run model.Run) {
+			for _, act := range acts {
+				act(r, run)
 			}
 		}
 	}
-	own := headViews{prNumber: headBranch}
-	cases := []struct {
-		name   string
-		branch string
-		views  PRViews
-		act    func(r *mergeRig, run model.Run)
-		widens bool
-	}{
-		{"SC-53_every_name_agrees", headBranch, own, say(onOwn(model.ResultDonePR, prNumber), onOwn(model.ResultPushed, 0)), true},
-		{"SC-53_a_push_to_another_branch_without_a_pr", headBranch, own, say(named(model.ResultPushed, 0)), false},
-		{"SC-53_a_push_to_another_branch_after_a_done_pr", headBranch, own,
-			say(donePR, named(model.ResultPushed, 0)), false},
-		{"SC-53_a_push_kept_as_the_done_pr_of_the_known_pr", headBranch, own, say(named(model.ResultDonePR, prNumber)), false},
-		{"SC-53_a_commit_on_another_branch", headBranch, own, say(named(model.ResultCommitted, 0)), false},
-		{"SC-53_a_push_a_later_report_replaced", headBranch, own, func(r *mergeRig, run model.Run) {
-			say(named(model.ResultPushed, 0))(r, run)
-			r.report(run, blockedOnKey)
-		}, false},
-		{"SC-53_a_run_recorded_on_another_branch", headBranch, own, func(r *mergeRig, _ model.Run) {
-			r.sql(`UPDATE runs SET branch = '` + other + `' WHERE task_id = 'b1'`)
-		}, false},
-		{"SC-53_a_local_branch_made_for_the_task", headBranch, own, func(r *mergeRig, run model.Run) {
-			if err := r.st.RegisterResource(r.t.Context(), model.Resource{Kind: model.ResourceLocalBranch, Project: projAlpha,
-				TaskID: "b1", RunID: run.ID, Locator: BranchLocator(r.cfg.Projects[0].Path, other)}); err != nil {
-				r.t.Fatal(err)
-			}
-		}, false},
-		{"SC-53_a_head_the_owner_was_asked_to_adopt", oldBranch, headViews{prNumber: oldBranch}, say(donePR), false},
-		{"SC-53_a_pr_on_another_head_commit", headBranch, movedViews{own}, say(donePR), false},
+	refused := event(model.EventProgress, model.Attrs{model.AttrDescriptionRefused: model.AttrTrue})
+	dropped := event(model.EventProgress, model.Attrs{"report_dropped": model.AttrTrue})
+	runState := func(state model.RunState) func(*mergeRig, model.Run) {
+		return func(r *mergeRig, _ model.Run) {
+			r.sql(`UPDATE runs SET state = '` + string(state) + `' WHERE task_id = 'b1'`)
+		}
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			r, run := prHolderRig(t, tc.branch, tc.views, nil)
-			b1 := r.run(RunID("b1", 1))
-			r.sql(`UPDATE runs SET branch = '` + tc.branch + `' WHERE task_id = 'b1'`)
-			tc.act(r, b1)
-			r.askScope(run, []string{globFile})
-			r.checkWeighed(tc.widens)
-		})
+	pushed := func(branch string) model.Result { return reportOn(model.ResultPushed, 0, branch) }
+	own := headViews{prNumber: headBranch, otherPR: headBranch, otherPR + 1: oldBranch}
+	for _, c := range []struct {
+		name string
+		act  func(*mergeRig, model.Run)
+		rule scope.Refusal
+	}{
+		{"nothing_reported_widens", func(*mergeRig, model.Run) {}, ""},
+		{"an_ordinary_progress_note_widens", event(model.EventProgress, nil), ""},
+		{"a_dropped_second_late_push", says(donePR, pushed(headBranch), pushed(other)), scope.RefusedOtherTask},
+		{"a_dropped_second_late_done_pr", says(donePR, reportOn(model.ResultDonePR, otherPR, ""),
+			reportOn(model.ResultDonePR, otherPR+1, "")), scope.RefusedOtherTask},
+		{"a_late_result_on_its_own_branch", says(donePR, pushed(headBranch)), scope.RefusedOtherTask},
+		{"a_push_without_a_pr", says(pushed(headBranch)), scope.RefusedOtherTask},
+		{"a_commit_without_a_pr", says(reportOn(model.ResultCommitted, 0, headBranch)), scope.RefusedOtherTask},
+		{"a_blocked_run", func(r *mergeRig, run model.Run) { r.report(run, blockedOnKey) }, scope.RefusedOtherTask},
+		{"a_second_accepted_result", both(says(donePR), event(model.EventResultReported, nil)), scope.RefusedOtherTask},
+		{"a_done_pr_refused_for_its_description", refused, scope.RefusedOtherTask},
+		{"a_done_pr_accepted_after_its_refusal", both(refused, says(donePR)), scope.RefusedOtherTask},
+		{"a_dropped_report", both(says(donePR), dropped), scope.RefusedOtherTask},
+		{"suppressed_progress_events_that_may_hide_a_drop", event(model.EventSuppressed,
+			model.Attrs{model.AttrSuppressedType: string(model.EventProgress), model.AttrDropped: "1"}), scope.RefusedOtherTask},
+		{"other_suppressed_events_widen", event(model.EventSuppressed,
+			model.Attrs{model.AttrSuppressedType: string(model.EventQueueWaiting), model.AttrDropped: "1"}), ""},
+		{"a_timed_out_run", runState(model.RunTimedOut), scope.RefusedOtherTask},
+		{"a_handed_over_run", runState(model.RunRolledOver), scope.RefusedOtherTask},
+		{"a_failed_run", runState(model.RunFailed), scope.RefusedOtherTask},
+		{"a_canceled_run", runState(model.RunCanceled), scope.RefusedOtherTask},
+		{"an_earlier_run", func(r *mergeRig, _ model.Run) { r.sql(earlierRun) }, scope.RefusedOtherTask},
+	} {
+		holderCase{"SC-54_" + c.name, headBranch, own, c.act, c.rule}.check(t)
 	}
 }
+
+// earlierRun adds a succeeded run on the same branch before b1's.
+const earlierRun = `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds, review_nudges, stalls,
+	input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at)
+	SELECT 'b1-run-0', task_id, 0, slot, branch, 'earlier', 0, 0, 0, 0, 0, 0, '` + string(model.RunSucceeded) + `', '',
+	started_at, started_at FROM runs WHERE task_id = 'b1'`
 
 // prHolderRig is globRig with b1 on branch and holding configGlob, a gate that reads PR prNumber pending on
 // headBranch, and views; onDiff, when set, runs during each diff read.
@@ -419,103 +408,15 @@ func prHolderRig(t *testing.T, branch string, views PRViews, onDiff func()) (*me
 	return r, run
 }
 
-// reportPR reports done_pr for pr as run's worker does.
-func (r *mergeRig) reportPR(run model.Run, pr int) {
+// checkWeighed checks that fanind refused a1's question by rule, or widened a1 by globFile for "".
+func (r *mergeRig) checkWeighed(rule scope.Refusal) {
 	r.t.Helper()
-	rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
-	if err := rep.Report(r.t.Context(), run.ID, string(run.Token), model.Result{Kind: model.ResultDonePR, PR: pr}); err != nil {
-		r.t.Fatalf("report done_pr #%d: %v", pr, err)
-	}
-}
-
-// checkWeighed checks that fanind widened a1 by globFile, or refused its question as unreadable.
-func (r *mergeRig) checkWeighed(widens bool) {
-	r.t.Helper()
-	if widens {
+	if rule == "" {
 		r.until(r.hasEvent("a1", model.EventScopeWidened))
 		return
 	}
-	r.checkLeftOpen(scope.RefusedUnreadable)
-	r.checkRule(scope.RefusedUnreadable)
-}
-
-// see SCENARIOS SC-51, SC-53
-func TestNamesOfSC53(t *testing.T) {
-	const b = "feat/b"
-	res := func(kind model.ResultKind, branch string, pr int) *model.Result {
-		return &model.Result{Kind: kind, Branch: branch, PR: pr}
-	}
-	event := func(typ model.EventType, kind model.ResultKind, attrs model.Attrs) model.Event {
-		return model.Event{Type: typ, RunID: "r1", Detail: string(kind), Attrs: attrs}
-	}
-	reported := func(kind model.ResultKind, attrs model.Attrs) model.Event {
-		return event(model.EventResultReported, kind, attrs)
-	}
-	refused := model.Event{Type: model.EventProgress, RunID: "r1", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}}
-	branchAttr, prAttr := model.Attrs{model.AttrBranch: b}, model.Attrs{model.AttrPR: "42"}
-	local := func(id model.TaskID) []model.Resource {
-		return []model.Resource{{Kind: model.ResourceLocalBranch, TaskID: id, Locator: BranchLocator("/srv/alpha", b)}}
-	}
-	cases := []struct {
-		name string
-		task model.Task
-		runs []model.Run
-		evs  []model.Event
-		open []model.Resource
-		// branch and pr are the only names wanted; unknown is a report the store does not name.
-		branch  string
-		pr      int
-		unknown bool
-	}{
-		{name: "SC-53_nothing_names_nothing"},
-		{name: "SC-53_the_task", task: model.Task{Branch: b, PR: 42}, branch: b, pr: 42},
-		{name: "SC-53_a_local_branch", open: local("b1"), branch: b},
-		{name: "SC-53_a_local_branch_of_another_task", open: local("c1")},
-		{name: "SC-53_an_earlier_run", runs: []model.Run{{ID: "r0", Branch: b}, {ID: "r1"}}, branch: b},
-		{name: "SC-53_a_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultDonePR, b, 42)}}, branch: b, pr: 42},
-		{name: "SC-53_a_report_event", evs: []model.Event{reported(model.ResultPushed, branchAttr)}, branch: b},
-		{name: "SC-53_a_late_report_event", evs: []model.Event{event(model.EventLateResult, model.ResultPushed, branchAttr)}, branch: b},
-		{name: "SC-51_a_pr_of_a_report_event", evs: []model.Event{reported(model.ResultDonePR, prAttr)}, pr: 42},
-		{name: "SC-53_an_adopt_question", evs: []model.Event{event(model.EventTaskState, "",
-			model.Attrs{model.AttrAdoptBranch: b, model.AttrAdoptPR: "42"})}, branch: b, pr: 42},
-		{name: "SC-53_an_old_push_event_is_the_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultPushed, b, 0)}},
-			evs: []model.Event{reported(model.ResultPushed, nil)}, branch: b},
-		{name: "SC-53_an_old_push_event_of_a_replaced_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultBlocked, "", 0)}},
-			evs: []model.Event{reported(model.ResultPushed, nil)}, unknown: true},
-		{name: "SC-51_an_old_done_pr_event_before_a_later_report", runs: []model.Run{{ID: "r1", Result: res(model.ResultDonePR, "", 42)}},
-			evs: []model.Event{reported(model.ResultDonePR, nil), reported(model.ResultDonePR, prAttr)}, unknown: true},
-		{name: "SC-51_a_repeated_event_without_a_name", evs: []model.Event{reported(model.ResultDonePR, prAttr),
-			reported(model.ResultDonePR, nil)}, pr: 42},
-		{name: "SC-51_a_refused_done_pr", evs: []model.Event{refused}, unknown: true},
-		{name: "SC-51_a_refused_done_pr_and_a_push", evs: []model.Event{refused, reported(model.ResultPushed, branchAttr)}, unknown: true},
-		{name: "SC-51_a_done_pr_after_its_refusal", evs: []model.Event{refused, reported(model.ResultDonePR, prAttr)}, pr: 42},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			tc.task.ID = "b1"
-			got, ok := namesOf(tc.task, tc.runs, tc.evs, tc.open)
-			if ok == tc.unknown {
-				t.Fatalf("namesOf ok = %v, want %v", ok, !tc.unknown)
-			}
-			if tc.unknown {
-				return
-			}
-			var branches []string
-			if tc.branch != "" {
-				branches = []string{tc.branch}
-			}
-			var prs []int
-			if tc.pr != 0 {
-				prs = []int{tc.pr}
-			}
-			if d := cmp.Diff(branches, slices.Sorted(maps.Keys(got.branches))); d != "" {
-				t.Errorf("branches (-want +got):\n%s", d)
-			}
-			if d := cmp.Diff(prs, slices.Sorted(maps.Keys(got.prs))); d != "" {
-				t.Errorf("prs (-want +got):\n%s", d)
-			}
-		})
-	}
+	r.checkLeftOpen(rule)
+	r.checkRule(rule)
 }
 
 // see SCENARIOS SC-51
