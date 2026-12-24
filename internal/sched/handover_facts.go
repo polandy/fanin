@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -87,7 +88,9 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 	log := s.logFor(p.Name, task.ID, next.ID)
 	runs, err := s.d.Store.Runs(ctx, task.ID)
 	if err != nil {
-		s.spawnFailed(ctx, p, next, fmt.Errorf("sched: read the runs of %s: %w", task.ID, err))
+		// An unread store is no failed spawn: the launch reads again.
+		s.failWith(ctx, log, fmt.Errorf("sched: read the runs of %s: %w", task.ID, err))
+		s.launchLater(ctx, log, p, task, next, ho)
 		return
 	}
 	if last := runs[len(runs)-1]; last.ID != next.ID || last.State != model.RunStarting {
@@ -100,6 +103,20 @@ func (s *Scheduler) launchHandedOver(ctx context.Context, p config.Project, task
 		return
 	}
 	s.launch(ctx, p, task, next, spec)
+}
+
+// launchLater runs launchHandedOver again after RetryAfter.
+func (s *Scheduler) launchLater(ctx context.Context, log *slog.Logger, p config.Project, task model.Task,
+	next model.Run, ho prompt.Handover) {
+	wake := s.d.Clock.After(RetryAfter)
+	s.goCounted(ctx, log, func(ctx context.Context) {
+		select {
+		case <-wake:
+		case <-ctx.Done():
+			return
+		}
+		s.post(ctx, func(ctx context.Context) { s.launchHandedOver(ctx, p, task, next, ho) })
+	})
 }
 
 // mergeFacts is what the branch's last merge commit dropped or left conflicted; a branch work that cannot inspect

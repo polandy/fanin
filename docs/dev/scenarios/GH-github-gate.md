@@ -828,8 +828,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the task stays `gating` and no owner question opens. The gate arms one `gate_retry` timer at the reset plus
   `gate.RateLimitMargin` (5 s) on the injected clock, and the gate reading shows `forge: rate limited until HH:MM UTC`
   in the task view and the queue. The wait uses up no wait and no read error; a good read clears the count. A limit
-  that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate with `gate unreachable: still
-  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once.
+  whose reset is guessed and that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate
+  with `gate unreachable: still
+  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once. A wait for a reset
+  the forge named (GH-103) neither checks nor raises that count: four in a row do not end the gate. Such limits are
+  bounded by time instead: one read `gate.KnownRateLimitMax` (6 h) or more after the first, with no good read between,
+  ends the gate with `gate unreachable` and asks the owner once. A good read clears that time, a restart keeps it.
 - Source: owner task fanin-1069 (17 tasks in `needs_owner` at once after one rate limit, 2026-12-19). Test:
   `internal/gate/rate_limit_test.go`, `internal/sched/rate_hold_test.go`. Mark: NEW.
 
@@ -915,6 +919,26 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
   `internal/forge/github/branch_test.go`. Mark: NEW.
 
+**GH-103**
+- Given: a `gh` call hits the primary hourly quota, and gh's answer names no reset.
+- Then: the client runs `gh api rate_limit` once and the rate limit carries the latest reset after now of the used-up
+  `core` and `graphql` resources, marked known, up to `forge.PrimaryResetMaxWait` (1 h 5 s) ahead. A reset in gh's
+  answer is known as well and needs no read. Calls the backoff holds back carry the same mark. A failed or unreadable
+  read, no used-up resource or a reset not after now logs one warning and waits the default, not known. `retry-after`
+  and secondary limits stay guessed and cut to `forge.RateLimitMaxWait`.
+- Source: owner task fanin-1308. Test: `internal/forge/github/ratelimit_test.go`, `internal/forge/ratelimit_test.go`.
+  Mark: NEW.
+
+**GH-104**
+- Given: a head trigger started the way to the gate (hygiene, scope, a scope widening) and the gate has not started.
+- Then: after a widening the gate starts on that head once, also when the run has no `done_pr` of its own. While a step is
+  in flight, or a `head_retry` timer is armed, no second turn starts on the head. A turn that ended without a gate start is
+  started again by the next reconcile pass, without the owner. Only a head whose worker was sent back for a broken PR rule
+  (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
+  works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
+  head with `fanin/scope` red (SC-6) and is not asked again.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
+
 **GH-105**
 - Given: a run pushed a head and was then handed over (e.g. a cold gate red, AW-64), so the fresh run starts on a
   branch whose head nobody gated yet. The head trigger (GH-39, GH-40) sees that head while the fresh run works.
@@ -928,13 +952,3 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
 - Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
   `internal/sched/head_carry_test.go`. Mark: NEW.
-
-**GH-104**
-- Given: a head trigger started the way to the gate (hygiene, scope, a scope widening) and the gate has not started.
-- Then: after a widening the gate starts on that head once, also when the run has no `done_pr` of its own. While a step is
-  in flight, or a `head_retry` timer is armed, no second turn starts on the head. A turn that ended without a gate start is
-  started again by the next reconcile pass, without the owner. Only a head whose worker was sent back for a broken PR rule
-  (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
-  works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
-  head with `fanin/scope` red (SC-6) and is not asked again.
-- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
