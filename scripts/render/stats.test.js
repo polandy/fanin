@@ -178,8 +178,8 @@ test('SF-72 health names no prices and busy unknown in words', async (t) => {
   const { daemon, browser } = await setup(t, { stats });
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-gap', ...DESKTOP }, async ({ page }) => {
     assert.deepStrictEqual(await page.locator('.stats-gap').allInnerTexts(), [
-      'no prices are configured, so cost is shown in tokens',
-      'the busy time of the workers is not recorded, so workers busy shows 0 %',
+      'no token row of the last 30 days has a list price, so USD figures are missing or $0: check prices in fanin.yaml',
+      'the busy time of the workers is not recorded, so Slot utilisation shows 0 %',
     ]);
   });
   for (const viewport of [{ width: 360, height: 800 }, PHONE.viewport, { width: 1194, height: 834 }]) {
