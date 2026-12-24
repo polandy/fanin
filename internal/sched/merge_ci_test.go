@@ -315,3 +315,62 @@ func TestBaseVerdict(t *testing.T) {
 		})
 	}
 }
+
+// Each read of the open tasks a ci hold's lift makes is failed here, so no run's coverage of it hangs on timing.
+func TestCIFixedNudgeUnreadableTasks(t *testing.T) {
+	const openTasksQuery = "FROM tasks WHERE state NOT IN"
+	for _, tc := range []struct {
+		name string
+		step func(r *mergeRig, ctx context.Context, h model.Hold) error
+		// skip is the open-task reads that succeed: a lift first looks for the hold's duplicate fix tasks.
+		skip int
+		// lifts reports that the hold is lifted before the read fails.
+		lifts bool
+	}{
+		{name: "MG-8_a_lift_that_cannot_read_the_live_workers_stays_lifted_and_fails", skip: 1, lifts: true,
+			step: func(r *mergeRig, ctx context.Context, h model.Hold) error {
+				lifted, err := r.s.liftBecause(ctx, r.alpha(), h, "green")
+				if !lifted {
+					r.t.Error("liftBecause = false, want the hold reported lifted")
+				}
+				return err
+			}},
+		{name: "MG-8_unreadable_open_tasks_nudge_no_worker",
+			step: func(r *mergeRig, ctx context.Context, h model.Hold) error {
+				sent, lost, err := r.s.nudgeCIFixed(ctx, r.alpha(), h.FixTask)
+				if len(sent) != 0 || len(lost) != 0 {
+					r.t.Errorf("nudgeCIFixed = %q, %q, want no nudge sent or lost", sent, lost)
+				}
+				return err
+			}},
+		{name: "MG-8_unreadable_open_tasks_are_an_error_not_no_live_worker",
+			step: func(r *mergeRig, ctx context.Context, h model.Hold) error {
+				runs, err := r.s.liveRuns(ctx, projAlpha, h.FixTask)
+				if len(runs) != 0 {
+					r.t.Errorf("liveRuns = %+v, want none", runs)
+				}
+				return err
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMergeRig(t, mergeConfig())
+			q := &queryFault{}
+			r.storeOpts = append(r.storeOpts, store.WithReadHook(q.read))
+			r.reopen()
+			r.unchecked.Store(true)
+			r.start()
+			w1 := r.startOwner("w1")
+			h := r.queuedFixHold()
+			err := r.failedOn(q, openTasksQuery, tc.skip, func(ctx context.Context) error { return tc.step(r, ctx, h) })
+			if want := "read the open tasks"; !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
+				t.Fatalf("err = %v, want the store fault with %q", err, want)
+			}
+			if got := r.events(w1.TaskID, model.EventWorkerNudged); len(got) != 0 {
+				t.Errorf("nudges of w1 = %q, want none", got)
+			}
+			if got := len(r.holds()) == 0; got != tc.lifts {
+				t.Errorf("hold lifted = %t, want %t", got, tc.lifts)
+			}
+		})
+	}
+}

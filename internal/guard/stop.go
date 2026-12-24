@@ -33,6 +33,7 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 	if !ok {
 		return "", nil
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return "", fmt.Errorf("guard: resolve the worktree of task %s: %w", task.ID, err)
