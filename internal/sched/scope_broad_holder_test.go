@@ -1,14 +1,19 @@
 package sched
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/runtime/testutil"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 const (
@@ -143,6 +148,200 @@ func TestScopeWidenOverBroadQueuedHolders(t *testing.T) {
 		q := r.openScopeQuestion()
 		if q.Answer != "" || !strings.Contains(q.Question, "protected: Makefile") {
 			t.Errorf("question %+v, want it open naming the protected Makefile", q)
+		}
+	})
+}
+
+// globFile is an exact file of the base that b1 covers only by configGlob.
+const globFile = "config/schema/settings.schema.json"
+
+var errDiff = errors.New("git diff: exit 128")
+
+// diffBranchWork is a baseBranchWork that answers BranchFiles with diff or diffErr.
+type diffBranchWork struct {
+	*baseBranchWork
+	diff    []string
+	diffErr error
+}
+
+func (d *diffBranchWork) BranchFiles(context.Context, config.Project, string) ([]string, error) {
+	offLoop("BranchWork.BranchFiles")
+	return d.diff, d.diffErr
+}
+
+// globRig starts b1 holding held, then the high-priority a1, which no replacement takes; edit changes the readers.
+func globRig(t *testing.T, cfg config.Config, held []string, edit func(*mergeRig, *diffBranchWork)) (*mergeRig, model.Run) {
+	t.Helper()
+	r, _ := widenRig(t, cfg, nil)
+	r.withOwner()
+	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{globFile}}
+	work := &diffBranchWork{baseBranchWork: &baseBranchWork{fakeBranchWork: r.bw}}
+	r.branches = work
+	r.clashes = &fakeClashes{base: []string{globFile, companionScope}}
+	if edit != nil {
+		edit(r, work)
+	}
+	r.start()
+	r.startScoped("b1", held)
+	a := withPaths("a1", widenBase...)
+	a.Priority = model.PriorityHigh
+	r.addTask(a)
+	r.until(r.runIn(RunID("a1", 1), model.RunWorking))
+	return r, r.run(RunID("a1", 1))
+}
+
+// checkRule checks that the refusal of a1's open question is recorded once, with rule on the event.
+func (r *mergeRig) checkRule(rule scope.Refusal) {
+	r.t.Helper()
+	q := r.openScopeQuestion()
+	evs := r.fullEvents("a1", model.EventAutoRefused)
+	if len(evs) != 1 || evs[0].RunID != q.RunID {
+		r.t.Fatalf("auto_refused = %+v, want one of run %s", evs, q.RunID)
+	}
+	want := model.Attrs{model.AttrRule: string(rule), model.AttrQuestion: q.ID}
+	if d := cmp.Diff(want, evs[0].Attrs); d != "" {
+		r.t.Errorf("auto_refused attrs (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS SC-41
+func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
+	t.Run("SC-41_a_started_glob_holder_without_a_change_to_the_file_lets_fanind_widen_and_answer", func(t *testing.T) {
+		r, run := globRig(t, widenConfig(), []string{configGlob}, func(_ *mergeRig, w *diffBranchWork) {
+			w.diff = []string{"config/other.yaml"}
+		})
+		r.askScope(run, []string{globFile})
+		r.drained()
+		if d := cmp.Diff(append(slices.Clone(widenBase), globFile), r.task("a1").AllowedPaths); d != "" {
+			t.Errorf("a1 allowed_paths (-want +got):\n%s", d)
+		}
+		qs, err := r.st.TaskQuestions(t.Context(), "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) != 1 || qs[0].Answer != model.ScopeWiden || qs[0].AnsweredBy != model.AnsweredByFanin {
+			t.Errorf("questions %+v, want one answered %q by %s", qs, model.ScopeWiden, model.AnsweredByFanin)
+		}
+		if b := r.task("b1"); len(b.After) != 0 || !slices.Equal(b.AllowedPaths, []string{configGlob}) {
+			t.Errorf("b1 after %v, allowed_paths %v; want it unchanged", b.After, b.AllowedPaths)
+		}
+		if got := r.events("a1", model.EventAutoRefused); len(got) != 0 {
+			t.Errorf("auto_refused %q, want none", got)
+		}
+	})
+	t.Run("SC-41_a_refused_push_over_a_started_glob_is_widened_and_the_worker_nudged", func(t *testing.T) {
+		r, run := globRig(t, widenConfig(), []string{configGlob}, nil)
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: pushRefusedText,
+			WidenPaths: []string{globFile}})
+		if got := r.nudgedWith(run, 1); !strings.Contains(got, globFile) {
+			t.Errorf("nudge = %q, want it to name %s", got, globFile)
+		}
+	})
+}
+
+// see SCENARIOS SC-42, SC-43, SC-44, SC-45
+func TestScopeStartedHolderRefusals(t *testing.T) {
+	ownerPaths := widenConfig()
+	ownerPaths.Projects[0].Gate.OwnerPathsFile = ownerList
+	serial := widenConfig()
+	serial.Projects[0].Serial, serial.Projects[0].SerialParallel = true, config.SerialParallelDisjoint
+	cases := []struct {
+		name string
+		cfg  config.Config
+		held string
+		ask  string
+		edit func(*mergeRig, *diffBranchWork)
+		rule scope.Refusal
+	}{
+		{"SC-42_a_holder_whose_branch_changed_the_file", widenConfig(), configGlob, globFile,
+			func(_ *mergeRig, w *diffBranchWork) { w.diff = []string{globFile} }, scope.RefusedOtherTask},
+		{"SC-43_a_holder_whose_entry_names_the_file", widenConfig(), globFile, globFile, nil, scope.RefusedOtherTask},
+		{"SC-44_a_holder_whose_diff_cannot_be_read", widenConfig(), configGlob, globFile,
+			func(_ *mergeRig, w *diffBranchWork) { w.diffErr = errDiff }, scope.RefusedUnreadable},
+		{"SC-44_no_reader_for_the_diff", widenConfig(), configGlob, globFile,
+			func(r *mergeRig, w *diffBranchWork) { r.branches = w.baseBranchWork }, scope.RefusedUnreadable},
+		{"SC-45_a_protected_path_under_the_glob", widenConfig(), "**", "Makefile", nil, scope.RefusedProtected},
+		{"SC-45_a_path_on_the_owner_path_list", ownerPaths, configGlob, globFile,
+			func(_ *mergeRig, w *diffBranchWork) { w.body = "config/\n" }, scope.RefusedOwnerPath},
+		{"SC-41_a_glob_request_keeps_the_overlap_rule", widenConfig(), configGlob, "config/schema/", nil,
+			scope.RefusedOtherTask},
+		{"SC-41_a_disjoint_serial_project_keeps_its_refusal", serial, configGlob, globFile, nil,
+			scope.RefusedSerialHolder},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+"_leaves_the_question_to_the_owner", func(t *testing.T) {
+			r, run := globRig(t, tc.cfg, []string{tc.held}, tc.edit)
+			r.askScope(run, []string{tc.ask})
+			r.checkLeftOpen(tc.rule)
+			r.checkRule(tc.rule)
+		})
+	}
+}
+
+// see SCENARIOS SC-46
+func TestScopeRefusalRecordedSC46(t *testing.T) {
+	t.Run("SC-46_the_owner's_answer_carries_the_rule_of_the_refusal", func(t *testing.T) {
+		r, run := globRig(t, widenConfig(), []string{globFile}, nil)
+		r.askScope(run, []string{globFile})
+		r.checkRule(scope.RefusedOtherTask)
+		answer(t, r.questions.(*owner.Service), "a1", r.openScopeQuestion(), "1")
+		evs := r.fullEvents("a1", model.EventQuestionAnswered)
+		if len(evs) != 1 || evs[0].Attrs[model.AttrRule] != string(scope.RefusedOtherTask) {
+			t.Errorf("question_answered = %+v, want one with rule %q", evs, scope.RefusedOtherTask)
+		}
+	})
+	t.Run("SC-46_an_unwritable_refusal_is_an_error", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		s := loopSched(t, closedStore(t, h.clk), h.clk)
+		w := widening{question: &model.OwnerQuestion{ID: "q1", TaskID: "a1"},
+			done: func(context.Context, scope.Refusal) error { return nil }}
+		err := s.widenRefused(t.Context(), s.d.Config.Projects[0], model.Run{TaskID: "a1"}, w, scope.RefusedProtected)
+		if err == nil {
+			t.Error("widenRefused = nil, want the store's error")
+		}
+	})
+}
+
+// see SCENARIOS SC-44
+func TestHolderTreesUnreadableSC44(t *testing.T) {
+	for name, query := range map[string]string{
+		"SC-44_unreadable_tasks_are_an_error":     "FROM tasks",
+		"SC-44_unreadable_runs_are_an_error":      "FROM runs WHERE task_id",
+		"SC-44_unreadable_worktrees_are_an_error": "FROM resources",
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.start()
+			b := withPaths("b1", configGlob)
+			b.State, b.Branch = model.TaskPaused, branchB
+			h.addTask(b)
+			err := h.failedOn(q, query, 0, func(ctx context.Context) error {
+				return h.s.startCompanions(ctx, h.cfg.Projects[0], model.Run{TaskID: "a1"}, widening{files: []string{globFile}})
+			})
+			if !errors.Is(err, errStoreFault) {
+				t.Errorf("startCompanions = %v, want the store fault", err)
+			}
+		})
+	}
+}
+
+// see SCENARIOS SC-41
+func TestGitBranchFilesSC41(t *testing.T) {
+	p := testConfig().Projects[0]
+	argv := []string{gitBin, "-C", "/srv/tree", "diff", "--name-only", "--no-renames", "-z", "origin/" + p.Base + "...HEAD", "--"}
+	t.Run("SC-41_the_files_past_the_base_are_listed_verbatim", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(argv, testutil.Reply{Stdout: "api.go\x00docs/\u00fc b.md\x00"})
+		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, "/srv/tree")
+		if d := cmp.Diff([]string{"api.go", "docs/\u00fc b.md"}, got); err != nil || d != "" {
+			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
+		}
+	})
+	t.Run("SC-44_a_git_failure_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(argv, testutil.Reply{Err: errDiff})
+		if _, err := (GitBranchWork{Runner: r}).BranchFiles(t.Context(), p, "/srv/tree"); !errors.Is(err, errDiff) {
+			t.Errorf("BranchFiles = %v, want %v", err, errDiff)
 		}
 	})
 }
