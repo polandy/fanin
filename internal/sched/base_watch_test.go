@@ -209,6 +209,35 @@ func TestBaseWatchFailsAfterTheRead(t *testing.T) {
 }
 
 // see SCENARIOS MG-24
+func TestBaseWatchCannotBeArmed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		fault func(*harness, *queryFault)
+		want  string
+	}{
+		{"unreadable_timers", func(_ *harness, q *queryFault) { q.set("FROM timers", 0) }, readArmed},
+		{"unwritable_timers", func(h *harness, _ *queryFault) { h.fault(tableTimers, "INSERT") }, "arm the base watch of " + projAlpha},
+	} {
+		t.Run("MG-24_"+tc.name+"_fail_the_arming", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.start()
+			h.quiet()
+			tc.fault(h, q)
+			var err error
+			h.onLoop(func(ctx context.Context) {
+				h.s.d.BaseCI = &fakeBaseCI{} // set after the start, so no timer is armed yet
+				err = h.s.armBaseWatch(ctx, projAlpha)
+				h.s.d.BaseCI = nil
+			})
+			q.set("", 0)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("armBaseWatch = %v, want an error with %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS MG-24
 func TestBaseWatchOneReadAtATime(t *testing.T) {
 	base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1), release: make(chan struct{})}
 	r := watchRig(t, base, nil)
