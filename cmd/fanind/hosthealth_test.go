@@ -16,6 +16,9 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+// clonesDir is the parent of the fixture checkouts.
+const clonesDir = "/srv/clones"
+
 func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
@@ -30,7 +33,7 @@ func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 		},
 	}
 	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421,
-		Disks: []string{"/srv/clones", "/srv/trees", "/srv/workdir"}}}
+		Disks: []string{clonesDir, "/srv/trees", "/srv/workdir"}}}
 	if d := cmp.Diff(want, healthHosts(cfg)); d != "" {
 		t.Fatalf("probed hosts (-want +got):\n%s", d)
 	}
@@ -87,7 +90,7 @@ func TestLD5EveryListedHostIsAskedForItsProjectsDisks(t *testing.T) {
 	for _, h := range healthHosts(cfg) {
 		got[h.Name] = h.Disks
 	}
-	want := map[string][]string{"a": {"/srv/clones", "/srv/work-a"}, "b": {"/srv/clones", "/srv/work-b"}}
+	want := map[string][]string{"a": {clonesDir, "/srv/work-a"}, "b": {clonesDir, "/srv/work-b"}}
 	if d := cmp.Diff(want, got); d != "" {
 		t.Errorf("disks (-want +got):\n%s", d)
 	}
