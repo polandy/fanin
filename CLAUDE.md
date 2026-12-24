@@ -49,6 +49,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Fixture paths use `t.TempDir()` or a neutral root such as `/srv/...`, never a path under `/home`: the private-data
   check scans every branch's history.
 - Failure paths are required for gate, sched, store, hook, owner and every adapter.
+- One test of internal/sched: `make test-sched RUN=<regex>` (no `-race`); which file does what:
+  `docs/dev/spec/sched-files.md`.
 
 ## Hard limits for workers in this repo
 
