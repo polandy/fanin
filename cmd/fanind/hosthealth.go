@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"path"
+	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/hosthealth"
@@ -17,9 +19,22 @@ func healthHosts(cfg config.Config) []hosthealth.Host {
 	var out []hosthealth.Host
 	for _, h := range tunnelHosts(cfg) {
 		out = append(out, hosthealth.Host{Name: h.Name, Address: h.Address, Port: h.Port, FaninPath: cfg.Hosts[h.Name].FaninPath,
-			ControlPath: h.ControlPath})
+			ControlPath: h.ControlPath, Disks: hostDisks(cfg, h.Name)})
 	}
 	return out
+}
+
+// hostDisks are the paths the probe measures on host: its workdir and each of its projects' worktree dirs.
+func hostDisks(cfg config.Config, host string) []string {
+	disks := []string{cfg.Hosts[host].Workdir}
+	for _, p := range cfg.Projects {
+		if p.Loop != config.LoopFanin || p.Host != host {
+			continue
+		}
+		disks = append(disks, path.Dir(p.TreeRoot()))
+	}
+	slices.Sort(disks)
+	return slices.Compact(disks)
 }
 
 // newHostHealth is the health monitor of cfg's worker hosts; it probes once started with the tunnels.

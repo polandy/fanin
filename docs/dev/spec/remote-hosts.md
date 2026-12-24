@@ -336,7 +336,8 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 ## Health (RH-28 to RH-31)
 
 `fanind` probes every worker host every `HostProbeEvery` (30 s, on the injected clock) with one ssh call:
-`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port>`, which prints `{version, protocol, tunnel}` (`protocol`:
+`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port> [--disk <path>]...`, which prints
+`{version, protocol, tunnel, load}` (`protocol`:
 `faninmcp.Protocol` of the host's build; `tunnel`:
 `ok` when `GET /api/v1/health` answered through the tunnel). The host state, in this order of precedence:
 
@@ -391,6 +392,19 @@ order, so the note does not say older. A change of the note alone appends no eve
   status is read again when the host is `up`, with a fresh stall window. Until then no observation is retried, and
   `snapshot.hosts` lists these runs as workers with status `unknown`, whatever `hc` answered; `fanin status` names
   them on the host's line. The run stores its host (`runs.host`) when its worker starts.
+
+### The load in the probe answer
+
+`load` is the host's [load reading](placement.md#the-reading) (LD-5, LD-11). It changes no host state.
+
+- `--disk` (repeatable) names a filesystem to measure: the host's `workdir` and the worktree dir of each of its
+  `loop: fanin` projects (`worktree_dir`, else the checkout's parent).
+- A `fanin` below protocol 2 refuses an unknown flag. `fanind` sends `--disk` only when the host's last answer carried
+  protocol 2 or higher; the first probe of a host and every probe of an older one send `--url` alone. So an older host
+  stays `up` without a load, and a new one has its disk fields from the second probe.
+- A failed probe (ssh, or an unreadable answer) forgets the last answer and the reading, so the next probe sends
+  `--url` alone: a host set back to an older `fanin` is `up` again after one failed probe.
+- A `load` that is not the reading is logged and leaves the host without one. A `version_mismatch` host has none.
 
 ## Refused at load (RH-32 to RH-34)
 

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/hosttunnel"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
@@ -38,7 +39,11 @@ const (
 	FlagURL    = "url"
 	TunnelOK   = "ok"
 	TunnelDown = "down"
+	FlagDisk   = "disk"
 )
+
+// protocolDisk is the oldest host protocol number whose host-probe takes --disk; an older one refuses it.
+const protocolDisk = 2
 
 // loopback is the host's address the tunnel binds.
 const loopback = "127.0.0.1"
@@ -62,6 +67,8 @@ type Answer struct {
 	// Tunnel is TunnelOK or TunnelDown; Error says why it is down.
 	Tunnel string `json:"tunnel"`
 	Error  string `json:"error,omitempty"`
+	// Load is the host's hostload.Reading; it is decoded apart, so a bad one does not spoil the answer.
+	Load json.RawMessage `json:"load,omitempty"`
 }
 
 // Host is one remote worker host.
@@ -74,6 +81,8 @@ type Host struct {
 	Port      int
 	// ControlPath is the host's shared ssh socket, empty without control_master (RH-3).
 	ControlPath string
+	// Disks are the paths on the host whose filesystems the probe measures.
+	Disks []string
 }
 
 // Change is one state change of a host.
@@ -113,6 +122,7 @@ type Monitor struct {
 
 	mu     sync.Mutex
 	health map[string]model.HostHealth
+	loads  map[string]hostload.Reading
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 }
@@ -123,7 +133,8 @@ func New(hosts []Host, d Deps) *Monitor {
 	if log == nil {
 		log = slog.Default()
 	}
-	m := &Monitor{hosts: hosts, d: d, log: log, onArm: func(string, time.Duration) {}, health: map[string]model.HostHealth{}}
+	m := &Monitor{hosts: hosts, d: d, log: log, onArm: func(string, time.Duration) {}, health: map[string]model.HostHealth{},
+		loads: map[string]hostload.Reading{}}
 	for _, h := range hosts {
 		m.health[h.Name] = model.HostHealth{State: model.HostUnreachable, Cause: ErrNotProbed.Error(), Since: d.Clock.Now()}
 	}
@@ -139,6 +150,17 @@ func (m *Monitor) Health(host string) (model.HostHealth, bool) {
 	defer m.mu.Unlock()
 	h, ok := m.health[host]
 	return h, ok
+}
+
+// Load is the reading of host's newest probe; ok is false without one, and on a nil monitor.
+func (m *Monitor) Load(host string) (hostload.Reading, bool) {
+	if m == nil {
+		return hostload.Reading{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.loads[host]
+	return r, ok
 }
 
 // Start probes every host until Stop; ctx's values reach the goroutines, its end does not stop them.
@@ -169,6 +191,8 @@ func (m *Monitor) Stop() {
 
 func (m *Monitor) run(ctx context.Context, h Host, tunnels Tunnels) {
 	recorded, wait := model.HostUnreachable, ProbeFirst
+	// last is the protocol number of the last probe's answer, 0 after a failed one.
+	last := 0
 	for {
 		ch := m.d.Clock.After(wait)
 		m.onArm(h.Name, wait)
@@ -177,10 +201,12 @@ func (m *Monitor) run(ctx context.Context, h Host, tunnels Tunnels) {
 		case <-ctx.Done():
 			return
 		}
-		state, note, cause := m.probe(ctx, h, tunnels)
+		state, note, answer, cause := m.probe(ctx, h, last, tunnels)
 		if ctx.Err() != nil {
 			return
 		}
+		last = answer.Protocol
+		m.setLoad(ctx, h.Name, state, answer.Load)
 		m.set(ctx, h.Name, state, note, cause)
 		recorded = m.record(ctx, h.Name, recorded, state, cause)
 		wait = ProbeEvery
@@ -203,6 +229,27 @@ func (m *Monitor) set(ctx context.Context, host string, state model.HostState, n
 	m.health[host] = next
 }
 
+// setLoad keeps the load of an answer fanind can serve; a missing or unreadable one drops the last reading.
+func (m *Monitor) setLoad(ctx context.Context, host string, state model.HostState, raw json.RawMessage) {
+	var reading hostload.Reading
+	ok := false
+	if len(raw) > 0 && state != model.HostVersionMismatch {
+		var err error
+		if reading, err = hostload.Decode(raw); err != nil {
+			m.log.WarnContext(ctx, "hosthealth: unreadable load reading; install fanind's fanin build on the host",
+				"host", host, "err", err)
+		}
+		ok = err == nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ok {
+		m.loads[host] = reading
+	} else {
+		delete(m.loads, host)
+	}
+}
+
 // record stores the change from the state recorded last and returns the state that is recorded now.
 func (m *Monitor) record(ctx context.Context, host string, from, to model.HostState, cause error) model.HostState {
 	if from == to {
@@ -220,38 +267,45 @@ func (m *Monitor) record(ctx context.Context, host string, from, to model.HostSt
 	return to
 }
 
-// probe asks h once and judges the answer; every state but up has a cause, only up can have a note.
-func (m *Monitor) probe(ctx context.Context, h Host, tunnels Tunnels) (model.HostState, string, error) {
+// probe asks h once and judges the answer; every state but up has a cause, only up can have a note. last is the
+// protocol number of the previous answer; the answer returned is zero when this probe failed.
+func (m *Monitor) probe(ctx context.Context, h Host, last int, tunnels Tunnels) (model.HostState, string, Answer, error) {
 	url := "http://" + net.JoinHostPort(loopback, strconv.Itoa(h.Port))
 	r := sshexec.New(m.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address, ControlPath: h.ControlPath})
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{h.FaninPath, Command, "--" + FlagURL, url}, Timeout: ProbeTimeout})
+	argv := []string{h.FaninPath, Command, "--" + FlagURL, url}
+	if last >= protocolDisk {
+		for _, d := range h.Disks {
+			argv = append(argv, "--"+FlagDisk, d)
+		}
+	}
+	res, err := r.Run(ctx, runtime.Cmd{Argv: argv, Timeout: ProbeTimeout})
 	if err != nil {
-		return model.HostUnreachable, "", fmt.Errorf("probe host %s: %w; check its ssh access and that %s has the %s command",
+		return model.HostUnreachable, "", Answer{}, fmt.Errorf("probe host %s: %w; check its ssh access and that %s has the %s command",
 			h.Name, err, h.FaninPath, Command)
 	}
 	var a Answer
 	if err := json.Unmarshal(res.Stdout, &a); err != nil {
-		return model.HostUnreachable, "", fmt.Errorf("%w: host %s: %w; check that %s is a fanin CLI", ErrAnswer, h.Name, err, h.FaninPath)
+		return model.HostUnreachable, "", Answer{}, fmt.Errorf("%w: host %s: %w; check that %s is a fanin CLI", ErrAnswer, h.Name, err, h.FaninPath)
 	}
 	if a.Version == "" || (a.Tunnel != TunnelOK && a.Tunnel != TunnelDown) {
-		return model.HostUnreachable, "", fmt.Errorf("%w: host %s: version %q, tunnel %q; install fanind's fanin build at %s",
+		return model.HostUnreachable, "", Answer{}, fmt.Errorf("%w: host %s: version %q, tunnel %q; install fanind's fanin build at %s",
 			ErrAnswer, h.Name, a.Version, a.Tunnel, h.FaninPath)
 	}
 	if err := m.checkProtocol(h, a.Protocol); err != nil {
-		return model.HostVersionMismatch, "", err
+		return model.HostVersionMismatch, "", a, err
 	}
 	if a.Tunnel != TunnelOK {
-		return model.HostTunnelDown, "", fmt.Errorf("host %s: %s did not answer through the tunnel: %s; check that tunnel_port %d is free there",
+		return model.HostTunnelDown, "", a, fmt.Errorf("host %s: %s did not answer through the tunnel: %s; check that tunnel_port %d is free there",
 			h.Name, url, a.Error, h.Port)
 	}
 	// Only an ended process counts: this probe is newer than the tunnel's own last one.
 	if st, ok := tunnels.State(h.Name); !ok || errors.Is(st.Err, hosttunnel.ErrTunnelEnded) {
-		return model.HostTunnelDown, "", fmt.Errorf("host %s has no running tunnel: %w", h.Name, errors.Join(hosttunnel.ErrTunnelEnded, st.Err))
+		return model.HostTunnelDown, "", a, fmt.Errorf("host %s has no running tunnel: %w", h.Name, errors.Join(hosttunnel.ErrTunnelEnded, st.Err))
 	}
 	if !sameBuild(a.Version, m.d.Version) {
-		return model.HostUp, "other build " + a.Version, nil
+		return model.HostUp, "other build " + a.Version, a, nil
 	}
-	return model.HostUp, "", nil
+	return model.HostUp, "", a, nil
 }
 
 // checkProtocol refuses a host protocol number outside the served range, and a missing one.

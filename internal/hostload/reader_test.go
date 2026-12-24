@@ -37,11 +37,11 @@ func fakeStatfs(path string) (free, total uint64, err error) {
 func linuxFiles() fstest.MapFS {
 	file := func(s string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(s)} }
 	return fstest.MapFS{
-		"sys/devices/system/cpu/online": file("0-3,6\n"),
-		"proc/loadavg":                  file("1.50 0.75 0.25 2/345 6789\n"),
-		"proc/meminfo":                  file("MemTotal:       8000 kB\nMemFree:         100 kB\nMemAvailable:    2000 kB\n"),
-		"proc/vmstat":                   file("pswpin 1\npswpout 5\n"),
-		"proc/stat":                     file("cpu  10 1 20 100 30 2 3 4 7 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n"),
+		fileOnline:  file("0-3,6\n"),
+		fileLoadavg: file("1.50 0.75 0.25 2/345 6789\n"),
+		fileMeminfo: file("MemTotal:       8000 kB\nMemFree:         100 kB\nMemAvailable:    2000 kB\n"),
+		fileVMStat:  file("pswpin 1\npswpout 5\n"),
+		fileStat:    file("cpu  10 1 20 100 30 2 3 4 7 0\ncpu0 1 1 1 1 1 1 1 1 1 1\n"),
 	}
 }
 
@@ -135,21 +135,21 @@ func TestLD11MissingLinuxSourceLeavesItsFieldAbsent(t *testing.T) {
 		name, file, content string
 		drop                func(*Reading)
 	}{
-		{"no_online_cpus", "sys/devices/system/cpu/online", "", func(r *Reading) { r.Cores = nil }},
-		{"a_reversed_cpu_range", "sys/devices/system/cpu/online", "3-1", func(r *Reading) { r.Cores = nil }},
-		{"a_cpu_list_that_is_no_number", "sys/devices/system/cpu/online", "0-x", func(r *Reading) { r.Cores = nil }},
-		{"no_loadavg", "proc/loadavg", "", func(r *Reading) { r.Load1 = nil }},
-		{"a_malformed_loadavg", "proc/loadavg", "1.50", func(r *Reading) { r.Load1 = nil }},
-		{"a_negative_load", "proc/loadavg", "-1 0 0 1/2 3", func(r *Reading) { r.Load1 = nil }},
-		{"a_load_that_is_no_number", "proc/loadavg", "NaN 0 0 1/2 3", func(r *Reading) { r.Load1 = nil }},
-		{"no_meminfo", "proc/meminfo", "", func(r *Reading) { r.MemoryAvailable, r.MemoryTotal = nil, nil }},
-		{"no_mem_available", "proc/meminfo", "MemTotal: 8000 kB\n", func(r *Reading) { r.MemoryAvailable = nil }},
-		{"a_negative_mem_total", "proc/meminfo", "MemTotal: -1 kB\nMemAvailable: 2000 kB\n", func(r *Reading) { r.MemoryTotal = nil }},
-		{"no_pswpout", "proc/vmstat", "pswpin 1\n", func(r *Reading) { r.SwapOut = nil }},
-		{"a_counter_that_is_no_number", "proc/vmstat", "pswpout many\n", func(r *Reading) { r.SwapOut = nil }},
-		{"a_short_cpu_line", "proc/stat", "cpu 1 2 3\n", func(r *Reading) { r.CPU = nil }},
-		{"a_negative_tick", "proc/stat", "cpu 1 -2 3 4 5 6 7 8\n", func(r *Reading) { r.CPU = nil }},
-		{"no_cpu_line", "proc/stat", "intr 1\n", func(r *Reading) { r.CPU = nil }},
+		{"no_online_cpus", fileOnline, "", func(r *Reading) { r.Cores = nil }},
+		{"a_reversed_cpu_range", fileOnline, "3-1", func(r *Reading) { r.Cores = nil }},
+		{"a_cpu_list_that_is_no_number", fileOnline, "0-x", func(r *Reading) { r.Cores = nil }},
+		{"no_loadavg", fileLoadavg, "", func(r *Reading) { r.Load1 = nil }},
+		{"a_malformed_loadavg", fileLoadavg, "1.50", func(r *Reading) { r.Load1 = nil }},
+		{"a_negative_load", fileLoadavg, "-1 0 0 1/2 3", func(r *Reading) { r.Load1 = nil }},
+		{"a_load_that_is_no_number", fileLoadavg, "NaN 0 0 1/2 3", func(r *Reading) { r.Load1 = nil }},
+		{"no_meminfo", fileMeminfo, "", func(r *Reading) { r.MemoryAvailable, r.MemoryTotal = nil, nil }},
+		{"no_mem_available", fileMeminfo, "MemTotal: 8000 kB\n", func(r *Reading) { r.MemoryAvailable = nil }},
+		{"a_negative_mem_total", fileMeminfo, "MemTotal: -1 kB\nMemAvailable: 2000 kB\n", func(r *Reading) { r.MemoryTotal = nil }},
+		{"no_pswpout", fileVMStat, "pswpin 1\n", func(r *Reading) { r.SwapOut = nil }},
+		{"a_counter_that_is_no_number", fileVMStat, "pswpout many\n", func(r *Reading) { r.SwapOut = nil }},
+		{"a_short_cpu_line", fileStat, "cpu 1 2 3\n", func(r *Reading) { r.CPU = nil }},
+		{"a_negative_tick", fileStat, "cpu 1 -2 3 4 5 6 7 8\n", func(r *Reading) { r.CPU = nil }},
+		{"no_cpu_line", fileStat, "intr 1\n", func(r *Reading) { r.CPU = nil }},
 	}
 	for _, c := range cases {
 		t.Run("LD-11_"+c.name, func(t *testing.T) {
@@ -164,7 +164,7 @@ func TestLD11MissingLinuxSourceLeavesItsFieldAbsent(t *testing.T) {
 	}
 	t.Run("LD-11_an_unreadable_file", func(t *testing.T) {
 		files := linuxFiles()
-		delete(files, "proc/loadavg")
+		delete(files, fileLoadavg)
 		if got := readLinux(files); got.Load1 != nil || got.Cores == nil {
 			t.Errorf("reading = %+v, want only load1 absent", got)
 		}
