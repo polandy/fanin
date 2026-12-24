@@ -14,6 +14,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -263,6 +264,7 @@ func OCPrompt(pr forge.PR, diff string) string {
 		pr.Number, pr.HeadSHA, pr.HeadBranch, pr.BaseBranch)
 	fmt.Fprintf(&b, "Answer with the review only: first line `## %s`, then the findings, last line `%s: %s` or "+
 		"`%s: %s`.\n", CommentMark, VerdictLabel, Ready, VerdictLabel, NotReady)
+	b.WriteString("\n" + prompt.BlockingRule + "\n\n" + prompt.BlockingRuleWins + "\n\n")
 	b.WriteString("Change nothing: no edits, no commits, no pushes, no files outside the answer.\n")
 	if len(diff) > DiffMax {
 		cut := DiffMax

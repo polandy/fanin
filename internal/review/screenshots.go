@@ -20,7 +20,6 @@ import (
 
 	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/forge"
-	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 )
 
@@ -320,9 +319,9 @@ func writeScreenshots(b *strings.Builder, shots []Screenshot) {
 	if len(bad) == 0 {
 		return
 	}
-	fmt.Fprintf(b, "\nThese screenshot URLs of the PR body did not give an image when fanind fetched them. Report "+
-		"each as a blocker of class `%s` whose summary is the line as written:\n- %s\n",
-		model.BlockerDescription, strings.Join(bad, "\n- "))
+	fmt.Fprintf(b, "\nThese screenshot URLs of the PR body did not give an image when fanind fetched them. Name "+
+		"each in the comment as a minor finding, with the line as written:\n- %s\n",
+		strings.Join(bad, "\n- "))
 }
 
 // unreported returns an unreadableError naming the screenshot findings body does not carry.
