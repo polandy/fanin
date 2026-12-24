@@ -94,9 +94,6 @@ const (
 	ruleProjectKnown = "project-known"
 )
 
-// yamlMidnight is what the YAML parser leaves after an unquoted date such as 2026-11-01.
-const yamlMidnight = "T00:00:00Z"
-
 // doc is one parsed, schema-valid config file.
 type doc struct {
 	path string
@@ -241,6 +238,8 @@ type faninFile struct {
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
 	LocalLabels          []string          `yaml:"local_labels"`
+	LocalMaxWorkers      int               `yaml:"local_max_workers"`
+	Placement            Placement         `yaml:"placement"`
 	Models               Models            `yaml:"models"`
 	Prices               []Price           `yaml:"prices"`
 	Subscription         []SubscriptionFee `yaml:"subscription"`
@@ -290,15 +289,10 @@ func (t tree) build() (Config, error) {
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		ForgeCalls:  f.ForgeCalls.withDefaults(),
-		LocalLabels: f.LocalLabels,
-		Hosts:       map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
-	for i := range cfg.Prices {
-		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
-		cfg.Prices[i].Checked = strings.TrimSuffix(cfg.Prices[i].Checked, yamlMidnight)
-	}
-	for i := range cfg.Subscription {
-		cfg.Subscription[i].From = strings.TrimSuffix(cfg.Subscription[i].From, yamlMidnight)
-	}
+		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers,
+		Placement: Placement{Load: cmp.Or(f.Placement.Load, PlacementOff)},
+		Hosts:     map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+	cfg.trimMidnights()
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)
 	}
@@ -376,6 +370,7 @@ func (t tree) build() (Config, error) {
 		if err := decodeStrict(d.path, merged, &p); err != nil {
 			return Config{}, err
 		}
+		p.Rank = cmp.Or(p.Rank, model.RankNormal)
 		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}

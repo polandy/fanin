@@ -300,6 +300,7 @@ type options struct {
 	dbSize     func() (store.Size, bool)
 	streams    *Streams
 	timings    *Timings
+	hosts      func() []HostLoad
 }
 
 // WithSuppressed adds fanin_events_suppressed_total, read from counts at each scrape (SCENARIOS SQ-22).

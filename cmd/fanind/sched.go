@@ -167,7 +167,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	return sched.Deps{Config: cfg, Store: st, Runtime: rt, Picker: controlPicker{Picker: pk, dirs: dirs}, Clock: d.clock, Log: log,
 		Unpushed: sched.GitUnpushed{Runner: hg}, Notify: notifier, Gates: fg, Opener: fg, BaseCI: fg, CIFixes: fg, FailLog: fg, MainTests: sched.CIMainTests{CI: fg, Logs: fg}, ReviewText: fg,
 		Merger: fg, Cleaner: hostCleaner{git: hg, forge: fg, rm: rm}, WipBranches: fg, Hook: hook.New(st, runner, d.clock, log), PreGo: controlPreGo{PreGoCheck: hook.NewPreGo(runner), dirs: dirs}, StateDir: state,
-		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Hosts: d.hosts, Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg}, Branches: sched.GitBranchWork{Runner: hg, Own: &sched.OwnRepos{Runner: runner, Base: fg, Dir: filepath.Join(state, sched.OwnReposDir)}}, PRs: fg,
+		Drain: d.drain, Quota: d.quota, Usage: sched.CommandUsage{Runner: runner}, Worktrees: trees, Reap: d.reap, Hosts: d.hosts, Loads: loadWatch(d.loads), Skills: sk, Legacy: sk, Installer: sched.CommandInstaller{Runner: hg}, Branches: sched.GitBranchWork{Runner: hg, Own: &sched.OwnRepos{Runner: runner, Base: fg, Dir: filepath.Join(state, sched.OwnReposDir)}}, PRs: fg,
 		Reviewer:    reviewer,
 		Temp:        temp,
 		Verifier:    verifier,

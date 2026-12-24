@@ -54,7 +54,7 @@ func TestControlPathFollowsTheHostKeyRH3(t *testing.T) {
 	cfg := config.Config{
 		Store: "/srv/fanin/fanin.db",
 		Hosts: map[string]config.Host{
-			"w1": {Name: "w1", Address: "a.example.org", TunnelPort: 7421, ControlMaster: true},
+			"w1": {Name: "w1", Address: loadAddress, TunnelPort: 7421, ControlMaster: true},
 			"w2": {Name: "w2", Address: "b.example.org", TunnelPort: 7422},
 		},
 		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}, {Name: "b", Loop: config.LoopFanin, Host: "w2"}},
