@@ -1,0 +1,61 @@
+# Placement spec: the host of a task
+
+Status: the kept host is built; choosing between several hosts is not. The concept is
+[load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
+
+The host a task runs on is a property of the task, `tasks.host`, not of its project. While a project names one host,
+that host is every task's host.
+
+## The kept host
+
+- `tasks.host` is the host's name, `local` included; empty means only "not chosen yet". `runs.host` says where one run
+  ran and is empty for a local run, as before.
+- The transaction that creates a run writes it (`Tx.PlaceTask`) when it is empty. Every later run keeps it: a
+  handover, a fix round, a resume. A changed `host` of the project moves only tasks without a kept host.
+- **A running task never moves.** While an open `worktree` row of the task exists, a write of another host fails with
+  `store.ErrHostKept`.
+- A task that continues a branch takes the host of the open worktree that has the branch (`Store.BranchHost`), else the
+  project's host.
+- The host is released, set to empty, in the transaction that releases the task's last open `worktree` and
+  `local_branch` row. The reaper removes the local branch after the worktree, on the same host, so releasing at
+  the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
+- Migration 0122 fills the column of a live task, and of one with a worktree left, from its newest run. An empty
+  `runs.host` stays empty and the project's host applies.
+
+## Who reads it
+
+`sched.OnTaskHost(p, task)` is the one answer: the project value with `Host` set to the kept host, else the project's.
+A step takes it once at its start, before it builds anything. It covers worktrees, run files, verify, the guard and
+its stop check, `fanin_push`, the mirror feed, the reaper, the host gate, handover and nudge holds.
+
+Three groups read the project's own host:
+
+- What `fanind` reads for itself (`forges.home`): `forges.control`, `originDir` and what uses them, that is reviews and
+  their worktrees, picker, plan and triage checkouts, the pre-go check, scope and clash reads and the wip branches. They
+  stay in the mirror of the project's host, so a review worktree is removed from the repository it was made in.
+- What is about the project: config validation, doctor, tunnels at start, capacity.
+- What is about a run that exists: it reads `runs.host`.
+
+## A path names no host
+
+The clone and the worktree dir have the same path on every host of a project, so a path alone never decides where git,
+the skills or `verify_run.maintain.setup` run (`hostAt`, `cmd/fanind/remotehosts.go`):
+
+- In a worktree the host is that of the task that owns it: the open `worktree` row whose locator is the directory or
+  holds it (`Store.TreeOwner`).
+- In the clone the caller names the host (`sched.RunnerOn`).
+- A path of a remote project that no task owns and for which no host is named is `sched.ErrTreeHost`. It never runs
+  locally on a guess.
+- Every other path is on the control host.
+
+The sweep of the local worktree dir (SW-18) looks only at this host's directories: it leaves one whose task is
+kept on another host alone.
+
+## When the kept host cannot take the task
+
+- A host that is not `up` holds the task as RH-31 does, with the same reason and wait. The task does not start
+  elsewhere.
+- A kept host that is no longer in `hosts.yaml` holds the task with `host <H> is not configured`. Add the host again,
+  or remove the worktree by hand.
+- Runners, tunnels and probes are wired at start for the hosts a project names. A kept host that no project names any
+  more is unreachable for its tasks until a project names it again and `fanind` restarts.

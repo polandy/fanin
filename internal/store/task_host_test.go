@@ -265,16 +265,16 @@ func taskHostMigrated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"moved", "empty", "queued", "done", "leftover"} {
+	for _, id := range []string{"moved", "empty", "waiting", "ended", "leftover"} {
 		insertPreRankTask(t, old, id, cursorAlpha, "", false, t0)
 	}
 	exec(`UPDATE tasks SET state = 'running' WHERE id IN ('moved', 'empty')`)
-	exec(`UPDATE tasks SET state = 'done' WHERE id IN ('done', 'leftover')`)
+	exec(`UPDATE tasks SET state = 'done' WHERE id IN ('ended', 'leftover')`)
 	for _, r := range []struct {
 		task   string
 		number int
 		host   string
-	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"empty", 1, ""}, {"done", 1, hostA}, {"leftover", 1, hostA}} {
+	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"empty", 1, ""}, {"ended", 1, hostA}, {"leftover", 1, hostA}} {
 		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host,
 			fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
 			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?, 0, 0, 0, 0, 0, 0)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
@@ -291,10 +291,10 @@ func taskHostMigrated(t *testing.T) {
 	}
 	closeOnCleanup(t, s)
 	got := map[string]string{}
-	for _, id := range []string{"moved", "empty", "queued", "done", "leftover"} {
+	for _, id := range []string{"moved", "empty", "waiting", "ended", "leftover"} {
 		got[id] = hostOf(t, s, model.TaskID(id))
 	}
-	want := map[string]string{"moved": hostB, "empty": "", "queued": "", "done": "", "leftover": hostA}
+	want := map[string]string{"moved": hostB, "empty": "", "waiting": "", "ended": "", "leftover": hostA}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("hosts (-want +got):\n%s", diff)
 	}
