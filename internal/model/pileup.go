@@ -154,8 +154,11 @@ type Limits struct {
 	// Disjoint is serial_parallel disjoint: a serial project admits a task whose paths overlap no holder's, up to
 	// Slots (max_parallel) holders; Overlap judges two path lists, nil overlapping all (SCENARIOS CH-60).
 	Disjoint bool
-	Slots    int
-	Overlap  PathsOverlap
+	// Optimistic is serial_parallel optimistic: a serial project admits any task, whatever its paths, up to Slots
+	// holders (SCENARIOS CH-91).
+	Optimistic bool
+	Slots      int
+	Overlap    PathsOverlap
 	// Lanes are the lane names of serial_parallel lanes and DefaultLane the lane of a task or holder whose lane is
 	// none of them: a serial project admits one task per lane, whatever the other lanes hold (SCENARIOS CH-64, CH-69).
 	Lanes       []string
@@ -189,9 +192,10 @@ type Admission struct {
 	Serial bool
 	// Overlap is a serial_parallel disjoint refusal for paths shared with Wait; Unscoped marks a task without
 	// allowed_paths, which never counts as disjoint. Holders, when set, is the count that fills max_parallel
-	// (SCENARIOS CH-60).
+	// (SCENARIOS CH-60), with Optimistic under serial_parallel optimistic (SCENARIOS CH-92).
 	Overlap, Unscoped bool
 	Holders           int
+	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
 	Lane string
 }
@@ -241,10 +245,11 @@ func prLabels(prs []OpenPR) string {
 // Admit decides whether ready task t may start (SCENARIOS CH-8). A fix-lane task, a plan task and a task that
 // continues a held PR (its own, or one it names by PR or branch) start whatever the counts; a lanes project has its
 // own rule (admitInLanes). A high task passes the parked ceiling but not the active limit. In a serial project any
-// other open PR refuses it, whatever its class or priority (SCENARIOS CH-58), unless limits.Disjoint lets
-// serialDisjoint admit it (SCENARIOS CH-60). Any other task needs fewer active PRs than limits.Active and fewer
-// parked ones than limits.Parked; the active limit is checked first. Only a PR the owner unparks counts as parked;
-// one that waits on a hold or a fix is named in the reason but never raises the ceiling (SCENARIOS CH-38).
+// other open PR refuses it, whatever its class or priority (SCENARIOS CH-58), unless limits.Disjoint or
+// limits.Optimistic lets serialBeside admit it (SCENARIOS CH-60, CH-91). Any other task needs fewer active PRs than
+// limits.Active and fewer parked ones than limits.Parked; the active limit is checked first. Only a PR the owner
+// unparks counts as parked; one that waits on a hold or a fix is named in the reason but never raises the ceiling
+// (SCENARIOS CH-38).
 func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	if fixLane || t.FixLane || t.Shape == ShapePlan {
 		return Admission{Admit: true}
@@ -257,7 +262,7 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Admit: true}
 	}
 	if limits.Serial && len(prs) > 0 {
-		return serialDisjoint(t, prs, limits)
+		return serialBeside(t, prs, limits)
 	}
 	var active int
 	var parked, waiting []OpenPR
@@ -286,9 +291,16 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 	return Admission{Admit: true}
 }
 
-// serialDisjoint admits t beside the holders prs of a serial project only under serial_parallel disjoint: its
-// allowed_paths overlap none of theirs and fewer than limits.Slots hold the project (SCENARIOS CH-60).
-func serialDisjoint(t Task, prs []OpenPR, limits Limits) Admission {
+// serialBeside admits t beside the holders prs of a serial project while fewer than limits.Slots hold it: under
+// serial_parallel optimistic any t (SCENARIOS CH-91), under disjoint one whose allowed_paths overlap none of theirs
+// (SCENARIOS CH-60).
+func serialBeside(t Task, prs []OpenPR, limits Limits) Admission {
+	if limits.Optimistic {
+		if len(prs) < limits.Slots {
+			return Admission{Admit: true}
+		}
+		return Admission{Wait: prs[0], Serial: true, Holders: len(prs), Optimistic: true}
+	}
 	if !limits.Disjoint {
 		return Admission{Wait: prs[0], Serial: true}
 	}

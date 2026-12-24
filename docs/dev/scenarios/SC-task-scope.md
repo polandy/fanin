@@ -338,7 +338,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `internal/config/` that asks, by a scope question, a refused push or a red `fanin/scope`, for an exact schema file a
   started task holds ([spec](../spec/gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)).
 - Then: fanind widens the task itself (SC-4) with one decision that names the rule; the holder keeps its
-  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint`. A
+  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint` and
+  `optimistic`. A
   file the task came to own while fanind read the base passes without a second widening or decision, also when that
   read failed: the question is answered, a blocked worker nudged on. A `when` that matches nothing the
   task owns, or one held file without a rule, is refused as before; a protected, guard or workflow file in the request
