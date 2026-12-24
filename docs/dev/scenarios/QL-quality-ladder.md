@@ -309,3 +309,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   exists in its package.
 - Source: task fanin-1309. Test: `scripts/test-checks.sh`, `internal/scenariocheck/source_rules_test.go`.
   Mark: CHANGES (new).
+
+**QL-46**
+- Given: the production files of `internal/sched` and `make test-sched`.
+- Then: `docs/dev/spec/sched-files.md` has exactly one row per non-test `.go` file, under a group heading; a missing,
+  stale, double or ungrouped row is a test failure that names the file. `make test-sched RUN=<regex>` on the command
+  line runs the matching tests without `-race`; without it, or with `RUN` from the environment only, the race run
+  stays.
+- Source: task fanin-1023. Test: `internal/sched/filetable_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
