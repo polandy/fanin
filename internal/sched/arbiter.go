@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/arbiter"
@@ -141,33 +142,36 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		if err != nil {
 			return fmt.Errorf("sched: read the runs of %s: %w", run.TaskID, err)
 		}
-		rung = arbiter.Next(arbiter.State{Rulings: n, Independent: res.Independent, OpenBlocking: len(open),
+		splits := slices.ContainsFunc(open[1:], func(b model.Blocker) bool { return b.Impact.Valid() })
+		rung = arbiter.Next(arbiter.State{Rulings: n, Independent: res.Independent && splits, OpenBlocking: len(open),
 			RunsLeft: len(runs) < p.Budgets.MaxRunsPerTask})
 	}
 	followUps := ap.Downgraded
 	if rung == arbiter.RungSplit {
 		for i := range ap.Ledger {
 			b := &ap.Ledger[i]
-			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID {
+			if b.Open() && b.Class.Blocking() && b.ID != open[0].ID && b.Impact.Valid() {
 				b.Class = model.BlockerFollowUp
 				followUps = append(followUps, *b)
 			}
 		}
-		open = open[:1]
+		open = openBlocking(ap.Ledger)
 	}
 	detail := fmt.Sprintf("arbiter ruled %d (%s): %s", n, auth, rulingsLine(res))
+	var queued store.FollowUpTasks
 	save := func(ctx context.Context, tx *store.Tx, next string) error {
-		if _, err := tx.SaveBlockers(ctx, task, call.pr, ap.Ledger, followUps, prog); err != nil {
+		var err error
+		if queued, err = tx.SaveBlockers(ctx, task, call.pr, ap.Ledger, followUps, prog); err != nil {
 			return err
 		}
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventArbiterRuled, Project: p.Name, TaskID: task.ID,
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventArbiterRuled, Project: p.Name, TaskID: task.ID,
 			RunID: run.ID, Detail: detail + next})
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	switch {
 	case len(ap.Ask) > 0 || rung == arbiter.RungPark && call.escalated && len(open) > 0:
-		return s.parkKeeping(ctx, p, run, model.StopBlocker, func(ctx context.Context, tx *store.Tx) (string, error) {
+		if err := s.parkKeeping(ctx, p, run, model.StopBlocker, func(ctx context.Context, tx *store.Tx) (string, error) {
 			if err := save(ctx, tx, " -> park"); err != nil {
 				return "", err
 			}
@@ -175,10 +179,18 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 				Kind: model.QuestionBlocker, Cause: model.StopBlocker, AllowText: true, Arbiter: true, Question: arbiterQuestion(p.Name, call.pr, ap, open, res),
 				Options: blockerOptions, Recommended: recommendation(ap.Ask)})
 			return ArbiterParkedDetail + openIDs(ap.Ledger), err
-		})
+		}); err != nil {
+			return err
+		}
+		logFollowUps(ctx, log, call.pr, queued)
+		return nil
 	case rung == arbiter.RungPark:
 		log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail)
-		return s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") })
+		if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return save(ctx, tx, "") }); err != nil {
+			return err
+		}
+		logFollowUps(ctx, log, call.pr, queued)
+		return nil
 	}
 	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		return save(ctx, tx, " -> "+string(rung))
@@ -186,6 +198,7 @@ func (s *Scheduler) arbiterAnswered(ctx context.Context, p config.Project, run m
 		return err
 	}
 	log.InfoContext(ctx, "sched: arbiter ruled", "pr", call.pr, "detail", detail, "rung", rung)
+	logFollowUps(ctx, log, call.pr, queued)
 	opts := handOpts{notes: []string{arbiterNote(ap.Ledger, open)}}
 	if s.canUpgrade(p, task) {
 		opts.upgrade = true

@@ -115,26 +115,88 @@ func TestBlockerEscalation(t *testing.T) {
 	})
 }
 
+// withImpact is b with an impact.
+func withImpact(b model.Blocker, impact model.BlockerImpact) model.Blocker {
+	b.Impact = impact
+	return b
+}
+
+// followUpIDs lists the blockers the queued follow-up tasks came from, by their "fix <id>" summary.
+func (r *mergeRig) followUpIDs() []string {
+	r.t.Helper()
+	var ids []string
+	for _, task := range r.queuedFollowUps() {
+		ids = append(ids, strings.TrimPrefix(task.Title, store.FollowUpTitle+"fix "))
+	}
+	return ids
+}
+
+// droppedLine reports whether a log line msg counts n blockers.
+func (r *mergeRig) droppedLine(msg string, n int) bool {
+	for _, l := range strings.Split(r.logs.String(), "\n") {
+		if strings.Contains(l, msg) && strings.Contains(l, fmt.Sprintf("count=%d ", n)) {
+			return true
+		}
+	}
+	return false
+}
+
 // see SCENARIOS OC-28
 func TestBlockerFollowUp(t *testing.T) {
-	t.Run("OC-28_a_follow_up_blocker_becomes_a_queued_task", func(t *testing.T) {
-		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix),
-			openBlocker("B2", model.BlockerFollowUp)})
+	t.Run("OC-28_only_a_follow_up_with_an_impact_becomes_a_queued_task", func(t *testing.T) {
+		round := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("N1", model.BlockerFollowUp)}
+		var want []string
+		for _, impact := range model.AllBlockerImpacts {
+			round = append(round, withImpact(openBlocker(string(impact), model.BlockerFollowUp), impact))
+			want = append(want, string(impact))
+		}
+		r, _ := blockerRig(t, round)
 		r.start()
 		run := r.startPR("a1", "")
 		r.blockerRound(run, 1)
-		var queued []model.Task
-		tasks, err := r.st.ProjectTasks(t.Context(), projAlpha)
-		if err != nil {
-			t.Fatal(err)
+		if diff := cmp.Diff(want, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
 		}
-		for _, task := range tasks {
-			if task.State == model.TaskQueued && strings.HasPrefix(task.Title, store.FollowUpTitle) {
-				queued = append(queued, task)
-			}
+		if !r.droppedLine(FollowUpNoImpactLog, 1) {
+			t.Errorf("logs lack one dropped follow-up:\n%s", r.logs)
 		}
-		if len(queued) != 1 || !strings.Contains(queued[0].Title, "fix B2") {
-			t.Fatalf("queued follow-up tasks = %+v, want one for B2", queued)
+		if got := len(r.ledgerOf(42)); got != len(round) {
+			t.Errorf("ledger entries = %d, want all %d kept", got, len(round))
+		}
+	})
+	t.Run("OC-25_a_demoted_late_finding_queues_a_task_only_with_an_impact", func(t *testing.T) {
+		b1 := openBlocker("B1", model.BlockerMustFix)
+		round := []model.Blocker{b1, openBlocker("N1", model.BlockerMustFix)}
+		var want []string
+		for _, impact := range model.AllBlockerImpacts {
+			round = append(round, withImpact(openBlocker(string(impact), model.BlockerMustFix), impact))
+			want = append(want, string(impact))
+		}
+		r, _ := blockerRig(t, []model.Blocker{b1}, round)
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		r.blockerRound(run, 2)
+		if diff := cmp.Diff(want, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
+		}
+		if !r.droppedLine(FollowUpNoImpactLog, 1) {
+			t.Errorf("logs lack one dropped follow-up:\n%s", r.logs)
+		}
+	})
+	t.Run("OC-28_two_follow_ups_with_one_summary_queue_one_task", func(t *testing.T) {
+		first := withImpact(openBlocker("F1", model.BlockerFollowUp), model.ImpactDataLoss)
+		second := first
+		second.ID = "F2"
+		r, _ := blockerRig(t, []model.Blocker{openBlocker("B1", model.BlockerMustFix), first, second})
+		r.start()
+		run := r.startPR("a1", "")
+		r.blockerRound(run, 1)
+		if diff := cmp.Diff([]string{"F1"}, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
+		}
+		if !r.droppedLine(FollowUpDuplicateLog, 1) {
+			t.Errorf("logs lack the duplicate:\n%s", r.logs)
 		}
 	})
 }
