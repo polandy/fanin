@@ -157,6 +157,8 @@ type harness struct {
 	temp RunTemp
 	// triager runs the failure triage (SCENARIOS TR-1, TR-3).
 	triager Triager
+	// far, when set, puts project alpha on the remote host hostFar with this health (SCENARIOS RH-31).
+	far *fakeHosts
 	// bots switches the auto-merge of bot PRs (SCENARIOS MG-38).
 	bots BotMerges
 	// questions takes the workers' dialogs and pane answers.
@@ -337,6 +339,7 @@ func (h *harness) start() {
 		h.t.Fatal(err)
 	}
 	h.s, h.lastChanged = s, h.st.Changed()
+	h.moveFar()
 	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
 }

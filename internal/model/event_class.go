@@ -61,6 +61,7 @@ var EventClasses = map[EventType]EventClass{
 	EventConfirmationRequested: EventClassState, EventConfirmationClosed: EventClassState,
 	EventVerifyMaintainSkipped: EventClassState, EventSkippedPrecheck: EventClassState, EventCronMissed: EventClassState,
 	EventUndriven: EventClassState, EventDriven: EventClassState, EventGatePhase: EventClassState, EventStackChanged: EventClassState,
+	EventHostState: EventClassState, EventHostHeld: EventClassState,
 }
 
 // Class returns the class of t; a type missing from EventClasses is an observation.

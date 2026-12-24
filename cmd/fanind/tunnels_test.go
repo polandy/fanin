@@ -64,6 +64,9 @@ func TestControlPathFollowsTheHostKeyRH3(t *testing.T) {
 	if len(got) != 2 || got[0].ControlPath != sock || got[1].ControlPath != "" {
 		t.Errorf("tunnel hosts = %+v, want %s for w1 only", got, sock)
 	}
+	if got := healthHosts(cfg); len(got) != 2 || got[0].ControlPath != sock || got[1].ControlPath != "" {
+		t.Errorf("health hosts = %+v, want %s for w1 only", got, sock)
+	}
 	for name, want := range map[string]string{"w1": sock, "w2": ""} {
 		if got := controlPath(cfg, cfg.Hosts[name]); got != want {
 			t.Errorf("controlPath(%s) = %q, want %q", name, got, want)
