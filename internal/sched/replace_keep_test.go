@@ -561,6 +561,48 @@ func TestFailedSalvageFreesTheReplacement(t *testing.T) {
 		}
 		r.startsOn("", run.TaskID)
 	})
+	quarantines := []struct {
+		name string
+		old  model.TaskID
+		ends int
+	}{
+		{name: "after_the_work_was_pushed_keeps_the_one_end", old: "a1", ends: 1},
+		{name: "of_a_task_without_a_run_records_no_end", old: "b1"},
+	}
+	for _, tc := range quarantines {
+		t.Run("SP-42_a_quarantined_cancel_"+tc.name, func(t *testing.T) {
+			var armed atomic.Bool
+			r, _ := replaceRig(t, widenConfig(), plainFiles, nil, store.WithReadHook(func(q string) error {
+				if armed.Load() && strings.Contains(q, "WHERE duplicate_of") {
+					return errLive
+				}
+				return nil
+			}))
+			r.bw.mu.Lock()
+			r.bw.pushed = true
+			r.bw.mu.Unlock()
+			r.replaceNow(ownerTask(replR1), func(context.Context) error {
+				armed.Store(true)
+				return nil
+			}, tc.old)
+			r.until(func() bool { return len(r.events(tc.old, salvageEnded)) >= tc.ends })
+			for range EventAttempts - 1 {
+				r.clk.Advance(RetryAfter)
+				r.onLoop(func(context.Context) {})
+			}
+			r.until(r.hasEvent(tc.old, model.EventQuarantined))
+			armed.Store(false)
+			ends := r.events(tc.old, salvageEnded)
+			if len(ends) != tc.ends {
+				t.Errorf("salvage ends of %s = %q, want %d", tc.old, ends, tc.ends)
+			}
+			for _, end := range ends {
+				if !strings.Contains(end, SalvagePushedDetail+wipA1) {
+					t.Errorf("salvage end = %q, want the push to %s", end, wipA1)
+				}
+			}
+		})
+	}
 	t.Run("SP-42_a_quarantined_cancel_of_an_unknown_task_is_no_error", func(t *testing.T) {
 		r, _ := replaceRig(t, widenConfig(), plainFiles, nil)
 		var err error
@@ -735,6 +777,31 @@ func TestUnreadableSalvageIsNoVerdict(t *testing.T) {
 			})
 			if !errors.Is(err, errRead) {
 				t.Errorf("branchWait = %v, want the read error", err)
+			}
+		})
+	}
+	for _, tc := range []struct{ name, query string }{
+		{name: "task", query: "FROM tasks WHERE id"},
+		{name: "runs", query: "FROM runs WHERE task_id"},
+	} {
+		t.Run("SP-42_a_reaper_that_cannot_read_the_"+tc.name+"_leaves_the_salvage_owed", func(t *testing.T) {
+			r, err := faulted(t, "", tc.query, func(ctx context.Context, r *mergeRig) error {
+				r.bw.mu.Lock()
+				r.bw.pushed = true
+				r.bw.mu.Unlock()
+				before := r.s.reapScans
+				r.s.reap(ctx)
+				if r.s.reapScans == before {
+					return errors.New("the reaper looked at no resource")
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.startsOn(wipA1, "a1")
+			if got := r.bw.salvaged(); len(got) != 1 {
+				t.Errorf("salvages = %+v, want one", got)
 			}
 		})
 	}
