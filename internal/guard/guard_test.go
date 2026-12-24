@@ -645,6 +645,49 @@ func TestStop(t *testing.T) {
 	})
 }
 
+// TestStopRemoteRunRH40 covers a run on a worker host, whose clone has no upstream: the fed origin/<branch> tells what
+// is pushed, and fanin_push is the fix. See SCENARIOS RH-40.
+func TestStopRemoteRunRH40(t *testing.T) {
+	const key = "rev-list --count origin/feat/x..HEAD"
+	const keyBranch = "branch --show-current"
+	for name, tc := range map[string]struct {
+		set  func(g *fakeGit)
+		want []string
+	}{
+		"delivered_run_may_stop": {set: func(*fakeGit) {}},
+		"undelivered_commit": {set: func(g *fakeGit) { g.out[key] = "1\n" },
+			want: []string{"1 commit(s) are not pushed", "Fix this, call fanin_push"}},
+		"never_delivered": {set: func(g *fakeGit) { g.errs[key] = errors.New("unknown revision") },
+			want: []string{"unknown revision", "call fanin_push"}},
+		"detached": {set: func(g *fakeGit) { g.out[keyBranch] = "\n" }, want: []string{"on no branch"}},
+		"unreadable_branch": {set: func(g *fakeGit) { g.errs[keyBranch] = errors.New("host down") },
+			want: []string{"host down"}},
+		"behind_its_base": {set: func(g *fakeGit) { g.out[keyBehind], g.out[keyBaseDiff] = "3\n", "a.go\n" },
+			want: []string{"3 commit(s) behind main", "run the checks and call fanin_push"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: "box"}}}
+			r.runs.run.Result = &model.Result{Kind: model.ResultDonePR, PR: 7}
+			r.git.errs[keyUnpushed] = errors.New("no upstream")
+			r.git.out[key] = "0\n"
+			tc.set(r.git)
+			reason, err := r.svc.Stop(t.Context(), testRun, testToken)
+			if err != nil || (reason == "") != (len(tc.want) == 0) {
+				t.Fatalf("Stop = %q, %v, want a refusal: %t", reason, err, len(tc.want) > 0)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(reason, want) {
+					t.Errorf("reason %q lacks %q", reason, want)
+				}
+			}
+			if strings.Contains(reason, "git push") {
+				t.Errorf("reason %q names git push, which a remote run is denied", reason)
+			}
+		})
+	}
+}
+
 func TestGitCalls(t *testing.T) {
 	for cmd, want := range map[string][]string{
 		"git push origin x":                          {"push"},

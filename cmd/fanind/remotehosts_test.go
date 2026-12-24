@@ -36,6 +36,7 @@ const (
 	hgBranch   = "feat/7-x"
 	hgLocalDir = "/work/local1"
 	hgQuiet    = "--quiet"
+	hgTodo     = "TODO.md"
 	hgSkill    = "create-verify-skill"
 )
 
@@ -236,7 +237,7 @@ func TestRH38ControlSideOfARemoteProjectIsTheMirror(t *testing.T) {
 		"facts": func() error { _, _, err := (&reviews{forges: none}).Facts(t.Context(), remote, 7); return err },
 		"clear": func() error { return (&reviews{forges: none}).Clear(t.Context(), remote, 7) },
 		"arbiter": func() error {
-			_, err := (&arbiters{forges: none}).Rule(t.Context(), remote, model.Run{}, arbiter.Input{})
+			_, err := (&arbiters{dirs: controlDirs{live: hgConfig(), bases: newBaseTrees(none, none.runner, slog.New(slog.DiscardHandler))}}).Rule(t.Context(), remote, model.Run{}, arbiter.Input{})
 			return err
 		},
 	}
@@ -249,27 +250,36 @@ func TestRH38ControlSideOfARemoteProjectIsTheMirror(t *testing.T) {
 	}
 }
 
-// dirProbe is every headless kind; it records the directory it is given.
+// dirProbe is every headless kind; it records the directory it is given and the todo file it reads there.
 type dirProbe struct {
 	sched.Picker
 	sched.Planner
 	sched.Triager
 	sched.PreGoCheck
-	dirs []string
+	dirs, todos []string
+	base        string
+}
+
+func (d *dirProbe) read(dir string) {
+	d.dirs = append(d.dirs, dir)
+	if data, err := os.ReadFile(filepath.Join(dir, hgTodo)); err == nil {
+		d.todos = append(d.todos, string(data))
+	}
 }
 
 func (d *dirProbe) Pick(_ context.Context, r pick.Request) (pick.Result, error) {
-	d.dirs = append(d.dirs, r.Dir)
+	d.read(r.Dir)
 	return pick.Result{}, nil
 }
 
 func (d *dirProbe) Plan(_ context.Context, r plan.Request) (plan.Result, error) {
-	d.dirs = append(d.dirs, r.Dir)
+	d.read(r.Dir)
+	d.base = r.Base
 	return plan.Result{}, nil
 }
 
 func (d *dirProbe) Triage(_ context.Context, r triage.Request) (triage.Result, error) {
-	d.dirs = append(d.dirs, r.Dir)
+	d.read(r.Dir)
 	return triage.Result{}, nil
 }
 
@@ -278,29 +288,131 @@ func (d *dirProbe) Run(_ context.Context, r hook.PreGoRequest) (string, error) {
 	return "", nil
 }
 
+// treeGit is git on the control host: a worktree add writes the todo file into the tree; fail names a subcommand that fails.
+type treeGit struct {
+	calls []string
+	fail  string
+}
+
+func (g *treeGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	args := cmd.Argv[3:]
+	g.calls = append(g.calls, strings.Join(args[:min(2, len(args))], " "))
+	if g.fail != "" && strings.HasPrefix(strings.Join(args, " "), g.fail) {
+		return runtime.Result{}, errHG
+	}
+	if args[0] == "worktree" && args[1] == "add" {
+		return runtime.Result{}, os.WriteFile(filepath.Join(args[len(args)-2], hgTodo), []byte(args[len(args)-1]), 0o600)
+	}
+	return runtime.Result{}, nil
+}
+
+// hgBases are the base checkouts of a mirror in a temp directory.
+func hgBases(t *testing.T, g *treeGit) (controlDirs, string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "gamma.git")
+	fg := &forges{runner: g, mirrorDir: func(config.Project) string { return dir }}
+	return controlDirs{live: hgConfig(), bases: newBaseTrees(fg, g, slog.New(slog.DiscardHandler))}, dir
+}
+
+// runHeadless runs every headless kind on project and returns what they saw.
+func runHeadless(t *testing.T, c controlDirs, project, dir string) (*dirProbe, []error) {
+	t.Helper()
+	probe := &dirProbe{}
+	_, e1 := controlPicker{Picker: probe, dirs: c}.Pick(t.Context(), pick.Request{Project: project, Dir: dir})
+	_, e2 := controlPlanner{Planner: probe, dirs: c}.Plan(t.Context(), plan.Request{Project: project, Dir: dir, Base: baseBranch})
+	_, e3 := controlTriager{Triager: probe, dirs: c}.Triage(t.Context(), triage.Request{Project: project, Dir: dir})
+	_, e4 := controlPreGo{PreGoCheck: probe, dirs: c}.Run(t.Context(), hook.PreGoRequest{Project: project, Path: dir})
+	return probe, []error{e1, e2, e3, e4}
+}
+
 // see SCENARIOS RH-38
-func TestRH38HeadlessKindsReadTheMirror(t *testing.T) {
-	run := func(fg *forges, project, dir string) ([]string, []error) {
-		probe, c := &dirProbe{}, controlDirs{live: hgConfig(), forges: fg}
-		_, e1 := controlPicker{Picker: probe, dirs: c}.Pick(t.Context(), pick.Request{Project: project, Dir: dir})
-		_, e2 := controlPlanner{Planner: probe, dirs: c}.Plan(t.Context(), plan.Request{Project: project, Dir: dir})
-		_, e3 := controlTriager{Triager: probe, dirs: c}.Triage(t.Context(), triage.Request{Project: project, Dir: dir})
-		_, e4 := controlPreGo{PreGoCheck: probe, dirs: c}.Run(t.Context(), hook.PreGoRequest{Project: project, Path: dir})
-		return probe.dirs, []error{e1, e2, e3, e4}
+func TestRH38HeadlessKindsReadABaseCheckout(t *testing.T) {
+	g := &treeGit{}
+	c, mirrorDir := hgBases(t, g)
+	stale := filepath.Join(mirrorDir, baseTreeDir, "run-old")
+	if err := os.MkdirAll(stale, 0o700); err != nil {
+		t.Fatal(err)
 	}
-	fg, _ := hgForges(t)
-	for project, want := range map[string]string{hgRemote: hgMirror, hgLocal: hgLocalDir} {
-		dirs, errs := run(fg, project, map[string]string{hgRemote: hgClone, hgLocal: hgLocalDir}[project])
-		if diff := cmp.Diff([]string{want, want, want, want}, dirs); diff != "" || errors.Join(errs...) != nil {
-			t.Errorf("%s: dirs (-want +got):\n%s errs %v", project, diff, errs)
+	probe, errs := runHeadless(t, c, hgRemote, hgClone)
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+	ref := "refs/remotes/origin/" + baseBranch
+	if diff := cmp.Diff([]string{ref, ref, ref}, probe.todos); diff != "" {
+		t.Errorf("todo files read (-want +got):\n%s", diff)
+	}
+	if probe.dirs[3] != mirrorDir || probe.base != "origin/"+baseBranch {
+		t.Errorf("pre-go in %s, plan base %q; want the mirror and origin's base", probe.dirs[3], probe.base)
+	}
+	if n := slices.Index(g.calls, "worktree add"); n < 1 || g.calls[n-1] != "fetch "+hgQuiet {
+		t.Errorf("git calls %q, want a fetch right before each checkout", g.calls)
+	}
+	if left, err := os.ReadDir(filepath.Join(mirrorDir, baseTreeDir)); err != nil || len(left) != 0 {
+		t.Errorf("checkouts left = %v, %v; want none, also not the one of an earlier fanind", left, err)
+	}
+
+	local, errs := runHeadless(t, c, hgLocal, hgLocalDir)
+	if diff := cmp.Diff([]string{hgLocalDir, hgLocalDir, hgLocalDir, hgLocalDir}, local.dirs); diff != "" || errors.Join(errs...) != nil {
+		t.Errorf("local project (-want +got):\n%s errs %v", diff, errs)
+	}
+	if local.base != baseBranch {
+		t.Errorf("local plan base = %q, want %q", local.base, baseBranch)
+	}
+}
+
+// see SCENARIOS RH-38
+func TestRH38HeadlessKindsFailWithoutABaseCheckout(t *testing.T) {
+	for _, fail := range []string{gitFetch, "worktree add"} {
+		t.Run(fail, func(t *testing.T) {
+			c, mirrorDir := hgBases(t, &treeGit{fail: fail})
+			probe, errs := runHeadless(t, c, hgRemote, hgClone)
+			for i, err := range errs[:3] {
+				if !errors.Is(err, errHG) {
+					t.Errorf("kind %d = %v, want the git error", i, err)
+				}
+			}
+			if len(probe.dirs) != 1 {
+				t.Errorf("kinds ran in %q, want only the pre-go check in the mirror", probe.dirs)
+			}
+			if left, err := filepath.Glob(filepath.Join(mirrorDir, baseTreeDir, "*")); err != nil || len(left) != 0 {
+				t.Errorf("checkouts left = %q, %v; want none", left, err)
+			}
+		})
+	}
+	t.Run("stale_checkout_stays", func(t *testing.T) {
+		c, mirrorDir := hgBases(t, &treeGit{fail: "worktree list"})
+		if err := os.MkdirAll(filepath.Join(mirrorDir, baseTreeDir, "run-old"), 0o700); err != nil {
+			t.Fatal(err)
 		}
-	}
-	dirs, errs := run(&forges{}, hgRemote, hgClone)
-	for i, err := range errs {
-		if !errors.Is(err, errNoMirror) || len(dirs) != 0 {
-			t.Errorf("kind %d without a mirror = %v with dirs %v, want errNoMirror before the call", i, err, dirs)
+		if _, errs := runHeadless(t, c, hgRemote, hgClone); !errors.Is(errs[0], errHG) {
+			t.Errorf("Pick = %v, want the failed cleanup", errs[0])
 		}
-	}
+	})
+	t.Run("cleanup_fails_after_the_run", func(t *testing.T) {
+		c, _ := hgBases(t, &treeGit{fail: "worktree list"})
+		probe, errs := runHeadless(t, c, hgRemote, hgClone)
+		if err := errors.Join(errs...); err != nil || len(probe.todos) != 3 {
+			t.Errorf("errs %v, todos %q; want the answers kept", err, probe.todos)
+		}
+	})
+	t.Run("unwritable_mirror", func(t *testing.T) {
+		c, mirrorDir := hgBases(t, &treeGit{})
+		if err := os.WriteFile(mirrorDir, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, errs := runHeadless(t, c, hgRemote, hgClone); errs[0] == nil {
+			t.Error("Pick without a mirror directory passed")
+		}
+	})
+	t.Run("no_mirror", func(t *testing.T) {
+		c := controlDirs{live: hgConfig(), bases: newBaseTrees(&forges{}, &treeGit{}, slog.New(slog.DiscardHandler))}
+		probe, errs := runHeadless(t, c, hgRemote, hgClone)
+		for i, err := range errs {
+			if !errors.Is(err, errNoMirror) || len(probe.dirs) != 0 {
+				t.Errorf("kind %d = %v in %q, want errNoMirror before the call", i, err, probe.dirs)
+			}
+		}
+	})
 }
 
 // see SCENARIOS RH-38

@@ -28,6 +28,8 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/pick"
+	"github.com/polandy/fanin/internal/plan"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/runtime/hc"
@@ -521,4 +523,57 @@ func TestRH39GitWorkInARemoteWorktree(t *testing.T) {
 	if _, _, err := work.PushUnpushed(t.Context(), tree, branch); !errors.Is(err, sched.ErrPushRejected) {
 		t.Errorf("PushUnpushed over a newer origin = %v, want ErrPushRejected", err)
 	}
+}
+
+// TestRH38HeadlessRunsSeeOriginsCurrentBase lets origin move after the mirror's clone: a run reads the new file in the
+// directory it is given, and the plan's path check lists it.
+// see SCENARIOS RH-38
+func TestRH38HeadlessRunsSeeOriginsCurrentBase(t *testing.T) {
+	b := newRHBox(t, "https://tea.example.org", filepath.Join(t.TempDir(), "acme", rhProjectName+".git"), 7421)
+	cfg, err := config.Load(b.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(t.TempDir(), "work")
+	b.git(b.dir, "clone", "-q", b.origin, work)
+	b.write(filepath.Join(work, hgTodo), "- [ ] A-1 next\n", 0o600)
+	b.git(work, "add", ".")
+	b.git(work, "commit", "-q", "-m", "docs: todo")
+	b.git(work, "push", "-q", "origin", "HEAD:refs/heads/main")
+
+	runner := exec.Runner{}
+	fg := &forges{runner: runner, mirrorDir: func(p config.Project) string {
+		return mirror.Path(filepath.Join(b.dir, StateDir), cfg.HostOf(p), p.Name)
+	}}
+	c := controlDirs{live: cfg, bases: newBaseTrees(fg, runner, slog.New(slog.DiscardHandler))}
+	probe := &dirProbe{}
+	if _, err := (controlPicker{Picker: probe, dirs: c}).Pick(t.Context(), pick.Request{Project: rhProjectName, Dir: b.clone()}); err != nil {
+		t.Fatal(err)
+	}
+	if len(probe.todos) != 1 || !strings.Contains(probe.todos[0], "A-1") {
+		t.Errorf("todo read by the picker = %q, want origin's new one", probe.todos)
+	}
+	lister := planLister{repo: plan.GitRepo{Runner: runner}}
+	if _, err := (controlPlanner{Planner: &lister, dirs: c}).Plan(t.Context(), plan.Request{Project: rhProjectName, Dir: b.clone(), Base: "main"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(lister.files, hgTodo) {
+		t.Errorf("files of the plan's base = %q, want origin's new %s", lister.files, hgTodo)
+	}
+	p, _ := cfg.Project(rhProjectName)
+	if trees := b.git(fg.mirrorDir(p), "worktree", "list", "--porcelain"); strings.Count(trees, "worktree ") != 1 {
+		t.Errorf("checkouts left in the mirror:\n%s", trees)
+	}
+}
+
+// planLister is a planner that lists its base the way the scope path check does.
+type planLister struct {
+	sched.Planner
+	repo  plan.GitRepo
+	files []string
+}
+
+func (l *planLister) Plan(ctx context.Context, r plan.Request) (res plan.Result, err error) {
+	l.files, err = l.repo.Files(ctx, r.Dir, r.Base)
+	return res, err
 }
