@@ -87,10 +87,10 @@ func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.R
 }
 
 // widenRefused goes on with the weighed refusal, "" for a pass: another open task's scope starts the replacement off
-// the loop, which calls done when it is refused (SCENARIOS SC-14, SC-27); never in a disjoint project (CH-62).
+// the loop, which calls done when it is refused (SCENARIOS SC-14, SC-27); never in a sideBySide project (CH-62, CH-93).
 func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run model.Run, w widening,
 	refusal scope.Refusal) error {
-	if refusal == scope.RefusedOtherTask && !disjoint(p) {
+	if refusal == scope.RefusedOtherTask && !sideBySide(p) {
 		pending, err := s.startReplace(ctx, p, run, w.files, w.question,
 			func(ctx context.Context) error { return w.done(ctx, refusal) })
 		if err != nil || pending {

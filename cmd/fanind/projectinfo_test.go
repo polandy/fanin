@@ -23,8 +23,10 @@ const (
 
 // projLanes is a serial_parallel lanes project.
 const (
-	projLanes   = "lanes"
-	laneBackend = "backend"
+	projLanes = "lanes"
+	// projOptimistic is a serial_parallel optimistic project.
+	projOptimistic = "optimistic"
+	laneBackend    = "backend"
 )
 
 // see SCENARIOS UI-6: the project info is read from the config; an unknown project or a colour the config cannot
@@ -40,6 +42,8 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			{Name: projLanes, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 2,
 				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelLanes,
 				Lanes: []config.Lane{{Name: "ui", Paths: []string{"web/**"}}, {Name: laneBackend}}},
+			{Name: projOptimistic, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 2,
+				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelOptimistic},
 		},
 		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
 	}
@@ -61,6 +65,9 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 2, Color: palette.Teal,
 			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: config.SerialParallelLanes,
 			Lanes: []string{"ui", laneBackend}, DefaultLane: laneBackend}, nil},
+		{"CH-94_optimistic", projOptimistic, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
+			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 2, Color: palette.Teal,
+			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: wire.SerialParallelOptimistic}, nil},
 		{"unresolvable colour", projBadColor, wire.ProjectInfo{}, palette.ErrUnknown},
 		{"left the config", projGone, wire.ProjectInfo{}, errProjectNotConfigured},
 	} {
