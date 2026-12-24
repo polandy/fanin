@@ -2,12 +2,15 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hostload"
+	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -242,5 +245,206 @@ func TestLD12TheTempSweepListsEveryListedHost(t *testing.T) {
 	h.onLoop(func(ctx context.Context) { got = h.s.tempHosts(ctx) })
 	if diff := cmp.Diff([]string{hostFar, config.HostLocal, hostNext}, got); diff != "" {
 		t.Errorf("hosts of the temp sweep (-want +got):\n%s", diff)
+	}
+}
+
+// placeOf asks the scheduler's placement for a start of task on the loop.
+func (h *harness) placeOf(task model.Task) (Placement, error) {
+	h.t.Helper()
+	var at Placement
+	var err error
+	h.onLoop(func(ctx context.Context) {
+		at, err = h.s.d.Placer.Place(ctx, task, h.alpha(), hostload.ClassOrdinary)
+	})
+	return at, err
+}
+
+// errNoMirror is what a fake HostMirror answers for a host without a mirror.
+var errNoMirror = errors.New("no mirror of the project; run git clone --bare once")
+
+// TestLD13LeastLoaded covers SCENARIOS LD-13: the fewest live workers for the size of the host, list order on a tie.
+func TestLD13LeastLoaded(t *testing.T) {
+	cores := func(known map[string]int) func(string) (int, bool) {
+		return func(h string) (int, bool) { n, ok := known[h]; return n, ok }
+	}
+	hosts := []string{hostFar, hostNext, config.HostLocal}
+	for _, tc := range []struct {
+		name  string
+		live  map[string]int
+		cores func(string) (int, bool)
+		want  string
+	}{
+		{"no_worker_anywhere_takes_the_first", nil, nil, hostFar},
+		{"the_fewest_workers_win", map[string]int{hostFar: 2, hostNext: 1, config.HostLocal: 3}, nil, hostNext},
+		{"a_tie_takes_the_earlier_host", map[string]int{hostFar: 2, hostNext: 1, config.HostLocal: 1}, nil, hostNext},
+		{"more_workers_on_more_cores_can_be_fewer", map[string]int{hostFar: 1, hostNext: 3, config.HostLocal: 2},
+			cores(map[string]int{hostFar: 4, hostNext: 16, config.HostLocal: 8}), hostNext},
+		{"a_tie_by_cores_takes_the_earlier_host", map[string]int{hostFar: 1, hostNext: 4, config.HostLocal: 2},
+			cores(map[string]int{hostFar: 4, hostNext: 16, config.HostLocal: 8}), hostFar},
+		{"cores_unknown_for_one_host_count_plainly", map[string]int{hostFar: 1, hostNext: 3, config.HostLocal: 2},
+			cores(map[string]int{hostFar: 4, hostNext: 16}), hostFar},
+		{"zero_cores_are_unknown", map[string]int{hostFar: 1, hostNext: 3, config.HostLocal: 2},
+			cores(map[string]int{hostFar: 4, hostNext: 16, config.HostLocal: 0}), hostFar},
+	} {
+		t.Run("LD-13_"+tc.name, func(t *testing.T) {
+			if got := leastLoaded(hosts, tc.live, tc.cores); got != tc.want {
+				t.Errorf("leastLoaded = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestLD13TheSpreadWeighsTheWorkersByTheCores covers SCENARIOS LD-13 through the scheduler.
+func TestLD13TheSpreadWeighsTheWorkersByTheCores(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	h.hostCores = func(host string) (int, bool) {
+		n, ok := map[string]int{hostFar: 4, hostNext: 8}[host]
+		return n, ok
+	}
+	h.start()
+	for _, id := range []model.TaskID{"a1", "a2", "a3", "a4"} {
+		h.startOwner(id)
+	}
+	if diff := cmp.Diff([]string{hostFar, hostNext, hostNext, hostFar}, h.hostsOf("a1", "a2", "a3", "a4")); diff != "" {
+		t.Errorf("hosts of the tasks (-want +got):\n%s", diff)
+	}
+}
+
+// TestLD13TheAnswerNamesEveryHost covers SCENARIOS LD-13: what the spread answers and why it left a host out.
+func TestLD13TheAnswerNamesEveryHost(t *testing.T) {
+	free := model.Task{ID: "n1", Project: projAlpha, Title: "new"}
+	t.Run("LD-13_a_host_with_more_workers_is_not_the_best", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+		h.start()
+		h.startOwner("a1")
+		got, err := h.placeOf(free)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Placement{Host: hostNext, Candidates: []Candidate{
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotBest, Text: "far has 1 live, next has 0"}}, {Host: hostNext}}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("placement (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-13_a_task_in_its_pick_counts_on_its_host", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+		h.start()
+		h.onLoop(func(context.Context) { h.s.picking["zz"] = reservation{project: projAlpha, slot: 3, host: hostFar} })
+		got, err := h.placeOf(free)
+		h.onLoop(func(context.Context) { delete(h.s.picking, "zz") })
+		if err != nil || got.Host != hostNext {
+			t.Errorf("placement = %+v, %v; want %s: a pick runs for %s", got, err, hostNext, hostFar)
+		}
+	})
+	t.Run("LD-14_a_task_with_a_host_stays_there", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, hostNext}, map[string]model.HostState{hostFar: model.HostUp})
+		h.start()
+		kept := free
+		kept.Host = hostNext
+		got, err := h.placeOf(kept)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Placement{Host: hostNext, Candidates: []Candidate{
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceKept, Text: hostNext}}, {Host: hostNext}}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("placement (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-17_a_host_that_is_not_up_or_has_no_mirror_is_left_out", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, hostNext, config.HostLocal},
+			map[string]model.HostState{hostFar: model.HostTunnelDown, hostNext: model.HostUp})
+		h.hostMirror = func(_ config.Project, host string) error {
+			if host == hostNext {
+				return errNoMirror
+			}
+			return nil
+		}
+		h.start()
+		got, err := h.placeOf(free)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Placement{Host: config.HostLocal, Candidates: []Candidate{
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceNotUp, Text: "host far tunnel_down"}},
+			{Host: hostNext, Reason: PlaceReason{Kind: PlaceNoMirror, Text: "host next: " + errNoMirror.Error()}},
+			{Host: config.HostLocal}}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("placement (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-17_a_worker_kind_of_the_control_host_goes_to_no_other", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, config.HostLocal}, map[string]model.HostState{hostFar: model.HostUp})
+		h.start()
+		oc := free
+		oc.WorkerKind = intake.KindOpencode
+		got, err := h.placeOf(oc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := Placement{Host: config.HostLocal, Candidates: []Candidate{
+			{Host: hostFar, Reason: PlaceReason{Kind: PlaceWorkerKind, Text: "host far runs no opencode worker"}},
+			{Host: config.HostLocal}}}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("placement (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-17_workers_that_cannot_be_counted_are_an_error_and_no_host", func(t *testing.T) {
+		h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+		h.start()
+		h.quiet()
+		var got Placement
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			restore := h.renamed("tasks")
+			defer restore()
+			clear(h.s.views)
+			got, err = h.s.d.Placer.Place(ctx, free, h.alpha(), hostload.ClassOrdinary)
+		})
+		if err == nil || got.Host != "" || !strings.Contains(err.Error(), "count the live workers of project "+projAlpha) {
+			t.Errorf("placement = %+v, %v; want no host and the failed count named", got, err)
+		}
+	})
+}
+
+// TestLD17NoHostAllowedKeepsTheTaskQueued covers SCENARIOS LD-17: a task no host may take waits with the reason of
+// each host, and starts once one may.
+func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp())
+	missing := map[string]bool{hostFar: true, hostNext: true}
+	h.hostMirror = func(_ config.Project, host string) error {
+		h.far.mu.Lock()
+		defer h.far.mu.Unlock()
+		if missing[host] {
+			return errNoMirror
+		}
+		return nil
+	}
+	h.start()
+	h.addTask(ownerTask("a1"))
+	h.quiet()
+	if got := h.task("a1"); got.Host != "" || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
+		t.Fatalf("a1 = %s on %q with %d runs, want queued without a host or a run", got.State, got.Host, len(h.runs("a1")))
+	}
+	var down map[model.TaskID]string
+	var err error
+	h.onLoop(func(ctx context.Context) {
+		_, down, err = h.s.readyInput(ctx, h.alpha(), []model.Task{h.task("a1")})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error()
+	if down["a1"] != want {
+		t.Errorf("why a1 waits = %q, want %q", down["a1"], want)
+	}
+	h.far.mu.Lock()
+	missing[hostNext] = false
+	h.far.mu.Unlock()
+	h.quiet()
+	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
+	if got := h.task("a1").Host; got != hostNext {
+		t.Errorf("a1 started on %q, want %s", got, hostNext)
 	}
 }
