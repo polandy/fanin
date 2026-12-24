@@ -182,6 +182,16 @@ test('SF-72 health names no prices and busy unknown in words', async (t) => {
       'the busy time of the workers is not recorded, so workers busy shows 0 %',
     ]);
   });
+  for (const viewport of [{ width: 360, height: 800 }, PHONE.viewport, { width: 1194, height: 834 }]) {
+    await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-gap', ...PHONE, viewport }, async ({ page }) => {
+      const wide = await page.evaluate(() => {
+        const limit = document.documentElement.clientWidth;
+        return [document.documentElement.scrollWidth - limit,
+          [...document.querySelectorAll('#main .stats-health *, #main .stats-kpi *')].filter((e) => e.getBoundingClientRect().right > limit + 0.5).length];
+      });
+      assert.deepStrictEqual(wide, [0, 0], 'no sideways scroll at ' + viewport.width);
+    });
+  }
 });
 
 test('UI-R20 throughput: total and one row per project with its colour, by count, zero-merge projects last', async (t) => {

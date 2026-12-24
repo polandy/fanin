@@ -174,7 +174,7 @@
   `min_sample` (no colour), else `missed` when it is outside its target, else `regressed` when it moved in its bad
   direction by more than `relative` against the previous window (which also needs `min_sample` samples), else `ok`.
   A value exactly on the target or exactly at the threshold is not a miss and not a regression. A measure without a
-  target is judged by regression alone; slot utilisation has a band and no regression direction.
+  target is not judged (SF-72); slot utilisation has a band and no regression direction.
 - Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-26**
@@ -485,3 +485,11 @@
   its first five rows, or the read error.
 - Source: owner task fanin-1565. Test: `cmd/fanin/cmd_stats_causes_test.go`, `cmd/fanin/cmd_stats_report_test.go`.
   Mark: CHANGES (new).
+
+**SF-72**
+- A measure without a bound in the targets is `not_judged`, never `ok` or `regressed`, also without enough samples;
+  its `change` is still served and the Stats view says "not judged" without a status dot or colour. The health gaps
+  name `no_prices` (token rows, none priced; it replaces `unpriced_tokens`) and `busy_unknown` (no busy second in the
+  slot hours, some in the class hours), and the view words both without a count. An unreadable store is a 500.
+- Source: owner task fanin-1314. Test: `internal/model/stats_targets_test.go`,
+  `internal/api/stats_query_route_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (new).

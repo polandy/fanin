@@ -43,18 +43,25 @@ const STATS_LABEL = {
 // STATS_HOST_DRILL is the one measure whose drill-down lists hosts, not tasks.
 const STATS_HOST_DRILL = 'slot_utilisation';
 
-// STATS_GAP_WORDS says what each health gap means; its count leads the line.
+// STATS_GAP_WORDS says what each health gap means; the count leads a pair, a plain string has none.
 const STATS_GAP_WORDS = {
   stale_facts: ['task fact comes from an older fanind and is due for a rebuild', 'task facts come from an older fanind and are due for a rebuild'],
   events_behind: ['event is not in the stats yet', 'events are not in the stats yet'],
   legacy_facts: ['task predates the facts and misses some fields', 'tasks predate the facts and miss some fields'],
   unpriced_tokens: ['token row has no list price, so the USD figure is low', 'token rows have no list price, so the USD figure is low'],
   no_capacity: ['host hour had no slot capacity', 'host hours had no slot capacity'],
+  no_prices: 'no prices are configured, so cost is shown in tokens',
+  busy_unknown: 'the busy time of the workers is not recorded, so workers busy shows 0 %',
 };
 const counted = (n, [one, many]) => n + ' ' + (n === 1 ? one : many);
+const gapText = ({ kind, count }) => {
+  const words = STATS_GAP_WORDS[kind];
+  if (!words) return count + ' × ' + kind;
+  return typeof words === 'string' ? words : counted(count, words);
+};
 
 // STATS_STATUS_WORD names each target status beside its dot.
-const STATS_STATUS_WORD = { ok: 'on target', missed: 'target missed', regressed: 'worse than before', too_little_data: 'too little data' };
+const STATS_STATUS_WORD = { ok: 'on target', missed: 'target missed', regressed: 'worse than before', too_little_data: 'too little data', not_judged: 'not judged' };
 
 const STATS_FLOW = [
   ['lead_time_p50', 'Lead time p50', 'created to merged'],
@@ -253,8 +260,8 @@ function targetText(m) {
 // valueNodes is the value with its USD equivalent beside a token count.
 const valueNodes = (m) => [fmtValue(m), m.usd_eq != null && m.value != null ? el('small', {}, ' ' + fmtUSD(m.usd_eq)) : null];
 
-// statusNodes is the status dot and its word.
-const statusNodes = (status) => [el('span', { class: 'stats-state-dot', 'aria-hidden': 'true' }), STATS_STATUS_WORD[status] || status];
+// statusNodes is the status dot and its word; a figure that is not judged has no dot.
+const statusNodes = (status) => [status === 'not_judged' ? null : el('span', { class: 'stats-state-dot', 'aria-hidden': 'true' }), STATS_STATUS_WORD[status] || status];
 
 // behindWords names what a drill-down lists.
 const behindWords = (metric) => (metric === STATS_HOST_DRILL ? 'the hosts behind it' : 'the tasks behind it');
@@ -359,8 +366,7 @@ function healthCard(h) {
       : 'Up to date: every event is in the stats.'),
     stale ? el('p', { class: 'stats-health-state behind' }, 'The facts have version ' + h.facts_version + ', this fanind derives version ' + h.want_version + ': a rebuild is due.') : null,
     (h.gaps || []).length
-      ? el('ul', { class: 'stats-gaps' }, h.gaps.map((g) => el('li', { class: 'stats-gap', 'data-kind': g.kind },
-        STATS_GAP_WORDS[g.kind] ? counted(g.count, STATS_GAP_WORDS[g.kind]) : g.count + ' × ' + g.kind)))
+      ? el('ul', { class: 'stats-gaps' }, h.gaps.map((g) => el('li', { class: 'stats-gap', 'data-kind': g.kind }, gapText(g))))
       : el('p', { class: 'muted stats-none' }, 'Nothing limits these numbers.'),
     thin.length ? [subhead('Coverage'), el('dl', { class: 'stats-coverage' }, thin.map((c) => el('div', { 'data-metric': c.metric },
       el('dt', {}, STATS_LABEL[c.metric] || c.metric), el('dd', {}, fmtPercent(c.coverage)))))] : null);
