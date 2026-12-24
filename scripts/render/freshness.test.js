@@ -212,6 +212,30 @@ test('UI-R16 the freshness of the data', async (t) => {
   });
 });
 
+test('RP-53 the header notice names the stage of the drain', async (t) => {
+  const daemon = await H.startDaemon({ snapshot: () => H.snapshotOf() });
+  const browser = await chromium.launch();
+  t.after(async () => { await browser.close(); daemon.close(); });
+
+  for (const [name, drain, want] of [
+    ['the verify hold', { draining: true, stage: 'verify_hold', verifying: ['r9'] }, 'Holding new verify runs; other work goes on.'],
+    ['the full drain', { draining: true, stage: 'draining', verifying: [] }, 'Draining: no new runs. Gates and merges continue.'],
+    ['no drain', { draining: false, verifying: [] }, ''],
+  ]) {
+    await t.test(name, async () => {
+      daemon.state.snapshot = () => H.snapshotOf({ drain });
+      await H.withPage(browser, daemon.base, { hash: '#pipeline', ...view }, async ({ page, errors }) => {
+        await page.locator('#live.on').waitFor();
+        await page.clock.runFor(1000);
+        const note = page.locator('#drainnote');
+        assert.strictEqual(await note.textContent(), want);
+        assert.strictEqual(await note.isHidden(), want === '');
+        assert.deepStrictEqual(errors, []);
+      });
+    });
+  }
+});
+
 test('UI-R16 a failed send keeps the input and offers Retry', async (t) => {
   const daemon = await H.startDaemon({
     snapshot: () => H.snapshotOf({

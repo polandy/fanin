@@ -388,7 +388,7 @@ again, no second worker is started, no second run exists.
   and self-deploy triggers no second deploy.
 - Source: owner hotfix, 2026-12-24. Test: `internal/drain/hold_test.go`, `internal/verify/inflight_test.go`,
   `internal/api/drain_hold_test.go`, `internal/sched/drain_hold_test.go`, `internal/selfdeploy/selfdeploy_test.go`,
-  `cmd/fanin/cmd_drain_test.go`. Mark: NEW.
+  `cmd/fanin/cmd_drain_test.go`, `cmd/fanind/verifydrain_test.go`, `scripts/render/freshness.test.js`. Mark: NEW.
 
 **RP-54**
 - Given: the verify hold (RP-53).
