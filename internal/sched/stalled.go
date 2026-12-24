@@ -72,15 +72,13 @@ func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
 	if err != nil {
 		return err
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, held, err := s.readyOrHeld(ctx, p, v.tasks)
 	if err != nil {
-		return fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
-	}
-	if held, err := s.d.hostsHold(ctx, p, ready); err != nil || held {
-		if held {
-			delete(s.stalled, p.Name)
-		}
 		return err
+	}
+	if held {
+		delete(s.stalled, p.Name)
+		return nil
 	}
 	open, err := s.stallAsked(ctx, p.Name)
 	if err != nil {
@@ -110,6 +108,16 @@ func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
 		return nil
 	}
 	return s.raiseStall(ctx, p, ready, s.d.Clock.Now().Sub(last))
+}
+
+// readyOrHeld returns the ready ones of tasks and whether their hosts hold every start.
+func (s *Timers) readyOrHeld(ctx context.Context, p config.Project, tasks []model.Task) ([]model.Task, bool, error) {
+	ready, err := s.d.Store.ReadyOf(ctx, tasks)
+	if err != nil {
+		return nil, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+	}
+	held, err := s.d.hostsHold(ctx, p, ready)
+	return ready, held, err
 }
 
 // stallAsked returns the project's open stalled-loop questions.

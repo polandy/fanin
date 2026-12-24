@@ -60,6 +60,19 @@ func (d *Deps) startHold(ctx context.Context, p config.Project, task model.Task)
 	return d.hostHold(at), nil
 }
 
+// startHolds is startHold for each of tasks.
+func (d *Deps) startHolds(ctx context.Context, p config.Project, tasks []model.Task) (map[model.TaskID]string, error) {
+	out := make(map[model.TaskID]string, len(tasks))
+	for _, t := range tasks {
+		why, err := d.startHold(ctx, p, t)
+		if err != nil {
+			return nil, err
+		}
+		out[t.ID] = why
+	}
+	return out, nil
+}
+
 // hostsHold reports whether a host holds the start of every queued task of tasks; without one the project's host
 // decides (RH-31).
 func (d *Deps) hostsHold(ctx context.Context, p config.Project, tasks []model.Task) (bool, error) {
