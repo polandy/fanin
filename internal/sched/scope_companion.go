@@ -189,7 +189,7 @@ func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run m
 		return err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		var facts *scope.CompanionFacts
 		var diffs map[model.TaskID][]string
 		at, ferr := s.d.onHostOf(ctx, p, run.TaskID)

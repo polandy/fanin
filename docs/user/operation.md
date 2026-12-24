@@ -896,6 +896,10 @@ question then, and `fanin why` names the wait. After a drain the short budgets
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
+A reported run whose agent is still seen at work (it is working, was answered in the pane, or has background work) is
+not asked about either: fanind looks again after another budget. The question comes once the agent has stopped or its
+status cannot be read.
+
 ## What makes a review not ready
 
 fanin's review answers "not ready" only for a real defect, in every project:

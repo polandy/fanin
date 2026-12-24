@@ -83,7 +83,7 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		}
 		outside := scope.Outside(task.AllowedPaths, res.WidenPaths)
 		if len(task.AllowedPaths) > 0 && len(outside) > 0 {
-			return s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyPush, run.ID), entryBlocked)
+			return s.widenOrAsk(ctx, p, run, outside, "", fmt.Sprintf(widenWhyPush, run.ID), entryBlocked)
 		}
 		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
 			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))

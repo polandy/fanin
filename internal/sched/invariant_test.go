@@ -127,6 +127,9 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 	case t.Kind == TimerForgeOutage:
 		// The timer starts a status read whose end is the progress (SCENARIOS GH-56).
 		return h.s.d.Outages == nil || len(h.s.outageReading) > 0
+	case t.Kind == TimerHeadRetry:
+		// The timer starts a head read whose end is the progress (SCENARIOS GH-104).
+		return h.s.heads.polls[t.TaskID]
 	case gateTimer(t.Kind):
 		// A read in flight reads again when it ends; a merge in flight reads nothing (SCENARIOS MG-11).
 		merging, err := h.s.hasLease(ctx, t.TaskID, model.LeaseMerge)

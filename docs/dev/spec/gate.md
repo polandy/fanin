@@ -465,6 +465,9 @@ A refusal raises one scope question (`sched.ScopeAskText`) with the files as `wi
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
+`Leave as is` covers only the head the question was about (`owner_questions.head`). When the PR has another head by then,
+that head goes through hygiene and the scope check first (`headTurn`), so `fanin/scope` is posted on it and the owner is
+asked again when its files are outside (SC-6).
 
 The owner's note for the next run (OA-100..OA-102): `fanin answer --note` and `fanin task resume --note` append an
 `owner_note` event (detail: the trimmed note) in the transaction that queues the task, and refuse where the task is
