@@ -34,6 +34,8 @@ type fakeWipForge struct {
 	headErr error
 	openErr error
 	deleted []string
+	// openReads counts the OpenHeads calls.
+	openReads int
 }
 
 func (f *fakeWipForge) WipHeads(context.Context, config.Project) ([]string, error) {
@@ -47,6 +49,7 @@ func (f *fakeWipForge) OpenHeads(context.Context, config.Project) ([]string, err
 	offLoop("WipBranches.OpenHeads")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.openReads++
 	return slices.Clone(f.open), f.openErr
 }
 
@@ -69,6 +72,12 @@ func (f *fakeWipForge) deletes() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.deleted)
+}
+
+func (f *fakeWipForge) reads() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.openReads
 }
 
 func (f *fakeWipForge) set(change func(*fakeWipForge)) {
@@ -294,5 +303,36 @@ func TestSweepWipBranch(t *testing.T) {
 		if got := len(f.deletes()); got != ReapPerPass+2 {
 			t.Errorf("deletes after the second pass = %d, want %d", got, ReapPerPass+2)
 		}
+	})
+
+	t.Run("SW-21_no_due_branch_reads_no_open_pr_list", func(t *testing.T) {
+		h, f := newWip(t, swWipA1)
+		f.heads = []string{swWipA1}
+		h.addTask(model.Task{ID: "a1", State: model.TaskPaused})
+		start(h)
+		wantDeleted(t, f)
+		if got := f.reads(); got != 0 {
+			t.Errorf("open PR reads with no due branch = %d, want 0", got)
+		}
+		f.set(func(f *fakeWipForge) { f.heads = append(f.heads, swWipM1) })
+		pass(h)
+		wantDeleted(t, f, swWipM1)
+		if got := f.reads(); got != 1 {
+			t.Errorf("open PR reads with one due branch = %d, want 1", got)
+		}
+	})
+
+	t.Run("SW-21_open_pr_branches_do_not_use_up_the_pass", func(t *testing.T) {
+		h, f := newWip(t)
+		f.heads = nil
+		for i := range ReapPerPass {
+			id := model.TaskID(fmt.Sprintf("c%02d", i))
+			h.addTask(model.Task{ID: id, State: model.TaskCanceled})
+			f.heads = append(f.heads, WipBranchPrefix+string(id))
+		}
+		f.open = slices.Clone(f.heads)
+		f.heads = append(f.heads, swWipM1) // last, so a limit applied first would cut it
+		start(h)
+		wantDeleted(t, f, swWipM1)
 	})
 }
