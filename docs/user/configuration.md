@@ -235,7 +235,7 @@ orchestrator agent. The hosts are read through `hc`, so each needs an entry in `
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
 project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
-every task still starts on the first host of the list, even if that host does not state what the task needs.
+every task's first run starts on the first host of the list, even if that host does not state what the task needs.
 Choosing a host by need and load is not built yet.
 
 `os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
@@ -441,6 +441,20 @@ review_screenshot_check: screenshots   # the check's name on the PR
 fanind reviews each PR head once, after its checks are green. After a fix push on a not-ready review, it reviews
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
+
+### The host a task keeps
+
+A task keeps the host of its first run until `fanind` has removed its worktree and local branch there, which it does
+once the task is done or canceled. Every later run of the task (a fix round, a handover, a resume) goes to that host,
+also after you reorder `hosts` or change `host`; the change applies to tasks that have not started yet. A new task
+that continues a branch starts on the host whose worktree has that branch.
+
+A queued task that waits with `host <H> is not configured` keeps a host that is no longer in `hosts.yaml`. `fanind`
+does not move it, since its work is in the worktree there. Either:
+
+- add `<H>` to `hosts.yaml` again, list it in `hosts` of a project and restart `fanind`; the task goes on by itself; or
+- give up the work on `<H>`: `fanin task cancel <task>` and queue the task again without its branch. The new task
+  starts on the first host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
 
 ## Verify run
 
@@ -673,7 +687,7 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. Every start goes to the first. All hosts share `path` and `worktree_dir` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. A task's first start goes to the first; a started task [keeps its host](#the-host-a-task-keeps). All hosts share `path` and `worktree_dir` |
 | `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; do not set both |
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |

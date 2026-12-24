@@ -187,3 +187,12 @@ The self-deploy record, the drift it shows and the deploy drain.
 **DP-24**
 - A state directory that cannot hold the lock file is an error naming the path; no record is written without the lock.
 - Source: owner task fanin-1367. Test: `internal/deploy/lock_test.go`. Mark: CHANGES (new).
+
+**DP-25**
+- Given: a process drain or a deploy drain during a deploy.
+- Then: a task whose next step the drain refuses is not asked about (WD-34). A deploy drain holds worker starts only,
+  so it holds the `queued_blocked` budget until its deadline (DP-18); past it the budget counts as before. `fanin
+  why` of a queued task with no other reason answers `hold` and
+  names the deploy.
+- Source: owner task fanin-1585. Test: `internal/sched/state_budget_hold_test.go`, `internal/api/why_test.go`,
+  `internal/api/why_route_test.go`. Mark: NEW.

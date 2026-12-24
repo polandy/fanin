@@ -40,7 +40,7 @@ func TestPushGuardInADrain(t *testing.T) {
 		svc, err := verify.New(verify.Deps{Config: config.Config{Projects: []config.Project{{Name: testProject,
 			Base: testBase, Verify: []config.VerifyStep{{Name: stepUnit, Run: "make test"}}}}},
 			Runs: verifyRuns{r.runs}, Runner: steps, Clock: clock.NewManual(time.Time{}), Leases: verify.NewLeases(),
-			InFlight: ds, Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+			InFlight: ds, OnHost: onHost, Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
 				return testTree, true, nil
 			}})
 		if err != nil {

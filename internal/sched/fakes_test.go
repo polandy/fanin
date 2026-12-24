@@ -164,6 +164,10 @@ func (f *fakeRuntime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan 
 				if !ok {
 					return
 				}
+				if ctx.Err() != nil { // the select may take ev after a stop; it belongs to the next observer
+					go func() { in <- ev }()
+					return
+				}
 				select {
 				case out <- ev:
 				case <-ctx.Done():
@@ -236,13 +240,14 @@ type fakeUnpushed struct {
 	commits  []string
 	err      error
 	branches []string
+	hosts    []string // the project's host of each call
 }
 
-func (f *fakeUnpushed) Unpushed(_ context.Context, _ config.Project, branch string) ([]string, error) {
+func (f *fakeUnpushed) Unpushed(_ context.Context, p config.Project, branch string) ([]string, error) {
 	offLoop("Unpushed.Unpushed")
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.branches = append(f.branches, branch)
+	f.branches, f.hosts = append(f.branches, branch), append(f.hosts, p.Host)
 	return f.commits, f.err
 }
 

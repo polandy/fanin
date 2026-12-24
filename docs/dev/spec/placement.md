@@ -1,13 +1,15 @@
 # Load-aware placement
 
-Status: built are the config side (hosts, labels, needs) and the load reading with its transport
-([ADR-0034](../adr/0034-own-load-probe.md)). Nothing judges a reading or holds a start: every start goes to the first
-host of a project's list ([concept](../concepts/load-placement.md)). Scenarios: [`LD`](../scenarios/LD-load-placement.md).
+Status: built are the config side (hosts, labels, needs), the load reading with its transport
+([ADR-0034](../adr/0034-own-load-probe.md)) and the judge ([the rule](#the-rule)), a pure function. Nothing calls the
+judge yet, so no start is held or ordered by load: a task's first start goes to the first host of its project's list,
+and the task then keeps it ([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
+[`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
 
 `hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
-the home, where every start goes. `path` and `worktree_dir` are the same on every host.
+the home, where a task's first start goes. `path` and `worktree_dir` are the same on every host.
 
 ## Labels
 
@@ -22,8 +24,8 @@ characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `lo
 A task's needs are the union of its own needs (none until `task add` takes them), the project's `needs` and the
 needs of every `needs_rules` entry whose label the task carries (`config.Project.TaskNeeds`).
 
-Today needs are only checked when the config is loaded. No start is filtered by them: every task starts on the home,
-whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
+Today needs are only checked when the config is loaded. No start is filtered by them: every task's first run
+starts on the home, whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
 has every needed label, a hard filter that no priority, fix lane or start now passes, and a task without needs may
 start on every host of its project.
 
@@ -57,6 +59,106 @@ A field it cannot read is absent, never zero.
 
 `fanin host-probe` prints the reading as `load` ([remote hosts](remote-hosts.md#the-load-in-the-probe-answer)).
 `fanind` keeps the newest reading of each remote host in memory. `local` is not read yet.
+
+## The rule
+
+`internal/hostload` judges a host from what the caller passes in (`hostload.Load`): its last readings, the live workers
+of all projects on it, `max_workers`, the disk paths and its recent starts. It does no I/O and has no clock and no
+store. A host is `room`, `full` or `unknown`. All numbers are constants of the package; there is no config key for them.
+
+| Measure | Full | Room again | Kind | Why |
+|---|---|---|---|---|
+| `workers`: live workers | at `max_workers` | below it | hard | exact and without delay; the caller passes the sum of `max_parallel` of the host's projects when no `max_workers` is set |
+| `disk`: free space of `workdir` and each `worktree_dir` | below 10 GiB or 5 % | above 15 GiB and 8 % | hard | a full disk breaks every running worker, not only the new one |
+| `memory`: available memory after the charge | below 4 GiB or 10 %; macOS also at pressure `warn` | above 6 GiB and 15 %, pressure `normal` | soft; hard below 5 % or at pressure `critical` | a worker with its builds and tests needs a few GiB; below that the kernel kills something |
+| `load`: `load1 / cores` after the charge | at 1.0 | at 0.7 | soft | at 1.0 every core has work waiting; more workers only make each one slower |
+| `swap`: swap-out rate | over 1 MiB/s in two readings in a row | none in two readings in a row | soft | used swap is harmless; swap being written means memory is short now |
+
+CPU busy and pressure stall are shown only, never judged: CPU busy stops at 100 % and cannot tell 1x from 3x overload,
+and pressure stall is not available everywhere.
+
+### The verdict
+
+`Load.Judge` gives the state of the host, `Load.Admit` the answer for one start. Each verdict carries the measure, the
+value, the limit, the unit and whether the limit is hard or soft; a disk verdict also names its path.
+
+- When several measures hold, a hard limit decides before an unknown, and an unknown before a soft limit. Within one
+  kind the order is workers, disk, memory, load, swap.
+- The limit is the upper one while the value is over it. A host that is still full below it shows the lower limit, the
+  one it must get under.
+- `room` shows the charged load per core against 1.0, the number that hosts are compared by.
+- A pressure is the number 0 (`normal`), 1 (`warn`) or 2 (`critical`).
+
+### Hysteresis
+
+- One reading over the upper limit makes a measure full at once (swap: two in a row). It has room again only after two
+  readings in a row (60 s) under the lower limit. A value between the limits changes nothing, so a host whose first
+  reading is there has room.
+- The state is kept per host and measure in a value (`hostload.State`) that `Load.Observe` returns and the caller
+  stores. It is not persisted: after a restart every host is `unknown` until its first reading.
+- "In a row" ends at a reading without the field and at a gap of more than 90 s. A reading not newer than the last one is
+  ignored. Neither a gap nor a missing field clears a full measure.
+- The swap-out rate is the growth of the counter over the time since it was last read. The first counter gives no rate
+  and holds nothing.
+
+### Unknown
+
+A host is `unknown`, with a reason, when
+
+- it has given no reading yet, or the last one is older than 3 probes (90 s);
+- the last reading lacks a judged field: `cores` (or it is 0), `load1`, `memory_available`, `memory_total` (or it is 0),
+  `swap_out`, one of the judged disk paths, and on macOS `memory_pressure`;
+- the `swap_out` counter went backwards, as after a reboot: there is no rate, never a negative one. The next reading
+  has one again.
+
+`unknown` is never `room`. It holds ordinary starts, and a priority start passes it like a soft limit, but not a hard
+limit that can still be judged: the live workers always, disk and memory when a reading that is not stale has them. A
+measure the last reading lacks is not judged by an older value. A measure with several inputs (the disk paths; memory
+and the macOS pressure) is judged by those that are there: when one of them is over a hard limit, or a full disk is not
+yet over its room limits, the measure is full, not `unknown`, although another input is missing.
+
+All this is about the load reading: a host that is not `up` takes no start of any class
+([remote hosts](remote-hosts.md)).
+
+### Settling
+
+A start is unsettled for 3 min, three time constants of the 1-minute load, which then shows 95 % of the worker. Each
+unsettled start is charged 2 cores and 4 GiB on top of the reading. A reading is judged with the charge of the starts
+unsettled at that time. A new start is allowed only while the charge that includes it stays inside the upper limits:
+`(load1 + 2 x (unsettled + 1)) / cores < 1.0`, and the memory left is not below 4 GiB or 10 %.
+
+An idle 16-core host with enough memory takes 7 starts in one pass and then waits. An idle 2-core host, or one with less
+than 8 GiB available, never takes an ordinary start, only priority ones. That is intended.
+
+A held start can meet a host whose own state is `room`: only the charge of that start is too much. The host's state then
+does not change.
+
+### Classes
+
+| Class | Starts | Hard limit | Soft limit or unknown |
+|---|---|---|---|
+| `ordinary` | all others | holds | holds |
+| `priority` | the fix lane, `high`, a handover's fresh run | holds | passes, one per host in 3 min |
+| `start_now` | the owner's start now | passes `max_workers` (CH-63), held by the others | passes, shares the one pass |
+
+Only a start that went past a soft limit or an unknown uses up the pass; a priority start on a host with room does not.
+After a restart it is not known whether a young priority run was a pass: the caller counts it as one.
+
+### Order of the waiters
+
+When several projects wait for one host's free slot, `hostload.Offers` gives the order:
+
+1. Each project offers exactly one task: its fix-lane task, else the one its own pick order puts first.
+2. The fix lane goes first, then projects with rank `top`, then rank `normal`.
+3. Within each of these the offered task that has waited longest goes first, then the project name decides.
+
+Rank reserves nothing: when no top project has an offer, a normal project gets the slot. A `low` task of a top project
+starts before a `high` task of a normal one.
+
+### Choice among hosts
+
+`hostload.Choose` picks among the hosts an ordinary start may go to: the lowest charged load per core; among the hosts
+within 0.1 of that lowest the fewest live workers; then the order of the list given.
 
 ## Not in this concept
 

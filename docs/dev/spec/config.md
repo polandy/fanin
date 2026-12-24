@@ -152,7 +152,7 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `hosts` | list of names | required, or `host` | the hosts the project may use, `local` or names of `hosts.yaml`, at least one, no duplicates; the first is the home, where every start goes; restart-only |
+| `hosts` | list of names | required, or `host` | the hosts the project may use, `local` or names of `hosts.yaml`, at least one, no duplicates; the first is the home, where a task's first start goes ([kept host](kept-host.md)); restart-only |
 | `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; both keys together are refused (`host-or-hosts`); restart-only |
 | `needs` | list of label names | none | what every task of the project needs of a host ([placement](placement.md#needs)); live |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task that carries `label`; both keys required; live |
