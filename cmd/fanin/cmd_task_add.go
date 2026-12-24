@@ -25,7 +25,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	planText := fs.String("plan", "", "goal or concrete plan to plan into tasks")
 	mdl := fs.String("model", "", "worker model")
 	worker := fs.String("worker", "", "worker kind")
-	fs.Var(&after, "after", "task that must be done first (repeatable)")
+	fs.Var(&after, "after", "task ID this one waits for, of any project; add @verified to wait for its check after the merge")
 	var allow listFlag
 	fs.Var(&allow, "allow", `repo-relative path or glob the task may change (repeatable); escape a literal bracket as \[id\]`)
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")

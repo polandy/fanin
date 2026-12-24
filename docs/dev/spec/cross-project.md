@@ -25,10 +25,10 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
   suffix; `Task.AfterDeployed` and `Task.LevelOf(id)` sit beside `AfterVerified`, and deployed implies verified
   (not built, task 12).
 - `task add` accepts an after task of another project, on the CLI, the web API and the owner and queue MCP
-  (not built, task 05). `task edit` does too; the queue token may edit only the tasks it queued itself
+  (XP-1). `task edit` does too; the queue token may edit only the tasks it queued itself
   (not built, task 08).
 - A planner's plan still waits only on its own project (holds today); the planner prompt says that the owner can make
-  the whole plan wait for a task of another project (not built, task 05). The owner puts such a wait on the plan task.
+  the whole plan wait for a task of another project (not built). The owner puts such a wait on the plan task.
 - A chain file stays one project's chain; a wait on another project is added to a line with `task edit`
   (not built, task 08).
 - Workers cannot queue tasks, so they add no such wait (holds today). The waits fanind adds itself (reserve wait,
@@ -38,7 +38,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
   `note: quill-4 starts when fanin-12 is merged; fanind may not run it yet. Write fanin-12@deployed to wait for the deploy.`
   The web picker preselects "Deployed" for that project (not built, task 22).
 - The text check (IN-6) also refuses a text that names, after a trigger word, the ID of an open task of another
-  project without the wait. Titles stay a match within one project (not built, task 05).
+  project without the wait. Titles stay a match within one project (XP-4). It runs for every task `intake.Queue` creates, not
+  for `task edit`.
 
 ## Levels
 
@@ -50,7 +51,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 
 - **A level that can never be met is refused at add and edit, with the way out** (`Write <id>.`): `@verified` on a
   project without `post_merge_hook`, on a task that ends without a merge (an analysis) or on an archived task. This
-  also holds inside one project (not built, tasks 05 and 08).
+  also holds inside one project (`task add`: XP-7; `task edit` not built, task 08). `task add` also refuses, at every
+  level, a wait that ends in an archived canceled task without a replacement (XP-7b).
 - `@deployed` is refused until it can be met (not built, task 12). Then it is refused for a task of a project fanin does
   not deploy, without `self_deploy`, and for a deployed project without `post_merge_hook` (not built, task 16):
   `after "harbor-3@deployed": fanin deploys only project fanin (self_deploy.project). For harbor write harbor-3@verified (its post-merge hook passed) or harbor-3 (merged).`
@@ -135,7 +137,7 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 | C12 | B's project removed from the config | a reload is refused: `409: project fanin: quill-4 (quill) waits for fanin-12; remove the wait or finish it first`. After a restart with such a config A is stuck: remove the wait or cancel | the caller of the reload, else the owner | not built, tasks 17 and 06 |
 | C13 | A's own project paused or held | unchanged: the wait is named first; when met, A's own reason shows | nobody | holds today |
 | C14 | B in the backlog | stuck: "Leave it; I will queue it", "Remove the wait", "Cancel" | the owner | not built, task 06 |
-| C15 | A waits at verified or deployed and B ended without a hook | refused at add and edit where known then; later stuck: "Wait for merged instead" (recommended), "Remove the wait", "Cancel" | the owner | not built, tasks 05 and 06 |
+| C15 | A waits at verified or deployed and B ended without a hook | refused at add (XP-7) and edit where known then; later stuck: "Wait for merged instead" (recommended), "Remove the wait", "Cancel" | the owner | add built; not built, tasks 08 and 06 |
 | C16 | B merged, its check after the merge failed | stuck; A asks nothing while the failed hook has an open item of its own, else as C15 | the owner | not built, task 06 |
 | C17 | B is on a circle (old data) | stuck: "Remove the wait", "Cancel" | the owner | sentence built; the question not built, task 06 |
 
@@ -209,7 +211,7 @@ No new route and no schema change for the edge. `POST /api/v1/tasks` and `PATCH 
 | `GET /api/v1/tasks/{id}` | `waited_by[]`: `{task, project, title, level}` | not built, task 15 |
 | inbox items | `blocks` counts every project; `blocks_projects[]` | not built, task 25 |
 | confirmation effects | each effect task carries its project | the lines are built (`owner.CancelEffects`, XP-43); no route carries them yet (UT-16) |
-| errors | 400 with the sentences of "The edge", "Levels" and "Cycles"; 409 for the refused reload | not built, tasks 05, 08, 16 and 17 |
+| errors | 400 with the sentences of "The edge", "Levels" and "Cycles"; 409 for the refused reload | `task add` built (XP-5, XP-7); not built, tasks 08, 16 and 17 |
 
 - `fanin why` adds one line per wait and "tasks that wait for <id>"; `task list` and `status` show
   `after <id>@<level> (<project>)` (not built, task 18).

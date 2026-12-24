@@ -20,7 +20,7 @@ const ListLimit = 1000
 
 const (
 	viewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup"
-	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
+	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 	typeCheckRun      = "CheckRun"
 	typeStatusContext = "StatusContext"
@@ -56,6 +56,7 @@ type prJSON struct {
 	HeadRefName string      `json:"headRefName"`
 	HeadRefOid  string      `json:"headRefOid"`
 	BaseRefName string      `json:"baseRefName"`
+	IsCrossRepo bool        `json:"isCrossRepository"`
 	Rollup      []checkJSON `json:"statusCheckRollup"`
 }
 
@@ -262,7 +263,7 @@ func convertPR(repo string, raw prJSON) (forge.PR, error) {
 	state, okState := oneOf(raw.State, prStates)
 	pr := forge.PR{
 		Repo: repo, Number: raw.Number, Title: raw.Title, Body: raw.Body, URL: raw.URL, State: state, Draft: raw.IsDraft,
-		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName,
+		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName, Fork: raw.IsCrossRepo,
 	}
 	if raw.Mergeable != "" {
 		m, ok := oneOf(raw.Mergeable, mergeables)
