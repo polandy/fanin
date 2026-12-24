@@ -307,7 +307,8 @@ These scenarios cover how a hung loop is detected and killed.
 **WD-30**
 - Given: an open task and the reconciliation pass (WD-8). A task's drivers are, in this order: an open owner question
   (`question`); a `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in
-  flight: a live store lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run
+  flight: a live store lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a verify of
+  the reported run (`verify`, WD-35); a drain the next step waits for (`drain`, WD-34); a live run
   that is starting, working or stalled whose pane is not gone (`run`); an armed timer of the task other than its
   `state_budget` watchdog and the stale ones the pass disarms, or a WD-16 repair waiting out its backoff (`timer`);
   a hold that stops a gating task's merge (`hold`); a green, ready PR waiting for the go (`go`); a queued task's open
@@ -367,3 +368,33 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: owner task fanin-1078 (several identical "re-run the CI run" questions on one evening of saturated
   runners; a pr task in `gate_read` for 4h23m on 2026-12-20 while its CI ran and restarted after each merge to
   main). Test: `internal/sched/state_budget_ci_test.go`, `internal/gate/backlog_test.go`. Mark: NEW.
+
+**WD-34**
+- Given: a drain (`fanin drain`, a stop, or a deploy drain) and a task whose next step the drain refuses.
+- Then: its state budget does not count: no `budget_exceeded` and no `budget` question, and
+  `fanin_state_budget_held_total{cause="drain"}` counts the look. Work that goes on in the drain (a gate read outside
+  a stop, a running CI, a worker) keeps its budget. After a process drain that ended inside `drain_timeout`, also by
+  a restart, the budget starts anew; past `drain_timeout` it counts as before. The reported run has the driver
+  `drain`, `fanin why` answers `hold` and names the deploy, and no `stalled` question or `fix_blocked` is raised while a drain holds
+  worker starts.
+- Source: owner task fanin-1585 (2026-12-23: a run reported one minute into the wait for a deploy and the owner was
+  asked about its budget). Test: `internal/sched/state_budget_hold_test.go` (`TestStateBudgetDrain`,
+  `TestDriverWaits`), `internal/sched/fix_block_test.go` (`TestFixBlockedInDrain`), `internal/api/why_test.go`,
+  `internal/api/why_route_test.go`. Mark: NEW.
+
+**WD-35**
+- Given: a running task whose latest run reported while fanind's verify of that run is in flight.
+- Then: the `reported` budget does not count and the task has the driver `verify`; `fanin why` answers `lease` and names the verify.
+  Once the call ends, a budget that was
+  due while it ran starts anew from the last look that held it; one not yet due keeps its old due time. A verify still in flight `push_verify_timeout` after the report counts
+  from the report, so the owner is asked.
+- Source: owner task fanin-1585 (2026-12-23: "no driver on 2 passes" and a budget question for a run in
+  `drain.verifying`). Test: `internal/sched/state_budget_hold_test.go` (`TestStateBudgetVerify`, `TestDriverWaits`),
+  `internal/api/why_route_test.go`. Mark: NEW.
+
+**WD-36**
+- Given: a gating task with a red verdict whose fix round waits for a worker slot (CH-10).
+- Then: the `ci_pending` budget does not count and no question is asked; `fanin why` answers `no_slot` and names the
+  running tasks that hold the slots. A CI run that does not finish (verdict pending) keeps its budget.
+- Source: owner task fanin-1585 (2026-12-23: the owner was asked to re-run a finished, red CI). Test:
+  `internal/sched/state_budget_hold_test.go` (`TestStateBudgetSlotWait`), `internal/api/why_route_test.go`. Mark: NEW.
