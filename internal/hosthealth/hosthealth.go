@@ -70,6 +70,8 @@ type Host struct {
 	// FaninPath is the fanin CLI on the host, Port the loopback port of the reverse tunnel there.
 	FaninPath string
 	Port      int
+	// ControlPath is the host's shared ssh socket, empty without control_master (RH-3).
+	ControlPath string
 }
 
 // Change is one state change of a host.
@@ -214,7 +216,7 @@ func (m *Monitor) record(ctx context.Context, host string, from, to model.HostSt
 // probe asks h once and judges the answer; every state but up has a cause.
 func (m *Monitor) probe(ctx context.Context, h Host, tunnels Tunnels) (model.HostState, error) {
 	url := "http://" + net.JoinHostPort(loopback, strconv.Itoa(h.Port))
-	r := sshexec.New(m.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address})
+	r := sshexec.New(m.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address, ControlPath: h.ControlPath})
 	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{h.FaninPath, Command, "--" + FlagURL, url}, Timeout: ProbeTimeout})
 	if err != nil {
 		return model.HostUnreachable, fmt.Errorf("probe host %s: %w; check its ssh access and that %s has the %s command",

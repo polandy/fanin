@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -32,7 +32,7 @@ runs:
   as a local run would.
 - `control_master: true` reuses one connection per host: the socket is `<state>/ssh/<host>.sock` (directory 0700),
   `ControlPersist` is `SSHControlPersist` (10 min). A stale socket is ssh's to replace; the runner never deletes it.
-  The tunnel probe shares it; the tunnel itself keeps a connection of its own, and so does git over ssh
+  The tunnel probe and the health probe share it; the tunnel itself keeps a connection of its own, and so does git over ssh
   (`GIT_SSH_COMMAND`).
 - A remote program that is missing (exit 127) is `runtime.ErrProgramMissing`, naming the host and `fanin_path`.
 

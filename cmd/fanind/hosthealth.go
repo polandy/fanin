@@ -15,7 +15,8 @@ import (
 func healthHosts(cfg config.Config) []hosthealth.Host {
 	var out []hosthealth.Host
 	for _, h := range tunnelHosts(cfg) {
-		out = append(out, hosthealth.Host{Name: h.Name, Address: h.Address, Port: h.Port, FaninPath: cfg.Hosts[h.Name].FaninPath})
+		out = append(out, hosthealth.Host{Name: h.Name, Address: h.Address, Port: h.Port, FaninPath: cfg.Hosts[h.Name].FaninPath,
+			ControlPath: h.ControlPath})
 	}
 	return out
 }

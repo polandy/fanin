@@ -17,7 +17,7 @@ and `git` on PATH in the integration tests.
 **RH-3**
 - With `control_master: true` the argv carries `ControlMaster=auto`, `ControlPath=<state>/ssh/<host>.sock` and
   `ControlPersist=10m`; without it none of the three.
-- Source: —. Test: `internal/runtime/sshexec` `TestRH3ControlMaster`; `internal/config` `TestControlMasterKeyRH3`; `internal/hosttunnel` `TestRH3ProbeSharesTheControlConnection`; `cmd/fanind` `TestControlPathFollowsTheHostKeyRH3`. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH3ControlMaster`; `internal/config` `TestControlMasterKeyRH3`; `internal/hosttunnel` `TestRH3ProbeSharesTheControlConnection`; `internal/hosthealth` `TestRH3HealthProbeSharesTheControlConnection`; `cmd/fanind` `TestControlPathFollowsTheHostKeyRH3`. Mark: CHANGES (new).
 
 **RH-4**
 - `Cmd.Dir` and `Cmd.Env` reach the remote command as `cd <dir> &&` and `env K=V`, and `Cmd.Stdin` is passed
