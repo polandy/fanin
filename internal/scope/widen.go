@@ -41,10 +41,10 @@ const (
 	// cannot read (SCENARIOS SC-38, SC-44).
 	RefusedUnreadable Refusal = "another open task holds a path, and the review result, base tree, owner-path " +
 		"list or branch diff that could allow it is unreadable"
-	// RefusedSerialHolder replaces RefusedOtherTask in a serial_parallel disjoint project: the owner decides, and
-	// no task is replaced (SCENARIOS CH-62).
+	// RefusedSerialHolder replaces RefusedOtherTask in a serial_parallel disjoint or optimistic project: the owner
+	// decides, and no task is replaced (SCENARIOS CH-62, CH-93).
 	RefusedSerialHolder Refusal = "a path is in the allowed_paths of another open task of this serial project " +
-		"(serial_parallel: disjoint)"
+		"(serial_parallel: disjoint or optimistic)"
 )
 
 // WidenFacts is what CheckWiden decides on.

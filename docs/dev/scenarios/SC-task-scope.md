@@ -338,7 +338,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `internal/config/` that asks, by a scope question, a refused push or a red `fanin/scope`, for an exact schema file a
   started task holds ([spec](../spec/gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)).
 - Then: fanind widens the task itself (SC-4) with one decision that names the rule; the holder keeps its
-  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint`. A
+  `allowed_paths` and gains no `after`, and no replacement (SC-14) is tried, also under `serial_parallel: disjoint` and
+  `optimistic`. A
   file the task came to own while fanind read the base passes without a second widening or decision, also when that
   read failed: the question is answered, a blocked worker nudged on. A `when` that matches nothing the
   task owns, or one held file without a rule, is refused as before; a protected, guard or workflow file in the request
@@ -385,7 +386,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Then: fanind widens the task (SC-4) and answers the question as `fanin`, with one decision that names the files; the
   holder keeps its `allowed_paths` and gains no `after`. A request that holds a glob or directory, a covering task that
-  is paused without ever having started, and a `serial_parallel: disjoint` project (CH-62) refuse as before.
+  is paused without ever having started, and a serial project with `serial_parallel: disjoint` or `optimistic`
+  (CH-62, CH-93) refuse as before.
 - Source: owner task fanin-1680 (2026-12-24: 70 of 110 scope questions in three days met a started task's glob). Test:
   `internal/scope/companion_test.go`, `internal/owner/auto_widen_test.go`, `internal/sched/scope_broad_holder_test.go`.
   Mark: CHANGES (C-LOOP).

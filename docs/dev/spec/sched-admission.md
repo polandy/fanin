@@ -60,6 +60,25 @@ owner like any other refused widening (a scope question, or the worker's questio
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
 owner's call and widens as before; a task queued meanwhile is then judged against the widened list.
 
+#### Any task beside the holders (CH-91 to CH-94)
+
+`serial_parallel: optimistic` (read only with `serial: true`) lets a serial project run up to `max_parallel` tasks
+through their merge whatever files they touch. `limits(p)` sets `model.Limits.Optimistic` and `Slots`; the holders
+are those of `serial` (a live run or an open PR, parked or not, until merge, cancel or end), and `model.Admit` admits a
+ready task while fewer than `max_parallel` of them hold the project. `allowed_paths` play no part: a task without them
+is admitted like any other. `max_active_prs` and `max_parked_prs` stay out of it, as under `disjoint`. A refusal is the
+serial `SkipActivePR` skip with `Holders` and `Optimistic` (reason `waits (serial project: <n> tasks hold it,
+max_parallel reached)`, text `waits on <task>: serial project, <n> tasks hold it, max_parallel reached`); the next step
+after a holder's merge or cancel starts the next task. Fix lane, plan tasks and a holder's continuation pass as in
+CH-58, stack partners as in CH-79, and the pick order is unchanged: the overlap rank (CH-41) still puts a task that meets an active PR's
+changed file behind the others. An unreadable holder run fails the step and starts nothing.
+
+Two tasks that change the same file meet at the merge, not at the start: the merge lock stays serial, the later PR
+takes the base in (GD-9, MG-7) and its review must be newer than that head. The scope rule is that of `disjoint`: a
+widening into another holder's `allowed_paths` is `scope.RefusedSerialHolder`, an owner question and never a
+replacement (CH-93), and companions still widen (SC-37, SC-38). `config validate` refuses `optimistic` without
+`serial: true` and with `max_parallel` below 2 (rule `optimistic`, CH-94).
+
 #### One task per lane (CH-64 to CH-69)
 
 `serial_parallel: lanes` (read only with `serial: true`) splits a serial project into the lanes of its `lanes`
@@ -80,7 +99,7 @@ through their merge` is the disjoint rule's and never names a lanes project's wa
 never a hold. The picker tries tasks in the usual order and skips a refused one, so the highest-priority ready task
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
 (CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task passes as in CH-58; a resumed
-holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
+holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a rule of `disjoint` and `optimistic`.
 A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
 `needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
 starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
@@ -165,7 +184,8 @@ that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
 serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths
-overlap no holder's or `serial_parallel: lanes` one of a free lane (see [Serial projects](#serial-projects-ch-58-ch-59)).
+overlap no holder's, `serial_parallel: lanes` one of a free lane or `serial_parallel: optimistic` any one while fewer
+than `max_parallel` hold it (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`

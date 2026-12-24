@@ -243,8 +243,11 @@ func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
 func TestScopeStartedHolderRefusals(t *testing.T) {
 	ownerPaths := widenConfig()
 	ownerPaths.Projects[0].Gate.OwnerPathsFile = ownerList
-	serial := widenConfig()
-	serial.Projects[0].Serial, serial.Projects[0].SerialParallel = true, config.SerialParallelDisjoint
+	serial := func(parallel string) config.Config {
+		cfg := widenConfig()
+		cfg.Projects[0].Serial, cfg.Projects[0].SerialParallel = true, parallel
+		return cfg
+	}
 	cases := []struct {
 		name string
 		cfg  config.Config
@@ -265,8 +268,10 @@ func TestScopeStartedHolderRefusals(t *testing.T) {
 			func(_ *mergeRig, w *diffBranchWork) { w.body = "config/\n" }, scope.RefusedOwnerPath},
 		{"SC-41_a_glob_request_keeps_the_overlap_rule", widenConfig(), configGlob, "config/schema/", nil,
 			scope.RefusedOtherTask},
-		{"SC-41_a_disjoint_serial_project_keeps_its_refusal", serial, configGlob, globFile, nil,
-			scope.RefusedSerialHolder},
+		{"SC-41_a_disjoint_serial_project_keeps_its_refusal", serial(config.SerialParallelDisjoint), configGlob,
+			globFile, nil, scope.RefusedSerialHolder},
+		{"SC-41_an_optimistic_serial_project_keeps_its_refusal", serial(config.SerialParallelOptimistic), configGlob,
+			globFile, nil, scope.RefusedSerialHolder},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+"_leaves_the_question_to_the_owner", func(t *testing.T) {

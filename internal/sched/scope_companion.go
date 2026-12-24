@@ -86,10 +86,10 @@ func companionFacts(ctx context.Context, clashes ClashChecks, branches BranchWor
 }
 
 // holderTrees lists the worktrees of the other started tasks that cover a file of files only by a glob or directory;
-// nil means holders are not weighed by their diff: a disjoint project (CH-62) or a path that is no exact file.
+// nil means holders are not weighed by their diff: a sideBySide project (CH-62, CH-93) or a path that is no exact file.
 func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.TaskID, files []string) (
 	map[model.TaskID]string, error) {
-	if disjoint(p) || slices.ContainsFunc(files, func(f string) bool { return !scope.ExactFile(f) }) {
+	if sideBySide(p) || slices.ContainsFunc(files, func(f string) bool { return !scope.ExactFile(f) }) {
 		return nil, nil
 	}
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)

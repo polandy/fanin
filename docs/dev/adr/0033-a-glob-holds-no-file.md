@@ -21,8 +21,8 @@ the owner, 70 of them for a path a started task covered, and the owner answered 
 ## Decision
 
 Option B, for a widening by exact files. The branch diff against the base is read at the time of the request, and a
-diff that cannot be read refuses the widening. A project with `serial_parallel: disjoint` keeps option A, since its
-admission rests on `allowed_paths` that do not overlap. The rules are in the
+diff that cannot be read refuses the widening. A serial project with `serial_parallel: disjoint` or
+`optimistic` keeps option A and its own refusal, as the owner decided for both (CH-62, CH-93). The rules are in the
 [gate spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45).
 
 ## Consequences

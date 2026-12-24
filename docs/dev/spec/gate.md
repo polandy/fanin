@@ -340,8 +340,8 @@ companion passes whatever the diff says, so it needs none.
 The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
 only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
 holds all it covers when the request holds a glob or directory, when the holder never started but does not wait
-either (paused without a run, or in the task's `after`), and in a `serial_parallel: disjoint` project
-(`scope.RefusedSerialHolder`, CH-62), whose admission rests on scopes that do not overlap.
+either (paused without a run, or in the task's `after`), and in a serial project with
+`serial_parallel: disjoint` or `optimistic`, which keeps its own refusal (`scope.RefusedSerialHolder`, CH-62, CH-93).
 
 On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision's reason names the files a glob
 covered. When both tasks come to edit the file, the later PR gets the merge conflict nudge.
@@ -374,8 +374,8 @@ caps run as for any other file. The rules (`scope.WidenFacts.TakenCompanions`), 
 
 `sched.autoWiden` first applies the rule without companions. On `scope.RefusedOtherTask` it reads the base tree
 (`ClashChecks.BaseFiles`, after a fetch) and the owner-path list on `origin/<base>` off the loop and weighs the request
-again, before any replacement can cancel the task and before the `serial_parallel: disjoint` refusal
-(`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
+again, before any replacement can cancel the task and before the refusal of `serial_parallel: disjoint` and
+`optimistic` (`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
 names each file with its rule. Files the task came to own during the read (a glob only when an entry covers all it may name) pass with no write but the question's
 answer, so a blocked worker is still nudged. Overlapping edits are left to the base sync and the conflict round.
 
