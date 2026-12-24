@@ -7,7 +7,9 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/scope"
 )
 
 // holderRig starts task a1 holding widenBase after b1 holding plainFiles: b1 waits on the paused z1 and stays
@@ -111,6 +113,73 @@ func TestScopeWidenOverQueuedHolder(t *testing.T) {
 		r.checkReplaced(plainFiles)
 		if got := r.task("b1").After; len(got) != 0 {
 			t.Errorf("b1 after = %v, want none", got)
+		}
+	})
+}
+
+// optimisticWidenConfig is widenConfig for a serial project with serial_parallel optimistic.
+func optimisticWidenConfig() config.Config {
+	cfg := widenConfig()
+	p := &cfg.Projects[0]
+	p.Serial, p.SerialParallel = true, config.SerialParallelOptimistic
+	return cfg
+}
+
+// checkHolderKept checks that b1, which holds files, still lives with its scope.
+func (r *mergeRig) checkHolderKept(files []string) {
+	r.t.Helper()
+	b1 := r.task("b1")
+	if b1.State.Terminal() || b1.SupersededBy != "" {
+		r.t.Errorf("b1 = %s superseded by %q, want it live and unreplaced", b1.State, b1.SupersededBy)
+	}
+	if d := cmp.Diff(files, b1.AllowedPaths); d != "" {
+		r.t.Errorf("b1 allowed_paths (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS CH-93
+func TestSerialOptimisticWiden(t *testing.T) {
+	t.Run("CH-93_a_push_refused_on_another_holders_paths_asks_the_owner_and_replaces_nothing", func(t *testing.T) {
+		r, run := replaceRig(t, optimisticWidenConfig(), plainFiles, nil)
+		r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision,
+			Text: pushRefusedText, WidenPaths: plainFiles})
+		r.until(func() bool {
+			return len(r.events("a1", model.EventQuestionAsked)) == 1 || r.task("a1").State.Terminal()
+		})
+		r.drained()
+		qs, err := r.st.TaskQuestions(t.Context(), "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) != 1 || qs[0].Answer != "" || !strings.Contains(qs[0].Question, string(scope.RefusedSerialHolder)) {
+			t.Errorf("questions = %+v, want one open question naming %q", qs, scope.RefusedSerialHolder)
+		}
+		r.checkNotReplaced(plainFiles)
+		r.checkHolderKept(plainFiles)
+	})
+
+	t.Run("CH-93_a_scope_question_on_another_holders_paths_stays_with_the_owner", func(t *testing.T) {
+		r, run := replaceRig(t, optimisticWidenConfig(), plainFiles, nil)
+		r.askScope(run, plainFiles)
+		r.drained()
+		qs, err := r.st.TaskQuestions(t.Context(), "a1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(qs) != 1 || qs[0].Answer != "" {
+			t.Errorf("questions = %+v, want the worker's question open for the owner", qs)
+		}
+		r.checkNotReplaced(plainFiles)
+		r.checkHolderKept(plainFiles)
+	})
+
+	t.Run("CH-93_a_widening_into_free_paths_still_widens", func(t *testing.T) {
+		r, run := replaceRig(t, optimisticWidenConfig(), []string{"other/"}, nil)
+		r.askScope(run, plainFiles)
+		r.untilWidenedOrReplaced()
+		r.drained()
+		if got := r.task("a1"); got.State.Terminal() || len(scope.Inside(got.AllowedPaths, plainFiles)) != len(plainFiles) {
+			t.Errorf("a1 %s allowed_paths = %v, want it live and widened by %v", got.State, got.AllowedPaths, plainFiles)
 		}
 	})
 }

@@ -251,7 +251,8 @@ and answer 410.
   next starts after its merge or cancel; with `serial_parallel: disjoint` a task whose `allowed_paths` overlap no
   holder's starts beside it, and an overlapping one shows `paths overlap <task>`; with `serial_parallel: lanes` one
   task per lane holds it, the highest-priority ready task of a free lane starts, and a task of a busy lane shows
-  `waits on <task>: lane <name> busy` (see Lanes below). The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
+  `waits on <task>: lane <name> busy` (see Lanes below); with `serial_parallel: optimistic` any task starts while fewer
+  than `max_parallel` tasks hold the project, and the next one shows `<n> tasks hold it, max_parallel reached`. The board and `fanin overview` tell a task that waits as planned (behind PR #n under `max_active_prs`, behind its
   after-task, a fix lane or a slot: it ends by itself) from a stuck one (no driver, a failed or canceled
   predecessor, an open question, a hold, a pause): `fanin overview` lists them in a `waiting as planned (n)` and a
   `stuck (n)` group, each naming the PR or task it waits behind, and the web queue shows the same two counts. You get one question only for a
@@ -1090,8 +1091,8 @@ Migration: an unauthenticated `GET` now answers 401. Give Prometheus a bearer to
 Without an `oidc` block the web UI cannot sign in unless a trusted proxy supplies the user; it then shows a notice.
 
 `GET /api/v1/snapshot` lists each project in `project_info`: host, forge, worker kind and runtime, `max_parallel`,
-`return_slots` (when set), `serial` (when on), `serial_parallel` (when `disjoint` or `lanes`, with `lanes` and
-`default_lane` for the latter), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
+`return_slots` (when set), `serial` (when on), `serial_parallel` (when `disjoint`, `lanes` or `optimistic`, with
+`lanes` and `default_lane` for `lanes`), `slots_used` (runs that work), `active_prs` and `parked_prs` (the PR lane, counted apart), whether it is paused, and its colour with `color_source` (`derived` or `override`). A project whose config cannot be
 read, or that left the config, keeps its entry with `error` saying why.
 
 ## Terminal client

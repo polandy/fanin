@@ -41,7 +41,7 @@ func projectInfo(src config.Source) api.ProjectResolver {
 		var parallel, defLane string
 		var lanes []string
 		switch {
-		case p.SerialParallel == config.SerialParallelDisjoint:
+		case p.SerialParallel == config.SerialParallelDisjoint, p.SerialParallel == config.SerialParallelOptimistic:
 			parallel = p.SerialParallel
 		case p.LanesOn():
 			parallel, lanes, defLane = p.SerialParallel, p.LaneNames(), p.DefaultLane()
