@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/runtime"
 )
 
 // errOriginMoved is a project whose origin named more than one repo since fanind started.
@@ -100,4 +103,23 @@ func (f *forges) UpdateBranch(ctx context.Context, p config.Project, pr int, hea
 		return "", err
 	}
 	return bs.UpdateBranch(ctx, repo, pr, head)
+}
+
+// repo reads owner/name from the origin of p's checkout, or of its mirror for a remote project (RH-8).
+func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
+	dir, err := f.originDir(p)
+	if err != nil {
+		return "", err
+	}
+	argv := []string{gitProgram, "-C", dir, "remote", "get-url", "origin"}
+	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
+	if err != nil {
+		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL", p.Name, dir, err)
+	}
+	repo, err := doctor.ParseRepo(strings.TrimSpace(string(res.Stdout)))
+	if err != nil {
+		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, dir, err)
+	}
+	f.origins.note(p.Name, repo)
+	return repo, nil
 }

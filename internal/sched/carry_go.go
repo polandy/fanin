@@ -31,6 +31,12 @@ type goCover struct {
 	findings []string
 }
 
+// forgetGo drops the go of task id and what its question asked about.
+func (s *Scheduler) forgetGo(id model.TaskID) {
+	delete(s.goHead, id)
+	delete(s.covers, id)
+}
+
 // ownerFindings are the reasons res needs the owner for; another head's go covers none that it was not asked with.
 func ownerFindings(res gate.Result) []string {
 	switch {
