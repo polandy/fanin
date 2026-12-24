@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 )
 
 // BlockersFence is the info string of the fenced block that lists a review's blockers as a JSON array (OC-23).
@@ -20,25 +21,24 @@ var (
 	blockerID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
 )
 
-// blockersInstruction tells a run the blocker block's shape and the owner's rule on late findings (OC-23, OC-25).
+// blockersInstruction tells a run the blocker block's shape and which finding belongs in it (OC-23, OC-73).
 var blockersInstruction = fmt.Sprintf("Before the verdict line, add one fenced block labelled `%s` with a JSON array "+
 	"of every blocker, each `{\"id\": <stable id such as B1, kept in later rounds>, \"class\": one of %v, "+
 	"\"impact\": one of %v, \"summary\": <one line>, \"evidence\": <file:line, a quoted project rule or a concrete failure>, "+
 	"\"acceptance\": <what makes it done>, \"status\": one of %v}`; `[]` when there are none. "+
 	"Classes: must-fix is a defect the worker fixes; follow-up is a real defect outside this PR, which does not block; "+
 	"owner-decision needs the owner; critical is security, data loss or access control. "+
-	"`impact` is required on a follow-up: wrong-behaviour is wrong behaviour for users, data-loss is loss of data, "+
-	"security is a security hole. fanin queues a task for a follow-up with an impact and none without one. Give any "+
-	"other blocker its impact too when it has one, and leave the field out when none fits. "+
-	"A nit, a wording or comment change, a refactoring wish, a missing nice-to-have test or a doc polish is never a "+
-	"blocker of any class: name it in the prose of the verdict or leave it out. A small thing the worker can still do "+
-	"in this PR goes there as well, without blocking. "+
-	"The verdict is Not ready exactly when a must-fix, critical, owner-decision or description blocker is open.\n",
-	BlockersFence, model.AllBlockerClasses, model.AllBlockerImpacts, model.AllBlockerStatuses)
+	"`impact` is the kind of the blocking rule below. A must-fix, critical or description blocker needs one; a finding "+
+	"that fits none is minor and stays out of this block. A follow-up needs one of %v; fanin queues a task for it "+
+	"then and none otherwise. "+
+	"The verdict is Not ready exactly when a must-fix, critical, owner-decision or description blocker is open. In the "+
+	"`%s` block, severity `%s` is for a finding that blocks, and only for one.\n\n%s\n\n%s\n",
+	BlockersFence, model.AllBlockerClasses, model.AllBlockingImpacts, model.AllBlockerStatuses, model.AllBlockerImpacts,
+	FindingsFence, model.SeverityBlocker, prompt.BlockingRule, prompt.BlockingRuleWins)
 
 // lateInstruction is the owner's rule for a blocker a delta review raises.
-const lateInstruction = "A new blocker is allowed only if it lies in the fix diff (set `\"in_fix_diff\": true`), " +
-	"is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); any other real defect is " +
+const lateInstruction = "A new blocker is allowed only if the blocking rule names its kind and it lies in the fix " +
+	"diff (set `\"in_fix_diff\": true`), is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); any other real defect is " +
 	"class follow-up with its impact, and anything less is left out.\n"
 
 // BlockersOnlyRound is the first review round whose prompt asks for blockers only (OC-48).
@@ -54,8 +54,8 @@ func blockersOnly(round int) string {
 		return ""
 	}
 	return fmt.Sprintf("\n%s this is review round %d of the PR. Report only what blocks the merge: a must-fix, "+
-		"critical, owner-decision or description blocker. Leave out every note that does not block. The one "+
-		"exception is a real defect outside this PR: put it into the `%s` block as class follow-up with its impact (one "+
+		"critical, owner-decision or description blocker. Leave out every minor finding, except a line this prompt "+
+		"asks you to name in the comment. The one other exception is a real defect outside this PR: put it into the `%s` block as class follow-up with its impact (one "+
 		"of %v); it does not make the review Not ready.\n",
 		BlockersOnlyNote, round, BlockersFence, model.AllBlockerImpacts)
 }
@@ -138,8 +138,8 @@ func checkBlocker(b model.Blocker) error {
 }
 
 // checkLedger says what is wrong with the blockers of a review of verdict against the ledger it was given: every
-// open ledger blocker must be named, and the verdict is Not ready exactly when a must-fix, critical or
-// owner-decision blocker is open.
+// open ledger blocker must be named, a new blocking one needs a kind of the blocking rule, and the verdict is Not
+// ready exactly when a must-fix, critical, owner-decision or description blocker is open.
 func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 	named := map[string]bool{}
 	standing := false
@@ -155,10 +155,15 @@ func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 			missing = append(missing, b.ID)
 		}
 	}
+	minor := withoutKind(blockers, ledger)
 	switch {
 	case len(missing) > 0:
 		return unreadableError{reason: fmt.Sprintf("leaves the open ledger blockers %v out of its blocker block; set "+
 			"each done or open", missing)}
+	case len(minor) > 0:
+		return unreadableError{reason: fmt.Sprintf("has the open blockers %v without an `impact` the blocking rule "+
+			"names, want one of %v; give each its impact, or when none fits it is minor: take it out of the block, name "+
+			"it in the comment and set the verdict by the blockers that remain", minor, model.AllBlockingImpacts)}
 	case verdict == NotReady && !standing:
 		return unreadableError{reason: "is Not ready without an open must-fix, critical, owner-decision or description blocker " +
 			"that has an id"}
@@ -166,6 +171,20 @@ func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 		return unreadableError{reason: "is Ready with an open must-fix, critical, owner-decision or description blocker"}
 	}
 	return nil
+}
+
+// withoutKind returns the IDs of the open blocking blockers whose impact is no kind of the blocking rule (OC-73).
+// Exempt are a blocker the ledger already holds, which may predate the rule, and fanind's own decision blocker.
+func withoutKind(blockers, ledger []model.Blocker) []string {
+	var ids []string
+	for _, b := range blockers {
+		known := b.ID == model.BlockerDecisionSpec ||
+			slices.ContainsFunc(ledger, func(l model.Blocker) bool { return l.ID == b.ID })
+		if b.Open() && b.Class.Blocking() && !b.Impact.Blocks() && !known {
+			ids = append(ids, b.ID)
+		}
+	}
+	return ids
 }
 
 // openLedger reports whether the ledger has an open blocker.

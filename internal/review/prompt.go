@@ -20,7 +20,8 @@ var routineRule = "Ask the owner nothing about a routine choice (design, UI, wor
 // TimingNotReady is the review's verdict on a fix that breaks prompt.TimingRule (SCENARIOS QL-40).
 const TimingNotReady = "A PR that fixes a failing or timing-dependent test is not ready when the fix only loosens " +
 	"timing instead of adding a seam the test asserts on, or when its description lacks a `" + prompt.RootCauseLabel +
-	"` section that names the cause rather than the symptom."
+	"` section that names the cause rather than the symptom. Such a finding is of the kind `" +
+	string(model.ImpactWeakenedGuard) + "`."
 
 // NumbersNotFollowUp tells the review that fanind checks the PR body's migration, ADR and scenario numbers against
 // the diff before the review, so a mismatch is never a follow-up task (SCENARIOS PH-20).

@@ -183,10 +183,11 @@ func (r *Reviewer) writeDecisionSpecs(ctx context.Context, b *strings.Builder, r
 	}
 	b.WriteString("Each decision a worker or the owner took belongs in the spec, concept or requirements document " +
 		"of the affected feature, changed in the same PR, and the section links it; a decision that changes nothing " +
-		"a spec states says \"no spec impact: <reason>\" instead. Name them in the verdict comment as a blocker " +
-		"and mark the PR not ready. Fanind computed this list; do not recompute it. For the decisions not listed, " +
-		"check that the linked spec change really states the chosen behaviour. A decision whose only link is a spec " +
-		"section the PR does not change, saying the spec already states it, stays a blocker: the worker moves it out " +
+		"a spec states says \"no spec impact: <reason>\" instead. Name them in the verdict comment as one open " +
+		"must-fix blocker with the id `" + decisionBlockerID + "` and mark the PR not ready: fanind requires this link itself, " +
+		"apart from the blocking rule, so the blocker needs no impact. Fanind computed this list; do not recompute it. For the decisions not listed, " +
+		"check that the linked spec change really states the chosen behaviour; a gap there is a minor finding. A decision whose only link is a spec " +
+		"section the PR does not change, saying the spec already states it, stays on this list: the worker moves it out " +
 		"of Decisions (self) as a note.\n")
 	return missing, nil
 }

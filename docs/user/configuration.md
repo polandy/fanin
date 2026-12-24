@@ -426,13 +426,13 @@ review_screenshot_hosts:            # default: raw.githubusercontent.com, github
   - github.com/user-attachments/    # host with a path prefix
 ```
 
-A URL that answers no image (not https, another host, not 200, no image content type, too big) becomes a review
-finding `screenshot <url>: <problem>` for the worker to fix in the PR body. The fetch sends no token, so an image
+A URL that answers no image (not https, another host, not 200, no image content type, too big) becomes a minor
+review finding `screenshot <url>: <problem>`; it does not make the review not ready. The fetch sends no token, so an image
 of a private repository answers 404.
 
 If a CI check fetches every image of the PR body itself, name it in `review_screenshot_check`. Green on the reviewed
 head, it proves the URLs the review sandbox could not fetch (another host, over the limit), and the review does not
-block on them. A red or missing check changes nothing.
+report them. A red or missing check changes nothing.
 
 ```yaml
 review_screenshot_check: screenshots   # the check's name on the PR
