@@ -24,6 +24,7 @@ const (
 	partLogin           = "claude auth status"
 	partDocker          = "'docker' 'info'"
 	nameSearchPath      = "PATH"
+	nameFaninPath       = "fanin_path"
 )
 
 // sshAnswers answers ssh calls by address and a part of the remote command line; everything else is the local fake.
@@ -240,9 +241,9 @@ func TestRH29RemoteHostRow(t *testing.T) {
 		want   []string
 	}{
 		{"RH-29_ssh", remoteAnswer{addr: addrA, part: partProbe, err: exit(255, "Permission denied")}, []string{"ssh", "Permission denied"}},
-		{"RH-29_fanin_path", remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")}, []string{"fanin_path"}},
-		{"RH-29_unreadable_answer", remoteAnswer{addr: addrA, part: partProbe, out: "nonsense"}, []string{"fanin_path"}},
-		{"RH-29_no_version", remoteAnswer{addr: addrA, part: partProbe, out: `{"protocol":` + strconv.Itoa(faninmcp.Protocol) + `,"tunnel":"ok"}`}, []string{"unreadable", "fanin_path"}},
+		{"RH-29_fanin_path", remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")}, []string{nameFaninPath}},
+		{"RH-29_unreadable_answer", remoteAnswer{addr: addrA, part: partProbe, out: "nonsense"}, []string{nameFaninPath}},
+		{"RH-29_no_version", remoteAnswer{addr: addrA, part: partProbe, out: `{"protocol":` + strconv.Itoa(faninmcp.Protocol) + `,"tunnel":"ok"}`}, []string{"unreadable", nameFaninPath}},
 		{"RH-29_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", faninmcp.Protocol+1)}, []string{"protocol", "install"}},
 		{"RH-29_no_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", 0)}, []string{"protocol"}},
 		{"RH-29_tunnel", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("down", faninmcp.Protocol)}, []string{"tunnel", "7421"}},
