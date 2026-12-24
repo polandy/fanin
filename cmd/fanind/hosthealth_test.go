@@ -16,15 +16,24 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+// clonesDir is the parent of the fixture checkouts.
+const clonesDir = "/srv/clones"
+
 func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
-			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/w", TunnelPort: 7421},
+			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/srv/workdir", TunnelPort: 7421},
 			"w2": {Name: "w2", Address: "orch.example.org", Observe: true},
 		},
-		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}},
+		Projects: []config.Project{
+			{Name: "a", Loop: config.LoopFanin, Host: "w1", Path: "/srv/clones/a"},
+			{Name: "b", Loop: config.LoopFanin, Host: "w1", Path: "/srv/elsewhere/b", WorktreeDir: "/srv/trees"},
+			{Name: "c", Loop: config.LoopFanin, Host: "w1", Path: "/srv/clones/c"},
+			{Name: "d", Loop: config.LoopBash, Host: "w1", Path: "/srv/bash/d"},
+		},
 	}
-	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421}}
+	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421,
+		Disks: []string{clonesDir, "/srv/trees", "/srv/workdir"}}}
 	if d := cmp.Diff(want, healthHosts(cfg)); d != "" {
 		t.Fatalf("probed hosts (-want +got):\n%s", d)
 	}
@@ -64,5 +73,25 @@ func TestRH28ChangeAppendsOneHostStateEvent(t *testing.T) {
 	c.To = "gone"
 	if err := recordHostState(st)(ctx, c); err == nil {
 		t.Error("an unknown state was recorded")
+	}
+}
+
+func TestLD5EveryListedHostIsAskedForItsProjectsDisks(t *testing.T) {
+	cfg := config.Config{
+		Hosts: map[string]config.Host{
+			"a": {Name: "a", Address: "a.example.org", Workdir: "/srv/work-a", TunnelPort: 7421},
+			"b": {Name: "b", Address: "b.example.org", Workdir: "/srv/work-b", TunnelPort: 7422},
+		},
+		Projects: []config.Project{
+			{Name: "p", Loop: config.LoopFanin, Host: "a", Hosts: []string{"a", "b"}, Path: "/srv/clones/p"},
+		},
+	}
+	got := map[string][]string{}
+	for _, h := range healthHosts(cfg) {
+		got[h.Name] = h.Disks
+	}
+	want := map[string][]string{"a": {clonesDir, "/srv/work-a"}, "b": {clonesDir, "/srv/work-b"}}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("disks (-want +got):\n%s", d)
 	}
 }
