@@ -135,20 +135,24 @@ func (s *Scheduler) updateForGo(ctx context.Context, p config.Project, pr int, h
 	if err != nil || n == 0 {
 		return false, "", err
 	}
-	if last != "" && (last == head || s.catchUpOf(ctx, p, last, head)) {
+	if last != "" && (last == head || s.catchUpOf(ctx, p, pr, last, head)) {
 		return false, "", nil
 	}
 	merge, err = s.d.BaseSync.UpdateBranch(ctx, p, pr, head)
 	return err == nil, merge, err
 }
 
-// catchUpOf reports whether head is a pure merge of the base onto last. It only saves a second catch-up before a
+// catchUpOf reports whether head of PR pr is a pure merge of the base onto last. It only saves a second catch-up before a
 // question, so it does not ask who made the merge.
-func (s *Scheduler) catchUpOf(ctx context.Context, p config.Project, last, head string) bool {
+func (s *Scheduler) catchUpOf(ctx context.Context, p config.Project, pr int, last, head string) bool {
 	pm, ok := s.d.Branches.(PureMerges)
 	if !ok {
 		return false
 	}
 	parent, err := pm.PureMerge(ctx, p, head)
+	if err != nil && !errors.Is(err, ErrNotPure) {
+		s.d.Log.WarnContext(ctx, "sched: catch-up not checked, updating the branch again", "project", p.Name, "pr", pr,
+			"head", head, "err", err)
+	}
 	return err == nil && parent == last
 }

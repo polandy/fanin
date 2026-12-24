@@ -547,7 +547,7 @@ These scenarios cover how merges are serialised and what happens after one.
   A base that moves again during that catch-up, an update without effect, an unreadable compare or a refused update does
   not keep the question back; a conflict starts a conflict run instead (MG-23).
 - Then, after the go: the go stays valid across fanind's own catch-ups. Each merge commit between the go's head and the
-  new head is judged by itself: it is the very commit fanind made, its second parent is on the base, and a fresh `git merge-tree --write-tree`
+  new head is judged by itself: it is the very commit fanind made, the forge says its second parent is on the base, and a fresh `git merge-tree --write-tree`
   of its parents is clean and gives its tree. CI and the review of the new head count as always. One go, one catch-up,
   one merge, exactly one question; `go_carried` names both heads.
 - A hand edit in the merge, a conflict, a second parent off the base, an unreadable git answer, a worker commit on top, a
@@ -555,10 +555,14 @@ These scenarios cover how merges are serialised and what happens after one.
   `go_ended` names the reason, nothing merges and one new question names the new head.
 - The merge is judged in a repo of fanind's own: a merge driver in the worktree's config with `info/attributes`, a
   replace ref or an `ours` driver named in `.gitattributes` makes no edited merge pure. Another merge on the go's head
-  than the one fanind made ends the go, even a pure one, and so does a forge that names no merge commit.
+  than the one fanind made ends the go, even a pure one, and so does a forge that names no merge commit. A base merge
+  the worker made and fanind only pushed is not fanind's.
+- An `origin` a worker rewrote never carries a go: a clean merge of a forged base is not pure, and an `origin` that named
+  another repo since fanind started gives no answer.
 - A restart during the check before a question still leads to the question. A gate read started during a check voids its
   answer, and a check that fails leaves a gate wait. A head that moves while a question is open closes that question and
   asks one for the new head.
 - Source: owner task fanin-1612 (skipper-cd-63 and fanin-1571 each asked twice for an unchanged PR). Test:
   `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`,
-  `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`. Mark: NEW.
+  `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`,
+  `internal/hygiene/hygiene_test.go`, `cmd/fanind/basesync_test.go`. Mark: NEW.

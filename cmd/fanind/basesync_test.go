@@ -23,7 +23,9 @@ func (f *aheadForge) BaseAhead(_ context.Context, repo, base, head string) (forg
 	return forge.BaseDiff{Commits: f.commits}, f.err
 }
 
-func (f *aheadForge) UpdateBranch(context.Context, string, int, string) (string, error) { return "", nil }
+func (f *aheadForge) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 // see SCENARIOS MG-43
 func TestForgesOnBase(t *testing.T) {

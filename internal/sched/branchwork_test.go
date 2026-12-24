@@ -194,7 +194,7 @@ func TestGitBranchWork(t *testing.T) {
 				r.Expect(parents, broken)
 			}},
 			"a_worker_commit": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0\n") }},
-			"off_the_base": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
+			"off_the_base":    {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
 			"no_forge_answer": {base: baseAnswer{on: "base", err: offline},
 				script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
 		} {

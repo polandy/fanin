@@ -408,6 +408,17 @@ func TestGoAskedOnACurrentHead(t *testing.T) {
 		question(t, g, goM1, goH0)
 	})
 
+	t.Run("MG-43_an_uncheckable_catch-up_is_logged_and_the_branch_updated_again", func(t *testing.T) {
+		g := newGoRig(t)
+		g.bw.errs[goM1] = errCompare
+		g.base.moves(goH0, goM1)
+		g.asked()
+		question(t, g, goM2, goH0, goM1)
+		if log := g.logs.String(); !strings.Contains(log, "catch-up not checked") || !strings.Contains(log, errCompare.Error()) {
+			t.Error("the log does not name the failed check of the catch-up")
+		}
+	})
+
 	t.Run("MG-43_an_update_without_effect_does_not_keep_the_question_back", func(t *testing.T) {
 		g := newGoRig(t)
 		g.base.next = map[string]string{}

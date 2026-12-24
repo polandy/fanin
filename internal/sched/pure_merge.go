@@ -13,7 +13,7 @@ import (
 // mergeParents is the parent count of a two-way merge commit.
 const mergeParents = 2
 
-// gitNo is the exit code of a git query that answers no: not an ancestor, or a merge with conflicts.
+// gitNo is the exit code of a git query that answers no: a merge with conflicts.
 const gitNo = 1
 
 // ErrNotPure is a commit that is more than a clean merge of the base; the error text says why.
@@ -41,16 +41,9 @@ func commitParents(ctx context.Context, git gitRun, commit string) ([]string, er
 	return ids[1:], nil
 }
 
-// pureMerge is nil when merge commit holds exactly what a fresh, clean merge of its parents first and second gives and
-// second is on the base ref base; ErrNotPure says what differs, any other error is no verdict.
-func pureMerge(ctx context.Context, git gitRun, commit, first, second, base string) error {
-	_, onBase, err := gitAsk(ctx, git, "merge-base", "--is-ancestor", second, base)
-	if err != nil {
-		return err
-	}
-	if !onBase {
-		return fmt.Errorf("%w: second parent %s of %s is not on %s", ErrNotPure, second, commit, base)
-	}
+// pureMerge is nil when merge commit holds exactly what a fresh, clean merge of its parents first and second gives;
+// ErrNotPure says what differs, any other error is no verdict.
+func pureMerge(ctx context.Context, git gitRun, commit, first, second string) error {
 	out, clean, err := gitAsk(ctx, git, "merge-tree", "--write-tree", first, second)
 	if err != nil {
 		return err

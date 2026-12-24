@@ -642,8 +642,9 @@ only once. This holds only for fanind's own merges that change nothing else. A c
 merge, a conflict, a force-push, an answer fanind cannot read or a restart of fanind during the catch-up ends the go, and
 you are asked again. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
 always asked again. To check its merges fanind keeps a bare copy of each such project under `purity/` in its state
-directory; it is safe to delete while fanind is stopped. The task's events say which it was: `go carried from <old head> to <new head>: pure merge of main`
-or `go for <old head> ended: <reason>`.
+directory; it is safe to delete while fanind is stopped. If you point a project's `origin` at another repo, restart
+fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
+`go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
 
 A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
