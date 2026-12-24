@@ -181,6 +181,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over the route's cap (1 MiB on most routes) | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
+| verify, push: fanind drains for a restart, or holds new verify runs before it does (SCENARIOS RP-20, RP-53) | 503 `draining` |
 | ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
 | reserve: a project without `reserve_numbers`, or a series it does not have ([Reserve](#reserve)) | 400 `bad_request` |
 | reserve: the base branch could not be fetched or listed | 503 `busy` |
@@ -222,6 +223,10 @@ limit, and answers once
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
   that cannot be started at all is a 500, never a verdict.
+- While fanind drains for a restart no step runs and the call answers 503 `draining`; retry it once fanind is back. A
+  drain refuses new verify runs first and waits for those in flight while other work goes on (SCENARIOS RP-53,
+  [restart](sched-restart.md)). The push guard hook's tier is refused and waited for the same way: the push is denied
+  with the drain's text (SCENARIOS RP-56).
 - The full end-to-end suite stays with the forge CI; `verify` is the fast tier only.
 
 ## Decide

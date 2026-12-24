@@ -70,6 +70,13 @@ type Deps struct {
 	Book *Book
 	// Temp makes the temp directory of the run's steps on host; nil leaves them fanind's TMPDIR (SCENARIOS SP-39).
 	Temp func(ctx context.Context, host string, run model.RunID) (string, error)
+	// InFlight counts the tiers whose steps run and may refuse one; nil counts none (SCENARIOS RP-53).
+	InFlight InFlight
+}
+
+// InFlight counts a run's verify tier until end; its error refuses the tier before a step ran (internal/drain).
+type InFlight interface {
+	BeginVerify(run string) (end func(), err error)
 }
 
 // Service runs verify tiers.
@@ -126,6 +133,13 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	}
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured
+	}
+	if s.d.InFlight != nil {
+		end, err := s.d.InFlight.BeginVerify(string(id))
+		if err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+		}
+		defer end()
 	}
 	head, err := s.cleanHead(ctx, r, tree)
 	if err != nil {
