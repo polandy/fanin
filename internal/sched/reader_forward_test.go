@@ -22,7 +22,9 @@ func (f *seriesFake) BaseAhead(context.Context, string, string, string) (forge.B
 	return forge.BaseDiff{}, nil
 }
 
-func (f *seriesFake) UpdateBranch(context.Context, string, int, string) error { return nil }
+func (f *seriesFake) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 func (f *seriesFake) AddedFiles(context.Context, string, int) ([]string, error) { return nil, nil }
 

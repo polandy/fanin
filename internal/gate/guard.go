@@ -71,6 +71,33 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 	return out, nil
 }
 
+// ownerFindings turns the green res into one RED with CauseOwner that names both the owner paths and the guard
+// loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43).
+func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
+	files, err := r.Files(ctx, t.Repo, t.Number)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
+	}
+	owned, loosened := res, res
+	if t.OwnerPathsFile != "" {
+		if owned, err = ownerPaths(ctx, r, t, files, res); err != nil {
+			return Result{}, err
+		}
+	}
+	if len(t.GuardPaths) > 0 {
+		if loosened, err = guard(ctx, r, t, files, res); err != nil {
+			return Result{}, err
+		}
+	}
+	switch {
+	case owned.Verdict.IsGreen():
+		return loosened, nil
+	case !loosened.Verdict.IsGreen():
+		owned.Reasons = append(owned.Reasons, loosened.Reasons...)
+	}
+	return owned, nil
+}
+
 // guardPatches reads the PR's diff.
 func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
 	pr, ok := r.(forge.Patches)

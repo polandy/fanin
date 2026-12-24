@@ -60,7 +60,7 @@ var (
 	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
 	tokenScopeMarkers = []string{"without `workflow` scope"}
 	// notMergeableMarkers are gh's answers to a PR that no longer merges cleanly into its base.
-	notMergeableMarkers = []string{"cannot be cleanly created", "is not mergeable"}
+	notMergeableMarkers = []string{"cannot be cleanly created", "is not mergeable", "Merge conflict", "merge conflict"}
 	notFoundMarkers     = []string{
 		"HTTP 404", "Could not resolve to a", "no pull requests found", "Reference does not exist",
 	}

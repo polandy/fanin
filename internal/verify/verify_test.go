@@ -321,7 +321,8 @@ func TestVerifyLease(t *testing.T) {
 		clk.Advance(testTimeout)
 		a := <-second
 		want := faninmcp.VerifyResult{Outcome: faninmcp.OutcomeBusy, Step: stepTest,
-			Detail: "another heavy verify step held host local for 10m0s; call fanin_verify again"}
+			Detail: "another heavy verify step holds host local; waited 10m0s, place 1 of 1 in the queue, kept for " +
+				"10m0s: call fanin_verify again"}
 		if diff := cmp.Diff(want, a.res); a.err != nil || diff != "" {
 			t.Errorf("second = %v, result (-want +got):\n%s", a.err, diff)
 		}
