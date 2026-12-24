@@ -504,7 +504,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: before a worker starts, fanind records `review_requested` (`reason=resume`) and reviews H again while the queued
   task is held from dispatch. A ready verdict starts the next run with the note to report the PR unchanged
   (`FreshReadyNote`), never with the old findings; a not-ready one pauses the task once (OC-67) and starts no worker.
-  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker.
+  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker. The same
+  holds for a fix-lane task, in an active and in a paused project (OC-72).
 - Source: owner task fanin-1044 (the resumed worker got the old findings, reported done in seconds and the task paused
   again). Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
 
@@ -572,3 +573,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-1403 (a docs PR that corrected one comment was reported as broken order, a finding no worker
   could fix). Test: `internal/review/commentonly_test.go`, `internal/review/commentonly_integration_test.go`. Mark:
   CHANGES (new).
+
+**OC-72**
+- Given: a ready fix-lane task whose start is held, by a fresh review (OC-64) or by the quota gate, in an active or a
+  paused project, started now by the owner, or as the fix task of a ci hold past a full lane.
+- Then: one fill of the project begins the task at most once and passes it over for the rest of that fill; the next
+  ready task of the project starts in the same step and so do the tasks of the other projects. `fix_admitted` is
+  recorded only when a worker, picker or planner started, once per start, never for the held task. Once the fresh
+  review has its result the task starts (OC-64) or pauses (OC-67).
+- Source: owner task fanin-1684 (a resumed fix-lane task held for its fresh review was picked again without end, so no
+  project merged, gated or started for 13 minutes). Test: `internal/sched/fresh_fill_test.go`. Mark: CHANGES (new).

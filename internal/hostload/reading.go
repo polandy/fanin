@@ -1,4 +1,5 @@
-// Package hostload reads the load of the host it runs on: the numbers a start is later judged by (spec placement.md).
+// Package hostload reads the load of the host it runs on and judges from such readings whether a host has room
+// (spec placement.md).
 package hostload
 
 import (
