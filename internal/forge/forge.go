@@ -284,6 +284,12 @@ type RequiredContexts interface {
 	RequiredContexts(ctx context.Context, repo, branch string) ([]string, error)
 }
 
+// BranchProtection reads whether the forge protects a branch (SCENARIOS RH-24).
+type BranchProtection interface {
+	// BranchProtected is false for a branch the forge does not have yet. A read that fails is an error.
+	BranchProtected(ctx context.Context, repo, branch string) (bool, error)
+}
+
 // FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see
 // SCENARIOS QL-16).
 type FileReader interface {

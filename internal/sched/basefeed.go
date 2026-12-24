@@ -7,6 +7,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
@@ -33,6 +34,9 @@ func (s *Scheduler) feedBase(ctx context.Context, p config.Project, spec runtime
 		branches = []string{spec.Branch}
 	}
 	if err := s.d.BaseFeed.Feed(ctx, p, p.Base, branches...); err != nil {
+		if !errors.Is(err, sshexec.ErrHostUnreachable) {
+			err = fmt.Errorf("%w: %w", worktree.ErrGit, err)
+		}
 		return fmt.Errorf("sched: feed the base of %s to host %s: %w; fix the host's ssh access or the mirror, the task retries", p.Name,
 			p.Host, err)
 	}
