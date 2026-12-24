@@ -35,20 +35,20 @@ Checked on `origin/main` (2026-12-24):
 |---|---|---|---|
 | 1 | Order | Step 1 (hold on an overloaded host), then step 2 (several allowed hosts) | Step 2 alone: it needs step 1's readings and rule anyway |
 | 2 | Source of the numbers | fanind's own probe, as a `load` block in the health probe's answer | Prometheus: a second way to fail and a staler number (section 2) |
-| 3 | Source down or stale | No ordinary start on that host (fail closed); fix lane and high priority pass up to the hard limits | Start anyway: that is today's behaviour, and it is what overloaded host A |
+| 3 | Source down or stale | No ordinary start on that host (fail closed); fix lane, `high` and start now pass as on a soft-full host, up to the hard limits that can still be judged. A host that is not `up` takes no start of any class | Start anyway: that is today's behaviour, and it is what overloaded host A |
 | 4 | Measures that hold a start | Load per core, available memory, swap-out rate, free disk, live workers | CPU busy and pressure stall are shown, not judged (section 3) |
 | 5 | Thresholds | Built-in constants; per host only `max_workers`; `placement.load: off, observe, enforce`; the default is `off`, the first setting to use is `observe` | A threshold key per measure and host: nobody has data to set them yet |
 | 6 | Burst of starts | Each start is charged 2 cores and 4 GiB for 3 min | A fixed gap between starts: 5 tasks on an idle 16-core host would take 15 min |
 | 7 | Which host of several | The lowest charged load per core; near ties go to the first in the project's list | First in the list with room: host A runs full before B gets anything |
 | 8 | Never starve | Fix lane, `high` and start now pass the soft holds, one per host and settling time; an owner note after 30 min full | A forced start after a wait: load from outside fanin does not clear by waiting |
-| 9 | Running task | Never moves. The host is fixed at the first run and kept while its worktree exists | Move a parked task: its unpushed work lives only on that host |
+| 9 | Running task | Never moves. The host is fixed at the first run and kept while its worktree exists. A host lost for good: cancel its tasks, take it out of the list, continue the pushed branch in a new task | Move a parked task: its unpushed work lives only on that host |
 | 10 | What a task needs of a host (decided, owner 2026-12-24) | Host labels, like the `runs-on` of a CI runner: `os:` and `arch:` measured, the rest stated in `hosts.yaml`. A task has `needs`; a host is allowed only with every needed label | A host name on the task: the queue should not know host names |
-| 11 | Paths on several hosts | The same `path` and `worktree_dir` on every allowed host | A per-host path map: add it when a real setup needs it |
+| 11 | Paths on several hosts | The same `path` and `worktree_dir` on every allowed host. A path then names no host any more: the host comes from the task, never from a lookup by path (section 4) | A per-host path map: add it when a real setup needs it |
 | 12 | ADR | One, with the first code PR: own probe against Prometheus | None: decision 2 is a real tradeoff |
 | 13 | Order between projects (decided, owner 2026-12-24) | A project has a `rank` (not the queue rank of a task), `top` or `normal` (default). On a host's free slot: fix lane, then top-ranked projects, then the rest; one rank shares by longest waiting | Priority across projects (the first draft): a `high` task of any project went before all ordinary work, so `high` meant two things |
 
-Decisions 10 and 13 are the owner's own; the others were recommendations and are approved with the concept. First assignment: honeycomb and fanin are `top`, every
-other project is `normal`.
+Decisions 10 and 13 are the owner's own; the others were recommendations and are approved with the concept. First
+assignment: honeycomb and fanin are `top`, every other project is `normal`.
 
 ## 1. Two steps
 
@@ -56,7 +56,7 @@ other project is `normal`.
 |---|---|---|
 | What | A start waits while the project's host is full | A project lists several hosts; the start goes to one with room |
 | Gives | No more piling onto an overloaded host; the owner sees why a task waits; in `observe` mode, data before anything changes | The idle hosts take the work; one full or unreachable host no longer stops a project |
-| Costs | Tasks wait while other hosts idle. One probe field, one judge, one wait reason, the views | Every allowed host needs the toolchain, an hc machine and a tunnel. Every place that reads the project's host must read the run's host (71 non-test Go files read a `.Host` field today; each must be checked). Cold caches on the second host |
+| Costs | Tasks wait while other hosts idle. One probe field, one judge, one wait reason, the views | Every allowed host needs the toolchain, the worker's login, an hc machine, a tunnel and a mirror per project. Every place that reads the project's host must read the run's host (71 non-test Go files read a `.Host` field today; each must be checked). Cold caches on the second host |
 | Needs | Nothing open: the health probe is on main | The readings of step 1 (tasks 1 to 3), not its hold |
 | Risk | A wrong threshold holds work: hence `observe` first | A task lands where a tool is missing: hence the host check and the labels (section 4) |
 
@@ -66,7 +66,7 @@ Step 1 is useful alone and is the whole rule; step 2 only adds "on which host".
 
 | | fanind's own probe (recommended) | Prometheus |
 |---|---|---|
-| How | The `fanin host-probe` call of the health probe also prints `load` (the answer changes, so `faninmcp.Protocol` rises by one; a host with an older build prints none and is `unknown`); for `local`, fanind runs the same reader in process | fanind queries the Prometheus API; each host runs an exporter |
+| How | The `fanin host-probe` call of the health probe also prints `load` (the answer changes, so `faninmcp.Protocol` rises by one; `MinProtocol` stays, and a host with an older build prints none and is `unknown`); for `local`, fanind runs the same reader in process | fanind queries the Prometheus API; each host runs an exporter |
 | Extra dependency | None: the ssh channel, the `fanin` binary and the 30 s tick already exist, and the version check already guarantees the reader matches | A Prometheus server, an exporter per host, a URL and a credential in the config, queries that follow the exporter's metric names |
 | Source down | The probe failed, so the host is already not `up` and gets no start (RH-31). One cause, one reason | Every host loses its reading at once, while the hosts themselves are fine. All starts stop, or the rule must be switched off exactly then |
 | Stale | A reading carries fanind's own clock; older than 3 probes (90 s) is `unknown` | A stopped exporter keeps answering with its last sample for up to the lookback (5 min by default); the scrape interval adds to the age |
@@ -94,7 +94,13 @@ The reading, one meaning on both systems:
 | `disk_free`, `disk_total` | the filesystems of `workdir` and of each project's `worktree_dir` | the same |
 
 The probe is stateless and prints counters; fanind takes the difference of two readings for the rates. A field the
-reader cannot read is absent, never zero, and an absent judged field makes the reading `unknown`.
+reader cannot read is absent, never zero, and an absent judged field makes the reading `unknown`. A `worktree_dir` that
+does not exist yet (a new host has none before its first start) is measured at its nearest existing parent.
+
+The disk paths are a new flag, `--disk`, and an older `fanin` refuses a flag it does not know, which would make its
+host `unreachable`. So fanind sends `--disk` only to a host whose last answer carried the new protocol number; the
+first probe, and the one after any failed probe, sends `--url` alone. An older host stays `up`, one set back to an
+older build comes up again, and a new host has its disk fields from the second probe on.
 
 ## 3. The rule
 
@@ -121,7 +127,12 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
   95 % of the worker). Each unsettled start is charged 2 cores and 4 GiB on top of the reading, and a new start is
   allowed only while the charge that includes it stays under the limit: `(load1 + 2 x (unsettled + 1)) / cores < 1.0`.
   An idle 16-core host with enough memory takes 7 starts in one pass and then waits; without the
-  charge every project would see the same idle host and all would start there.
+  charge every project would see the same idle host and all would start there. The other end: an idle 2-core host
+  computes 1.0 with the charge, and one with less than 8 GiB available falls under 4 GiB, so in `enforce` they never
+  take an ordinary start. That is intended; such a host gets priority starts only.
+- **Asked twice.** The picker runs in the background between the first answer and the spawn. The answer before the
+  pick saves the picker's call; the one right before the spawn is binding and books the charge, so two projects that
+  pick at the same time cannot both take the last room.
 - **One order per host.** When several projects wait for one host's free slot, the next start goes to the fix lane,
   then to the top-ranked projects, then to the others.
 - **Rank.** A project file has `rank: top | normal`, default `normal`; any other value is a load error. Each project
@@ -133,14 +144,18 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
   project waits behind an ordinary task of a top project, and a top backlog that never empties keeps the normal
   projects waiting on a full host; the 30-minute note then names them.
 - **Priority.** A fix-lane task, a `high` task and the owner's start now prefer a host with room. When no allowed
-  host has room they pass the soft holds, one per host and settling time, and never a hard limit (start now keeps
-  its own rule and passes `max_workers` too, CH-63). These passes belong to the task, whatever its project's rank. A nudge to a live worker starts nothing and is never held. A
-  handover's fresh run replaces a worker on the same host and passes the soft holds.
+  host has room they pass the soft holds and an `unknown` reading, one per host and settling time, and never a hard
+  limit (start now keeps its own rule and passes `max_workers` too, CH-63). A host that is not `up` they never pass.
+  These passes belong to the task, whatever its project's rank. A nudge to a live worker starts nothing and is never
+  held. A handover's fresh run replaces a worker on the same host and passes the soft holds.
 - **No silent wait.** A load wait is a planned wait like the quota wait: no state change, no run, no stalled-loop
   question. When a host has been full for 30 min with a task waiting, the owner gets one note naming the host, the
   measure and the count of waiting tasks; load from outside fanin does not clear by waiting.
 - **Tie-break (step 2).** Among the allowed hosts with room: the lowest charged load per core; within 0.1 the fewest
   live workers; then the order of the project's list, so the first host stays the home with the warm caches.
+- **With `off`.** No load is read and nothing is judged: a start takes the first allowed host of the list, which for
+  a project with one host is that host. The filters of section 4 (labels, `host_check`, `up`, the kept host) hold in
+  every mode; `os` and `arch` come from the probe in every mode too.
 - **Restart.** Readings and charges are in memory. After a restart every host is `unknown` until its first reading,
   and the unsettled starts are read again from the runs younger than 3 min.
 
@@ -148,13 +163,35 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 
 | Need | How it is met |
 |---|---|
-| Repo checkout | A remote clone is created and fed by fanind (`git init` and the mirror feed, RH-8); one mirror per host and project. `local` keeps its own clone. The same `path` and `worktree_dir` on every allowed host |
-| Toolchain | A project key `host_check`, a shell command (for example the versions of its build tools). fanind runs it on each allowed host at start and when the host becomes `up`; `fanin doctor` prints one row per project and host. A host that fails is not allowed for that project, with the first output line as the reason. An unreadable check is `unknown`, never passed |
+| Repo checkout | A remote clone is created and fed by fanind (`git init` and the mirror feed, RH-8) at the first start there. `local` keeps its own clone. The same `path` and `worktree_dir` on every allowed host |
+| Mirror | One bare mirror per host and project, on the control host. fanind does not make it: no config key holds the origin URL, so the owner runs `git clone --bare` once per host and project, and until then the feed is `ErrNoMirror`. A host without the project's mirror is not allowed for that project, with the clone command as the reason. Two hosts of one project with the same `mirror_dir` would share a mirror: a load error |
+| Toolchain | A project key `host_check`, a shell command (for example the versions of its build tools). fanind runs it in the host's `workdir` (on `local` in the project's `path`), not in the clone, which a new host does not have before its first start. It runs on each host of the list at start and when the host becomes `up`; `fanin doctor` prints one row per project and host. A host that fails is not allowed for that project, with the first output line as the reason. An unreadable check is `unknown`, never passed |
 | Worktree and caches | The worktree is made on the chosen host. Build caches and dependency directories are per host and are not synced: the first run on a new host is slower. The tie-break keeps a project at home while it can |
-| Credentials | A remote host holds no forge or git credential by design; delivery is `fanin_push`. The worker's own login must exist on every allowed host (a doctor row). Secrets a project's tests need are the owner's to place, and `host_check` can test for them. The quota gate stays per worker kind, not per host |
-| Runtime | A project with any remote host in its list follows the remote rules for all of them: hc, Claude only, no `verify_run` (RH-32 to RH-34) |
+| Credentials | A remote host holds no forge or git credential by design; delivery is `fanin_push`. The worker's own login must exist on every allowed host (part of the doctor row `remote-host`, task 6). Secrets a project's tests need are the owner's to place, and `host_check` can test for them. The quota gate stays per worker kind, not per host |
+| Runtime | A project with any remote host in its list follows the remote rules for all of them: hc, Claude only, no `verify_run` (RH-32 to RH-34). How a worker delivers follows the task's host: `fanin_push` on a remote one, `git push` on `local` |
+| Wiring | Every host a `loop: fanin` project lists gets its runner, tunnel, health probe and run-file host at fanind's start, not only the first one (task 8). `local` has no health probe and is always `up`. A project is held as a whole only when none of its hosts is `up` |
+| Which host a call goes to | Below |
 | Labels and needs | Below |
-| A running task never moves | The host is chosen at the task's first run, stored on the task and on the run (`runs.host` exists), and kept by every later run: handover, fix round, resume. It is released only when the reaper has removed the worktree. A task that continues a branch whose worktree still exists goes to that host. When the kept host is full or down the task waits and says so; nothing is copied between hosts |
+| A running task never moves | The host is chosen at the task's first run, stored on the task and on the run (`runs.host` exists), and kept by every later run: handover, fix round, resume. It is released only when the reaper has removed the worktree. A task that continues a branch whose worktree still exists goes to that host, if the project still lists it. When the kept host is full or down the task waits and says so; nothing is copied between hosts |
+| A start from another task's commit | The mirror feeds only the base, so `internal/worktree` refuses such a start on a remote host. With several hosts it is allowed only on `local`; a list without `local` keeps today's refusal |
+
+**Which host a call goes to.** Today a path is enough to find the host: `projectAt` in `cmd/fanind/remotehosts.go` looks
+up the project of a directory, and `hostGit.Run` and `hostSkills` use that project's one host for guard, delivery,
+hygiene and skills. With the same path on every host that lookup would send a command to the wrong machine, and
+every existing test would still pass. Task 7 replaces it, by three rules:
+
+- **Per task.** A call in a task's worktree goes to the host of the task that owns the tree (`tasks.host`): worktree,
+  run files, git, guard, skills, delivery, base feed, reaper. A call in the clone itself gets its host from the
+  caller. Delivery and feed use the mirror of that host. A path of a remote-capable project whose host cannot be told
+  is an error, never a local run.
+- **Per project.** What the control host reads for itself stays on the home, the first host of the list (its mirror,
+  or the clone when it is `local`): review, picker, plan and triage checkouts, the pre-go check, the scope and clash
+  reads, the wip branches. This needs no worker host, so it works while the home is down.
+- **Written out.** `tasks.host` holds `local` as a word; empty means "not chosen yet". Else a task on `local` in a
+  project whose home is remote would be read as one on the home.
+
+Its proof is a test with two tasks of one project on hosts A and B with the same paths: each call reaches only its
+own host's runner.
 
 **Labels and needs.** They work like the `runs-on` of a CI runner.
 
@@ -169,9 +206,10 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
   fix lane passes it. Among the allowed hosts the lowest charged load per core wins (section 3). A task without
   needs may start on every host of its project.
 - Needs that no host of the project's list can meet are refused, naming the project, the missing label and the fix:
-  at config load for the project's default needs and its rules, at `task add` and `task edit` for the task's own. An
-  `os:` or `arch:` need is judged against the last reading; a host without a reading yet is not counted as missing
-  it, and the task then waits for that reading.
+  at config load for the project's default needs and its rules, at `task add` and `task edit` for the task's own.
+  Config load judges stated labels only: there is no reading then. At `task add` and `task edit` an `os:` or `arch:`
+  need is judged against the last reading; a host without a reading yet is not counted as missing it, and the task
+  then waits for that reading.
 - `fanin doctor` warns (it does not fail) when a stated label has a built-in check that fails on the host:
   `docker` (`docker info` exits 0) and `browser` (`chromium`, `chromium-browser` or `google-chrome` on PATH). Other
   labels have no check and stay the owner's word.
@@ -215,7 +253,7 @@ that is not `up` keeps today's reason (wait kind `host`).
 ## 6. Safety and failure paths
 
 Rules: an unreadable reading is `unknown`, never `room`; `unknown` holds ordinary starts; no rule ends, stops or
-moves a running worker; `placement.load: off` is exactly today's behaviour.
+moves a running worker; `placement.load: off` is exactly today's behaviour for a project with one host.
 
 Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement.md` with the PR that tests each):
 
@@ -263,7 +301,8 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 
 **LD-10**
 - Given: fanind restarts while host A is full and two runs there are 1 min old.
-- Then: host A is `unknown` until its first reading, both runs count as unsettled, and nothing starts before.
+- Then: host A is `unknown` until its first reading, both runs count as unsettled, and no ordinary task starts before.
+  Until its first probe says `up`, a remote host A takes no start of any class.
 
 **LD-11**
 - Given: Linux and macOS fixtures of the reader's sources.
@@ -273,6 +312,10 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 **LD-12** (step 2)
 - Given: a project with `hosts: [a, b]`, A full, B with room.
 - Then: the task starts on B; its worktree, run files and mirror feed use B's runner; the task and the run store B.
+  Both hosts have had a tunnel, a probe and a run-file host since fanind's start. With A not `up` the project still
+  starts on B. With `off` and both `up` it starts on A, whatever the load.
+- Given: a second task of the project on A, with the same `path` and `worktree_dir`.
+- Then: git, guard, push, skills and removal of each task reach only its own host.
 
 **LD-13** (step 2)
 - Given: both at 0.3 per core; then A at 0.3 and B at 0.6.
@@ -299,9 +342,11 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   `docker info` fails there gets a doctor warning, not a failure, and keeps the label.
 
 **LD-17** (step 2)
-- Given: every allowed host is full or not `up`.
+- Given: every host of the project's list is full or not `up`.
 - Then: the placement answer names no host and carries one reason per host; with `enforce` the task waits with
-  these reasons, no stuck budget is spent and no run row is written. With `observe` and every host `up` but full, it
+  these reasons, no stuck budget is spent and no run row is written. When no host is allowed at all (label,
+  `host_check`, not `up`, no mirror), the task is skipped the same way in `off` and `observe` too, and the ready
+  task behind it starts in the same pass. With `observe` and every host `up` but full, it
   starts on the one with the lowest charged load and the would-hold is recorded.
 
 **LD-18**
@@ -319,11 +364,16 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 
 **LD-20** (step 2)
 - Given: a running fanind; `hosts.yaml` gains host C with all its keys, and a project's `hosts` gains `c`; then
-  `fanin reload`. In a second case C's `tunnel_port` is already used, or C cannot be reached.
-- Then: C gets its runner, tunnel, health probe and mirror without a restart, is `unreachable` until its first
-  probe, and takes a start once it is `up`, has a reading and passes `host_check`. No live run on A or B is touched.
+  `fanin reload`; the owner has cloned the project's mirror for C before. In a second case C's
+  `tunnel_port` is already used, or C cannot be reached.
+- Then: C gets its runner, tunnel and health probe without a restart, is `unreachable` until its first
+  probe, and takes a start once it is `up`, passes `host_check` and (in `enforce`) has a reading. No live run on
+  A or B is touched.
   In the second case the reload is refused, or C stays `unreachable` with its cause; the other hosts are unchanged.
   A changed `workdir` of a wired host is still named restart-only.
+- Given: the same reload without the mirror.
+- Then: the reload is accepted, its answer names the missing mirror with the `git clone --bare` line, and C takes no
+  start of that project until the mirror exists; then it does, without another reload.
 
 ## 7. Tasks
 
@@ -331,27 +381,29 @@ Each is one PR and ships its part of the spec (`docs/dev/spec/placement.md`), it
 that adds or moves a file of `internal/sched` updates `docs/dev/spec/sched-files.md`. The owner tasks fanin-1608 and
 fanin-875-rh-enable are on main, so nothing outside this table is needed.
 
-Two chains run in parallel: **load** (1, 2, 3, then 4 and 5) and **hosts** (6 and 7 at once, then 10 and 11); task 8
-joins them. "Needs" lists only what the code needs, never a mere overlap of files.
+Two chains run in parallel: **load** (1, 2, 3, then 4 and 5) and **hosts** (6 and 7 at once). Task 8 joins them; 9, 10
+and 11 follow it. "Needs" lists only what the code needs, never a mere overlap of files.
 
 | # | PR | Builds | Model | Needs |
 |---|---|---|---|---|
-| 1 | `feat(hostload)`: the reading | `internal/hostload`: the reading with `os` and `arch`, the Linux and macOS readers from fixtures; `hosthealth.Answer` and `fanin host-probe` carry `load`; `faninmcp.Protocol` rises; the ADR. LD-5 (parsing), LD-11 | sonnet | none |
+| 1 | `feat(hostload)`: the reading | `internal/hostload`: the reading with `os` and `arch`, the Linux and macOS readers from fixtures; `hosthealth.Answer` and `fanin host-probe` carry `load`; `--disk` only to a host that knows it; `faninmcp.Protocol` rises; the ADR. LD-5 (parsing), LD-11 | sonnet | none |
 | 2 | `feat(hostload)`: the judge | The pure function: thresholds as constants, hysteresis, the charge, hard and soft, the order of waiters with the project rank. LD-3, the arithmetic of LD-4, LD-6, LD-18, LD-19 | opus | 1 |
-| 3 | `feat(fanind)`: readings, `observe`, the seam | The health monitor keeps each host's reading (in process for `local`); `placement.load`, `hosts.<name>.max_workers` and the project's `rank` with schema and reload class; `host_load` events, the metrics; the seam: `fill` asks one placement answer (host, or none with a reason per host) before the pick and books the charge at the start. LD-1, LD-9, LD-10 | opus | 2 |
+| 3 | `feat(fanind)`: readings, `observe`, the seam | The health monitor keeps each host's reading (in process for `local`); `placement.load`, `hosts.<name>.max_workers` and the project's `rank` with schema and reload class; `host_load` events, the metrics; the seam: `fill` asks one placement answer (host, or none with a reason per host) before the pick and again before the spawn, on every path that starts a run, and books the charge at the start. LD-1, LD-9, LD-10 | opus | 2 |
 | 4 | `feat(sched)`: `enforce` | An answer without a host holds the start: wait kind `host_full`, the `why` sentence, the passes of fix lane, `high`, nudges and handover, the rank order between projects, the 30-minute note, no stalled question. LD-2, LD-4 to LD-8, LD-18, LD-19 | opus | 3 |
 | 5 | `feat(ui)`: the host's load | Snapshot fields (`openapi.yaml` first), the `fanin status` line, the Hosts view, the queue chip, the project's rank | sonnet | 3 |
-| 6 | `feat(config)`: several hosts, labels, needs | `hosts` on a project (`host` stays valid), `hosts.<name>.labels`, `local_labels`, the project's `needs` and `needs_rules`, `host_check`; the load rules; the function that gives a task's needs; the doctor rows `host-toolchain` (per project and host) and `host-label`. Load part of LD-15, LD-16 | sonnet | none |
-| 7 | `refactor(sched)`: the run's host | Worktree, run files, verify, delivery, mirror and reaper read the task's host, not the project's; `tasks.host` (one migration), set at the first run and released by the reaper. No behaviour change with one host, proven by the existing RH tests | opus | none |
-| 8 | `feat(sched)`: choose the host | The placement answer over several hosts: the allowed hosts of a task (needs, host check, health, the kept host), the tie-break, the per-host reasons. LD-12 to LD-14, the run part of LD-15 and LD-16, LD-17 | opus | 3, 6, 7 |
+| 6 | `feat(config)`: several hosts, labels, needs | `hosts` on a project (`host` stays valid), `hosts.<name>.labels`, `local_labels`, the project's `needs` and `needs_rules`, `host_check`; the load rules; the function that gives a task's needs; the doctor rows `remote-host` (RH-29, with login and mirror), `host-toolchain` (per project and host) and `host-label`. Load part of LD-15, LD-16 | sonnet | none |
+| 7 | `refactor(sched)`: the run's host | Worktree, run files, verify, delivery, mirror and reaper read the task's host, not the project's; the lookup of a host by path goes; `tasks.host` (one migration), set at the first run and released by the reaper. No behaviour change with one host, proven by the existing RH tests, and a two-host test. The two-host part of LD-12 | opus | none |
+| 8 | `feat(sched)`: choose the host | The placement answer over several hosts: the allowed hosts of a task (needs, host check, health, the kept host), the tie-break, the per-host reasons; every listed host wired at start; a project held only when none of its hosts is `up`; the skip of a task no host is allowed for, in every mode. LD-12 to LD-14, the run part of LD-15 and LD-16, LD-17 | opus | 3, 6, 7 |
 | 9 | `feat(ui)`: hosts of a project | A project's hosts, a host's labels and a task's host and needs in the views, the per-host reasons | sonnet | 8 |
-| 10 | `feat(fanind)`: a reload adds a host | A new host in `hosts.yaml` and a host added to a project's `hosts` are wired by `fanin reload`: runner, tunnel, health probe, mirror. LD-20 | opus | 6 |
-| 11 | `feat(task)`: needs on a task | `needs` on a task (one migration), `fanin task add --needs`, `task edit --needs`, the API field, the refusal of needs no host of the project has. The task-add part of LD-15 | sonnet | 6 |
+| 10 | `feat(fanind)`: a reload adds a host | A new host in `hosts.yaml` and a host added to a project's `hosts` are wired by `fanin reload`: runner, tunnel, health probe; a missing mirror is named. LD-20 | opus | 8 |
+| 11 | `feat(task)`: needs on a task | `needs` on a task (one migration), `fanin task add --needs`, `task edit --needs`, the API field, the refusal of needs no host of the project has. The task-add part of LD-15 | sonnet | 3, 6, 8 |
 
-**What task 8 needs of task 4: no code.** Task 3 already asks the placement answer in `fill`; task 8 only changes
-how that answer is made (several candidates instead of one), and task 4 only changes what an answer without a host
-does (hold instead of record). So 8 does not wait for 4. Until 4 is merged a project with several hosts chooses the
-host with the most room and never holds, which is `observe`.
+**What task 8 needs of task 4: no code.** Task 3 already asks the placement answer. An answer without a host has two
+kinds, and each has one builder. No host is *allowed* (label, `host_check`, not `up`, no mirror, the kept host): task
+8 builds the skip, in every mode. All allowed hosts are *full* or without a reading: task 4 builds the hold, in
+`enforce` only. The one that lands second extends the first. So 8 does not wait for 4.
+Until 4 is merged a project with several hosts chooses the host with the most room and never holds on load, which is
+`observe`.
 
 **Shortest path** to "a project lists several hosts and a start goes to one with room": 1, 2, 3 in a row, 6 and 7
 beside them from the first day, then 8. Six PRs, the longest row is four (1, 2, 3, 8). Tasks 4, 5, 9, 10 and 11 are
@@ -368,11 +420,11 @@ not on it.
 | 4 | `internal/sched/**`, `internal/hostload/**`, `internal/model/**`, `internal/api/**`, `cmd/fanind/**` |
 | 5 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/fleet/**`, `internal/model/**`, `cmd/fanin/**`, `scripts/render/**`, `internal/render/**` |
 | 6 | `internal/config/**`, `config/**`, `internal/doctor/**`, `internal/model/**`, `cmd/fanin/**`, `cmd/fanind/**` |
-| 7 | `internal/sched/**`, `internal/worktree/**`, `internal/verify/**`, `internal/mirror/**`, `internal/store/**`, `internal/model/**`, `cmd/fanind/**` |
+| 7 | `internal/runtime/**`, `internal/sched/**`, `internal/worktree/**`, `internal/verify/**`, `internal/mirror/**`, `internal/store/**`, `internal/model/**`, `cmd/fanind/**` |
 | 8 | `internal/sched/**`, `internal/hostload/**`, `internal/model/**`, `internal/api/**`, `internal/doctor/**`, `cmd/fanind/**` |
 | 9 | `docs/dev/openapi.yaml`, `internal/api/**`, `internal/fleet/**`, `internal/model/**`, `cmd/fanin/**`, `scripts/render/**`, `internal/render/**` |
 | 10 | `cmd/fanind/**`, `internal/config/**`, `internal/reload/**`, `internal/hosthealth/**`, `internal/hosttunnel/**`, `internal/mirror/**`, `internal/sched/**` |
-| 11 | `internal/store/**`, `internal/model/**`, `internal/api/**`, `internal/owner/**`, `docs/dev/openapi.yaml`, `cmd/fanin/**`, `pkg/faninmcp/**` |
+| 11 | `cmd/fanind/**`, `internal/store/**`, `internal/model/**`, `internal/api/**`, `internal/owner/**`, `docs/dev/openapi.yaml`, `cmd/fanin/**`, `pkg/faninmcp/**` |
 
 ### Adding a further host quickly
 
@@ -380,27 +432,55 @@ Today a new host costs a restart of `fanind`, twice over:
 
 | Key | On `fanin reload` today |
 |---|---|
-| `hosts.<name>.address`, `observe` | live |
+| `hosts.<name>.address`, `observe` | classed live, but only the runners made per call follow a new `address`; the tunnel and the health probe keep the one they were started with (task 10 makes them follow) |
 | `hosts.<name>.fanin_path`, `workdir`, `tunnel_port`, `mirror_dir`, `control_master` | restart-only: the old value is kept and named in the answer |
 | a new `hosts.<name>` entry | accepted, but its runner and tunnel are wired only at start; a `loop: fanin` project on it is `ErrRemoteHost` until the restart |
 | a project's `host` | restart-only |
 
-A live reload is possible: the runner, the tunnel, the health probe and the mirror are each made per host in a loop
-at start, and none is shared between hosts. Task 10 runs that loop for a host that is new. What stays restart-only:
-the five keys of a host that is already wired, since live runs hold its paths and its tunnel. In a project's `hosts`
-list an added host is live; a host is removed live only when no task of the project is kept on it, else the reload
-is refused naming the tasks. `labels`, `local_labels`, `max_workers`, `needs`, `needs_rules`, `rank` and `host_check` are
-live.
+A live reload is possible: the runner, the tunnel and the health probe are each made per host in a loop at start, and
+none is shared between hosts; the mirror feed looks its host up at each call. Task 10 runs that loop for a host that
+is new. What stays restart-only: the five keys of a host that is already wired, since live runs hold its paths and
+its tunnel. In a project's `hosts` list an added host is live; a host is removed live only when no task of the project
+is kept on it, else the reload is refused naming the tasks; a done or canceled task does not count, so a host
+that is lost for good can go. `labels`, `local_labels`, `max_workers`, `needs`, `needs_rules`, `rank` and `host_check` are live.
 
-With tasks 6 and 10 a further host is: install `fanin` at `fanin_path`, `hc machine add`, one entry in `hosts.yaml`,
-the name in each project's `hosts`, `fanin reload`, `fanin doctor`. Doctor then says per host and project whether
-it can take work:
+With tasks 6, 8 and 10 a further host is: install `fanin` at `fanin_path`, `hc machine add`, the worker's login, one
+entry in `hosts.yaml`, one `git clone --bare` per project for its mirror, the name in each project's `hosts`,
+`fanin reload`, `fanin doctor`. Doctor then says per host and project whether it can take work:
 
-- `remote-host` (exists): ssh without a prompt, the protocol number, `fanin_path`, `workdir`, hc, the tunnel.
+- `remote-host` (task 6; RH-29 is open today), one row per host: ssh without a prompt, the protocol number,
+  `fanin_path`, `workdir`, hc, the tunnel, the worker's login, the mirror of each project that lists the host.
 - `host-toolchain` (task 6), one row per project and allowed host: the project's `host_check` run on that host. A
   failure names the project, the host and the first output line; the host is not allowed for that project until the
   check passes. An unreadable check is a failure of the row, never a pass.
 - `host-label` (task 6), one row per host: a warning for a stated `docker` or `browser` whose check fails.
+
+### The whole way, traced once
+
+Host C is new, project alpha lists it, a task runs there from start to cleanup:
+
+| Step | What happens | Built by |
+|---|---|---|
+| Owner adds C | The steps above; the reload wires runner, tunnel and probe and names a missing mirror | 6, 8, 10 |
+| First probes | `up` after the first, `--disk` and with it a full reading from the second, then `host_check` in `workdir` | 1, 3, 6 |
+| Queue | Needs, health, mirror, host check and the kept host give the allowed hosts; the load picks C; the picker runs; the answer is asked again and the charge booked | 2, 3, 8 (hold: 4) |
+| Start | `tasks.host` and `runs.host` are C; clone, mirror feed, worktree, run files and the worker through C's runner | 7, 8 |
+| Delivery | `fanin_push` takes the commits from C into C's mirror and on to origin | 7 |
+| Review | On the control host, from the home's mirror or clone, which reads the pushed branch from origin | 7 |
+| Fix round, handover, resume | The kept host C, also when it is full (a wait with its reason) or no longer listed | 4, 7, 8 |
+| Merge | On the forge; the base feed then updates each host's own mirror and clone | 7 |
+| Reap | The worktree and the branch on C go, then `tasks.host` is released. An unreachable C is an error: the worktree counts as still there and the task keeps its host | 7 |
+
+**Still missing after all eleven tasks**, none of it on the shortest path:
+
+- **Run directories, terminals and mirror refs on a remote host (RH-26).** They stay after a finished run; fanind
+  warns at start. Every added host fills slowly, and from `enforce` on the disk limit stops its new starts. Until it
+  is built the owner deletes old run directories by hand. Recommended next, before a third host is in daily use.
+- **Reaping while a host is down (RH-27).** Nothing is lost, but each pass still tries, spends its budget and writes
+  `resource_kept`. Recommended together with RH-26.
+- **A key for the origin URL**, so that fanind clones a missing mirror itself. Until then one command per host and
+  project.
+- **Work not pushed on a host that is lost for good** is lost. Only pushed commits go on in a new task.
 
 ## Not in this concept
 
