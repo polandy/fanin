@@ -561,7 +561,8 @@ func TestRH39GitWorkInARemoteWorktree(t *testing.T) {
 	const branch = "feat/1-x"
 	tree := b.clone() + "-1-x"
 	b.git(b.clone(), "worktree", "add", "-q", "-b", branch, tree, "origin/main")
-	work := sched.GitBranchWork{Runner: hostGit{local: runner, live: cfg, hosts: hostRunners(cfg, runner),
+	owner := func(_ context.Context, dir string) (config.Project, bool, error) { return p, dir == tree, nil }
+	work := sched.GitBranchWork{Runner: hostGit{local: runner, live: cfg, owner: owner, hosts: hostRunners(cfg, runner),
 		delivery: pushDelivery(cfg, nil, fg)}}
 
 	b.git(tree, "commit", "-q", "--allow-empty", "-m", "feat: one")

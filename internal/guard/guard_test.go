@@ -25,6 +25,7 @@ const (
 	testToken   = "secret"
 	testTree    = "/work/a1"
 	testBase    = "main"
+	testHost    = "box"
 	testProject = "alpha"
 )
 
@@ -128,7 +129,7 @@ func newRig(t *testing.T) *rig {
 		verify: &fakeVerify{res: faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass, Passed: []string{"lint"}}},
 		git:    cleanGit(), prs: &fakePRs{pr: forge.PR{Mergeable: forge.MergeableYes}, files: []string{"a.go"}}}
 	cfg := config.Config{Projects: []config.Project{{Name: testProject, Base: testBase}}}
-	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git, PRs: r.prs,
+	svc, err := New(Deps{Config: cfg, Runs: r.runs, Verify: r.verify, Runner: r.git, PRs: r.prs, OnHost: onHost,
 		Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
 			return testTree, true, nil
 		}})
@@ -137,6 +138,38 @@ func newRig(t *testing.T) *rig {
 	}
 	r.svc = svc
 	return r
+}
+
+// onHost is sched.OnTaskHost, which this package does not import.
+func onHost(p config.Project, task model.Task) config.Project {
+	if task.Host != "" {
+		p.Host = task.Host
+	}
+	return p
+}
+
+// TestStopAsksTheTasksHost covers SCENARIOS LD-14: what is pushed and how to push follow the task's host.
+func TestStopAsksTheTasksHost(t *testing.T) {
+	const keyOrigin = "rev-list --count origin/feat/x..HEAD"
+	for _, tc := range []struct{ name, project, task, asked, advice string }{
+		{"LD-14_a_remote_task_of_a_local_project", config.HostLocal, testHost, keyOrigin, "call " + faninmcp.ToolPush},
+		{"LD-14_a_local_task_of_a_remote_project", testHost, config.HostLocal, keyUnpushed, "push them"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: tc.project}}}
+			r.runs.task.PR, r.runs.task.Host = 7, tc.task
+			delete(r.git.out, keyUnpushed)
+			r.git.out[tc.asked] = "2\n"
+			why, err := r.svc.Stop(t.Context(), testRun, testToken)
+			if err != nil || !strings.Contains(why, "2 commit(s) are not pushed; "+tc.advice) {
+				t.Errorf("Stop = %q %v, want 2 unpushed commits and %q", why, err, tc.advice)
+			}
+			if remote := tc.task != config.HostLocal; remote != strings.Contains(why, faninmcp.ToolPush) {
+				t.Errorf("Stop = %q names %s, want that only for a remote task", why, faninmcp.ToolPush)
+			}
+		})
+	}
 }
 
 // withScript makes the project track the private-data script.
@@ -668,7 +701,7 @@ func TestStopRemoteRunRH40(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
-			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: "box"}}}
+			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: testHost}}}
 			r.runs.run.Result = &model.Result{Kind: model.ResultDonePR, PR: 7}
 			r.git.errs[keyUnpushed] = errors.New("no upstream")
 			r.git.out[key] = "0\n"

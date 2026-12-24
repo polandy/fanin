@@ -101,9 +101,13 @@ func hookHold(p config.Project) (model.HoldKind, string) {
 	return model.HoldMerge, "merging"
 }
 
-// heldBack reports whether hold or a branch wait (SP-36, SP-37) keeps task t from a fresh worker.
+// heldBack reports whether its host (RH-31, LD-14), hold or a branch wait (SP-36, SP-37) keeps task t from a fresh
+// worker.
 func (s *Admission) heldBack(ctx context.Context, p config.Project, t model.Task,
 	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
+	if why, err := s.d.startHold(ctx, p, t); err != nil || why != "" {
+		return why != "", err
+	}
 	_, held, err := hold(ctx, p, t)
 	if err != nil {
 		return false, fmt.Errorf("sched: read the holds of %s: %w", p.Name, err)
