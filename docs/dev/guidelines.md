@@ -55,6 +55,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - A branch is `<type>/<slug>` in its own worktree. Check `git branch --show-current` before every commit and push.
 - The local CI mirror is green before every push.
 - The review of a PR is done by a fresh agent, never by its author: fanind reviews each green head. The author may run `/pr-review local diff, no PR yet` before the first push; the skill runs forked.
+- A nit is fixed in the same PR or dropped. Only a real defect outside the PR gets its own task: wrong behaviour for users, loss of data or a security hole (SCENARIOS OC-23, OC-28).
 
 ### Docs
 

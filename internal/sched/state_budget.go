@@ -38,6 +38,7 @@ type budgetFacts struct {
 	// run is the state of the latest run; reportedAt the later of the newest result_reported and the newest run_state
 	// into reported, so work after a refused stop is not time in reported.
 	run        model.RunState
+	runID      model.RunID
 	reportedAt time.Time
 	// verdict is the newest gate verdict when hasVerdict; retriedAt the newest gate_retried; reviewFailAt the
 	// newest review_failed or review_timed_out.
@@ -183,17 +184,28 @@ func (m budgetMark) covers(phase model.BudgetPhase, since, moved time.Time) bool
 
 func sinceAttr(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
 
-// budgetState reads the phase of task id, the newest budget_exceeded and the armed budget timer, nil if none.
-func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.BudgetPhase, time.Time, budgetMark,
-	*store.Timer, error) {
+// budgetView is a task's budget now: its phase since its newest progress, where the budget counts from, why it does
+// not count, the newest budget_exceeded and the armed budget timer, nil if none.
+type budgetView struct {
+	phase model.BudgetPhase
+	since time.Time
+	from  time.Time
+	hold  model.BudgetHold
+	mark  budgetMark
+	armed *store.Timer
+}
+
+// budgetState reads the budget view of task id.
+func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (budgetView, error) {
 	var mark budgetMark
+	var none budgetView
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
-		return "", time.Time{}, mark, nil, fmt.Errorf("sched: read task %s for its state budget: %w", id, err)
+		return none, fmt.Errorf("sched: read task %s for its state budget: %w", id, err)
 	}
 	timers, err := s.d.Store.ArmedTimers(ctx)
 	if err != nil {
-		return "", time.Time{}, mark, nil, fmt.Errorf("sched: read the armed timers: %w", err)
+		return none, fmt.Errorf("sched: read the armed timers: %w", err)
 	}
 	var armed *store.Timer
 	ciWait := false
@@ -208,24 +220,34 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (model.Bud
 	}
 	ev, ok, err := s.lastTaskEvent(ctx, id, model.EventBudgetExceeded)
 	if err != nil {
-		return "", time.Time{}, mark, nil, err
+		return none, err
 	}
 	if ok {
 		mark = budgetMark{phase: model.BudgetPhase(ev.Attrs[model.AttrBudgetPhase]),
 			since: ev.Attrs[model.AttrBudgetSince], ok: true}
 	}
 	if task.State.Terminal() {
-		return "", time.Time{}, mark, armed, nil
+		return budgetView{mark: mark, armed: armed}, nil
 	}
 	f, err := s.budgetFacts(ctx, task)
 	if err != nil {
-		return "", time.Time{}, mark, nil, err
+		return none, err
 	}
 	// The gate turn disarms its timer while it reads again; the kept pending state is the wait then.
 	f.ciWait = ciWait || s.gates[id].Waiting()
 	phase, since := phaseOf(f)
 	mark.current = mark.covers(phase, since, later(stateSince(task), f.movedAt))
-	return phase, since, mark, armed, nil
+	v := budgetView{phase: phase, since: since, from: since, mark: mark, armed: armed}
+	if phase == "" {
+		delete(s.budgets.heldAt, id)
+	} else if p, ok := s.project(task.Project); ok {
+		hold, overdue := s.budgetHold(p, f, phase, since)
+		if overdue {
+			delete(s.budgets.heldAt, id)
+		}
+		v.hold, v.from = hold, s.countsFrom(f, phase, since)
+	}
+	return v, nil
 }
 
 // budgetFacts reads the facts phaseOf needs for task's state.
@@ -257,7 +279,7 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 			return f, fmt.Errorf("sched: read the runs of %s: %w", task.ID, rerr)
 		}
 		if len(runs) > 0 {
-			f.run = runs[len(runs)-1].State
+			f.run, f.runID = runs[len(runs)-1].State, runs[len(runs)-1].ID
 		}
 		if f.reportedAt, err = at(model.EventResultReported); err != nil {
 			return f, err

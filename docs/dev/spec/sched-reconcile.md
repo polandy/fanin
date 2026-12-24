@@ -128,6 +128,9 @@ transaction with the repair where the repair is a store write:
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
 
+Before the pass closes leftover workers it starts the salvage a cancelled task still owes (`resumeSalvages`, SP-42, see
+[sched-dispatch](sched-dispatch.md#spawn)); that records no `reconciled` event, the salvage records its own end.
+
 ### Bounded repairs (WD-16)
 
 The pass counts its repairs per task and reason (`unwatched`, `no_timers`, `no_gate`, `no_run`, `post_merge`,
@@ -151,7 +154,9 @@ The repairs above fix gaps fanin knows. The invariant names the other side: ever
 task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
 driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
 `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
-lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run that is starting,
+lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a verify of the reported run in
+flight (`verify`); a drain that the next step of a reported or gating task waits for, until `drain_timeout`
+(`drain`; it ends no `undriven` episode already open); a live run that is starting,
 working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
 `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
 (`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
@@ -198,8 +203,9 @@ when it is a `pane` or `review_worktree` of an ended run that is not the task's 
 (`removeTree` over `worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`; `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
 one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
 still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
-Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error ends the
-reaper for that pass; the reconcile pass itself never fails on it.
+Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error is
+logged and skips what could not be read for that pass, without a `last_error`: that would end a salvage still owed
+(SP-42). A resource whose task has no row gets one. The reconcile pass itself never fails on it.
 
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge

@@ -12,8 +12,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/mirror"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/sched"
 	"github.com/polandy/fanin/internal/worktree"
@@ -77,41 +79,51 @@ func wiredHosts(remotes map[string]sched.RemoteHost, log *slog.Logger) map[strin
 	return out
 }
 
-// projectAt is the loop: fanin project whose clone or worktree dir is, the longest match first; false when none is.
-func projectAt(cfg config.Config, dir string) (config.Project, bool) {
-	var found config.Project
-	best := 0
-	for _, p := range faninProjects(cfg) {
-		n := 0
-		switch root := p.TreeRoot(); {
-		case dir == p.Path || strings.HasPrefix(dir, p.Path+"/"):
-			n = len(p.Path) + 1
-		case strings.HasPrefix(dir, root):
-			n = len(root)
-		}
-		if n > best {
-			found, best = p, n
+// hostAt is the project of the task that owns dir, on that task's host; false for a directory no task owns, which is
+// on this host. The path alone never names a host: in a project with a worker host in its list it is an error (LD-14).
+func hostAt(ctx context.Context, live config.Source, owner sched.TreeOwner, dir string) (config.Project, bool, error) {
+	if dir == "" {
+		return config.Project{}, false, nil
+	}
+	p, ok, err := owner(ctx, dir)
+	if err != nil || ok {
+		return p, ok, err
+	}
+	for _, p := range faninProjects(live.Current()) {
+		if len(p.RemoteHosts()) > 0 && (dir == p.Path || strings.HasPrefix(dir, p.Path+"/") || strings.HasPrefix(dir, p.TreeRoot())) {
+			return config.Project{}, false, fmt.Errorf("%w: %s is a path of project %s on every host and no open worktree of a "+
+				"task; name the host of a call in the clone", sched.ErrTreeHost, dir, p.Name)
 		}
 	}
-	return found, best > 0
+	return config.Project{}, false, nil
 }
 
-// hostGit runs a command of fanind's own git work where its worktree is. On a worker host, whose clone has no origin,
+// hostGit runs a command of fanind's own git work on the host of the task that owns its worktree, or on the one On
+// names for the clone. On a worker host, whose clone has no origin,
 // a push, fetch or read of origin goes through the project's mirror (RH-39).
 type hostGit struct {
 	local    runtime.Runner
 	live     config.Source
 	hosts    func(name string) (runtime.Runner, error)
 	delivery sched.BranchDelivery
+	owner    sched.TreeOwner
+	// at is the project whose host every command runs on; nil asks owner.
+	at *config.Project
 }
 
-var _ runtime.Runner = hostGit{}
+var _ sched.HostedRunner = hostGit{}
 
-func newHostGit(live config.Source, st sched.OpenSource, fg *forges) hostGit {
-	return hostGit{local: fg.runner, live: live, hosts: hostRunners(live, fg.runner), delivery: pushDelivery(live, st, fg)}
+// On is g with every command on p's host.
+func (g hostGit) On(p config.Project) runtime.Runner {
+	g.at = &p
+	return g
 }
 
-// Run runs cmd locally unless its directory belongs to a remote project.
+func newHostGit(live config.Source, st sched.TreeSource, fg *forges) hostGit {
+	return hostGit{local: fg.runner, live: live, owner: sched.TreeOwnerOf(live, st), hosts: hostRunners(live, fg.runner), delivery: pushDelivery(live, st, fg)}
+}
+
+// Run runs cmd locally unless its directory is on a worker host.
 func (g hostGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
 	dir := cmd.Dir
 	if dir == "" {
@@ -119,8 +131,11 @@ func (g hostGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, erro
 			dir = cmd.Argv[i]
 		}
 	}
-	p, ok := projectAt(g.live.Current(), dir)
-	if !ok || !isRemote(p) {
+	p, err := g.projectOf(ctx, dir)
+	if err != nil {
+		return runtime.Result{}, err
+	}
+	if !isRemote(p) {
 		return g.local.Run(ctx, cmd)
 	}
 	if cmd.Argv[0] == gitProgram {
@@ -143,6 +158,15 @@ func (g hostGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, erro
 		return runtime.Result{}, err
 	}
 	return r.Run(ctx, cmd)
+}
+
+// projectOf is the project a command in dir runs for, on its host; a zero one runs here.
+func (g hostGit) projectOf(ctx context.Context, dir string) (config.Project, error) {
+	if g.at != nil {
+		return *g.at, nil
+	}
+	p, _, err := hostAt(ctx, g.live, g.owner, dir)
+	return p, err
 }
 
 // push delivers `push ... origin <src>:refs/heads/<branch>` from the worktree through the mirror.
@@ -220,6 +244,20 @@ func (f *forges) treeRunner() runtime.Runner {
 	return f.trees
 }
 
+// hostCleaner cleans up after a merge in the clone on the host of the merged task.
+type hostCleaner struct {
+	git   hostGit
+	forge cleanup.Forge
+	rm    cleanup.Releaser
+}
+
+var _ sched.Cleaner = hostCleaner{}
+
+// Cleanup cleans up after merged PR pr of task (SCENARIOS MG-7); p is on the task's host.
+func (c hostCleaner) Cleanup(ctx context.Context, p config.Project, task model.TaskID, pr int) error {
+	return cleanup.New(c.git.On(p), c.forge, c.rm).Cleanup(ctx, p, task, pr)
+}
+
 // hostTrees are the run worktrees where the project runs; a review worktree is always on the control host.
 type hostTrees struct {
 	*worktree.Maker
@@ -241,13 +279,17 @@ func (t hostTrees) RemoveDetached(ctx context.Context, p config.Project, tree st
 type hostSkills struct {
 	skillProvisioner
 	live  config.Source
+	owner sched.TreeOwner
 	files sched.Files
 }
 
 // Provision builds the skills here and, for a remote worktree, copies them beside it on the host (RH-11).
 func (s hostSkills) Provision(ctx context.Context, tree string, names ...string) (dir string, err error) {
-	p, ok := projectAt(s.live.Current(), tree)
-	if !ok || !isRemote(p) {
+	p, _, err := hostAt(ctx, s.live, s.owner, tree)
+	if err != nil {
+		return "", err
+	}
+	if !isRemote(p) {
 		return s.skillProvisioner.Provision(ctx, tree, names...)
 	}
 	tmp, err := os.MkdirTemp("", skillStage)
@@ -268,8 +310,8 @@ func (s hostSkills) Provision(ctx context.Context, tree string, names ...string)
 
 // RemoveLegacy skips a remote worktree: no fanin version ever wrote skills into one.
 func (s hostSkills) RemoveLegacy(ctx context.Context, log *slog.Logger, tree string) error {
-	if p, ok := projectAt(s.live.Current(), tree); ok && isRemote(p) {
-		return nil
+	if p, _, err := hostAt(ctx, s.live, s.owner, tree); err != nil || isRemote(p) {
+		return err
 	}
 	return s.skillProvisioner.RemoveLegacy(ctx, log, tree)
 }

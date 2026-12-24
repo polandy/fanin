@@ -31,9 +31,17 @@ func (s *Admission) dispatch(ctx context.Context) error {
 }
 
 // fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
-// host is not up gets the check alone (RH-31).
+// queued tasks all wait for their host gets the check alone (RH-31).
 func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
-	if s.d.hostHold(p) != "" {
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return err
+	}
+	held, err := s.d.hostsHold(ctx, p, v.tasks)
+	if err != nil {
+		return err
+	}
+	if held {
 		_, err := s.host.checkInvariants(ctx, p)
 		return err
 	}
@@ -64,7 +72,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if slot == 0 {
 			return nil
 		}
-		task, ok, err := next(ctx, p)
+		task, ok, err := s.pickInOrder(ctx, p, next)
 		if err != nil || !ok {
 			return err
 		}
@@ -77,7 +85,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 
 // slotFor is the free slot of the next start and the pick that fills it: a ready task within max_parallel, else a
 // fix-lane task in a lane slot, else the fix task of an active ci hold; slot 0 when none is free.
-func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Context, config.Project) (model.Task, bool, error)) {
+func (s *Admission) slotFor(load load, p config.Project) (int, pickFunc) {
 	if slot := load.free(p.MaxParallel); slot != 0 {
 		return slot, s.nextTask
 	}
@@ -85,6 +93,32 @@ func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Cont
 		return slot, s.fixLaneTask
 	}
 	return load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots), s.holdFixTask
+}
+
+// pickFunc chooses the next task of a project to start; ok is false when none may.
+type pickFunc func(ctx context.Context, p config.Project) (task model.Task, ok bool, err error)
+
+// pickInOrder is next, asked again while the queue order changed during the pick: next reads the order first and then
+// what is free, so a move committed before a slot freed always decides who takes it (SCENARIOS CH-90).
+func (s *Admission) pickInOrder(ctx context.Context, p config.Project, next pickFunc) (model.Task, bool, error) {
+	before, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	for {
+		task, ok, err := next(ctx, p)
+		if err != nil || !ok {
+			return model.Task{}, false, err
+		}
+		after, err := s.host.view(ctx, p)
+		if err != nil {
+			return model.Task{}, false, err
+		}
+		if sameOrder(before.tasks, after.tasks) {
+			return task, true, nil
+		}
+		before = after
+	}
 }
 
 // startPicked begins task in slot unless the quota gate holds it, and records a fix-lane start.
@@ -211,6 +245,10 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	return nil
 }
 
+// PickedWaitsLog is logged when a picked task stays queued for a branch or for the work of a task it replaces
+// (SCENARIOS SP-42).
+const PickedWaitsLog = "sched: the picked task waits for its branch or for the work of a task it replaces"
+
 // picked spawns the picked task, ends the task idle on NOTHING (PK-3), and spawns with no hint on a failed
 // pick, so the worker chooses its own task (PK-4).
 func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskID, slot int, res pick.Result,
@@ -228,7 +266,10 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
-	if why := s.d.hostHold(p); why != "" {
+	if why, err := s.d.startHold(ctx, p, task); err != nil {
+		s.host.fail(ctx, err)
+		return
+	} else if why != "" {
 		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
 		return
 	}
@@ -267,6 +308,13 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 	default:
 		hint, mdl = res.Task, res.Model
 	}
+	if wait, err := s.host.branchWait(ctx, p, task); err != nil {
+		s.host.fail(ctx, fmt.Errorf("sched: read what %s waits for before a spawn: %w", id, err))
+		return
+	} else if wait {
+		log.InfoContext(ctx, PickedWaitsLog)
+		return
+	}
 	if err := s.spawn(ctx, p, task, slot, hint, mdl); err != nil {
 		s.host.fail(ctx, err)
 	}
@@ -284,6 +332,10 @@ func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
+	p, err := s.d.startOn(ctx, p, task)
+	if err != nil {
+		return err
+	}
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return err
@@ -312,7 +364,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		run, err = writeRun(ctx, tx, task, hostName(p), slot, hint, branch, choice)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) {

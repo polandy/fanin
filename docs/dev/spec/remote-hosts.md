@@ -2,11 +2,11 @@
 
 Status: `loop: fanin` runs on remote hosts; remote reaping and the rest of [Not yet](#not-yet) are not built.
 Its scenarios are RH-1 to RH-40 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
-A `loop: fanin` project whose `host` is not `local` runs its Claude workers on that host. `fanind` stays on the
+A `loop: fanin` project whose home (the first of `hosts`, [config](config.md#project-settings)) is not `local` runs its Claude workers on that host. `fanind` stays on the
 control host and is the only process that talks to the forge, holds the store and decides. The worker host runs
 the hc terminal, the worktree and the worker's own `fanin` CLI (MCP server and hooks), nothing that lives longer
 than a run. A project whose host lacks the keys below is refused at load (`remote-host-keys`); `ErrRemoteHost`
@@ -52,13 +52,15 @@ renamed). A host that takes `loop: fanin` workers adds:
 | `mirror_dir` | relative path | `mirrors/<host>` | the control-side mirrors, under `fanind`'s state dir; absolute or `..` is refused |
 | `control_master` | bool | `false` | one shared ssh connection per host (see Host runner) |
 
-- A worker host is one that a `loop: fanin` project names in `host`. Such a host without `fanin_path`, `workdir`
+- A worker host is one that a `loop: fanin` project lists in `host` or `hosts`; `fanind` keeps a tunnel to and probes
+  each one, though a task's first start goes to the home. Such a host without `fanin_path`, `workdir`
   or `tunnel_port` is a load error (rule `remote-host-keys`), naming the host, the project and the missing key. A
   host only `loop: bash` projects or `observe: true` use needs none of them.
-- Two `loop: fanin` projects on different hosts may not share a clone path or a worktree path (rule `remote-host-path`):
-  `fanind` tells from a path alone on which host a worktree is.
+- Two `loop: fanin` projects may not share a clone path or a worktree path unless both list only one and the same
+  host (rule `remote-host-path`): a clone or worktree there would have two projects. A path never names its host: that
+  is the owning task's ([kept host](kept-host.md#a-path-names-no-host)).
 - A worker host added by a reload needs a restart of `fanind`: runners, run files and tunnels are wired at start.
-- Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
+- Two worker hosts may share `mirror_dir` only if no project lists both (rule `mirror-dir`): one mirror per project, at
   `<state>/<mirror_dir>/<project>.git` (a bare repo).
 - `fanin_path`, `workdir`, `tunnel_port`, `mirror_dir` and `control_master` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
   that changes them is named in the answer and kept at the old value.
@@ -137,8 +139,9 @@ not be removed is logged, and the first call after the next start removes it.
 
 `fanind`'s own git work of a run (save and push leftovers, PR hygiene, the merge check, unpushed commits, the cleanup)
 goes through one runner (`hostGit`, `cmd/fanind/remotehosts.go`). It takes the directory from the command (`Dir`, else the
-first absolute path in the argv), finds the `loop: fanin` project whose clone or worktree path matches longest, and runs a
-command of a remote project on its host. The commands that need `origin` go through the mirror, as the host has none:
+first absolute path in the argv) and runs the command on the host of the task that owns that worktree; a command in the
+clone gets its host from the caller, and a remote project's path without either is an error
+([kept host](kept-host.md#a-path-names-no-host)). The commands that need `origin` go through the mirror, as the host has none:
 
 - `push … origin <src>:refs/heads/<branch>` fetches `<src>` from the worktree into the mirror, pushes it to `origin`
   without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
@@ -336,7 +339,8 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 ## Health (RH-28 to RH-31)
 
 `fanind` probes every worker host every `HostProbeEvery` (30 s, on the injected clock) with one ssh call:
-`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port>`, which prints `{version, protocol, tunnel}` (`protocol`:
+`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port> [--disk <path>]...`, which prints
+`{version, protocol, tunnel, load}` (`protocol`:
 `faninmcp.Protocol` of the host's build; `tunnel`:
 `ok` when `GET /api/v1/health` answered through the tunnel). The host state, in this order of precedence:
 
@@ -373,9 +377,7 @@ order, so the note does not say older. A change of the note alone appends no eve
   probe. The first probe runs 5 s after the start, so the tunnel can come up before it.
 - The tunnel supervisor's own last probe does not count: `host-probe` asks through the same tunnel and is newer.
   `fanin host-probe` exits 0 with `tunnel: down` and an `error` when the tunnel does not answer.
-- `fanin doctor` adds a `remote-host` row per worker host (subject the host): `ssh <address> true` without a
-  prompt, the protocol number (RH-41), `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
-  answers. It replaces the `skip` that a remote project's rows get today.
+- `fanin doctor` adds a `remote-host` row per worker host ([Doctor](#doctor-rh-29)).
 - `GET /api/v1/snapshot` `hosts` ([api: Host](api.md#host)) and `fanin status` show each host's state; a host that
   is not `up` carries the cause, an `up` one of another build the note. There is no `/api/v1/fleet` route: `snapshot.hosts` is the fleet view.
 - Dispatch starts nothing on a host that is not `up`: no spawn, no handover's fresh run, no fix run. The reason is
@@ -392,9 +394,40 @@ order, so the note does not say older. A change of the note alone appends no eve
   `snapshot.hosts` lists these runs as workers with status `unknown`, whatever `hc` answered; `fanin status` names
   them on the host's line. The run stores its host (`runs.host`) when its worker starts.
 
+### The load in the probe answer
+
+`load` is the host's [load reading](placement.md#the-reading) (LD-5, LD-11). It changes no host state.
+
+- `--disk` (repeatable) names a filesystem to measure: the host's `workdir` and the worktree dir of each of its
+  `loop: fanin` projects that list the host (`worktree_dir`, else the checkout's parent).
+- A `fanin` below protocol 2 refuses an unknown flag. `fanind` sends `--disk` only when the host's last answer carried
+  protocol 2 or higher; the first probe of a host and every probe of an older one send `--url` alone. So an older host
+  stays `up` without a load, and a new one has its disk fields from the second probe.
+- A failed probe (ssh, or an unreadable answer) forgets the last answer and the reading, so the next probe sends
+  `--url` alone: a host set back to an older `fanin` is `up` again after one failed probe.
+- A `load` that is not the reading is logged and leaves the host without one. A `version_mismatch` host has none.
+
+## Doctor (RH-29)
+
+`fanin doctor` runs these from the control host, over the host runner (no control socket).
+
+- `remote-host`, one row per worker host (subject the host), lists every failure with its fix: ssh without a prompt;
+  `<fanin_path> host-probe` answering with a protocol number in range (RH-41) and `tunnel: ok`; `workdir` a writable
+  directory; `hc machine ls` listing the host; a `claude` login (`claude auth status`, judged by its exit code
+  alone, so nothing of the account is read, printed or logged); and the bare mirror of every `loop: fanin` project
+  that lists the host (the fix is its `git clone --bare` line). After a failed ssh nothing else is asked.
+- `hc` covers every host of an hc project; with several hosts its subject is `<project>/<host>`.
+- `host-toolchain`, one row per project and host (subject `<project>/<host>`): `sh -c <host_check>` with a 60 s
+  limit, in the host's `workdir`, or on `local` in the project's `path`. A pass shows the first output line; a
+  failure names the project, the host and the first output line; an ssh failure, a timeout or an unreadable result
+  fails the row. A project without `host_check` gets a `skip` row.
+- `host-label`, one row per host that states labels (observe-only hosts left out): a warning, never a failure, when `docker` is stated and
+  `docker info` does not exit 0, or `browser` is stated and none of `chromium`, `chromium-browser` or
+  `google-chrome` is on PATH, or the host could not be asked. Other labels have no check (`skip`).
+
 ## Refused at load (RH-32 to RH-34)
 
-A project whose `host` is a remote worker host is refused by the validator (`config.ErrInvalid`), naming the
+A project with a remote worker host in `host` or `hosts` follows these rules for all its hosts. It is refused by the validator (`config.ErrInvalid`), naming the
 project, the host and the fix:
 
 - `worker_runtime: herdr` (or unset, since herdr is the default): rule `remote-runtime-hc`; set `worker_runtime: hc`.
@@ -425,7 +458,7 @@ Fail closed. Each of these is an error, never an outcome, a judgement or a state
 
 ## Not yet
 
-- Remote reaping (RH-26, RH-27; see the start warning above) and the `remote-host` rows of `fanin doctor` (RH-29).
+- Remote reaping (RH-26, RH-27; see the start warning above).
 - The base feed before a fix nudge: a live worker gets the new base with its next push.
 - Reading a remote run's `result.json` when its report never arrived.
 - Reads of a learn curate task and of the formal coverage in a remote project's mirror; `quality.mirror` runs there.

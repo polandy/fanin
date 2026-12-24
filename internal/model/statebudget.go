@@ -29,6 +29,22 @@ const (
 var AllBudgetPhases = []BudgetPhase{PhaseReported, PhaseGateRead, PhaseReviewStart, PhaseCIPending, PhaseCIBacklog,
 	PhaseQueuedBlocked, PhaseOwnerWait}
 
+// BudgetHold is why a state budget does not count now (SCENARIOS WD-34 to WD-36).
+type BudgetHold string
+
+// The budget holds.
+const (
+	// BudgetHeldDrain is a next step a drain refuses.
+	BudgetHeldDrain BudgetHold = "drain"
+	// BudgetHeldVerify is a fanin_verify of the reported run in flight.
+	BudgetHeldVerify BudgetHold = "verify"
+	// BudgetHeldSlot is a red PR whose fix round waits for a worker slot.
+	BudgetHeldSlot BudgetHold = "slot"
+)
+
+// AllBudgetHolds lists every BudgetHold.
+var AllBudgetHolds = []BudgetHold{BudgetHeldDrain, BudgetHeldVerify, BudgetHeldSlot}
+
 // The attrs of a budget_exceeded event.
 const (
 	// AttrBudgetPhase is the BudgetPhase that ran over.
