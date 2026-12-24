@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -263,4 +264,16 @@ func (s *Reconciler) repairOf(ctx context.Context, t model.Task, run model.Run) 
 		return model.RepairRetryGate, 0, nil
 	}
 	return model.RepairResume, 0, nil
+}
+
+// working reports whether the newest status of w's agent is at work; an unread or lost status is none.
+func (w *watch) working() bool {
+	if w == nil || !w.seen || w.unknown || !w.streaming {
+		return false
+	}
+	switch w.last.Type {
+	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane, runtime.RunEventBackground:
+		return true
+	}
+	return false
 }

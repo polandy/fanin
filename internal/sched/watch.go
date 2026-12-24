@@ -53,18 +53,6 @@ type watch struct {
 	host string
 }
 
-// working reports whether the newest status of w's agent is at work; an unread or lost status is none.
-func (w *watch) working() bool {
-	if w == nil || !w.seen || w.unknown || !w.streaming {
-		return false
-	}
-	switch w.last.Type {
-	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane, runtime.RunEventBackground:
-		return true
-	}
-	return false
-}
-
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
 const SpawnFailedDetail = model.DetailSpawnFailed
 
