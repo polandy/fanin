@@ -454,3 +454,11 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: review of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
   `cmd/fanind/remotehosts_test.go`, `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-50**
+- Given: the request of SC-41, and a run of the holder, the last or an earlier one, recorded a branch or PR head (GH-31)
+  that is not the branch of the holder's worktree.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44; the recorded branch is not diffed
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`.
+  Mark: CHANGES (C-LOOP).

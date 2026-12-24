@@ -352,7 +352,9 @@ base of the last feed: the worktree can only have merged a base that was fed, so
 mirror or a missing `refs/remotes/origin/<base>` refuses as unreadable (SC-49).
 
 `BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
-git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47).
+git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47). The same holds when
+any run of the holder recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
+branch changed, so none is read (SC-50).
 
 The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
 only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still

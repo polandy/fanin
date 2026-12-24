@@ -178,6 +178,7 @@ func companionFacts(ctx context.Context, clashes ClashChecks, branches BranchWor
 }
 
 // holderTrees lists the worktrees of the other started tasks that cover a file of files only by a glob or directory;
+// one holderTree does not answer is left out, which refuses the widening (SCENARIOS SC-44, SC-50).
 // nil means holders are not weighed by their diff: a sideBySide project (CH-62, CH-93) or a path that is no exact file.
 func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.TaskID, files []string) (
 	map[model.TaskID]worktree.Tree, error) {
@@ -201,11 +202,7 @@ func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.
 		if !owner.HolderStarted(t, runs) {
 			continue
 		}
-		var hint string
-		if len(runs) > 0 {
-			hint = runs[len(runs)-1].Hint
-		}
-		tree, ok, err := s.treeFor(ctx, p, t, hint)
+		tree, ok, err := s.holderTree(ctx, p, t, runs)
 		if err != nil {
 			return nil, err
 		}
@@ -214,6 +211,26 @@ func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.
 		}
 	}
 	return trees, nil
+}
+
+// holderTree is the worktree of the started holder t; false without one, or when one of its runs recorded another branch
+// or PR head than the worktree's (SCENARIOS SC-50).
+func (s *Scheduler) holderTree(ctx context.Context, p config.Project, t model.Task, runs []model.Run) (
+	worktree.Tree, bool, error) {
+	var hint string
+	if len(runs) > 0 {
+		hint = runs[len(runs)-1].Hint
+	}
+	tree, ok, err := s.treeFor(ctx, p, t, hint)
+	if err != nil || !ok {
+		return worktree.Tree{}, false, err
+	}
+	if i := slices.IndexFunc(runs, func(r model.Run) bool { return r.Branch != "" && r.Branch != tree.Branch }); i >= 0 {
+		s.logFor(p.Name, t.ID, runs[i].ID).WarnContext(ctx, "sched: recorded branch of another started task is not its worktree's",
+			"recorded", runs[i].Branch, "worktree", tree.Branch)
+		return worktree.Tree{}, false, nil
+	}
+	return tree, true, nil
 }
 
 // holderDiffs reads the branch diff of each tree; one that cannot be read is logged and left out, which refuses the
