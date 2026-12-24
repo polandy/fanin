@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -157,6 +158,54 @@ func TestBaseWatchSkipsTheRead(t *testing.T) {
 			t.Errorf("log lacks the release failure:\n%s", r.logs.String())
 		}
 	})
+}
+
+// see SCENARIOS MG-24, MG-26
+func TestBaseWatchFailsAfterTheRead(t *testing.T) {
+	const (
+		lastBase  = "SELECT base_sha FROM holds"
+		holdsRead = "FROM holds WHERE project = ? AND lifted_at = 0"
+		// taskCount numbers the fix task in the transaction that opens the hold.
+		taskCount = "FROM task_tombstones WHERE project"
+	)
+	for _, tc := range []struct {
+		name         string
+		after, match string
+		look         bool // the failure is the unread base's, not the watch's
+		want         string
+		held         int
+	}{
+		{"MG-24_an_unreadable_last_hold_base_is_an_error", "", lastBase, false, "read the last ci hold base", 0},
+		{"MG-26_unreadable_open_tasks_are_a_failed_look_for_the_fix", "", "FROM tasks WHERE state NOT IN", true,
+			"read the open tasks", 0},
+		{"MG-26_unreadable_holds_are_a_failed_look_for_the_fix", lastBase, holdsRead, true, "read the holds of", 0},
+		{"MG-24_an_unreadable_hold_after_it_opened_is_an_error", taskCount, holdsRead, false, "read the holds of", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{redBase()}}, nil)
+			q := &queryFault{}
+			r.storeOpts = append(r.storeOpts, store.WithReadHook(q.read))
+			r.reopen()
+			r.unchecked.Store(true)
+			r.start()
+			var p config.Project
+			r.onLoop(func(context.Context) { p = r.alpha() })
+			r.noBackground()
+			q.setAfter(tc.after, tc.match, 0)
+			readErr, err := r.s.watchBase(t.Context(), p)
+			q.set("", 0)
+			got, other := err, readErr
+			if tc.look {
+				got, other = readErr, err
+			}
+			if other != nil || !errors.Is(got, errStoreFault) || !strings.Contains(got.Error(), tc.want) {
+				t.Errorf("watchBase = %v, %v, want one error with %q (failed look: %t)", readErr, err, tc.want, tc.look)
+			}
+			if n := r.ciHoldsSet(); n != tc.held {
+				t.Errorf("hold_set events = %d, want %d", n, tc.held)
+			}
+		})
+	}
 }
 
 // see SCENARIOS MG-24
