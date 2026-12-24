@@ -141,6 +141,9 @@ func New(d Deps) (*Scheduler, error) {
 	if err := checkMergeDeps(d); err != nil {
 		return nil, err
 	}
+	if s.d.Placer == nil {
+		s.d.Placer = spread{s: s}
+	}
 	s.d.fillOptional()
 	for _, p := range d.Config.Projects {
 		if p.Loop != config.LoopFanin {

@@ -120,4 +120,6 @@ func (l load) anySlot() int {
 type reservation struct {
 	project string
 	slot    int
+	// host is where the task is counted until its run is written; empty for a planner, which runs on the control host.
+	host string
 }

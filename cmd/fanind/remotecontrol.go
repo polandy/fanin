@@ -31,7 +31,7 @@ func (f *forges) home(p config.Project) config.Project {
 	if own, ok := f.live.Current().Project(p.Name); ok {
 		p.Host = own.Host
 	}
-	return p
+	return p.OnHost(p.Host)
 }
 
 // control is p as the control host sees it: a remote project's clone is its mirror here (RH-38).
@@ -44,7 +44,7 @@ func (f *forges) control(p config.Project) (config.Project, error) {
 	if err != nil {
 		return config.Project{}, err
 	}
-	p.Path, p.Host, p.WorktreeDir = dir, config.HostLocal, ""
+	p.Path, p.Host, p.WorktreeDir, p.HostPaths = dir, config.HostLocal, "", nil
 	return p, nil
 }
 
@@ -158,11 +158,20 @@ func (c controlDirs) remote(name string) (config.Project, bool) {
 	return p, ok && isRemote(p)
 }
 
+// here is dir for a headless run on this host: with host_paths the project's clone here, as dir may be that of the
+// host of the task at hand.
+func (c controlDirs) here(name, dir string) string {
+	if p, ok := c.live.Current().Project(name); ok && len(p.HostPaths) > 0 {
+		return p.Path
+	}
+	return dir
+}
+
 // inBase calls run with dir, or for a remote project with a checkout of origin's base that lasts for the call.
 func inBase[T any](ctx context.Context, c controlDirs, project, dir string, run func(dir string) (T, error)) (T, error) {
 	p, ok := c.remote(project)
 	if !ok {
-		return run(dir)
+		return run(c.here(project, dir))
 	}
 	tree, done, err := c.bases.add(ctx, p)
 	if err != nil {
@@ -226,6 +235,8 @@ func (c controlPreGo) Run(ctx context.Context, req hook.PreGoRequest) (string, e
 			return "", err
 		}
 		req.Path = m.Path
+	} else {
+		req.Path = c.dirs.here(req.Project, req.Path)
 	}
 	return c.PreGoCheck.Run(ctx, req)
 }

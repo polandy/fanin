@@ -209,6 +209,11 @@ type Project struct {
 	// Host is the home, the first of Hosts; Load fills both from whichever key the file has.
 	Host  string   `yaml:"host"`
 	Hosts []string `yaml:"hosts,omitempty"`
+	// HostPaths give a listed host another clone or worktree dir; Path and WorktreeDir are those of this host, and
+	// of the host OnHost bound.
+	HostPaths map[string]HostDirs `yaml:"host_paths,omitempty"`
+	// Own are the file's own path and worktree_dir, set where HostPaths is.
+	Own HostDirs `yaml:"-"`
 	// Needs are the labels every task needs of a host; NeedsRules add some by task label.
 	Needs      []string    `yaml:"needs,omitempty"`
 	NeedsRules []NeedsRule `yaml:"needs_rules,omitempty"`

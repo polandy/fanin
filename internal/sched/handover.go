@@ -177,6 +177,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return fmt.Errorf("sched: hand run %s over: %w", run.ID, err)
 	}
+	s.d.Placer.Started(hostName(p), next.ID, s.d.Clock.Now())
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: run handed over", "agent", run.Worker.Agent, "next", next.Worker.Agent,
 		"reason", reason)
