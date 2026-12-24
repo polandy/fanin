@@ -26,7 +26,7 @@ const (
 	HostMeasureReading HostMeasure = "reading"
 )
 
-// AllHostMeasures lists every HostMeasure.
+// AllHostMeasures lists every HostMeasure, in the order a verdict names them.
 var AllHostMeasures = []HostMeasure{HostMeasureWorkers, HostMeasureDisk, HostMeasureMemory, HostMeasureLoad,
 	HostMeasureSwap, HostMeasureReading}
 

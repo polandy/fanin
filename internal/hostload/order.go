@@ -11,6 +11,9 @@ import (
 // NearLoad is the difference in load per core up to which two hosts count as equally loaded.
 const NearLoad = 0.1
 
+// loadRounding keeps a difference of exactly NearLoad near in floating point.
+const loadRounding = 1e-9
+
 // Waiter is a task that waits for a slot of a host.
 type Waiter struct {
 	Project string
@@ -67,6 +70,6 @@ func Choose(hosts []Load, now time.Time) int {
 		return -1
 	}
 	lowest := slices.MinFunc(options, func(a, b option) int { return cmp.Compare(a.load, b.load) }).load
-	near := slices.DeleteFunc(options, func(o option) bool { return o.load-lowest > NearLoad })
+	near := slices.DeleteFunc(options, func(o option) bool { return o.load-lowest > NearLoad+loadRounding })
 	return slices.MinFunc(near, func(a, b option) int { return a.workers - b.workers }).index
 }

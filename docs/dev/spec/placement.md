@@ -113,8 +113,12 @@ A host is `unknown`, with a reason, when
 
 `unknown` is never `room`. It holds ordinary starts, and a priority start passes it like a soft limit, but not a hard
 limit that can still be judged: the live workers always, disk and memory when a reading that is not stale has them. A
-measure the last reading lacks is not judged by an older value. All this is about the load reading: a host that is not
-`up` takes no start of any class ([remote hosts](remote-hosts.md)).
+measure the last reading lacks is not judged by an older value. A measure with several inputs (the disk paths; memory
+and the macOS pressure) is judged by those that are there: when one of them is over a hard limit, or a full disk is not
+yet over its room limits, the measure is full, not `unknown`, although another input is missing.
+
+All this is about the load reading: a host that is not `up` takes no start of any class
+([remote hosts](remote-hosts.md)).
 
 ### Settling
 

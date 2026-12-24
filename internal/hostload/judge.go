@@ -71,6 +71,10 @@ type latch struct {
 }
 
 func (l latch) next(g gauge, missing string, fullReadings int) latch {
+	if g.kind == LimitHard && (g.full || l.full && !g.clear) {
+		// What is there already holds every start, whatever the missing input is.
+		missing = ""
+	}
 	l.gauge, l.missing = g, missing
 	l.over, l.under = streak(l.over, missing == "" && g.full), streak(l.under, missing == "" && g.clear)
 	switch {
@@ -158,13 +162,17 @@ type Answer struct {
 
 // Admit says whether a start of class may go to the host at now. An unknown class is held like an ordinary one.
 func (h Load) Admit(class Class, now time.Time) Answer {
-	v := h.decide(append(h.holds(now, class != ClassStartNow), h.chargeHolds(now)...), now)
+	holds := append(h.holds(now, class != ClassStartNow), h.chargeHolds(now)...)
+	slices.SortStableFunc(holds, func(a, b Verdict) int { return measureOrder(a) - measureOrder(b) })
+	v := h.decide(holds, now)
 	if v.State == model.HostLoadRoom {
 		return Answer{Start: true, Verdict: v}
 	}
 	passes := (class == ClassPriority || class == ClassStartNow) && v.Kind == LimitSoft && !h.passUsed(now)
 	return Answer{Start: passes, Passes: passes, Verdict: v}
 }
+
+func measureOrder(v Verdict) int { return slices.Index(model.AllHostMeasures, v.Measure) }
 
 // decide picks the verdict that binds most: a hard limit, then an unknown, then a soft limit; none is room.
 func (h Load) decide(holds []Verdict, now time.Time) Verdict {
@@ -218,7 +226,7 @@ func (h Load) chargeHolds(now time.Time) []Verdict {
 	}
 	var out []Verdict
 	n := h.unsettled(now) + 1
-	if g, missing := memoryGauge(h.State.reading, n); missing == "" && g.full {
+	if g, missing := memoryGauge(h.State.reading, n); g.full && (missing == "" || g.kind == LimitHard) {
 		out = append(out, verdictOf(model.HostMeasureMemory, g))
 	}
 	if g, missing := loadGauge(h.State.reading, n); missing == "" && g.full {

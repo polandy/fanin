@@ -94,6 +94,9 @@ func (g gauge) limit() float64 {
 
 // combine makes one gauge of a measure's gauges: the tightest one speaks, and it is clear only when all are.
 func combine(gs []gauge) gauge {
+	if len(gs) == 0 {
+		return gauge{}
+	}
 	rank := func(g gauge) int {
 		switch {
 		case g.full && g.kind == LimitHard:
@@ -124,38 +127,46 @@ func loadGauge(r Reading, n int) (g gauge, missing string) {
 		full: v >= LoadFullAt, clear: v <= LoadRoomAt}, ""
 }
 
-// memoryGauge is the available memory with n starts charged, and the pressure.
+// memoryGauge is the available memory with n starts charged, and the pressure. When one of them is missing, g still
+// judges the other.
 func memoryGauge(r Reading, n int) (g gauge, missing string) {
+	var gs []gauge
 	switch {
 	case r.MemoryAvailable == nil:
-		return gauge{}, "the reading has no memory_available"
+		missing = "the reading has no memory_available"
 	case r.MemoryTotal == nil || *r.MemoryTotal == 0:
-		return gauge{}, "the reading has no memory_total"
-	case r.MemoryPressure == nil && r.OS == osDarwin:
-		return gauge{}, "the reading has no memory_pressure"
-	}
-	left := max(float64(*r.MemoryAvailable)-ChargeBytes*float64(n), 0)
-	percent := atLeast(UnitPercent, LimitSoft, percentOf(left, *r.MemoryTotal), MemoryFullPercent, MemoryRoomPercent)
-	if percent.value < MemoryHardPercent {
-		percent.kind, percent.fullAt = LimitHard, MemoryHardPercent
-	}
-	gs := []gauge{atLeast(UnitBytes, LimitSoft, left, MemoryFullBytes, MemoryRoomBytes), percent}
-	if r.MemoryPressure != nil {
-		p, known := pressureLevels[*r.MemoryPressure]
-		if !known {
-			return gauge{}, fmt.Sprintf("the reading has memory_pressure %q", *r.MemoryPressure)
+		missing = "the reading has no memory_total"
+	default:
+		left := max(float64(*r.MemoryAvailable)-ChargeBytes*float64(n), 0)
+		percent := atLeast(UnitPercent, LimitSoft, percentOf(left, *r.MemoryTotal), MemoryFullPercent, MemoryRoomPercent)
+		if percent.value < MemoryHardPercent {
+			percent.kind, percent.fullAt = LimitHard, MemoryHardPercent
 		}
-		pressure := gauge{unit: UnitPressure, kind: LimitSoft, value: p, fullAt: PressureLevelWarn,
-			roomAt: PressureLevelNormal, full: p >= PressureLevelWarn, clear: p == PressureLevelNormal}
-		if p == PressureLevelCritical {
-			pressure.kind, pressure.fullAt = LimitHard, PressureLevelCritical
-		}
-		gs = append(gs, pressure)
+		gs = append(gs, atLeast(UnitBytes, LimitSoft, left, MemoryFullBytes, MemoryRoomBytes), percent)
 	}
-	return combine(gs), ""
+	if r.MemoryPressure == nil {
+		if r.OS == osDarwin {
+			missing = "the reading has no memory_pressure"
+		}
+		return combine(gs), missing
+	}
+	p, known := pressureLevels[*r.MemoryPressure]
+	if !known {
+		return combine(gs), fmt.Sprintf("the reading has memory_pressure %q", *r.MemoryPressure)
+	}
+	return combine(append(gs, pressureGauge(p))), missing
 }
 
-// diskGauge is the tightest of the filesystems of paths; every path must be in the reading.
+func pressureGauge(level float64) gauge {
+	g := gauge{unit: UnitPressure, kind: LimitSoft, value: level, fullAt: PressureLevelWarn,
+		roomAt: PressureLevelNormal, full: level >= PressureLevelWarn, clear: level == PressureLevelNormal}
+	if level == PressureLevelCritical {
+		g.kind, g.fullAt = LimitHard, PressureLevelCritical
+	}
+	return g
+}
+
+// diskGauge is the tightest of the filesystems of paths. When a path is missing, g still judges the others.
 func diskGauge(r Reading, paths []string) (g gauge, missing string) {
 	if len(paths) == 0 {
 		// Without a path there is nothing that could fill up.
@@ -165,7 +176,8 @@ func diskGauge(r Reading, paths []string) (g gauge, missing string) {
 	for _, p := range paths {
 		i := slices.IndexFunc(r.Disks, func(d Disk) bool { return d.Path == p })
 		if i < 0 || r.Disks[i].Total == 0 {
-			return gauge{}, "the reading has no disk " + p
+			missing = "the reading has no disk " + p
+			continue
 		}
 		free, total := r.Disks[i].Free, r.Disks[i].Total
 		bytes := atLeast(UnitBytes, LimitHard, float64(free), DiskFullBytes, DiskRoomBytes)
@@ -173,7 +185,7 @@ func diskGauge(r Reading, paths []string) (g gauge, missing string) {
 		bytes.path, percent.path = p, p
 		gs = append(gs, bytes, percent)
 	}
-	return combine(gs), ""
+	return combine(gs), missing
 }
 
 // swapGauge is the rate at which the swap_out counter grew from was to is.

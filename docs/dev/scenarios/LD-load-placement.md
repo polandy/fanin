@@ -7,8 +7,9 @@ built.
 
 **LD-3**
 - Given: host A is full at load 1.2 per core, then reads 0.9, 0.6, 0.9, 0.6, 0.6.
-- Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room. Memory, disk and swap have
-  their own two limits. A reading given twice, a gap of more than 90 s or a missing field breaks the row.
+- Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room. Memory,
+  disk and swap have their own two limits. A reading given twice, a gap of more than 90 s or a missing field breaks
+  the row.
 - Source: —. Test: `internal/hostload` `TestLD3OneChangeToFullAndOneToRoom`, `TestLD3ReadingsOutOfRowDoNotCount`, `TestLD3EachMeasureHasItsTwoLimits`, `TestLD3SwapNeedsTwoReadingsEachWay`. Mark: CHANGES (new).
 
 **LD-4**
@@ -31,7 +32,8 @@ built.
 - Given: host A soft-full by its load.
 - Then: a priority start passes once per settling time (3 min), an ordinary start never. At `max_workers`, below the
   disk limit, below 5 % memory or at critical pressure neither starts; start now passes `max_workers` only.
-- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`. Mark: CHANGES (new).
+  A hard limit that one disk path, the memory or the macOS pressure reaches holds also when another of them is missing.
+- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`. Mark: CHANGES (new).
 
 **LD-11**
 - Linux and macOS fixtures of the reader's sources parse to the same fields; a missing or unreadable source leaves its
