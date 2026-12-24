@@ -114,7 +114,7 @@ func TestRH44TextUpdateKeepsFanindsLines(t *testing.T) {
 // see SCENARIOS RH-45
 func TestRH45OnlyTheRunsOwnPRIsTouched(t *testing.T) {
 	fork := forge.PR{Number: 7, HeadBranch: rhBranch, Fork: true}
-	other := forge.PR{Number: 8, HeadBranch: "feat/other"}
+	other := forge.PR{Number: 8, HeadBranch: pushOther}
 	t.Run("the_own_pr_among_others", func(t *testing.T) {
 		f := &rhForge{open: []forge.PR{fork, other, ownPR}}
 		got, err := deliverText(t, f, "", rhBody)

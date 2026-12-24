@@ -31,7 +31,7 @@ func squash(t *testing.T) forge.MergeRequest {
 func TestOpenBranch(t *testing.T) {
 	t.Run("GT-1_opens_titled_by_the_oldest_commit_listing_every_commit", func(t *testing.T) {
 		f := newFake(t)
-		f.on(listPath, reply(http.StatusOK, []map[string]any{prWith("head", map[string]any{keyRef: "other", keySHA: "1"})}))
+		f.on(listPath, reply(http.StatusOK, []map[string]any{prWith(keyHead, map[string]any{keyRef: "other", keySHA: "1"})}))
 		f.on(comparePath, reply(http.StatusOK, map[string]any{"total_commits": 2, "commits": []map[string]any{
 			commit("222", "fix: handle the edge\n\nThe edge case.\n"),
 			commit("111", "feat: add the widget\n"),
@@ -41,7 +41,7 @@ func TestOpenBranch(t *testing.T) {
 		if err != nil || n != 43 || reused {
 			t.Fatalf("OpenBranch = %d, %t, %v; want 43 opened", n, reused, err)
 		}
-		want := map[string]any{"head": headBranch, "base": baseBranch, "title": "feat: add the widget",
+		want := map[string]any{keyHead: headBranch, keyBase: baseBranch, "title": "feat: add the widget",
 			"body": "- feat: add the widget\n- fix: handle the edge\n\nThe edge case.\n\n" + gitea.Footer}
 		if diff := cmp.Diff(want, f.body(openPath)); diff != "" {
 			t.Errorf("open body (-want +got):\n%s", diff)
@@ -184,7 +184,7 @@ func TestMerge(t *testing.T) {
 
 	t.Run("MG-6_a_view_without_head_branch_stops_before_the_merge", func(t *testing.T) {
 		f := newFake(t)
-		f.on(pullPath, reply(http.StatusOK, prWith("head", map[string]any{keySHA: headSHA})))
+		f.on(pullPath, reply(http.StatusOK, prWith(keyHead, map[string]any{keySHA: headSHA})))
 		if err := f.client(t).SquashMerge(context.Background(), squash(t)); !errors.Is(err, forge.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
@@ -195,7 +195,7 @@ func TestMerge(t *testing.T) {
 
 	t.Run("MG-6_a_head_that_moved_before_the_merge_is_not_merged", func(t *testing.T) {
 		f := newFake(t)
-		f.on(pullPath, reply(http.StatusOK, prWith("head", map[string]any{keyRef: headBranch, keySHA: "fff999"})))
+		f.on(pullPath, reply(http.StatusOK, prWith(keyHead, map[string]any{keyRef: headBranch, keySHA: "fff999"})))
 		if err := f.client(t).SquashMerge(context.Background(), squash(t)); !errors.Is(err, forge.ErrHeadMoved) {
 			t.Fatalf("err = %v, want ErrHeadMoved", err)
 		}
@@ -207,7 +207,7 @@ func TestMerge(t *testing.T) {
 	t.Run("MG-6_a_merge_refused_after_the_head_moved_is_head_moved", func(t *testing.T) {
 		f := newFake(t)
 		f.on(pullPath, sequence(reply(http.StatusOK, prDoc()),
-			reply(http.StatusOK, prWith("head", map[string]any{keyRef: headBranch, keySHA: "fff999"}))))
+			reply(http.StatusOK, prWith(keyHead, map[string]any{keyRef: headBranch, keySHA: "fff999"}))))
 		f.on(mergePath, raw(http.StatusConflict, `{"message":"head out of date"}`))
 		if err := f.client(t).SquashMerge(context.Background(), squash(t)); !errors.Is(err, forge.ErrHeadMoved) {
 			t.Fatalf("err = %v, want ErrHeadMoved", err)

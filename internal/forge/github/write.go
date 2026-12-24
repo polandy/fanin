@@ -52,7 +52,7 @@ func (c *Client) SetText(ctx context.Context, repo string, number int, title, bo
 		return fmt.Errorf("%w: set text of repo %q PR %d to a %d-byte body; set all three", forge.ErrInvalidRequest,
 			repo, number, len(body))
 	}
-	args := []string{"pr", "edit", strconv.Itoa(number), "--repo", repo, "--body-file", "-"}
+	args := []string{"pr", "edit", strconv.Itoa(number), flagRepo, repo, "--body-file", "-"}
 	if title != "" {
 		args = append(args, "--title", c.scrub.Scrub(title))
 	}

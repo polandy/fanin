@@ -154,8 +154,8 @@ func TestPRUnreadable(t *testing.T) {
 		{"trailing_data", raw(http.StatusOK, `{"number":42} {}`)},
 		{"other_number", reply(http.StatusOK, prWith("number", 7))},
 		{"unknown_state", reply(http.StatusOK, prWith(keyState, "draft"))},
-		{"no_head_branch", reply(http.StatusOK, prWith("head", map[string]any{keySHA: headSHA}))},
-		{"no_base", reply(http.StatusOK, prWith("base", map[string]any{}))},
+		{"no_head_branch", reply(http.StatusOK, prWith(keyHead, map[string]any{keySHA: headSHA}))},
+		{"no_base", reply(http.StatusOK, prWith(keyBase, map[string]any{}))},
 		{"no_mergeable", reply(http.StatusOK, prWith("mergeable", nil))},
 	} {
 		t.Run("GT-6_pr_unreadable_is_an_error_"+tc.name, func(t *testing.T) {
@@ -312,8 +312,8 @@ func TestListOpen(t *testing.T) {
 	t.Run("RH-45_a_fork_pr_is_marked", func(t *testing.T) {
 		from := func(head, base int) map[string]any {
 			return map[string]any{"number": number, keyState: valOpen, keyMerged: false, "mergeable": true,
-				"head": map[string]any{keyRef: headBranch, keySHA: headSHA, "repo_id": head},
-				"base": map[string]any{keyRef: baseBranch, keySHA: "000", "repo_id": base}}
+				keyHead: map[string]any{keyRef: headBranch, keySHA: headSHA, "repo_id": head},
+				keyBase: map[string]any{keyRef: baseBranch, keySHA: "000", "repo_id": base}}
 		}
 		f := newFake(t)
 		f.on(listPath, reply(http.StatusOK, []map[string]any{from(8, 7), from(7, 7)}))
@@ -325,7 +325,7 @@ func TestListOpen(t *testing.T) {
 
 	t.Run("an_unreadable_entry_fails_the_list", func(t *testing.T) {
 		f := newFake(t)
-		f.on(listPath, reply(http.StatusOK, []map[string]any{prDoc(), prWith("head", map[string]any{})}))
+		f.on(listPath, reply(http.StatusOK, []map[string]any{prDoc(), prWith(keyHead, map[string]any{})}))
 		if _, err := f.client(t).ListOpen(context.Background(), repo); !errors.Is(err, forge.ErrUnreadable) {
 			t.Fatalf("err = %v, want ErrUnreadable", err)
 		}
