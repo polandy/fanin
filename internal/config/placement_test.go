@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/model"
 )
 
 const hostAWorkers = "    labels: [docker]\n"
@@ -91,4 +93,46 @@ func TestLD9MaxWorkersIsAtLeastOne(t *testing.T) {
 	files := gammaTree("host: host-a\n")
 	files[fileHosts] = strings.Replace(twoHostsYAML, hostAWorkers, hostAWorkers+"    max_workers: 0\n", 1)
 	wantLoadError(t, files, "/hosts/host-a/max_workers")
+}
+
+// see SCENARIOS LD-18: the rank of a project that waits for a host's free slot.
+func TestLD18ProjectRank(t *testing.T) {
+	for _, tc := range []struct {
+		name, extra string
+		want        model.ProjectRank
+	}{
+		{"no_key", "", model.RankNormal},
+		{"normal", "rank: normal\n", model.RankNormal},
+		{"top", "rank: top\n", model.RankTop},
+	} {
+		t.Run("LD-18_"+tc.name, func(t *testing.T) {
+			if got := loadGamma(t, "host: host-a\n"+tc.extra).Rank; got != tc.want {
+				t.Errorf("rank = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	for name, value := range map[string]string{"another_value": `"urgent"`, "empty": `""`, "capitals": `"Top"`} {
+		t.Run("LD-18_"+name+"_is_refused", func(t *testing.T) {
+			// The error names the project's file, the key, the value and the values to use instead.
+			wantLoadError(t, gammaTree("host: host-a\nrank: "+value+"\n"), fileLDGamma, "at /rank", "got "+value, "'top', 'normal'")
+		})
+	}
+}
+
+// see SCENARIOS LD-18: a changed rank is live, a spelled-out default is no change.
+func TestLD18RankIsLive(t *testing.T) {
+	old, _ := mustLoad(t, gammaTree("host: host-a\n"))
+	for rank, want := range map[string][]Change{
+		"normal": nil,
+		"top":    {{Key: "projects.gamma.rank", Class: ClassLive}},
+	} {
+		next, _ := mustLoad(t, gammaTree("host: host-a\nrank: "+rank+"\n"))
+		next.Store = old.Store
+		if d := cmp.Diff(want, Diff(old, next)); d != "" {
+			t.Errorf("rank: %s: changes (-want +got):\n%s", rank, d)
+		}
+		if p, _ := KeepRestartOnly(next, old).Project("gamma"); string(p.Rank) != rank {
+			t.Errorf("after a reload rank = %q, want %q", p.Rank, rank)
+		}
+	}
 }
