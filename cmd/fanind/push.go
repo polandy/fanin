@@ -37,12 +37,10 @@ type pushGuard struct {
 	verify pushVerifier
 }
 
-// Check runs the merge check of a local project, then the verify tier, which checks the scope first.
-func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) error {
-	if p.Host == "" || p.Host == config.HostLocal {
-		if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
-			return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
-		}
+// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first.
+func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) error {
+	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
+		return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
 	}
 	res, err := g.verify.Run(ctx, id, token)
 	switch {
@@ -80,6 +78,7 @@ func pushDelivery(live config.Source, st sched.OpenSource, fg *forges) sched.Bra
 			return fg.mirrorDir(p)
 		},
 		Host:     pushHosts(live, fg.runner),
+		Feed:     fg.feed,
 		Worktree: sched.WorktreeOf(st),
 	}
 }
