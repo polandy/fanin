@@ -128,6 +128,9 @@ transaction with the repair where the repair is a store write:
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
 
+Before the pass closes leftover workers it starts the salvage a cancelled task still owes (`resumeSalvages`, SP-42, see
+[sched-dispatch](sched-dispatch.md#spawn)); that records no `reconciled` event, the salvage records its own end.
+
 ### Bounded repairs (WD-16)
 
 The pass counts its repairs per task and reason (`unwatched`, `no_timers`, `no_gate`, `no_run`, `post_merge`,

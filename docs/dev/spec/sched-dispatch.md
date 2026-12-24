@@ -48,12 +48,25 @@ A cancelled task's kept worktree is salvaged before the reaper or a replacement 
 `salvageCancelled`, on `task_cancelled` before the panes close, stops the last run's live worker and, off the loop,
 runs `Salvager.Salvage` (`GitBranchWork.Salvage`: commit the uncommitted work with hooks skipped, push `HEAD` to the
 branch without force when it holds commits past `origin/<base>`). The branch is `wip/<task>`, or the replacement's
-branch when it continues the run's branch, so SP-19 can release the old tree. While the job runs, `salvaging` keeps
-the replacement from dispatch and the reaper from the worktree and the local branch; the scope replacement marks its
-replacement at once, before the event is read. On a push, a queued replacement with no branch and no run gets the
-pushed branch (`Tx.SetTaskBranch`) and adopts it. A failed push logs `SalvageFailedLog` and frees the replacement; the
-reaper then keeps the unpushed tree (SW-9). The mark lives in memory: after a restart mid-push the replacement
-starts fresh and the work stays in the kept tree.
+branch when it continues the run's branch, so SP-19 can release the old tree. The replacement is the task at the end of
+the `superseded_by` chain. On a push, a queued replacement with no branch and no run gets the pushed branch
+(`Tx.SetTaskBranch`) and adopts it, in the transaction that appends `salvage_ended`; the event's detail is `work pushed to
+<branch>`, `no work to push` or `work not pushed: <cause>`. A replacement named during the job that needs the work on
+another branch gets a second push before the end is recorded. A failed push logs `SalvageFailedLog` and frees the
+replacement; the reaper then keeps the unpushed tree (SW-9).
+
+The wait for a salvage comes from the store (SP-42), so it holds across a restart. `salvageOwed` says a task still owes
+one: it is a `canceled` PR task with a run and an open worktree resource, and no `salvage_ended` is newer than its last
+`task_cancelled`. `branchWait` holds a task while a task of `Store.CanceledFor` (every canceled task whose chain leads to
+it) owes one, and `picked` asks `branchWait` again right before the start. The reaper leaves the worktree and the local
+branch of such a task alone, so a worktree it already failed on (`last_error`) is past its salvage: trees an earlier
+fanind kept are not pushed again. `salvaging` is only the mark of the jobs that run in this process, by cancelled task: it
+keeps a job from running twice and saves the reads.
+
+A salvage without a job is started by the reconciliation pass (`resumeSalvages`, before the workers are reaped), as after
+a restart or when the end could not be recorded. `Salvage` may run twice: a clean tree commits nothing and a pushed `HEAD`
+pushes nothing new. One that cannot start holds its project for `RetryAfter`; the `EventAttempts`-th failure, like the
+quarantine of the cancel event, records the end as failed, so no replacement waits for ever.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else

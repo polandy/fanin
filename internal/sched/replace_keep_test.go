@@ -305,7 +305,7 @@ const (
 	// hintPicked is the task the fake picker names.
 	hintPicked = "picked work"
 	// salvageEnded is the event that records the end of a salvage.
-	salvageEnded = model.EventType("salvage_ended")
+	salvageEnded = model.EventSalvageEnded
 )
 
 var errLive = errors.New("run files unreadable")

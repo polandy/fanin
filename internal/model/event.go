@@ -214,6 +214,9 @@ const (
 	// EventSuppressed records that the store's write budget dropped events of one limited type and task; its attrs
 	// carry suppressed_type and dropped (SCENARIOS SQ-23).
 	EventSuppressed EventType = "event_suppressed"
+	// EventSalvageEnded records the end of the salvage of a cancelled task's work, pushed or not; its detail says which
+	// (SCENARIOS SP-42).
+	EventSalvageEnded EventType = "salvage_ended"
 	// EventWorkSaved records what fanind saved and read of a paused run's branch after its worker stopped; its attr
 	// commits counts the commits past the base, absent when unreadable (SCENARIOS AW-51).
 	EventWorkSaved EventType = "work_saved"
@@ -305,7 +308,7 @@ var AllEventTypes = []EventType{
 	EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded, EventSharedRedOpened, EventSharedRedLifted,
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
-	EventHostState, EventHostHeld,
+	EventHostState, EventHostHeld, EventSalvageEnded,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

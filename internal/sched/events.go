@@ -166,6 +166,11 @@ func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, attempts int
 			TaskID: ev.TaskID, Detail: detail}); err != nil {
 			return err
 		}
+		if ev.Type == model.EventTaskCancelled {
+			if err := s.quarantinedSalvage(ctx, tx, ev, cause); err != nil {
+				return err
+			}
+		}
 		return tx.ClearEventFailure(ctx, ev.Seq)
 	})
 	if err != nil {
