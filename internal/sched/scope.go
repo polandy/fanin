@@ -85,7 +85,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 				err = s.askOwnerErr(ctx, p, run, model.StopGate, filesErr, fmt.Sprintf(scopeFilesDetail, ref)+filesErr.Error())
 			case len(outside) > 0:
 				log.InfoContext(ctx, "sched: fanin scope red", "pr", pr, "head", head.HeadSHA, "outside", outside)
-				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyGate, pr), entryGate)
+				err = s.widenOrAsk(ctx, p, run, outside, head.HeadSHA, fmt.Sprintf(widenWhyGate, pr), entryGate)
 			default:
 				log.InfoContext(ctx, "sched: fanin scope posted", "pr", pr, "head", head.HeadSHA, "state", state)
 				if err = s.recordImplied(ctx, run, verdict.Implied); err == nil {

@@ -952,6 +952,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   that fanind's hygiene pushes on the way counts as the same head.
 - A red verdict on it nudges the run at work (working or stalled), never replacing it as a cold session; a green one merges as usual and ends
   the run `succeeded`. Any other head on a running task is the run's own push and reports it as in GH-39.
+- A head the fresh run pushes while the task gates on the carried one, before or after its `done_pr`, gets its own hygiene
+  and scope check: the task goes back to `running` (`PR head moved`) and the head takes the way of GH-39. A gate read or
+  the re-read under the merge lock that meets such a head first gives no verdict and merges nothing. So files outside the
+  scope ask the owner. A base merge fanind made goes the same way, and the run stays `working`.
 - When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
 - Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
-  `internal/sched/head_carry_test.go`. Mark: NEW.
+  `internal/sched/head_carry_test.go`, `internal/sched/head_gating_test.go`. Mark: NEW.

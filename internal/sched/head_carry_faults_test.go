@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
@@ -33,6 +34,27 @@ func TestCarriedHeadUnreadableStore(t *testing.T) {
 		}},
 		{"GH-104_the_run_timers", func(ctx context.Context, p config.Project) error {
 			return r.s.rearmWorking(ctx, p, task, run)
+		}},
+		{"GH-105_the_run_of_a_gate", func(ctx context.Context, _ config.Project) error {
+			_, err := r.s.checkedHead(ctx, run)
+			return err
+		}},
+		{"GH-105_the_heads_of_a_merge", func(ctx context.Context, p config.Project) error {
+			return r.s.beginMerge(ctx, mergeJob{p: p, run: run, pr: prNumber})
+		}},
+		{"GH-105_the_new_head_of_a_gate", func(ctx context.Context, p config.Project) error {
+			taken, err := r.s.gatingHead(ctx, p, run, prNumber, headed(pendingPR(), headSecond))
+			if !taken {
+				t.Error("gatingHead = not taken on an unreadable store, want no way to the gate")
+			}
+			return err
+		}},
+		{"GH-105_the_gate_waits", func(ctx context.Context, p config.Project) error {
+			return r.s.leaveGate(ctx, p, run, headSecond)
+		}},
+		{"GH-105_the_gate_answer", func(ctx context.Context, p config.Project) error {
+			_, err := r.s.uncheckedHead(ctx, p, run, prNumber, gate.Result{Head: headSecond})
+			return err
 		}},
 		{"GH-104_the_task_of_a_newer_head", func(ctx context.Context, p config.Project) error {
 			return r.s.readTaskHead(ctx, p, "a1")

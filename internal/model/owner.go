@@ -140,7 +140,8 @@ type OwnerQuestion struct {
 	Cause StopCause
 	// Arbiter marks a question raised from an arbiter ruling; only its events carry it, no column stores it.
 	Arbiter bool
-	// Head is the PR head a gated question was asked for; its GatedGo answer binds the go to it (SCENARIOS MG-34).
+	// Head is the PR head a gated question was asked for; its GatedGo answer binds the go to it (SCENARIOS MG-34). On a
+	// scope question fanind raised it is the head whose files are outside (SCENARIOS SC-6).
 	Head string
 	// Recommended is the index into Options of the asker's recommendation.
 	Recommended int

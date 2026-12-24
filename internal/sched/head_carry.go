@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -153,7 +154,7 @@ func (s *Scheduler) carriedHead(ctx context.Context, run model.Run, sha string) 
 	if !atWork(run) {
 		return false, nil
 	}
-	if s.heads.moving[run.TaskID] == sha {
+	if s.heads.moving[run.TaskID] == sha || slices.Contains(s.made[run.TaskID], sha) {
 		return true, nil
 	}
 	evs, err := s.d.Store.TaskEventsOfType(ctx, run.TaskID, model.EventRunState)
@@ -222,7 +223,7 @@ func (s *Scheduler) headLeftRed(ctx context.Context, p config.Project, task mode
 	if !ok || last.ID != run.ID {
 		return false, nil
 	}
-	return true, s.gateScopeRed(ctx, p, run, pr)
+	return true, s.gateScopeRed(ctx, p, run, pr, q.Head)
 }
 
 // toReported moves run to reported with detail in tx, a stalled one by way of working.

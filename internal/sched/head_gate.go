@@ -157,7 +157,8 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 
 // headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40): a running
 // task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight. A working run stays at
-// work on a head it did not push and is told once (SCENARIOS GH-105); a turn that ended without a gate starts again
+// work on a head it did not push and is told once, and what it pushes on that gate goes the running way (SCENARIOS
+// GH-105); a turn that ended without a gate starts again
 // (SCENARIOS GH-104).
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)
@@ -179,14 +180,19 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		return s.transition(ctx, nil)
 	}
 	if task.State == model.TaskGating {
-		if _, held := s.held[id]; held || s.busy[id] != turnIdle || s.inFlight(id, model.LeaseMerge) {
-			return nil
+		if taken, err := s.gatingHead(ctx, p, run, pr, head); taken || err != nil {
+			return err
 		}
-		return s.regateHead(ctx, p, run, pr, head)
 	}
 	if driven, err := s.headDriven(ctx, id, sha); err != nil || driven {
 		return err
 	}
+	return s.headTurn(ctx, p, run, pr, head)
+}
+
+// headTurn sends head of running run's PR through hygiene and scope to its gate; a run that pushed it is reported.
+func (s *Scheduler) headTurn(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) error {
+	id, sha := run.TaskID, head.HeadSHA
 	carried, err := s.carriedHead(ctx, run, sha)
 	if err != nil {
 		return err
@@ -233,15 +239,9 @@ func (s *Scheduler) headReport(ctx context.Context, p config.Project, run model.
 
 // regateHead starts a fresh gate turn of a gating task on its new head; the old head's gate wait ends.
 func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.Run, pr int, head forge.PR) error {
-	timers, err := s.taskTimers(ctx, run.TaskID)
+	waits, err := s.gateWaits(ctx, run.TaskID)
 	if err != nil {
 		return err
-	}
-	var waits []store.Timer
-	for _, t := range timers {
-		if gateTimer(t.Kind) {
-			waits = append(waits, t)
-		}
 	}
 	if err := s.endReviews(ctx, p, run.TaskID, head.HeadSHA); err != nil {
 		return err

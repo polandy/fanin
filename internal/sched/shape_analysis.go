@@ -285,6 +285,9 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	}
 	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
+	if dropped, err := s.uncheckedHead(ctx, p, run, pr, step.Result); dropped || err != nil {
+		return err
+	}
 	if step.Err == nil {
 		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
 	}
