@@ -50,7 +50,7 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 	for i, c := range at.Candidates {
 		if c.Reason.Kind == "" && c.Host != at.Host {
 			at.Candidates[i].Reason = PlaceReason{Kind: PlaceNotBest,
-				Text: fmt.Sprintf("host %s has %d live workers, %s has %d", c.Host, live[c.Host], at.Host, live[at.Host])}
+				Text: fmt.Sprintf("%s has %d live, %s has %d", c.Host, live[c.Host], at.Host, live[at.Host])}
 		}
 	}
 	return at, nil
