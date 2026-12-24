@@ -31,8 +31,6 @@ const (
 	AnswerText    = "text"
 	maxAnswerSlug = 40
 	ratePer       = 100
-	// measureCauseRate is judged like any measure where more is worse.
-	measureCauseRate Measure = "cause_rate"
 )
 
 var notSlug = regexp.MustCompile(`[^a-z0-9]+`)
@@ -130,13 +128,14 @@ func causeRate(tasks, gated int) *float64 {
 }
 
 func (t Targets) causeStatus(cur, prev Value, incomplete bool) Status {
-	a := t.Assess(measureCauseRate, cur, prev)
+	// A rate has no target, so Assess would not judge it; more is worse.
+	c := t.change(cur, prev)
 	switch {
-	case incomplete || a.Status == StatusTooLittleData || prev.Samples < t.Regression.MinSample:
+	case incomplete || cur.Value == nil || cur.Samples < t.Regression.MinSample || prev.Samples < t.Regression.MinSample:
 		return StatusTooLittleData
-	case a.Regressed:
+	case c != nil && *c > t.Regression.Relative:
 		return StatusRegressed
-	case a.Change != nil && -*a.Change > t.Regression.Relative:
+	case c != nil && -*c > t.Regression.Relative:
 		return StatusImproved
 	}
 	return StatusSteady

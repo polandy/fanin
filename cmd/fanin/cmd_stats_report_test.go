@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/model"
 )
 
 const statsBreakdownPath = "/api/v1/stats/breakdown"
@@ -265,4 +266,16 @@ func TestStatsReportCausesSF92(t *testing.T) {
 	if got = renderCauseBlock(wire.StatsCauses{}, nil); got != "Recurring costs\n  none\n" {
 		t.Errorf("block = %q, want none", got)
 	}
+}
+
+func TestStatsReportPriceAndBusyGapsSF72(t *testing.T) {
+	t.Run("SF-72_report_names_no_prices_and_busy_unknown", func(t *testing.T) {
+		got := gapsLine([]wire.StatsGap{{Kind: string(model.GapNoPrices), Count: 41},
+			{Kind: string(model.GapBusyUnknown), Count: 720}})
+		want := "Data gaps: no_prices 41 (no ledger row has a list price, so USD figures are missing or $0; check prices in fanin.yaml); " +
+			"busy_unknown 720 (the busy time of the workers is not recorded, so slot utilisation shows 0%)"
+		if got != want {
+			t.Errorf("gaps line = %q, want %q", got, want)
+		}
+	})
 }
