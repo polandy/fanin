@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -292,6 +293,9 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.host.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
+	}
+	if isRemote(p) {
+		branch = cmp.Or(spec.Branch, branch) // the only branch fanin_push takes from the host (RH-36)
 	}
 	s.host.dropFallback(task.ID)
 	s.host.beforeSpawn(task.ID)

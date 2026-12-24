@@ -128,6 +128,24 @@ func TestBaseWatchSkipsTheRead(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-24_an_unreadable_ci_hold_is_an_error_before_the_read", func(t *testing.T) {
+		base := &fakeBaseCI{answers: []forge.BranchHead{redBase()}, started: make(chan struct{}, 1)}
+		r := watchRig(t, base, nil)
+		r.unchecked.Store(true)
+		r.start()
+		var p config.Project
+		r.onLoop(func(context.Context) { p = r.alpha() })
+		restore := r.renamed(tableHolds)
+		readErr, err := r.s.watchBase(t.Context(), p)
+		restore()
+		if readErr != nil || err == nil || !strings.Contains(err.Error(), tableHolds) {
+			t.Errorf("watchBase = %v, %v, want only the hold read error", readErr, err)
+		}
+		if len(base.started) != 0 {
+			t.Error("the base was read")
+		}
+	})
+
 	t.Run("MG-24_a_lock_that_cannot_be_released_is_left_to_its_lease", func(t *testing.T) {
 		r := watchRig(t, &fakeBaseCI{answers: []forge.BranchHead{greenBase()}}, nil)
 		r.start()

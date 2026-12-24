@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 )
 
 const (
@@ -51,21 +53,7 @@ func (c commit) kind(f string) fileKind {
 // orderVerdict is the test-first order of commits, oldest first: the first commit touching source against the first
 // touching tests. Docs and other files count as neither. The reason names the commits.
 func orderVerdict(commits []commit) (verdict, reason string) {
-	firstTest, firstSource := -1, -1
-	for i, c := range commits {
-		for _, f := range c.files {
-			switch c.kind(f) {
-			case kindTest:
-				if firstTest < 0 {
-					firstTest = i
-				}
-			case kindSource:
-				if firstSource < 0 {
-					firstSource = i
-				}
-			}
-		}
-	}
+	firstTest, firstSource := firstOf(commits, kindTest), firstOf(commits, kindSource)
 	switch {
 	case firstSource < 0:
 		return orderNotApply, "no commit changes source files"
@@ -81,6 +69,13 @@ func orderVerdict(commits []commit) (verdict, reason string) {
 		return orderBroken, fmt.Sprintf("source first changes in %s, tests only later in %s",
 			short(commits[firstSource].sha), short(commits[firstTest].sha))
 	}
+}
+
+// firstOf is the index of the first commit that changes a file of kind k, -1 for none.
+func firstOf(commits []commit, k fileKind) int {
+	return slices.IndexFunc(commits, func(c commit) bool {
+		return slices.ContainsFunc(c.files, func(f string) bool { return c.kind(f) == k })
+	})
 }
 
 type fileKind int
@@ -145,25 +140,77 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) ([]c
 		return nil, model.Fact{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
 			req.Number, pr.BaseBranch)
 	}
-	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--diff-merges=off",
-		"--name-only", "--format="+commitMark+"%H", remote+"/"+pr.BaseBranch+".."+pr.HeadSHA)
+	commits, err := r.orderCommits(ctx, req, pr.BaseBranch, pr.HeadSHA)
 	if err != nil {
-		return nil, model.Fact{}, fmt.Errorf("review: the commits of %s#%d for the test-first order: %w", req.Repo,
-			req.Number, err)
+		return nil, model.Fact{}, err
 	}
-	commits := parseCommits(out)
 	if len(commits) == 0 {
 		return nil, model.Fact{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
 	}
-	if commits, err = r.helperVerdict(ctx, req, pr.HeadSHA, commits); err != nil {
-		return nil, model.Fact{}, err
-	}
-	if commits, err = r.commentVerdict(ctx, req.Dir, commits); err != nil {
-		return nil, model.Fact{}, err
-	}
 	verdict, reason := orderVerdict(commits)
 	return commits, model.Fact{Name: model.FactTestFirst, Pass: verdict != orderBroken, Reason: reason}, nil
+}
+
+// orderCommits reads the first-parent commits of head above the base, oldest first, with their files classed for
+// orderVerdict; none is no error.
+func (r *Reviewer) orderCommits(ctx context.Context, req Request, base, head string) ([]commit, error) {
+	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--diff-merges=off",
+		"--name-only", "--format="+commitMark+"%H", remote+"/"+base+".."+head)
+	if err != nil {
+		return nil, fmt.Errorf("review: the commits of %s for the test-first order: %w", short(head), err)
+	}
+	commits, err := r.helperVerdict(ctx, req, head, parseCommits(out))
+	if err != nil {
+		return nil, err
+	}
+	return r.commentVerdict(ctx, req.Dir, commits)
+}
+
+// BrokenOrder is a test-first order that is broken: the first commit that changes source, and its files.
+type BrokenOrder struct {
+	Commit string
+	Files  []string
+}
+
+// FileList is the files of the commit on one line, cut like the prompt's list.
+func (b BrokenOrder) FileList() string { return fileList(b.Files) }
+
+// PushOrder computes the test-first order of req.Head above base in req.Dir as a review of that head would, before
+// any PR exists (SCENARIOS GD-13); nil is an order that is not broken or a change of skipPaths only, which gets no
+// review.
+func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base string, skipPaths []string) (*BrokenOrder,
+	error) {
+	if err := validateSkip(req.Project, skipPaths); err != nil {
+		return nil, err
+	}
+	r := &Reviewer{runner: runner}
+	commits, err := r.orderCommits(ctx, req, base, req.Head)
+	if err != nil {
+		return nil, err
+	}
+	if verdict, _ := orderVerdict(commits); verdict != orderBroken {
+		return nil, nil
+	}
+	if len(skipPaths) > 0 {
+		out, err := r.gitOut(ctx, req.Dir, "diff", "--name-only", "-z", remote+"/"+base+"..."+req.Head)
+		if err != nil {
+			return nil, fmt.Errorf("review: the changed files of %s for review_skip_paths: %w", short(req.Head), err)
+		}
+		if LowRisk(skipPaths, strings.FieldsFunc(out, func(c rune) bool { return c == 0 })) {
+			return nil, nil
+		}
+	}
+	c := commits[firstOf(commits, kindSource)]
+	return &BrokenOrder{Commit: short(c.sha), Files: c.files}, nil
+}
+
+// fileList joins files, at most maxCommitFiles of them, and counts the rest.
+func fileList(files []string) string {
+	if more := len(files) - maxCommitFiles; more > 0 {
+		return fmt.Sprintf("%s (+%d more files)", strings.Join(files[:maxCommitFiles], ", "), more)
+	}
+	return strings.Join(files, ", ")
 }
 
 // writeCommitOrder lists the PR's first-parent commits oldest first with their files and states the test-first
@@ -183,16 +230,7 @@ func (r *Reviewer) writeCommitOrder(ctx context.Context, b *strings.Builder, req
 			fmt.Fprintf(b, "(%d more commits not shown)\n", len(commits)-maxCommits)
 			break
 		}
-		files := c.files
-		more := 0
-		if len(files) > maxCommitFiles {
-			files, more = files[:maxCommitFiles], len(files)-maxCommitFiles
-		}
-		fmt.Fprintf(b, "%d. %s: %s", i+1, c.sha, strings.Join(files, ", "))
-		if more > 0 {
-			fmt.Fprintf(b, " (+%d more files)", more)
-		}
-		b.WriteString("\n")
+		fmt.Fprintf(b, "%d. %s: %s\n", i+1, c.sha, fileList(c.files))
 	}
 	fmt.Fprintf(b, "\nTest-first order: %s (%s).\nFanind computed this from the commit parents and the test and source paths; "+
 		"it is a fact. Never judge the order from the listing yourself and never report it as a blocker when it is %q.",

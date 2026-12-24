@@ -26,6 +26,6 @@ func (f *forges) Tidy(ctx context.Context, p config.Project, task model.Task, he
 		return hygiene.Report{}, err
 	}
 	commits, _ := client.(hygiene.Commits)
-	return hygiene.Tidy{Titles: titles, Commits: commits, Runner: f.runner, NumberCheck: true}.Run(ctx, hygiene.Request{Project: p, Repo: repo, TaskID: string(task.ID), Head: head,
+	return hygiene.Tidy{Titles: titles, Commits: commits, Runner: f.treeRunner(), NumberCheck: true}.Run(ctx, hygiene.Request{Project: p, Repo: repo, TaskID: string(task.ID), Head: head,
 		TaskTitle: task.Title})
 }

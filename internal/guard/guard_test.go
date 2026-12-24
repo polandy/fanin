@@ -645,6 +645,50 @@ func TestStop(t *testing.T) {
 	})
 }
 
+// TestStopRemoteRunRH40 covers a run on a worker host, whose clone has no upstream: the fed origin/<branch> tells what
+// is pushed, and fanin_push is the fix.
+// see SCENARIOS RH-40
+func TestStopRemoteRunRH40(t *testing.T) {
+	const key = "rev-list --count origin/feat/x..HEAD"
+	const keyBranch = "branch --show-current"
+	for name, tc := range map[string]struct {
+		set  func(g *fakeGit)
+		want []string
+	}{
+		"delivered_run_may_stop": {set: func(*fakeGit) {}},
+		"undelivered_commit": {set: func(g *fakeGit) { g.out[key] = "1\n" },
+			want: []string{"1 commit(s) are not pushed", "Fix this, call fanin_push"}},
+		"never_delivered": {set: func(g *fakeGit) { g.errs[key] = errors.New("unknown revision") },
+			want: []string{"unknown revision", "call fanin_push"}},
+		"detached": {set: func(g *fakeGit) { g.out[keyBranch] = "\n" }, want: []string{"on no branch"}},
+		"unreadable_branch": {set: func(g *fakeGit) { g.errs[keyBranch] = errors.New("host down") },
+			want: []string{"host down"}},
+		"behind_its_base": {set: func(g *fakeGit) { g.out[keyBehind], g.out[keyBaseDiff] = "3\n", "a.go\n" },
+			want: []string{"3 commit(s) behind main", "run the checks and call fanin_push"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRig(t)
+			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: "box"}}}
+			r.runs.run.Result = &model.Result{Kind: model.ResultDonePR, PR: 7}
+			r.git.errs[keyUnpushed] = errors.New("no upstream")
+			r.git.out[key] = "0\n"
+			tc.set(r.git)
+			reason, err := r.svc.Stop(t.Context(), testRun, testToken)
+			if err != nil || (reason == "") != (len(tc.want) == 0) {
+				t.Fatalf("Stop = %q, %v, want a refusal: %t", reason, err, len(tc.want) > 0)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(reason, want) {
+					t.Errorf("reason %q lacks %q", reason, want)
+				}
+			}
+			if strings.Contains(reason, "git push") {
+				t.Errorf("reason %q names git push, which a remote run is denied", reason)
+			}
+		})
+	}
+}
+
 func TestGitCalls(t *testing.T) {
 	for cmd, want := range map[string][]string{
 		"git push origin x":                          {"push"},
@@ -739,5 +783,224 @@ func TestGuardDeniesOnUnreachableVerifyRH20(t *testing.T) {
 	ans := r.command(t, "git push")
 	if !ans.Deny || !strings.Contains(ans.Reason, "ssh could not connect") {
 		t.Errorf("answer = %+v, want a denial naming the unreachable host", ans)
+	}
+}
+
+const (
+	orderProject  = "fanin"
+	giteaProject  = "quill"
+	orderHead     = "feedfacefeedface"
+	orderSource   = "internal/x/x.go"
+	orderTest     = "internal/x/x_test.go"
+	orderDocs     = "docs/dev/x.md"
+	orderBadge    = "assets/badge.svg"
+	lowRiskPaths  = "assets/**"
+	readFailure   = "boom"
+	sourceSHA     = "1111111111111111"
+	secondSHA     = "2222222222222222"
+	thirdSHA      = "3333333333333333"
+	pushOwn       = "git push -u origin feat/x"
+	keyVerifyHead = "rev-parse --verify --end-of-options HEAD^{commit}"
+	keyVerifyOwn  = "rev-parse --verify --end-of-options feat/x^{commit}"
+)
+
+// orderCommit is one commit of a fake history.
+type orderCommit struct {
+	sha   string
+	files []string
+}
+
+func orderLog(commits ...orderCommit) string {
+	var b strings.Builder
+	for _, c := range commits {
+		b.WriteString("\x1e" + c.sha + "\n\n" + strings.Join(c.files, "\n") + "\n")
+	}
+	return b.String()
+}
+
+// orderRig is a rig of a GitHub project whose branch holds commits; tree is its worktree.
+type orderRig struct {
+	*rig
+	tree string
+}
+
+func newOrderRig(t *testing.T, commits ...orderCommit) orderRig {
+	t.Helper()
+	r := orderRig{rig: newRig(t), tree: t.TempDir()}
+	r.runs.task.Project, r.runs.task.Branch = orderProject, ownBranch
+	r.svc.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+		return r.tree, true, nil
+	}
+	r.configure(nil)
+	r.git.out[keyVerifyHead], r.git.out[keyVerifyOwn] = orderHead+"\n", orderHead+"\n"
+	r.git.out[r.logKey()] = orderLog(commits...)
+	for _, c := range commits {
+		r.git.out[r.packagesKey(c.sha)] = "package x\n"
+		r.git.out[r.showKey(c.sha)] = "diff --git a/x.go b/x.go\n@@ -1 +1 @@\n-a := 1\n+a := 2\n"
+	}
+	return r
+}
+
+func (r orderRig) configure(skip []string) {
+	r.svc.d.Config = config.Config{
+		Forges: map[string]config.Forge{"hub": {Kind: config.ForgeGitHub}, "tea": {Kind: config.ForgeGitea}},
+		Projects: []config.Project{{Name: orderProject, Base: testBase, Forge: "hub", ReviewSkipPaths: skip},
+			{Name: giteaProject, Base: testBase, Forge: "tea"}, {Name: testProject, Base: testBase, Forge: "gone"}}}
+}
+
+func (r orderRig) logKey() string {
+	return "-C " + r.tree + " log --reverse --first-parent --diff-merges=off --name-only --format=\x1e%H origin/main.." +
+		orderHead
+}
+
+func (r orderRig) filesKey() string {
+	return "-C " + r.tree + " diff --name-only -z origin/main..." + orderHead
+}
+
+func (r orderRig) packagesKey(sha string) string {
+	return "-C " + r.tree + " grep --no-line-number --no-column --color=never -h -E -e ^package[[:space:]] " + sha +
+		" -- :(glob)internal/x/*.go :(exclude,glob)internal/x/*_test.go"
+}
+
+func (r orderRig) showKey(sha string) string {
+	return "-C " + r.tree + " show --first-parent --format= --unified=0 --no-color --no-ext-diff --no-textconv " + sha +
+		" -- :(literal)" + orderSource
+}
+
+// wantRefused asserts a denial before the verify tier whose reason holds each of parts.
+func (r orderRig) wantRefused(t *testing.T, ans faninmcp.HookAnswer, parts ...string) {
+	t.Helper()
+	if !ans.Deny || r.verify.calls != 0 {
+		t.Fatalf("answer = %+v, verify calls %d; want a denial before verify", ans, r.verify.calls)
+	}
+	for _, p := range parts {
+		if !strings.Contains(ans.Reason, p) {
+			t.Errorf("reason lacks %q:\n%s", p, ans.Reason)
+		}
+	}
+}
+
+// wantPassed asserts a push that went on to the verify tier; logged says whether the history was read.
+func (r orderRig) wantPassed(t *testing.T, ans faninmcp.HookAnswer, logged bool) {
+	t.Helper()
+	if ans.Deny || r.verify.calls != 1 {
+		t.Errorf("answer = %+v, verify calls %d; want the push let through after verify", ans, r.verify.calls)
+	}
+	if got := slices.Contains(r.git.ran, r.logKey()); got != logged {
+		t.Errorf("history read = %t, want %t; ran %q", got, logged, r.git.ran)
+	}
+}
+
+func TestPushOrderBroken(t *testing.T) {
+	source := orderCommit{sourceSHA, []string{orderSource, orderDocs}}
+	tests := []struct {
+		name    string
+		commits []orderCommit
+		cmd     string
+	}{
+		{"source_first", []orderCommit{source, {secondSHA, []string{orderTest}}}, pushOwn},
+		{"no_test_at_all", []orderCommit{source}, pushOwn},
+		{"test_and_source_in_one_commit", []orderCommit{{sourceSHA, []string{orderSource, orderTest}}}, pushOwn},
+		{"names_the_source_commit_after_docs", []orderCommit{{secondSHA, []string{orderDocs}}, source}, pushOwn},
+		{"commits_added_to_a_broken_history", []orderCommit{source, {secondSHA, []string{orderTest}},
+			{thirdSHA, []string{orderSource}}}, pushOwn},
+		{"push_without_refspec", []orderCommit{source}, "git push 2>&1 | tail -5"},
+		{"push_with_a_remote_and_a_redirect", []orderCommit{source}, "git push origin 2>&1"},
+		{"head_refspec", []orderCommit{source}, "git push origin HEAD"},
+		{"head_to_the_own_branch", []orderCommit{source}, "git push origin HEAD:refs/heads/feat/x"},
+		{"the_own_branch_with_all_tags", []orderCommit{source}, "git push --tags origin feat/x"},
+		{"a_lease_push", []orderCommit{source}, "git push --force-with-lease origin feat/x"},
+		{"a_branch_from_the_shell", []orderCommit{source}, `git push -u origin "$(git branch --show-current)"`},
+	}
+	for _, tt := range tests {
+		t.Run("GD-13_a_push_whose_first_source_change_has_no_test_only_commit_before_it_is_refused_"+tt.name,
+			func(t *testing.T) {
+				r := newOrderRig(t, tt.commits...)
+				r.wantRefused(t, r.command(t, tt.cmd), sourceSHA[:12], orderSource, "test-first order is broken",
+					"put the failing tests in a commit of their own before it", "--force-with-lease origin feat/x")
+			})
+	}
+	t.Run("GD-13_a_long_file_list_is_cut", func(t *testing.T) {
+		files := []string{orderSource}
+		for range 40 {
+			files = append(files, orderDocs)
+		}
+		r := newOrderRig(t, orderCommit{sourceSHA, files})
+		r.wantRefused(t, r.command(t, pushOwn), orderSource, "(+11 more files)")
+	})
+	t.Run("GD-13_a_push_with_a_test_only_commit_first_passes", func(t *testing.T) {
+		r := newOrderRig(t, orderCommit{sourceSHA, []string{orderTest}}, orderCommit{secondSHA, []string{orderSource}})
+		r.wantPassed(t, r.command(t, pushOwn), true)
+	})
+}
+
+func TestPushOrderNotNeeded(t *testing.T) {
+	broken := orderCommit{sourceSHA, []string{orderSource}}
+	for name, commits := range map[string][]orderCommit{
+		"a_docs_only_push_passes":  {{sourceSHA, []string{orderDocs}}},
+		"a_tests_only_push_passes": {{sourceSHA, []string{orderTest}}},
+		"a_merge_from_the_base_does_not_break_the_order": {{sourceSHA, nil}, {secondSHA, []string{orderTest}},
+			{thirdSHA, []string{orderSource}}},
+		"a_branch_without_commits_passes": nil,
+	} {
+		t.Run("GD-14_"+name, func(t *testing.T) {
+			r := newOrderRig(t, commits...)
+			r.wantPassed(t, r.command(t, pushOwn), true)
+		})
+	}
+	t.Run("GD-14_a_push_of_low_risk_paths_only_passes", func(t *testing.T) {
+		r := newOrderRig(t, orderCommit{sourceSHA, []string{orderBadge}})
+		r.configure([]string{lowRiskPaths})
+		r.git.out[r.filesKey()] = orderBadge + "\x00"
+		r.wantPassed(t, r.command(t, pushOwn), true)
+	})
+	t.Run("GD-14_one_file_outside_the_low_risk_paths_is_refused", func(t *testing.T) {
+		r := newOrderRig(t, broken)
+		r.configure([]string{lowRiskPaths})
+		r.git.out[r.filesKey()] = orderBadge + "\x00" + orderSource + "\x00"
+		r.wantRefused(t, r.command(t, pushOwn), sourceSHA[:12])
+	})
+	t.Run("GD-14_a_project_whose_review_reports_no_order_is_not_checked", func(t *testing.T) {
+		r := newOrderRig(t, broken)
+		r.runs.task.Project = giteaProject
+		r.wantPassed(t, r.command(t, pushOwn), false)
+	})
+	for _, cmd := range []string{"git push origin HEAD:assets/pr-7-x", "git push origin --delete feat/x",
+		"git push origin :feat/x", "git push origin v1.2.3", "git push --tags", "git push origin --tags 2>&1"} {
+		t.Run("GD-14_a_push_that_sends_no_task_branch_is_not_checked_"+cmd, func(t *testing.T) {
+			r := newOrderRig(t, broken)
+			r.wantPassed(t, r.command(t, cmd), false)
+		})
+	}
+}
+
+func TestPushOrderUnreadable(t *testing.T) {
+	broken := orderCommit{sourceSHA, []string{orderSource}}
+	boom := errors.New(readFailure)
+	tests := []struct {
+		name string
+		set  func(orderRig)
+		want string
+	}{
+		{"history", func(r orderRig) { r.git.errs[r.logKey()] = boom }, readFailure},
+		{"pushed_head", func(r orderRig) { r.git.errs[keyVerifyOwn] = boom }, readFailure},
+		{"diff_of_a_commit", func(r orderRig) { r.git.errs[r.showKey(sourceSHA)] = boom }, readFailure},
+		{"current_branch", func(r orderRig) {
+			r.runs.task.Branch = ""
+			r.git.errs["branch --show-current"] = boom
+		}, readFailure},
+		{"low_risk_files", func(r orderRig) {
+			r.configure([]string{lowRiskPaths})
+			r.git.errs[r.filesKey()] = boom
+		}, readFailure},
+		{"low_risk_pattern", func(r orderRig) { r.configure([]string{"[a"}) }, "review_skip_paths[0]"},
+		{"forge", func(r orderRig) { r.runs.task.Project = testProject }, `forge "gone"`},
+	}
+	for _, tt := range tests {
+		t.Run("GD-15_an_order_that_cannot_be_computed_refuses_the_push_with_the_cause_"+tt.name, func(t *testing.T) {
+			r := newOrderRig(t, broken)
+			tt.set(r)
+			r.wantRefused(t, r.command(t, pushOwn), "cannot check the test-first order", tt.want)
+		})
 	}
 }

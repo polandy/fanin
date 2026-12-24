@@ -42,6 +42,7 @@ const (
 	ruleRemoteHostRuntime   = "remote-runtime-hc"
 	ruleRemoteHostKind      = "remote-no-opencode"
 	ruleRemoteHostVerifyRun = "remote-no-verify-run"
+	ruleRemoteHostPath      = "remote-host-path"
 	ruleTunnelPort          = "tunnel-port-unique"
 	ruleMirrorDir           = "mirror-dir"
 )
@@ -53,16 +54,12 @@ const DefaultMirrorDirPrefix = "mirrors/"
 func (p Project) isRemoteLoop() bool { return p.Loop == LoopFanin && p.Host != HostLocal }
 
 // checkRemoteHost checks a loop: fanin project on a remote host: the host carries the worker keys, the runtime is
-// hc, the kind is Claude and there is no verify_run (RH-5). A host with none of the keys is not prepared and
-// is left to the loop-fanin-local-host rule.
+// hc, the kind is Claude, there is no verify_run (RH-5) and no project of another host shares its clone path.
 func (c Config) checkRemoteHost(path string, p Project) error {
 	if !p.isRemoteLoop() {
 		return nil
 	}
 	h := c.Hosts[p.Host]
-	if h.FaninPath == "" && h.Workdir == "" && h.TunnelPort == 0 {
-		return nil // an unprepared host keeps the loop-fanin-local-host refusal
-	}
 	for _, k := range []struct {
 		key string
 		set bool
@@ -86,7 +83,22 @@ func (c Config) checkRemoteHost(path string, p Project) error {
 		return refErr(path, "/verify_run", p.VerifyRun.Skill, ruleRemoteHostVerifyRun, "not run on remote host "+p.Host+": the verify run starts on "+HostLocal,
 			"drop verify_run or use host "+HostLocal)
 	}
+	for _, o := range c.Projects {
+		if o.Loop == LoopFanin && o.Host != p.Host && (o.Path == p.Path || o.TreeRoot() == p.TreeRoot()) {
+			return refErr(path, "/path", p.Path, ruleRemoteHostPath, "also the clone or worktree path of project "+o.Name+" on host "+o.Host+
+				"; fanind tells worktrees apart by path", "give the clone on "+p.Host+" another path")
+		}
+	}
 	return nil
+}
+
+// TreeRoot is what the path of every worktree of p starts with, before the task: <worktree dir>/<repo>-.
+func (p Project) TreeRoot() string {
+	dir := p.WorktreeDir
+	if dir == "" {
+		dir = pathpkg.Dir(p.Path)
+	}
+	return pathpkg.Join(dir, pathpkg.Base(p.Path)) + "-"
 }
 
 // checkHostKeys checks each host's mirror_dir and that no two hosts share a tunnel_port.

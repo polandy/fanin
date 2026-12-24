@@ -15,7 +15,6 @@ const (
 	fileGamma       = "projects/gamma.yaml"
 	rhHostA         = "host-a"
 	rhGamma         = "gamma"
-	rhPtrLoop       = "/loop"
 	rhOpencode      = `"opencode"`
 	rhPtrFallback   = "/fallback"
 	rhPtrVerifyRun  = "/verify_run"
@@ -49,7 +48,7 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 			fileGamma, []string{"tunnel_port", ruleRemoteHostKeys}},
 		{"RH-5_names_the_project", strings.Replace(remoteHostsYAML, "    workdir: /srv/fanin\n", "", 1), gammaYAML, fileGamma,
 			[]string{rhGamma, ruleRemoteHostKeys}},
-		{"RH-5_bare_host_keeps_the_local_only_rule", hostsYAML, gammaYAML, fileGamma, []string{rhPtrLoop, ruleLoopRemote}},
+		{"RH-5_bare_host", hostsYAML, gammaYAML, fileGamma, []string{rhPtrHost, rhGamma, ruleRemoteHostKeys}},
 		{"RH-5_worker_runtime_herdr", remoteHostsYAML, strings.Replace(gammaYAML, "hc", "herdr", 1), fileGamma,
 			[]string{"/worker_runtime", `"herdr"`, ruleRemoteHostRuntime, "worker_runtime: hc"}},
 		{"RH-32_worker_runtime_herdr", remoteHostsYAML, strings.Replace(gammaYAML, "hc", "herdr", 1), fileGamma,
@@ -65,8 +64,6 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 			[]string{rhPtrFallback, rhOpencode, ruleRemoteHostKind}},
 		{"RH-5_verify_run", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma,
 			[]string{rhPtrVerifyRun, ruleRemoteHostVerifyRun}},
-		{"RH-5_valid_keys_still_refused_by_the_local_only_rule", remoteHostsYAML, gammaYAML, fileGamma,
-			[]string{rhPtrLoop, ruleLoopRemote}},
 		{"RH-5_tunnel_port_twice", remoteHostsYAML + "  host-b:\n    address: b.example.com\n    tunnel_port: 7421\n", gammaYAML,
 			fileHosts, []string{"/hosts/host-b/tunnel_port", "7421", ruleTunnelPort, rhHostA}},
 		{"RH-5_tunnel_port_below_1024", strings.Replace(remoteHostsYAML, "7421", "80", 1), gammaYAML, fileHosts,
@@ -99,17 +96,15 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 // defaults to mirrors/<host>, and a host without the keys loads while only loop: bash projects use it.
 func TestRemoteHostPassesRH5(t *testing.T) {
 	t.Run("RH-5_valid_remote_loop_project_passes_the_remote_rules", func(t *testing.T) {
-		files := remoteTree(remoteHostsYAML+"    mirror_dir: m/a\n", strings.Replace(gammaYAML, "loop: fanin\n", "loop: bash\n", 1))
+		files := remoteTree(remoteHostsYAML+"    mirror_dir: m/a\n", gammaYAML)
 		cfg, _ := mustLoad(t, files)
 		want := Host{Name: rhHostA, Address: rhAddrA, FaninPath: "/usr/local/bin/fanin", Workdir: "/srv/fanin",
 			TunnelPort: 7421, MirrorDir: "m/a"}
 		if diff := cmp.Diff(want, cfg.Hosts["host-a"]); diff != "" {
 			t.Errorf("host (-want +got):\n%s", diff)
 		}
-		p := cfg.Projects[2]
-		p.Loop = LoopFanin
-		if err := cfg.checkRemoteHost(fileGamma, p); err != nil {
-			t.Errorf("checkRemoteHost = %v, want nil", err)
+		if p, ok := cfg.Project(rhGamma); !ok || p.Loop != LoopFanin || p.Host != rhHostA {
+			t.Errorf("project = %+v, want gamma loaded with loop: fanin on %s", p, rhHostA)
 		}
 	})
 	t.Run("RH-6_mirror_dir_defaults_under_the_state_dir", func(t *testing.T) {
@@ -171,6 +166,32 @@ func TestDiffRemoteHostKeysRH5(t *testing.T) {
 			}
 			if tc.name == "RH-5_address_stays_live" && kept.Address != "b" {
 				t.Errorf("kept address = %q, want the new live value b", kept.Address)
+			}
+		})
+	}
+}
+
+// TestRemoteHostPathRH5 covers SCENARIOS RH-5: two loop: fanin projects on different hosts never share a clone or
+// worktree path, as fanind tells worktrees apart by path.
+func TestRemoteHostPathRH5(t *testing.T) {
+	gamma := strings.Replace(gammaYAML, "/srv/gamma", "/path/to/alpha", 1)
+	for _, tc := range []struct{ name, gamma, alpha string }{
+		{"same_clone_path", gamma + "worktree_dir: /srv/w\n", ""},
+		{"same_worktree_path", gammaYAML + "worktree_dir: /srv/w\n", "worktree_dir: /srv/w\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := remoteTree(remoteHostsYAML, tc.gamma)
+			alpha := alphaYAML
+			if tc.alpha != "" {
+				alpha = strings.Replace(alpha, "/path/to/alpha", "/other/gamma", 1) + tc.alpha
+			}
+			files[fileAlpha] = alpha
+			mustLoad(t, files)
+			files[fileAlpha] += "loop: fanin\n"
+			_, err := Load(writeTree(t, files))
+			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), ruleRemoteHostPath) ||
+				!strings.Contains(err.Error(), "alpha") {
+				t.Errorf("Load = %v, want ErrInvalid by %s naming alpha", err, ruleRemoteHostPath)
 			}
 		})
 	}
