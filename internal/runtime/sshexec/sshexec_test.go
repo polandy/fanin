@@ -3,9 +3,13 @@ package sshexec_test
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
@@ -31,6 +35,7 @@ func newRunner(t *testing.T) (*sshexec.Runner, *testutil.RecordingRunner) {
 	return sshexec.New(fake, sshexec.Config{Name: hostName, Address: hostAddr}), fake
 }
 
+// see SCENARIOS RH-1
 func TestRH1QuotesEveryArgument(t *testing.T) {
 	tests := []struct {
 		name string
@@ -67,6 +72,7 @@ func TestRH1ConnectTimeoutFromConfig(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-2
 func TestRH2ExitCodes(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -117,6 +123,7 @@ func TestRH2OtherErrorsPassThrough(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-4
 func TestRH4DirEnvStdin(t *testing.T) {
 	r, fake := newRunner(t)
 	fake.Expect(sshArgv(`cd '/w t/it' && 'env' 'A=b c' 'git' 'log'`), testutil.Reply{})
@@ -171,6 +178,7 @@ func (c *captureRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result,
 	return runtime.Result{Stdout: []byte(c.out)}, c.err
 }
 
+// see SCENARIOS RH-11
 func TestRH11WriteFileWritesTmpThenMoves(t *testing.T) {
 	rec := &captureRunner{}
 	r := sshexec.New(rec, sshexec.Config{Name: hostName, Address: hostAddr})
@@ -188,6 +196,11 @@ func TestRH11WriteFileWritesTmpThenMoves(t *testing.T) {
 	fill, move := strings.Index(line, `cat > "$tmp"`), strings.Index(line, `mv -f "$tmp" "$1"`)
 	if fill < 0 || move < fill || strings.Contains(line, `> "$1"`) {
 		t.Errorf("script must fill a tmp file, then mv it over the target: %s", line)
+	}
+	for _, want := range []string{"'sh' '-c' 'umask 077;", `chmod "$2" "$tmp"`} {
+		if !strings.Contains(line, want) {
+			t.Errorf("line %s lacks %s", line, want)
+		}
 	}
 	if string(c.Stdin) != "{}" {
 		t.Errorf("stdin = %q", c.Stdin)
@@ -230,4 +243,50 @@ func TestRH11ReadFile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS RH-3
+func TestRH3ControlMaster(t *testing.T) {
+	sock := sshexec.ControlPath(t.TempDir(), hostName)
+	if want := filepath.Join(filepath.Dir(filepath.Dir(sock)), "ssh", hostName+".sock"); sock != want {
+		t.Errorf("ControlPath = %s, want %s", sock, want)
+	}
+	for _, tc := range []struct {
+		name string
+		path string
+		want []string
+	}{
+		{"on", sock, []string{"-o", "ControlMaster=auto", "-o", "ControlPath=" + sock, "-o", "ControlPersist=10m"}},
+		{"off", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := &captureRunner{}
+			r := sshexec.New(rec, sshexec.Config{Name: hostName, Address: hostAddr, ControlPath: tc.path})
+			if _, err := r.Run(t.Context(), runtime.Cmd{Argv: []string{"true"}, Timeout: time.Minute}); err != nil {
+				t.Fatal(err)
+			}
+			want := append([]string{"ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15"}, tc.want...)
+			want = append(want, hostAddr, "--", `'true'`)
+			if diff := cmp.Diff(want, rec.calls[0].Argv); diff != "" {
+				t.Errorf("argv (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("socket directory is private", func(t *testing.T) {
+		info, err := os.Stat(filepath.Dir(sock))
+		if err != nil || info.Mode().Perm() != 0o700 {
+			t.Fatalf("socket dir = %v, %v; want 0700", info, err)
+		}
+	})
+	t.Run("an unusable socket directory is an error before ssh", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "f")
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		rec := &captureRunner{}
+		r := sshexec.New(rec, sshexec.Config{Name: hostName, Address: hostAddr, ControlPath: filepath.Join(file, "ssh", "h.sock")})
+		if _, err := r.Run(t.Context(), runtime.Cmd{Argv: []string{"true"}}); err == nil || len(rec.calls) != 0 {
+			t.Fatalf("Run = %v with %d calls, want an error and no ssh", err, len(rec.calls))
+		}
+	})
 }

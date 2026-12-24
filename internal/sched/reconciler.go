@@ -44,7 +44,7 @@ type Reconciler struct {
 // state it reads and the store transitions.
 type reconcileHost interface {
 	adoptLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error
-	adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, asked bool) error
+	adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, open bool) (asked bool, err error)
 	afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	beginMerge(ctx context.Context, j mergeJob) error

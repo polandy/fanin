@@ -28,6 +28,12 @@ type fakeGateHost struct {
 	rearmed  int
 	inflight map[string]leased
 	outages  map[model.TaskID]netOutage
+	// reportErr fails headReport.
+	reportErr error
+}
+
+func (f *fakeGateHost) headReport(_ context.Context, _ config.Project, run model.Run) (model.Run, error) {
+	return run, f.reportErr
 }
 
 func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {

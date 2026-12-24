@@ -233,7 +233,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
 			}
 			if err == nil && !settled {
-				step.Result = tap.stampRed(step)
+				step.Result = tap.stampNoCI(tap.stampRed(step))
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
 			if err == nil && !settled && !step.Final && tap.ok {
@@ -363,18 +363,19 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 		s.busy[task.ID] = turnAgain
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok {
 		return s.ungated(ctx, p, task, runs)
 	}
 	return s.gateTurn(ctx, p, run, pr)
 }
 
-// gatedPR is the latest run of a gating task and the PR the newest done_pr result of its runs names.
-func gatedPR(runs []model.Run) (model.Run, int, bool) {
+// gatedPR is the latest run and the PR of a task whose runs reported a done_pr: the task's own PR, which each gate
+// start stores, else the one the newest done_pr names (SCENARIOS MG-42).
+func gatedPR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	for i := len(runs) - 1; i >= 0; i-- {
 		if r := runs[i].Result; r != nil && r.Kind == model.ResultDonePR && r.PR > 0 {
-			return runs[len(runs)-1], r.PR, true
+			return runs[len(runs)-1], cmp.Or(max(t.PR, 0), r.PR), true
 		}
 	}
 	return model.Run{}, 0, false
