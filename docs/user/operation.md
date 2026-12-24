@@ -314,9 +314,12 @@ and answer 410.
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
 - `--after ID` starts the task once `ID` is done. `--after ID@verified` also needs `ID`'s post-merge hook to have
-  passed: a failed hook, a hook that never reported (a project without `post_merge_hook` included) or one still
-  running keeps the task queued, and `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the
-  wait to plain `ID`, to let it go.
+  passed: a failed hook, a hook that never reported or one still running keeps the task queued, and
+  `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the wait to plain `ID`, to let it go.
+  `task add` refuses `@verified` where it can never be met and names the plain `ID` to write instead: a project
+  without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
+  `task add` also refuses a wait that ends in an archived canceled task without a replacement: it is never met.
+- `--after` takes a task of any project, see [A task that waits for another project](#a-task-that-waits-for-another-project).
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
   owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
@@ -478,6 +481,26 @@ and answer 410.
   `go` keeps its lane. With more than `max_parked_prs` tasks waiting for you, each keeps its lane.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
+
+## A task that waits for another project
+
+```sh
+fanin task add --project quill --after fanin-12 --task "use the new route"
+```
+
+This queues a task of quill that starts when `fanin-12` of project fanin is merged. There is no project prefix: a task
+ID names its project. `--after fanin-12@verified` also waits for fanin's post-merge check. While it waits, the status
+shows, for example, `waits for fanin-12 in fanin: in the queue`.
+
+A task text that names the ID of another project's open task after "needs", "after", "requires", "depends on",
+"blocked by" or "predecessor" is refused until you give the wait with `--after`. A title of another project's task
+is not matched. An approved plan's tasks still wait only on their own project.
+
+Not yet:
+
+- `fanin task edit` cannot add a wait on another project's task.
+- When the task waited for fails, the waiting task of the other project shows `it failed` at once, but its question to
+  you appears only after the next start of fanind.
 
 ## Milestones
 
@@ -1233,7 +1256,7 @@ for each run; without them the command refuses to start and names the missing va
   to the branch `assets/pr-<n>-<slug>` with its own forge login and answers their raw URLs, so a UI PR never blocks
   on a worker pushing an assets branch. The URLs pin the assets commit. GitHub forges only; fanin never deletes
   these branches, so a merged PR keeps its images.
-- `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
+- `fanin_push` (`branch`, optional `title` and `body` for the PR): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
   protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind
   runs the checks of a worker's `git push`: the merge check, the scope check and the verify
@@ -1244,6 +1267,10 @@ for each run; without them the command refuses to start and names the missing va
   fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
   control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
   a `delivery_failed` error and is never forced; a second call reuses the open PR.
+  With a `body`, a call on a branch whose PR is open replaces the PR's body (and its title, if given), also without a
+  new commit. So a worker without `gh` corrects a PR text the review rejects by itself. It overwrites edits you made to
+  the body by hand; only the lines fanind wrote stay. Without a `body` the PR text stays as it is, and a PR from a fork
+  is never touched. A failed update is an error to the worker.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

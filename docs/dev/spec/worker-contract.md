@@ -18,7 +18,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
   checks that it is the run's own branch and pushes it without force (see [remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37)).
   A local run may use it too. fanind runs the push guard's tier before it delivers; a tier that is not green answers
-  403 with the outcome and nothing is pushed.
+  403 with the outcome and nothing is pushed. With a `body` it also sets the text of the PR that is already open, the
+  way to correct a PR text without `gh` (see [PR text](remote-hosts.md#pr-text-of-an-open-pr-rh-43-to-rh-46)).
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -124,8 +125,8 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   before (AW-55).
 - The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
   AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
-  While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit,
-  then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
+  While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit, or
+  call fanin_push with your branch and the whole new body, then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
   refusal is a `progress` event with the attr `description_refused`, so it survives a restart, and the next `done_pr`
   is accepted for the review to decide. A refusal the event write budget would drop is not made. A PR or file list
   that fails, is rate limited or takes over 20 seconds accepts the report with a warning, and a project without
@@ -165,7 +166,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 | `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
-| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true}` |
+| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route, except the report route (`api.MaxReportBodyBytes`)

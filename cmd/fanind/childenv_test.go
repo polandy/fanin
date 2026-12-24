@@ -63,7 +63,7 @@ func TestForgeToken(t *testing.T) {
 			t.Fatal(err)
 		}
 		r.Expect([]string{"gh", "pr", "list", ghRepoFlag, "o/r", "--state", "open", "--limit", "1000", ghJSONFlag,
-			"number,title,url,state,headRefName,headRefOid,baseRefName"}, testutil.Reply{Stdout: `[]`})
+			"number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"}, testutil.Reply{Stdout: `[]`})
 		if _, err := client.ListOpen(context.Background(), "o/r"); err != nil {
 			t.Fatal(err)
 		}
