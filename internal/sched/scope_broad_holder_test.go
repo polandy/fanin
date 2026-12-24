@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/scope"
 )
@@ -162,10 +163,13 @@ type diffBranchWork struct {
 	*baseBranchWork
 	diff    []string
 	diffErr error
+	// branch is the one of the last read.
+	branch string
 }
 
-func (d *diffBranchWork) BranchFiles(context.Context, config.Project, string) ([]string, error) {
+func (d *diffBranchWork) BranchFiles(_ context.Context, _ config.Project, _, branch string) ([]string, error) {
 	offLoop("BranchWork.BranchFiles")
+	d.branch = branch
 	return d.diff, d.diffErr
 }
 
@@ -227,6 +231,16 @@ func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
 		}
 		if got := r.events("a1", model.EventAutoRefused); len(got) != 0 {
 			t.Errorf("auto_refused %q, want none", got)
+		}
+	})
+	t.Run("SC-47_the_diff_is_read_of_the_branch_of_the_holder", func(t *testing.T) {
+		var work *diffBranchWork
+		r, run := globRig(t, widenConfig(), []string{configGlob}, func(_ *mergeRig, w *diffBranchWork) { work = w })
+		r.sql(`UPDATE tasks SET branch = '` + branchB + `' WHERE id = 'b1'`)
+		r.askScope(run, []string{globFile})
+		r.drained()
+		if work.branch != branchB {
+			t.Errorf("diff read of %q, want the holder's branch %q", work.branch, branchB)
 		}
 	})
 	t.Run("SC-41_a_refused_push_over_a_started_glob_is_widened_and_the_worker_nudged", func(t *testing.T) {
@@ -330,23 +344,55 @@ func TestHolderTreesUnreadableSC44(t *testing.T) {
 	}
 }
 
-// see SCENARIOS SC-41
-func TestGitBranchFilesSC41(t *testing.T) {
+// see SCENARIOS SC-41, SC-44, SC-47
+func TestGitBranchFiles(t *testing.T) {
+	const tree, branch = "/srv/tree", "feat/b1"
 	p := testConfig().Projects[0]
-	argv := []string{gitBin, "-C", "/srv/tree", "diff", "--name-only", "--no-renames", "-z", "origin/" + p.Base + "...HEAD", "--"}
-	t.Run("SC-41_the_files_past_the_base_are_listed_verbatim", func(t *testing.T) {
+	git := func(args ...string) []string { return append([]string{gitBin, "-C", tree}, args...) }
+	head := git("symbolic-ref", "--short", "HEAD")
+	merge, rebase := git("rev-parse", "-q", "--verify", "MERGE_HEAD"), git("rev-parse", "-q", "--verify", "REBASE_HEAD")
+	diff := git("diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...refs/heads/"+branch, "--")
+	on, absent := testutil.Reply{Stdout: branch + "\n"}, testutil.Reply{Err: &runtime.ExitError{Code: 1}}
+	broken := testutil.Reply{Err: errDiff}
+
+	t.Run("SC-41_the_files_of_the_branch_past_the_base_are_listed_verbatim", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
-		r.Expect(argv, testutil.Reply{Stdout: "api.go\x00docs/\u00fc b.md\x00"})
-		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, "/srv/tree")
+		r.Expect(head, on)
+		r.Expect(merge, absent)
+		r.Expect(rebase, absent)
+		r.Expect(diff, testutil.Reply{Stdout: "api.go\x00docs/\u00fc b.md\x00"})
+		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, tree, branch)
 		if d := cmp.Diff([]string{"api.go", "docs/\u00fc b.md"}, got); err != nil || d != "" {
 			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 		}
 	})
-	t.Run("SC-44_a_git_failure_is_an_error", func(t *testing.T) {
-		r := testutil.NewRecordingRunner(t)
-		r.Expect(argv, testutil.Reply{Err: errDiff})
-		if _, err := (GitBranchWork{Runner: r}).BranchFiles(t.Context(), p, "/srv/tree"); !errors.Is(err, errDiff) {
-			t.Errorf("BranchFiles = %v, want %v", err, errDiff)
-		}
-	})
+	type step struct {
+		argv  []string
+		reply testutil.Reply
+	}
+	for _, tc := range []struct {
+		name   string
+		branch string
+		steps  []step
+		want   error
+	}{
+		{"SC-47_a_holder_without_a_branch", "", nil, ErrNoBranch},
+		{"SC-47_a_head_git_cannot_name", branch, []step{{head, broken}}, errDiff},
+		{"SC-47_another_branch_checked_out", branch, []step{{head, testutil.Reply{Stdout: "main\n"}}}, errHolderBusy},
+		{"SC-47_a_merge_in_progress", branch, []step{{head, on}, {merge, testutil.Reply{Stdout: "abc\n"}}}, errHolderBusy},
+		{"SC-47_a_rebase_in_progress", branch,
+			[]step{{head, on}, {merge, absent}, {rebase, testutil.Reply{Stdout: "abc\n"}}}, errHolderBusy},
+		{"SC-47_an_unreadable_merge_state", branch, []step{{head, on}, {merge, broken}}, errDiff},
+		{"SC-44_a_failed_diff", branch, []step{{head, on}, {merge, absent}, {rebase, absent}, {diff, broken}}, errDiff},
+	} {
+		t.Run(tc.name+"_is_an_error", func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			for _, st := range tc.steps {
+				r.Expect(st.argv, st.reply)
+			}
+			if _, err := (GitBranchWork{Runner: r}).BranchFiles(t.Context(), p, tree, tc.branch); !errors.Is(err, tc.want) {
+				t.Errorf("BranchFiles = %v, want %v", err, tc.want)
+			}
+		})
+	}
 }
