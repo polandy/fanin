@@ -23,7 +23,7 @@ func TestState(t *testing.T) {
 		t.Fatal("idle with a verify in flight")
 	default:
 	}
-	if !s.Start() || s.Start() || !s.On() {
+	if !s.Start() || s.Start() || !s.Draining() {
 		t.Fatal("Start is not one-way")
 	}
 	if _, err := s.BeginVerify("r3"); !errors.Is(err, drain.ErrDraining) {
@@ -35,8 +35,8 @@ func TestState(t *testing.T) {
 	end()
 	end()
 	<-s.VerifyIdle()
-	if got := s.Verifying(); len(got) != 0 {
-		t.Errorf("Verifying after end = %v", got)
+	if got := s.Verifying(); len(got) != 0 || !s.On() {
+		t.Errorf("after end: verifying %v, On = %v; want none, true", got, s.On())
 	}
 	select {
 	case <-s.Stopping():
@@ -66,9 +66,7 @@ func TestCancel(t *testing.T) {
 		if err != nil || !was || s.On() {
 			t.Fatalf("Cancel = %v, %v, On = %v; want true, nil, false", was, err, s.On())
 		}
-		if _, err := s.BeginVerify("r1"); err != nil {
-			t.Errorf("BeginVerify after a cancel = %v, want nil", err)
-		}
+		begin(t, s, "r1")()
 		if !s.Start() || !s.On() {
 			t.Error("Start after a cancel did not drain again")
 		}
