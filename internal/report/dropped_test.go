@@ -52,6 +52,12 @@ func TestDroppedReportIsNotedSC54(t *testing.T) {
 		{"SC-54_a_done_pr_of_the_reported_pr_on_another_branch", &done, nil, curToken, onB, ErrUnchanged, 1},
 		{"SC-54_the_same_result_again", &done, nil, curToken, done, ErrUnchanged, 0},
 		{"SC-54_the_same_pr_with_another_text", &done, nil, curToken, again, ErrUnchanged, 0},
+		{"SC-54_a_malformed_done_pr_that_names_nothing", nil, nil, curToken, model.Result{Kind: model.ResultDonePR},
+			model.ErrInvalidResult, 0},
+		{"SC-54_a_malformed_blocked", nil, nil, curToken, model.Result{Kind: model.ResultBlocked, Text: "x"},
+			model.ErrInvalidResult, 0},
+		{"SC-54_a_malformed_done_pr_that_names_a_branch", nil, nil, curToken,
+			model.Result{Kind: model.ResultDonePR, Branch: "feat/b"}, model.ErrInvalidResult, 1},
 		{"SC-54_a_refused_commit", nil, func(_ *testing.T, e *env) {
 			e.svc.RefuseCommits(func(model.Task) (string, bool) { return "worker", false })
 		}, curToken, commit, ErrCommitRefused, 1},
