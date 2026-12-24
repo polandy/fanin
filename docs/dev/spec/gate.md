@@ -356,6 +356,19 @@ git cannot tell, or when the holder has no branch, so the request is refused as 
 any run of the holder recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
 branch changed, so none is read (SC-50).
 
+A recorded branch is no proof: a PR on a foreign head leaves the run's branch as it was (GH-64), and so does a report
+whose PR head is not read yet. So before the diff, fanind reads the head of each PR the holder holds or ever reported
+(`PRViews`), and refuses as unreadable unless the forge names the worktree's branch, not a fork's, for all of them. The
+PRs come from `tasks.pr`, the runs' results and the `pr` attr of the `result_reported` and `late_result` events, since a
+later report overwrites the result. A `done_pr` whose number is not stored (an event from before the attr whose result
+was replaced, or a report refused for its description and not repeated) refuses too. On the loop the holder is read once
+more: one whose worktree, branch or PRs changed during the read counts as unreadable (SC-51). A PR the owner closed with
+`close PR, keep branch` still counts, so its holder keeps sending such requests to the owner until it ends. GitHub's
+PR view does not say whether a PR is a fork's, so there only the branch name is compared.
+
+An entry with an escape, such as `app/x\].ts`, is no exact file (`scope.ExactFile`): git names the file without the
+backslash, so it would never be found in a diff. It is weighed as a glob is, and a started task's glob holds it (SC-52).
+
 The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
 only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
 holds all it covers when the request holds a glob or directory, when the holder never started but does not wait

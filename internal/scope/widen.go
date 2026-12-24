@@ -239,9 +239,10 @@ func owned(allowed []string, p string) bool {
 	})
 }
 
-// exactFile reports whether p names one file: valid, no glob character and no trailing "/".
+// exactFile reports whether p names one file as git does: valid, no glob character, no escape (SCENARIOS SC-52) and no
+// trailing "/".
 func exactFile(p string) bool {
-	return pathglob.Validate([]string{p}) == nil && !strings.ContainsAny(p, globChars) && !strings.HasSuffix(p, "/")
+	return pathglob.Validate([]string{p}) == nil && !strings.ContainsAny(p, globChars+`\`) && !strings.HasSuffix(p, "/")
 }
 
 // ExpandBraces expands each {a,b} group in paths and drops a path whose braces cannot be expanded, each result

@@ -462,3 +462,22 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`.
   Mark: CHANGES (C-LOOP).
+
+**SC-51**
+- Given: the request of SC-41, and the holder holds or ever reported a PR (`done_pr`, also one a later report replaced,
+  a late one, or one refused for its description) that is not proven to be on the branch of its worktree: the PR heads
+  another branch (GH-64) or a fork, its head cannot be read, or its number is not stored.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44, whatever became of the task meanwhile. A report that
+  arrives while the diff is read counts too. When the forge names the holder's branch as the head of every such PR,
+  SC-41 and SC-42 hold. The `result_reported` and `late_result` events of a PR carry its number as `pr`
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
+  `internal/store/result_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-52**
+- Given: a request names a file with an escaped glob character, such as `app/x\].ts` for `app/x].ts`.
+- Then: the entry is no exact file, so the diff rule of SC-41 does not apply: a glob of a started task holds it and
+  fanind refuses with the other-task rule, and a refused push is refused as no exact file
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/scope/widen_test.go`,
+  `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).

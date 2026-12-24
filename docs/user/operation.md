@@ -441,7 +441,7 @@ and answer 410.
   A started task holds a file when its `allowed_paths` name exactly that file or its branch has changed it; a glob or
   directory over the file alone does not hold it (SC-41), except with `serial_parallel: disjoint` or `optimistic`. If both tasks then
   edit the file, the later PR gets a merge conflict and its worker is told to resolve it. A branch fanind cannot read
-  counts as a refusal (SC-44).
+  counts as a refusal (SC-44), and so does a task with a PR that is not on its own branch (SC-51).
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
   stays red and comes to you as a scope question (SC-34, SC-35).
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is

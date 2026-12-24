@@ -174,7 +174,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` with `From`, `To` and the detail |
 | `CreateRun` | `run_started` |
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
-| `SetRunResult` (normalised and validated) | `result_reported` |
+| `SetRunResult` (normalised and validated) | `result_reported` (attr `pr` of a report with a PR, SC-51) |
 | `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
 | `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
@@ -276,6 +276,8 @@ late result is undecided while `late_seq` is set and `late_decided_seq` is not a
 `TestNoEventReadsInDecisions` fails when a non-test file of `internal/owner` or `internal/arbiter`, or one of
 `internal/sched` outside its shrinking `eventsReaders` list, calls `Store.Events` (OA-93, OA-94); the API read routes
 may keep it. Each remaining reader moves onto facts the same way and leaves the list.
+The holder rule of a widening reads the PRs a task reported by event type (`TaskEventsOfType`, indexed by task and type),
+since a run's result keeps only the last one (SC-51).
 
 ## Feed for the API
 

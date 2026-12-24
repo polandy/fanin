@@ -74,7 +74,7 @@ const (
 	AttrReachable = "reachable"
 	// AttrReady marks a gate_verdict that says a PR waits for the owner's go; its value is AttrTrue.
 	AttrReady = "ready"
-	// AttrPR is the PR number of a ready gate_verdict or of a merged event.
+	// AttrPR is the PR number of a ready gate_verdict, a merged event or a reported or late result.
 	AttrPR = "pr"
 	// AttrSummary is the summary line of a ready gate_verdict.
 	AttrSummary = "summary"
@@ -311,6 +311,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
 	EventLateResult:             {AttrPR: {integer: true}},
+	EventResultReported:         {AttrPR: {integer: true}},
 	EventFixQueued:              {AttrSource: valueSet(AllFixSources)},
 	EventFixBlocked:             {AttrReason: valueSet(AllFixBlockReasons)},
 	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)},

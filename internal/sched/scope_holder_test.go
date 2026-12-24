@@ -362,3 +362,44 @@ func (r *mergeRig) checkWeighed(widens bool) {
 	r.checkLeftOpen(scope.RefusedUnreadable)
 	r.checkRule(scope.RefusedUnreadable)
 }
+
+// see SCENARIOS SC-51
+func TestReportedPRsSC51(t *testing.T) {
+	report := func(run model.RunID, attrs model.Attrs) model.Event {
+		return model.Event{Type: model.EventResultReported, RunID: run, Detail: string(model.ResultDonePR), Attrs: attrs}
+	}
+	pr := func(n string) model.Attrs { return model.Attrs{model.AttrPR: n} }
+	runs := []model.Run{{ID: "r1", Result: &model.Result{Kind: model.ResultDonePR, PR: 42}}, {ID: "r2"}}
+	cases := []struct {
+		name string
+		evs  []model.Event
+		want []int
+		ok   bool
+	}{
+		{"SC-51_the_pr_of_the_task_and_of_a_result_count", nil, []int{7, 42}, true},
+		{"SC-51_a_replaced_pr_counts", []model.Event{report("r1", pr("41")), report("r1", pr("42"))}, []int{7, 41, 42}, true},
+		{"SC-51_an_event_without_a_pr_is_the_result", []model.Event{report("r1", nil)}, []int{7, 42}, true},
+		{"SC-51_an_event_without_a_pr_of_a_run_without_a_result", []model.Event{report("r2", nil)}, nil, false},
+		{"SC-51_an_event_without_a_pr_before_a_later_report", []model.Event{report("r1", nil), report("r1", pr("42"))}, nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := reportedPRs(model.Task{PR: 7}, runs, tc.evs)
+			if ok != tc.ok || !slices.Equal(got, tc.want) {
+				t.Errorf("reportedPRs = %v, %v, want %v, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+// see SCENARIOS SC-51
+func TestSameHoldersUnreadableSC51(t *testing.T) {
+	t.Run("SC-51_a_second_read_of_the_holders_that_fails_is_an_error", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		s := loopSched(t, closedStore(t, h.clk), h.clk)
+		_, err := s.sameHolders(t.Context(), h.cfg.Projects[0], "a1", []string{globFile}, nil, map[model.TaskID][]string{})
+		if err == nil {
+			t.Error("sameHolders = nil, want the store's error")
+		}
+	})
+}

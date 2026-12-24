@@ -99,7 +99,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   ([own red](sched-tasks.md#blocked-reasons-br-1-to-br-8), SCENARIOS BR-18).
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
-- Each report is one `result_reported` event whose detail is the kind; `issue`, `nothing` and `blocked` arrive as
+- Each report is one `result_reported` event whose detail is the kind and whose `pr` attr is its PR, if any (SC-51); `issue`, `nothing` and `blocked` arrive as
   their own events like the others (SCENARIOS FP-3). A later report of the same run replaces the result;
   `pushed` on a PR task whose PR is known (an earlier `done_pr` of the run, or the task's `pr`) is stored as
   `done_pr` for that PR (SCENARIOS GH-18).
