@@ -896,6 +896,22 @@ question then, and `fanin why` names the wait. After a drain the short budgets
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
+## What makes a review not ready
+
+fanin's review answers "not ready" only for a real defect, in every project:
+
+1. wrong behaviour, or a requirement of the task that is not met;
+2. a security problem or a possible loss of data;
+3. a guard, check, CI rule or test that is weakened without your approval;
+4. changed behaviour without a test that fails without the change;
+5. user documentation that is wrong after the change.
+
+fanind itself also asks that each decision a PR names links its spec change (see
+[Worker MCP server](#worker-mcp-server)), and a question only you can answer still stops the PR. Everything else is
+minor, such as style, naming, developer docs or commit order. The review comment names it; the worker fixes it only when
+a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
+stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
+
 ## Stuck reviews and the arbiter
 
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line

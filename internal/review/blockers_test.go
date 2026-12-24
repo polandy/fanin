@@ -26,15 +26,16 @@ func withBlockers(blockers, verdict string) string {
 const noIDsBody = "## PR quality review\n\n- x.go:3 lacks a test.\n\n```fanin-findings\n[]\n```\n\nMerge readiness: Not ready"
 
 const (
-	mustFixJSON = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3",` +
+	mustFixJSON = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3",` +
 		`"acceptance":"a test cites the scenario","status":"open"}`
-	doneJSON = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3",` +
+	doneJSON = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3",` +
 		`"acceptance":"a test cites the scenario","status":"done"}`
 	followUpJSON = `{"id":"B2","class":"follow-up","summary":"rename","evidence":"CLAUDE.md: names",` +
 		`"acceptance":"renamed","status":"open"}`
 )
 
-var wantMustFix = model.Blocker{ID: "B1", Class: model.BlockerMustFix, Summary: "no test", Evidence: "internal/x.go:3",
+var wantMustFix = model.Blocker{ID: "B1", Class: model.BlockerMustFix,
+	Impact: model.ImpactUntestedBehaviour, Summary: "no test", Evidence: "internal/x.go:3",
 	Acceptance: "a test cites the scenario", Status: model.BlockerOpen}
 
 // see SCENARIOS OC-23
@@ -174,12 +175,6 @@ func TestReviewBlockers(t *testing.T) {
 		second := string(rr.Calls()[5].Stdin)
 		if !strings.Contains(second, review.CorrectionNote) || !strings.Contains(second, review.BlockersFence) {
 			t.Errorf("retry prompt does not name the blocker block: %q", second)
-		}
-	})
-	t.Run("OC-23_a_must_fix_without_an_impact_still_blocks", func(t *testing.T) {
-		got, _, err := runReview(t, request(), withBlockers("["+mustFixJSON+"]", "Not ready"))
-		if err != nil || got.Verdict != review.NotReady || got.Blockers[0].Impact.Valid() || !got.Blockers[0].Class.Blocking() {
-			t.Errorf("Review = %+v, %v; want not ready with B1 blocking", got, err)
 		}
 	})
 	t.Run("OC-23_a_second_review_without_ids_is_unreadable", func(t *testing.T) {
