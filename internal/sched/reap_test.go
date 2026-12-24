@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
@@ -158,10 +159,10 @@ func TestWorkerReaper(t *testing.T) {
 		run := h.startOwner("a1")
 		h.quiet()
 		err := h.failedOn(q, "FROM tasks WHERE id", 0, func(ctx context.Context) error {
-			return h.s.reapWorker(ctx, run.ID, false)
+			return h.s.reapWorkers(ctx)
 		})
-		if !errors.Is(err, errStoreFault) {
-			t.Errorf("reapWorker with an unreadable task = %v, want %v", err, errStoreFault)
+		if want := "reap run " + string(run.ID); !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
+			t.Errorf("reapWorkers with an unreadable task = %v, want the store fault under %q", err, want)
 		}
 		if n := h.stopsOf(run.Worker.Agent); n != 0 {
 			t.Errorf("close calls = %d, want 0", n)

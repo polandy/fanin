@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
@@ -81,6 +82,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		timersQuery = "FROM timers"
 		qsQuery     = "FROM owner_questions"
 		dupsQuery   = "WHERE duplicate_of"
+		eventsQuery = "FROM events e WHERE e.seq IN ("
 		readTaskA1  = "read task a1"
 		readHolds   = "read the holds"
 		failReady   = "read the ready tasks"
@@ -176,6 +178,21 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			}, failReady},
 		{"tasks_fail_the_park_watch", withOwner, tasksQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.watchFixPark(ctx, h.alpha()) }, failTasks},
+		{"fix_queued_events_fail_the_fix_lane_note", nil, eventsQuery, 0, noteLaneTask, "read the fix_queued events"},
+		{"expedites_fail_the_fix_lane_note", nil, eventsQuery, 1, noteLaneTask, "read the expedites"},
+		{"lane_slots_fail_the_lane_waits", addLaneOccupant, "FROM lane_slots", 1, laneWaitsOf, "read the occupants of lane"},
+		{"holds_fail_the_wait_of_a_ready_lane_task", addLaneWaiter, holdsQuery, 0, laneWaitsOf, readHolds},
+		{"fix_queued_events_fail_the_liveness_pass", addLaneTask, eventsQuery, 0,
+			func(h *harness, ctx context.Context) error { return h.s.liveness(ctx, h.alpha()) }, "read the fix_queued events"},
+		{"holds_fail_the_hold_fix_pick", addLaneOccupant, holdsQuery, 0,
+			func(h *harness, ctx context.Context) error { _, _, err := h.s.holdFixTask(ctx, h.alpha()); return err },
+			readHolds},
+		{"task_fails_the_reaped_task", addLaneTask, taskQuery, 0, reapedTask, `read task "l1"`},
+		{"runs_fail_the_reaped_task", addLaneTask, runsQuery, 0, reapedTask, "read the runs of l1"},
+		{"resources_fail_the_worker_reap", nil, "FROM resources", 0,
+			func(h *harness, ctx context.Context) error { return h.s.reapWorkers(ctx) }, "read the open resources"},
+		{"event_cursor_fails_the_reconcile_pass", nil, "MAX(seq), 0) FROM events", 0, duePass, "read the event cursor"},
+		{"resources_fail_the_reconcile_pass", nil, "FROM resources", 0, duePass, "read the open resources"},
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			readHolds},
@@ -248,6 +265,41 @@ func TestUnreadableStoreBranches(t *testing.T) {
 	}
 }
 
+// noteLaneTask notes a fix lane of one open task.
+func noteLaneTask(h *harness, ctx context.Context) error {
+	return h.s.noteFixLane(ctx, h.alpha(), model.LivenessInput{Tasks: []model.Task{{ID: "l1", State: model.TaskQueued, FixLane: true}}})
+}
+
+// laneWaitsOf reads the waits of the ready lane tasks.
+func laneWaitsOf(h *harness, ctx context.Context) error {
+	v, err := h.s.view(ctx, h.alpha())
+	if err != nil {
+		return err
+	}
+	_, _, err = h.s.laneWaits(ctx, h.alpha(), v, model.WaitsFor{})
+	return err
+}
+
+// addLaneWaiter is addLaneOccupant with a second, ready lane task l2.
+func addLaneWaiter(h *harness) {
+	addLaneOccupant(h)
+	task := ownerTask("l2")
+	task.FixLane = true
+	h.addTask(task)
+}
+
+// reapedTask reads l1 as the resource reaper does.
+func reapedTask(h *harness, ctx context.Context) error {
+	_, err := h.s.reapTaskOf(ctx, map[model.TaskID]reapTask{}, "l1")
+	return err
+}
+
+// duePass runs a reconcile pass that is due now.
+func duePass(h *harness, ctx context.Context) error {
+	h.s.reconcileAt = time.Time{}
+	return h.s.reconcileAll(ctx)
+}
+
 func withOwner(h *harness) { h.withOwner() }
 
 // storeEvent is the step that applies ev on the loop.
@@ -302,6 +354,13 @@ func TestPureBranches(t *testing.T) {
 	t.Run("WD-10_a_reconciled_detail_of_no_late_lead_is_not_late", func(t *testing.T) {
 		if isLateReason("gate: green") {
 			t.Error("isLateReason(gate: green) = true, want false")
+		}
+	})
+	t.Run("WD-30_a_closed_task_keeps_no_undriven_episode", func(t *testing.T) {
+		u := undrivenState{passes: map[model.TaskID]int{"a1": 1, "a2": 1}, flagged: map[model.TaskID]bool{"a1": true, "a2": true}}
+		u.keep(map[model.TaskID]bool{"a2": true})
+		if len(u.passes) != 1 || u.passes["a2"] != 1 || len(u.flagged) != 1 || !u.flagged["a2"] {
+			t.Errorf("episodes = %v, %v, want those of the open a2 only", u.passes, u.flagged)
 		}
 	})
 	t.Run("WD-14_the_deadlock_text_names_the_first_skips_and_counts_the_rest", func(t *testing.T) {
