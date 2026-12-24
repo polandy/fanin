@@ -40,7 +40,8 @@ type skip struct {
 }
 
 // watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
-// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
+// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again;
+// one whose host is not up is not raised (RH-31).
 func (s *Timers) watchStalls(ctx context.Context) error {
 	s.stallWake = time.Time{}
 	_, limited := s.host.quotaUntil()
@@ -49,7 +50,7 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if s.host.quotaPlanned(p.Name) {
+		if s.host.quotaPlanned(p.Name) || s.d.hostHold(p) != "" {
 			delete(s.stalled, p.Name)
 		} else if err := s.watchStall(ctx, p); err != nil {
 			return err

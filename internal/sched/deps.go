@@ -128,7 +128,9 @@ type Deps struct {
 	Owner Questions
 	// BaseFeed pushes the mirror's base refs to a remote host's clone before each worktree prepare there; nil fails
 	// every remote spawn (RH-8, RH-10).
-	BaseFeed  BaseFeed
+	BaseFeed BaseFeed
+	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
+	Hosts     HostHealth
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
 	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)

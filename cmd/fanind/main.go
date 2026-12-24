@@ -25,6 +25,7 @@ import (
 	"github.com/polandy/fanin/internal/eventrate"
 	"github.com/polandy/fanin/internal/fleet"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
@@ -96,6 +97,8 @@ type deps struct {
 	quota *quota.Backoff
 	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
 	reap *sched.ReapTrigger
+	// hosts is the health of the remote worker hosts; serveDaemon sets it (SCENARIOS RH-28).
+	hosts *hosthealth.Monitor
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
@@ -173,6 +176,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}
+	d.hosts = newHostHealth(cfg, st, log, d)
 	defer func() {
 		if err := st.Close(); err != nil {
 			log.Error("fanind: close the store", "err", err)
@@ -281,7 +285,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	streams := &metrics.Streams{}
 	h, err := api.New(api.Config{Source: st.Reader(), OwnerToken: token, QueueToken: queueToken, ConfirmToken: confirmToken, Clock: d.clock, Logger: log, Registry: reg,
-		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Log: log}), Owner: svc, Intake: in, Milestones: ms,
+		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
 		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
@@ -298,7 +302,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	tunnels := startTunnels(ctx, cfg, ln.Addr().String(), log, d)
 	defer tunnels.Stop()
-	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); tunnels.Stop() })
+	d.hosts.Start(ctx, tunnels)
+	defer d.hosts.Stop()
+	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); d.hosts.Stop(); tunnels.Stop() })
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).

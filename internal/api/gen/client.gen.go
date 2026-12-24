@@ -1210,9 +1210,18 @@ type Host struct {
 	Observe   bool     `json:"observe"`
 	Projects  []string `json:"projects"`
 	Reachable bool     `json:"reachable"`
-	Used      int      `json:"used"`
-	Warning   *string  `json:"warning,omitempty"`
-	Workers   []Worker `json:"workers"`
+
+	// State The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).
+	State *string `json:"state,omitempty"`
+
+	// StateCause Why the host is not up; absent when it is.
+	StateCause *string `json:"state_cause,omitempty"`
+
+	// StateSince When state last changed.
+	StateSince *time.Time `json:"state_since,omitempty"`
+	Used       int        `json:"used"`
+	Warning    *string    `json:"warning,omitempty"`
+	Workers    []Worker   `json:"workers"`
 }
 
 // IntakeWarning IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
@@ -2840,7 +2849,7 @@ type VerifyTask struct {
 
 // Waiting Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 type Waiting struct {
-	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.
+	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.
 	Kind string `json:"kind"`
 
 	// Root Root is the task a chain member finally waits for; empty for the other kinds.

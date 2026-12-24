@@ -20,7 +20,8 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Given: a branch that does not touch the spec, while main gained an API path after the branch point.
 - Then: `make api-breaking` compares against the merge base of `HEAD` and `origin/main` and passes; a path the branch
   removed from the merge base still fails (exit 1); a clone without the merge base exits 2 and says to fetch more history.
-- Source: issue #541. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: issue #541. Test: `scripts/test-api-breaking.sh`, run by `internal/api`
+  `TestAC3APIBreakingComparesAgainstMergeBase` and by `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **AC-4**
 - Given: a configured queue token and every command route of the registry.
