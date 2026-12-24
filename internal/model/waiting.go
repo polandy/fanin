@@ -40,6 +40,8 @@ type Waiting struct {
 	Text  string
 	// Root is the task a chain member finally waits for; empty for the other kinds.
 	Root TaskID
+	// RootProject is the project of Root when it is not the waiting task's own (SCENARIOS XP-10).
+	RootProject string
 }
 
 // WaitInput is what WaitingOf reads about the project of a queued task.
@@ -49,6 +51,8 @@ type WaitInput struct {
 	Done map[TaskID]bool
 	// Hooks holds the post-merge hook outcome of the done tasks a verified after edge names.
 	Hooks map[TaskID]HookOutcome
+	// Foreign holds the after tasks of other projects; a done one is in Done too.
+	Foreign map[TaskID]ForeignTask
 	// Skips are the pile-up and hold skips of the queued tasks (see Evaluate).
 	Skips map[TaskID]Skip
 	// Asked holds the tasks with an open owner question.
@@ -177,25 +181,36 @@ func disjointWaiting(sk Skip) (Waiting, bool) {
 	return w, true
 }
 
-// waitingOnChain names the root of t's chain when a task in After is not done.
+// waitingOnChain names the root of t's chain when a task in After is not done; the walk ends at the first task of
+// another project and at a circle.
 func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
-	first, ok := openAfter(t, in)
-	if !ok {
+	holder, path := t, []TaskID{t.ID}
+	for {
+		next, ok := openAfter(holder, in)
+		if !ok {
+			break
+		}
+		if circle, ok := circleTo(path, next); ok {
+			return circleWaiting(holder.ID, "", circle), true
+		}
+		path = append(path, next)
+		if f, ok := in.Foreign[next]; ok {
+			return foreignWaiting(next, f, path), true
+		}
+		rt, open := in.Open[next]
+		if !open || rt.State != TaskQueued {
+			return rootWaiting(holder, next, in), true
+		}
+		holder = rt
+	}
+	if len(path) == 1 {
 		return Waiting{}, false
 	}
-	root, seen := first, map[TaskID]bool{t.ID: true, first: true}
-	holder := t
-	for {
-		rt, open := in.Open[root]
-		if !open || rt.State != TaskQueued {
-			break
-		}
-		next, ok := openAfter(rt, in)
-		if !ok || seen[next] {
-			break
-		}
-		holder, root, seen[next] = rt, next, true
-	}
+	return rootWaiting(holder, holder.ID, in), true
+}
+
+// rootWaiting says why root, the end of a chain inside one project, is not done; holder is the task that waits for it.
+func rootWaiting(holder Task, root TaskID, in WaitInput) Waiting {
 	var why string
 	class := WaitPlanned
 	rt, open := in.Open[root]
@@ -217,7 +232,7 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 		}
 	}
 	return Waiting{Kind: WaitPredecessor, Class: class, Root: root, Short: "after " + string(root),
-		Text: fmt.Sprintf("waits for %s, which %s", root, why)}, true
+		Text: fmt.Sprintf("waits for %s, which %s", root, why)}
 }
 
 // openAfter returns the first task in t.After that is not done.
