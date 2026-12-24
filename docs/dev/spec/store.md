@@ -28,8 +28,11 @@ tags C-STORE and C-LOCK.
   speed). A new per-step read with an `ORDER BY` gets such an index and joins `TestOrderedReads`, which covers the
   per-step event reads on the lean rows too (see Event rows).
 - The writer sets `journal_size_limit` to `store.JournalSizeLimit` (64 MB), so a checkpoint that completes cuts the
-  WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an existing file keeps mode 0
-  until the owner runs a `VACUUM` once (SQ-29). `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
+  WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an older file (mode 0) is
+  rewritten into it once, as the last step of a writable `Open` (`compactOnce`: checkpoint, `VACUUM`, checkpoint; SQ-54). It
+  needs `CompactSpaceFactor` (2) times the file size plus `BackupMarginBytes` free; too little space, an unreadable
+  probe or a failed statement is a warning, the file stays in mode 0 and the next start tries again.
+  `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 
@@ -44,8 +47,9 @@ tags C-STORE and C-LOCK.
 - Only `fanind` migrates. `store.ReadOnly()` opens SQLite with `mode=ro` and `query_only`, never runs the migration
   step and wants the stored version to equal the build's latest migration; an older or a newer schema returns
   `store.ErrSchemaMismatch` with both versions and the fix (SQ-2 to SQ-5). Every `store.Open` under `cmd/fanin`
-  passes it (SQ-6, SQ-7), so a newer CLI never migrates the database of an older running `fanind`. A write through
-  such a store fails with SQLite's read-only error.
+  and `internal/doctor` passes it (SQ-6, SQ-7), so a newer CLI never migrates the database of an older running `fanind`. A write through
+  such a store fails with SQLite's read-only error. An older schema is `store.ErrSchemaOlder`, an `ErrSchemaMismatch`:
+  `fanin doctor` warns about it, because a deploy runs the new doctor before the restart (SQ-55).
 - Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
 - Before a migrating `Open` applies pending migrations from version N > 0 to M, it writes
@@ -362,7 +366,10 @@ A restart opens the same file and reads:
 
 The store keeps everything but telemetry, old events and archived tasks. Lifted holds and answered questions of a live
 task are never deleted or rewritten. Events are deleted only by `PruneEvents` below the stats watermark (SF-17) and by
-the archive pass below, which the daily retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38). The pass deletes the events of a `done` or
+the archive pass below, which the daily retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38), and once by
+migration 0122: of the `queue_waiting` rows of a task it deletes each one that repeats the kind and text of the one before
+it, except the task's newest (SQ-53). The task facts stay the same. A store from before 0105 keeps its repeats, because its
+events are copied after the migrations. The daily pass deletes the events of a `done` or
 `canceled` task that finished more than `event_retention` ago (default 90 days, `0s` turns it off), and events
 without a task after the shorter of `event_retention` and `model.DaemonEventRetention` (30 days). It keeps
 `capacity_changed` and the newest daemon event of each project and type. A task goes whole: all of its events lie
@@ -495,8 +502,8 @@ goes on from there. The red-CI reason comes from an ordered default table of
 check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
 
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
-`stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
-only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
+`stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` never
+deletes past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
 
 A stats update reads the slot horizon (`stats_state.slot_horizon`, the latest event time) from its watermark on:
 the stored value covers the events up to `last_seq`, and the update takes the larger of it and the latest `at` of the
