@@ -30,13 +30,18 @@ const (
 	DriverDependency DriverKind = "dependency"
 	// DriverQueue is a queued task the next start pass takes when a slot frees.
 	DriverQueue DriverKind = "queue"
+	// DriverVerify is a fanin_verify of the reported run in flight.
+	DriverVerify DriverKind = "verify"
+	// DriverDrain is a next step that waits only for the drain to end.
+	DriverDrain DriverKind = "drain"
 	// DriverRepair is the owner's repair of an undriven task; only a driven event carries it.
 	DriverRepair DriverKind = "repair"
 )
 
 // AllDriverKinds lists every DriverKind.
 var AllDriverKinds = []DriverKind{DriverQuestion, DriverOwner, DriverLease, DriverRun, DriverTimer, DriverHold, DriverGo,
-	DriverDependency, DriverQueue, DriverRepair}
+	DriverDependency, DriverQueue, DriverVerify,
+	DriverDrain, DriverRepair}
 
 // UndrivenRepair is the owner-confirmed action that gives an undriven task its driver back (SCENARIOS WD-30).
 type UndrivenRepair string
