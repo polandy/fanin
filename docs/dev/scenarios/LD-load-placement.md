@@ -8,7 +8,7 @@ host full) that judge stay in the [concept](../concepts/load-placement.md) until
 - A probe answer without `memory_available`, or whose `load` is not the JSON reading, gives a reading that reports the
   field as absent, never zero; the host's state does not change. A host of an older `fanin` stays `up` without a load and
   gets no `--disk`; an upgraded one gets it on the next probe; a failed probe forgets the last answer.
-- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5LoadRaisedTheProtocolOnly`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
 
 **LD-11**
 - Linux and macOS fixtures of the reader's sources parse to the same fields; a missing or unreadable source leaves its

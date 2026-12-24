@@ -46,6 +46,20 @@ func (c *Client) SetTitle(ctx context.Context, repo string, number int, title st
 	return err
 }
 
+// SetText sets the body of PR number, and its title unless title is empty; the body goes through stdin.
+func (c *Client) SetText(ctx context.Context, repo string, number int, title, body string) error {
+	if repo == "" || number <= 0 || strings.TrimSpace(body) == "" {
+		return fmt.Errorf("%w: set text of repo %q PR %d to a %d-byte body; set all three", forge.ErrInvalidRequest,
+			repo, number, len(body))
+	}
+	args := []string{"pr", "edit", strconv.Itoa(number), "--repo", repo, "--body-file", "-"}
+	if title != "" {
+		args = append(args, "--title", c.scrub.Scrub(title))
+	}
+	_, err := c.ghWrite(ctx, []byte(c.scrub.Scrub(body)), args...)
+	return err
+}
+
 // PostComment posts body as a comment on PR number and returns the comment's URL.
 func (c *Client) PostComment(ctx context.Context, repo string, number int, body string) (string, error) {
 	if repo == "" || number <= 0 || strings.TrimSpace(body) == "" {

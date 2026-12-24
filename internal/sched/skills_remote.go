@@ -52,7 +52,8 @@ const (
 	RemotePromptNote = "This run is on a remote host with no forge or git credential: `git push` and `gh` are denied " +
 		"and `git fetch` fails by design (fanind feeds `origin/<base>`). When your branch is ready, call the " +
 		PushToolName + " tool with your branch name (and the PR title and body on the first push); fanind pushes it " +
-		"without force and opens or reuses the PR."
+		"without force and opens or reuses the PR. To correct the PR text later, call it again with the whole new body " +
+		"(and the title); that needs no new commit."
 	loopbackHost = "http://127.0.0.1:"
 	dirModeArg   = "umask 077; mkdir -p -- \"$1\""
 	untarArg     = "mkdir -p -- \"$1\" && tar -xf - -C \"$1\""

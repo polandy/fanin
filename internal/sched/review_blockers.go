@@ -122,8 +122,8 @@ func openIDs(l []model.Blocker) string {
 }
 
 // DescriptionHint ends the review nudge of a review that blocks only on the PR title or body (OC-30).
-const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, no push needed; fanin reviews again " +
-	"when it changed."
+const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, or call `" + PushToolName +
+	"` with your branch and the whole new body (and the title); no new commit is needed; fanin reviews again when it changed."
 
 // descriptionOnly reports whether the open blockers of ledger all rest on the description and there is one.
 func descriptionOnly(ledger []model.Blocker) bool {
