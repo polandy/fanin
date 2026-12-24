@@ -69,7 +69,7 @@ func TestLD20HostPathsRefused(t *testing.T) {
 	}{
 		{"LD-20_a_host_the_project_does_not_list", "hosts: [local, host-b]\nhost_paths:\n  host-a:\n    path: /data/gamma\n",
 			[]string{"/host_paths/host-a", ruleHostPaths, "hosts"}},
-		{"LD-20_a_project_without_a_host_list", "host_paths:\n" + hpFar, []string{"/host_paths/host-b", ruleHostPaths}},
+		{"LD-20_a_host_beside_a_host_key", "host: host-a\nhost_paths:\n" + hpFar, []string{"/host_paths/host-b", ruleHostPaths}},
 		{"LD-20_a_relative_path", "hosts: [host-b]\nhost_paths:\n  host-b:\n    path: data/gamma\n",
 			[]string{"/host_paths/host-b/path"}},
 		{"LD-20_a_relative_worktree_dir", "hosts: [host-b]\nhost_paths:\n  host-b:\n    worktree_dir: trees\n",

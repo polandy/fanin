@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/sched"
 )
 
@@ -81,5 +84,36 @@ func TestLD20TheMirrorRunsInTheControlHostsClone(t *testing.T) {
 	got, ok := mr.(mirrorRun)
 	if !ok || got.p.Path != here || got.p.WorktreeDir != p.WorktreeDir {
 		t.Errorf("mirror in %s, %q; want %s", got.p.Path, got.p.WorktreeDir, here)
+	}
+}
+
+// see SCENARIOS LD-20, RH-38: the mirror of a project whose home is remote stays its clone here.
+func TestLD20TheMirrorCloneIgnoresHostEntries(t *testing.T) {
+	cfg := hpConfig()
+	p := &cfg.Projects[0]
+	p.Host, p.Hosts = hgHost, []string{hgHost}
+	mirror := t.TempDir()
+	fg := &forges{live: cfg, mirrorDir: func(config.Project) string { return mirror }}
+	got, err := fg.control(*p)
+	if err != nil || got.OnHost(config.HostLocal).Path != mirror {
+		t.Errorf("control = %s, %v; want %s on every binding", got.OnHost(config.HostLocal).Path, err, mirror)
+	}
+}
+
+// see SCENARIOS LD-20, SC-2: the scope of a task on another host reads the files of the clone here.
+func TestLD20TheScopeReadsTheControlHostsClone(t *testing.T) {
+	cfg := hpConfig()
+	here := t.TempDir()
+	cfg.Projects[0].Path = here
+	if err := os.WriteFile(filepath.Join(here, "go.mod"), []byte("module alpha\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fg := &forges{live: cfg}
+	facts, err := fg.scopeFacts(t.Context(), cfg.Projects[0].OnHost(hgHost), model.Task{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := facts.Read("go.mod"); err != nil || string(got) != "module alpha\n" {
+		t.Errorf("read = %q, %v; want the file of %s", got, err, here)
 	}
 }
