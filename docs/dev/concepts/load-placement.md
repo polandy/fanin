@@ -37,7 +37,7 @@ Checked on `origin/main` (2026-12-24):
 | 2 | Source of the numbers | fanind's own probe, as a `load` block in the health probe's answer | Prometheus: a second way to fail and a staler number (section 2) |
 | 3 | Source down or stale | No ordinary start on that host (fail closed); fix lane and high priority pass up to the hard limits | Start anyway: that is today's behaviour, and it is what overloaded host A |
 | 4 | Measures that hold a start | Load per core, available memory, swap-out rate, free disk, live workers | CPU busy and pressure stall are shown, not judged (section 3) |
-| 5 | Thresholds | Built-in constants; per host only `max_workers`; `placement.load: off, observe, enforce`, first release `observe` | A threshold key per measure and host: nobody has data to set them yet |
+| 5 | Thresholds | Built-in constants; per host only `max_workers`; `placement.load: off, observe, enforce`; the default is `off`, the first setting to use is `observe` | A threshold key per measure and host: nobody has data to set them yet |
 | 6 | Burst of starts | Each start is charged 2 cores and 4 GiB for 3 min | A fixed gap between starts: 5 tasks on an idle 16-core host would take 15 min |
 | 7 | Which host of several | The lowest charged load per core; near ties go to the first in the project's list | First in the list with room: host A runs full before B gets anything |
 | 8 | Never starve | Fix lane, `high` and start now pass the soft holds, one per host and settling time; an owner note after 30 min full | A forced start after a wait: load from outside fanin does not clear by waiting |
@@ -103,7 +103,7 @@ in the store and the starts not yet settled.
 
 | Measure | Full at | Room again at | Kind | Why |
 |---|---|---|---|---|
-| Live workers (all projects, from the store) | `max_workers` | below it | hard | Exact and without delay. Default: the sum of `max_parallel` of the host's projects, today's capacity |
+| Live workers (all projects, from the store) | `max_workers` | below it | hard | Exact and without delay. Default: the sum of `max_parallel` of the host's projects, today's capacity. `local` is not in `hosts.yaml`: its key is `local_max_workers` in `fanin.yaml` |
 | Free disk (`workdir`, `worktree_dir`) | below 10 GiB or 5 % | above 15 GiB and 8 % | hard | A full disk breaks every running worker, not only the new one |
 | Memory available, after the charge | below 4 GiB or 10 %; macOS also pressure `warn` | above 6 GiB and 15 %, pressure `normal` | soft; hard below 5 % or at `critical` | A worker with its builds and tests needs a few GiB; below that the kernel kills something |
 | Load per core (`load1 / cores`), after the charge | 1.0 | 0.7 | soft | At 1.0 every core has work waiting; more workers only make each one slower. Host A was at 3.1 |
