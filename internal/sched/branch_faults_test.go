@@ -13,6 +13,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// readArmed is in the error of a failed read of the armed timers.
+const readArmed = "read the armed timers"
+
 // queryFault fails the store queries that contain match, after the first skip of them and a query containing after.
 type queryFault struct {
 	mu    sync.Mutex
@@ -83,6 +86,8 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		qsQuery     = "FROM owner_questions"
 		dupsQuery   = "WHERE duplicate_of"
 		eventsQuery = "FROM events e WHERE e.seq IN ("
+		slotsQuery  = "FROM lane_slots"
+		readLane    = "read the occupants of lane"
 		readTaskA1  = "read task a1"
 		readHolds   = "read the holds"
 		failReady   = "read the ready tasks"
@@ -97,7 +102,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		want  string
 	}{
 		{"armed_timers_fail_arming_the_ci_holds", nil, timersQuery, 0,
-			func(h *harness, ctx context.Context) error { return h.s.armCIHolds(ctx, projAlpha) }, "read the armed timers"},
+			func(h *harness, ctx context.Context) error { return h.s.armCIHolds(ctx, projAlpha) }, readArmed},
 		{"task_fails_its_reconcile", nil, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.reconcile(ctx, "a1") }, readTaskA1},
 		{"runs_fail_a_cancel", nil, runsQuery, 0,
@@ -180,7 +185,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			func(h *harness, ctx context.Context) error { return h.s.watchFixPark(ctx, h.alpha()) }, failTasks},
 		{"fix_queued_events_fail_the_fix_lane_note", nil, eventsQuery, 0, noteLaneTask, "read the fix_queued events"},
 		{"expedites_fail_the_fix_lane_note", nil, eventsQuery, 1, noteLaneTask, "read the expedites"},
-		{"lane_slots_fail_the_lane_waits", addLaneOccupant, "FROM lane_slots", 1, laneWaitsOf, "read the occupants of lane"},
+		{"lane_slots_fail_the_lane_waits", addLaneOccupant, slotsQuery, 1, laneWaitsOf, readLane},
 		{"holds_fail_the_wait_of_a_ready_lane_task", addLaneWaiter, holdsQuery, 0, laneWaitsOf, readHolds},
 		{"fix_queued_events_fail_the_liveness_pass", addLaneTask, eventsQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.liveness(ctx, h.alpha()) }, "read the fix_queued events"},
@@ -199,12 +204,12 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		{"task_fails_the_fix_lane_holders", addLaneOccupant, taskQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			errStoreFault.Error()},
-		{"lane_slots_fail_the_fix_lane_holders", addLaneTask, "FROM lane_slots", 0,
+		{"lane_slots_fail_the_fix_lane_holders", addLaneTask, slotsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
-			"read the occupants of lane"},
-		{"lane_slots_fail_the_invariant_check", addLaneTask, "FROM lane_slots", 0,
+			readLane},
+		{"lane_slots_fail_the_invariant_check", addLaneTask, slotsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, err := h.s.checkInvariants(ctx, h.alpha()); return err },
-			"read the occupants of lane"},
+			readLane},
 		{"holds_fail_the_invariant_check", addLaneOccupant, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, err := h.s.checkInvariants(ctx, h.alpha()); return err },
 			readHolds},
@@ -241,7 +246,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			},
 			readTaskA1},
 		{"armed_timers_fail_a_hold_set_event", nil, timersQuery, 0,
-			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), "read the armed timers"},
+			storeEvent(model.Event{Type: model.EventHoldSet, Project: projAlpha, TaskID: "a1"}), readArmed},
 		{"questions_fail_a_question_answered_event", nil, qsQuery, 0,
 			storeEvent(model.Event{Type: model.EventQuestionAnswered, Project: projAlpha, TaskID: "a1", RunID: RunID("a1", 1)}),
 			"read the questions of a1"},

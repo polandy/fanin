@@ -85,7 +85,7 @@ func TestUnreadableStoreOnTheLoop(t *testing.T) {
 	}{
 		{"open_tasks", "FROM tasks WHERE state NOT IN", 0, "read the open tasks"},
 		{"runs", "FROM runs WHERE task_id IN (", 0, "read the runs of 1 tasks"},
-		{"armed_timers", "FROM timers", 0, "read the armed timers"},
+		{"armed_timers", "FROM timers", 0, readArmed},
 		{"leases", "FROM leases", 0, "read the leases"},
 		{"open_questions", "FROM owner_questions", 0, "read the open questions"},
 		{"undriven_events", eventsQuery, 0, "read the undriven events"},
