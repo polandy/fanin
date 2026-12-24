@@ -155,14 +155,12 @@ const (
 	NudgeKindVerify    NudgeKind = "verify"
 	NudgeKindEffort    NudgeKind = "effort"
 	// NudgeKindQuota resumes a run the model's usage limit held (SCENARIOS GH-67).
-	NudgeKindQuota NudgeKind = "quota"
-	// NudgeKindHeadMoved tells a fresh run of a head an earlier run pushed (SCENARIOS GH-103).
+	NudgeKindQuota     NudgeKind = "quota"
 	NudgeKindHeadMoved NudgeKind = "head_moved"
 )
 
 // AllNudgeKinds lists every NudgeKind.
-var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue,
-	NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
+var AllNudgeKinds = []NudgeKind{NudgeKindFix, NudgeKindReview, NudgeKindStall, NudgeKindContinue, NudgeKindVerifyRed, NudgeKindConflict, NudgeKindSecure, NudgeKindRegate, NudgeKindCIFixed, NudgeKindPushed,
 	NudgeKindLate, NudgeKindCompact, NudgeKindDiagnosis, NudgeKindClash, NudgeKindScope, NudgeKindVerify, NudgeKindHygiene, NudgeKindQuota, NudgeKindEffort, NudgeKindHeadMoved}
 
 // MergeRetryReason says why a merge step started again (SCENARIOS MG-22, RP-27).
