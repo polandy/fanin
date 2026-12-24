@@ -225,7 +225,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a project with `verify_run` and a PR whose files match the `paths` of a feature while no `features/*.md` of the
   skill is in the diff.
 - Then: fanind computes the list with `featuremap.TouchedWithoutUpdate` and puts it in the review prompt's evidence
-  with the rule to name those features and mark the PR not ready unless the change is clearly internal; a diff that
+  with the rule to name those features as a minor finding (OC-73) unless the change is clearly internal; a diff that
   also changes a feature file, or touches no feature, adds nothing.
 - Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
 
