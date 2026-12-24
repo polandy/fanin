@@ -173,7 +173,7 @@ These scenarios cover how merges are serialised and what happens after one.
   auto)`); one file outside waits for the go. An unreadable file list moves the task to `needs_owner` with
   `file list #<pr>: <error>` and merges nothing.
 - The go is for the head of the ready verdict: the merge re-gates under the lock, and a green head that moved
-  since gets a new ready verdict and waits for a new go. A red re-gate's fix needs a new go too.
+  since gets a new ready verdict and waits for a new go, unless only fanind's own catch-ups moved it (MG-43). A red re-gate's fix needs a new go too.
 - The ready head and the go's head are in `task_loop`, so a go given before or during a restart merges after it;
   a go appended while fanind was down, newer than the task's last verdict, is applied at the start.
 - An unknown policy or an `auto_paths` entry outside the repo or with a bad glob is a config error naming the key.
@@ -362,8 +362,9 @@ These scenarios cover how merges are serialised and what happens after one.
 **MG-29**
 - Given: a green PR with the go whose head lacks commits of the current base (forge compare `head...base` ahead by
   more than 0).
-- Then: fanin never merges that head. It updates the branch on the forge (GitHub `update-branch` bound to the head,
-  Gitea `pulls/{n}/update`), drops the go and gates the new head again: CI and a review newer than it. A compare that
+- Then: fanin never merges that head. It updates the branch on the forge (GitHub `merges`, whose answer must
+  name the head as first parent, `update-branch` bound to the head for a fork, Gitea `pulls/{n}/update`) and gates the new head again: CI and a review newer than it; the go is judged on the green
+  new head (MG-43). A compare that
   cannot be read merges nothing and asks the owner; a head that contains the base merges without an update.
 - Source: owner task fanin-728 (two PRs each green on their own head both added migration 0061). Test:
   `internal/sched/stale_head_test.go`, `internal/forge/github/basesync_test.go`,
@@ -409,11 +410,11 @@ These scenarios cover how merges are serialised and what happens after one.
 - Given: an owner's go (or mockup approval) for head H, and a squash-merge the forge refuses because the head moved
   (`gh` 422 "Expected head sha didn't match current head ref", "Head branch was modified", Gitea's equivalent).
 - Then: the refusal is never an owner question. fanind gates the new head and merges it once it is green and
-  reviewed. The go stands when the new head only adds merge commits on top of H (the worker merged the base); any
-  other new commit, or a history that cannot be read, drops the go and asks again. An open, mergeable PR's stuck
+  reviewed. The go stands only when the new head holds nothing but fanind's own pure base merges on top of H
+  (MG-43); a base merge by anyone else, any other new commit, or a history that cannot be read ends the go and asks again. An open, mergeable PR's stuck
   question never recommends cancel.
 - Source: owner task fanin-900. Test: `internal/forge/github/write_test.go`, `internal/sched/carry_go_test.go`,
-  `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: NEW.
+  `internal/sched/branchwork_test.go`, `internal/owner/stuck_test.go`. Mark: CHANGES (MG-43).
 
 **MG-34**
 - Given: an open `gated` question, asked for the PR head it names.
@@ -539,3 +540,32 @@ These scenarios cover how merges are serialised and what happens after one.
   merges nothing.
 - Source: second guard check of PR #868. Test: `internal/sched/merge_guard_test.go`,
   `internal/sched/open_pushed_test.go`. Mark: NEW.
+
+**MG-43**
+- Given: a green PR that needs the owner's go, and a base that moves before the question or between the go and the merge.
+- Then, before the question: a head behind the base is updated first, and the one question names the resulting green head.
+  A base that moves again during that catch-up, an update without effect, an unreadable compare or a refused update does
+  not keep the question back; a conflict starts a conflict run instead (MG-23).
+- Then, after the go: the go stays valid across fanind's own catch-ups. Each merge commit between the go's head and the
+  new head is judged by itself: it is the very commit fanind made, the forge says its second parent is on the base, and a fresh `git merge-tree --write-tree`
+  of its parents is clean and gives its tree. CI and the review of the new head count as always. One go, one catch-up,
+  one merge, exactly one question; `go_carried` names both heads.
+- A hand edit in the merge, a conflict, a second parent off the base, an unreadable git answer, a worker commit on top, a
+  merge of unknown author, a restart before the judgement, a merge given up before or a PR turned draft ends the go:
+  `go_ended` names the reason, nothing merges and one new question names the new head.
+- The merge is judged in a repo of fanind's own: a merge driver in the worktree's config with `info/attributes`, a
+  replace ref or an `ours` driver named in `.gitattributes` makes no edited merge pure. Another merge on the go's head
+  than the one fanind made ends the go, even a pure one, and so does a forge that names no merge commit. A base merge
+  the worker made and fanind only pushed is not fanind's.
+- A go covers only the owner-path findings, guard loosenings and missing CI its question named: one that is new on the
+  new head, for example because the owner-path list on the base grew, or a finding after a restart that forgot the
+  question, ends the go and asks again.
+- An `origin` a worker rewrote never carries a go: a clean merge of a forged base is not pure, and an `origin` that named
+  another repo since fanind started gives no answer.
+- A restart during the check before a question still leads to the question. A gate read started during a check voids its
+  answer, and a check that fails leaves a gate wait. A head that moves while a question is open closes that question and
+  asks one for the new head.
+- Source: owner task fanin-1612 (skipper-cd-63 and fanin-1571 each asked twice for an unchanged PR). Test:
+  `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`,
+  `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`,
+  `internal/hygiene/hygiene_test.go`, `cmd/fanind/basesync_test.go`. Mark: NEW.

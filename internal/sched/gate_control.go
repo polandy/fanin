@@ -37,6 +37,8 @@ type GateControl struct {
 	ciReading, ciUnread map[string]bool
 	// sharedReds is the red cause each PR task was last gated red on, for the shared-red hold (SCENARIOS FX-3).
 	sharedReds map[model.TaskID]sharedSeen
+	// covers is what each task's gated question asked about, in memory only: a restart forgets it (MG-43).
+	covers map[model.TaskID]goCover
 }
 
 // gateHost is what GateControl calls outside itself: leases, store transitions, runs, merges, notes and the loop
@@ -48,8 +50,11 @@ type gateHost interface {
 	adoptHead(ctx context.Context, p config.Project, run model.Run, task model.Task, head string) error
 	alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string
 	arbitrate(ctx context.Context, p config.Project, run model.Run, call arbiterCall) error
+	askCurrent(ctx context.Context, p config.Project, run model.Run, pr int, head string,
+		ask func(context.Context) error) error
 	askForeignHead(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) error
 	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
+	endGo(ctx context.Context, p config.Project, run model.Run, head string, why goEnd) error
 	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
@@ -59,6 +64,7 @@ type gateHost interface {
 		res model.Result) error
 	breakOrDiagnose(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, err error)
+	catchingUpOn(id model.TaskID) bool
 	catchUpThenReview(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head string) error
 	clashHold(ctx context.Context, p config.Project, task model.Task, run model.Run, pr int,
@@ -170,6 +176,7 @@ type gateHost interface {
 	inflightLeases() map[string]leased
 	slotWaiting() map[model.TaskID]*slotWait
 	view(ctx context.Context, p config.Project) (projectView, error)
+	settleGo(ctx context.Context, p config.Project, run model.Run, res gate.Result, next func(context.Context) error) error
 	standingGo(id model.TaskID, head string) bool
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)
@@ -180,7 +187,7 @@ func newGateControl(d *Deps, host gateHost) GateControl {
 		reviewed: map[model.TaskID]string{}, reviewFails: map[model.TaskID]reviewFails{},
 		nudgedReview: map[model.RunID]reviewNudged{}, fresh: freshState{read: map[model.TaskID]int64{}, hold: map[model.TaskID]bool{}},
 		reviewDrain: map[model.TaskID]string{}, ciReading: map[string]bool{},
-		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}}
+		ciUnread: map[string]bool{}, sharedReds: map[model.TaskID]sharedSeen{}, covers: map[model.TaskID]goCover{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

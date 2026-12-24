@@ -102,6 +102,7 @@ type deps struct {
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
+	verifyStop   chan struct{}  // closed after the drain: kills the verify steps still running (AW-69)
 	tempBase     string         // the temp directory of the runs' root; main sets it, empty keeps no run directories (SP-39)
 	forgeLimiter *forge.Limiter // the one limiter of every gh call of the process; serveDaemon sets it (GH-98)
 }
@@ -161,6 +162,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	log := cfg.Logger(d.logOut)
 	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New(), &quota.Backoff{}
 	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
+	d.verifyStop = make(chan struct{})
 	d.loops = newLoops(cancel, log)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
@@ -308,13 +310,14 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer tunnels.Stop()
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
-	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); d.hosts.Stop(); tunnels.Stop() })
+	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log, Book: d.book, Temp: verifyTemp(runTempOf(cfg, d))})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log, Book: d.book,
+		Temp: verifyTemp(runTempOf(cfg, d)), Passed: verify.NewPassed(), Stop: d.verifyStop})
 }
 
 // fanin names the projects with loop: fanin.

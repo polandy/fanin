@@ -62,7 +62,9 @@ func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.Ba
 	return forge.BaseDiff{Commits: f.behind}, f.baseErr
 }
 
-func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error { return nil }
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 func (f *fakeForge) Runs(context.Context, string, string) (forge.RunState, error) {
 	if f.runs == nil {
