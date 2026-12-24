@@ -126,7 +126,7 @@ func checkBlocker(b model.Blocker) error {
 		return fmt.Errorf("id %q, want letters, digits, . _ - and at most 32 characters", b.ID)
 	case !slices.Contains(model.AllBlockerClasses, b.Class):
 		return fmt.Errorf("class %q, want one of %v", b.Class, model.AllBlockerClasses)
-	case b.Status != model.BlockerMinor && !slices.Contains(model.AllBlockerStatuses, b.Status):
+	case !slices.Contains(model.AllBlockerStatuses, b.Status):
 		return fmt.Errorf("status %q, want one of %v", b.Status, model.AllBlockerStatuses)
 	case strings.TrimSpace(b.Summary) == "":
 		return fmt.Errorf("no summary")
@@ -143,12 +143,8 @@ func checkBlocker(b model.Blocker) error {
 // ready exactly when a must-fix, critical, owner-decision or description blocker is open.
 func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 	named := map[string]bool{}
-	standing := false
 	for _, b := range blockers {
 		named[b.ID] = true
-		if b.Open() && b.Class != model.BlockerFollowUp {
-			standing = true
-		}
 	}
 	var missing []string
 	for _, b := range ledger {
@@ -156,20 +152,22 @@ func checkLedger(verdict Verdict, blockers, ledger []model.Blocker) error {
 			missing = append(missing, b.ID)
 		}
 	}
-	minor := withoutKind(blockers, ledger)
+	standing := idsOf(standingOf(blockers))
+	noKind := withoutKind(blockers, ledger)
 	switch {
 	case len(missing) > 0:
 		return unreadableError{reason: fmt.Sprintf("leaves the open ledger blockers %v out of its blocker block; set "+
 			"each done or open", missing)}
-	case len(minor) > 0:
+	case len(noKind) > 0:
 		return unreadableError{reason: fmt.Sprintf("has the open blockers %v without an `impact` the blocking rule "+
-			"names, want one of %v; give each its impact and set the verdict by the blockers that remain open", minor,
+			"names, want one of %v; give each its impact", noKind,
 			model.AllBlockingImpacts)}
-	case verdict == NotReady && !standing:
+	case verdict == NotReady && len(standing) == 0:
 		return unreadableError{reason: "is Not ready without an open must-fix, critical, owner-decision or description blocker " +
 			"that has an id"}
-	case verdict == Ready && standing:
-		return unreadableError{reason: "is Ready with an open must-fix, critical, owner-decision or description blocker"}
+	case verdict == Ready && len(standing) > 0:
+		return unreadableError{reason: fmt.Sprintf("is Ready with the open must-fix, critical, owner-decision or "+
+			"description blockers %v", standing)}
 	}
 	return nil
 }
@@ -217,16 +215,20 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	return b.String()
 }
 
-// readBlockers parses the blockers of a comment with verdict, settles the blockers the first answer held with them,
-// none on the first try, and checks the result against the ledger the review was given.
-func readBlockers(ctx context.Context, req Request, body string, verdict Verdict, held []model.Blocker) (
+// readBlockers parses the blockers of a comment with verdict, adds them to those of the first answer, none on the
+// first try, and checks the result against the ledger the review was given.
+func readBlockers(ctx context.Context, req Request, body string, verdict Verdict, first firstAnswer) (
 	[]model.Blocker, error) {
-	blockers, err := ParseBlockers(body, verdict == NotReady || openLedger(req.Ledger) || len(held) > 0)
-	if err != nil || blockers == nil {
-		return blockers, err
-	}
-	if blockers, err = settleHeld(ctx, req, verdict, held, blockers); err != nil {
+	required := verdict == NotReady || openLedger(req.Ledger) || slices.ContainsFunc(first.blockers, stands)
+	blockers, err := ParseBlockers(body, required)
+	if err != nil {
 		return nil, err
+	}
+	if first.unparsed && verdict == Ready {
+		return nil, unreadableError{reason: "is Ready after a not ready answer whose blockers could not be read"}
+	}
+	if blockers = first.merge(ctx, req, blockers); blockers == nil {
+		return nil, nil
 	}
 	return blockers, checkLedger(verdict, blockers, req.Ledger)
 }

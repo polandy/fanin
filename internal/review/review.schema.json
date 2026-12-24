@@ -30,10 +30,7 @@
           "summary": {"type": "string", "pattern": "\\S"},
           "evidence": {"type": "string", "pattern": "\\S"},
           "acceptance": {"type": "string", "pattern": "\\S"},
-          "status": {
-            "description": "minor is valid only in the answer to a correction note, for a blocker without a kind (OC-73).",
-            "enum": ["open", "done", "minor"]
-          },
+          "status": {"enum": ["open", "done"]},
           "impact": {
             "description": "The kind of the blocking rule. Not enforced here: fanind retries a new blocking entry without one (OC-73) and queues no task for a follow-up without one of the first three.",
             "examples": ["wrong-behaviour", "data-loss", "security", "weakened-guard", "untested-behaviour", "wrong-user-docs"]

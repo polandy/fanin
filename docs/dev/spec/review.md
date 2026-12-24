@@ -86,24 +86,17 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
   comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
   a ready one.
-- **The first answer stays the authority.** When an unreadable first answer has an open blocker that makes a review not
-  ready, with a kind or without, its whole blocker list is the result's list (`internal/review/retry.go`). The open
-  ones are logged and given in the correction note. The second answer only supplies a missing kind per ID or a downgrade
-  to minor; summary, evidence, acceptance, class, status, `in_fix_diff`, `rule_quote` and an existing kind stay as
-  first given. A new blocker, or one the first answer had as `done` or `follow-up` and the second as open, is logged
-  and not taken over; a ready verdict next to one is unreadable.
-- **Every held blocker needs an answer.** The second answer lists each under the same ID as an open blocker, a critical
-  one as critical. One that is left out, renamed, merged, `done` or turned into a `follow-up` makes the review
-  `review.ErrUnreadable`, whatever the verdict; the error and the log name it. A blocker whose unknown impact names
-  security takes only the kind `security`. An open ledger blocker the first answer left out is not taken from the
-  second either, so that review is unreadable too.
-- **Downgrade to minor.** Only a held blocker without a kind may become minor, and only by its own entry with
-  `"status": "minor"` (`model.BlockerMinor`). The entry must have the summary or the evidence (the path) of the held
-  blocker unchanged and match no other held blocker as well, so two IDs cannot swap their findings; otherwise the
-  review is unreadable. A downgrade is logged and taken out of the result, so no ledger holds it. A
-  `critical` blocker, one whose impact names security, one with a kind, an `owner-decision` and one of the stored
-  ledger cannot be downgraded. A first answer cannot use the status. A first answer whose blocker block does not
-  parse holds nothing.
+- **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
+  result (`firstAnswer.merge` in `internal/review/retry.go`). An open one that makes the review not ready stays as first
+  given in every field; the second answer only supplies its kind when that is missing or unknown (`data_loss`).
+  Nothing makes it minor, `done`, a `follow-up` or absent. If it still has no kind, the review is
+  `review.ErrUnreadable`; a reviewer who thinks the finding is minor says so in the next full review.
+- **What the retry adds.** A blocker only the second answer lists joins the result and needs a kind like any other. One
+  that is open in either answer is open, also when the first set a ledger blocker `done`. A ready verdict with an open
+  blocker in the result is unreadable. The open blockers of the first answer are logged, and so are those the second
+  left out or closed; the correction note gives each and says all this.
+- **A first block that does not parse** has no blockers to build on. When that answer was not ready, or has no readable
+  verdict, a ready retry is unreadable; a not ready retry is read as it stands.
 - **Exempt from the kind:** an `owner-decision` blocker, a blocker the stored ledger already knows (it may predate the
   kinds), a `done` one, and `fanind-decision-spec`, a requirement fanind checks itself (OC-52).
 - **Minor findings** stand in the comment. They never block and never queue a task. The review nudge asks the worker to
@@ -114,7 +107,7 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   `security` queue a task (`model.AllBlockerImpacts`). So such a late `weakened-guard`, `untested-behaviour` or
   `wrong-user-docs` finding neither blocks nor queues a task; it stays in the ledger as a follow-up.
 - **opencode reviews** return no `fanin-blockers` block. There the kinds are prompt text only: fanind reads the verdict
-  and checks no kind, and the correction retry holds no blockers.
+  and checks no kind, and the correction retry has no blockers to build on.
 - **Precedence.** `prompt.BlockingRuleWins` follows the rule in the review prompts: a project's own review skill,
   `CLAUDE.md` or guideline that blocks on more loses. The project's repo is not changed.
 - **Unchanged:** the gate's own checks (CI, a review of the current head, the guard check, scope, the owner's go) and
