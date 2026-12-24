@@ -1,9 +1,20 @@
 ## Load-aware placement
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
-The judge is a pure function that nothing calls yet: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. What the
-scheduler does with them (events, waits, `fanin why`) stays in the [concept](../concepts/load-placement.md) until it is
-built.
+The judge is a pure function that nothing calls yet: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler
+asks a placement for the host of every start (LD-1), which reads no load yet. The rest (events, waits, `fanin why`) stays
+in the [concept](../concepts/load-placement.md) until it is built.
+
+**LD-1**
+- Given: no placement is wired.
+- Then: every start is asked for its host and answered with the task's kept host, else the project's; admission is
+  unchanged.
+- The scheduler asks before the pick and again right before the run is written; the second answer binds and its start
+  is booked in the same step. A task without a host in the answer gets no picker and no run, and the ready task behind
+  it starts in the same pass: in `fill`, the fix lane, start now and the lane of a paused project. An answer that cannot
+  be given and names no host fails the step, naming the task and the project; beside a host it is logged and the start
+  proceeds.
+- Source: —. Test: `internal/sched` `TestLD1OffAnswersTheProjectsHost`, `TestPlacementIsAskedBeforeAndAfterThePick`, `TestATaskWithoutAHostLetsTheNextOneStart`, `TestPlacementClass`, `TestPlacementErrors`, `TestTheRunStartsOnTheAnswersHost`. Mark: CHANGES (new).
 
 **LD-3**
 - Given: host A is full at load 1.2 per core, then reads 0.9, 0.6, 0.9, 0.6, 0.6.

@@ -345,7 +345,7 @@ func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		plain := func(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
 			return s.d.Store.DispatchHold(ctx, p.Name, t.ID)
 		}
-		if held, err := s.heldBack(ctx, p, t, plain); err != nil || !held {
+		if ok, err := s.startable(ctx, p, t, plain); err != nil || ok {
 			return t, err == nil, err
 		}
 	}
@@ -388,7 +388,7 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		if busy {
 			continue
 		}
-		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
+		if ok, err := s.startable(ctx, p, t, s.dispatchHold); err != nil || ok {
 			return t, err == nil, err
 		}
 	}

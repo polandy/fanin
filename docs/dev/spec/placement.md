@@ -160,6 +160,34 @@ starts before a `high` task of a normal one.
 `hostload.Choose` picks among the hosts an ordinary start may go to: the lowest charged load per core; among the hosts
 within 0.1 of that lowest the fewest live workers; then the order of the list given.
 
+## The seam
+
+The scheduler asks for the host of a start through `sched.Placer` (`Deps.Placer`, `internal/sched/place.go`) and
+knows no reading, limit or mode itself.
+
+`Place(task, project, class)` answers a `Placement`:
+
+| Field | Meaning |
+|---|---|
+| `Host` | where the run starts; empty when the task may start nowhere now |
+| `Candidates` | the hosts looked at, in list order, each with one reason: kind, text and, for `full` and `unknown`, the judge's verdict |
+| `WouldHold` | the start proceeds only because no hold is in force: the host is full or unknown |
+
+- `task.Host` in the question is the host the task must stay on: its [kept host](kept-host.md), else the host of the
+  worktree that has its branch, else empty. An answer that names another host is `sched.ErrPlacedElsewhere`.
+- The class is `start_now` for the owner's start now, `priority` for the fix lane and `high`, else `ordinary`.
+- It is asked twice. Before the pick, for every ready task about to start (`fill`, the fix lane's own slots, the fix
+  task of a ci hold, start now, the lane of a paused project): a task without a host is skipped, so the next one
+  starts in the same pass, and no picker call and no run row is spent. Again right before the run is written: that
+  answer binds, and `Started(host, run, at)` books the start in the same step of the loop, so two projects that picked
+  at once cannot both take the last room.
+- A handover keeps its host and is not asked; its fresh run is booked. A plan task starts no run and is not asked.
+- An error without a host fails the step, naming the task and the project. An error beside a host is logged with
+  `task_id` and `project`, and the start proceeds.
+
+Without a `Placer` placement is off: the answer is the kept host, else the project's, whatever its load. `fanind` wires
+none yet.
+
 ## Not in this concept
 
 - A `prefers` list on a task (labels a host should have but need not): `needs` is meant as a hard filter.

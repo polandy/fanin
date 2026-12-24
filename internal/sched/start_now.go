@@ -69,7 +69,7 @@ func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.T
 		if _, ok := s.picking[t.ID]; ok || !now[t.ID] || backoff[t.ID] || s.quotaSkips(t.ID) || s.fresh.hold[t.ID] {
 			continue
 		}
-		if held, err := s.heldBack(ctx, p, t, s.dispatchHold); err != nil || !held {
+		if ok, err := s.startable(ctx, p, t, s.dispatchHold); err != nil || ok {
 			return t, err == nil, err
 		}
 	}
