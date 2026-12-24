@@ -3,6 +3,7 @@
 The Go daemon that replaces the bash orchestrator. It runs on a control host; each worker host runs a result
 watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (one file per area, index in
 `docs/dev/scenarios.md`; every ID has a test).
+Where code goes and what a change must touch: `docs/dev/README.md`.
 
 ## Workflow
 

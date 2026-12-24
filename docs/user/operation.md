@@ -1232,7 +1232,9 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
   `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
-  host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
+  host's lease for `verify_timeout`; the run keeps its place in the host's queue for 10 minutes). A step that passed
+  on a clean commit is not run again for that commit, by `fanin_verify` or the push hook, and a running step is not
+  cut when its caller hangs up. A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
 - `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
   `class` (`secret`, `delete`, `release`, `deploy` or `irreversible`), optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or
