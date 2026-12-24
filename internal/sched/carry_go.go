@@ -73,7 +73,7 @@ func (s *Scheduler) goCrosses(ctx context.Context, p config.Project, run model.R
 	for range made {
 		parent, err := pm.PureMerge(ctx, p, tree, cur)
 		switch {
-		case errors.Is(err, errNotPure):
+		case errors.Is(err, ErrNotPure):
 			return goEnd(err.Error())
 		case err != nil:
 			return goEnd("unreadable: " + err.Error())

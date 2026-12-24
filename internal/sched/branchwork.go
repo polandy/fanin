@@ -72,7 +72,7 @@ type BaseMerges interface {
 // PureMerges tells whether a commit is a merge of the base that adds nothing of its own; an optional part of a
 // BranchWork, so a go without it never crosses a head move (SCENARIOS MG-43).
 type PureMerges interface {
-	// PureMerge returns the first parent of commit; errNotPure says what else commit holds.
+	// PureMerge returns the first parent of commit; ErrNotPure says what else commit holds.
 	PureMerge(ctx context.Context, p config.Project, tree, commit string) (parent string, err error)
 }
 
@@ -269,7 +269,7 @@ func (g GitBranchWork) PureMerge(ctx context.Context, p config.Project, tree, co
 		return "", err
 	}
 	if len(parents) != mergeParents {
-		return "", fmt.Errorf("%w: %s is no merge of two parents", errNotPure, commit)
+		return "", fmt.Errorf("%w: %s is no merge of two parents", ErrNotPure, commit)
 	}
 	if err := pureMerge(ctx, git, commit, parents[0], parents[1], "origin/"+p.Base); err != nil {
 		return "", err

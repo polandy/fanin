@@ -552,5 +552,5 @@ These scenarios cover how merges are serialised and what happens after one.
   merge of unknown author, a restart before the judgement or a merge given up before ends the go: `go_ended` names the
   reason, nothing merges and one new question names the new head.
 - Source: owner task fanin-1612 (skipper-cd-63 and fanin-1571 each asked twice for an unchanged PR). Test:
-  `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`, `internal/sched/pure_merge_integration_test.go`,
-  `internal/sched/branchwork_test.go`. Mark: NEW.
+  `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`,
+  `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`. Mark: NEW.

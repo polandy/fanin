@@ -16,8 +16,8 @@ const mergeParents = 2
 // gitNo is the exit code of a git query that answers no: not an ancestor, or a merge with conflicts.
 const gitNo = 1
 
-// errNotPure is a commit that is more than a clean merge of the base; the error text says why.
-var errNotPure = errors.New("not a pure merge of the base")
+// ErrNotPure is a commit that is more than a clean merge of the base; the error text says why.
+var ErrNotPure = errors.New("not a pure merge of the base")
 
 // errGitAnswer is a git answer that cannot be read; it is never a verdict.
 var errGitAnswer = errors.New("sched: unreadable git answer")
@@ -42,21 +42,21 @@ func commitParents(ctx context.Context, git gitRun, commit string) ([]string, er
 }
 
 // pureMerge is nil when merge commit holds exactly what a fresh, clean merge of its parents first and second gives and
-// second is on the base ref base; errNotPure says what differs, any other error is no verdict.
+// second is on the base ref base; ErrNotPure says what differs, any other error is no verdict.
 func pureMerge(ctx context.Context, git gitRun, commit, first, second, base string) error {
 	_, onBase, err := gitAsk(ctx, git, "merge-base", "--is-ancestor", second, base)
 	if err != nil {
 		return err
 	}
 	if !onBase {
-		return fmt.Errorf("%w: second parent %s of %s is not on %s", errNotPure, second, commit, base)
+		return fmt.Errorf("%w: second parent %s of %s is not on %s", ErrNotPure, second, commit, base)
 	}
 	out, clean, err := gitAsk(ctx, git, "merge-tree", "--write-tree", first, second)
 	if err != nil {
 		return err
 	}
 	if !clean {
-		return fmt.Errorf("%w: %s and %s conflict", errNotPure, first, second)
+		return fmt.Errorf("%w: %s and %s conflict", ErrNotPure, first, second)
 	}
 	tree, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
 	if !treePattern.MatchString(tree) {
@@ -68,7 +68,7 @@ func pureMerge(ctx context.Context, git gitRun, commit, first, second, base stri
 		return err
 	}
 	if strings.TrimSpace(got) != tree {
-		return fmt.Errorf("%w: %s holds changes a fresh merge does not", errNotPure, commit)
+		return fmt.Errorf("%w: %s holds changes a fresh merge does not", ErrNotPure, commit)
 	}
 	return nil
 }
