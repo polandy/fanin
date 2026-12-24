@@ -545,3 +545,60 @@ func TestLD5TheTightestDiskDecides(t *testing.T) {
 		t.Errorf("state = %s without a path to judge, want room", got)
 	}
 }
+
+// TestLD6AMissingInputHidesNoHardLimit: see SCENARIOS LD-6.
+func TestLD6AMissingInputHidesNoHardLimit(t *testing.T) {
+	macNoPressure := func(r *Reading) { r.OS = osDarwin }
+	noAvailable := func(r *Reading) { r.MemoryAvailable = nil }
+	noTotal := func(r *Reading) { r.MemoryTotal = nil }
+	cases := []struct {
+		name     string
+		readings []Reading
+		measure  model.HostMeasure
+		held     bool
+	}{
+		{"a_full_disk_beside_a_missing_one", []Reading{idle(disk(9, 100))}, model.HostMeasureDisk, true},
+		{"a_disk_still_full_between_its_limits", []Reading{idle(disk(9, 100)), idle(disk(12, 100))}, model.HostMeasureDisk, true},
+		{"a_disk_with_space_beside_a_missing_one", []Reading{idle()}, model.HostMeasureDisk, false},
+		{"memory_without_pressure", []Reading{idle(macNoPressure, memory(4, 100))}, model.HostMeasureMemory, true},
+		{"memory_without_pressure_with_the_charge", []Reading{idle(macNoPressure, memory(8, 100))}, model.HostMeasureMemory, true},
+		{"memory_with_an_odd_pressure", []Reading{idle(mac("odd"), memory(4, 100))}, model.HostMeasureMemory, true},
+		{"soft_memory_without_pressure", []Reading{idle(macNoPressure, memory(12, 100))}, model.HostMeasureMemory, false},
+		{"critical_pressure_without_available", []Reading{idle(mac(PressureCritical), noAvailable)}, model.HostMeasureMemory, true},
+		{"critical_pressure_without_total", []Reading{idle(mac(PressureCritical), noTotal)}, model.HostMeasureMemory, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHost()
+			if c.measure == model.HostMeasureDisk {
+				h.Disks = []string{otherDisk, testDisk}
+			}
+			for _, r := range c.readings {
+				h.read(r)
+			}
+			for _, class := range []Class{ClassPriority, ClassStartNow} {
+				a := h.Admit(class, h.clk.Now())
+				if a.Start == c.held || a.Verdict.Measure != c.measure || (a.Verdict.Kind == LimitHard) != c.held {
+					t.Errorf("%s = %+v, want held hard by %s: %v", class, a, c.measure, c.held)
+				}
+			}
+			if a := h.Admit(ClassOrdinary, h.clk.Now()); a.Start {
+				t.Errorf("ordinary = %+v, want held", a)
+			}
+		})
+	}
+}
+
+// TestLD6TheVerdictNamesTheMeasuresInOrder: see SCENARIOS LD-6.
+func TestLD6TheVerdictNamesTheMeasuresInOrder(t *testing.T) {
+	h := newHost()
+	for i := range uint64(3) {
+		h.read(idle(memory(13, 100), swapped(i*(40<<20))))
+	}
+	if got := h.judge(); got.Measure != model.HostMeasureSwap {
+		t.Fatalf("host = %+v, want full by swap", got)
+	}
+	if a := h.Admit(ClassOrdinary, h.clk.Now()); a.Verdict.Measure != model.HostMeasureMemory {
+		t.Errorf("ordinary = %+v, want memory named before swap", a)
+	}
+}

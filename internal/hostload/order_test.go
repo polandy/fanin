@@ -77,6 +77,7 @@ func TestLD4TheTieBreakAmongHostsWithRoom(t *testing.T) {
 		{"equal_hosts_by_the_list", []Load{at(0.3, 2), at(0.3, 2)}, 0},
 		{"the_lowest_load", []Load{at(0.6, 0), at(0.3, 9)}, 1},
 		{"a_near_tie_by_the_fewest_workers", []Load{at(0.25, 3), at(0.34, 1)}, 1},
+		{"a_difference_of_exactly_0.1_is_near", []Load{at(0.3, 3), at(0.4, 1)}, 1},
 		{"near_means_near_the_lowest", []Load{at(0.36, 0), at(0.28, 1), at(0.2, 2)}, 1},
 		{"the_charge_counts", []Load{charged, at(0.35, 5)}, 1},
 		{"a_full_host_is_no_choice", []Load{at(1.2, 0), at(0.6, 9)}, 1},
