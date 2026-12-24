@@ -237,6 +237,7 @@ func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
 		var work *diffBranchWork
 		r, run := globRig(t, widenConfig(), []string{configGlob}, func(_ *mergeRig, w *diffBranchWork) { work = w })
 		r.sql(`UPDATE tasks SET branch = '` + branchB + `' WHERE id = 'b1'`)
+		r.sql(`UPDATE runs SET branch = '` + branchB + `' WHERE task_id = 'b1'`)
 		r.askScope(run, []string{globFile})
 		r.drained()
 		if work.branch != branchB {
@@ -293,6 +294,25 @@ func TestScopeStartedHolderRefusals(t *testing.T) {
 			r.askScope(run, []string{tc.ask})
 			r.checkLeftOpen(tc.rule)
 			r.checkRule(tc.rule)
+		})
+	}
+}
+
+// see SCENARIOS SC-50
+func TestScopeHolderOnAnotherRecordedBranchSC50(t *testing.T) {
+	for name, stmt := range map[string]string{
+		"SC-50_a_pr_head_that_is_not_the_branch_of_the_worktree": `UPDATE runs SET branch = 'feat/pr-head' WHERE task_id = 'b1'`,
+		"SC-50_a_pr_head_an_earlier_run_recorded": `INSERT INTO runs (id, task_id, number, slot, branch, token, fix_rounds,
+			review_nudges, stalls, input_tokens, output_tokens, total_tokens, state, result, started_at, ended_at)
+			SELECT 'b1-run-0', task_id, 0, slot, 'feat/pr-head', 'earlier', 0, 0, 0, 0, 0, 0, '` + string(model.RunFailed) + `', '',
+			started_at, started_at FROM runs WHERE task_id = 'b1'`,
+	} {
+		t.Run(name+"_leaves_the_question_to_the_owner", func(t *testing.T) {
+			r, run := globRig(t, widenConfig(), []string{configGlob}, nil)
+			r.sql(stmt)
+			r.askScope(run, []string{globFile})
+			r.checkLeftOpen(scope.RefusedUnreadable)
+			r.checkRule(scope.RefusedUnreadable)
 		})
 	}
 }
