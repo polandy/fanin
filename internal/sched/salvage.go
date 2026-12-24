@@ -221,9 +221,12 @@ func appendSalvageEnd(ctx context.Context, tx *store.Tx, project string, id mode
 	return err
 }
 
-// quarantinedSalvage ends the salvage of the task whose cancel event ev is given up, so no replacement waits for it; a
-// salvage that runs records its own end.
+// quarantinedSalvage ends the salvage of the task whose event ev is given up when ev is its cancel, so no replacement
+// waits for it; a salvage that runs records its own end.
 func (s *Scheduler) quarantinedSalvage(ctx context.Context, tx *store.Tx, ev model.Event, cause error) error {
+	if ev.Type != model.EventTaskCancelled {
+		return nil
+	}
 	task, err := tx.Task(ctx, ev.TaskID)
 	if err != nil {
 		return err
