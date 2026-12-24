@@ -310,9 +310,11 @@ and answer 410.
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
 - `--after ID` starts the task once `ID` is done. `--after ID@verified` also needs `ID`'s post-merge hook to have
-  passed: a failed hook, a hook that never reported (a project without `post_merge_hook` included) or one still
-  running keeps the task queued, and `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the
-  wait to plain `ID`, to let it go.
+  passed: a failed hook, a hook that never reported or one still running keeps the task queued, and
+  `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the wait to plain `ID`, to let it go.
+  `task add` refuses `@verified` where it can never be met and names the plain `ID` to write instead: a project
+  without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
+- `--after` takes a task of any project, see [A task that waits for another project](#a-task-that-waits-for-another-project).
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
   owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
@@ -474,6 +476,26 @@ and answer 410.
   `go` keeps its lane. With more than `max_parked_prs` tasks waiting for you, each keeps its lane.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
+
+## A task that waits for another project
+
+```sh
+fanin task add --project quill --after fanin-12 --task "use the new route"
+```
+
+This queues a task of quill that starts when `fanin-12` of project fanin is merged. There is no project prefix: a task
+ID names its project. `--after fanin-12@verified` also waits for fanin's post-merge check. While it waits, the status
+shows, for example, `waits for fanin-12 in fanin: in the queue`.
+
+A task text that names the ID of another project's open task after "needs", "after", "requires", "depends on",
+"blocked by" or "predecessor" is refused until you give the wait with `--after`. A title of another project's task
+is not matched. An approved plan's tasks still wait only on their own project.
+
+Not yet:
+
+- `fanin task edit` cannot add a wait on another project's task.
+- When the task waited for fails, the waiting task of the other project shows `it failed` at once, but its question to
+  you appears only after the next start of fanind.
 
 ## Milestones
 

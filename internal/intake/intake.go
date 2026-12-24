@@ -220,14 +220,12 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	}
 	var ended []model.IntakeWarning
 	for _, dep := range r.After {
-		d, err := tx.Task(ctx, dep)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return "", invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
-		case err != nil:
+		d, archived, err := waitTarget(ctx, tx, dep)
+		if err != nil {
 			return "", err
-		case d.Project != r.Project:
-			return "", invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
+		}
+		if err := checkReach(cfg, d, archived, r.levelOf(dep)); err != nil {
+			return "", err
 		}
 		if w, ok := afterFinding(r.ID, d); ok {
 			ended = append(ended, w)
@@ -254,6 +252,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		task.Warnings = append(task.Warnings, found...)
 	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
+		return "", err
+	}
+	if err := refuseNamedForeign(ctx, tx, cfg, r, task.Prompt); err != nil {
 		return "", err
 	}
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
@@ -298,6 +299,19 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	return task.ID, nil
+}
+
+// waitTarget reads the task dep waits on, of any project; archived reports that only its tombstone is left.
+func waitTarget(ctx context.Context, tx *store.Tx, dep model.TaskID) (d model.Task, archived bool, err error) {
+	d, err = tx.Task(ctx, dep)
+	if errors.Is(err, store.ErrNotFound) {
+		d, err = tx.TaskRef(ctx, dep)
+		archived = true
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return d, false, invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
+	}
+	return d, archived, err
 }
 
 // laneOf is the owner's lane of r, checked against p's lanes, else the lane its allowed_paths derive (SCENARIOS CH-65).

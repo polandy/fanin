@@ -8,8 +8,8 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 
 | Row | Decision | Test |
 |---|---|---|
-| D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | not built (tasks 05, 08, 12, 16) |
-| D2 | Levels merged, verified, deployed; a level that can never be met is refused | not built (tasks 05, 08, 13, 14, 16) |
+| D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | `task add`: XP-1 to XP-6; the rest not built (tasks 08, 12, 16) |
+| D2 | Levels merged, verified, deployed; a level that can never be met is refused | verified at `task add`: XP-3, XP-7; the rest not built (tasks 08, 13, 14, 16) |
 | D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46c; the rest not built (tasks 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
 | D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler, XP-19 in the API; the rest not built (tasks 14, 18) |
@@ -32,11 +32,53 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 | C12 | Its project is removed from the config: the reload is refused | not built (tasks 17, 06) |
 | C13 | The waiting task's own project is paused or held: unchanged | XP-12 |
 | C14 | The task waited for is in the backlog: the owner is asked | not built (task 06) |
-| C15 | No hook can ever pass for the level: refused, later asked | not built (tasks 05, 06) |
+| C15 | No hook can ever pass for the level: refused, later asked | refused at `task add`: XP-7; the rest not built (task 06) |
 | C16 | The check after its merge failed | not built (task 06) |
 | C17 | A circle in old data | sentence: XP-13; the question not built (task 06) |
 
 ### Scenarios
+
+**XP-1**
+- Given: `task add --project quill --after fanin-12`.
+- Then: a task of quill is queued that waits for fanin-12.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_1_a_task_of_quill_is_queued_with_an_after_task_of_fanin`). Mark: NEW.
+
+**XP-2**
+- Given: a task of quill that waits for an open task of fanin, next to one without a wait.
+- Then: only the second is ready; both are once the task of fanin is done.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_2_it_is_not_ready_while_that_task_is_open_and_ready_when_it_is_done`). Mark: NEW.
+
+**XP-3**
+- Given: a `@verified` wait on a merged task of another project.
+- Then: it starts only after that project's post-merge hook passed.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_3_verified_across_projects_waits_for_the_hook_of_the_other_project`). Mark: NEW.
+
+**XP-4**
+- Given: a task text that names, after a trigger word, the ID of an open task of another project without the wait.
+- Then: the add is refused naming the task, its project and `--after`; a title of another project is no match.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_4_a_text_that_names_an_open_task_of_another_project_by_ID_without_the_wait_is_refused`). Mark: NEW.
+
+**XP-5**
+- Given: an after ID that no task has.
+- Then: the add is refused and nothing is stored.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_5_an_unknown_after_ID_is_refused_and_nothing_is_stored`). Mark: NEW.
+
+**XP-6**
+- Given: a plan with an after on a task of another project.
+- Then: the plan is refused and nothing is queued.
+- Source: owner task fanin-1361. Test: `internal/sched/plan_cross_test.go`
+  (`TestXP_6_an_approved_plan_still_refuses_another_project`). Mark: NEW.
+
+**XP-7**
+- Given: `@verified` on a task of a project without `post_merge_hook`, on an analysis or plan task, or on an archived task, from the same project or another.
+- Then: the add is refused and names the plain ID to write; the plain wait is accepted.
+- Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_7_verified_is_refused_when_it_can_never_be_met`). Mark: NEW.
 
 **XP-10**
 - Given: a queued task that waits for a task of another project, in each state that task can have.

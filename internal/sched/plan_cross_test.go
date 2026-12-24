@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// see SCENARIOS XP-6
 func TestXP_6_an_approved_plan_still_refuses_another_project(t *testing.T) {
 	h, _ := planHarness(t, &fakePlanner{res: []plan.Result{{Plan: extPlan("x1")}}})
 	h.addTask(model.Task{ID: "x1", Project: projBash, Title: "o", Prompt: "o", OwnerTask: true, State: model.TaskBacklog})

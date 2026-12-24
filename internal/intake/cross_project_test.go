@@ -20,6 +20,8 @@ const (
 	xFanin  = "fanin"
 	xQuill  = "quill"
 	xHarbor = "harbor"
+	xHook   = "check"
+	xChange = "change the API"
 )
 
 type crossRig struct {
@@ -34,8 +36,8 @@ func newCross(t *testing.T) *crossRig {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Projects = []config.Project{
-		{Name: xFanin, Forge: "gh", WorkerKind: kindClaude, PostMergeHook: "check"},
-		{Name: xQuill, Forge: "gh", WorkerKind: kindClaude, PostMergeHook: "check"},
+		{Name: xFanin, Forge: "gh", WorkerKind: kindClaude, PostMergeHook: xHook},
+		{Name: xQuill, Forge: "gh", WorkerKind: kindClaude, PostMergeHook: xHook},
 		{Name: xHarbor, Forge: "gh", WorkerKind: kindClaude},
 	}
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
@@ -122,18 +124,20 @@ func waits(project string, on model.TaskID, verified bool) TaskRequest {
 	return r
 }
 
+// see SCENARIOS XP-1
 func TestXP_1_a_task_of_quill_is_queued_with_an_after_task_of_fanin(t *testing.T) {
 	c := newCross(t)
-	dep := c.add(TaskRequest{Project: xFanin, Task: "change the API"})
+	dep := c.add(TaskRequest{Project: xFanin, Task: xChange})
 	got := c.add(waits(xQuill, dep.ID, false))
 	if got.Project != xQuill || !slices.Equal(got.After, []model.TaskID{dep.ID}) {
 		t.Errorf("task = %s after %v; want a quill task after %s", got.Project, got.After, dep.ID)
 	}
 }
 
+// see SCENARIOS XP-2
 func TestXP_2_it_is_not_ready_while_that_task_is_open_and_ready_when_it_is_done(t *testing.T) {
 	c := newCross(t)
-	dep := c.add(TaskRequest{Project: xFanin, Task: "change the API"})
+	dep := c.add(TaskRequest{Project: xFanin, Task: xChange})
 	waiter := c.add(waits(xQuill, dep.ID, false))
 	free := c.add(TaskRequest{Project: xQuill, Task: "no wait"})
 	if got := c.ready(waiter.ID, free.ID); !slices.Equal(got, []model.TaskID{free.ID}) {
@@ -145,9 +149,10 @@ func TestXP_2_it_is_not_ready_while_that_task_is_open_and_ready_when_it_is_done(
 	}
 }
 
+// see SCENARIOS XP-3
 func TestXP_3_verified_across_projects_waits_for_the_hook_of_the_other_project(t *testing.T) {
 	c := newCross(t)
-	dep := c.add(TaskRequest{Project: xFanin, Task: "change the API"})
+	dep := c.add(TaskRequest{Project: xFanin, Task: xChange})
 	waiter := c.add(waits(xQuill, dep.ID, true))
 	free := c.add(TaskRequest{Project: xQuill, Task: "no wait"})
 	c.merge(dep.ID)
@@ -163,6 +168,7 @@ func TestXP_3_verified_across_projects_waits_for_the_hook_of_the_other_project(t
 	}
 }
 
+// see SCENARIOS XP-4
 func TestXP_4_a_text_that_names_an_open_task_of_another_project_by_ID_without_the_wait_is_refused(t *testing.T) {
 	c := newCross(t)
 	dep := c.add(TaskRequest{Project: xFanin, Task: "feat(api): new route"})
@@ -176,15 +182,17 @@ func TestXP_4_a_text_that_names_an_open_task_of_another_project_by_ID_without_th
 	c.add(TaskRequest{Project: xQuill, Task: text})
 }
 
+// see SCENARIOS XP-5
 func TestXP_5_an_unknown_after_ID_is_refused_and_nothing_is_stored(t *testing.T) {
 	c := newCross(t)
 	c.refused(waits(xQuill, "fanin-99", false), `after "fanin-99" is no task`)
 }
 
+// see SCENARIOS XP-7
 func TestXP_7_verified_is_refused_when_it_can_never_be_met(t *testing.T) {
 	c := newCross(t)
 	noHook := c.add(TaskRequest{Project: xHarbor, Task: "tidy"})
-	analysis := c.add(TaskRequest{Project: xFanin, Analyze: "why is CI slow?"})
+	analysis := c.add(TaskRequest{Project: xFanin, Analyze: "which step is slow?"})
 	planTask := c.add(TaskRequest{Project: xFanin, Plan: "split the store"})
 	old := c.add(TaskRequest{Project: xFanin, Task: "old change"})
 	c.merge(old.ID)
