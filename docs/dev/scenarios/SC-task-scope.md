@@ -379,3 +379,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   and merges nothing. A late result of any other kind asks nobody and changes nothing. A store error while adopting is
   returned and leaves the run's result as it was.
 - Source: owner task fanin-1234. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-41**
+- Given: a GitHub pull request whose branch was rebased or force-pushed onto a base that gained files.
+- Then: its changed files (`fanin/scope`, gate, review, verify) are those since the merge base of the current base
+  branch and the current head, never the base's own; at 300 or more files the paged pull request list is read
+  instead, and an unreadable or failed answer is an error, never an empty list
+  ([spec](../spec/forge.md#changed-files-of-a-github-pull-request-scenarios-sc-41)).
+- Source: owner task fanin-1305. Test: `internal/forge/github/files_test.go`,
+  `internal/forge/github/files_internal_test.go`. Mark: NEW.
