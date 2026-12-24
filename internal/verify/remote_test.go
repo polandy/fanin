@@ -28,13 +28,21 @@ func remoteService(t *testing.T, local runtime.Runner, hosts HostRunners, clk cl
 	ps ...config.Project) *Service {
 	t.Helper()
 	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: local, Hosts: hosts, Clock: clk,
-		Leases: NewLeases(), Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
+		Leases: NewLeases(), OnHost: onHost, Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
 			return testTree, true, nil
 		}})
 	if err != nil {
 		t.Fatalf("New: %v", err)
 	}
 	return s
+}
+
+// onHost is sched.OnTaskHost, which this package cannot import.
+func onHost(p config.Project, task model.Task) config.Project {
+	if task.Host != "" {
+		p.Host = task.Host
+	}
+	return p
 }
 
 func only(r runtime.Runner) HostRunners {
@@ -92,6 +100,35 @@ func TestRemoteVerifyRH18(t *testing.T) {
 		}
 		local.Done()
 	})
+}
+
+// TestVerifyRunsOnTheTasksHost covers SCENARIOS LD-14: the task's host decides, not the project's.
+func TestVerifyRunsOnTheTasksHost(t *testing.T) {
+	for _, tc := range []struct {
+		name, project, task string
+		remote              bool
+	}{
+		{"LD-14_a_remote_task_of_a_local_project", config.HostLocal, builderHost, true},
+		{"LD-14_a_task_kept_on_another_host", otherHost, builderHost, true},
+		{"LD-14_a_local_task_of_a_remote_project", builderHost, config.HostLocal, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			local, host := testutil.NewRecordingRunner(t), testutil.NewRecordingRunner(t)
+			want := local
+			if tc.remote {
+				want = host
+			}
+			want.Expect(sh("make lint"), testutil.Reply{})
+			runs := runsOf(map[model.RunID]string{"r1": projAlpha})
+			runs.runs["r1"] = model.Task{ID: "alpha-7", Project: projAlpha, Host: tc.task}
+			s := remoteService(t, local, only(host), clock.NewManual(time.Time{}), runs, project(projAlpha, tc.project, lint))
+			if got, err := s.Run(context.Background(), "r1", testToken); err != nil || got.Outcome != faninmcp.OutcomePass {
+				t.Fatalf("Run = %+v, %v, want pass", got, err)
+			}
+			local.Done()
+			host.Done()
+		})
+	}
 }
 
 // TestRemoteVerifyLeaseRH19 covers RH-19: the heavy lease is per host, remote hosts included.

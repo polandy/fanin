@@ -142,7 +142,7 @@ func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Re
 			return reapItem{}, false
 		}
 	}
-	return reapItem{p: p, r: r, rt: rt}, true
+	return reapItem{p: OnTaskHost(p, rt.task), r: r, rt: rt}, true
 }
 
 // salvageHeld reports whether the work of task is being saved or still has to be; the store decides, the mark of a

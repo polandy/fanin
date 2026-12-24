@@ -419,7 +419,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/merge/trailers/0"}},
 		// max_parallel replaces lanes (see SCENARIOS LN-2).
 		{"LN-2_max_parallel_zero", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2",
-			"max_parallel: 0", 1)}, alpha, []string{"/max_parallel", "minimum"}},
+			"max_parallel: 0", 1)}, alpha, []string{ptrMaxParallel, "minimum"}},
 		{"LN-2_max_parallel_missing", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2\n", "",
 			1)}, alpha, []string{keyMaxParallel, "required"}},
 		{"LN-2_max_parallel_not_a_default", map[string]string{fileFanin: faninYAML + "  max_parallel: 3\n"},
