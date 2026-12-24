@@ -21,6 +21,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [hc-program-status](spec/hc-program-status.md): Spike record on the hc program status
 - [headless-picker](spec/headless-picker.md): Headless runs and the next-task picker
 - [intake](spec/intake.md): How every source becomes a queued task
+- [kept-host](spec/kept-host.md): The host a task keeps; choosing between hosts is unbuilt
 - [learn](spec/learn.md): Recurring red causes become learn tasks
 - [milestone](spec/milestone.md): Goal, task set, acceptance and release
 - [model](spec/model.md): Domain types, states and events
@@ -31,6 +32,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [owner-mcp](spec/owner-mcp.md): The owner's MCP server
 - [owner](spec/owner.md): Questions, answers, go, holds and pauses
 - [permission](spec/permission.md): Allowlist for a worker's permission prompts
+- [placement](spec/placement.md): Load-aware placement, judging the load is unbuilt
 - [plan](spec/plan.md): A goal becomes queued tasks
 - [prompt](spec/prompt.md): Worker prompts and nudges
 - [quality](spec/quality.md): The quality ladder of a project
@@ -95,6 +97,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/guard`: Worker rules checked by Claude Code hooks
 - `internal/hook`: Post-merge hook under a merge hold
 - `internal/hosthealth`: Health probe of each remote worker host
+- `internal/hostload`: Reads the load of the host it runs on
 - `internal/hosttunnel`: SSH reverse tunnel per remote host
 - `internal/hygiene`: PR title and branch freshness, repaired without judgement
 - `internal/intake`: Turns every task source into a queued task
@@ -163,14 +166,15 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 | Config key | `config/schema`; the struct and validation in `internal/config`; the reload class in `internal/config/diff.go`; `docs/dev/spec/config.md`; `docs/user/configuration.md` | `internal/config/remotehost.go`, `internal/config/remotehost_test.go` | `go test ./cmd/fanin -update` | `TestConfigEffective`, `make schema-check` |
 | Scenario ID | [Adding a scenario](scenarios.md#adding-a-scenario); closed open marks with `go run ./cmd/scenariocheck -prune` | | | `make scenario-check`, `make check-ratchet` |
 | CLI command | [CLI](cli.md) | | `go test ./cmd/fanin -update` | `TestCLISurfaceGolden` |
-| MCP tool | [MCP conventions](mcp-conventions.md) | | `go test ./internal/ownermcp -update` | `TestToolSchemasGolden` |
+| MCP tool | [MCP conventions](mcp-conventions.md) | | owner tool: `go test ./internal/ownermcp -update`; worker tool (`pkg/faninmcp`): `go test ./pkg/faninmcp -update` and raise `faninmcp.Protocol` | `TestToolSchemasGolden` |
 
 ## Rules that turn a PR red
 
 - Tests open stores through `internal/storetest`.
 - Task and run states are constants of `internal/model`, in tests too.
 - `goconst` also reads test files.
-- Lines have at most 120 columns.
 - A moved function over the `gocognit` limit counts as new.
 - In `internal/sched` tests, `noBackground()` comes before the clock moves while a background read can be in flight.
-- The push hook does not run `test-rest`, so run `make check-source-rules`.
+- The push hook does not run the race tests, so run `make test-sched test-rest` for them.
+
+Convention, checked by nothing: lines have at most 120 columns.
