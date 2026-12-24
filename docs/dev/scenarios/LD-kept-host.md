@@ -11,7 +11,8 @@ The host of a task ([`spec/kept-host.md`](../spec/kept-host.md)). The scenarios 
   branch the host is released and the next run may start on A; a failed removal keeps it.
 - Two tasks of one project on A and B with the same `path` and `worktree_dir`: git, guard, stop check, push, skills and
   removal of each reach only its own host. The stop check of a remote task compares with `origin/<branch>` and names
-  `fanin_push`, that of a local one compares with the upstream and names `git push`. A path of a remote project whose
+  `fanin_push`, that of a local one compares with the upstream and names `git push`. A path of a project that lists a
+  worker host, also with `local` first, whose
   host cannot be told is an error, never a local run.
 - What `fanind` reads for itself stays on the project's host, wherever the task runs.
 - Migrating a store with running tasks fills the host from the newest run; an empty one leaves the project's host.

@@ -80,7 +80,7 @@ func wiredHosts(remotes map[string]sched.RemoteHost, log *slog.Logger) map[strin
 }
 
 // hostAt is the project of the task that owns dir, on that task's host; false for a directory no task owns, which is
-// on this host. The path alone never names a host: in a clone or worktree dir of a remote project it is an error (LD-14).
+// on this host. The path alone never names a host: in a project with a worker host in its list it is an error (LD-14).
 func hostAt(ctx context.Context, live config.Source, owner sched.TreeOwner, dir string) (config.Project, bool, error) {
 	if dir == "" {
 		return config.Project{}, false, nil
@@ -90,7 +90,7 @@ func hostAt(ctx context.Context, live config.Source, owner sched.TreeOwner, dir 
 		return p, ok, err
 	}
 	for _, p := range faninProjects(live.Current()) {
-		if isRemote(p) && (dir == p.Path || strings.HasPrefix(dir, p.Path+"/") || strings.HasPrefix(dir, p.TreeRoot())) {
+		if len(p.RemoteHosts()) > 0 && (dir == p.Path || strings.HasPrefix(dir, p.Path+"/") || strings.HasPrefix(dir, p.TreeRoot())) {
 			return config.Project{}, false, fmt.Errorf("%w: %s is a path of project %s on every host and no open worktree of a "+
 				"task; name the host of a call in the clone", sched.ErrTreeHost, dir, p.Name)
 		}

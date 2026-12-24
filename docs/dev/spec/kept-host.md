@@ -3,8 +3,9 @@
 Status: the kept host is built; choosing between several hosts is not. The concept is
 [load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-kept-host.md).
 
-The host a task runs on is a property of the task, `tasks.host`, not of its project. While a project names one host,
-that host is every task's host.
+The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
+home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
+there.
 
 ## The kept host
 
@@ -44,8 +45,8 @@ the skills or `verify_run.maintain.setup` run (`hostAt`, `cmd/fanind/remotehosts
 - In a worktree the host is that of the task that owns it: the open `worktree` row whose locator is the directory or
   holds it (`Store.TreeOwner`).
 - In the clone the caller names the host (`sched.RunnerOn`).
-- A path of a remote project that no task owns and for which no host is named is `sched.ErrTreeHost`. It never runs
-  locally on a guess.
+- A path of a project with a worker host in its list, also one whose home is `local`, that no task owns and for which
+  no host is named is `sched.ErrTreeHost`. It never runs locally on a guess.
 - Every other path is on the control host.
 
 The sweep of the local worktree dir (SW-18) looks only at this host's directories: it leaves one whose task is
