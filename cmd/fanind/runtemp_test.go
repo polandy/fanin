@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/runtmp"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
@@ -89,6 +90,32 @@ func TestRunTemp(t *testing.T) {
 			t.Errorf("Temp = %v, reviewer %+v, verifier %+v; want all wired", sd.Temp, rv, vr)
 		}
 	})
+}
+
+// TestSchedDepsWireTheSpread covers SCENARIOS LD-13 and LD-17: the scheduler gets the cores and the mirror check.
+func TestSchedDepsWireTheSpread(t *testing.T) {
+	cfg, err := config.Load(faninConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := deps{getenv: func(string) string { return "" }, clock: clock.NewManual(t0), tempBase: t.TempDir(),
+		runner: testutil.NewRecordingRunner(t),
+		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+			return idleWorkers{}, idleWorkers{}
+		}}
+	sd, err := schedDeps(cfg, nil, nil, slog.New(slog.DiscardHandler), d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sd.HostCores == nil || sd.HostMirror == nil {
+		t.Fatalf("HostCores set: %v, HostMirror set: %v; want both wired", sd.HostCores != nil, sd.HostMirror != nil)
+	}
+	if n, ok := sd.HostCores(config.HostLocal); !ok || n < 1 {
+		t.Errorf("HostCores(%s) = %d, %v; want this host's cores", config.HostLocal, n, ok)
+	}
+	if err := sd.HostMirror(config.Project{Name: project}, hostBox); !errors.Is(err, mirror.ErrNoMirror) {
+		t.Errorf("HostMirror of a host without a mirror = %v, want %v", err, mirror.ErrNoMirror)
+	}
 }
 
 var errSSHSeen = errors.New("ssh seen")

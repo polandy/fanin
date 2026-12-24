@@ -66,7 +66,7 @@ var topLevel = []struct {
 // the forge client and the scheduler's project set and are restart-only; keys the scheduler reads on each step
 // are live; keys copied into a run at its start are next-run.
 var projectClasses = map[string]Class{
-	"path": ClassRestart, "host": ClassRestart, "hosts": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
+	"path": ClassRestart, "host": ClassRestart, "hosts": ClassRestart, "host_paths": ClassRestart, "forge": ClassRestart, "base": ClassRestart, "loop": ClassRestart,
 
 	"max_parallel": ClassLive, "max_active_prs": ClassLive, "max_parked_prs": ClassLive, "fix_lane_slots": ClassLive, "return_slots": ClassLive, "serial": ClassLive, "serial_parallel": ClassLive, "lanes": ClassLive, "fix_lint_lines": ClassLive, "shared_red_min_prs": ClassLive, "budgets": ClassLive,
 	"merge": ClassLive, "intake": ClassLive, "hook": ClassLive, "loop_stall_after": ClassLive, "auto_answer": ClassLive, "scope_auto_widen": ClassLive, "scope_shared_paths": ClassLive, "scope_companions": ClassLive, "default_allowed_paths": ClassLive, "lessons": ClassLive, "learn": ClassLive, "auto_answer_grace": ClassLive,
@@ -115,6 +115,10 @@ func Diff(old, next Config) []Change {
 func diffProject(old, next Project) []Change {
 	var out []Change
 	typ := reflect.TypeFor[Project]()
+	// The file's own path and worktree_dir count; what a host entry makes of them is host_paths.
+	perHost := len(old.HostPaths) > 0 || len(next.HostPaths) > 0
+	was, is := old.own(), next.own()
+	old.Path, old.WorktreeDir, next.Path, next.WorktreeDir = was.Path, was.WorktreeDir, is.Path, is.WorktreeDir
 	ov, nv := reflect.ValueOf(old), reflect.ValueOf(next)
 	for i := range typ.NumField() {
 		key := yamlKey(typ.Field(i))
@@ -123,6 +127,9 @@ func diffProject(old, next Project) []Change {
 		}
 		class, ok := projectClasses[key]
 		if !ok {
+			class = ClassRestart
+		}
+		if perHost && key == keyWorktreeDir {
 			class = ClassRestart
 		}
 		out = append(out, Change{Key: "projects." + next.Name + "." + key, Class: class})
@@ -159,6 +166,9 @@ func KeepRestartOnly(next, old Config) Config {
 			if projectClasses[yamlKey(typ.Field(j))] == ClassRestart {
 				pv.Field(j).Set(ov.Field(j))
 			}
+		}
+		if len(o.HostPaths) > 0 || len(next.Projects[i].HostPaths) > 0 {
+			p.WorktreeDir, p.Own = o.WorktreeDir, o.Own
 		}
 		out.Projects[i] = p
 	}
