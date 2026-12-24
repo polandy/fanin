@@ -20,6 +20,7 @@ settings:
   host: local # projects/alpha.yaml:2
   hosts: # projects/alpha.yaml:2
     - local
+  rank: normal # default
   forge: github # projects/alpha.yaml:3
   base: main # projects/alpha.yaml:4
   fallback: opencode # projects/alpha.yaml:5
