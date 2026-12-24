@@ -323,10 +323,10 @@ func (r *Reviewer) run(ctx context.Context, req Request, pr forge.PR, wt string,
 		out, err := r.rt.Run(ctx, headless.Spec{
 			Model: r.cfg.Model, Prompt: prompt, Dir: wt, AllowedTools: AllowedTools, Timeout: r.cfg.Timeout, Env: req.env(),
 		})
+		res.Usage = addUsage(res.Usage, out.Usage)
 		if err != nil {
 			return res, runError(req, err)
 		}
-		res.Usage = addUsage(res.Usage, out.Usage)
 		after, err := r.forge.Comments(ctx, req.Repo, req.Number)
 		if err != nil {
 			return res, fmt.Errorf("review: comments of %s#%d after the run: %w", req.Repo, req.Number, err)

@@ -84,8 +84,10 @@ review) book one row each, with the model that ran them, and a `token_usage` tel
 never an event (SQ-17). A worker's
 usage updates add to the row of the run's current phase (`implementation` until the first nudge); `nudgeWith` opens
 the next phase in the same transaction that counts the nudge: `fix-N` when it counted a fix round, else
-`nudge-<template>`. A phase left with no update books one missing reading. `headless.Usage.Missing` marks an
-answer without a usage object. A status line without a transcript path carries no cache split; its tokens are
+`nudge-<template>`. A phase left with no update books one missing reading. For every
+headless caller a zero or absent `usage` is read from the answer's `modelUsage`; `headless.Usage.Missing` marks a
+reading where neither counts a token. A failed call books nothing, except a review that started the model (SF-96). A
+status line without a transcript path carries no cache split; its tokens are
 then uncached input and output.
 
 `GET /api/v1/snapshot` lists `tokens`: totals per project, task shape, model (empty: the kind's default) and phase,
