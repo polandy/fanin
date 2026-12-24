@@ -83,8 +83,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 - `task edit` refuses only a circle that contains the edited task; one that was there before and lies behind it does
   not block the edit (XP-22e).
 - The check runs wherever a wait is written: `task edit` (built inside one project; for a wait on another project
-  not built, task 08), a cancel with a replacement and a supersede (not built, task 04), `task add --replaces`
-  (not built, tasks 04 and 05) and the three places where fanind adds a wait itself (not built, task 09). `task add` without a replacement cannot close a circle.
+  not built, task 08), a cancel with a replacement, a supersede and `task add --replaces` (XP-46 to XP-46b)
+  and the three places where fanind adds a wait itself (not built, task 09). `task add` without a replacement cannot close a circle.
 - Where fanind would close a circle with its own wait, it does not add the wait: the task goes on and a log line names
   the path (not built, task 09).
 - Reading the graph and writing the wait happen in one store transition, so of two parallel edits that would close a
@@ -122,9 +122,9 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 | # | Case | What happens | Who is told | State |
 |---|---|---|---|---|
 | C1 | B failed | A stays queued, stuck. A asks only when B has no open question of its own, so many waiters are one item; this also holds inside one project and at every start of fanind. Retry or replacement of B frees A | the owner, once, on B; the cost names quill | not built, tasks 06 and 07 |
-| C2 | B cancelled, no replacement | A drops the wait, recorded as fanind's decision; the approval names A and its project before the owner confirms | nobody after the fact | not built, task 04 |
-| C3 | B cancelled with its waiters (cascade) | A is cancelled too, in any project; the approval names each with its project | the owner, on the approval | not built, task 04 |
-| C4 | B replaced or superseded | the wait moves to the replacement and keeps its level; the replacement must be of B's project | nobody | not built, task 04 |
+| C2 | B cancelled, no replacement | A drops the wait, recorded as fanind's decision; the approval names A and its project before the owner confirms | nobody after the fact | built; the approval does not show the line yet (UT-16) |
+| C3 | B cancelled with its waiters (cascade) | A is cancelled too, in any project; the approval names each with its project | the owner, on the approval | built; the approval does not show the line yet (UT-16) |
+| C4 | B replaced or superseded | the wait moves to the replacement and keeps its level; the replacement must be of B's project | nobody | built |
 | C5 | B superseded by a task of a third project | refused: `replacement "atlas-3" belongs to project atlas, not fanin`. Old data with such a chain is followed, and the level is checked against the end's project | the caller | holds today for the refusal |
 | C6 | B asks the owner | A waits, stuck, with no question of its own; B's item counts A | the owner, on B | sentence built; the rest not built, task 25 |
 | C7 | B's project paused | A waits, stuck; a pause with an end time is planned | the owner, on the pause | sentence built; the rest not built, task 25 |
@@ -208,7 +208,7 @@ No new route and no schema change for the edge. `POST /api/v1/tasks` and `PATCH 
 | `wire.Task` (snapshot and detail) | `waits[]`: `{task, project, title, level, met, text}`; `after` stays | not built, task 15 |
 | `GET /api/v1/tasks/{id}` | `waited_by[]`: `{task, project, title, level}` | not built, task 15 |
 | inbox items | `blocks` counts every project; `blocks_projects[]` | not built, task 25 |
-| confirmation effects | each effect task carries its project | not built, task 04 |
+| confirmation effects | each effect task carries its project | the lines are built (`owner.CancelEffects`, XP-43); no route carries them yet (UT-16) |
 | errors | 400 with the sentences of "The edge", "Levels" and "Cycles"; 409 for the refused reload | not built, tasks 05, 08, 16 and 17 |
 
 - `fanin why` adds one line per wait and "tasks that wait for <id>"; `task list` and `status` show

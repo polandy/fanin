@@ -1,7 +1,10 @@
 package owner
 
 import (
+	"cmp"
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/model"
@@ -41,53 +44,64 @@ func strandedOn(ctx context.Context, tx *store.Tx, task model.Task) ([]stranded,
 	return out, nil
 }
 
-// dependents returns the queued tasks of task's project with a wait whose chain ends in task.
-func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
-	all, err := tx.ProjectTasks(ctx, task.Project)
+// waitersByEnd reads who waits for whom in every project: the open tasks with a wait, under the task its chain ends in.
+func waitersByEnd(ctx context.Context, tx *store.Tx) (map[model.TaskID][]model.TaskID, error) {
+	g, err := tx.OpenWaits(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var out []model.Task
-	for _, t := range all {
-		if t.State != model.TaskQueued {
-			continue
-		}
-		for _, a := range t.After {
+	out := make(map[model.TaskID][]model.TaskID, len(g.Waits))
+	for id, after := range g.Waits {
+		for _, a := range after {
 			end, err := tx.ResolveAfter(ctx, a)
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("wait of task %q on %q: %w", id, a, err)
 			}
-			if end.ID == task.ID {
-				out = append(out, t)
-				break
+			if !slices.Contains(out[end.ID], id) {
+				out[end.ID] = append(out[end.ID], id)
 			}
 		}
 	}
 	return out, nil
 }
 
-// openWaiters counts the open tasks of task's project that wait on task, directly or through another waiter.
+// dependents returns the queued tasks of any project with a wait whose chain ends in task, oldest first (SCENARIOS
+// XP-40 to XP-44).
+func dependents(ctx context.Context, tx *store.Tx, task model.Task) ([]model.Task, error) {
+	waiters, err := waitersByEnd(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return queuedOf(ctx, tx, waiters[task.ID])
+}
+
+// queuedOf loads ids and returns the queued ones, oldest first.
+func queuedOf(ctx context.Context, tx *store.Tx, ids []model.TaskID) ([]model.Task, error) {
+	var out []model.Task
+	for _, id := range ids {
+		t, err := tx.Task(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if t.State == model.TaskQueued {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, func(a, b model.Task) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// openWaiters counts the open tasks of any project that wait on task, directly or through another waiter.
 func openWaiters(ctx context.Context, tx *store.Tx, task model.Task) (int, error) {
-	all, err := tx.ProjectTasks(ctx, task.Project)
+	waiters, err := waitersByEnd(ctx, tx)
 	if err != nil {
 		return 0, err
 	}
-	waitersOf := make(map[model.TaskID][]model.TaskID)
-	for _, t := range all {
-		if t.State.Terminal() {
-			continue
-		}
-		for _, a := range t.After {
-			end, err := tx.ResolveAfter(ctx, a)
-			if err != nil {
-				return 0, err
-			}
-			waitersOf[end.ID] = append(waitersOf[end.ID], t.ID)
-		}
-	}
 	seen := map[model.TaskID]bool{task.ID: true}
 	for next := []model.TaskID{task.ID}; len(next) > 0; next = next[1:] {
-		for _, w := range waitersOf[next[0]] {
+		for _, w := range waiters[next[0]] {
 			if !seen[w] {
 				seen[w] = true
 				next = append(next, w)
@@ -95,4 +109,39 @@ func openWaiters(ctx context.Context, tx *store.Tx, task model.Task) (int, error
 		}
 	}
 	return len(seen) - 1, nil
+}
+
+// cascaded returns the queued tasks a cascade cancels with deps: deps and, level by level, what waits on them.
+func cascaded(ctx context.Context, tx *store.Tx, deps []model.Task) ([]model.Task, error) {
+	waiters, err := waitersByEnd(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	out := slices.Clone(deps)
+	for i := 0; i < len(out); i++ {
+		next, err := queuedOf(ctx, tx, waiters[out[i].ID])
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range next {
+			if !slices.ContainsFunc(out, func(o model.Task) bool { return o.ID == t.ID }) {
+				out = append(out, t)
+			}
+		}
+	}
+	return out, nil
+}
+
+// checkCircle refuses by as the replacement of old when the waits of all projects would then run in a circle
+// (SCENARIOS XP-46, XP-46a).
+func checkCircle(ctx context.Context, tx *store.Tx, old, by model.TaskID) error {
+	g, err := tx.OpenWaits(ctx)
+	if err != nil {
+		return err
+	}
+	if path := g.With(model.Replace{Old: old, New: by}).Circle(by); path != nil {
+		return fmt.Errorf("%w: replacement %q would close a wait cycle: %s; name a task that does not wait on %s, or remove "+
+			"one of these waits", ErrBadReplacement, by, joinIDs(path, " -> "), old)
+	}
+	return nil
 }
