@@ -275,6 +275,13 @@ project has ready tasks, none of them startable and no worker; it is empty other
 `model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the
 fix lane, the slots), never in a client.
 
+For a wait on a task of another project, `text`, `kind`'s class and `root` come from that task and its project, built
+like the scheduler's ([sentences](cross-project.md#sentences), XP-19). The facts are the snapshot's own. A task it does
+not hold (done before `done_since`, canceled, failed or archived) is read with `TaskRef`, and the hook outcome behind a
+replaced verified wait is read too. An unreadable read fails the request (XP-19b); a wait whose chain has no end (a
+missing task, a loop, more than 16 replacements) is not one on another project and keeps the answer. Where such a chain
+is behind the other project's task, that task reads as in the queue (XP-19c).
+
 ## Gate verdict and PR link
 
 `wire.Task` (snapshot `tasks`, `GET /api/v1/tasks`) `wire.BoardReady` and `wire.BoardGate` carry the task's latest gate verdict as
