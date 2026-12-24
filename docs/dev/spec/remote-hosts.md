@@ -336,15 +336,36 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 ## Health (RH-28 to RH-31)
 
 `fanind` probes every worker host every `HostProbeEvery` (30 s, on the injected clock) with one ssh call:
-`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port>`, which prints `{version, tunnel}` (`tunnel`:
+`<fanin_path> host-probe --url http://127.0.0.1:<tunnel_port>`, which prints `{version, protocol, tunnel}` (`protocol`:
+`faninmcp.Protocol` of the host's build; `tunnel`:
 `ok` when `GET /api/v1/health` answered through the tunnel). The host state, in this order of precedence:
 
 | State | When |
 |---|---|
 | `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout), the command failed (a `fanin` without `host-probe`), or its answer is unreadable |
-| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build is `dev+<commit>` and matches only its own commit; one without a commit matches nothing) |
+| `version_mismatch` | the host's `fanin` prints no protocol number, or one outside `MinProtocol` to `Protocol` of `fanind`'s build (RH-41) |
 | `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process has ended and is in its backoff |
 | `up` | none of the above |
+
+The gate asks whether both sides speak the same protocol, not whether they are the same build
+([ADR-0032](../adr/0032-host-protocol-number.md)). Two constants in `pkg/faninmcp/protocol.go` name it:
+
+- `Protocol` is the number of the interface between the host's `fanin` and `fanind`: the subcommands `host-probe`,
+  `worker-hook`, `worker-mcp`, `worker-usage` and `report`, their arguments and flags, the hook signals, the env names
+  in mcp.json, the MCP tools and their arguments, the bodies and answers of `/api/v1/runs/{id}/...`, result.json and
+  the host-probe answer. It rises by one with every change of that interface, compatible or not.
+- `MinProtocol` is the oldest number `fanind` still serves. It rises only when a change breaks an older host, or when
+  a guard check needs new code in the host's binary (a new hook signal, a new input the hook extracts, a new answer
+  field the hook must act on).
+
+A number above `Protocol` is refused too: `fanind` decodes worker bodies strictly, so a newer host may send a field it
+refuses. A missing number (below 1) has its own cause; both causes name the fix, to install `fanind`'s build at
+`fanin_path`. A `protocol` that is not a JSON integer and an empty `version` are unreadable answers. Local workers use
+the same interface and get no check: a live run cannot be refused.
+
+An `up` host whose build differs from `fanind`'s carries the note `other build <host version>` (RH-42): a dev build is
+`dev+<commit>` and equals only its own commit, one without a commit equals nothing. Versions are commit ids with no
+order, so the note does not say older. A change of the note alone appends no event; it is logged once at info level.
 
 - The state is kept in memory, set at start to `unreachable` until the first probe answers, and each change
   appends one `host_state` event (a daemon event; attrs `host`, `host_was`, `host_state`; detail old and new state
@@ -353,10 +374,10 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 - The tunnel supervisor's own last probe does not count: `host-probe` asks through the same tunnel and is newer.
   `fanin host-probe` exits 0 with `tunnel: down` and an `error` when the tunnel does not answer.
 - `fanin doctor` adds a `remote-host` row per worker host (subject the host): `ssh <address> true` without a
-  prompt, the version, `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
+  prompt, the protocol number (RH-41), `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
   answers. It replaces the `skip` that a remote project's rows get today.
 - `GET /api/v1/snapshot` `hosts` ([api: Host](api.md#host)) and `fanin status` show each host's state; a host that
-  is not `up` carries the cause. There is no `/api/v1/fleet` route: `snapshot.hosts` is the fleet view.
+  is not `up` carries the cause, an `up` one of another build the note. There is no `/api/v1/fleet` route: `snapshot.hosts` is the fleet view.
 - Dispatch starts nothing on a host that is not `up`: no spawn, no handover's fresh run, no fix run. The reason is
   `host <name> <state>` (the dispatcher's admission reason, WD-13). A queued task waits; no stuck budget is spent.
   It is the queue wait kind `host` (planned) and raises no stalled loop. A task whose host goes down during its
