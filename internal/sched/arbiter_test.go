@@ -146,8 +146,9 @@ func (r *mergeRig) openQuestion(id model.TaskID) model.OwnerQuestion {
 }
 
 func stuck3() []model.Blocker {
-	return []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix),
-		openBlocker("B3", model.BlockerMustFix)}
+	return []model.Blocker{openBlocker("B1", model.BlockerMustFix),
+		withImpact(openBlocker("B2", model.BlockerMustFix), model.ImpactWrongBehaviour),
+		withImpact(openBlocker("B3", model.BlockerMustFix), model.ImpactDataLoss)}
 }
 
 // see SCENARIOS OC-35
@@ -189,7 +190,8 @@ func TestArbiterFirstRung(t *testing.T) {
 
 // see SCENARIOS OC-32
 func TestArbiterAuthority(t *testing.T) {
-	two := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)}
+	two := []model.Blocker{withImpact(openBlocker("B1", model.BlockerMustFix), model.ImpactSecurity),
+		withImpact(openBlocker("B2", model.BlockerMustFix), model.ImpactWrongBehaviour)}
 	down := arbiter.Ruling{ID: "B2", Verdict: arbiter.VerdictDowngraded, Reason: "style only"}
 	t.Run("OC-32_decide_downgrades_logs_and_queues_a_follow_up_task", func(t *testing.T) {
 		ar := &fakeArbiter{rulings: []arbiter.Result{ruled(false, confirm("B1"), down)}}
@@ -207,6 +209,30 @@ func TestArbiterAuthority(t *testing.T) {
 		d := r.events("a1", model.EventArbiterRuled)
 		if len(d) != 1 || !strings.Contains(d[0], "downgraded B2") {
 			t.Errorf("arbiter_ruled events = %q, want the logged downgrade of B2", d)
+		}
+	})
+	t.Run("OC-32_a_downgrade_queues_a_task_only_with_an_impact", func(t *testing.T) {
+		round := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("N1", model.BlockerMustFix)}
+		rulings := []arbiter.Ruling{confirm("B1"), {ID: "N1", Verdict: arbiter.VerdictDowngraded, Reason: "nit"}}
+		var want []string
+		for _, impact := range model.AllBlockerImpacts {
+			round = append(round, withImpact(openBlocker(string(impact), model.BlockerMustFix), impact))
+			rulings = append(rulings, arbiter.Ruling{ID: string(impact), Verdict: arbiter.VerdictDowngraded, Reason: "outside"})
+			want = append(want, string(impact))
+		}
+		r := arbiterRig(t, "decide", &fakeArbiter{rulings: []arbiter.Result{ruled(false, rulings...)}}, round)
+		r.start()
+		run := r.startPR("a1", "")
+		r.stall(run)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		if diff := cmp.Diff(want, r.followUpIDs()); diff != "" {
+			t.Errorf("queued follow-ups (-want +got):\n%s", diff)
+		}
+		if !r.droppedLine(FollowUpNoImpactLog, 1) {
+			t.Errorf("logs lack one dropped follow-up:\n%s", r.logs)
+		}
+		if got := r.ledgerOf(42)[1].Class; got != model.BlockerFollowUp {
+			t.Errorf("N1 class = %s, want follow-up in the ledger", got)
 		}
 	})
 	t.Run("OC-32_recommend_parks_a_downgrade_as_a_recommendation_and_changes_nothing", func(t *testing.T) {
@@ -310,6 +336,24 @@ func TestArbiterLadder(t *testing.T) {
 		}
 		if n := len(ar.asked()); n != 3 {
 			t.Errorf("arbiter runs = %d, want 3", n)
+		}
+	})
+
+	t.Run("OC-33_parts_without_an_impact_keep_blocking_and_park", func(t *testing.T) {
+		l := []model.Blocker{openBlocker("B1", model.BlockerMustFix), openBlocker("B2", model.BlockerMustFix)}
+		both := ruled(true, confirm("B1"), confirm("B2"))
+		r := arbiterRig(t, "recommend", &fakeArbiter{rulings: []arbiter.Result{both, both}}, l)
+		r.start()
+		run := r.startPR("a1", "")
+		r.stall(run)
+		r.until(r.runIn(RunID("a1", 2), model.RunWorking))
+		r.stallAgain(r.run(RunID("a1", 2)), 4)
+		r.until(r.taskIn("a1", model.TaskPaused))
+		if got := r.queuedFollowUps(); len(got) != 0 {
+			t.Errorf("follow-ups = %+v, want none", got)
+		}
+		if got := r.ledgerOf(42)[1].Class; got != model.BlockerMustFix {
+			t.Errorf("B2 class = %s, want must-fix: a split never drops a confirmed blocker", got)
 		}
 	})
 

@@ -152,6 +152,14 @@ func TestApply(t *testing.T) {
 			t.Error("Apply changed its input ledger")
 		}
 	})
+	t.Run("OC-32_a_downgrade_keeps_the_reviewers_impact", func(t *testing.T) {
+		b := blocker("B1", model.BlockerMustFix)
+		b.Impact = model.ImpactDataLoss
+		a := Apply(AuthorityDecide, []model.Blocker{b}, Result{Rulings: []Ruling{{ID: "B1", Verdict: VerdictDowngraded}}})
+		if len(a.Downgraded) != 1 || a.Downgraded[0].Impact != model.ImpactDataLoss {
+			t.Errorf("downgraded = %+v, want B1 with its impact", a.Downgraded)
+		}
+	})
 	t.Run("OC-32_decide_still_keeps_a_critical_blocker", func(t *testing.T) {
 		crit := []model.Blocker{blocker("C1", model.BlockerCritical)}
 		a := Apply(AuthorityDecide, crit, Result{Rulings: []Ruling{{ID: "C1", Verdict: VerdictDowngraded}}})

@@ -20,15 +20,15 @@ const (
 func (h *harness) addFollowUp() model.TaskID {
 	h.t.Helper()
 	parent := model.Task{ID: "p1", Project: projAlpha, Shape: model.ShapePR, Title: "parent", State: model.TaskDone}
-	b := model.Blocker{ID: "B1", Class: model.BlockerFollowUp, Summary: followUpSummary, Evidence: "move.go:42",
+	b := model.Blocker{ID: "B1", Class: model.BlockerFollowUp, Impact: model.ImpactWrongBehaviour, Summary: followUpSummary, Evidence: "move.go:42",
 		Acceptance: "a failed move writes its job row", Status: model.BlockerOpen}
 	var ids []model.TaskID
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, parent); err != nil {
 			return err
 		}
-		var err error
-		ids, err = tx.SaveBlockers(ctx, parent, 671, []model.Blocker{b}, []model.Blocker{b}, model.BlockerProgress{Rounds: 1})
+		got, err := tx.SaveBlockers(ctx, parent, 671, []model.Blocker{b}, []model.Blocker{b}, model.BlockerProgress{Rounds: 1})
+		ids = got.Queued
 		return err
 	})
 	if len(ids) != 1 {
