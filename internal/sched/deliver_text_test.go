@@ -28,6 +28,7 @@ func deliverText(t *testing.T, f *rhForge, title, body string) (faninmcp.PushAns
 	return got, err
 }
 
+// see SCENARIOS RH-43
 func TestRH43PushSetsTheTextOfTheReusedPR(t *testing.T) {
 	for _, tc := range []struct {
 		name, title, body string
@@ -59,6 +60,7 @@ func TestRH43PushSetsTheTextOfTheReusedPR(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-43
 func TestRH43FailedTextUpdateIsAnError(t *testing.T) {
 	boom := errors.New("boom")
 	for name, f := range map[string]*rhForge{
@@ -83,6 +85,7 @@ func TestRH43FailedTextUpdateIsAnError(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-44
 func TestRH44TextUpdateKeepsFanindsLines(t *testing.T) {
 	pushed := PushPRBody(rhRequest(rhProject()))
 	oc := OCPRBody(config.Project{ReviewKind: config.ReviewKindOpencode})
@@ -108,6 +111,7 @@ func TestRH44TextUpdateKeepsFanindsLines(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-45
 func TestRH45OnlyTheRunsOwnPRIsTouched(t *testing.T) {
 	fork := forge.PR{Number: 7, HeadBranch: rhBranch, Fork: true}
 	other := forge.PR{Number: 8, HeadBranch: "feat/other"}
@@ -131,6 +135,7 @@ func TestRH45OnlyTheRunsOwnPRIsTouched(t *testing.T) {
 	})
 }
 
+// see SCENARIOS RH-46
 func TestRH46WorkersAreToldHowToCorrectThePRText(t *testing.T) {
 	for name, text := range map[string]string{"remote note": RemotePromptNote, "description hint": DescriptionHint} {
 		for _, want := range []string{PushToolName, "whole new body"} {
