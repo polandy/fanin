@@ -41,7 +41,8 @@ Three groups read the project's own host:
 
 ## A path names no host
 
-The clone and the worktree dir have the same path on every host of a project, so a path alone never decides where git,
+The clone and the worktree dir may have the same path on every host of a project (`host_paths`,
+[placement](placement.md#hosts-of-a-project), only may differ), so a path alone never decides where git,
 the skills or `verify_run.maintain.setup` run (`hostAt`, `cmd/fanind/remotehosts.go`):
 
 - In a worktree the host is that of the task that owns it: the open `worktree` row whose locator is the directory or

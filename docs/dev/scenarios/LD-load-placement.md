@@ -102,3 +102,12 @@ The order in which projects that wait for one host are served ([`spec/placement.
   before a `normal` one waiting 9 min, P2 has a task waiting 5 min; then neither top project has an offer.
 - Then: P2's task goes first, then P1's `high` task, then Q's; without a top offer Q's task goes first.
 - Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
+
+**LD-20**
+- Given: a project with two hosts in its list, one of which has a `host_paths` entry with its own clone and worktree
+  dir.
+- Then: a task works below the paths of its host, a host without an entry below the project's own. What fanind reads for
+  itself takes the entry of `local`, else the project's own. An entry of a host that is not listed, a relative path and
+  a clone another project has on another host are refused; a change of an entry needs a restart.
+- Source: —. Test: `internal/config` `TestLD20HostPaths`, `internal/sched` `TestLD20EachTaskWorksBelowItsHostsClone`,
+  `cmd/fanind` `TestLD20FanindReadsTheControlHostsClone`. Mark: CHANGES (new).

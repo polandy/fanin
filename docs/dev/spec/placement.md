@@ -9,7 +9,12 @@ and the task then keeps it ([kept host](kept-host.md), [concept](../concepts/loa
 ## Hosts of a project
 
 `hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
-the home, where a task's first start goes. `path` and `worktree_dir` are the same on every host.
+the home, where a task's first start goes.
+
+`host_paths.<host>` gives a listed host its own `path` or `worktree_dir`; a key or entry left out is the project's.
+`config.Project.OnHost` is the one place that resolves it, and `sched` binds a task's project with it (`onHost`). A
+loaded project carries the control host's values (the entry of `local`, else the file's own), so a reader that is not
+about a task needs no binding. `Project.Own` keeps the file's values for the next binding.
 
 ## Labels
 

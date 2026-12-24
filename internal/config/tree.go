@@ -49,6 +49,8 @@ const (
 	ruleHostKnown = "host-known"
 	// ruleHostObserve is a project pinned to an observe-only host.
 	ruleHostObserve = "host-observe-only"
+	// ruleHostPaths is a host_paths entry of a host the project does not list.
+	ruleHostPaths = "host-paths-listed"
 	// ruleLanes is a lanes setting serial_parallel lanes cannot run (SCENARIOS CH-67).
 	ruleLanes = "lanes"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
@@ -379,6 +381,7 @@ func (t tree) build() (Config, error) {
 		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}
+		p = p.onControlHost()
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {
 			return Config{}, err
 		}

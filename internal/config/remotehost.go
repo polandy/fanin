@@ -106,19 +106,12 @@ func (c Config) checkRemoteHost(path string, p Project) error {
 			"drop verify_run or use host "+HostLocal)
 	}
 	for _, o := range c.Projects {
-		if o.Name != p.Name && o.Loop == LoopFanin && hostsDiffer(p, o) && (o.Path == p.Path || o.TreeRoot() == p.TreeRoot()) {
+		if o.Name != p.Name && o.Loop == LoopFanin && sharesDirs(p, o) {
 			return refErr(path, "/path", p.Path, ruleRemoteHostPath, "also the clone or worktree path of project "+o.Name+" on host "+
 				strings.Join(o.HostNames(), ", ")+"; fanind tells worktrees apart by path", "give the clone on "+on+" another path")
 		}
 	}
 	return nil
-}
-
-// hostsDiffer reports whether some host of a is not some host of b.
-func hostsDiffer(a, b Project) bool {
-	return slices.ContainsFunc(a.HostNames(), func(x string) bool {
-		return slices.ContainsFunc(b.HostNames(), func(y string) bool { return x != y })
-	})
 }
 
 // hostPointer is where the project file names host: /host, or its entry of /hosts.

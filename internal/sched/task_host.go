@@ -24,8 +24,7 @@ func OnTaskHost(p config.Project, task model.Task) config.Project {
 // onHost is p on host, the project's own for an empty one. It is the one place that binds a project to a host of its
 // list, so what differs per host is set here.
 func onHost(p config.Project, host string) config.Project {
-	p.Host = cmp.Or(host, p.Host)
-	return p
+	return p.OnHost(host)
 }
 
 // hostName is the host of p by its written-out name.
