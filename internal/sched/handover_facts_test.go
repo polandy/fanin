@@ -45,6 +45,8 @@ type fakeBranchWork struct {
 	salvages   []savedWork
 	// begin, when set, keeps Salvage from recording its call until it is closed; hold keeps it from answering.
 	begin, hold chan struct{}
+	// atSalvage, when set, runs inside Salvage once its call is recorded.
+	atSalvage func(ctx context.Context, branch string)
 	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it and keeps tip.
 	tip      string
 	onPush   func()
@@ -92,7 +94,7 @@ func (f *fakeBranchWork) Changed(context.Context, config.Project, string) ([]str
 	return slices.Clone(f.changed), f.changedErr
 }
 
-func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, branch, message string) (bool, error) {
+func (f *fakeBranchWork) Salvage(ctx context.Context, _ config.Project, tree, branch, message string) (bool, error) {
 	offLoop("BranchWork.Salvage")
 	stopped := f.rt.stops()
 	f.mu.Lock()
@@ -103,10 +105,17 @@ func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, bran
 	}
 	f.mu.Lock()
 	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
-	hold := f.hold
+	hold, at := f.hold, f.atSalvage
 	f.mu.Unlock()
+	if at != nil {
+		at(ctx, branch)
+	}
 	if hold != nil {
-		<-hold
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()

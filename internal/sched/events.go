@@ -161,9 +161,13 @@ func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, attempts int
 		ev.RunID, attempts, cause)
 	prev := s.cursors[ev.Project]
 	s.cursors[ev.Project] = ev.Seq
+	endSalvage := s.quarantinedSalvage(ctx, ev, cause)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuarantined, Project: ev.Project,
 			TaskID: ev.TaskID, Detail: detail}); err != nil {
+			return err
+		}
+		if err := endSalvage(ctx, tx); err != nil {
 			return err
 		}
 		return tx.ClearEventFailure(ctx, ev.Seq)
