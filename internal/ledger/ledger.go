@@ -30,7 +30,8 @@ const (
 type Outcome struct {
 	// Ledger is every blocker of the PR, in the order they were raised.
 	Ledger []model.Blocker
-	// FollowUps are the blockers first raised this round as follow-up, demoted ones included; each becomes a task.
+	// FollowUps are the blockers first raised this round as follow-up, demoted ones included; each with a
+	// valid impact becomes a task.
 	FollowUps []model.Blocker
 	// Decisions are the open owner-decision blockers first raised this round.
 	Decisions []model.Blocker

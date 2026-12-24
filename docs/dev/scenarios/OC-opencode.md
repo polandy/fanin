@@ -171,7 +171,14 @@ These scenarios cover sandboxed opencode workers and the PR review.
   malformed one, a duplicate ID or a missing field, or without an open must-fix, critical or owner-decision blocker, is
   unreadable and gets the one correction attempt of QL-13, then `review.ErrUnreadable`. A Ready review with an open
   must-fix, critical or owner-decision blocker is unreadable too; a Ready review may carry follow-ups.
-- Source: the owner-approved review-convergence concept of 2026-12-02. Test: `internal/review/blockers_test.go`. Mark: CHANGES.
+  A follow-up is a real defect outside the PR and names its `impact`: `wrong-behaviour` (for users), `data-loss` or
+  `security` (`model.AllBlockerImpacts`). Any other blocker carries its impact when it has one, so a finding that
+  becomes a follow-up later keeps it. A missing or unknown impact never makes a review unreadable and never changes
+  what blocks. The prompt says that a nit, a wording or comment change, a refactoring wish, a missing nice-to-have
+  test or a doc polish is never a blocker of any class: it goes into the prose of the verdict or is left out, and so
+  does a small thing the worker can still do in the PR.
+- Source: the owner-approved review-convergence concept of 2026-12-02; the owner's task fanin-1675 (impact).
+  Test: `internal/review/blockers_test.go`, `internal/review/prompt_golden_test.go`. Mark: CHANGES.
 
 **OC-24**
 - Given: a PR whose blocker ledger has an open blocker, reviewed again on a new head.
@@ -183,10 +190,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-25**
 - Given: a review round of round 2 or later that reports a blocker the ledger does not know.
 - Then: it is admitted only when it lies in the fix diff (`in_fix_diff`), is critical (security, data loss, access
-  control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up. fanind stores the ledger
+  control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up, which keeps the impact
+  the reviewer gave it and queues a task only with one (OC-28). The prompt asks to leave out what is no real defect. fanind stores the ledger
   and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status and evidence (OC-62) from the review and one
-  the review leaves out stays open.
-- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`. Mark: CHANGES.
+  the review leaves out stays open. A ledger stored before the `impact` field stays readable: its blockers have no
+  impact.
+- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`,
+  `internal/store/blockers_followup_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-26**
 - Given: a PR with open must-fix blockers.
@@ -203,10 +213,15 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-28**
-- Given: a review round with a follow-up blocker, or a late blocker that became one (OC-25).
+- Given: a review round with a follow-up blocker, a late blocker that became one (OC-25), or an arbiter's downgrade or
+  split (OC-32, OC-33).
 - Then: the same transaction that stores the round creates a queued PR task `follow-up: <summary>` of the project for
-  each; a failed save leaves neither the ledger nor a task.
-- Source: the same concept. Test: `internal/store/blockers_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+  each one with a valid `impact` (OC-23); a failed save leaves neither the ledger nor a task. One without a valid
+  impact stays in the ledger, queues nothing and is counted in the log. One whose title an open (not done, failed or
+  canceled) task of the project already has queues nothing either and is logged, also within one round.
+- Source: the same concept; the owner's task fanin-1675. Test: `internal/store/blockers_test.go`,
+  `internal/store/blockers_followup_test.go`, `internal/sched/review_blockers_test.go`,
+  `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-29**
 - Given: a review round with an open owner-decision blocker.
@@ -234,7 +249,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-32**
 - Given: the arbiter ruled `downgraded` on a non-critical blocker.
-- Then: under `decide` the blocker becomes a follow-up, a follow-up task is queued and the `arbiter_ruled` event logs
+- Then: under `decide` the blocker becomes a follow-up, a follow-up task is queued when the reviewer gave it an impact (OC-28) and the `arbiter_ruled` event logs
   it; under `recommend` nothing changes and the downgrade goes to the owner question as a recommendation. A ruling
   never downgrades a critical blocker (`arbiter.ErrCriticalDowngrade`) and never sets a blocker done or the PR
   ready.
@@ -244,7 +259,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a ruling that left blocking blockers open after an escalation.
 - Then: the ladder is deterministic by the number of rulings: the first ruling hands the task to a fresh worker with
   the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
-  task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
+  task when the arbiter rated the parts independent (every open blocker but the first that has an impact becomes a
+  follow-up task; one without an impact keeps blocking, and with none to move there is no split) and
   hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
   `max_runs_per_task`; that parks instead. The fresh run's report is gated even when the old run's re-gate is still
   in flight: the read it asked for runs for the newest run once that turn ends.
@@ -337,7 +353,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
 
 **OC-45**
-- Given: a follow-up task a review round queued (OC-28).
+- Given: a follow-up task a review round queued (OC-28), so one for a defect with an impact.
 - Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
   evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
 - Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
@@ -361,11 +377,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-48**
 - Given: the third or a later posted review of a task.
-- Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
-  `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
+- Then: the review prompt asks for blockers only: what does not block is left out, except a real defect outside the
+  PR, which is a `follow-up` with its impact (OC-23, OC-28) and never makes the review not ready. Reviews one
   and two are asked as before. The round is the task's posted `review_result` count plus one; a failed review does
   not count.
-- Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
+- Source: the same task. Test: `internal/review/bounded_test.go`, `internal/review/prompt_golden_test.go`,
+  `cmd/fanind/review_round_test.go`. Mark: CHANGES.
 
 **OC-49**
 - Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`

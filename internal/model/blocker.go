@@ -1,5 +1,10 @@
 package model
 
+import (
+	"encoding/json"
+	"slices"
+)
+
 // BlockerClass says what a blocker of a review asks for (SCENARIOS OC-23).
 type BlockerClass string
 
@@ -7,7 +12,8 @@ type BlockerClass string
 const (
 	// BlockerMustFix is a defect the worker fixes before the PR merges.
 	BlockerMustFix BlockerClass = "must-fix"
-	// BlockerFollowUp is real but outside this PR: it becomes a queued task and does not block the merge.
+	// BlockerFollowUp is a real defect outside this PR: with a valid impact it becomes a queued task, and it never
+	// blocks the merge.
 	BlockerFollowUp BlockerClass = "follow-up"
 	// BlockerOwnerDecision needs the owner: it parks the PR with one question.
 	BlockerOwnerDecision BlockerClass = "owner-decision"
@@ -27,10 +33,36 @@ func (c BlockerClass) Blocking() bool {
 	return c == BlockerMustFix || c == BlockerCritical || c == BlockerDescription
 }
 
-// BlockerStatus is whether a blocker still stands.
+// BlockerImpact says what a defect does to users; a follow-up without a valid one queues no task (SCENARIOS OC-28).
+type BlockerImpact string
+
+// The impacts.
+const (
+	ImpactWrongBehaviour BlockerImpact = "wrong-behaviour"
+	ImpactDataLoss       BlockerImpact = "data-loss"
+	ImpactSecurity       BlockerImpact = "security"
+)
+
+// AllBlockerImpacts lists every BlockerImpact.
+var AllBlockerImpacts = []BlockerImpact{ImpactWrongBehaviour, ImpactDataLoss, ImpactSecurity}
+
+// Valid reports whether i is one of AllBlockerImpacts.
+func (i BlockerImpact) Valid() bool { return slices.Contains(AllBlockerImpacts, i) }
+
+// UnmarshalJSON reads any JSON value and never fails: one that is no string is no impact.
+func (i *BlockerImpact) UnmarshalJSON(raw []byte) error {
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		s = ""
+	}
+	*i = BlockerImpact(s)
+	return nil
+}
+
 // BlockerDecisionSpec is the ID of the must-fix blocker fanind raises for a decision missing from the spec.
 const BlockerDecisionSpec = "fanind-decision-spec"
 
+// BlockerStatus is whether a blocker still stands.
 type BlockerStatus string
 
 // The blocker statuses.
@@ -55,6 +87,8 @@ type Blocker struct {
 	// ID is stable across the rounds of one PR.
 	ID    string       `json:"id"`
 	Class BlockerClass `json:"class"`
+	// Impact is what the defect does to users, as the reviewer gave it; empty on a ledger stored without the field.
+	Impact BlockerImpact `json:"impact,omitempty"`
 	// Summary is one line on what is wrong.
 	Summary string `json:"summary"`
 	// Evidence is a file:line, a quoted project rule or a concrete failure.
