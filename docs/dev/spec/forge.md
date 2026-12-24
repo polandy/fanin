@@ -85,7 +85,8 @@ is read again at the reset plus `gate.RateLimitMargin` on the injected clock, co
 A gate read that fails this way (PR statuses, the files read of `verify_run.required_for` or a guard) is handled by the
 gate watcher (SCENARIOS GH-94): the task stays `gating`, a `gate_retry` timer comes at the reset plus the margin, and
 the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A wait for a
-known reset is not counted either; a guessed limit that
+known reset is not counted either, but known limits that last `gate.KnownRateLimitMax` (6 h) without a good read end
+the gate `gate unreachable` with one owner question; a guessed limit that
 persists past `gate.rate_limit_resets` consecutive resets (default 3) ends the gate `gate unreachable` with the count,
 and the owner is asked once. The first limit also starts one hold per forge account (the project's `forge` name) in the scheduler (GH-95): until the reset
 plus the margin no task of a project on that account reads the forge in its gate or head read, each arms its retry at the end of the hold. A

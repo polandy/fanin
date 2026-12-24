@@ -40,6 +40,9 @@ const NetworkBackoffMax = 10 * time.Minute
 // RateLimitMargin is added to a forge rate-limit reset before the gate reads again (SCENARIOS GH-94).
 const RateLimitMargin = 5 * time.Second
 
+// KnownRateLimitMax bounds the consecutive waits for resets the forge named, from the first one on (SCENARIOS GH-94).
+const KnownRateLimitMax = 6 * time.Hour
+
 // WatchInterval is how often a GitHub wait reads pending checks again, like gh pr checks --watch (SCENARIOS GH-7).
 const WatchInterval = 30 * time.Second
 
@@ -62,6 +65,8 @@ type State struct {
 	OutageSince time.Time
 	// RateLimits counts the guessed forge rate limits in a row; they use up no wait and no read error (GH-94).
 	RateLimits int
+	// KnownLimitSince is when the first rate limit with a reset the forge named was read since the last good read.
+	KnownLimitSince time.Time
 	// RateLimitUntil is the reset of the latest rate limit.
 	RateLimitUntil time.Time
 	// AdvisorySince is when a pending check outside the required ones was first seen.
@@ -144,7 +149,7 @@ func (w *Watcher) next(st State, res Result, err error) Step {
 		return w.readFailed(st, err)
 	}
 	st.ReadErrors, st.NetworkFailures, st.OutageSince = 0, 0, time.Time{}
-	st.RateLimits, st.RateLimitUntil = 0, time.Time{}
+	st.RateLimits, st.KnownLimitSince, st.RateLimitUntil = 0, time.Time{}, time.Time{}
 	if w.target.Kind == forge.KindGitea {
 		return w.giteaNext(st, res)
 	}
@@ -173,13 +178,21 @@ func (w *Watcher) readFailed(st State, err error) Step {
 
 // rateLimited waits out a forge rate limit until its reset plus RateLimitMargin; it uses up no wait and no read
 // error. A guessed reset ends the gate once the limit persists past gate.rate_limit_resets resets in a row
-// (SCENARIOS GH-94); a reset the forge named is not counted.
+// (SCENARIOS GH-94); a reset the forge named is not counted and ends it once such limits last KnownRateLimitMax.
 func (w *Watcher) rateLimited(st State, until time.Time, err error) Step {
 	now := w.clock.Now()
 	if !until.After(now) {
 		until = now.Add(forge.RateLimitDefaultWait)
 	}
-	if !forge.RateLimitKnown(err) {
+	if forge.RateLimitKnown(err) {
+		if st.KnownLimitSince.IsZero() {
+			st.KnownLimitSince = now
+		}
+		if lasted := now.Sub(st.KnownLimitSince); lasted >= KnownRateLimitMax {
+			return Step{Final: true, State: st, Err: fmt.Errorf("%w: still rate limited after %s of waiting for resets "+
+				"the forge named; the limit is %s: %w", ErrUnreachable, lasted, KnownRateLimitMax, err)}
+		}
+	} else {
 		resets := w.limits.RateLimitResets
 		if st.RateLimits >= resets {
 			return Step{Final: true, State: st, Err: fmt.Errorf("%w: still rate limited after %d consecutive resets; "+

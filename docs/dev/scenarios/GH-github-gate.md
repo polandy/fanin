@@ -829,7 +829,9 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   whose reset is guessed and that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate
   with `gate unreachable: still
   rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once. A wait for a reset
-  the forge named (GH-103) neither checks nor raises that count: four in a row do not end the gate.
+  the forge named (GH-103) neither checks nor raises that count: four in a row do not end the gate. Such limits are
+  bounded by time instead: one read `gate.KnownRateLimitMax` (6 h) or more after the first, with no good read between,
+  ends the gate with `gate unreachable` and asks the owner once. A good read clears that time, a restart keeps it.
 - Source: owner task fanin-1069 (17 tasks in `needs_owner` at once after one rate limit, 2026-12-19). Test:
   `internal/gate/rate_limit_test.go`, `internal/sched/rate_hold_test.go`. Mark: NEW.
 
