@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -38,10 +39,39 @@ func refuseNamedPredecessor(ctx context.Context, tx *store.Tx, r TaskRequest, te
 		return err
 	}
 	for _, p := range model.NamedPredecessors(text, tasks) {
-		if p.ID == r.ID || slices.Contains(r.After, p.ID) || strings.TrimSpace(r.Replaces) == string(p.ID) {
+		if r.covers(p.ID) {
 			continue
 		}
 		return invalidf("the text needs task %s (%s), which is still open; queue it with --after %s", p.ID, p.Title, p.ID)
 	}
 	return nil
+}
+
+// refuseNamedForeign is refuseNamedPredecessor for the other projects of cfg, by ID only (SCENARIOS XP-4).
+func refuseNamedForeign(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest, text string) error {
+	for _, project := range cfg.ProjectNames() {
+		if project == r.Project {
+			continue
+		}
+		tasks, err := tx.ProjectTasks(ctx, project)
+		if err != nil {
+			return err
+		}
+		for i := range tasks {
+			tasks[i].Title = "" // another project's title is no match
+		}
+		for _, p := range model.NamedPredecessors(text, tasks) {
+			if r.covers(p.ID) {
+				continue
+			}
+			return invalidf("the text needs task %s (project %s), which is still open; queue it with --after %s",
+				p.ID, project, p.ID)
+		}
+	}
+	return nil
+}
+
+// covers reports whether r needs no wait on id: it is r itself, already waited for or replaced by r.
+func (r TaskRequest) covers(id model.TaskID) bool {
+	return id == r.ID || slices.Contains(r.After, id) || strings.TrimSpace(r.Replaces) == string(id)
 }

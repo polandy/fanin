@@ -1,0 +1,1 @@
+When a finding is about the PR text (title or body), correct that text with `gh pr edit`; where `gh` is denied, call the MCP tool `fanin_push` with your branch and the whole new `body` (and `title`), which replaces the text of your open PR. A text-only fix needs no new commit.

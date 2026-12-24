@@ -248,3 +248,25 @@ and `git` on PATH in the integration tests.
 - An `up` host whose build is not fanind's shows the note `other build <version>` in `snapshot.hosts` (`state_note`) and
   `fanin status`; a change of the note alone appends no `host_state` event.
 - Source: —. Test: `internal/hosthealth` `TestRH42NoteChangeAppendsNoEvent`; `internal/fleet` `TestRH42HostsCarryTheNote`; `internal/api` `TestHostLoad`; `cmd/fanin` `TestRH42StatusHostLines`. Mark: CHANGES (new).
+
+**RH-43**
+- A `fanin_push` with a body on a branch whose PR is open sets that body, and the title if given, on the PR through the
+  forge client (GitHub and Gitea), also when the head did not move, and answers `updated: true`. Without a body, or with
+  a title alone, the PR stays as it is. An unreadable PR or a refused update is an error naming the PR, never a success.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH43PushSetsTheTextOfTheReusedPR`, `TestRH43FailedTextUpdateIsAnError`; `internal/forge/github`, `internal/forge/gitea` `TestSetTextRH43`; `pkg/faninmcp` `TestRH37PushTool`, `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
+
+**RH-44**
+- The text update keeps every line fanind itself wrote into the live body: those the new body lacks lead it, each once.
+  All other text is replaced, and the trailers at the end of the new body stay its last paragraph.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH44TextUpdateKeepsFanindsLines`. Mark: CHANGES (new).
+
+**RH-45**
+- `fanin_push` reuses and changes only the PR whose head is the run's branch in the project's repository; a fork's PR
+  with the same branch name and every other PR stay untouched.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH45OnlyTheRunsOwnPRIsTouched`; `internal/forge/github`, `internal/forge/gitea` `TestListOpen`. Mark: CHANGES (new).
+
+**RH-46**
+- The tool description, the remote prompt note, the fix step of the worker prompt, the fix, review and hygiene nudges,
+  the description hint and the `done_pr` refusal of AW-66 tell the worker to correct the PR text with `gh pr edit` or a
+  `fanin_push` with the whole new body.
+- Source: owner task fanin-1658. Test: `internal/prompt` `TestRH46PromptsNameTheWayToCorrectThePRText`; `internal/sched` `TestRH46WorkersAreToldHowToCorrectThePRText`; `pkg/faninmcp` `TestRH37PushToolSchema`; `internal/report` `TestReportDescriptionAW66`. Mark: CHANGES (new).
