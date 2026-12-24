@@ -459,6 +459,7 @@ func (b rhBox) claude(ctx context.Context, state func() string) {
 	b.write(filepath.Join(tree, "docs", rhProjectName+".md"), "gamma\n", 0o600)
 	b.git(tree, "add", ".")
 	b.git(tree, "commit", "-q", "-m", "docs: gamma")
+	b.refusedMerge(ctx, mc, tree)
 	ans, err := mc.Push(ctx, faninmcp.Push{Branch: b.git(tree, "branch", "--show-current")})
 	if err != nil {
 		t.Fatalf("fanin_push: %v\n%s", err, state())
@@ -469,6 +470,27 @@ func (b rhBox) claude(ctx context.Context, state func() string) {
 	if err := mc.Report(ctx, faninmcp.Report{Kind: faninmcp.KindDonePR, PR: ans.PR}); err != nil {
 		t.Fatalf("fanin_report: %v\n%s", err, state())
 	}
+}
+
+// refusedMerge checks that fanin_push refuses a merge that drops the branch's file, then takes the merge back (RH-22).
+func (b rhBox) refusedMerge(ctx context.Context, mc *faninmcp.Client, tree string) {
+	t := b.t
+	t.Helper()
+	const side = "side"
+	file, head := "docs/"+rhProjectName+".md", b.git(tree, "rev-parse", "HEAD")
+	b.git(tree, "branch", side, b.git(tree, "commit-tree", "-m", side, "-p", "HEAD^", "HEAD^^{tree}"))
+	b.git(tree, "merge", "-q", "--no-ff", "--no-commit", side)
+	b.git(tree, "rm", "-q", "-f", file)
+	b.git(tree, "commit", "-q", "-m", "merge side")
+	_, err := mc.Push(ctx, faninmcp.Push{Branch: b.git(tree, "branch", "--show-current")})
+	if err == nil || !strings.Contains(err.Error(), "drops "+file) {
+		t.Errorf("RH-22: fanin_push of a merge that drops %s = %v, want a refusal naming it", file, err)
+	}
+	if heads := b.git(b.origin, "for-each-ref", "--format=%(refname)", "refs/heads"); heads != "refs/heads/main" {
+		t.Errorf("RH-22: origin's branches after the refused push = %q, want main only", heads)
+	}
+	b.git(tree, "reset", "-q", "--hard", head)
+	b.git(tree, "branch", "-q", "-D", side)
 }
 
 // checkHost checks that the worktree is gone, that no credential reached the host and that fanind touched the host's
@@ -483,7 +505,8 @@ func (b rhBox) checkHost(local *localCalls, state func() string) {
 		t.Errorf("the host clone has remotes %q, want none", remotes)
 	}
 	calls := b.records("ssh", false)
-	for _, want := range []string{"git-receive-pack", "'worktree' 'add'", "'worktree' 'remove'", "git-upload-pack", "'host-probe'"} {
+	for _, want := range []string{"git-receive-pack", "'worktree' 'add'", "'worktree' 'remove'", "git-upload-pack", "'host-probe'",
+		"'check-merge'"} {
 		if !slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, want) }) {
 			t.Errorf("ssh calls %q lack %s", calls, want)
 		}
