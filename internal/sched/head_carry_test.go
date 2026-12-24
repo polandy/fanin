@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
@@ -73,6 +74,13 @@ func (f *fakeHygiene) setReport(rep hygiene.Report) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rep = rep
+}
+
+// setErr makes every later repair fail with err.
+func (f *fakeHygiene) setErr(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 // startsAt counts the gate starts of a1 on head sha.
@@ -197,6 +205,66 @@ func TestCarriedHead(t *testing.T) {
 		}
 		if got := r.events("a1", model.EventWorkerNudged); !slices.Contains(got, "nudge-review") {
 			t.Errorf("nudges = %q, want the review nudge", got)
+		}
+	})
+
+	t.Run("GH-103_a_red_carried_head_never_replaces_a_stalled_run", func(t *testing.T) {
+		r, run := carriedRig(t, nil, false, headSecond, nil)
+		r.withContext(run.ID, bigContext)
+		r.f.answer(headed(pendingPR(), headSecond))
+		r.headSeen(projAlpha, headBranch)
+		r.until(r.taskIn("a1", model.TaskGating))
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetRunState(ctx, run.ID, model.RunStalled, "")
+		})
+		r.noBackground()
+		r.f.answer(headed(reviewRedPR(), headSecond))
+		r.advance(pastTTL)
+		r.until(r.taskIn("a1", model.TaskRunning))
+		r.drained()
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("fresh run = %s, want %s", got, model.RunWorking)
+		}
+	})
+
+	t.Run("GH-103_PH-15_a_forge_outage_on_a_carried_head_asks_once_at_the_bound", func(t *testing.T) {
+		const outage = 5 * time.Minute
+		hy := &fakeHygiene{}
+		r, run := carriedRig(t, nil, false, headSecond, nil, func(r *mergeRig) {
+			r.hygiene = hy
+			r.cfg.Projects[0].Gate.NetworkOutage = config.Duration(outage)
+		})
+		hy.setErr(errForgeNet)
+		r.f.answer(headed(pendingPR(), headSecond))
+		began := r.clk.Now()
+		r.headSeen(projAlpha, headBranch)
+		asked := func() bool { return r.task("a1").State == model.TaskNeedsOwner }
+		for range 20 {
+			r.drained()
+			if asked() {
+				break
+			}
+			if _, armed := r.timers("a1")[TimerHeadRetry]; armed {
+				r.nextHeadRetry()
+			} else {
+				r.advance(ReconcileEvery)
+			}
+		}
+		if !asked() {
+			t.Fatalf("not asked %s into the outage, want the question at the %s bound", r.clk.Now().Sub(began), outage)
+		}
+		if got := r.clk.Now().Sub(began); got != outage {
+			t.Errorf("asked %s into the outage, want at the %s bound", got, outage)
+		}
+		for range 3 {
+			r.advance(ReconcileEvery)
+			r.drained()
+		}
+		if got := r.questionsOf("a1"); got != 1 {
+			t.Errorf("open questions = %d, want 1", got)
+		}
+		if got := r.toldOfHead(run); got != 1 {
+			t.Errorf("head nudges = %d, want 1", got)
 		}
 	})
 
