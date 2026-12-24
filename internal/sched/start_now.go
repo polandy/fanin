@@ -48,14 +48,15 @@ func (s *Scheduler) fillStartNow(ctx context.Context, p config.Project) error {
 // startNowTask returns the first ready start now task, in lane order, that no picker, backoff, quota wait or hold
 // keeps back.
 func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	now, err := s.d.Store.StartNowTasks(ctx, p.Name)
+	now, err := s.startNows(ctx)
+	if err != nil || len(now) == 0 {
+		return model.Task{}, false, err
+	}
+	v, err := s.view(ctx, p)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the start now tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
-	if len(now) == 0 {
-		return model.Task{}, false, nil
-	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}

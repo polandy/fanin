@@ -89,6 +89,15 @@ itself and the next step waits for an outside wake. A check that runs on every s
 transition: `hold_passed` of an expedited task under a ci hold is looked up first, and a recorded pass writes nothing
 (SQ-51).
 
+A step reads the tasks of a project once, whoever asks (SQ-52). `Scheduler.view` keeps the project's tasks and the
+runs of its unfinished ones together with the `Store.WriteCount()` taken before the read, and answers from memory
+while the count stands; the slots of the ended tasks (`loadOf`) and the start now tasks (one read for all projects)
+are kept the same way. Any counted commit, of the loop or of another goroutine, drops them all: the next reader reads
+again, also within the same step. The count moves right after the commit and `Store.Changed` after the count, so a
+step that ran between the two is followed by one that sees the write. A failed read keeps nothing. A kept view is
+read-only: a caller that sorts or changes tasks works on a copy (`Store.ReadyOf` returns one). Only the loop goroutine
+uses the kept reads; a background read, such as the clash listing through `openPRs`, reads the store itself.
+
 A store read or write that fails is logged as `sched: step failed, retrying` and retried after `RetryAfter` (30 s,
 on the injected clock). The failed write changes nothing, so a run is never ended because the store refused a
 write. The retry also runs the reconciliation pass, so a step cut off by the failure (a lost lease, a missed
