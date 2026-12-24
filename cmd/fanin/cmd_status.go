@@ -78,8 +78,8 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 	return nil
 }
 
-// hostLines names each probed remote worker host with its state and, when it is not up, the cause and the live runs
-// whose status is unknown for it (SCENARIOS RH-30, RH-31).
+// hostLines names each probed remote worker host with its state, its note when it has one and, when it is not up, the
+// cause and the live runs whose status is unknown for it (SCENARIOS RH-30, RH-31, RH-42).
 func hostLines(hosts []wire.Host) []string {
 	var out []string
 	for _, h := range hosts {
@@ -89,6 +89,9 @@ func hostLines(hosts []wire.Host) []string {
 		line := "host " + h.Name + fieldSpacer + h.State
 		if h.StateSince != nil {
 			line += " since " + h.StateSince.UTC().Format(time.RFC3339)
+		}
+		if h.StateNote != "" {
+			line += " (" + oneLine(h.StateNote) + ")"
 		}
 		if h.StateCause != "" {
 			line += ": " + oneLine(h.StateCause)

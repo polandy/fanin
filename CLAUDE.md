@@ -38,6 +38,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Doc comments on every exported symbol; comments short, about the code as it is now.
 - External processes only through `runtime.Runner`; time only through the injected `Clock`; file writes are atomic.
 - Config: YAML, `KnownFields(true)`, validated against the embedded JSON Schema; unknown keys are an error.
+- A change to what the host's `fanin` sends, accepts or is called with raises `faninmcp.Protocol`; one that breaks an older host, or a guard check that needs new host code, also raises `faninmcp.MinProtocol` and is named in the PR description.
 
 ## Tests
 
@@ -48,6 +49,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Fixture paths use `t.TempDir()` or a neutral root such as `/srv/...`, never a path under `/home`: the private-data
   check scans every branch's history.
 - Failure paths are required for gate, sched, store, hook, owner and every adapter.
+- One test of internal/sched: `make test-sched RUN=<regex>` (no `-race`); which file does what:
+  `docs/dev/spec/sched-files.md`.
 
 ## Hard limits for workers in this repo
 

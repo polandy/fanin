@@ -258,8 +258,9 @@ restart-only: a reload that changes them is named in the answer and keeps the ol
 stay live.
 
 `fanind` probes such a host every 30 s over ssh with `<fanin_path> host-probe` and shows its state in `fanin status`
-and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (install `fanind`'s own `fanin` build at
-`fanin_path`). No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
+and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (the host's `fanin` speaks no protocol
+number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The build versions need not be equal: an `up`
+host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 ```yaml
 forges:

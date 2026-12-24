@@ -70,3 +70,33 @@ func TestRH30HostsCarryTheProbedState(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS RH-42: an up host carries its note, no cause and keeps its workers; another state has no note.
+func TestRH42HostsCarryTheNote(t *testing.T) {
+	const note = "other build 1.3.0"
+	for _, c := range []struct {
+		name    string
+		health  model.HostHealth
+		note    string
+		workers int
+	}{
+		{"an_up_host_with_a_note", model.HostHealth{State: model.HostUp, Note: note, Since: t0}, note, 1},
+		{"a_host_that_is_not_up", model.HostHealth{State: model.HostTunnelDown, Cause: "refused", Since: t0}, "", 0},
+	} {
+		t.Run("RH-42_"+c.name, func(t *testing.T) {
+			hc := newFakeHC()
+			hc.answers[lsLocal] = `{"terminals":[]}`
+			hc.answers[lsBox] = `{"terminals":[{"address":"b1","agent":"claude-code","name":"p-2-r1","state":"live","status":"working"}]}`
+			f := newFleet(t, config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox}}}, hc, clock.NewManual(t0))
+			f.deps.Health = func(host string) (model.HostHealth, bool) { return c.health, host == hostBox }
+			hosts, err := f.Hosts(context.Background())
+			if err != nil {
+				t.Fatalf("Hosts: %v", err)
+			}
+			got := hosts[1]
+			if got.StateNote != c.note || (c.note != "" && got.StateCause != "") || len(got.Workers) != c.workers {
+				t.Errorf("box = %+v, want note %q and %d workers", got, c.note, c.workers)
+			}
+		})
+	}
+}

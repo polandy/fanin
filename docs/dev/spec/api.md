@@ -223,6 +223,7 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `last_seen` | the later of the fleet's own `last_seen` and the daemon's last snapshot that read the host | the host was never read since the daemon started |
 | `state` | the health probe of a remote worker host: `up`, `tunnel_down`, `unreachable` or `version_mismatch` ([remote hosts](remote-hosts.md#health-rh-28-to-rh-31), RH-30) | the daemon does not probe the host |
 | `state_cause` | why the probe finds the host not `up` | the host is `up` or not probed |
+| `state_note` | `other build <version>` of an `up` host whose build is not `fanind`'s (RH-42) | the host is not `up`, runs the same build or is not probed |
 | `state_since` | when `state` last changed | the host is not probed |
 
 - An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
