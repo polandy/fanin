@@ -116,3 +116,48 @@ func TestLD21HostPathsNeedARestart(t *testing.T) {
 		})
 	}
 }
+
+// see SCENARIOS LD-21: after host_paths is resolved no two projects have one clone, a clone or worktree dir inside
+// the other's clone, or the same worktree names on one host.
+func TestLD21NoTwoProjectsShareTheDirsOfAHost(t *testing.T) {
+	const (
+		onLocal  = "hosts: [local]\n"
+		onB      = "hosts: [host-b]\n"
+		localIs  = onLocal + "host_paths:\n  local:\n"
+		ownTrees = "worktree_dir: " + hpDir + "\n"
+	)
+	delta := func(extra string) string { return strings.Replace(ldGammaYAML, hpOwn, "/srv/delta", 1) + extra }
+	for _, tc := range []struct {
+		name, gamma, delta string
+		host               string
+	}{
+		{"LD-21_the_clone_of_another_project_on_this_host", onLocal, localIs + "    path: /srv/gamma\n", HostLocal},
+		{"LD-21_the_clone_of_another_project_on_a_worker_host", onB, onB + "host_paths:\n  host-b:\n    path: /srv/gamma\n", hostB},
+		{"LD-21_a_clone_inside_another_projects_clone", onLocal, localIs + "    path: /srv/gamma/sub\n", HostLocal},
+		{"LD-21_a_clone_around_another_projects_clone", onLocal, localIs + "    path: /srv\n", HostLocal},
+		{"LD-21_a_worktree_dir_inside_another_projects_clone", onLocal, localIs + "    worktree_dir: /srv/gamma/trees\n", HostLocal},
+		{"LD-21_the_worktree_names_of_another_project", ownTrees + onLocal,
+			localIs + "    path: /data/gamma\n    worktree_dir: " + hpDir + "\n", HostLocal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := gammaTree(tc.gamma)
+			files["projects/delta.yaml"] = delta(tc.delta)
+			wantLoadError(t, files, ruleHostPathsApart, "delta", "gamma", "host "+tc.host)
+		})
+	}
+	for name, d := range map[string]string{
+		"LD-21_a_shared_worktree_dir_with_two_clones_loads": localIs + "    worktree_dir: " + hpDir + "\n",
+		"LD-21_without_host_paths_nothing_new_is_refused":   onLocal + ownTrees,
+	} {
+		t.Run(name, func(t *testing.T) {
+			files := gammaTree(ownTrees + onLocal)
+			files["projects/delta.yaml"] = delta(d)
+			mustLoad(t, files)
+		})
+	}
+	t.Run("LD-21_two_projects_without_host_paths_in_one_clone_load_as_before", func(t *testing.T) {
+		files := gammaTree(onLocal)
+		files["projects/delta.yaml"] = ldGammaYAML + onLocal
+		mustLoad(t, files)
+	})
+}
