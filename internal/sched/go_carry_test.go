@@ -334,6 +334,68 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 }
 
 // see SCENARIOS MG-43
+func TestGoCoversOnlyWhatItWasAskedFor(t *testing.T) {
+	const list = ".fanin/owner-paths"
+	// listed has the gate read the owner-path list, whose content is body.
+	listed := func(g *goRig, body string) {
+		g.f.mu.Lock()
+		defer g.f.mu.Unlock()
+		g.f.contents = map[string]string{list: body}
+	}
+	ownerRig := func(t *testing.T, body string) *goRig {
+		g := newGoRig(t)
+		g.gates = &fakeGates{forge: g.f, guard: []string{guardedMakefile}, ownerList: list}
+		listed(g, body)
+		return g
+	}
+
+	t.Run("MG-43_an_owner_path_the_base_added_after_the_go_ends_it_and_asks_again", func(t *testing.T) {
+		g := ownerRig(t, "docs/other.md\n").asked()
+		listed(g, "docs/other.md\n"+guardedMakefile+"\n")
+		g.base.moves(goH0)
+		g.answerGo()
+		g.asksAgainFor(goM1, "did not cover: changes owner paths: "+guardedMakefile)
+	})
+
+	t.Run("MG-43_a_loosening_that_is_new_on_a_listed_path_ends_the_go_and_asks_again", func(t *testing.T) {
+		g := ownerRig(t, guardedMakefile+"\n")
+		patches := g.f.patches
+		g.f.patches = nil
+		g.asked()
+		g.f.mu.Lock()
+		g.f.patches = patches
+		g.f.mu.Unlock()
+		g.base.moves(goH0)
+		g.answerGo()
+		g.asksAgainFor(goM1, "did not cover: guarded file "+guardedMakefile)
+	})
+
+	t.Run("MG-43_a_finding_after_a_restart_that_forgot_what_was_asked_ends_the_go", func(t *testing.T) {
+		g := newGoRig(t).asked()
+		g.stop()
+		g.reopen()
+		g.withOwner()
+		g.start()
+		g.base.moves(goH0)
+		g.answerGo()
+		g.asksAgainFor(goM1, "no record of what it covered")
+	})
+
+	t.Run("MG-43_a_go_on_the_same_owner_path_and_loosening_is_carried", func(t *testing.T) {
+		g := ownerRig(t, guardedMakefile+"\n").asked()
+		g.base.moves(goH0, goM1)
+		g.answerGo()
+		g.step(g.taskIn("a1", model.TaskDone))
+		if diff := cmp.Diff([]string{goM2}, g.m.boundHeads()); diff != "" {
+			t.Errorf("merged heads (-want +got):\n%s", diff)
+		}
+		if n := len(g.events("a1", model.EventQuestionAsked)); n != 1 {
+			t.Errorf("questions asked = %d, want 1", n)
+		}
+	})
+}
+
+// see SCENARIOS MG-43
 func TestGoCarriedAcrossPureCatchUps(t *testing.T) {
 	merged := func(t *testing.T, g *goRig, head string, carried ...string) {
 		t.Helper()

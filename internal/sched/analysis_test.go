@@ -139,6 +139,8 @@ func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
 	offLoop("Forge.Patches")
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.patches, nil
 }
 
