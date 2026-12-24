@@ -137,11 +137,10 @@ func (n taskNames) add(source, branch string, pr int) bool {
 	return branch != "" || pr > 0
 }
 
-// namesOf collects the names of t from all their sources: the task, its open local branches, each run and its result,
-// each report event, also of a late or overwritten report, and each head the owner was asked to adopt. It is false when
-// a report's PR or branch is not stored (SCENARIOS SC-51, SC-53).
-func namesOf(t model.Task, runs []model.Run, evs []model.Event, open []model.Resource) (taskNames, bool) {
-	names := taskNames{branches: map[string]string{}, prs: map[int]bool{}}
+// rowNames collects the names of t from its rows: the task, its open local branches, each run and its result; results
+// are the runs whose result names something.
+func rowNames(t model.Task, runs []model.Run, open []model.Resource) (names taskNames, results map[model.RunID]bool) {
+	names = taskNames{branches: map[string]string{}, prs: map[int]bool{}}
 	names.add("task", t.Branch, t.PR)
 	for _, r := range open {
 		if r.TaskID == t.ID && r.Kind == model.ResourceLocalBranch {
@@ -149,13 +148,21 @@ func namesOf(t model.Task, runs []model.Run, evs []model.Event, open []model.Res
 			names.add("local branch", branch, 0)
 		}
 	}
-	results := map[model.RunID]bool{}
+	results = map[model.RunID]bool{}
 	for _, r := range runs {
 		names.add("run", r.Branch, 0)
 		if r.Result != nil {
 			results[r.ID] = names.add("result", r.Result.Branch, r.Result.PR)
 		}
 	}
+	return names, results
+}
+
+// namesOf collects the names of t from all their sources: its rows, each report event, also of a late or overwritten
+// report, and each head the owner was asked to adopt. It is false when a report's PR or branch is not stored (SCENARIOS
+// SC-51, SC-53).
+func namesOf(t model.Task, runs []model.Run, evs []model.Event, open []model.Resource) (taskNames, bool) {
+	names, results := rowNames(t, runs, open)
 	// refused runs were sent back for the PR description; unnamed ones have a report event written before its attrs.
 	named, refused, unnamed := map[model.RunID]bool{}, map[model.RunID]bool{}, map[model.RunID]bool{}
 	for _, ev := range evs {

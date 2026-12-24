@@ -194,6 +194,9 @@ func TestSerialOptimisticWiden(t *testing.T) {
 // otherPR is a PR of b1 besides prNumber; no test gates it.
 const otherPR = prNumber + 1
 
+// blockedOnKey is a report that names neither a PR nor a branch.
+var blockedOnKey = model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"}
+
 // headViews answers PRView with the head branch of each PR; one without a head fails.
 type headViews map[int]string
 
@@ -246,7 +249,6 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 		r.until(r.taskIn("b1", model.TaskNeedsOwner))
 		r.drained()
 	}
-	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"}
 	noAttrs := func(r *mergeRig) {
 		r.sql(`UPDATE events SET attrs = '' WHERE detail = '` + string(model.ResultDonePR) + `'`)
 	}
@@ -273,7 +275,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 		{"SC-51_a_foreign_pr_a_later_report_replaced_is_unreadable", oldBranch, own,
 			func(r *mergeRig, run model.Run) {
 				asked(r, run)
-				r.report(run, blocked)
+				r.report(run, blockedOnKey)
 			}, false},
 		{"SC-51_a_late_done_pr_on_another_head_is_unreadable", headBranch, headViews{prNumber: headBranch, otherPR: oldBranch},
 			func(r *mergeRig, run model.Run) {
@@ -292,7 +294,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 		{"SC-51_an_old_report_event_without_its_pr_that_was_replaced_is_unreadable", oldBranch, headViews{},
 			func(r *mergeRig, run model.Run) {
 				asked(r, run)
-				r.report(run, blocked)
+				r.report(run, blockedOnKey)
 				noAttrs(r)
 			}, false},
 		{"SC-51_a_repeated_report_event_without_a_pr_widens", headBranch, own,
@@ -375,7 +377,7 @@ func TestScopeHolderNamedOnAnotherBranchSC53(t *testing.T) {
 		{"SC-53_a_commit_on_another_branch", headBranch, own, say(named(model.ResultCommitted, 0)), false},
 		{"SC-53_a_push_a_later_report_replaced", headBranch, own, func(r *mergeRig, run model.Run) {
 			say(named(model.ResultPushed, 0))(r, run)
-			r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"})
+			r.report(run, blockedOnKey)
 		}, false},
 		{"SC-53_a_run_recorded_on_another_branch", headBranch, own, func(r *mergeRig, _ model.Run) {
 			r.sql(`UPDATE runs SET branch = '` + other + `' WHERE task_id = 'b1'`)
