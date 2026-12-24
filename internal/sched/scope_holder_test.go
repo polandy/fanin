@@ -227,13 +227,11 @@ func (h *readHook) BranchFiles(ctx context.Context, p config.Project, tree, bran
 
 // see SCENARIOS SC-51
 func TestScopeHolderReportedPRSC51(t *testing.T) {
-	gated := func(r *mergeRig, run model.Run) {
-		r.reportPR(run, prNumber)
-		r.until(r.taskIn("b1", model.TaskGating))
-	}
+	// asked ends in the owner's hands for a foreign head and, as the rig gives a pending gate no waits, for an own one.
 	asked := func(r *mergeRig, run model.Run) {
 		r.reportPR(run, prNumber)
 		r.until(r.taskIn("b1", model.TaskNeedsOwner))
+		r.drained()
 	}
 	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"}
 	noAttrs := func(r *mergeRig) {
@@ -254,11 +252,11 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 		act    func(r *mergeRig, run model.Run)
 		widens bool
 	}{
-		{"SC-51_a_pr_on_the_branch_of_the_holder_widens", headBranch, own, gated, true},
+		{"SC-51_a_pr_on_the_branch_of_the_holder_widens", headBranch, own, asked, true},
 		{"SC-51_a_pr_on_a_foreign_head_is_unreadable", oldBranch, own, asked, false},
-		{"SC-51_a_pr_whose_head_the_forge_does_not_answer_is_unreadable", headBranch, headViews{}, gated, false},
-		{"SC-51_a_pr_of_a_fork_is_unreadable", headBranch, forkViews{own}, gated, false},
-		{"SC-51_no_pr_reader_is_unreadable", headBranch, nil, gated, false},
+		{"SC-51_a_pr_whose_head_the_forge_does_not_answer_is_unreadable", headBranch, headViews{}, asked, false},
+		{"SC-51_a_pr_of_a_fork_is_unreadable", headBranch, forkViews{own}, asked, false},
+		{"SC-51_no_pr_reader_is_unreadable", headBranch, nil, asked, false},
 		{"SC-51_a_foreign_pr_a_later_report_replaced_is_unreadable", oldBranch, own,
 			func(r *mergeRig, run model.Run) {
 				asked(r, run)
@@ -266,7 +264,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 			}, false},
 		{"SC-51_a_late_done_pr_on_another_head_is_unreadable", headBranch, headViews{prNumber: headBranch, otherPR: oldBranch},
 			func(r *mergeRig, run model.Run) {
-				gated(r, run)
+				asked(r, run)
 				rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
 				err := rep.Report(r.t.Context(), run.ID, string(run.Token), model.Result{Kind: model.ResultDonePR, PR: otherPR})
 				if !errors.Is(err, report.ErrResultStands) {
@@ -275,7 +273,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 			}, false},
 		{"SC-51_an_old_report_event_without_its_pr_takes_the_result_of_the_run", headBranch, own,
 			func(r *mergeRig, run model.Run) {
-				gated(r, run)
+				asked(r, run)
 				noAttrs(r)
 			}, true},
 		{"SC-51_an_old_report_event_without_its_pr_that_was_replaced_is_unreadable", oldBranch, headViews{},
@@ -286,7 +284,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 			}, false},
 		{"SC-51_a_repeated_report_event_without_a_pr_widens", headBranch, own,
 			func(r *mergeRig, run model.Run) {
-				gated(r, run)
+				asked(r, run)
 				event(r, model.Event{Type: model.EventResultReported, Project: projAlpha, TaskID: "b1", RunID: run.ID,
 					Detail: string(model.ResultDonePR)})
 			}, true},
@@ -299,7 +297,7 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 			func(r *mergeRig, run model.Run) {
 				event(r, model.Event{Type: model.EventProgress, Project: projAlpha, TaskID: "b1", RunID: run.ID,
 					Detail: "refused", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}})
-				gated(r, run)
+				asked(r, run)
 			}, true},
 	}
 	for _, tc := range cases {
