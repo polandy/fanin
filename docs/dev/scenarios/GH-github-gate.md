@@ -303,10 +303,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
 
 **GH-35**
-- Given: a gate step (the head read, PR hygiene, the changed-files read) fails with `forge.ErrRateLimited`.
+- Given: any scheduler step that reads the forge (building the gate target, the head read, PR hygiene, the scope post
+  and file reads, the changed-files read) fails with `forge.ErrRateLimited`.
 - Then: the task keeps its state and no owner question opens. A `forge_rate_limited` event names the wait ("forge
-  rate limited until HH:MM UTC"), and the head is read again through the injected clock at the reset plus
-  `gate.RateLimitMargin` (`head_retry` timer). The gate's own status and files reads wait as GH-94 says. The wait counts no read toward `gate.MaxReadErrors`. An auth failure still asks the owner.
+  rate limited until HH:MM UTC"), and the step starts again through the injected clock at the reset plus
+  `gate.RateLimitMargin` (GH-104). The gate's own status and files reads wait as GH-94 says. The wait counts no read
+  toward `gate.MaxReadErrors`. An auth failure still asks the owner.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/sched/rate_limit_test.go`. Mark: CHANGES.
 
 **GH-36**
@@ -925,4 +927,20 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   read, no used-up resource or a reset not after now logs one warning and waits the default, not known. `retry-after`
   and secondary limits stay guessed and cut to `forge.RateLimitMaxWait`.
 - Source: owner task fanin-1308. Test: `internal/forge/github/ratelimit_test.go`, `internal/forge/ratelimit_test.go`.
+  Mark: NEW.
+
+**GH-104**
+- Given: a scheduler step fails on a forge rate limit, also inside the gate target (verify statuses, required checks).
+- Then: no owner question. The timer is `gate_retry` for a `gating` task, `head_retry` for a `running` task whose run
+  reported `done_pr` or `blocked`, none for a run that has not reported. A `blocked` report is weighed after the reset,
+  never twice. A widened scope is posted again before the gate reads. A store error while picking the timer is
+  returned, not asked. The gate's spent resets still ask once (GH-94).
+- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/rate_limit_test.go`.
+  Mark: NEW.
+
+**GH-105**
+- Given: the re-gate of a merge, or the PR read of a merge resumed after a restart, hits a rate limit.
+- Then: no owner question and the go stands: the PR merges after the reset. A resumed merge whose PR is already merged
+  ends through the merge path and runs the post-merge hook once.
+- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/merge_queue_test.go`.
   Mark: NEW.

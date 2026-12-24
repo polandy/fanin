@@ -66,6 +66,8 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	delete(s.policyRefused, id)
 	s.forgetMoves(id)
 	delete(s.scopeChecked, id)
+	delete(s.scopeOwed, id)
+	delete(s.resumeOwed, id)
 	delete(s.mergeErr, id)
 	delete(s.reviewed, id)
 	delete(s.reviewFails, id)

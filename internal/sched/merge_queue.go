@@ -31,6 +31,8 @@ type MergeQueue struct {
 	movedRounds   map[model.TaskID]int // consecutive merges the forge refused for a moved head (MG-36)
 	// syncs is each task's base sync that the forge accepted and whose new head is not judged yet (MG-37).
 	syncs map[model.TaskID]ownSync
+	// resumeOwed are the resumed merges a rate limit interrupted before their PR was read (GH-105).
+	resumeOwed map[model.TaskID]mergeJob
 }
 
 // mergeHost is what MergeQueue calls outside itself: leases, store transitions, the gate, runs, notes and the
@@ -106,7 +108,8 @@ type mergeHost interface {
 func newMergeQueue(d *Deps, host mergeHost) MergeQueue {
 	return MergeQueue{d: d, host: host, goAgain: map[model.TaskID]bool{}, readyHead: map[model.TaskID]string{},
 		goHead: map[model.TaskID]string{}, mergeErr: map[model.TaskID]bool{}, policyRefused: map[model.TaskID]string{},
-		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{}}
+		movedRounds: map[model.TaskID]int{}, syncs: map[model.TaskID]ownSync{},
+		resumeOwed: map[model.TaskID]mergeJob{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

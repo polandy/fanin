@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 )
@@ -33,6 +34,9 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 			return mergeEnd{pending: true}, "", true
 		}
 		return mergeEnd{red: &res}, "", true
+	}
+	if _, limited := forge.RateLimitUntil(err); limited {
+		return mergeEnd{pending: true}, "", true // the gate read defers, the merge follows the green
 	}
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }

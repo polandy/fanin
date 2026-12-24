@@ -367,7 +367,7 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 	if !ok {
 		return s.ungated(ctx, p, task, runs)
 	}
-	return s.gateTurn(ctx, p, run, pr)
+	return s.gateOwed(ctx, p, run, pr)
 }
 
 // gatedPR is the latest run and the PR of a task whose runs reported a done_pr: the task's own PR, which each gate

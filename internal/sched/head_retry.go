@@ -16,7 +16,7 @@ import (
 // headUnreadable reads the head again after a doubling gate.RetryInterval while the error is transient, at most
 // gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-28).
 func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
-	if deferred, derr := s.host.deferRateLimit(ctx, p, run, ref, err); deferred {
+	if deferred, derr := s.host.deferForge(ctx, p, run, ref, err); deferred {
 		return derr
 	}
 	if forge.Transient(err) || errors.Is(err, errHeadBehind) {
@@ -67,6 +67,9 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 			return s.checkHead(ctx, p, cur, pr)
 		}
 	}
+	if took, err := s.weighDeferred(ctx, p, task, run); took || err != nil {
+		return err
+	}
 	if run.State != model.RunReported || !holdsPR(run) {
 		delete(s.headReads, t.TaskID)
 		delete(s.host.hygieneOutages(), t.TaskID)
@@ -78,7 +81,7 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 // filesUnreadable re-gates after a doubling gate.RetryInterval while the changed-files read fails transiently, at
 // most gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-29).
 func (s *GateControl) filesUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
-	if deferred, derr := s.host.deferRateLimit(ctx, p, run, ref, err); deferred {
+	if deferred, derr := s.host.deferForge(ctx, p, run, ref, err); deferred {
 		return derr
 	}
 	s.filesReads[run.TaskID]++

@@ -59,6 +59,7 @@ type Scheduler struct {
 	stuckReads   map[model.TaskID]bool
 	heads        headState
 	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
+	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-104)
 	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	descReview   map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).
@@ -127,7 +128,7 @@ func New(d Deps) (*Scheduler, error) {
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
-		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
+		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, scopeOwed: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},

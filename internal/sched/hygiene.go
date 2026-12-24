@@ -61,7 +61,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && !nudged {
 					err = s.scopeOrGate(ctx, p, run, task, pr, next)
 				}
-			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {
+			} else if deferred, derr := s.deferForge(ctx, p, run, ref, err); deferred {
 				err = derr
 			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
 				err = rerr

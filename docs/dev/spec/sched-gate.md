@@ -204,6 +204,24 @@ head without a review that fanin has not reviewed starts fanin's review as the g
 the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
 
+A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-104). The task
+and run are read anew to pick the timer:
+
+- task `gating`: `gate_retry`, the gate reads again;
+- task `running`, its run reported `done_pr` or `blocked`: `head_retry`;
+- task `running`, run not reported: no timer, only the event, since the next report reads the forge anyway;
+- any other state: nothing is deferred and the owner is asked.
+
+On `head_retry` a `done_pr` run has its head read again. A `blocked` run is weighed against the scope again only when
+the task's newest `forge_rate_limited` event is newer than its newest `result_reported`; otherwise the timer is
+dropped. A widened scope that could not be posted on a `gating` task is posted on the `gate_retry` before the gate
+reads, and the gate reads at once after it (the mark is loop state: after a restart the gate reads the old status).
+
+A merge whose re-gate or restart check hits a limit stays pending: the gate reads and defers, and the merge follows
+its green, the go still standing. A merge resumed after a restart whose PR could not be read runs again on the
+`gate_retry` instead of a gate read (GH-105): the PR may be merged already, which no gate read turns green, and the
+post-merge hook still runs once. That mark is loop state too.
+
 ## PR head trigger (GH-39 to GH-43)
 
 The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is

@@ -70,6 +70,7 @@ type mergeEnd struct {
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green
+	resume  bool   // with pending: the resumed merge runs again instead (GH-105)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
 	carry   string // the moved head the go still covers (MG-33)

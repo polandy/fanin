@@ -6,6 +6,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 )
@@ -19,6 +20,12 @@ func (s *Scheduler) askOwnerErr(ctx context.Context, p config.Project, run model
 	detail string) error {
 	if s.readCancelled(ctx, p, run, err) {
 		return nil
+	}
+	// The gate's spent rate limit resets still ask once (GH-94).
+	if !errors.Is(err, gate.ErrUnreachable) {
+		if deferred, derr := s.deferAsk(ctx, p, run, err); deferred {
+			return derr
+		}
 	}
 	if forge.Transient(err) {
 		cause = model.StopTransient

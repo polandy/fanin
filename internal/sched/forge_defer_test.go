@@ -24,7 +24,7 @@ const (
 )
 
 var (
-	scopedPaths = []string{"internal/scope/"}
+	scopedPaths = []string{scopeDir}
 	blockedRes  = model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which way?"}
 	resetDue    = epoch.Add(resetIn + gate.RateLimitMargin)
 )
@@ -393,7 +393,7 @@ func TestForgeDeferGateTarget(t *testing.T) {
 		"required_checks_read": "read the required checks of acme/alpha main: %w",
 	} {
 		t.Run("GH-104_a_limit_while_building_the_gate_target_waits/"+name, func(t *testing.T) {
-			r := prRig(t, mergeConfig(), pendingPR(), greenPR())
+			r := prRig(t, outageConfig(), pendingPR(), greenPR())
 			gates := &fakeGates{forge: r.f}
 			r.gates = gates
 			r.start()
@@ -412,6 +412,9 @@ func TestForgeDeferGateTarget(t *testing.T) {
 			r.noBackground()
 			gates.err = nil
 			r.advance(resetDue.Sub(r.clk.Now()))
+			if !r.nextTimer(gate.TimerSettle) {
+				t.Fatalf("task state = %s before the settle read", r.task("a1").State)
+			}
 			r.until(r.hasEvent("a1", model.EventGateVerdict))
 			if got := r.task("a1").State; got == model.TaskNeedsOwner {
 				t.Errorf("task state = %s, want the gate to go on", got)
@@ -428,6 +431,8 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 		r.gates = gates
 		r.start()
 		r.ready("a1", prNumber)
+		r.dropReadyHead("a1") // the merge then re-gates
+		r.restart()
 		r.noBackground()
 		gates.err = limited(resetIn)
 		r.goMerge("a1")
@@ -452,7 +457,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 		after forge.PR
 		want  []string
 	}{
-		{"open", greenPR(), []string{merged42, merged42, hooked42}},
+		{"still_open", greenPR(), []string{merged42, merged42, hooked42}},
 		{"already_merged", mergedPR(), []string{merged42, hooked42}},
 	} {
 		t.Run("GH-105_a_limited_read_of_a_resumed_merge_keeps_it/"+tc.name, func(t *testing.T) {
@@ -462,8 +467,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 			m := &blockingMerger{log: r.log, f: r.f, after: tc.after, in: make(chan struct{}, 1)}
 			r.merger = m
 			r.start()
-			r.ready("a1", prNumber)
-			r.goMerge("a1")
+			r.report(r.startPR("a1", ""), donePR)
 			r.await(m.in)
 			r.stop()
 			gates.err = limited(resetIn)

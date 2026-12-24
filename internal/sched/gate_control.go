@@ -68,7 +68,7 @@ type gateHost interface {
 	closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error
 	committed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
-	deferRateLimit(ctx context.Context, p config.Project, run model.Run, ref string,
+	deferForge(ctx context.Context, p config.Project, run model.Run, ref string,
 		err error) (bool, error)
 	disputed(ctx context.Context, run model.Run, l []model.Blocker) (bool, error)
 	effortOpts(ctx context.Context, p config.Project, run model.Run) ([]nudgeOpt, error)
@@ -122,6 +122,8 @@ type gateHost interface {
 	quotaDefersAgent(ctx context.Context, p config.Project, id model.TaskID) (bool, error)
 	quotaLimited(ctx context.Context, project string, id model.TaskID, runID model.RunID,
 		notice string) (time.Time, error)
+	scopeBlocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
+		res model.Result) (bool, error)
 	rateHeld(ctx context.Context, p config.Project, run model.Run, kind string) (bool, error)
 	ready(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	rearm(ctx context.Context, t store.Timer, due time.Time,

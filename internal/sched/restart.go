@@ -197,6 +197,9 @@ func (s *Reconciler) mergedBefore(ctx context.Context, j mergeJob, fixFor string
 		pr, err = r.PR(ctx, target.Repo, target.Number)
 	}
 	if err != nil {
+		if _, limited := forge.RateLimitUntil(err); limited {
+			return mergeEnd{pending: true, resume: true}, true
+		}
 		return mergeEnd{owner: fmt.Sprintf("%s%s: merge state unreadable after a restart: %v", MergeErrorDetail,
 			j.ref(), err)}, true
 	}
