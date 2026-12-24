@@ -80,7 +80,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
-| `place.go` | Asks the placement for the host of a start, before its pick and before its run | `place_test.go` |
+| `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
 | `place_spread.go` | Spreads the new tasks of a project over its hosts by their live workers | `place_spread_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
