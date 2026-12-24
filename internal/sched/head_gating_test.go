@@ -1,0 +1,140 @@
+package sched
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/polandy/fanin/internal/model"
+)
+
+// carriedGate is a carriedRig whose task gates on head2, whose files are inside the scope, while the fresh run works on;
+// files are those of any other head.
+func carriedGate(t *testing.T, files []string, opts ...func(*mergeRig)) (*mergeRig, *fakeScopes, model.Run) {
+	t.Helper()
+	open := newStepHold()
+	close(open.entered)
+	var sc *fakeScopes
+	r, run := carriedRig(t, files, true, headSecond, nil, append(opts, func(r *mergeRig) {
+		sc = r.scopes.(*fakeScopes)
+		r.scopes = heldScopes{fakeScopes: sc, hold: open}
+	})...)
+	r.f.answer(headed(pendingPR(), headSecond))
+	r.headSeen(projAlpha, headBranch)
+	r.until(r.taskIn("a1", model.TaskGating))
+	r.drained()
+	if got := r.run(run.ID).State; got != model.RunWorking {
+		t.Fatalf("fresh run = %s, want %s", got, model.RunWorking)
+	}
+	return r, sc, run
+}
+
+// scopedOn reports whether fanin/scope was posted on sha.
+func (f *fakeScopes) scopedOn(sha string) bool {
+	return slices.ContainsFunc(f.posted(), func(c scopeCall) bool { return c.Head == sha })
+}
+
+// see SCENARIOS GH-105
+func TestHeadPushedOnACarriedGate(t *testing.T) {
+	passes := func(r *mergeRig) {
+		for range 3 {
+			r.drained()
+			r.advance(ReconcileEvery)
+		}
+		r.drained()
+	}
+	gate := func(r *mergeRig, run model.Run) {
+		r.onLoop(func(ctx context.Context) {
+			if err := r.s.gateTurn(ctx, r.alpha(), run, prNumber); err != nil {
+				r.t.Errorf("gateTurn = %v, want nil", err)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name string
+		// see brings head3, already on the forge, to the loop.
+		see func(r *mergeRig, run model.Run)
+	}{
+		{"GH-105_a_push_outside_the_scope_asks_and_never_merges", func(r *mergeRig, _ model.Run) {
+			r.headSeen(projAlpha, headBranch)
+		}},
+		{"GH-105_a_push_outside_the_scope_that_a_gate_read_sees_first_asks_and_never_merges", gate},
+		{"GH-105_a_push_outside_the_scope_before_done_pr_asks_and_never_merges", func(r *mergeRig, run model.Run) {
+			r.report(run, donePR)
+			r.until(r.runIn(run.ID, model.RunReported))
+			r.headSeen(projAlpha, headBranch)
+		}},
+		{"GH-105_a_push_outside_the_scope_that_the_merge_reads_first_asks_and_never_merges", func(r *mergeRig, _ model.Run) {
+			r.onLoop(func(ctx context.Context) {
+				if err := r.s.startMerge(ctx, r.alpha(), "a1", true); err != nil {
+					r.t.Errorf("startMerge = %v, want nil", err)
+				}
+			})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, sc, run := carriedGate(t, plainFiles)
+			r.f.answer(headed(greenPR(), headThird))
+			tc.see(r, run)
+			passes(r)
+			if !sc.scopedOn(headThird) {
+				t.Error("fanin/scope never posted on head3")
+			}
+			if got := r.task("a1").State; got != model.TaskNeedsOwner {
+				t.Fatalf("task = %s, want %s", got, model.TaskNeedsOwner)
+			}
+			if q := r.scopeQuestion("a1"); !slices.Equal(q.WidenPaths, plainFiles) {
+				t.Errorf("widen_paths = %q, want %q", q.WidenPaths, plainFiles)
+			}
+			if got := r.startsAt(headThird); got != 0 {
+				t.Errorf("gate starts on head3 = %d, want none", got)
+			}
+		})
+	}
+
+	t.Run("GH-105_a_push_inside_the_scope_is_checked_reports_the_run_and_merges", func(t *testing.T) {
+		r, sc, run := carriedGate(t, nil)
+		r.f.answer(headed(greenPR(), headThird))
+		r.headSeen(projAlpha, headBranch)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if !sc.scopedOn(headThird) {
+			t.Error("fanin/scope never posted on head3")
+		}
+		if got := r.startsAt(headThird); got != 1 {
+			t.Errorf("gate starts on head3 = %d, want 1", got)
+		}
+		if got := r.run(run.ID).State; got != model.RunSucceeded {
+			t.Errorf("run = %s, want %s", got, model.RunSucceeded)
+		}
+	})
+
+	t.Run("GH-105_a_base_merge_of_fanind_on_the_gating_task_keeps_the_run_at_work", func(t *testing.T) {
+		r, sc, run := carriedGate(t, nil)
+		r.onLoop(func(context.Context) { r.s.madeMerge("a1", headThird) })
+		r.f.answer(headed(pendingPR(), headThird))
+		r.headSeen(projAlpha, headBranch)
+		r.until(func() bool { return r.startsAt(headThird) == 1 })
+		passes(r)
+		if !sc.scopedOn(headThird) {
+			t.Error("fanin/scope never posted on head3")
+		}
+		if got := r.run(run.ID).State; got != model.RunWorking {
+			t.Errorf("run = %s, want %s", got, model.RunWorking)
+		}
+		if got := r.toldOfHead(run); got != 1 {
+			t.Errorf("head nudges = %d, want 1", got)
+		}
+	})
+
+	t.Run("GH-105_a_gate_read_of_a_head_that_went_away_reads_the_gate_again", func(t *testing.T) {
+		r, _, run := carriedGate(t, nil)
+		r.f.answer(headed(greenPR(), headThird), headed(greenPR(), headSecond))
+		gate(r, run)
+		passes(r)
+		r.until(r.taskIn("a1", model.TaskDone))
+		if got := r.startsAt(headThird); got != 0 {
+			t.Errorf("gate starts on head3 = %d, want none", got)
+		}
+	})
+}
