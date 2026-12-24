@@ -66,10 +66,45 @@ type movingBase struct {
 	updateErr error
 	behindErr error
 	updates   []string
+	held      map[string]heldRead
 }
 
-func (b *movingBase) Behind(_ context.Context, _ config.Project, _ int, head string) (int, error) {
+// heldRead is a compare that closes in when it starts and answers once out is closed or its ctx ends.
+type heldRead struct{ in, out chan struct{} }
+
+// started reports whether the held compare is in flight.
+func (h heldRead) started() bool {
+	select {
+	case <-h.in:
+		return true
+	default:
+		return false
+	}
+}
+
+// hold makes the next compare of head wait.
+func (b *movingBase) hold(head string) heldRead {
+	h := heldRead{in: make(chan struct{}), out: make(chan struct{})}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.held = map[string]heldRead{head: h}
+	return h
+}
+
+func (b *movingBase) Behind(ctx context.Context, _ config.Project, _ int, head string) (int, error) {
 	offLoop("BaseSync.Behind")
+	b.mu.Lock()
+	h, wait := b.held[head]
+	delete(b.held, head)
+	b.mu.Unlock()
+	if wait {
+		close(h.in)
+		select {
+		case <-h.out:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.behind[head] {
@@ -546,6 +581,84 @@ func TestGoSettledOnlyByTheLatestStep(t *testing.T) {
 				t.Errorf("caught up head = %q, want none for an overtaken step", got)
 			}
 		})
+	})
+}
+
+// see SCENARIOS MG-43
+func TestGoCheckOvertakenOrCutOff(t *testing.T) {
+	t.Run("MG-43_a_restart_during_the_check_before_a_later_question_still_asks", func(t *testing.T) {
+		g := newGoRig(t).asked()
+		check := g.base.hold("w1")
+		g.f.answer(headed(greenPR(), "w1"))
+		g.advance(ReconcileEvery)
+		g.untilOff(check.started)
+		g.stop()
+		g.reopen()
+		g.withOwner()
+		g.start()
+		g.untilAsked(2)
+		if qs := g.gatedQuestions(); len(qs) != 1 || qs[0].Head != "w1" {
+			t.Errorf("open questions = %+v, want one for head w1", qs)
+		}
+		g.noMerge()
+	})
+
+	t.Run("MG-43_a_newer_gate_turn_without_a_step_of_its_own_voids_the_pending_answer", func(t *testing.T) {
+		g := newGoRig(t).asked()
+		run, check := g.run(RunID("a1", 1)), g.base.hold(goH0)
+		verdicts := len(g.events("a1", model.EventGateVerdict))
+		g.onLoop(func(ctx context.Context) {
+			if err := g.s.askCurrent(ctx, g.alpha(), run, prNumber, goH0, func(context.Context) error {
+				t.Error("the overtaken step asked")
+				return nil
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+		g.untilOff(check.started)
+		g.onLoop(func(ctx context.Context) {
+			g.s.d.BaseSync = nil
+			if err := g.s.gateTurn(ctx, g.alpha(), run, prNumber); err != nil {
+				t.Error(err)
+			}
+		})
+		g.until(func() bool { return len(g.events("a1", model.EventGateVerdict)) > verdicts })
+		close(check.out)
+		g.noBackground()
+	})
+
+	t.Run("MG-43_a_step_that_fails_leaves_the_task_a_gate_wait", func(t *testing.T) {
+		g := newGoRig(t).asked()
+		run := g.run(RunID("a1", 1))
+		g.onLoop(func(ctx context.Context) {
+			if err := g.s.askCurrent(ctx, g.alpha(), run, prNumber, goH0, func(context.Context) error {
+				return errCompare
+			}); err != nil {
+				t.Error(err)
+			}
+		})
+		g.noBackground()
+		g.onLoop(func(context.Context) {
+			if _, waits := g.s.gates["a1"]; !waits {
+				t.Error("a1 has no gate wait, so nothing reads its gate again")
+			}
+		})
+	})
+
+	t.Run("MG-43_a_later_question_gets_a_catch-up_of_its_own", func(t *testing.T) {
+		g := newGoRig(t)
+		g.base.moves(goH0, goM1)
+		g.asked()
+		run := g.run(RunID("a1", 1))
+		g.onLoop(func(ctx context.Context) {
+			if err := g.s.gateTurn(ctx, g.alpha(), run, prNumber); err != nil {
+				t.Error(err)
+			}
+		})
+		g.step(func() bool { qs := g.gatedQuestions(); return len(qs) == 1 && qs[0].Head == goM2 })
+		if diff := cmp.Diff([]string{goH0, goM1}, g.base.updated()); diff != "" {
+			t.Errorf("branch updates (-want +got):\n%s", diff)
+		}
 	})
 }
 

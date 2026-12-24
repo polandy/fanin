@@ -174,7 +174,7 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-33_only_merge_commits_past_the_approved_head_keep_the_go", func(t *testing.T) {
+	t.Run("MG-33_only_merge_commits_past_the_approved_head_count_as_a_base_merge", func(t *testing.T) {
 		for _, tc := range []struct {
 			behind, own string
 			want        bool
