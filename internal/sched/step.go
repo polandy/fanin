@@ -24,12 +24,16 @@ func (s *Scheduler) step(ctx context.Context) {
 	}
 	s.retryAt = time.Time{}
 	var err error
-	s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
+	s.timed(ctx, phaseDeployDrain, func() { err = s.syncDrain(ctx) })
 	if err == nil {
-		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
+		s.timed(ctx, phaseEvents, func() { err = s.readEvents(ctx) })
 	}
+	// The drain is read before the timers: a budget timer must see it on the first step after a restart.
 	if err == nil {
 		s.timed(ctx, phaseDeployDrain, func() { err = s.syncDeployDrain(ctx) })
+	}
+	if err == nil {
+		s.timed(ctx, phaseTimers, func() { err = s.fireTimers(ctx) })
 	}
 	if err == nil && s.deployDrainUntil.IsZero() {
 		s.timed(ctx, phasePauses, func() { err = s.resumeExpired(ctx) })

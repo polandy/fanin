@@ -33,6 +33,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_phase_violations_total` | counter | | task phase changes the transition table does not list, each refused with its write (`model.ErrPhaseTransition`, the failed step's log line names it); counted in the process, so it restarts at 0 (RP-47, RP-49) |
+| `fanin_state_budget_held_total` | counter | `cause` | budget checks that did not count the budget: `drain`, `verify` or `slot` (WD-34); restarts at 0 |
 | `fanin_state_budget_exceeded_total` | counter | `phase` | tasks past a `budgets.state` limit without progress, one per phase and start; counted in the process, so it restarts at 0. The age itself is `fanin_task_state_age_seconds` (WD-28) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
