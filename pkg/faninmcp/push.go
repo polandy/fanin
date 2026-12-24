@@ -19,26 +19,31 @@ var (
 // PushPath is the daemon route that delivers a run's branch and opens or reuses its PR (SCENARIOS RH-35 to RH-37).
 func PushPath(run string) string { return "/api/v1/runs/" + url.PathEscape(run) + "/push" }
 
-// Push is the input of fanin_push and the body of its route: the run's own branch, and the PR text of a first push.
+// Push is the input of fanin_push and the body of its route: the run's own branch, and the PR text.
 type Push struct {
 	Branch string `json:"branch" jsonschema:"this run's own branch, as git branch --show-current names it"`
-	Title  string `json:"title,omitempty" jsonschema:"the PR title when this push opens the PR; empty takes the branch's last commit subject"`
-	Body   string `json:"body,omitempty" jsonschema:"the PR body when this push opens the PR; empty takes the project's PR body"`
+	Title  string `json:"title,omitempty" jsonschema:"the PR title; when this push opens the PR, empty takes the branch's last commit subject; for an open PR it is set only together with body"`
+	Body   string `json:"body,omitempty" jsonschema:"the PR body; when this push opens the PR, empty takes the project's PR body; for an open PR it replaces the whole body, and empty leaves the PR text as it is"`
 }
 
-// PushAnswer is fanind's answer to a push: the pushed head, the PR and whether this push opened it.
+// PushAnswer is fanind's answer to a push: the pushed head, the PR and whether this push opened it or set its text.
 type PushAnswer struct {
 	Pushed string `json:"pushed"`
 	PR     int    `json:"pr"`
 	URL    string `json:"url"`
 	Opened bool   `json:"opened"`
+	// Updated is set when the push set the given text on a PR that was already open (SCENARIOS RH-43).
+	Updated bool `json:"updated"`
 }
 
 // Text renders the answer for the worker.
 func (a PushAnswer) Text() string {
 	how := "reused the open"
-	if a.Opened {
+	switch {
+	case a.Opened:
 		how = "opened the"
+	case a.Updated:
+		how = "set the text of the open"
 	}
 	return fmt.Sprintf("fanind pushed %s and %s PR #%d: %s; report done_pr with pr %d once, later pushes need no report",
 		a.Pushed, how, a.PR, a.URL, a.PR)

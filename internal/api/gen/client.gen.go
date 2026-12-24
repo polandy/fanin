@@ -4049,7 +4049,7 @@ type ClientInterface interface {
 
 	// PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4058,7 +4058,7 @@ type ClientInterface interface {
 
 	// PostRunsIdPush Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5717,7 +5717,7 @@ func (c *Client) PostRunsIdProgress(ctx context.Context, id string, body PostRun
 
 // PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5736,7 +5736,7 @@ func (c *Client) PostRunsIdPushWithBody(ctx context.Context, id string, contentT
 
 // PostRunsIdPush Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12749,7 +12749,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12758,7 +12758,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16177,10 +16177,11 @@ type PostRunsIdPushResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Opened bool   `json:"opened"`
-		Pr     int    `json:"pr"`
-		Pushed string `json:"pushed"`
-		Url    string `json:"url"`
+		Opened  bool   `json:"opened"`
+		Pr      int    `json:"pr"`
+		Pushed  string `json:"pushed"`
+		Updated bool   `json:"updated"`
+		Url     string `json:"url"`
 	}
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
@@ -16202,10 +16203,11 @@ type PostRunsIdPushResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostRunsIdPushResponse) GetJSON200() *struct {
-	Opened bool   `json:"opened"`
-	Pr     int    `json:"pr"`
-	Pushed string `json:"pushed"`
-	Url    string `json:"url"`
+	Opened  bool   `json:"opened"`
+	Pr      int    `json:"pr"`
+	Pushed  string `json:"pushed"`
+	Updated bool   `json:"updated"`
+	Url     string `json:"url"`
 } {
 	return r.JSON200
 }
@@ -20627,7 +20629,7 @@ func (c *ClientWithResponses) PostRunsIdProgressWithResponse(ctx context.Context
 
 // PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20642,7 +20644,7 @@ func (c *ClientWithResponses) PostRunsIdPushWithBodyWithResponse(ctx context.Con
 
 // PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23835,10 +23837,11 @@ func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Opened bool   `json:"opened"`
-			Pr     int    `json:"pr"`
-			Pushed string `json:"pushed"`
-			Url    string `json:"url"`
+			Opened  bool   `json:"opened"`
+			Pr      int    `json:"pr"`
+			Pushed  string `json:"pushed"`
+			Updated bool   `json:"updated"`
+			Url     string `json:"url"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
