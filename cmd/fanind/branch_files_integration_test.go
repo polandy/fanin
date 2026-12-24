@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/sched"
@@ -152,4 +154,70 @@ func TestBranchFilesOriginAheadSC48(t *testing.T) {
 			t.Errorf("BranchFiles = %q, want an error", got)
 		}
 	})
+}
+
+// TestBranchFilesOnAWorkerHostSC49 reads a holder's branch in a worktree on the host through hostGit and a real mirror.
+// see SCENARIOS SC-49
+func TestBranchFilesOnAWorkerHostSC49(t *testing.T) {
+	b := newRHBox(t, "https://tea.example.org", filepath.Join(t.TempDir(), "acme", rhProjectName+".git"), 7421)
+	cfg, err := config.Load(b.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := cfg.Project(rhProjectName)
+	if !ok {
+		t.Fatal("no project " + rhProjectName)
+	}
+	runner := exec.Runner{}
+	fg := &forges{runner: runner, mirrorDir: func(p config.Project) string {
+		return mirror.Path(filepath.Join(b.dir, StateDir), cfg.HostOf(p), p.Name)
+	}}
+	fg.feed = newMirrorFeed(cfg, runner, fg.mirrorDir)
+	if err := fg.feed.Feed(t.Context(), p, p.Base); err != nil {
+		t.Fatal(err)
+	}
+	tree := b.clone() + "-b1"
+	b.git(b.clone(), "worktree", "add", "-q", "-b", holderBranch, tree, "origin/main")
+	owner := func(_ context.Context, dir string) (config.Project, bool, error) { return p, dir == tree, nil }
+	work := sched.GitBranchWork{Runner: hostGit{local: runner, live: cfg, owner: owner, hosts: hostRunners(cfg, runner),
+		delivery: pushDelivery(cfg, nil, fg)}}
+	commit := func(dir, name string) {
+		b.write(filepath.Join(dir, name), name+"\n", 0o600)
+		b.git(dir, "add", "--", name)
+		b.git(dir, "commit", "-q", "-m", name)
+	}
+	read := func(want ...string) {
+		t.Helper()
+		refs := func() string { return b.git(b.clone(), "for-each-ref") + b.git(fg.mirrorDir(p), "for-each-ref") }
+		before := refs()
+		got, err := work.BranchFiles(t.Context(), p, tree, holderBranch)
+		if d := cmp.Diff(want, got); err != nil || d != "" {
+			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
+		}
+		if d := cmp.Diff(before, refs()); d != "" {
+			t.Errorf("the read moved refs (-before +after):\n%s", d)
+		}
+	}
+
+	commit(tree, "first")
+	read("first")
+
+	if _, _, err := work.PushUnpushed(t.Context(), tree, holderBranch); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	b.git(b.dir, "clone", "-q", b.origin, other)
+	commit(other, "base-only")
+	b.git(other, "push", "-q", "origin", "main")
+	b.git(other, "checkout", "-q", holderBranch)
+	b.git(other, "merge", "-q", "--no-edit", "main")
+	commit(other, "ahead")
+	b.git(other, "push", "-q", "origin", holderBranch)
+	commit(tree, "local")
+	read("ahead", "first", "local")
+
+	b.git(fg.mirrorDir(p), "remote", "set-url", "origin", filepath.Join(t.TempDir(), "gone"))
+	if got, err := work.BranchFiles(t.Context(), p, tree, holderBranch); err == nil {
+		t.Errorf("BranchFiles = %q with an unreachable origin, want an error", got)
+	}
 }

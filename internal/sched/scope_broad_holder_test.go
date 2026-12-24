@@ -431,3 +431,65 @@ func TestGitBranchFiles(t *testing.T) {
 		})
 	}
 }
+
+// mirroredRunner is a RecordingRunner of a host whose origin is read at mirror, or an origin that cannot be named.
+type mirroredRunner struct {
+	*testutil.RecordingRunner
+	mirror string
+	err    error
+}
+
+func (m mirroredRunner) OriginOf(context.Context, string) (string, runtime.Runner, error) {
+	return m.mirror, m.RecordingRunner, m.err
+}
+
+// see SCENARIOS SC-49
+func TestGitBranchFilesReadsOriginInAMirrorSC49(t *testing.T) {
+	const tree, mirror, branch = "/srv/tree", "/srv/mirror.git", "feat/b1"
+	p := testConfig().Projects[0]
+	baseRef, branchRef := "refs/heads/"+p.Base, "refs/heads/"+branch
+	at := func(dir string, args ...string) []string { return append([]string{gitBin, "-C", dir}, args...) }
+	diff := func(dir, from, to string) []string {
+		return at(dir, "diff", "--name-only", "--no-renames", "-z", from+"..."+to, "--")
+	}
+	rest := func(t *testing.T) *testutil.RecordingRunner {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(at(tree, "symbolic-ref", "--short", "HEAD"), testutil.Reply{Stdout: branch + "\n"})
+		for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD"} {
+			r.Expect(at(tree, "rev-parse", "-q", "--verify", ref), testutil.Reply{Err: &runtime.ExitError{Code: 1}})
+		}
+		return r
+	}
+	for name, local := range map[string]testutil.Reply{
+		"SC-49_the_files_of_the_mirror_and_the_host_are_joined": {Stdout: "local.go\x00"},
+		"SC-49_a_host_without_the_base_ref_is_an_error":         {Err: errDiff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := rest(t)
+			r.Expect(at(mirror, "ls-remote", "origin", baseRef, branchRef),
+				testutil.Reply{Stdout: "b0\t" + baseRef + "\nc1\t" + branchRef + "\n"})
+			r.Expect(at(mirror, "fetch", "-q", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", baseRef, branchRef),
+				testutil.Reply{})
+			r.Expect(diff(tree, "refs/remotes/origin/"+p.Base, branchRef), local)
+			if local.Err == nil {
+				r.Expect(diff(mirror, "b0", "c1"), testutil.Reply{Stdout: "ahead.go\x00"})
+			}
+			got, err := GitBranchWork{Runner: mirroredRunner{RecordingRunner: r, mirror: mirror}}.BranchFiles(t.Context(), p, tree, branch)
+			if local.Err != nil {
+				if !errors.Is(err, local.Err) {
+					t.Errorf("BranchFiles = %q, %v; want %v", got, err, local.Err)
+				}
+				return
+			}
+			if d := cmp.Diff([]string{"ahead.go", "local.go"}, got); err != nil || d != "" {
+				t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
+			}
+		})
+	}
+	t.Run("SC-49_an_origin_that_cannot_be_named_is_an_error", func(t *testing.T) {
+		r := mirroredRunner{RecordingRunner: rest(t), err: errDiff}
+		if got, err := (GitBranchWork{Runner: r}).BranchFiles(t.Context(), p, tree, branch); !errors.Is(err, errDiff) {
+			t.Errorf("BranchFiles = %q, %v; want %v", got, err, errDiff)
+		}
+	})
+}
