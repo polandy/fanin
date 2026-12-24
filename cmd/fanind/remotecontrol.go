@@ -23,8 +23,20 @@ import (
 	"github.com/polandy/fanin/internal/worktree"
 )
 
+// home is p on the project's first host: what fanind reads for itself stays there, wherever the task at hand runs (LD-14).
+func (f *forges) home(p config.Project) config.Project {
+	if f.live == nil {
+		return p
+	}
+	if own, ok := f.live.Current().Project(p.Name); ok {
+		p.Host = own.Host
+	}
+	return p
+}
+
 // control is p as the control host sees it: a remote project's clone is its mirror here (RH-38).
 func (f *forges) control(p config.Project) (config.Project, error) {
+	p = f.home(p)
 	if !isRemote(p) {
 		return p, nil
 	}

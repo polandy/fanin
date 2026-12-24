@@ -106,13 +106,17 @@ func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) e
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	log.InfoContext(ctx, "sched: "+detail)
 	s.host.unwatch(j.run.ID)
+	p, err := s.d.onHostOf(ctx, j.p, j.run.TaskID)
+	if err != nil {
+		return err
+	}
 	h := handle(j.p.Name, j.run)
 	s.host.setClosing(j.run.ID, true)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
-			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.run.TaskID, j.pr)
+			cleanErr = s.d.Cleaner.Cleanup(ctx, p, j.run.TaskID, j.pr)
 		}
 		s.host.post(ctx, func(ctx context.Context) {
 			s.host.setClosing(j.run.ID, false)

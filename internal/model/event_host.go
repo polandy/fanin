@@ -36,6 +36,9 @@ func (h HostHealth) Up() bool { return h.State == HostUp }
 // HostReason is the admission reason of a start that host in state holds (SCENARIOS RH-31).
 func HostReason(host string, state HostState) string { return "host " + host + " " + string(state) }
 
+// HostNotConfigured is the admission reason of a start on a kept host the config no longer names (SCENARIOS LD-14).
+func HostNotConfigured(host string) string { return "host " + host + " is not configured" }
+
 func init() {
 	attrSchema[EventHostState] = map[string]attrSpec{AttrHost: {}, AttrHostWas: valueSet(AllHostStates),
 		AttrHostState: valueSet(AllHostStates)}

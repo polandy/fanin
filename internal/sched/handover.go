@@ -115,6 +115,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
+	p = OnTaskHost(p, task)
 	ho, err := s.handover(ctx, run, reason)
 	if err != nil {
 		return err
@@ -167,6 +168,9 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 			if _, err := tx.AppendEvent(ctx, ev); err != nil {
 				return err
 			}
+		}
+		if err := tx.PlaceTask(ctx, task.ID, hostName(p)); err != nil {
+			return err
 		}
 		return tx.CreateRun(ctx, next)
 	})
@@ -359,7 +363,7 @@ func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runt
 	return true, nil
 }
 
-// holderOf is the task of p other than self with a run whose worktree is path; a zero task when none has.
+// holderOf is the task of p other than self on p's host with a run whose worktree is path; a zero task when none has.
 func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.TaskID, path string) (model.Task,
 	error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
@@ -367,7 +371,7 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 		return model.Task{}, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range tasks {
-		if t.ID == self {
+		if t.ID == self || hostName(OnTaskHost(p, t)) != hostName(p) {
 			continue
 		}
 		runs, err := s.d.Store.Runs(ctx, t.ID)
