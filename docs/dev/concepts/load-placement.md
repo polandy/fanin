@@ -1,8 +1,8 @@
 # Load-aware placement: a task starts on a host that has room
 
-Status: approved by the owner on 2026-12-24 (PR 910), not built. Owner's question: a dashboard shows the load of every
-worker host; can fanin use that to decide where a new task starts? Short answer: yes, in two steps, with numbers
-fanind reads itself.
+Status: approved by the owner on 2026-12-24 (PR 910); what is built is in the [spec](../spec/placement.md).
+Owner's question: a dashboard shows the load of every worker host; can fanin use that to decide where a new task
+starts? Short answer: yes, in two steps, with numbers fanind reads itself.
 
 It builds on, and does not redo, what is on `origin/main`:
 
@@ -267,24 +267,24 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   the value and the limit. After two readings at 0.6 the task starts on the next pass.
 
 **LD-3**
-- Given: host A is full at 1.2, then reads 0.9, 0.6, 0.9, 0.6, 0.6.
-- Then: it stays full until the fifth reading; one `host_load` event to full and one to room, none between.
+- The judge's part has [moved](../scenarios/LD-load-placement.md).
+- Still to test: one `host_load` event to full and one to room, none between.
 
 **LD-4**
-- Given: an idle 16-core host and 10 ready tasks in three projects placed there.
-- Then: 7 start in the first pass and 3 wait with `host_full`; with the clock moved 3 min and an idle reading, the
-  rest start. The first to start is the fix-lane task, then the tasks of the top-ranked project, then the others by
-  longest waiting, whatever the order of the project files.
+- The arithmetic has [moved](../scenarios/LD-load-placement.md).
+- Still to test: 10 ready tasks in three projects on an idle 16-core host: 7 start in the first pass and 3 wait with
+  `host_full`; 3 min later, with an idle reading, the rest start. The first to start is the fix-lane task, then the
+  tasks of the top-ranked project, then the others by longest waiting, whatever the order of the project files.
 
 **LD-5**
-- Given: a reading without `memory_available`, one that is not the JSON reading, or one older than 90 s.
-- Then: the host is `unknown`; no ordinary task starts there; the reason names the missing reading and its age.
-  It is never judged as room.
+- The parsing and the judge's part have [moved](../scenarios/LD-load-placement.md).
+- Still to test: no ordinary task starts on an `unknown` host, and `fanin why` names the missing reading and its age.
 
 **LD-6**
-- Given: host A soft-full (load) and a fix-lane task, a `high` task and an ordinary task, all ready.
-- Then: the fix-lane task starts, the `high` task starts once the settling time has passed, the ordinary task waits.
-  With host A at `max_workers` or below the disk limit, none of the three starts.
+- The arithmetic has [moved](../scenarios/LD-load-placement.md).
+- Still to test: a fix-lane task, a `high` task and an ordinary task, all ready, on a soft-full host A: the fix-lane
+  task starts, the `high` task starts once the settling time has passed, the ordinary task waits. With host A at
+  `max_workers` or below the disk limit, none of the three starts.
 
 **LD-7**
 - Given: host A full and a gating task there whose PR turns red.
@@ -305,9 +305,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   Until its first probe says `up`, a remote host A takes no start of any class.
 
 **LD-11**
-- Given: Linux and macOS fixtures of the reader's sources.
-- Then: both parse to the same fields; macOS pressure `warn` makes the host full; a missing source leaves its field
-  absent, never zero.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-12** (step 2)
 - Given: a project with `hosts: [a, b]`, A full, B with room.
@@ -350,17 +348,14 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   starts on the one with the lowest charged load and the would-hold is recorded.
 
 **LD-18**
-- Given: host A with one free slot; ready tasks in project P (`rank: top`, waiting 1 min, priority `low`) and in
-  projects Q and R (no `rank`, waiting 10 and 5 min, Q's task `high`); then a fix-lane task in R as well.
-- Then: P's task starts first; on the next free slots Q's, then R's. With the fix-lane task present it starts
-  before P's. A `rank` other than `top` or `normal` fails the config load, naming the project, the value and the fix.
+- The order has [moved](../scenarios/LD-load-placement.md).
+- Still to test: the tasks start in that order on host A's free slots. A `rank` other than `top` or `normal` fails the
+  config load, naming the project, the value and the fix.
 
 **LD-19**
-- Given: two top-ranked projects P1 and P2 and a normal project Q on host A; P1 holds a `high` task waiting 1 min
-  and a `normal` one waiting 9 min, P2 a task waiting 5 min; then both P1 and P2 at their `max_parallel`.
-- Then: P1's `high` task is P1's offer and P2's task starts first (5 min against 1 min). With both top projects at
-  their `max_parallel`, Q's task takes the free slot at once and `fanin why` on a waiting top task names
-  `slots_busy`, not the host.
+- The order has [moved](../scenarios/LD-load-placement.md).
+- Still to test: with both top projects at their `max_parallel`, Q's task takes the free slot at once and `fanin why`
+  on a waiting top task names `slots_busy`, not the host.
 
 **LD-20** (step 2)
 - Given: a running fanind; `hosts.yaml` gains host C with all its keys, and a project's `hosts` gains `c`; then
