@@ -2,6 +2,7 @@ package gate_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -131,6 +132,70 @@ func TestGateRateLimit(t *testing.T) {
 			}
 		})
 	}
+
+	knownTurn := func(t *testing.T, w *gate.Watcher, clk *clock.Manual, f *fakeForge, st gate.State,
+		wait time.Duration) gate.Step {
+		t.Helper()
+		reset := clk.Now().Add(wait - gate.RateLimitMargin)
+		f.reads = []read{{err: &forge.RateLimitedError{Until: reset, Known: true, Detail: "quota"}}}
+		step, err := w.Turn(context.Background(), &fakeTimers{}, st)
+		if err != nil {
+			t.Fatalf("turn at %s: %v", clk.Now(), err)
+		}
+		if !step.Final {
+			clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+		}
+		return step
+	}
+	const knownBound = 6 * time.Hour
+
+	t.Run("GH-94_known_resets_in_a_row_end_the_gate_once_they_last_the_bound", func(t *testing.T) {
+		clk := clock.NewManual(start)
+		f := &fakeForge{}
+		w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+		var st gate.State
+		for _, wait := range []time.Duration{time.Hour, time.Hour, time.Hour, time.Hour, time.Hour, time.Hour - time.Second,
+			time.Second + gate.RateLimitMargin} {
+			step := knownTurn(t, w, clk, f, st, wait)
+			if step.Final {
+				t.Fatalf("final after %s: %v, want a wait below %s", clk.Now().Sub(start), step.Err, knownBound)
+			}
+			// A restart restores the state from its JSON.
+			raw, err := json.Marshal(step.State)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st = gate.State{}
+			if err := json.Unmarshal(raw, &st); err != nil {
+				t.Fatal(err)
+			}
+		}
+		step := knownTurn(t, w, clk, f, st, time.Hour)
+		if !step.Final || !errors.Is(step.Err, gate.ErrUnreachable) || !errors.Is(step.Err, forge.ErrRateLimited) {
+			t.Fatalf("step %+v after %s, want gate unreachable by the rate limit", step, clk.Now().Sub(start))
+		}
+		if step.State.RateLimits != 0 {
+			t.Errorf("%d counted, want no known reset counted", step.State.RateLimits)
+		}
+	})
+
+	t.Run("GH-94_a_good_read_clears_the_time_of_known_resets", func(t *testing.T) {
+		clk := clock.NewManual(start)
+		f := &fakeForge{}
+		w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+		step := knownTurn(t, w, clk, f, gate.State{}, time.Hour)
+		f.reads = []read{{pr: pendingPR(check("ci", forge.CheckPending, 0), review(forge.CheckSuccess, 1, ""))}}
+		step, err := w.Turn(context.Background(), &fakeTimers{}, step.State)
+		if err != nil || step.Final {
+			t.Fatalf("good read = %+v, %v, want a wait on the pending check", step, err)
+		}
+		clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+		for clk.Now().Before(start.Add(knownBound + 30*time.Minute)) {
+			if step = knownTurn(t, w, clk, f, step.State, time.Hour); step.Final {
+				t.Fatalf("final after %s: %v, want the good read to restart the bound", clk.Now().Sub(start), step.Err)
+			}
+		}
+	})
 
 	t.Run("GH-94_a_good_read_between_limits_restarts_the_count", func(t *testing.T) {
 		running := pendingPR(check("ci", forge.CheckPending, 0), review(forge.CheckSuccess, 1, ""))
