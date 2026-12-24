@@ -196,7 +196,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   the review leaves out stays open. A ledger stored before the `impact` field stays readable: its blockers have no
   impact.
 - Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`,
-  `internal/store/blockers_followup_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+  `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-26**
 - Given: a PR with open must-fix blockers.
@@ -220,7 +220,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   impact stays in the ledger, queues nothing and is counted in the log. One whose title an open (not done, failed or
   canceled) task of the project already has queues nothing either and is logged, also within one round.
 - Source: the same concept; the owner's task fanin-1675. Test: `internal/store/blockers_test.go`,
-  `internal/store/blockers_followup_test.go`, `internal/sched/review_blockers_test.go`,
+  `internal/sched/review_blockers_test.go`,
   `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-29**
