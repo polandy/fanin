@@ -51,8 +51,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 
 - **A level that can never be met is refused at add and edit, with the way out** (`Write <id>.`): `@verified` on a
   project without `post_merge_hook`, on a task that ends without a merge (an analysis) or on an archived task. This
-  also holds inside one project (`task add`: XP-7; `task edit` not built, task 08). `task add` also refuses, at every level, a wait that ends in an
-  archived canceled task without a replacement (XP-7b).
+  also holds inside one project (`task add`: XP-7; `task edit` not built, task 08). `task add` also refuses, at every
+  level, a wait that ends in an archived canceled task without a replacement (XP-7b).
 - `@deployed` is refused until it can be met (not built, task 12). Then it is refused for a task of a project fanin does
   not deploy, without `self_deploy`, and for a deployed project without `post_merge_hook` (not built, task 16):
   `after "harbor-3@deployed": fanin deploys only project fanin (self_deploy.project). For harbor write harbor-3@verified (its post-merge hook passed) or harbor-3 (merged).`
