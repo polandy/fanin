@@ -3,6 +3,7 @@ package owner_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -203,5 +204,60 @@ func TestXP_48_an_unreadable_waiter_in_the_other_project_fails_the_cancel_and_ch
 			e.wantState(xFanin, model.TaskQueued)
 			e.wantAfter(xFanin, xOld)
 		})
+	}
+}
+
+// see SCENARIOS XP-49
+func TestXP_49_the_stuck_question_of_a_failed_task_counts_and_releases_the_waiters_of_other_projects(t *testing.T) {
+	ctx := context.Background()
+	e := newCrossEnv(t)
+	e.add(xOld)
+	e.add(xQuill, string(xOld))
+	e.add(xHarbor, string(xQuill))
+	e.move(xOld, model.TaskRunning, model.TaskFailed)
+	if asked, err := e.svc.AskStuck(ctx, xOld, model.StopOther); err != nil || !asked {
+		t.Fatalf("AskStuck = %v, %v; want it asked", asked, err)
+	}
+	qs, err := e.st.OpenQuestions(ctx)
+	if err != nil || len(qs) != 1 {
+		t.Fatalf("open questions = %+v, %v; want one", qs, err)
+	}
+	got := map[string]string{}
+	for _, o := range qs[0].Options {
+		got[o.Label] = o.Description
+	}
+	want := map[string]string{owner.StuckResume: owner.DescResume,
+		owner.StuckReleaseDependents: fmt.Sprintf(owner.DescReleaseDependents, 1),
+		owner.StuckCancel:            fmt.Sprintf(owner.DescCancel, 2)}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("options (-want +got):\n%s", d)
+	}
+	if _, err := e.svc.Answer(ctx, xOld, "2", owner.Ref{QuestionID: qs[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+	e.wantAfter(xQuill)
+	e.wantAfter(xHarbor, xQuill)
+	e.wantState(xOld, model.TaskFailed)
+}
+
+// see SCENARIOS XP-49
+func TestXP_49_an_unreadable_waiter_of_another_project_releases_nothing(t *testing.T) {
+	ctx := context.Background()
+	e := newCrossEnv(t)
+	e.add(xOld)
+	e.add(xFanin, string(xOld))
+	e.add(xQuill, string(xOld))
+	e.move(xOld, model.TaskRunning, model.TaskFailed)
+	if asked, err := e.svc.AskStuck(ctx, xOld, model.StopOther); err != nil || !asked {
+		t.Fatalf("AskStuck = %v, %v; want it asked", asked, err)
+	}
+	e.exec(`UPDATE tasks SET state = 'lost' WHERE id = ?`, string(xQuill))
+	_, err := e.svc.Answer(ctx, xOld, "2", owner.Ref{})
+	if err == nil || !strings.Contains(err.Error(), string(xQuill)) {
+		t.Errorf("answer = %v, want an error that names %s", err, xQuill)
+	}
+	e.wantAfter(xFanin, xOld)
+	if !e.isAsked(xOld) {
+		t.Errorf("%s has no open question, want it kept", xOld)
 	}
 }

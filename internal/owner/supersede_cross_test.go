@@ -90,6 +90,35 @@ func TestXP_46a_a_replacement_that_closes_a_circle_through_a_backlog_task_is_ref
 	e.wantAfter(xQuill, xOld)
 }
 
+// see SCENARIOS XP-46c
+func TestXP_46c_a_circle_that_only_lies_behind_the_replacement_refuses_nothing(t *testing.T) {
+	ctx := context.Background()
+	for name, replace := range map[string]func(e *crossEnv) error{
+		"cancel": func(e *crossEnv) error { return e.svc.Cancel(ctx, xOld, xNew, xWhy) },
+		"supersede": func(e *crossEnv) error {
+			e.move(xOld, model.TaskRunning, model.TaskFailed)
+			return e.svc.Supersede(ctx, xOld, xNew, "")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newCrossEnv(t)
+			e.add(xOld)
+			e.add(xQuill)
+			e.add(xHarbor, string(xQuill))
+			e.tx(func(ctx context.Context, tx *store.Tx) error {
+				return tx.SetTaskAfter(ctx, xQuill, []model.TaskID{xHarbor})
+			})
+			e.add(xNew, string(xQuill))
+			if err := replace(e); err != nil {
+				t.Fatalf("%s = %v, want it done: %s closes no circle", name, err, xNew)
+			}
+			if by := e.task(xOld).SupersededBy; by != xNew {
+				t.Errorf("superseded_by of %s = %q, want %s", xOld, by, xNew)
+			}
+		})
+	}
+}
+
 // see SCENARIOS XP-46b
 func TestXP_46b_task_add_replaces_is_refused_the_same_way_and_stores_no_task(t *testing.T) {
 	ctx := context.Background()

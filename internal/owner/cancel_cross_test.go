@@ -115,13 +115,15 @@ func TestXP_43_the_effect_lines_name_the_other_project(t *testing.T) {
 		{"replaced_one", xOther, xNew, false, []string{"1 task waits for fanin-2 instead: quill-9 (quill)"}},
 		{"nobody_waits", xNew, "", true, nil},
 	} {
-		got, err := e.svc.CancelEffects(context.Background(), tc.id, tc.repl, tc.cascade)
-		if err != nil {
-			t.Fatalf("%s: %v", tc.name, err)
-		}
-		if d := cmp.Diff(tc.want, got); d != "" {
-			t.Errorf("%s (-want +got):\n%s", tc.name, d)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := e.svc.CancelEffects(context.Background(), tc.id, tc.repl, tc.cascade)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d := cmp.Diff(tc.want, got); d != "" {
+				t.Errorf("effects (-want +got):\n%s", d)
+			}
+		})
 	}
 	e.wantState(xOld, model.TaskQueued)
 	e.wantAfter(xQuill, xOld)
