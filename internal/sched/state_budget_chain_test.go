@@ -513,6 +513,70 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 	})
 }
 
+// see SCENARIOS WD-38: a waiter nothing blocks any more counts from when a holder left or parked, in every mode.
+func TestStateBudgetNothingBlocks(t *testing.T) {
+	// freed makes change after 30h, checks c1 is not asked then and is asked a day later.
+	freed := func(t *testing.T, r *budgetRig, change func()) {
+		t.Helper()
+		r.at(30 * time.Hour)
+		change()
+		r.sync()
+		r.at(30 * time.Hour)
+		r.wantSilent("c1")
+		if got, want := r.h.timers("c1")[TimerStateBudget], epoch.Add(54*time.Hour); !got.Equal(want) {
+			t.Fatalf("state_budget of c1 due = %v, want %v: a day after the holder stopped blocking", got, want)
+		}
+		r.at(54 * time.Hour)
+		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
+			t.Errorf("budget questions for %v, want one for c1", got)
+		}
+	}
+	two := func(h *harness) {
+		h.seedOpenPR("h0", model.TaskRunning)
+		h.sql(`UPDATE tasks SET allowed_paths = '["a/**"]' WHERE id = 'h0'`)
+		h.seedOpenPRAt("a0", model.TaskRunning, 2)
+		h.sql(`UPDATE tasks SET allowed_paths = '["b/**"]' WHERE id = 'a0'`)
+		h.sql(`UPDATE tasks SET allowed_paths = '["c/x.go"]' WHERE id = 'c1'`)
+	}
+	for mode, set := range map[string]func(*config.Project){
+		"optimistic": func(p *config.Project) {
+			p.SerialParallel, p.MaxParallel = config.SerialParallelOptimistic, 2
+		},
+		"full_disjoint_slots": func(p *config.Project) {
+			p.SerialParallel, p.MaxParallel = config.SerialParallelDisjoint, 2
+		},
+		"an_active_limit_of_2": func(p *config.Project) { p.Serial, p.MaxActivePRs = false, 2 },
+	} {
+		t.Run("WD-38_one_of_two_holders_done_under_"+mode+"_asks_nothing_at_once", func(t *testing.T) {
+			r := besideRig(t, set, two)
+			freed(t, r, func() { r.move("h0", model.TaskDone) })
+		})
+	}
+
+	// one is a rig of a non-serial project with max_active_prs 1 and the waiter c1 behind h0 in state.
+	one := func(t *testing.T, state model.TaskState) *budgetRig {
+		r := newBudgetRig(t)
+		r.h.seedOpenPR("h0", state)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		return r
+	}
+	for _, to := range []model.TaskState{model.TaskNeedsOwner, model.TaskPaused} {
+		t.Run("WD-38_a_holder_parking_as_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+			r := one(t, model.TaskRunning)
+			freed(t, r, func() { r.move("h0", to) })
+		})
+	}
+	t.Run("WD-38_a_merge_hold_parking_the_holder_asks_nothing_at_once", func(t *testing.T) {
+		r := one(t, model.TaskGating)
+		freed(t, r, func() {
+			r.do(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "the merge waits"})
+				return err
+			})
+		})
+	})
+}
+
 // see SCENARIOS WD-38: what changes a wait without a state change of the holder arms the waiter too.
 func TestStateBudgetWaiterRearm(t *testing.T) {
 	t.Run("WD-38_a_merge_hold_on_a_gating_holder_arms_the_waiter", func(t *testing.T) {
