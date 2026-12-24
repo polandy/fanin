@@ -111,6 +111,9 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
+	// views and starts are the task reads kept while the store commits no write (SCENARIOS SQ-52).
+	views  map[string]viewAt
+	starts startsAt
 	// hostOwes are the handovers and nudges that wait for their host, by run (RH-31).
 	hostOwes map[model.RunID]hostOwed
 	quota    quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)

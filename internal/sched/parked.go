@@ -38,10 +38,11 @@ func (s *Admission) watchParked(ctx context.Context, p config.Project, open []mo
 	if err != nil {
 		return fmt.Errorf("sched: read the open questions of %s: %w", p.Name, err)
 	}
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
-		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return err
 	}
+	tasks := v.tasks
 	need := ownerParked(open, qs)
 	asked, err := s.closeParks(ctx, p, qs, tasks, ceilingTask != "" && len(need) > 0 || !ceilingPass)
 	if err != nil {

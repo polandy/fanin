@@ -346,3 +346,14 @@
   error naming the task and the hold, and nothing is written.
 - Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
   `internal/sched/idle_hold_test.go`. Mark: NEW.
+
+**SQ-52**
+- Given: projects that a stop hold keeps idle, each with an open task, a start now lane task and ended ones.
+- Then: a step on an unchanged store runs at most one `ProjectTasks`, one `RunsOf` and one `EndedTaskSlots` per
+  project and one `StartNowTasks` in all, with 2 and with 6 projects, with 10 and with 500 tasks; a second step on the
+  same store runs none. Every pick of a step shares that read.
+- A write between two phases is seen by the next reader: a new task, a start now mark and the slot of an ended task's
+  run. An unreadable read holds the project, or fails the step, keeps nothing, and the retry reads again. A read of the
+  open PRs off the loop makes its own read.
+- Source: owner task fanin-1573 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
+  `internal/sched/read_once_test.go`. Mark: NEW.
