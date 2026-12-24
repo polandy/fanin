@@ -251,9 +251,10 @@ reconciler reads the gate again.
 
 When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
 (`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
-starts instead of a new question (MG-39). Any other head the go was not carried to, a standing go without that head or a draft drops it and
-asks. A red that only the owner releases does not carry the draft mark, so for such a draft the re-gate under the
-lock refuses the merge and the next gate turn asks.
+starts instead of a new question (MG-39). Any other head the go was not carried to, a standing go without that head or a
+draft drops it and asks. A red that only the owner releases does not carry the draft mark, so for such a draft the
+re-gate under the lock refuses the merge and the next gate turn asks. Both draft cases end the go with a `go_ended`
+event (`the PR is a draft`, MG-43).
 
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the

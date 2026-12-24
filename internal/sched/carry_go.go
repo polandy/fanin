@@ -119,6 +119,17 @@ func (s *Scheduler) endGo(ctx context.Context, p config.Project, run model.Run, 
 	return err
 }
 
+// draftGo is why the go of a PR that turned into a draft ends.
+const draftGo goEnd = "the PR is a draft"
+
+// draftEnd ends the go of merge j, whose PR the re-gate read as a draft, and gates the PR again, which asks anew.
+func (s *Scheduler) draftEnd(ctx context.Context, j mergeJob) error {
+	if err := s.endGo(ctx, j.p, j.run, j.goHead, draftGo); err != nil {
+		return err
+	}
+	return s.gateTurn(ctx, j.p, j.run, j.pr)
+}
+
 // goEvent appends typ for the go of run's task together with the changed loop state.
 func (s *Scheduler) goEvent(ctx context.Context, p config.Project, run model.Run, typ model.EventType, from, head,
 	detail string) error {

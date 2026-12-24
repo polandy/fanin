@@ -52,6 +52,7 @@ type gateHost interface {
 		ask func(context.Context) error) error
 	askForeignHead(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) error
 	askOwner(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
+	endGo(ctx context.Context, p config.Project, run model.Run, head string, why goEnd) error
 	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)

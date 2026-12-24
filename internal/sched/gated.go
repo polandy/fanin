@@ -33,6 +33,11 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 	res gate.Result, cause model.StopCause, why string) error {
 	delete(s.host.slotWaiting(), run.TaskID)
 	stands := !res.Draft && s.host.standingGo(run.TaskID, res.Head)
+	if res.Draft && s.host.goAgains()[run.TaskID] {
+		if err := s.host.endGo(ctx, p, run, res.Head, draftGo); err != nil {
+			return err
+		}
+	}
 	if !stands {
 		delete(s.host.goAgains(), run.TaskID)
 	}

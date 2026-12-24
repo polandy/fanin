@@ -698,6 +698,13 @@ func TestGoStaysWhenItsEventIsNotStored(t *testing.T) {
 			if err := g.s.endGo(dead, p, run, goM1, "why"); err == nil {
 				t.Error("endGo = nil, want the store error")
 			}
+			if err := g.s.draftEnd(dead, mergeJob{p: p, run: run, pr: prNumber, goHead: goH0}); err == nil {
+				t.Error("draftEnd = nil, want the store error")
+			}
+			draft := gate.Result{Verdict: gate.Green, Head: goH0, Draft: true}
+			if err := g.s.awaitGo(dead, p, run, model.GateVerdict{PR: prNumber}, draft, model.StopOther, "why"); err == nil {
+				t.Error("awaitGo of a draft = nil, want the store error")
+			}
 			if g.s.goHead["a1"] != goH0 || !g.s.goAgain["a1"] {
 				t.Errorf("go = %q, standing %v; want it unchanged", g.s.goHead["a1"], g.s.goAgain["a1"])
 			}

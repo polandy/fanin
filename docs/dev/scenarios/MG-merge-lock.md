@@ -549,8 +549,8 @@ These scenarios cover how merges are serialised and what happens after one.
   of its parents is clean and gives its tree. CI and the review of the new head count as always. One go, one catch-up,
   one merge, exactly one question; `go_carried` names both heads.
 - A hand edit in the merge, a conflict, a second parent off the base, an unreadable git answer, a worker commit on top, a
-  merge of unknown author, a restart before the judgement or a merge given up before ends the go: `go_ended` names the
-  reason, nothing merges and one new question names the new head.
+  merge of unknown author, a restart before the judgement, a merge given up before or a PR turned draft ends the go:
+  `go_ended` names the reason, nothing merges and one new question names the new head.
 - A restart during the check before a question still leads to the question. A gate read started during a check voids its
   answer, and a check that fails leaves a gate wait. A head that moves while a question is open closes that question and
   asks one for the new head.

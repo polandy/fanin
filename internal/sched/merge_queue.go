@@ -57,6 +57,7 @@ type mergeHost interface {
 		text string) error
 	flushLoop(ctx context.Context) error
 	freezeOnGo(ctx context.Context, p config.Project, task model.Task) error
+	draftEnd(ctx context.Context, j mergeJob) error
 	gateTurn(ctx context.Context, p config.Project, run model.Run, pr int) error
 	giveUpMerge(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, detail string) error
 	goBackground(ctx context.Context, j mergeJob, res gate.Result) error
