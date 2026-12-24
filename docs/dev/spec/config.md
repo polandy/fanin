@@ -93,8 +93,8 @@ secret-name rule is not repeated, since it may be a pasted token.
 `hosts.<name>.address` (string, required): the ssh destination. `local`, the host `fanind` runs on, is built in
 and may not be listed.
 
-Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
-the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
+Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and
+`workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
 
 - A host without `fanin_path`, `workdir` or `tunnel_port`, named by a `loop: fanin` project, is refused
   (`remote-host-keys`).

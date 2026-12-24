@@ -217,13 +217,22 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `TestRH24PusherKeepsTheDelivererRefusal`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
 
 **RH-38**
-- What `fanind` reads of a remote project outside a run's worktree (review, arbiter, clash and intake file lists, scope
-  files, pre-go check, picker, plan, triage) it reads in the project's mirror; without one each is an error, and the
-  host's path is never opened on the control host.
-- Source: —. Test: `cmd/fanind` `TestRH38ControlSideOfARemoteProjectIsTheMirror`, `TestRH38HeadlessKindsReadTheMirror`, `TestRH38ScopeReadsTheMirrorsBase`, `TestRH38TrackedFilesOfARemoteProjectComeFromTheMirror`. Mark: CHANGES (new).
+- What `fanind` reads of a remote project outside a run's worktree (review, clash and intake file lists, scope files,
+  pre-go check) it reads in the project's mirror; without one each is an error, and the host's path is never opened on
+  the control host.
+- The picker, plan, triage and arbiter runs read files, so each gets its own detached checkout of `origin/<base>`,
+  fetched right before and removed after the run; the plan's scope paths are checked against `origin/<base>`. A failed
+  fetch or checkout is an error before the run. The first run after a start removes checkouts a stopped `fanind` left.
+- Source: —. Test: `cmd/fanind` `TestRH38ControlSideOfARemoteProjectIsTheMirror`, `TestRH38HeadlessKindsReadABaseCheckout`, `TestRH38HeadlessKindsFailWithoutABaseCheckout`, `TestRH38HeadlessRunsSeeOriginsCurrentBase` (integration), `TestRH38ScopeReadsTheMirrorsBase`, `TestRH38TrackedFilesOfARemoteProjectComeFromTheMirror`. Mark: CHANGES (new).
 
 **RH-39**
 - `fanind`'s own git work in a remote worktree runs on the host; its push and fetch of `origin` go through the mirror,
   a push never forced. After each push, also a rejected one of `fanin_push`, `origin/<base>` and `origin/<branch>` are
   fed back to the host; a failed feed is an error.
 - Source: —. Test: `internal/sched` `TestRH39DeliveryFeedsTheBranchBack`, `TestRH39PushTreePushesThroughTheMirror`; `cmd/fanind` `TestRH39HostGitRunsWhereTheWorktreeIs`, `TestRH39HostGitReachesOriginThroughTheMirror`, `TestRH39MirrorFeedSetsTheFetchRefspecOnce`, `TestRH39GitWorkInARemoteWorktree` (integration). Mark: CHANGES (new).
+
+**RH-40**
+- The Stop hook judges a remote run's unpushed commits against `origin/<branch>`, which `fanind` feeds back after each
+  `fanin_push`, as the host's clone has no upstream. A delivered run may stop; an undelivered commit, a branch never
+  delivered, a detached head or an unreadable answer refuses the stop once, with `fanin_push` as the fix, never `git push`.
+- Source: —. Test: `internal/guard` `TestStopRemoteRunRH40`. Mark: CHANGES (new).

@@ -1,6 +1,7 @@
 # Remote worker hosts spec
 
-Status: `loop: fanin` runs on remote hosts; health, remote reaping and the rest of [Not yet](#not-yet) are not built. Its scenarios are RH-1 to RH-39 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+Status: `loop: fanin` runs on remote hosts; health, remote reaping and the rest of [Not yet](#not-yet) are not built.
+Its scenarios are RH-1 to RH-40 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
 RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
@@ -122,9 +123,16 @@ asks the host runner for `true`, and an unreachable answer makes the failure `Er
 ### Control side of a remote project (RH-38)
 
 What `fanind` reads of a remote project outside a run's worktree it reads in the mirror, which stands in for the local
-checkout: the review, its facts and worktree, the arbiter, the clash check's and intake's file lists, the scope check's
-repo files (`origin/<base>`, with `git show` and `git ls-tree`), the pre-go check, and the picker, plan and triage calls.
-Without a mirror directory each is an error before its first command.
+checkout: the review, its facts and worktree, the clash check's and intake's file lists, the scope check's repo files
+(`origin/<base>`, with `git show` and `git ls-tree`) and the pre-go check. Without a mirror directory each is an error
+before its first command.
+
+The mirror is bare, so the runs that read files (picker, plan, triage, arbiter) do not run in it. Each gets its own
+detached worktree at `<mirror>/fanin-base/run-*` (`baseTrees`, `cmd/fanind/remotecontrol.go`): `fanind` fetches
+`origin/<base>`, checks it out, runs the call there and removes the tree. A tree of its own keeps the files still under a
+running call when the base moves. The plan's scope paths are checked against `origin/<base>`, never against the mirror's
+`refs/heads/<base>`, which stays at the clone. A failed fetch or checkout is an error before the call; a tree that could
+not be removed is logged, and the first call after the next start removes it.
 
 ### fanind's git work in a remote worktree (RH-39)
 
@@ -137,6 +145,10 @@ command of a remote project on its host. The commands that need `origin` go thro
   without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
 - `fetch origin [<branch>…]` feeds the base and the named branches, or the worktree's own one when none is named.
 - `ls-remote` and `remote prune` run on the mirror.
+
+The Stop hook ([worker contract](worker-contract.md)) counts a remote run's unpushed commits as `origin/<branch>..HEAD`,
+the ref the feed back keeps current, and names `fanin_push` as the fix (RH-40): the clone has no remote, so no branch
+there has an upstream.
 
 ## Run files (RH-11, RH-12)
 

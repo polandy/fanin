@@ -148,7 +148,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 	}
 	remotes := remoteHosts(cfg, runner)
 	hosts := hostRunners(live, runner)
-	dirs := controlDirs{live: live, forges: fg}
+	dirs := controlDirs{live: live, bases: newBaseTrees(fg, runner, log)}
 	feed := newMirrorFeed(live, runner, fg.mirrorDir)
 	fg.feed = feed
 	hg := newHostGit(live, st, fg)
@@ -170,7 +170,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Reviewer:    reviewer,
 		Temp:        temp,
 		Verifier:    verifier,
-		Arbiter:     newArbiters(runner, st, fg),
+		Arbiter:     newArbiters(runner, st, dirs),
 		OCDeliver:   ocDelivery{forges: fg, cfg: cfg.Forges, runner: runner},
 		OCReview:    ocReviews{forges: fg, runner: runner},
 		Scopes:      fg,
