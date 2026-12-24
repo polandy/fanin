@@ -87,6 +87,7 @@ func TestUnreadableStoreBranches(t *testing.T) {
 		dupsQuery   = "WHERE duplicate_of"
 		eventsQuery = "FROM events e WHERE e.seq IN ("
 		slotsQuery  = "FROM lane_slots"
+		resQuery    = "FROM resources"
 		readLane    = "read the occupants of lane"
 		readTaskA1  = "read task a1"
 		readHolds   = "read the holds"
@@ -194,10 +195,10 @@ func TestUnreadableStoreBranches(t *testing.T) {
 			readHolds},
 		{"task_fails_the_reaped_task", addLaneTask, taskQuery, 0, reapedTask, `read task "l1"`},
 		{"runs_fail_the_reaped_task", addLaneTask, runsQuery, 0, reapedTask, "read the runs of l1"},
-		{"resources_fail_the_worker_reap", nil, "FROM resources", 0,
+		{"resources_fail_the_worker_reap", nil, resQuery, 0,
 			func(h *harness, ctx context.Context) error { return h.s.reapWorkers(ctx) }, "read the open resources"},
 		{"event_cursor_fails_the_reconcile_pass", nil, "MAX(seq), 0) FROM events", 0, duePass, "read the event cursor"},
-		{"resources_fail_the_reconcile_pass", nil, "FROM resources", 0, duePass, "read the open resources"},
+		{"resources_fail_the_reconcile_pass", nil, resQuery, 0, duePass, "read the open resources"},
 		{"holds_fail_the_fix_lane_pick", addLaneTask, holdsQuery, 0,
 			func(h *harness, ctx context.Context) error { _, _, err := h.s.fixLaneTask(ctx, h.alpha()); return err },
 			readHolds},
