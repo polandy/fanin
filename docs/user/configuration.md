@@ -460,7 +460,8 @@ Before the restart that reads it:
 
 Then `fanind` starts each new task on the listed host that is up and has the fewest live workers for its cores, on a
 tie the first of the list. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
-mirror gets no new task, the others go on, and `fanin why <task>` names the reason of each host when none takes the
+mirror gets no new task, the others go on (the mirror of the first listed host is needed by all of them: `fanind`
+reads the project through it), and `fanin why <task>` names the reason of each host when none takes the
 task. The project stops starting work only while none of its hosts is up. `max_parallel` is the project's limit over
 all its hosts together.
 

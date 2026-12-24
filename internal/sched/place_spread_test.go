@@ -447,12 +447,12 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 		t.Errorf("why a1 waits = %q, want %q", down["a1"], want)
 	}
 	h.far.mu.Lock()
-	missing[hostNext] = false
+	missing[hostFar] = false
 	h.far.mu.Unlock()
 	h.quiet()
 	h.until(h.runIn(RunID("a1", 1), model.RunWorking))
-	if got := h.task("a1").Host; got != hostNext {
-		t.Errorf("a1 started on %q, want %s", got, hostNext)
+	if got := h.task("a1").Host; got != hostFar {
+		t.Errorf("a1 started on %q, want %s: %s still has no mirror", got, hostFar, hostNext)
 	}
 }
 

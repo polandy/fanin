@@ -178,8 +178,8 @@ A host is left out for a task, each with its reason in the answer:
 | Reason | When |
 |---|---|
 | `not_up` | its health is not `up`; a host not probed yet is not up, `local` always is |
-| `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run |
-| `worker_kind` | a worker host and a task of the kind `opencode`, which runs on the control host only |
+| `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run. Without the mirror of the home, when that is a worker host, every host is left out, `local` included: `fanind` reads the project through it (forge, review, picker) wherever the task runs |
+| `worker_kind` | a worker host and a task whose next run is of the kind `opencode` (its own kind, the project's or its quota fallback), which runs on the control host only |
 
 Among the rest the host with the fewest live workers for its size gets the task: workers divided by the host's cores
 when the cores of every candidate are known (the probe's reading, the control host's own count), else the plain
@@ -187,7 +187,8 @@ count; on a tie the order of the list. A live worker is a task whose newest run 
 host, and a start that waits for its picker, counted on the host chosen for it, so two starts of one pass do not land
 on the same host. The workers of every project count.
 
-- A task with a [kept host](kept-host.md) is answered with that host and reason `kept`; it never moves.
+- A task with a [kept host](kept-host.md) is answered with that host and never moves; the other hosts carry the
+  reason `kept_elsewhere`.
 - No host left: the task stays queued, no picker call and no run row are spent, and `fanin why` shows the reasons of
   all hosts, joined by `; `. The task behind it starts in the same pass.
 - The project is held (RH-5) only when none of its hosts is up. One host down holds the tasks kept there and nothing

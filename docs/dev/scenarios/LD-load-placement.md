@@ -79,10 +79,12 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   of both known the workers count per core (2 on A against 1 on B is a tie, 2 against 2 goes to A); with the cores of
   one unknown the plain count decides. The cores of the control host are its own count, those of a worker host its
   reading's.
-- The answer names every host with a reason: the chosen one, `not_best` with both counts, `kept`, `not_up`,
-  `no_mirror`, `worker_kind`. A live count that cannot be read is an error, never zero.
+- The answer names every host: the chosen one without a reason, the others with `not_best` and both counts,
+  `kept_elsewhere`, `not_up`, `no_mirror` or `worker_kind` (a task whose next run is `opencode`, also by quota
+  fallback, stays on the control host). A live count that cannot be read is an error, never zero.
 - Source: concept load-placement. Test: `internal/sched` `TestLD13LeastLoaded`,
-  `TestLD13TheSpreadWeighsTheWorkersByTheCores`, `TestLD13TheAnswerNamesEveryHost`; `cmd/fanind` `TestHostCores`.
+  `TestLD13TheSpreadWeighsTheWorkersByTheCores`, `TestLD13TheAnswerNamesEveryHost`,
+  `TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost`; `cmd/fanind` `TestHostCores`, `TestSchedDepsWireTheSpread`.
   Mark: CHANGES (new).
 
 **LD-17**
@@ -91,9 +93,12 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
 - Then: the task stays queued without a picker call or a run row, `fanin why` names the reason of each host, and it
   starts once a host is allowed again. With no host up the project is held as a one-host project is (RH-5); a host
   whose health is unknown is not up. A mirror that is missing names its `git clone --bare`; one that cannot be read
-  is an error text of its own, never "present".
+  is an error text of its own, never "present". Without the mirror of the project's first host no host takes a
+  task, the control host included. A project without tasks is held by the same rule.
 - Source: concept load-placement. Test: `internal/sched` `TestLD17NoHostUpHoldsTheProject`,
-  `TestLD17NoHostAllowedKeepsTheTaskQueued`; `cmd/fanind` `TestHostMirror`. Mark: CHANGES (new).
+  `TestLD17NoHostAllowedKeepsTheTaskQueued`, `TestLD17TheFirstHostsMirrorIsNeededForEveryHost`,
+  `TestLD17ATaskNoHostTakesSpendsNoPicker`, `TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp`; `cmd/fanind`
+  `TestHostMirror`. Mark: CHANGES (new).
 
 **LD-14**
 - Given: a task whose first run started on host B, and later a project whose configured host is A, also after a restart.
