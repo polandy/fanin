@@ -2,7 +2,7 @@
 
 Every production file of `internal/sched` by group. Main test is `<name>_test.go`, else the first test file that
 names the file's first function. A test keeps the rows complete (SCENARIOS QL-46): a new file gets a row in the
-group of the file it was split from, a removed file loses its row. The five components are described under
+group of the file it was split from, else of the code it serves; a removed file loses its row. The five components are described under
 "Components (E13)" in [sched-reactor](sched-reactor.md).
 
 ## MergeQueue
@@ -201,7 +201,7 @@ group of the file it was split from, a removed file loses its row. The five comp
 | `quality.go` | Records review verdicts and red CI runs in the quality record | - |
 | `rate_hold.go` | Holds a forge account's calls after a rate limit | `rate_hold_test.go` |
 | `rate_limit.go` | Defers a gate step that failed on a forge rate limit | `rate_limit_test.go` |
-| `reader_forward.go` | Forwards optional forge reads, failing closed when one is missing | `reader_forward_test.go` |
+| `reader_forward.go` | Forwards optional forge calls, failing closed when one is missing | `reader_forward_test.go` |
 | `token_scope.go` | Warns when the forge token lacks the workflow scope | `token_scope_test.go` |
 
 ## Review
@@ -255,7 +255,7 @@ group of the file it was split from, a removed file loses its row. The five comp
 | `mockup.go` | Asks the owner to approve a run's mockup before the merge | `mockup_test.go` |
 | `moved_rounds.go` | Counts merges refused for a moved head and asks the owner | `moved_rounds_test.go` |
 | `own_sync.go` | Remembers a requested base sync and whether the head followed | `own_sync_test.go` |
-| `release_hold.go` | Arms the timers of release holds and ci holds | `release_hold_test.go` |
+| `release_hold.go` | Arms hold timers and lifts release holds whose PR is merged or closed | `release_hold_test.go` |
 
 ## Clash and lanes
 

@@ -55,7 +55,7 @@ func fileTableGaps(table string, files []string) []string {
 func TestQL46FileTableGaps(t *testing.T) {
 	const head = "## Group\n\n| File | Purpose | Main test |\n| --- | --- | --- |\n"
 	const a, b = "| `a.go` | A. | - |\n", "| `b.go` | B. | - |\n"
-	files := []string{"a.go", "b.go"}
+	files := []string{fileA, fileB}
 	for _, tc := range []struct {
 		name  string
 		table string
