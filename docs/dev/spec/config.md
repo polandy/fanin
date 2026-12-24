@@ -95,15 +95,15 @@ and may not be listed.
 
 Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6; prepared, not yet
 scheduled): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
-the state dir, default `mirrors/<host>`). Rules beyond the schema:
+the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
 
 - A host with some but not all of `fanin_path`, `workdir` and `tunnel_port`, named by a `loop: fanin` project, is
   refused (`remote-host-keys`); a host with none keeps the `loop-fanin-local-host` refusal.
-- On such a project `worker_runtime` must be `hc` (`remote-host-runtime`); an `opencode` kind or fallback
-  (`remote-host-kind`) and a `verify_run` (`remote-host-verify-run`) are refused.
+- On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
+  (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
-- The four keys are restart-only; `address` and `observe` stay live.
+- These five keys are restart-only; `address` and `observe` stay live.
 
 ## forges.yaml
 

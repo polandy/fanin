@@ -29,8 +29,13 @@ func (s *Admission) dispatch(ctx context.Context) error {
 	return s.host.checkLiveness(ctx)
 }
 
-// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot.
+// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
+// host is not up gets the check alone (RH-31).
 func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
+	if s.d.hostHold(p) != "" {
+		_, err := s.host.checkInvariants(ctx, p)
+		return err
+	}
 	if err := s.host.fillGapped(ctx, p); err != nil {
 		return err
 	}
@@ -220,6 +225,10 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 		return
 	}
 	if task.State != model.TaskQueued {
+		return
+	}
+	if why := s.d.hostHold(p); why != "" {
+		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
 		return
 	}
 	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {

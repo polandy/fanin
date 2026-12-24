@@ -1,0 +1,72 @@
+package fleet
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
+	hcrt "github.com/polandy/fanin/internal/runtime/hc"
+)
+
+// see SCENARIOS RH-30, RH-31: a probed host carries its state; its live runs are unknown while it is not up.
+func TestRH30HostsCarryTheProbedState(t *testing.T) {
+	const cause, run2, task2, task3 = "tunnel refused", "p-2-r1", "p-2", "p-3"
+	since := t0
+	lost := []wire.Worker{
+		{Agent: run2, Project: "p", TaskID: task2, Status: wire.WorkerUnknown, Kind: wire.WorkerManaged},
+		{Agent: "p-3-r1", Project: "p", TaskID: task3, Status: wire.WorkerUnknown, Kind: wire.WorkerManaged},
+	}
+	listed := []wire.Worker{{Agent: run2, Project: "p", TaskID: task2, Session: "b1", Status: hcrt.StatusWorking, Kind: wire.WorkerManaged}}
+	cases := []struct {
+		name    string
+		state   model.HostState
+		cause   string
+		hcErr   error
+		warning bool
+		want    []wire.Worker
+	}{
+		{"up_lists_what_hc_answers", model.HostUp, "", nil, false, listed},
+		{"tunnel_down_shows_its_live_runs_unknown", model.HostTunnelDown, cause, nil, false, lost},
+		{"unreachable_keeps_the_warning_of_hc", model.HostUnreachable, cause, errors.New(errNoSSH), true, lost},
+	}
+	for _, c := range cases {
+		t.Run("RH-30_"+c.name, func(t *testing.T) {
+			hc := newFakeHC()
+			hc.answers[lsLocal] = `{"terminals":[]}`
+			hc.answers[lsBox] = `{"terminals":[{"address":"b1","agent":"claude-code","name":"p-2-r1","state":"live","status":"working"}]}`
+			hc.fails[lsBox] = c.hcErr
+			f := newFleet(t, config.Config{Hosts: map[string]config.Host{hostBox: {Name: hostBox}}}, hc, clock.NewManual(t0))
+			f.deps.Managed = func(context.Context) ([]Managed, error) {
+				return []Managed{{Host: hostBox, Agent: "p-3-r1", Project: "p", TaskID: task3},
+					{Host: hostBox, Agent: run2, Project: "p", TaskID: task2},
+					{Host: config.HostLocal, Agent: "p-9-r1", Project: "p", TaskID: "p-9"}}, nil
+			}
+			f.deps.Health = func(host string) (model.HostHealth, bool) {
+				return model.HostHealth{State: c.state, Cause: c.cause, Since: since}, host == hostBox
+			}
+			hosts, err := f.Hosts(context.Background())
+			if err != nil {
+				t.Fatalf("Hosts: %v", err)
+			}
+			if hosts[0].State != "" || hosts[0].StateSince != nil {
+				t.Errorf("local = %+v, want no probed state", hosts[0])
+			}
+			got := hosts[1]
+			if got.State != string(c.state) || got.StateCause != c.cause || got.StateSince == nil || !got.StateSince.Equal(since) {
+				t.Errorf("box = %+v, want %s since %s: %q", got, c.state, since, c.cause)
+			}
+			if (got.Warning != "") != c.warning {
+				t.Errorf("warning = %q, want one: %v", got.Warning, c.warning)
+			}
+			if d := cmp.Diff(c.want, got.Workers); d != "" {
+				t.Errorf("workers (-want +got):\n%s", d)
+			}
+		})
+	}
+}

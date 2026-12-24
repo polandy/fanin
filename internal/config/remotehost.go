@@ -19,6 +19,8 @@ type Host struct {
 	Workdir    string `yaml:"workdir,omitempty"`
 	TunnelPort int    `yaml:"tunnel_port,omitempty"`
 	MirrorDir  string `yaml:"mirror_dir,omitempty"`
+	// ControlMaster shares one ssh connection per host (RH-3); restart-only.
+	ControlMaster bool `yaml:"control_master,omitempty"`
 }
 
 type hostsFile struct {
@@ -29,15 +31,17 @@ type hostsFile struct {
 		Workdir    string `yaml:"workdir"`
 		TunnelPort int    `yaml:"tunnel_port"`
 		MirrorDir  string `yaml:"mirror_dir"`
+		// ControlMaster is the control_master key.
+		ControlMaster bool `yaml:"control_master"`
 	} `yaml:"hosts"`
 }
 
 // Rule names of the remote worker host checks (RH-5, RH-6).
 const (
 	ruleRemoteHostKeys      = "remote-host-keys"
-	ruleRemoteHostRuntime   = "remote-host-runtime"
-	ruleRemoteHostKind      = "remote-host-kind"
-	ruleRemoteHostVerifyRun = "remote-host-verify-run"
+	ruleRemoteHostRuntime   = "remote-runtime-hc"
+	ruleRemoteHostKind      = "remote-no-opencode"
+	ruleRemoteHostVerifyRun = "remote-no-verify-run"
 	ruleTunnelPort          = "tunnel-port-unique"
 	ruleMirrorDir           = "mirror-dir"
 )
@@ -110,7 +114,7 @@ func (c Config) checkHostKeys(path string) error {
 func liveHosts(hosts map[string]Host) map[string]Host {
 	out := make(map[string]Host, len(hosts))
 	for n, h := range hosts {
-		h.FaninPath, h.Workdir, h.TunnelPort, h.MirrorDir = "", "", 0, ""
+		h.FaninPath, h.Workdir, h.TunnelPort, h.MirrorDir, h.ControlMaster = "", "", 0, "", false
 		out[n] = h
 	}
 	return out
@@ -129,7 +133,7 @@ func diffHosts(old, next map[string]Host) []Change {
 			key     string
 			changed bool
 		}{{"fanin_path", o.FaninPath != h.FaninPath}, {"workdir", o.Workdir != h.Workdir}, {"tunnel_port", o.TunnelPort != h.TunnelPort},
-			{"mirror_dir", o.MirrorDir != h.MirrorDir}} {
+			{"mirror_dir", o.MirrorDir != h.MirrorDir}, {"control_master", o.ControlMaster != h.ControlMaster}} {
 			if k.changed {
 				out = append(out, Change{Key: "hosts." + n + "." + k.key, Class: ClassRestart})
 			}
@@ -144,6 +148,7 @@ func keepHostKeys(next, old map[string]Host) map[string]Host {
 	for n, h := range next {
 		if o, ok := old[n]; ok {
 			h.FaninPath, h.Workdir, h.TunnelPort, h.MirrorDir = o.FaninPath, o.Workdir, o.TunnelPort, o.MirrorDir
+			h.ControlMaster = o.ControlMaster
 		}
 		out[n] = h
 	}

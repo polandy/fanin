@@ -438,8 +438,9 @@ Notes on the targets:
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
   GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a
-  wall clock, and the `scripts/test-checks.sh` lint runs of `internal/api` starve under the CPU of parallel packages
-  (2026-12-17: `internal/api` took 120s beside a 97s `cmd/fanind` and timed out; alone it takes about 60s).
+  wall clock, and a package starves under the CPU of parallel ones. An integration test runs only the script cases
+  it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
+  `scripts/test-api-breaking.sh` alone (AC-3).
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was

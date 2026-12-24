@@ -221,9 +221,13 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `projects` | the names of those projects, in config order | an empty list, never null |
 | `reachable` | the fleet read the host (`warning` is empty) | false while the host does not answer |
 | `last_seen` | the later of the fleet's own `last_seen` and the daemon's last snapshot that read the host | the host was never read since the daemon started |
+| `state` | the health probe of a remote worker host: `up`, `tunnel_down`, `unreachable` or `version_mismatch` ([remote hosts](remote-hosts.md#health-rh-28-to-rh-31), RH-30) | the daemon does not probe the host |
+| `state_cause` | why the probe finds the host not `up` | the host is `up` or not probed |
+| `state_since` | when `state` last changed | the host is not probed |
 
 - An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
   the host. Only `workers` is empty.
+- A probed host whose `state` is not `up` lists its live runs in `workers` with status `unknown` (RH-31).
 - `used` counts where a run lives, not where its project lives now: a project moved to another host frees its old
   host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
   never divides by a `capacity` of 0.
@@ -264,7 +268,7 @@ reads, so its detail is the same as before; a damaged archive is a 500 `internal
 
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
 `kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
-`slots_busy`, checked in that order. `short` is the line of a row, `text` the full sentence, `root` the task a chain
+`slots_busy`, checked in that order; also `model_quota` and `host` (the project's worker host is not `up`, RH-31). `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
 `model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the
@@ -388,10 +392,17 @@ The history reads page with a keyset cursor (SCENARIOS AC-13..AC-17):
   window, the in-memory drain and limits and the self-deploy record file. A request with the same key inside
   `api.SnapshotCacheMaxAge` (10 s) is answered from it without building: 304 to a matching tag, else the cached body.
   Past the max age it is built again, so the hosts and the clock-derived values show within 10 s; an unchanged body
-  keeps its tag. A failed build answers 500 and caches nothing. Runs and nudge counts are batch reads.
+  keeps its tag. Runs and nudge counts are batch reads. There is at most one build per key in flight (AC-39): a
+  request for that key waits for it, or until its own context ends, and takes its result. The build does not end when
+  the request that started it goes away. A failed build answers every waiter 500 and caches nothing; the next request
+  builds again. The entry also keeps the facts it was built from: `GET /api/v1/tasks/{id}/why` uses them while its key
+  (default done window) matches and the entry is inside the max age, else it reads them itself and caches nothing; a
+  gating task's `why` shapes its snapshot once from them (AC-38).
   `application/json` answers are gzipped when the client accepts it; the event stream never is. Embedded static files
   carry an `ETag` from the commit and the file hash. `http.Server.IdleTimeout` is `cmd/fanind` `IdleTimeout` (2 min).
   (UI-R08)
+- The open task list (`GET /api/v1/tasks` without an ended `state`) reads the newest `gate_verdict` and `triaged`
+  event of all listed tasks, one query per type, and no other event (AC-37).
 
 - The stream answers with `Cache-Control: no-cache` and `X-Accel-Buffering: no`, so a buffering reverse proxy passes
   each event on at once. An idle stream gets `event: heartbeat` with an empty `data:` line every

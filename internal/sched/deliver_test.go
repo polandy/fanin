@@ -276,6 +276,7 @@ func TestRH35PushChecksTheRunTokenFirst(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-24, RH-36
 func TestRH36PushRefusesEveryBranchButTheRunsOwn(t *testing.T) {
 	cases := []struct {
 		name, runBranch, branch string
@@ -497,5 +498,15 @@ func TestRH21PushToolNameIsTheMCPTool(t *testing.T) {
 	if PushToolName != faninmcp.ToolPush || !strings.Contains(RemotePromptNote, "branch") {
 		t.Errorf("RH-21: PushToolName %q, note %q; want %q with the branch argument", PushToolName, RemotePromptNote,
 			faninmcp.ToolPush)
+	}
+}
+
+// see SCENARIOS RH-24
+func TestRH24PusherKeepsTheDelivererRefusal(t *testing.T) {
+	cause := fmt.Errorf("%w: branch %q is protected on the forge", faninmcp.ErrPushRefused, pushRunBr)
+	_, err := newPusher(t, fakePushRuns{branch: pushRunBr}, &fakeDeliverer{err: cause}).Push(t.Context(), "r1",
+		pushToken, faninmcp.Push{Branch: pushRunBr})
+	if !errors.Is(err, faninmcp.ErrPushRefused) || errors.Is(err, faninmcp.ErrPushNotDelivered) {
+		t.Errorf("Push = %v, want a refusal (403), not a failed delivery", err)
 	}
 }

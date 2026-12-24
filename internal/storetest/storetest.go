@@ -73,10 +73,9 @@ func CopyTo(t testing.TB, dst string) {
 	}
 }
 
-// OpenFile opens the store at path with the write hook, if not nil, and closes it when the test ends.
-func OpenFile(t testing.TB, path string, clk clock.Clock, hook func(int, string) error) *store.Store {
+// OpenFile opens the store at path with the write hook, if not nil, and opts, and closes it when the test ends.
+func OpenFile(t testing.TB, path string, clk clock.Clock, hook func(int, string) error, opts ...store.Option) *store.Store {
 	t.Helper()
-	var opts []store.Option
 	if hook != nil {
 		opts = append(opts, store.WithWriteHook(hook))
 	}
