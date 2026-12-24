@@ -13,6 +13,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/api/client"
+	"github.com/polandy/fanin/internal/api/wire"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -243,6 +245,94 @@ func TestWhyRouteGateST9(t *testing.T) {
 		gatingTask(t, e, "g1", 11, running())
 		if resp := e.do(t, http.MethodGet, "/api/v1/tasks/g1/why", ownerToken, nil); resp.StatusCode != http.StatusInternalServerError {
 			t.Errorf("status = %d, want 500", resp.StatusCode)
+		}
+	})
+}
+
+// TestWhyRouteWaits: the drain, a verify in flight and a slot wait are read from fanind (SCENARIOS WD-34 to WD-36).
+func TestWhyRouteWaits(t *testing.T) {
+	ctx := context.Background()
+	reported := func(t *testing.T, e *env) {
+		t.Helper()
+		whyTask(t, e, "w1", model.TaskRunning)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateRun(ctx, model.Run{ID: "w1-r1", TaskID: "w1", Number: 1, Slot: 1, Token: "t"}); err != nil {
+				return err
+			}
+			for _, st := range []model.RunState{model.RunWorking, model.RunReported} {
+				if err := tx.SetRunState(ctx, "w1-r1", st, ""); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	why := func(t *testing.T, e *env, id string) wire.Why {
+		t.Helper()
+		got, err := client.New(e.srv.URL, ownerToken, nil).Why(ctx, id)
+		if err != nil {
+			t.Fatalf("Why: %v", err)
+		}
+		return got
+	}
+
+	t.Run("WD-34_the_process_drain_is_named", func(t *testing.T) {
+		sw := drain.New()
+		e := newEnvConfig(t, func(c *Config) { c.Drain = sw })
+		reported(t, e)
+		sw.Start()
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyHold) || !strings.Contains(got.Sentence, "deploy") {
+			t.Errorf("why = %+v, want %q", got, WhyHold)
+		}
+	})
+	t.Run("DP-25_the_deploy_drain_holds_a_queued_task", func(t *testing.T) {
+		e := newEnv(t)
+		whyTask(t, e, "w1", model.TaskQueued)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			_, err := tx.StartDeployDrain(ctx, 24*365*100*time.Hour)
+			return err
+		})
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyHold) || !strings.Contains(got.Sentence, "deploy") {
+			t.Errorf("why = %+v, want %q", got, WhyHold)
+		}
+	})
+	t.Run("WD-35_a_verify_in_flight_is_named", func(t *testing.T) {
+		sw := drain.New()
+		e := newEnvConfig(t, func(c *Config) { c.Drain = sw })
+		reported(t, e)
+		end, err := sw.BeginVerify("w1-r1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer end()
+		if got := why(t, e, "w1"); got.ReasonCode != string(WhyLease) || !strings.Contains(got.Sentence, "verify") {
+			t.Errorf("why = %+v, want %q", got, WhyLease)
+		}
+	})
+	t.Run("WD-36_a_slot_wait_names_the_task_that_holds_the_slot", func(t *testing.T) {
+		e := newEnv(t)
+		whyTask(t, e, "w1", model.TaskRunning)
+		whyTask(t, e, "holder", model.TaskRunning)
+		e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.SetTaskState(ctx, "w1", model.TaskGating, "test"); err != nil {
+				return err
+			}
+			v := model.GateVerdict{Gate: forgeGH, PR: 7, Head: whyHead, State: model.VerdictRed, Reason: model.ReasonCIRed, At: t0}
+			detail, attrs, err := v.Record()
+			if err != nil {
+				return err
+			}
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "w1",
+				Detail: detail, Attrs: attrs}); err != nil {
+				return err
+			}
+			_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventSlotWaitStarted, Project: projAlpha, TaskID: "w1",
+				Detail: "waits"})
+			return err
+		})
+		got := why(t, e, "w1")
+		if got.ReasonCode != string(WhyNoSlot) || !strings.Contains(got.Sentence, "holder") {
+			t.Errorf("why = %+v, want %q naming holder", got, WhyNoSlot)
 		}
 	})
 }

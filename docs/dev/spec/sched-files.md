@@ -89,6 +89,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
+| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
