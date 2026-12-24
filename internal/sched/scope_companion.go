@@ -36,8 +36,8 @@ func (g GitBranchWork) BaseFile(ctx context.Context, p config.Project, path stri
 
 // HolderDiffReader reads what a task's branch changed; an optional part of a BranchWork (SCENARIOS SC-41).
 type HolderDiffReader interface {
-	// BranchFiles lists the files of branch's commits past origin's base, a renamed file under both names; a tree that
-	// is not on branch, or is in a merge or rebase, is an error (SCENARIOS SC-47).
+	// BranchFiles lists the files of branch's commits past origin's base, in tree and on origin, a renamed file under
+	// both names; a tree that is not on branch, or is in a merge or rebase, is an error (SCENARIOS SC-47, SC-48).
 	BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error)
 }
 
@@ -47,7 +47,8 @@ var errHolderBusy = errors.New("sched: worktree is not at rest on its task's bra
 // refAbsent is the exit code of git rev-parse -q --verify for a ref that does not exist.
 const refAbsent = 1
 
-// BranchFiles lists the files branch, checked out and at rest in tree, changed since it left origin's base.
+// BranchFiles lists the files branch, checked out and at rest in tree, changed since it left origin's base, there or on
+// origin, sorted.
 func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error) {
 	if branch == "" {
 		return nil, fmt.Errorf("%w: read the branch diff in %s", ErrNoBranch, tree)
@@ -68,11 +69,50 @@ func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, 
 			return nil, err
 		}
 	}
-	out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...refs/heads/"+branch, "--")
+	base, pushed, err := g.fetchHeads(ctx, tree, p.Base, branch)
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(strings.Split(out, "\x00"), func(f string) bool { return f == "" }), nil
+	tips := []string{"refs/heads/" + branch}
+	if pushed != "" {
+		tips = append(tips, pushed)
+	}
+	var files []string
+	for _, tip := range tips {
+		out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", base+"..."+tip, "--")
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, strings.Split(out, "\x00")...)
+	}
+	slices.Sort(files)
+	return slices.DeleteFunc(slices.Compact(files), func(f string) bool { return f == "" }), nil
+}
+
+// fetchHeads fetches the heads of base and branch on origin into tree and moves none of its refs, which a lease push
+// relies on; pushed is "" for a branch origin does not have (SCENARIOS SC-48).
+func (g GitBranchWork) fetchHeads(ctx context.Context, tree, base, branch string) (baseSHA, pushed string, err error) {
+	baseRef, branchRef := "refs/heads/"+base, "refs/heads/"+branch
+	out, err := g.git(ctx, tree, "ls-remote", "origin", baseRef, branchRef)
+	if err != nil {
+		return "", "", err
+	}
+	heads := map[string]string{}
+	for line := range strings.Lines(out) {
+		sha, name, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		heads[name] = sha
+	}
+	if heads[baseRef] == "" {
+		return "", "", fmt.Errorf("sched: git ls-remote origin %s in %s answered %q, want its head", baseRef, tree, out)
+	}
+	fetch := []string{"fetch", "-q", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", baseRef}
+	if heads[branchRef] != "" {
+		fetch = append(fetch, branchRef)
+	}
+	if _, err := g.git(ctx, tree, fetch...); err != nil {
+		return "", "", err
+	}
+	return heads[baseRef], heads[branchRef], nil
 }
 
 // errNoDiffReader is a started holder on a scheduler that cannot read branch diffs.

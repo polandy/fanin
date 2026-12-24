@@ -436,3 +436,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
   `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-48**
+- Given: the request of SC-41, and the holder's branch on origin holds commits its worktree lacks, fetched there or not.
+- Then: a file changed on the local branch or on the branch head of origin is changed, and fanind refuses as in SC-42. A
+  pure merge of the base on origin changes nothing, and a branch that was never pushed is read locally alone. When
+  origin cannot be read, fanind refuses as in SC-44. No ref of the holder's worktree moves
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: second guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).

@@ -337,8 +337,12 @@ missing (git failed, no worktree, no reader, started during the read, not at res
 `scope.RefusedUnreadable`; that wins over `scope.RefusedOtherTask`, so no replacement is tried (SC-44). A
 companion passes whatever the diff says, so it needs none.
 
-The diff is `origin/<base>...refs/heads/<branch>`, the holder's branch by name, never `HEAD`: a rebase that stopped on a
-conflict or a detached `HEAD` shows only part of the work, or none. The worktree must also be at rest on that branch.
+The diff is that of the holder's branch by name, never of `HEAD`: a rebase that stopped on a conflict or a detached
+`HEAD` shows only part of the work, or none. It joins the files changed on the local branch and on the branch head of
+origin, each against its merge base with the current base head of origin, so a file only origin has counts and a pure
+merge of the base there adds nothing (SC-48). `BranchFiles` asks origin for both heads and fetches them without moving a ref of
+the worktree, since the holder's lease push relies on them. A branch that was never pushed is read locally alone; an
+origin that cannot be read refuses as unreadable. The worktree must also be at rest on that branch.
 `BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
 git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47).
 

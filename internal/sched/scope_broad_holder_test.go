@@ -344,14 +344,21 @@ func TestHolderTreesUnreadableSC44(t *testing.T) {
 	}
 }
 
-// see SCENARIOS SC-41, SC-44, SC-47
+// see SCENARIOS SC-41, SC-44, SC-47, SC-48
 func TestGitBranchFiles(t *testing.T) {
 	const tree, branch = "/srv/tree", "feat/b1"
 	p := testConfig().Projects[0]
 	git := func(args ...string) []string { return append([]string{gitBin, "-C", tree}, args...) }
 	head := git("symbolic-ref", "--short", "HEAD")
 	merge, rebase := git("rev-parse", "-q", "--verify", "MERGE_HEAD"), git("rev-parse", "-q", "--verify", "REBASE_HEAD")
-	diff := git("diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...refs/heads/"+branch, "--")
+	baseRef, branchRef := "refs/heads/"+p.Base, "refs/heads/"+branch
+	heads := git("ls-remote", "origin", baseRef, branchRef)
+	fetch := git("fetch", "-q", "--no-tags", "--no-write-fetch-head", "--refmap=", "origin", baseRef)
+	fetchBoth := append(slices.Clone(fetch), branchRef)
+	diffOf := func(tip string) []string { return git("diff", "--name-only", "--no-renames", "-z", "b0..."+tip, "--") }
+	diff := diffOf(branchRef)
+	unpushed := testutil.Reply{Stdout: "b0\t" + baseRef + "\n"}
+	pushed := testutil.Reply{Stdout: "b0\t" + baseRef + "\nc1\t" + branchRef + "\n"}
 	on, absent := testutil.Reply{Stdout: branch + "\n"}, testutil.Reply{Err: &runtime.ExitError{Code: 1}}
 	broken := testutil.Reply{Err: errDiff}
 
@@ -360,9 +367,25 @@ func TestGitBranchFiles(t *testing.T) {
 		r.Expect(head, on)
 		r.Expect(merge, absent)
 		r.Expect(rebase, absent)
+		r.Expect(heads, unpushed)
+		r.Expect(fetch, testutil.Reply{})
 		r.Expect(diff, testutil.Reply{Stdout: "api.go\x00docs/\u00fc b.md\x00"})
 		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, tree, branch)
 		if d := cmp.Diff([]string{"api.go", "docs/\u00fc b.md"}, got); err != nil || d != "" {
+			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
+		}
+	})
+	t.Run("SC-48_the_files_of_the_local_and_the_pushed_head_are_joined", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		r.Expect(head, on)
+		r.Expect(merge, absent)
+		r.Expect(rebase, absent)
+		r.Expect(heads, pushed)
+		r.Expect(fetchBoth, testutil.Reply{})
+		r.Expect(diff, testutil.Reply{Stdout: "both.go\x00local.go\x00"})
+		r.Expect(diffOf("c1"), testutil.Reply{Stdout: "ahead.go\x00both.go\x00"})
+		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, tree, branch)
+		if d := cmp.Diff([]string{"ahead.go", "both.go", "local.go"}, got); err != nil || d != "" {
 			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 		}
 	})
@@ -370,6 +393,16 @@ func TestGitBranchFiles(t *testing.T) {
 		argv  []string
 		reply testutil.Reply
 	}
+	rest := []step{{head, on}, {merge, absent}, {rebase, absent}}
+	t.Run("SC-48_a_base_origin_does_not_have_is_an_error", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		for _, st := range append(slices.Clone(rest), step{heads, testutil.Reply{}}) {
+			r.Expect(st.argv, st.reply)
+		}
+		if got, err := (GitBranchWork{Runner: r}).BranchFiles(t.Context(), p, tree, branch); err == nil {
+			t.Errorf("BranchFiles = %q, want an error", got)
+		}
+	})
 	for _, tc := range []struct {
 		name   string
 		branch string
@@ -383,7 +416,9 @@ func TestGitBranchFiles(t *testing.T) {
 		{"SC-47_a_rebase_in_progress", branch,
 			[]step{{head, on}, {merge, absent}, {rebase, testutil.Reply{Stdout: "abc\n"}}}, errHolderBusy},
 		{"SC-47_an_unreadable_merge_state", branch, []step{{head, on}, {merge, broken}}, errDiff},
-		{"SC-44_a_failed_diff", branch, []step{{head, on}, {merge, absent}, {rebase, absent}, {diff, broken}}, errDiff},
+		{"SC-44_a_failed_diff", branch, append(slices.Clone(rest), step{heads, unpushed}, step{fetch, testutil.Reply{}}, step{diff, broken}), errDiff},
+		{"SC-48_unreadable_heads_on_origin", branch, append(slices.Clone(rest), step{heads, broken}), errDiff},
+		{"SC-48_a_failed_fetch", branch, append(slices.Clone(rest), step{heads, pushed}, step{fetchBoth, broken}), errDiff},
 	} {
 		t.Run(tc.name+"_is_an_error", func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
