@@ -276,7 +276,9 @@ none. `health` reports the watermark against the newest event, the facts version
 `legacy_facts`, `unpriced_tokens`, `no_capacity`, `no_prices`, `busy_unknown`; SF-72). `no_prices` stands when the
 window holds token rows and none has a list price; it counts the rows and replaces `unpriced_tokens`. `busy_unknown`
 stands when the slot hours hold no busy second while the class hours hold some; it counts the slot hours. The view
-words both without the count. Bad parameters are a 400 naming the valid values; an unreadable
+words both without the count: "no token row of the last 30 days has a list price, so USD figures are missing or $0:
+check prices in fanin.yaml" and "the busy time of the workers is not recorded, so Slot utilisation shows 0 %";
+`fanin stats report` names a hint for both. Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
 `GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the

@@ -50,8 +50,8 @@ const STATS_GAP_WORDS = {
   legacy_facts: ['task predates the facts and misses some fields', 'tasks predate the facts and miss some fields'],
   unpriced_tokens: ['token row has no list price, so the USD figure is low', 'token rows have no list price, so the USD figure is low'],
   no_capacity: ['host hour had no slot capacity', 'host hours had no slot capacity'],
-  no_prices: 'no prices are configured, so cost is shown in tokens',
-  busy_unknown: 'the busy time of the workers is not recorded, so workers busy shows 0 %',
+  no_prices: 'no token row of the last 30 days has a list price, so USD figures are missing or $0: check prices in fanin.yaml',
+  busy_unknown: 'the busy time of the workers is not recorded, so Slot utilisation shows 0 %',
 };
 const counted = (n, [one, many]) => n + ' ' + (n === 1 ? one : many);
 const gapText = ({ kind, count }) => {
