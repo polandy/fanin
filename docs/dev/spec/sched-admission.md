@@ -226,6 +226,9 @@ between. So `pickInOrder` compares the queued tasks and their pick keys before a
 alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
+A task that neither its host, a hold nor a branch wait keeps back is then [placed](placement.md#the-seam): without a host
+in the answer the next ready task is tried in the same pass. The answer is asked again when the run is written.
+
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)
 
 Who occupies the fix lane is the table `lane_slots` (one row per occupant: task, project, lane `fix`, since), read by

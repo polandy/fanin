@@ -22,6 +22,16 @@ func TestPlacement(t *testing.T) {
 	if diff := cmp.Diff(want, placement(cfg)); diff != "" {
 		t.Errorf("placement (-want +got):\n%s", diff)
 	}
+	several := config.Config{Projects: []config.Project{
+		{Name: "c", Host: "nuc", Hosts: []string{"nuc", config.HostLocal}, MaxParallel: 3},
+	}}
+	want = []api.ProjectPlacement{
+		{Project: "c", Host: "nuc", MaxParallel: 3},
+		{Project: "c", Host: config.HostLocal, MaxParallel: 3},
+	}
+	if diff := cmp.Diff(want, placement(several)); diff != "" {
+		t.Errorf("placement of a project on several hosts, LD-12 (-want +got):\n%s", diff)
+	}
 	if got := placement(config.Config{}); got == nil || len(got) != 0 {
 		t.Errorf("placement of no projects = %#v, want an empty list", got)
 	}

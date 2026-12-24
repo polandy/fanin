@@ -93,7 +93,10 @@ func hostAt(ctx context.Context, live config.Source, owner sched.TreeOwner, dir 
 		return p, ok, err
 	}
 	for _, p := range faninProjects(live.Current()) {
-		if len(p.RemoteHosts()) > 0 && (dir == p.Path || strings.HasPrefix(dir, p.Path+"/") || strings.HasPrefix(dir, p.TreeRoot())) {
+		if len(p.RemoteHosts()) > 0 && slices.ContainsFunc(p.HostNames(), func(h string) bool {
+			on := p.OnHost(h)
+			return dir == on.Path || strings.HasPrefix(dir, on.Path+"/") || strings.HasPrefix(dir, on.TreeRoot())
+		}) {
 			return config.Project{}, false, fmt.Errorf("%w: %s is a path of project %s on every host and no open worktree of a "+
 				"task; name the host of a call in the clone", sched.ErrTreeHost, dir, p.Name)
 		}

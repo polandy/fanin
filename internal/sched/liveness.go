@@ -87,7 +87,8 @@ func (s *Timers) raiseDeadlock(ctx context.Context, p config.Project, v model.Li
 	return nil
 }
 
-// readyInput returns the ready ones of tasks nobody picks for, and why the host of a ready task holds its start.
+// readyInput returns the ready ones of tasks nobody picks for, and why the host of a ready task holds its start: its
+// host is not up, or none of the project's several hosts takes it now (LD-17).
 func (s *Timers) readyInput(ctx context.Context, p config.Project, tasks []model.Task) ([]model.Task,
 	map[model.TaskID]string, error) {
 	ready, err := s.d.Store.ReadyOf(ctx, tasks)
@@ -97,6 +98,18 @@ func (s *Timers) readyInput(ctx context.Context, p config.Project, tasks []model
 	down, err := s.d.startHolds(ctx, p, ready)
 	if err != nil {
 		return nil, nil, err
+	}
+	for _, t := range ready {
+		if down[t.ID] != "" || t.Shape == model.ShapePlan || len(p.HostNames()) < 2 {
+			continue
+		}
+		at, err := s.host.place(ctx, p, t)
+		if err != nil {
+			return nil, nil, err
+		}
+		if at.Host == "" {
+			down[t.ID] = placeWhy(at)
+		}
 	}
 	return slices.DeleteFunc(ready, func(t model.Task) bool { return s.host.isPicking(t.ID) }), down, nil
 }
