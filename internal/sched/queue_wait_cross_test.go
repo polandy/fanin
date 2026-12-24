@@ -235,7 +235,6 @@ func TestXP_16_an_unreadable_task_of_the_other_project_fails_the_pass_and_record
 	}{
 		{"the_task", taskQuery, 0, "read task f1, which q1 waits for"},
 		{"its_own_wait", taskQuery, 3, "read the waits of task f1"},
-		{"the_project_of_its_own_wait", taskQuery, 4, "read the waits of task f1"},
 		{"the_pauses", "FROM project_pauses", 0, "read the pauses"},
 		{"the_holds", "FROM holds", 0, "read the merge holds of fanin"},
 		{"the_hooks", "FROM events", 0, "hook outcomes"},

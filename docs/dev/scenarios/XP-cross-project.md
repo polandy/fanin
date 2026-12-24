@@ -12,7 +12,7 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 | D2 | Levels merged, verified, deployed; a level that can never be met is refused | not built (tasks 05, 08, 13, 14, 16) |
 | D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46c; the rest not built (tasks 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
-| D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler; the rest not built (tasks 02, 14, 18) |
+| D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler, XP-19 in the API; the rest not built (tasks 14, 18) |
 
 ### When the other side goes wrong (concept section 5)
 
@@ -95,6 +95,30 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Source: owner task fanin-1357. Test: `internal/sched/queue_wait_cross_test.go`
   (`TestXP_18_a_done_task_of_another_project_under_a_plain_wait_is_no_reason`,
   `TestXP_18_an_archived_done_task_of_the_same_project_is_no_reason`). Mark: NEW.
+
+**XP-19**
+- Given: a queued task that waits for a task of another project, in each state that task can have.
+- Then: the snapshot's `waiting` has the text, class and root the scheduler publishes for the same store.
+- Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
+  (`TestXP_19_the_api_sentence_equals_the_schedulers_for_each_state_of_the_other_projects_task`). Mark: NEW.
+
+**XP-19a**
+- Given: the waiting task's project has all workers busy.
+- Then: a task that waits for another project names that wait; a task without a wait names the busy workers.
+- Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
+  (`TestXP_19a_the_waiting_projects_busy_workers_do_not_show_for_a_wait_on_another_project`). Mark: NEW.
+
+**XP-19b**
+- Given: a task the snapshot does not hold, waited for directly or by the other project's task, cannot be read.
+- Then: the request fails with the store's error.
+- Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
+  (`TestXP_19b_an_unreadable_archived_task_fails_the_request_with_the_store_error`). Mark: NEW.
+
+**XP-19c**
+- Given: a wait on a task that does not exist, next to a wait on another project's task.
+- Then: the request answers, and the other wait is explained as usual.
+- Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
+  (`TestXP_19c_a_wait_without_an_end_leaves_the_other_waits_explained`). Mark: NEW.
 
 **XP-20**
 - Given: waits that lead from a task through tasks of three projects back to it.

@@ -21,6 +21,8 @@ const (
 	crossQuill  = "quill"
 	crossFanin  = "fanin"
 	crossHarbor = "harbor"
+	baseBranch  = "main"
+	missingTask = "gone"
 )
 
 // crossTask stores a task of project in state with its waits, past the intake check that refuses them.
@@ -72,7 +74,7 @@ func schedulerWaits(t *testing.T, e *env) map[model.TaskID]model.Waiting {
 	for name, loop := range map[string]string{crossQuill: config.LoopFanin, crossFanin: config.LoopBash,
 		crossHarbor: config.LoopBash} {
 		cfg.Projects = append(cfg.Projects, config.Project{Name: name, Path: t.TempDir(), Host: config.HostLocal,
-			Forge: "gh", Base: "main", WorkerKind: kindClaude, MaxParallel: 1, MaxActivePRs: 1, Loop: loop})
+			Forge: "gh", Base: baseBranch, WorkerKind: kindClaude, MaxParallel: 1, MaxActivePRs: 1, Loop: loop})
 	}
 	// The loop calls Waiting after its step: cancelling there ends the run after exactly one pass.
 	ctx, cancel := context.WithCancel(t.Context())
@@ -157,18 +159,18 @@ func TestXP_19_the_api_sentence_equals_the_schedulers_for_each_state_of_the_othe
 		hook     model.EventType
 		text     string
 	}{
-		{name: "running", setup: create(model.TaskRunning), text: in + "a worker is on it"},
-		{name: "gating", setup: create(model.TaskGating), text: in + "in checks"},
+		{name: "has_a_worker", setup: create(model.TaskRunning), text: in + "a worker is on it"},
+		{name: "in_checks", setup: create(model.TaskGating), text: in + "in checks"},
 		{name: "gating_with_merges_stopped", setup: steps(create(model.TaskGating), hold),
 			text: in + "in checks; merges of fanin are stopped"},
 		{name: "merging", setup: create(model.TaskPostMerge), text: in + "it is merging"},
 		{name: "needs_the_owner", setup: create(model.TaskNeedsOwner), text: in + "it waits for your answer"},
 		{name: "asks", setup: steps(create(model.TaskRunning), ask), text: in + "it waits for your answer"},
-		{name: "paused", setup: create(model.TaskPaused), text: in + "it is paused"},
-		{name: "failed", setup: create(model.TaskFailed), text: in + "it failed"},
+		{name: "is_paused", setup: create(model.TaskPaused), text: in + "it is paused"},
+		{name: "has_failed", setup: create(model.TaskFailed), text: in + "it failed"},
 		{name: "cancelled", setup: create(model.TaskCanceled), text: in + "it was cancelled"},
-		{name: "backlog", setup: create(model.TaskBacklog), text: in + "it is in the backlog"},
-		{name: "queued", setup: create(model.TaskQueued), text: in + "in the queue"},
+		{name: "in_the_backlog", setup: create(model.TaskBacklog), text: in + "it is in the backlog"},
+		{name: "in_the_queue", setup: create(model.TaskQueued), text: in + "in the queue"},
 		{name: "project_paused", setup: steps(create(model.TaskQueued), pause(0)), text: in + "fanin is paused"},
 		{name: "project_paused_with_an_end", setup: steps(create(model.TaskQueued), pause(time.Hour)),
 			text: in + "fanin is paused"},
@@ -267,17 +269,58 @@ func (b brokenRef) TaskRef(_ context.Context, id model.TaskID) (model.Task, erro
 
 // see SCENARIOS XP-19b
 func TestXP_19b_an_unreadable_archived_task_fails_the_request_with_the_store_error(t *testing.T) {
-	e := crossEnv(t, func(c *Config) { c.Source = brokenRef{Source: c.Source, id: "f1"} })
+	for _, c := range []struct {
+		name string
+		f1   model.TaskState
+	}{
+		{name: "the_task_waited_for", f1: model.TaskDone},
+		{name: "the_wait_of_the_task_waited_for", f1: model.TaskQueued},
+	} {
+		t.Run("XP-19b_"+c.name, func(t *testing.T) {
+			// f0 is the task q1 waits for when f1 is done, and the one f1 waits for when it is queued.
+			waited, after := model.TaskID("f1"), []model.TaskID(nil)
+			if c.f1 == model.TaskQueued {
+				waited, after = "f0", []model.TaskID{"f0"}
+			}
+			e := crossEnv(t, func(cfg *Config) { cfg.Source = brokenRef{Source: cfg.Source, id: waited} })
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				if err := crossTask(ctx, tx, "f0", crossFanin, model.TaskDone); err != nil {
+					return err
+				}
+				if err := crossTask(ctx, tx, "f1", crossFanin, c.f1, after...); err != nil {
+					return err
+				}
+				return crossTask(ctx, tx, "q1", crossQuill, model.TaskQueued, "f1")
+			})
+			// Past the done window a done task is no longer in the snapshot, so it has to be read.
+			e.clk.Advance(30 * 24 * time.Hour)
+			resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
+			if resp.StatusCode != http.StatusInternalServerError ||
+				!strings.Contains(string(resp.Body), errArchiveUnreadable.Error()) {
+				t.Errorf("snapshot = %d %s, want 500 naming %q", resp.StatusCode, resp.Body, errArchiveUnreadable)
+			}
+		})
+	}
+}
+
+// see SCENARIOS XP-19c
+func TestXP_19c_a_wait_without_an_end_leaves_the_other_waits_explained(t *testing.T) {
+	e := crossEnv(t)
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		if err := crossTask(ctx, tx, "f1", crossFanin, model.TaskDone); err != nil {
+		if err := crossTask(ctx, tx, "f1", crossFanin, model.TaskBacklog); err != nil {
 			return err
 		}
-		return crossTask(ctx, tx, "q1", crossQuill, model.TaskQueued, "f1")
+		if err := crossTask(ctx, tx, "q1", crossQuill, model.TaskQueued, missingTask); err != nil {
+			return err
+		}
+		return crossTask(ctx, tx, "q2", crossQuill, model.TaskQueued, "f1")
 	})
-	// Past the done window f1 is no longer in the snapshot, so it has to be read.
-	e.clk.Advance(30 * 24 * time.Hour)
-	resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil)
-	if resp.StatusCode != http.StatusInternalServerError || !strings.Contains(string(resp.Body), errArchiveUnreadable.Error()) {
-		t.Errorf("snapshot = %d %s, want 500 naming %q", resp.StatusCode, resp.Body, errArchiveUnreadable)
+	snap := snapshot(t, e)
+	const text = "waits for f1 in fanin: it is in the backlog"
+	if w := waitingOf(t, snap, "q2"); w == nil || w.Text != text {
+		t.Errorf("q2 waiting = %+v, want text %q", w, text)
+	}
+	if w := waitingOf(t, snap, "q1"); w == nil || w.Root != missingTask {
+		t.Errorf("q1 waiting = %+v, want the wait on gone", w)
 	}
 }
