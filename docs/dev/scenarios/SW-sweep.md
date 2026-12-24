@@ -144,7 +144,8 @@ fanind's reaper removes what a finished task leaves behind; `fanin sweep` shows 
   nothing). An open PR on the branch, an open task that continues it (`branch: wip/<task>`), a `paused` or `needs_owner`
   task, or a branch of no known task (logged once) keeps it. An unreadable branch or PR list deletes nothing; a failed
   delete is logged and appends one `resource_kept` event per distinct error; the next pass tries again. No forge call
-  runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project.
+  runs on the scheduler loop (WD-26). One pass deletes at most `ReapPerPass` branches per project, counted after those
+  with an open PR are left out. The open PR list is read only when a branch is due.
 - Source: owner task fanin-1127 (2026-12-21): a replaced task's wip branch stayed on the forge. Test:
   `internal/sched/sweep_wip_test.go`, `cmd/fanind/wipheads_test.go`. Mark: NEW.
 
