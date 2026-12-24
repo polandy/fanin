@@ -49,8 +49,12 @@ func (s *Service) pushedToPR(ctx context.Context, tx *store.Tx, run model.Run, r
 const droppedDetail = "a report was not stored"
 
 // dropped returns cause, why res was not stored, once the store notes the drop: one progress event per run of an open
-// task, none for a repeat of the stored result (SCENARIOS AW-54, SC-54). A note that cannot be kept is the error instead.
+// task, none for a repeat of the stored result or a malformed report that names no PR or branch (SCENARIOS AW-54, SC-54).
+// A note that cannot be kept is the error instead.
 func (s *Service) dropped(ctx context.Context, id model.RunID, token string, res model.Result, cause error) error {
+	if errors.Is(cause, model.ErrInvalidResult) && res.PR <= 0 && res.Branch == "" {
+		return cause
+	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		run, err := tx.Run(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {

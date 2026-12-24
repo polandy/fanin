@@ -496,7 +496,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   (a second late one of its kind, a refused one, a repeated `done_pr` on another branch, one of an ended run), a run that
   timed out, was handed over, failed or was canceled, or an earlier run.
 - Then: the holder holds every file its globs name, whatever its diff says, and fanind refuses as in SC-42. A report that was
-  not stored and is no plain repeat leaves one `progress` event with the attr `report_dropped` per run
+  not stored leaves one `progress` event with the attr `report_dropped` per run,
+  except a plain repeat and a malformed report that names neither a PR nor a branch
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: guard check 6 of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
   `internal/report/dropped_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).

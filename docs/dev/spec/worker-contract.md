@@ -125,7 +125,8 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   before (AW-55).
 - A report with the run's token that is not stored leaves one `progress` event with the attr `report_dropped` per run of an
   open task (SCENARIOS SC-54): a refused `committed`, a report of an ended run, or a `done_pr` for the known PR that names a
-  branch the stored result does not. A repeat that names nothing new leaves none. A note that cannot be written is the
+  branch the stored result does not. A repeat that names nothing new leaves none, nor
+  does a malformed report (400) that names neither a PR nor a branch. A note that cannot be written is the
   answer's error, so the worker reports again. A scope widening reads it ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
   AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
