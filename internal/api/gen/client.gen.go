@@ -1217,6 +1217,9 @@ type Host struct {
 	// StateCause Why the host is not up; absent when it is.
 	StateCause *string `json:"state_cause,omitempty"`
 
+	// StateNote What an up host differs in: "other build <version>" when its build is not fanind's; absent otherwise (SCENARIOS RH-42).
+	StateNote *string `json:"state_note,omitempty"`
+
 	// StateSince When state last changed.
 	StateSince *time.Time `json:"state_since,omitempty"`
 	Used       int        `json:"used"`

@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/hosthealth"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // hostProbeTimeout bounds the health request through the tunnel, below the probe's own ssh limit.
@@ -38,7 +39,7 @@ func runHostProbe(ctx context.Context, _ Globals, out cli.Output, args []string)
 	if *url == "" || fs.NArg() > 0 {
 		return cli.Usagef("%s needs --url http://127.0.0.1:<tunnel_port> and nothing else", hosthealth.Command)
 	}
-	a := hosthealth.Answer{Version: hosthealth.BuildVersion(), Tunnel: hosthealth.TunnelOK}
+	a := hosthealth.Answer{Version: hosthealth.BuildVersion(), Protocol: faninmcp.Protocol, Tunnel: hosthealth.TunnelOK}
 	if err := askHealth(ctx, *url); err != nil {
 		a.Tunnel, a.Error = hosthealth.TunnelDown, err.Error()
 	}

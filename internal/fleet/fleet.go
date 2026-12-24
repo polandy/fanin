@@ -141,6 +141,7 @@ func (f *Fleet) addHealth(h *wire.Host, managed map[[2]string]Managed) {
 		return
 	}
 	h.State, h.StateCause, h.StateSince = string(health.State), health.Cause, &health.Since
+	h.StateNote = health.Note
 	if health.Up() {
 		return
 	}
