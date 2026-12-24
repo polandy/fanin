@@ -56,7 +56,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			} else if err == nil {
 				delete(s.hygieneDown, run.TaskID)
 				if rep.Merged {
-					s.madeMerge(run.TaskID, head.HeadSHA)
+					s.madeMerge(run.TaskID, rep.Commit)
 				}
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
@@ -98,12 +97,12 @@ func (s *Scheduler) askCurrent(ctx context.Context, p config.Project, run model.
 	if s.d.BaseSync == nil || s.goAgain[id] {
 		return put(ctx)
 	}
-	last, made := s.caughtUp[id], slices.Clone(s.made[id])
+	last := s.caughtUp[id]
 	return s.aside(ctx, p, run, func(ctx context.Context) asideEnd {
-		updated, err := s.updateForGo(ctx, p, run, pr, head, last, made)
+		updated, merge, err := s.updateForGo(ctx, p, pr, head, last)
 		return func(ctx context.Context, live bool) error {
 			if updated {
-				s.madeMerge(id, head)
+				s.madeMerge(id, merge)
 			}
 			log := s.logFor(p.Name, id, run.ID)
 			switch {
@@ -128,19 +127,28 @@ func (s *Scheduler) askCurrent(ctx context.Context, p config.Project, run model.
 	})
 }
 
-// updateForGo has the forge merge the base into the branch when head lacks it; updated is false for a head that is
-// current or that the last catch-up before the question, made on last, already gave.
-func (s *Scheduler) updateForGo(ctx context.Context, p config.Project, run model.Run, pr int, head, last string,
-	made []string) (updated bool, err error) {
+// updateForGo has the forge merge the base into the branch when head lacks it and returns the merge commit; updated is
+// false for a head that is current or that the last catch-up before the question, made on last, already gave.
+func (s *Scheduler) updateForGo(ctx context.Context, p config.Project, pr int, head, last string) (updated bool,
+	merge string, err error) {
 	n, err := s.d.BaseSync.Behind(ctx, p, pr, head)
 	if err != nil || n == 0 {
-		return false, err
+		return false, "", err
 	}
-	if last != "" && (last == head || s.goCrosses(ctx, p, run, last, head, made) == "") {
-		return false, nil
+	if last != "" && (last == head || s.catchUpOf(ctx, p, last, head)) {
+		return false, "", nil
 	}
-	if err := s.d.BaseSync.UpdateBranch(ctx, p, pr, head); err != nil {
-		return false, err
+	merge, err = s.d.BaseSync.UpdateBranch(ctx, p, pr, head)
+	return err == nil, merge, err
+}
+
+// catchUpOf reports whether head is a pure merge of the base onto last. It only saves a second catch-up before a
+// question, so it does not ask who made the merge.
+func (s *Scheduler) catchUpOf(ctx context.Context, p config.Project, last, head string) bool {
+	pm, ok := s.d.Branches.(PureMerges)
+	if !ok {
+		return false
 	}
-	return true, nil
+	parent, err := pm.PureMerge(ctx, p, head)
+	return err == nil && parent == last
 }

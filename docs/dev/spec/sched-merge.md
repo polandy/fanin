@@ -210,8 +210,8 @@ covers every PR that waits for a go: a guard loosening, a release PR, `merge.pol
 PR. A head behind the base gets a branch update, no ready verdict and no question; the new head is gated (CI, review) and
 the question is raised for that one.
 
-- One catch-up per question: a head that is this catch-up's own result (the walk of `goCrosses` below, from the updated
-  head) is asked for even when the base moved again meanwhile, so a busy base never keeps the question back. An update
+- One catch-up per question: a head that is a pure merge of the base onto the updated head (`catchUpOf`, whoever made it:
+  the question names the head it is for) is asked for even when the base moved again meanwhile, so a busy base never keeps the question back. An update
   still without effect after `SyncGrace` is not sent again for the question either.
 - An unreadable compare or a failed update is logged and the question is asked on the head as it is: the merge compares
   again and merges nothing stale (MG-29). An update refused as a conflict starts the conflict run (MG-23) instead of a
@@ -227,11 +227,19 @@ A standing go for another head than the one that just ended green is settled bef
 `goCrosses` walks from the new head back along the first parents to the go's head. Every commit on the way is judged by
 itself and must meet all of these:
 
-- fanind made it: its first parent is a head on which fanind merged the base, by a branch update the forge accepted or by
-  the catch-up it pushed itself (before a review, or when a run reports). The forge's answer names no commit, so a merge
-  is known by that parent. The list (`MergeQueue.made`) is in memory only.
+- fanind made it: its commit id is one fanind recorded (`MergeQueue.made`, in memory only) when it made the merge. The id
+  is the forge's answer to a branch update, or the commit of a catch-up fanind pushed itself (before a review, or when a
+  run reports; `hygiene.Report.Commit`). On GitHub the update is `POST /repos/<repo>/merges`, which answers the commit
+  and its parents; a first parent other than the updated head is a moved head. Gitea and the branch of a GitHub fork
+  name no commit, so the go ends there. Another merge on the same head is not fanind's, pure or not.
 - It has two parents and the second one is a commit of `origin/<base>`.
 - `git merge-tree --write-tree` of both parents exits clean and gives exactly the commit's tree (`pureMerge`).
+
+The last two are judged in a bare repo of fanind's own (`OwnRepos`, `<state dir>/purity/<project>.git`), into which each
+check fetches the base and the commit from the URL of `origin`. It shares no objects, refs, config or attributes with a
+worktree. Git runs there without the user's and the system's config and attributes and with replace refs off, so only
+its built-in merge decides: a merge that needs another driver differs or conflicts, and ends the go. The first check of
+a project fetches its whole history.
 
 Then the go moves to the new head with a `go_carried` event (`go carried from <old> to <new>: pure merge of <base>`,
 attrs `from` and `head`) and merges it under the lock as a go for that head; CI and the review of the new head count as

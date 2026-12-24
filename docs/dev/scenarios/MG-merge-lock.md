@@ -360,8 +360,8 @@ These scenarios cover how merges are serialised and what happens after one.
 **MG-29**
 - Given: a green PR with the go whose head lacks commits of the current base (forge compare `head...base` ahead by
   more than 0).
-- Then: fanin never merges that head. It updates the branch on the forge (GitHub `update-branch` bound to the head,
-  Gitea `pulls/{n}/update`) and gates the new head again: CI and a review newer than it; the go is judged on the green
+- Then: fanin never merges that head. It updates the branch on the forge (GitHub `merges`, whose answer must
+  name the head as first parent, `update-branch` bound to the head for a fork, Gitea `pulls/{n}/update`) and gates the new head again: CI and a review newer than it; the go is judged on the green
   new head (MG-43). A compare that
   cannot be read merges nothing and asks the owner; a head that contains the base merges without an update.
 - Source: owner task fanin-728 (two PRs each green on their own head both added migration 0061). Test:
@@ -545,12 +545,15 @@ These scenarios cover how merges are serialised and what happens after one.
   A base that moves again during that catch-up, an update without effect, an unreadable compare or a refused update does
   not keep the question back; a conflict starts a conflict run instead (MG-23).
 - Then, after the go: the go stays valid across fanind's own catch-ups. Each merge commit between the go's head and the
-  new head is judged by itself: fanind made it, its second parent is on the base, and a fresh `git merge-tree --write-tree`
+  new head is judged by itself: it is the very commit fanind made, its second parent is on the base, and a fresh `git merge-tree --write-tree`
   of its parents is clean and gives its tree. CI and the review of the new head count as always. One go, one catch-up,
   one merge, exactly one question; `go_carried` names both heads.
 - A hand edit in the merge, a conflict, a second parent off the base, an unreadable git answer, a worker commit on top, a
   merge of unknown author, a restart before the judgement, a merge given up before or a PR turned draft ends the go:
   `go_ended` names the reason, nothing merges and one new question names the new head.
+- The merge is judged in a repo of fanind's own: a merge driver in the worktree's config with `info/attributes`, a
+  replace ref or an `ours` driver named in `.gitattributes` makes no edited merge pure. Another merge on the go's head
+  than the one fanind made ends the go, even a pure one, and so does a forge that names no merge commit.
 - A restart during the check before a question still leads to the question. A gate read started during a check voids its
   answer, and a check that fails leaves a gate wait. A head that moves while a question is open closes that question and
   asks one for the new head.

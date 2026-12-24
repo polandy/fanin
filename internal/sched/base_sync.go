@@ -14,8 +14,9 @@ import (
 type BaseSync interface {
 	// Behind counts the base commits head of PR pr of p lacks; 0 means head contains the base.
 	Behind(ctx context.Context, p config.Project, pr int, head string) (int, error)
-	// UpdateBranch merges the base into the branch of PR pr of p, whose head is head.
-	UpdateBranch(ctx context.Context, p config.Project, pr int, head string) error
+	// UpdateBranch merges the base into the branch of PR pr of p, whose head is head; merge is the merge commit, ""
+	// when the forge does not name it (SCENARIOS MG-43).
+	UpdateBranch(ctx context.Context, p config.Project, pr int, head string) (merge string, err error)
 }
 
 // preMerge runs the clash and the stale-head backstops before the merge of head.
@@ -51,11 +52,11 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 	}
 	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).Info("head behind the base, updating the branch",
 		"pr", j.pr, "head", head, "behind", n)
-	err = s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
+	merge, err := s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
 	switch {
 	case err == nil:
 		end := s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()})
-		end.made = head
+		end.made = merge
 		return end, true
 	case errors.Is(err, forge.ErrHeadMoved) && j.sync.head == head:
 		return s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()}), true

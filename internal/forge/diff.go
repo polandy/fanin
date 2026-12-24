@@ -45,8 +45,9 @@ type BaseDiff struct {
 type BaseSync interface {
 	// BaseAhead reads what base has beyond its merge base with head.
 	BaseAhead(ctx context.Context, repo, base, head string) (BaseDiff, error)
-	// UpdateBranch merges the base into the branch of PR number on the forge, bound to head where the forge can.
-	UpdateBranch(ctx context.Context, repo string, number int, head string) error
+	// UpdateBranch merges the base into the branch of PR number on the forge, bound to head where the forge can. merge
+	// is the merge commit on top of head, "" when the forge does not name it (SCENARIOS MG-43).
+	UpdateBranch(ctx context.Context, repo string, number int, head string) (merge string, err error)
 }
 
 // MergeBases is what a forge offers to name the commit a pull request branched from (SCENARIOS QL-6).

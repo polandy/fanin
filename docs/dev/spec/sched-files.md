@@ -256,6 +256,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `mockup.go` | Asks the owner to approve a run's mockup before the merge | `mockup_test.go` |
 | `moved_rounds.go` | Counts merges refused for a moved head and asks the owner | `moved_rounds_test.go` |
 | `own_sync.go` | Remembers a requested base sync and whether the head followed | `own_sync_test.go` |
+| `own_repo.go` | fanind's own bare repos, in which a merge commit is judged | `branchwork_test.go`, `realgit/pure_merge_integration_test.go` |
 | `pure_merge.go` | Checks that a merge commit holds only a clean merge of the base | `pure_merge_test.go` |
 | `release_hold.go` | Arms hold timers and lifts release holds whose PR is merged or closed | `release_hold_test.go` |
 

@@ -53,6 +53,8 @@ func TestPureMergeOnRealGit(t *testing.T) {
 	commit(tree, "feat.txt", "edited by hand\n")
 	edited := git(tree, "commit-tree", "HEAD^{tree}", "-p", pure+"^1", "-p", pure+"^2", "-m", "merge with an edit")
 
+	git(tree, "push", "-q", "origin", pure+":refs/heads/pure", edited+":refs/heads/edited")
+	own := &sched.OwnRepos{Dir: filepath.Join(t.TempDir(), "own")}
 	for _, tc := range []struct {
 		name, commit, parent string
 		want                 error
@@ -61,8 +63,8 @@ func TestPureMergeOnRealGit(t *testing.T) {
 		{"the_merge_git_made_is_pure", pure, goHead, nil},
 	} {
 		t.Run("MG-43_"+tc.name, func(t *testing.T) {
-			parent, err := sched.GitBranchWork{Runner: exec.Runner{}}.PureMerge(t.Context(), config.Project{Base: "main"},
-				tree, tc.commit)
+			parent, err := sched.GitBranchWork{Runner: exec.Runner{}, Own: own}.PureMerge(t.Context(),
+				config.Project{Name: "alpha", Path: tree, Base: "main"}, tc.commit)
 			if !errors.Is(err, tc.want) || parent != tc.parent {
 				t.Errorf("PureMerge = %q, %v; want %q, %v", parent, err, tc.parent, tc.want)
 			}
@@ -77,6 +79,7 @@ type editedMerges struct {
 	origin, tree  string
 	goHead        string
 	clean, edited string
+	own           sched.OwnRepos
 }
 
 func (m *editedMerges) git(dir string, args ...string) string {
@@ -108,7 +111,8 @@ func (m *editedMerges) commit(dir, file, text string) {
 
 func newEditedMerges(t *testing.T, attributes, edit string) *editedMerges {
 	t.Helper()
-	m := &editedMerges{t: t, origin: filepath.Join(t.TempDir(), "origin"), tree: filepath.Join(t.TempDir(), "tree")}
+	m := &editedMerges{t: t, origin: filepath.Join(t.TempDir(), "origin"), tree: filepath.Join(t.TempDir(), "tree"),
+		own: sched.OwnRepos{Dir: filepath.Join(t.TempDir(), "own")}}
 	if err := os.Mkdir(m.origin, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -166,6 +170,6 @@ func TestPureMergeIgnoresTheWorkersRepo(t *testing.T) {
 }
 
 func (m *editedMerges) judge(commit string) (string, error) {
-	return sched.GitBranchWork{Runner: exec.Runner{}}.PureMerge(m.t.Context(),
-		config.Project{Name: "alpha", Path: m.tree, Base: "main"}, m.tree, commit)
+	return sched.GitBranchWork{Runner: exec.Runner{}, Own: &m.own}.PureMerge(m.t.Context(),
+		config.Project{Name: "alpha", Path: m.tree, Base: "main"}, commit)
 }

@@ -31,7 +31,7 @@ type MergeQueue struct {
 	movedRounds   map[model.TaskID]int // consecutive merges the forge refused for a moved head (MG-36)
 	// syncs is each task's base sync that the forge accepted and whose new head is not judged yet (MG-37).
 	syncs map[model.TaskID]ownSync
-	// made is the heads of each task fanind merged the base onto, caughtUp the head it last updated before asking for the go (MG-43).
+	// made is the base merge commits of each task fanind made, caughtUp the head it last updated before asking for the go (MG-43).
 	made     map[model.TaskID][]string
 	caughtUp map[model.TaskID]string
 }

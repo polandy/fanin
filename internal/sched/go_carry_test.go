@@ -40,7 +40,7 @@ func (b *pureBranches) OnlyMerges(context.Context, string, string, string) (bool
 	return true, nil
 }
 
-func (b *pureBranches) PureMerge(_ context.Context, _ config.Project, _, commit string) (string, error) {
+func (b *pureBranches) PureMerge(_ context.Context, _ config.Project, commit string) (string, error) {
 	offLoop("PureMerges.PureMerge")
 	b.guard.Lock()
 	defer b.guard.Unlock()
@@ -66,7 +66,7 @@ type movingBase struct {
 	updateErr error
 	behindErr error
 	updates   []string
-	ids       map[string]string // the merge commit an update names, when it is not next's
+	ids       map[string]string // the merge commit the update of a head names
 	held      map[string]heldRead
 }
 
@@ -114,18 +114,18 @@ func (b *movingBase) Behind(ctx context.Context, _ config.Project, _ int, head s
 	return 0, b.behindErr
 }
 
-func (b *movingBase) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) error {
+func (b *movingBase) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) (string, error) {
 	offLoop("BaseSync.UpdateBranch")
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.updates = append(b.updates, head)
 	if b.updateErr != nil {
-		return b.updateErr
+		return "", b.updateErr
 	}
 	if to := b.next[head]; to != "" {
 		b.f.answer(headed(greenPR(), to))
 	}
-	return nil
+	return b.ids[head], nil
 }
 
 // moves marks heads as behind the base from now on.
@@ -160,8 +160,9 @@ func newGoRig(t *testing.T) *goRig {
 	r.f.patches = []forge.FilePatch{{Path: guardedMakefile, Patch: looseningPatch}}
 	r.gates = &fakeGates{forge: r.f, guard: []string{guardedMakefile}}
 	g := &goRig{mergeRig: r,
-		base: &movingBase{f: r.f, behind: map[string]bool{}, next: map[string]string{goH0: goM1, goM1: goM2}},
-		bw:   &pureBranches{parents: map[string]string{goM1: goH0, goM2: goM1}, errs: map[string]error{}}}
+		base: &movingBase{f: r.f, behind: map[string]bool{}, next: map[string]string{goH0: goM1, goM1: goM2},
+			ids: map[string]string{goH0: goM1, goM1: goM2}},
+		bw: &pureBranches{parents: map[string]string{goM1: goH0, goM2: goM1}, errs: map[string]error{}}}
 	r.branches, r.baseSync = g.bw, g.base
 	return g
 }
@@ -262,12 +263,12 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 		g.asked()
 		g.base.moves(goH0)
 		g.answerGo()
-		g.asksAgainFor("w1", "no merge of two parents")
+		g.asksAgainFor("w1", "fanind did not make commit w1")
 	})
 
-	t.Run("MG-43_a_pure_merge_by_an_unknown_author_ends_the_go_and_asks_again", func(t *testing.T) {
+	t.Run("MG-43_a_pure_merge_the_forge_named_no_commit_for_ends_the_go_and_asks_again", func(t *testing.T) {
 		g := newGoRig(t)
-		g.bw.parents[goM1] = "elsewhere"
+		g.base.ids = nil
 		g.asked()
 		g.base.moves(goH0)
 		g.answerGo()
@@ -276,7 +277,7 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 
 	t.Run("MG-43_another_pure_merge_on_the_go's_head_than_the_one_fanind_made_ends_the_go", func(t *testing.T) {
 		g := newGoRig(t)
-		g.base.next[goH0], g.base.ids = "x1", map[string]string{goH0: goM1}
+		g.base.next[goH0] = "x1"
 		g.bw.parents["x1"] = goH0
 		g.asked()
 		g.base.moves(goH0)
@@ -458,7 +459,7 @@ func TestGoAskedOnACurrentHead(t *testing.T) {
 		r := policyRig(t, config.MergePolicyGo, nil, forge.KindGitHub, codeFile)
 		r.f.prs = []forge.PR{headed(greenPR(), goH0)}
 		g := &goRig{mergeRig: r, base: &movingBase{f: r.f, behind: map[string]bool{goH0: true},
-			next: map[string]string{goH0: goM1}}, bw: &pureBranches{parents: map[string]string{goM1: goH0}}}
+			next: map[string]string{goH0: goM1}, ids: map[string]string{goH0: goM1}}, bw: &pureBranches{parents: map[string]string{goM1: goH0}}}
 		r.branches, r.baseSync = g.bw, g.base
 		g.start()
 		g.report(g.startPR("a1", ""), donePR)
@@ -490,7 +491,7 @@ func TestAnalysisGoAskedOnACurrentHead(t *testing.T) {
 
 // see SCENARIOS MG-43
 func TestGoCrosses(t *testing.T) {
-	ownMade := []string{goH0}
+	ownMade := []string{goM1}
 	for _, tc := range []struct {
 		name     string
 		branches BranchWork
@@ -532,7 +533,7 @@ func TestGoOfAGivenUpMergeIsNotCarried(t *testing.T) {
 		g.onLoop(func(ctx context.Context) {
 			p = g.alpha()
 			g.s.goHead["a1"] = goH0
-			g.s.madeMerge("a1", goH0)
+			g.s.madeMerge("a1", goM1)
 			if err := g.s.settleGo(ctx, p, run, goM1, func(context.Context) error { return nil }); err != nil {
 				t.Error(err)
 			}
@@ -549,7 +550,7 @@ func TestTidyMergeIsRemembered(t *testing.T) {
 	t.Run("MG-43_the_catch-up_before_a_review_is_known_as_fanind's_own_merge", func(t *testing.T) {
 		r, _ := reviewRig(t, mergeConfig(), noReviewPR(headFirst), greenAt(headPushed))
 		var made []string
-		r.hygiene = &scriptHygiene{reps: []hygiene.Report{{}, {Merged: true}, {}}, onCall: func(n int) {
+		r.hygiene = &scriptHygiene{reps: []hygiene.Report{{}, {Merged: true, Commit: headPushed}, {}}, onCall: func(n int) {
 			switch n {
 			case 2:
 				r.f.answer(noReviewPR(headPushed))
@@ -560,7 +561,7 @@ func TestTidyMergeIsRemembered(t *testing.T) {
 		r.start()
 		r.report(r.startPR("a1", ""), donePR)
 		r.until(r.taskIn("a1", model.TaskDone))
-		if diff := cmp.Diff([]string{headFirst}, made); diff != "" {
+		if diff := cmp.Diff([]string{headPushed}, made); diff != "" {
 			t.Errorf("own merges (-want +got):\n%s", diff)
 		}
 	})
@@ -605,7 +606,7 @@ func TestGoSettledOnlyByTheLatestStep(t *testing.T) {
 			g.s.busy["a1"] = turnRunning
 		})
 		g.until(func() bool { return len(g.base.updated()) == 1 })
-		g.onLoopUntil(func() bool { return slices.Contains(g.s.made["a1"], goH0) })
+		g.onLoopUntil(func() bool { return slices.Contains(g.s.made["a1"], goM1) })
 		g.onLoop(func(context.Context) {
 			delete(g.s.busy, "a1")
 			if got := g.s.caughtUp["a1"]; got != "" {

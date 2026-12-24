@@ -12,11 +12,11 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// madeMerge remembers that fanind merged the base on top of head parent of task id. The list is in memory only, so a
-// merge from before a restart has no known author (SCENARIOS MG-43).
-func (s *MergeQueue) madeMerge(id model.TaskID, parent string) {
-	if parent != "" && !slices.Contains(s.made[id], parent) {
-		s.made[id] = append(s.made[id], parent)
+// madeMerge remembers that fanind made base merge commit of task id; "" is a merge whose commit is unknown. The list is
+// in memory only, so a merge from before a restart has no known author (SCENARIOS MG-43).
+func (s *MergeQueue) madeMerge(id model.TaskID, commit string) {
+	if commit != "" && !slices.Contains(s.made[id], commit) {
+		s.made[id] = append(s.made[id], commit)
 	}
 }
 
@@ -62,7 +62,7 @@ func (s *Scheduler) goCrosses(ctx context.Context, p config.Project, run model.R
 	if !ok {
 		return "the branch work cannot check a merge"
 	}
-	tree, has, err := s.taskTree(ctx, p, run)
+	_, has, err := s.taskTree(ctx, p, run)
 	if err != nil {
 		return goEnd("unreadable: " + err.Error())
 	}
@@ -71,14 +71,15 @@ func (s *Scheduler) goCrosses(ctx context.Context, p config.Project, run model.R
 	}
 	cur := to
 	for range made {
-		parent, err := pm.PureMerge(ctx, p, tree, cur)
+		if !slices.Contains(made, cur) {
+			break
+		}
+		parent, err := pm.PureMerge(ctx, p, cur)
 		switch {
 		case errors.Is(err, ErrNotPure):
 			return goEnd(err.Error())
 		case err != nil:
 			return goEnd("unreadable: " + err.Error())
-		case !slices.Contains(made, parent):
-			return goEnd("fanind did not make commit " + cur)
 		case parent == from:
 			return ""
 		}

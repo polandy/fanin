@@ -39,11 +39,12 @@ func (f *forges) Behind(ctx context.Context, p config.Project, _ int, head strin
 	return diff.Commits, nil
 }
 
-// UpdateBranch merges p's base into the branch of PR pr (SCENARIOS MG-29).
-func (f *forges) UpdateBranch(ctx context.Context, p config.Project, pr int, head string) error {
+// UpdateBranch merges p's base into the branch of PR pr and returns the merge commit, "" when the forge names none
+// (SCENARIOS MG-29, MG-43).
+func (f *forges) UpdateBranch(ctx context.Context, p config.Project, pr int, head string) (string, error) {
 	bs, repo, err := f.baseSync(ctx, p)
 	if err != nil {
-		return err
+		return "", err
 	}
 	return bs.UpdateBranch(ctx, repo, pr, head)
 }

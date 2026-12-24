@@ -120,9 +120,9 @@ func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.Ba
 	return forge.BaseDiff{Commits: f.behind}, nil
 }
 
-func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error {
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) (string, error) {
 	offLoop("Forge.UpdateBranch")
-	return nil
+	return "", nil
 }
 
 // setRuns answers every later Runs read with st.

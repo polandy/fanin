@@ -45,7 +45,7 @@ func (b *laggingSync) Behind(_ context.Context, _ config.Project, _ int, head st
 	return 1, nil
 }
 
-func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) error {
+func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) (string, error) {
 	offLoop("BaseSync.UpdateBranch")
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -65,9 +65,9 @@ func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, h
 		}
 	}
 	if len(b.answers) == 0 {
-		return nil
+		return "", nil
 	}
-	return b.answers[min(n, len(b.answers))-1]
+	return "", b.answers[min(n, len(b.answers))-1]
 }
 
 func (b *laggingSync) updated() []string {

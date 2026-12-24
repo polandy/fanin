@@ -54,7 +54,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			case err != nil:
 				err = s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
 			case rep.Merged:
-				s.madeMerge(run.TaskID, cur.HeadSHA)
+				s.madeMerge(run.TaskID, rep.Commit)
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 			case rep.Conflict:
