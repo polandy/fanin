@@ -32,6 +32,11 @@ func (s *source) LaneOccupantsByProject(context.Context, string) (map[string][]m
 	return map[string][]model.TaskID{}, nil
 }
 
+// TaskRef is Task: the fixture archives nothing.
+func (s *source) TaskRef(ctx context.Context, id model.TaskID) (model.Task, error) {
+	return s.Task(ctx, id)
+}
+
 // Task finds an open or a done task of the fixture.
 func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {

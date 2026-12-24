@@ -101,6 +101,24 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-23_an_unreadable_run_fails_the_reap", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			ended, cancel := context.WithCancel(ctx)
+			cancel()
+			err = h.s.reapWorker(ended, run.ID, false)
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("reapWorker with an unreadable store = %v, want %v", err, context.Canceled)
+		}
+		if n := h.stopsOf(run.Worker.Agent); n != 0 {
+			t.Errorf("close calls of the run = %d, want 0", n)
+		}
+	})
+
 	t.Run("WD-23_a_leaked_worker_is_closed_at_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

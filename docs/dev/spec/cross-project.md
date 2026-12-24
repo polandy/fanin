@@ -149,8 +149,8 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 
 ## Sentences
 
-The scheduler builds one sentence for a wait on a task of another project (`model.WaitingOf`, XP-10, XP-14); the API's
-own builder, which the web UI, the TUI and the CLI print unchanged, does not do so yet (not built, task 02):
+The scheduler and the API's snapshot build one sentence for a wait on a task of another project (`model.NewForeignTask`,
+`model.WaitingOf`; XP-10, XP-14, XP-19), which the web UI, the TUI and the CLI print unchanged:
 
 `waits for <task> in <project>: <state>`, inside one project `waits for <task>: <state>`; in a narrow row
 `after <task> (<project>)`. The form inside one project is not built; there the text stays `waits for <task>, which ...`.
