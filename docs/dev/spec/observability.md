@@ -36,6 +36,10 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_state_budget_held_total` | counter | `cause` | budget checks that did not count the budget: `drain`, `verify` or `slot` (WD-34); restarts at 0 |
 | `fanin_state_budget_exceeded_total` | counter | `phase` | tasks past a `budgets.state` limit without progress, one per phase and start; counted in the process, so it restarts at 0. The age itself is `fanin_task_state_age_seconds` (WD-28) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
+| `fanin_host_load_per_core` | gauge | `host` | 1-minute load per core of the last reading; no series without a current one (LD-9) |
+| `fanin_host_memory_available_bytes` | gauge | `host` | available memory of the last reading; no series without a current one |
+| `fanin_host_full` | gauge | `host` | 1 while the host is over a limit, 0 with room or unknown ([placement](placement.md#the-rule)) |
+| `fanin_host_would_hold_total` | counter | `host` | starts that went ahead only because no hold is in force; restarts at 0 with the daemon (LD-9) |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
 
 Without any task the series carry `project=""` and the value 0. `GET /metrics` is off by default (`metrics.prometheus.enabled`, live; 404 when off, OB-21) and needs no token, like the

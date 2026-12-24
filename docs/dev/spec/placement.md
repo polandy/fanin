@@ -1,10 +1,10 @@
 # Load-aware placement
 
 Status: built are the config side (hosts, labels, needs), the load reading with its transport
-([ADR-0034](../adr/0034-own-load-probe.md)) and the judge ([the rule](#the-rule)), a pure function. Nothing calls the
-judge yet, so no start is held or ordered by load. The tasks of a project that lists several hosts are spread over
-them by their live workers ([the spread](#the-spread)), and a task then keeps its host ([kept host](kept-host.md),
-[concept](../concepts/load-placement.md)). Scenarios:
+([ADR-0034](../adr/0034-own-load-probe.md)), the judge ([the rule](#the-rule)), and [the keeper](#the-keeper), which
+records what the rule would do. No start is held or ordered by load yet. The tasks of a project that lists several
+hosts are spread over them by their live workers ([the spread](#the-spread)), and a task then keeps its host
+([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
 [`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
@@ -27,7 +27,7 @@ that lists the host, as each host may get all of them.
 ## Labels
 
 A host has labels, like the `runs-on` of a CI runner. `os:<goos>` and `arch:<goarch>` are reserved for labels the
-probe will measure; measuring is not built, so no host has them yet. A need may name one, but it may not be written
+probe measures; the keeper has them from the first reading on, but no start reads them yet. A need may name one, but it may not be written
 as a label (rule `label-name`). Every other label (`[a-z0-9][a-z0-9_.-]*`, at most 63
 characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `local_labels` in `fanin.yaml` for
 `local`.
@@ -71,7 +71,8 @@ A field it cannot read is absent, never zero.
 ## Transport
 
 `fanin host-probe` prints the reading as `load` ([remote hosts](remote-hosts.md#the-load-in-the-probe-answer)).
-`fanind` keeps the newest reading of each remote host in memory. `local` is not read yet.
+The health monitor gives each probe's answer to [the keeper](#the-keeper). `local` has no probe: `fanind` runs the
+same reader in process on the same 30 s tick, for the disks of the projects on `local` (it has no `workdir`).
 
 ## The rule
 
@@ -165,6 +166,9 @@ When several projects wait for one host's free slot, `hostload.Offers` gives the
 2. The fix lane goes first, then projects with rank `top`, then rank `normal`.
 3. Within each of these the offered task that has waited longest goes first, then the project name decides.
 
+Rank is the project key `rank`, default `normal` ([config](config.md)). The scheduler does not ask for this order yet,
+so the key changes no start.
+
 Rank reserves nothing: when no top project has an offer, a normal project gets the slot. A `low` task of a top project
 starts before a `high` task of a normal one.
 
@@ -176,7 +180,7 @@ within 0.1 of that lowest the fewest live workers; then the order of the list gi
 ## The spread
 
 A project that lists several hosts starts each new task on one of them (`internal/sched/place_spread.go`, the
-`Placer` when `fanind` wires no other). No load is read.
+`Placer` when `fanind` wires no other). It reads no load; [the keeper](#the-keeper) judges the host it chose.
 
 A host is left out for a task, each with its reason in the answer:
 
@@ -226,8 +230,49 @@ knows no reading, limit or mode itself.
 - An error without a host fails the step, naming the task and the project. An error beside a host is logged with
   `task_id` and `project`, and the start proceeds.
 
-Without a `Placer` the scheduler uses [the spread](#the-spread), which for a project with one host answers like
-`off`: the kept host, else the project's, whatever its load. `fanind` wires none yet.
+Without a `Placer` the scheduler uses [the spread](#the-spread), which for a project with one host gives the kept host,
+else the project's, whatever its load. `fanind` wires none yet.
+
+`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, the spread included,
+sets `WouldHold` and the reason of that host, and is told of each start. `fanind` wires the keeper there. The log line of
+a start on one of several hosts names why the others were not chosen, never the load of the chosen one.
+
+## The keeper
+
+`cmd/fanind/hostload.go` (its loop: `hostload_loop.go`) holds, in memory only and per host, the judge's hysteresis
+state, the newest reading, `os` and `arch`, the live workers and the unsettled starts. It keeps them in every mode of `placement.load`.
+
+- Live workers are counted from the store by the host of the run; a run without one counts on its project's host.
+  `max_workers` is read from the current config, so a reload is in force at once.
+- A host that answers without a usable load (an older `fanin`, a protocol `fanind` does not serve) is `unknown` with
+  the reason `no load reading`. A host that does not answer keeps its last reading until that is stale (90 s).
+- After a restart every host is `unknown` until its first reading. The runs younger than 3 min are charged again; one
+  of a fix-lane or `high` task counts as a used pass. A store that cannot be read then stops the start of `fanind`.
+- When the live workers cannot be counted after a reading, the error is logged, the reading still counts and no
+  change of state is recorded until the next reading.
+- A handover's fresh run is charged to its host and uses the pass when it needs one; it is never a would-hold.
+
+## The modes
+
+`placement.load` in `fanin.yaml`, live:
+
+| Value | Effect |
+|---|---|
+| `off` (default) | a start reads no load and no `host_load` event is written; the readings, `os` and `arch` are still kept and exported as metrics |
+| `observe` | every start proceeds; what the rule would do is recorded |
+| `enforce` | as `observe` until the hold is built; `config validate` and the log at start say so |
+
+In `observe`:
+
+- Each change of a host's state appends one `host_load` event with the state before and after, the measure, the value
+  and the limit, or the reason in its detail when nothing was measured. A host that no `loop: fanin` project may use
+  gets none. An event that cannot be written is tried again after the next reading, with the state of that reading.
+- A start that the judge would hold gets one `host_load` event with the detail `would_hold`, the project, the task and
+  the run, and raises `fanin_host_would_hold_total`. Only the binding answer counts, never the one before the pick. A
+  start that uses the priority pass is no would-hold. The event is written beside the start, not in its step; when that
+  fails it is tried again on the next tick, and lost only with a restart.
+- When the store cannot be read for the live workers the error is logged with `task_id` and `project`, and the start
+  proceeds without a judgement.
 
 ## Not in this concept
 
