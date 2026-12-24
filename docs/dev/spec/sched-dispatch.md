@@ -17,6 +17,8 @@ Then, in the background:
 
 1. `RunFiles.Prepare` writes `runs/<run>/mcp.json` next to the store. It is mode 0600 and holds the run token.
 2. `Worktrees.Prepare` (`internal/worktree`) readies the run's worktree for a Claude worker (SP-12), see below.
+   With `From` and `FromBranch` set and no `Adopt`, a new branch starts at the commit `From` of `origin/<FromBranch>`,
+   fetched in place of the base; a failed fetch adds no worktree and a project on a remote host is refused with `ErrGit` (CH-81).
 3. `WorkerRuntime.Start` starts the worker there.
 
 A task with `branch` continues that pushed branch (SP-17): its tree has the usual path but `Adopt` set, so `Prepare`
