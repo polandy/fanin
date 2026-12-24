@@ -16,6 +16,13 @@ func blocker(id string, class model.BlockerClass, status model.BlockerStatus) mo
 		Status: status}
 }
 
+// impactBlocker is an open follow-up with an impact.
+func impactBlocker(id string, impact model.BlockerImpact) model.Blocker {
+	b := blocker(id, model.BlockerFollowUp, model.BlockerOpen)
+	b.Impact = impact
+	return b
+}
+
 // TestBlockerLedger covers SCENARIOS OC-25 to OC-28: the ledger and its progress are stored per PR and a
 // follow-up blocker becomes a queued task in the same transaction.
 func TestBlockerLedger(t *testing.T) {
@@ -53,14 +60,14 @@ func TestBlockerLedger(t *testing.T) {
 	t.Run("OC-28_a_follow_up_becomes_a_queued_task_in_the_same_transaction", func(t *testing.T) {
 		s, _ := newStore(t)
 		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{
-			blocker("B1", model.BlockerMustFix, model.BlockerOpen), blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+			blocker("B1", model.BlockerMustFix, model.BlockerOpen), impactBlocker("B2", model.ImpactWrongBehaviour)})
 		var ids []model.TaskID
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.CreateTask(ctx, parent); err != nil {
 				return err
 			}
-			var err error
-			ids, err = tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress)
+			got, err := tx.SaveBlockers(ctx, parent, 7, out.Ledger, out.FollowUps, out.Progress)
+			ids = got.Queued
 			return err
 		})
 		if len(ids) != 1 {
@@ -77,7 +84,7 @@ func TestBlockerLedger(t *testing.T) {
 	})
 	t.Run("OC-28_a_failed_save_leaves_neither_ledger_nor_task", func(t *testing.T) {
 		s, _ := newStore(t)
-		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{blocker("B2", model.BlockerFollowUp, model.BlockerOpen)})
+		out := ledger.Apply(nil, model.BlockerProgress{}, []model.Blocker{impactBlocker("B2", model.ImpactWrongBehaviour)})
 		bad := parent
 		bad.Project = ""
 		err := s.Transition(ctx, func(ctx context.Context, tx *Tx) error {
