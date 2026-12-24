@@ -770,3 +770,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   over `From`.
 - Source: owner task fanin-1312. Test: `internal/worktree/worktree_test.go`, `internal/sched/basefeed_test.go`.
   Mark: CHANGES (new).
+
+**CH-90**
+- Given: two ready tasks and nothing free for them: a full fix lane, the one lane task of a paused project, or a hold
+  on dispatch.
+- When: the owner moves the second before the first (OA-55), then a slot frees or the hold is lifted, and both commit
+  while a fill is choosing the next task.
+- Then: the moved task starts, wherever in the fill the two commits land. A pick whose queue order changed while it ran
+  is dropped and made again; an unreadable order is an error and starts nothing.
+- Source: owner task fanin-1621 (OA-55's test went red once in CI). Test: `internal/sched/pick_order_test.go`. Mark:
+  CHANGES (new).
