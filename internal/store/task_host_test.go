@@ -22,6 +22,15 @@ const (
 	hostBranch        = "/srv/alpha:feat/x"
 )
 
+// The tasks of the migration test.
+const (
+	tMoved    = "moved"
+	tUnplaced = "unplaced"
+	tIdle     = "idle"
+	tEnded    = "wrapped-up"
+	tLeftover = "leftover"
+)
+
 // registerOf registers a resource of task with the locator.
 func registerOf(t *testing.T, s *Store, kind model.ResourceKind, locator string, task model.TaskID) {
 	t.Helper()
@@ -265,7 +274,7 @@ func taskHostMigrated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"moved", "unplaced", "idle", "wrapped-up", "leftover"} {
+	for _, id := range []string{tMoved, tUnplaced, tIdle, tEnded, tLeftover} {
 		insertPreRankTask(t, old, id, cursorAlpha, "", false, t0)
 	}
 	exec(`UPDATE tasks SET state = 'running' WHERE id IN ('moved', 'unplaced')`)
@@ -274,7 +283,7 @@ func taskHostMigrated(t *testing.T) {
 		task   string
 		number int
 		host   string
-	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"unplaced", 1, ""}, {"wrapped-up", 1, hostA}, {"leftover", 1, hostA}} {
+	}{{tMoved, 1, hostA}, {tMoved, 2, hostB}, {tUnplaced, 1, ""}, {tEnded, 1, hostA}, {tLeftover, 1, hostA}} {
 		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host,
 			fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
 			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?, 0, 0, 0, 0, 0, 0)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
@@ -291,10 +300,10 @@ func taskHostMigrated(t *testing.T) {
 	}
 	closeOnCleanup(t, s)
 	got := map[string]string{}
-	for _, id := range []string{"moved", "unplaced", "idle", "wrapped-up", "leftover"} {
+	for _, id := range []string{tMoved, tUnplaced, tIdle, tEnded, tLeftover} {
 		got[id] = hostOf(t, s, model.TaskID(id))
 	}
-	want := map[string]string{"moved": hostB, "unplaced": "", "idle": "", "wrapped-up": "", "leftover": hostA}
+	want := map[string]string{tMoved: hostB, tUnplaced: "", tIdle: "", tEnded: "", tLeftover: hostA}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("hosts (-want +got):\n%s", diff)
 	}
