@@ -566,6 +566,27 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			freed(t, r, func() { r.move("h0", to) })
 		})
 	}
+	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_asks_nothing_at_once", func(t *testing.T) {
+		r := newBudgetRig(t)
+		r.h.cfg.Projects[0].ReserveNumbers = true
+		r.restart()
+		r.h.addTask(ownerTask("a0"))
+		r.h.seedOpenPR("h0", model.TaskRunning)
+		r.do(func(ctx context.Context, tx *store.Tx) error {
+			for _, id := range []model.TaskID{"a0", "h0"} {
+				if _, err := tx.ReserveNumber(ctx, projAlpha, migSeries, id, 104); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		r.move("a0", model.TaskRunning)
+		r.queuedAfter("c1", "", model.WaitActivePR)
+		freed(t, r, func() {
+			r.h.sql(`UPDATE tasks SET after_ids = '["a0"]' WHERE id = 'h0'`)
+			r.move("h0", model.TaskQueued)
+		})
+	})
 	t.Run("WD-38_a_merge_hold_parking_the_holder_asks_nothing_at_once", func(t *testing.T) {
 		r := one(t, model.TaskGating)
 		freed(t, r, func() {
