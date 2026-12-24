@@ -99,7 +99,8 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
   the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
   tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a
-  code. The answer is one sentence with the time the reason holds since.
+  code. A verify of the reported run in flight answers `lease` (WD-35), a next step that waits for the deploy
+  answers `hold` (WD-34); the sentence names which. The answer is one sentence with the time the reason holds since.
 - Source: arch review E26, owner task fanin-483. Test: `internal/api/why_test.go`. Mark: CHANGES (new).
 
 **BR-13**
