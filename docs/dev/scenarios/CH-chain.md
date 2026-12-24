@@ -537,13 +537,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Source: owner decision 2026-12-15 (fanin-1026). Test: `internal/scope/disjoint_test.go`. Mark: CHANGES (new).
 
 **CH-62**
-- Given: the project of CH-60 and a running holder A whose scope is to widen into a path in the `allowed_paths` of
-  another open task: a `blocked` report whose `widen_paths` a push was refused on, a red `fanin/scope`, or the
-  worker's scope question that recommends widening.
+- Given: the project of CH-60, or one with `serial_parallel: optimistic` (CH-93), and a running holder A whose scope is
+  to widen into a path in the `allowed_paths` of another open task: a `blocked` report whose `widen_paths` a push was
+  refused on, a red `fanin/scope`, or the worker's scope question that recommends widening.
 - Then: a companion of the task's own change widens as in SC-37 and SC-38. For any other such path fanind does not
   widen and replaces nothing: no replacement task (SC-14), A neither canceled nor superseded.
   A refused push or red scope raises the scope question with the rule `a path is in the allowed_paths of another
-  open task of this serial project (serial_parallel: disjoint)`; a worker's scope question stays open for the owner.
+  open task of this serial project (serial_parallel: disjoint or optimistic)`; a worker's scope
+  question stays open for the owner.
   A widening into paths no other open task holds widens as in SC-4 and SC-30. The owner's own `fanin task scope`
   widens as before.
 - Source: owner decision 2026-12-15 (fanin-1026, see fanin-1025). Test: `internal/sched/serial_disjoint_test.go`.
@@ -780,3 +781,36 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   is dropped and made again; an unreadable order is an error and starts nothing.
 - Source: owner task fanin-1621 (OA-55's test went red once in CI). Test: `internal/sched/pick_order_test.go`. Mark:
   CHANGES (new).
+
+**CH-91**
+- Given: a project with `serial: true`, `serial_parallel: optimistic` and `max_parallel` 2 or more, a holder (a task
+  with a live run or an open PR, CH-58) and a ready task B whose `allowed_paths` overlap the holder's, or that has none.
+- Then: B starts beside the holder while fewer than `max_parallel` tasks hold the project; `max_active_prs` and
+  `max_parked_prs` do not apply. The pick order is unchanged (CH-41). With `serial_parallel: off` (the default) CH-58
+  holds unchanged.
+- Source: owner decision 2026-12-24 (hotfix order). Test: `internal/model/serial_optimistic_test.go`,
+  `internal/sched/serial_optimistic_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-92**
+- Given: the project of CH-91 with `max_parallel` tasks holding it, running, gating or parked (`needs_owner`, `paused`,
+  `failed` with its PR open), and a ready task B.
+- Then: B stays queued, no `run_started` event, with the reason `waits (serial project: <n> tasks hold it, max_parallel
+  reached)` and the text `waits on A: serial project, <n> tasks hold it, max_parallel reached`. It starts on the next
+  step after a holder's merge or cancel, also after a restart, and then only one task starts. The fix lane, a plan task
+  and a holder's continuation start as in CH-58. An unreadable holder run fails the step and starts nothing.
+- Source: owner decision 2026-12-24 (hotfix order). Test: `internal/model/serial_optimistic_test.go`,
+  `internal/sched/serial_optimistic_test.go`, `internal/api/serial_test.go`. Mark: CHANGES (new).
+
+**CH-93**
+- Given: the project of CH-91 and a running holder whose scope is to widen into another holder's `allowed_paths`.
+- Then: as in CH-62: the owner is asked, no replacement starts, and neither holder is canceled or superseded. A
+  companion of the task's own change still widens (SC-37, SC-38).
+- Source: owner decision 2026-12-24 (hotfix order). Test: `internal/sched/scope_holder_test.go`,
+  `internal/sched/scope_companion_test.go`. Mark: CHANGES (new).
+
+**CH-94**
+- Given: a project config with `serial_parallel: optimistic`.
+- Then: `config validate` refuses it without `serial: true` and with `max_parallel` below 2, naming the key, the value
+  and the fix. A valid one loads, and `project_info.serial_parallel` reports `optimistic`.
+- Source: owner decision 2026-12-24 (hotfix order). Test: `internal/config/serial_test.go`, `cmd/fanind/projectinfo_test.go`.
+  Mark: CHANGES (new).
