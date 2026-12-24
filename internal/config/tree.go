@@ -94,9 +94,6 @@ const (
 	ruleProjectKnown = "project-known"
 )
 
-// yamlMidnight is what the YAML parser leaves after an unquoted date such as 2026-11-01.
-const yamlMidnight = "T00:00:00Z"
-
 // doc is one parsed, schema-valid config file.
 type doc struct {
 	path string
@@ -295,13 +292,7 @@ func (t tree) build() (Config, error) {
 		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers,
 		Placement: Placement{Load: cmp.Or(f.Placement.Load, PlacementOff)},
 		Hosts:     map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
-	for i := range cfg.Prices {
-		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
-		cfg.Prices[i].Checked = strings.TrimSuffix(cfg.Prices[i].Checked, yamlMidnight)
-	}
-	for i := range cfg.Subscription {
-		cfg.Subscription[i].From = strings.TrimSuffix(cfg.Subscription[i].From, yamlMidnight)
-	}
+	cfg.trimMidnights()
 	if !filepath.IsAbs(cfg.Store) {
 		cfg.Store = filepath.Join(t.dir, cfg.Store)
 	}
