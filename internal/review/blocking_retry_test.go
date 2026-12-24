@@ -243,14 +243,13 @@ func TestCorrectionRetryNeverLoosensOC73(t *testing.T) {
 	}
 }
 
-// lostOf returns the IDs of the held blockers that got does not carry as first given, apart from a supplied kind.
+// lostOf returns the IDs of the held blockers that got does not carry with their text, a kind and no field weaker.
 func lostOf(held, got []model.Blocker) []string {
 	var lost []string
 	for _, h := range held {
 		if !slices.ContainsFunc(got, func(b model.Blocker) bool {
-			kept := b.Impact.Blocks() && (!h.Impact.Blocks() || b.Impact == h.Impact)
-			b.Impact = h.Impact
-			return kept && b == h
+			return b.Impact.Blocks() && len(weakerFields(b, h)) == 0 && b.Summary == h.Summary &&
+				b.Evidence == h.Evidence && b.Acceptance == h.Acceptance
 		}) {
 			lost = append(lost, h.ID)
 		}
