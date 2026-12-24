@@ -337,9 +337,11 @@ These scenarios cover starting a worker and handing it its prompt.
   - A salvage that failed, a quarantined cancel event (FP-11) and a salvage that could not be started
     `EventAttempts` times after a restart are ends too: the replacement starts fresh. An end the store cannot record is no
     end: the salvage runs again.
+  - The quarantine of a cancel whose salvage ended already, or that owed none, records no end.
   - A replaced task without a run or an open worktree holds nothing: the replacement starts in the first step.
   - A cancel or a supersede that commits after the replacement started, or after the salvage ended, changes nothing.
-  - An unreadable store is an error, never a free start.
+  - An unreadable store is an error, never a free start, also in the reaper: a task or runs it cannot read leave the
+    worktree unmarked and the salvage owed.
 - Source: owner task fanin-1466 (delta check of PR #881, 2026-12-23). Test: `internal/sched/replace_keep_test.go`,
   `internal/store/replaced_test.go`. Mark: NEW.
 

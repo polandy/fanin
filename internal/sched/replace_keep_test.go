@@ -607,10 +607,9 @@ func TestFailedSalvageFreesTheReplacement(t *testing.T) {
 		r, _ := replaceRig(t, widenConfig(), plainFiles, nil)
 		var err error
 		r.onLoop(func(ctx context.Context) {
-			err = r.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-				return r.s.quarantinedSalvage(ctx, tx, model.Event{Type: model.EventTaskCancelled, Project: projAlpha,
-					TaskID: unknownTask}, errLive)
-			})
+			end := r.s.quarantinedSalvage(ctx, model.Event{Type: model.EventTaskCancelled, Project: projAlpha,
+				TaskID: unknownTask}, errLive)
+			err = r.st.Transition(ctx, end)
 		})
 		if err != nil {
 			t.Errorf("quarantinedSalvage = %v, want nil", err)

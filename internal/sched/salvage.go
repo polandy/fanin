@@ -221,24 +221,37 @@ func appendSalvageEnd(ctx context.Context, tx *store.Tx, project string, id mode
 	return err
 }
 
-// quarantinedSalvage ends the salvage of the task whose event ev is given up when ev is its cancel, so no replacement
-// waits for it; a salvage that runs records its own end.
-func (s *Scheduler) quarantinedSalvage(ctx context.Context, tx *store.Tx, ev model.Event, cause error) error {
-	if ev.Type != model.EventTaskCancelled {
-		return nil
+// quarantinedSalvage reads what the quarantine of ev has to end: a salvage ev's task still owes and no job runs, when ev
+// is its cancel. The returned func records that end, or fails with the read error (SCENARIOS SP-42).
+func (s *Scheduler) quarantinedSalvage(ctx context.Context, ev model.Event, cause error) func(context.Context, *store.Tx) error {
+	owed, err := s.quarantineOwes(ctx, ev)
+	return func(ctx context.Context, tx *store.Tx) error {
+		if err != nil || !owed {
+			return err
+		}
+		return appendSalvageEnd(ctx, tx, ev.Project, ev.TaskID, SalvageFailedDetail+cause.Error())
 	}
-	task, err := tx.Task(ctx, ev.TaskID)
+}
+
+// quarantineOwes reports whether ev is the cancel of a task whose salvage is owed and not running.
+func (s *Scheduler) quarantineOwes(ctx context.Context, ev model.Event) (bool, error) {
+	p, ok := s.project(ev.Project)
+	if !ok || ev.Type != model.EventTaskCancelled {
+		return false, nil
+	}
+	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, fmt.Errorf("sched: read cancelled task %s: %w", ev.TaskID, err)
 	}
 	delete(s.salvaging, task.SupersededBy)
-	if s.salvaging[ev.TaskID] {
-		return nil
+	if s.salvaging[task.ID] {
+		return false, nil
 	}
-	return appendSalvageEnd(ctx, tx, ev.Project, ev.TaskID, SalvageFailedDetail+cause.Error())
+	_, owed, err := s.salvageOwed(ctx, p, task)
+	return owed, err
 }
 
 // resumeSalvages starts the salvages the store still owes that no job of this process runs, as after a restart. One
@@ -338,16 +351,6 @@ func continueSalvaged(ctx context.Context, tx *store.Tx, repl model.TaskID, bran
 
 // holdingStates are the states of a task whose worker works or may work again in its worktree (SP-37).
 var holdingStates = []model.TaskState{model.TaskRunning, model.TaskNeedsOwner, model.TaskPaused}
-
-// salvageHeld reports whether the work of task is being saved or still has to be; the store decides, the mark of a
-// running salvage only saves its reads (SCENARIOS SP-42).
-func (s *Scheduler) salvageHeld(ctx context.Context, p config.Project, task model.Task) (bool, error) {
-	if s.salvaging[task.ID] {
-		return true, nil
-	}
-	_, owed, err := s.salvageOwed(ctx, p, task)
-	return owed, err
-}
 
 // salvageWait reports whether the work of a cancelled task that task id replaces is not saved yet.
 func (s *Scheduler) salvageWait(ctx context.Context, p config.Project, id model.TaskID) (bool, error) {

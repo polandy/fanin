@@ -121,8 +121,13 @@ func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Re
 		return reapItem{}, false
 	}
 	rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
-	if err != nil {
+	if errors.Is(err, store.ErrNotFound) {
 		s.reapFailed(ctx, p, r, err)
+		return reapItem{}, false
+	}
+	if err != nil {
+		// No last_error: it would say the reaper tried r, and so end a salvage its task still owes.
+		s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: read the task", "err", err)
 		return reapItem{}, false
 	}
 	if !s.reapDue(r, rt) {
@@ -138,6 +143,16 @@ func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Re
 		}
 	}
 	return reapItem{p: p, r: r, rt: rt}, true
+}
+
+// salvageHeld reports whether the work of task is being saved or still has to be; the store decides, the mark of a
+// running salvage only saves its reads (SCENARIOS SP-42).
+func (s *Scheduler) salvageHeld(ctx context.Context, p config.Project, task model.Task) (bool, error) {
+	if s.salvaging[task.ID] {
+		return true, nil
+	}
+	_, owed, err := s.salvageOwed(ctx, p, task)
+	return owed, err
 }
 
 // reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,

@@ -66,7 +66,8 @@ keeps a job from running twice and saves the reads.
 A salvage without a job is started by the reconciliation pass (`resumeSalvages`, before the workers are reaped), as after
 a restart or when the end could not be recorded. `Salvage` may run twice: a clean tree commits nothing and a pushed `HEAD`
 pushes nothing new. One that cannot start holds its project for `RetryAfter`; the `EventAttempts`-th failure, like the
-quarantine of the cancel event, records the end as failed, so no replacement waits for ever.
+quarantine of the cancel event, records the end as failed, so no replacement waits for ever. The quarantine records it
+only for a salvage that is still owed and has no running job: a recorded end stays the only one.
 
 The worktree is `<dir>/<repo>-<slug>` on branch `<type>/<slug>`. `<dir>` is the project's `worktree_dir`, else the
 checkout's parent. `<slug>` is the task ID without its `<project>-` prefix plus at most four words of the hint (else

@@ -201,8 +201,9 @@ when it is a `pane` or `review_worktree` of an ended run that is not the task's 
 (`removeTree` over `worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`; `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
 one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
 still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
-Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error ends the
-reaper for that pass; the reconcile pass itself never fails on it.
+Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error is
+logged and skips what could not be read for that pass, without a `last_error`: that would end a salvage still owed
+(SP-42). A resource whose task has no row gets one. The reconcile pass itself never fails on it.
 
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge

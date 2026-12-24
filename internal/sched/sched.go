@@ -29,7 +29,7 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// salvaging: cancelled work pushed (SP-36). salvageTries: resumed salvages that failed to start (SP-42).
+	// salvaging: running salvage jobs by cancelled task (SP-36). salvageTries: resumed salvages that failed to start (SP-42).
 	salvaging    map[model.TaskID]bool
 	salvageTries map[model.TaskID]int
 	budgets      budgetPass
