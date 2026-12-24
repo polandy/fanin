@@ -45,7 +45,8 @@ func TestReviewDecisionSpecOC52(t *testing.T) {
 		}
 		r.rr.Done()
 		first := promptOf(t, r.rr, 0)
-		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "blocker", "already states it"} {
+		for _, want := range []string{review.DecisionSpecHeader, "- " + decisionItem, "must-fix blocker with the id `" + model.BlockerDecisionSpec,
+			"already states it"} {
 			if !strings.Contains(first, want) {
 				t.Errorf("prompt lacks %q:\n%s", want, first)
 			}

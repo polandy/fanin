@@ -46,7 +46,8 @@ Only GitHub projects are reviewed for now: the skill posts its comment with `gh`
 4. Run `claude -p` in the worktree with the prompt `<skill> <n>` plus fanin's rules: review only, the head SHA, the
    comment contract, change nothing, and skip the skill's fix step, `make ci`, CI status and branch freshness
    sections. It names the timing rule (`prompt.TimingRule` and `review.TimingNotReady`, QL-40): a fix of a failing
-   test that only loosens timing, or whose description lacks a `Root cause:` section naming the cause, is not ready. The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
+   test that only loosens timing, or whose description lacks a `Root cause:` section naming the cause, is not ready
+   (kind `weakened-guard`). It carries the [blocking rule](#the-blocking-rule-scenarios-oc-73). The tools are read-only (`Read`, `Grep`, `Glob`, `git diff/log/show/status`,
    `gh pr view/diff/checks`) plus `gh pr comment`.
 5. Read the comments again. The newest comment that is new or changed against the baseline is the review. None
    gets one retry with the correction note `you posted no review comment` (OC-14); none again is
@@ -75,6 +76,54 @@ a slash matches the file name in any directory (`*.md`), any other the whole pat
 without files, gets a run. Unreadable files are an error and post nothing; a pattern `path.Match` cannot read is
 `runtime.ErrInvalidSpec` before anything runs.
 
+## The blocking rule (SCENARIOS OC-73)
+
+`prompt.BlockingRule` is the one wording of what makes a review not ready. It lists the blocking kinds and calls
+everything else minor. The review prompt, the opencode prompt, the arbiter's prompt and the correction note carry
+the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a test. Other documents point here.
+
+- **Kinds.** Each kind is a `model.BlockerImpact` (`model.AllBlockingImpacts`, `Blocks()`). An open `must-fix`,
+  `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
+  comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
+  a ready one.
+- **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
+  result (`firstAnswer.merge` in `internal/review/retry.go`). Nothing makes an open one minor, `done`, a `follow-up` or
+  absent. If it still has no kind, the review is `review.ErrUnreadable`; a reviewer who thinks the finding is minor
+  says so in the next full review.
+- **Never weaker than either answer.** A blocker both answers list is merged field by field (`strongest`), and each
+  field takes the stronger value:
+  - `status`: `open` wins over `done`.
+  - `class`: `critical`, `must-fix`, `description`, `owner-decision`, `follow-up`, from strong to weak: what only a fix
+    settles wins over what an edit of the PR text or the owner's word settles. So a blocker one answer calls
+    `must-fix` and the other `owner-decision` goes to the worker, not to the owner.
+  - `impact`: a kind that also queues a task wins over one that only blocks, and that over a missing or unknown one.
+  - `in_fix_diff` and `rule_quote`: set in either answer is set, so a late blocker is not demoted.
+
+  Between equally strong values, and for `summary`, `evidence` and `acceptance`, the first answer counts; the second
+  counts when only there the blocker is open or makes the review not ready. A property test compares every field of
+  `model.Blocker` and fails for a new field without a comparison.
+- **What the retry adds.** A blocker only the second answer lists joins the result and needs a kind like any other. One
+  that is open in either answer is open, also when the first set a ledger blocker `done`. A ready verdict with an open
+  blocker in the result is unreadable. The open blockers of the first answer are logged, and so are those the second
+  left out or closed; the correction note gives each and says all this.
+- **A first block that does not parse** has no blockers to build on. When that answer was not ready, or has no readable
+  verdict, a ready retry is unreadable; a not ready retry is read as it stands.
+- **Exempt from the kind:** an `owner-decision` blocker, a blocker the stored ledger already knows (it may predate the
+  kinds), a `done` one, and `fanind-decision-spec`, a requirement fanind checks itself (OC-52).
+- **Minor findings** stand in the comment. They never block and never queue a task. The review nudge asks the worker to
+  fix every blocker and, in the same round, the minor findings the comment names; without a blocker there is no round
+  and they are dropped.
+- **Late findings.** From round 2 on a new blocker that is not in the fix diff, not critical and quotes no project rule
+  becomes a follow-up (`ledger.Apply`), whatever its kind. Only the kinds `wrong-behaviour`, `data-loss` and
+  `security` queue a task (`model.AllBlockerImpacts`). So such a late `weakened-guard`, `untested-behaviour` or
+  `wrong-user-docs` finding neither blocks nor queues a task; it stays in the ledger as a follow-up.
+- **opencode reviews** return no `fanin-blockers` block. There the kinds are prompt text only: fanind reads the verdict
+  and checks no kind, and the correction retry has no blockers to build on.
+- **Precedence.** `prompt.BlockingRuleWins` follows the rule in the review prompts: a project's own review skill,
+  `CLAUDE.md` or guideline that blocks on more loses. The project's repo is not changed.
+- **Unchanged:** the gate's own checks (CI, a review of the current head, the guard check, scope, the owner's go) and
+  the push guard's test-first check. The rule only says what a reviewer counts as blocking.
+
 ## A fix push is reviewed on its diff (SCENARIOS OC-16)
 
 `Request.Since` is the head fanin reviewed last on the task. The new head gets an incremental review when all of
@@ -86,8 +135,8 @@ these hold, else a review of the whole PR:
 4. Every file of `git diff --name-only <since> <head>` is named in that comment as a whole path: `internal/x.go`
    names `internal/x.go`, not `x.go`.
 
-The prompt then adds a note: review only `git diff <since>..<head>`, check that each earlier finding is fixed
-and that the fix adds none, with the earlier comment cut to `review.EarlierLimit` characters. The verdict is
+The prompt then adds a note: review only `git diff <since>..<head>`, check that each earlier blocking finding is
+fixed and that the fix adds none (an unfixed minor finding does not block), with the earlier comment cut to `review.EarlierLimit` characters. The verdict is
 posted as for any run; `Result.Since` names the earlier head. Any other git exit or an unreadable status is an
 error and posts nothing.
 
@@ -118,8 +167,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `review.LogMax` bytes on a character boundary. Then the render files (below). Then, only for a project with
   `verify_run`, the **feature map upkeep** list (VF-41): `featuremap.TouchedWithoutUpdate` over the PR's files and the
   skill's `features/*.md` on the head, so the features whose `paths` changed while no feature file of the skill did.
-  fanind computes it, not the model. The prompt tells the review to name those features and mark the PR not ready
-  unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
+  fanind computes it, not the model. The prompt tells the review to name those features as a minor
+  finding (OC-73) unless the change is clearly internal. No list is added when it is empty; a project without `verify_run` gets the
   prompt as before (VF-42).
 - **Commits, oldest first** (OC-60): first,
   `git log --reverse --first-parent --diff-merges=off --name-only origin/<base>..<head>`, so the PR's own commits in
@@ -132,8 +181,8 @@ The prompt keeps what fanind read itself apart from what the worker says:
   Markdown, `docs/`, `vendor/`, lock and sum files count as neither; every other path is source). `test first` needs the
   first test commit strictly before the first source commit; a test and source in the same commit, source first, or
   source without any test commit is `broken`; no source change is `not applicable`. The prompt states the result as a
-  fact the reviewer may not overrule: no blocker against `test first`, a must-fix blocker for `broken` unless a waiver
-  covers it. The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
+  fact the reviewer may not overrule: no blocker against `test first`, a minor finding for `broken` unless a waiver
+  covers it (OC-73). The paths are built in, not per project (decision of task fanin-831; task fanin-1043 widened the names
   instead of adding a per-project glob key, since no repo declares one). Every review computes the order afresh from the
   head it reviews, so its reason names only commits of that head (OC-61). A test-only
   helper package is test code too (OC-70): a `.go` file the paths class as source counts as test for a commit when its
@@ -232,8 +281,8 @@ them before the run and hands the review local files.
   none is unverifiable, and asks for each on an `Inspected:` line, checked like the render files.
 - A URL that gave no image is a finding `screenshot <url>: <problem>` (`not https`, `host <host> not in
   review_screenshot_hosts`, `over the limit of 10 screenshots`, `HTTP <code>`, `content type <type>, not an image`,
-  `more than <n> bytes`, `body is <type>, not the <type> it claims`). The prompt asks for each as a blocker of class
-  `description`; a comment that does not carry each line is unreadable: one retry naming them, then
+  `more than <n> bytes`, `body is <type>, not the <type> it claims`). The prompt asks for each as a minor finding
+  (OC-73); a comment that does not carry each line is unreadable: one retry naming them, then
   `review.ErrUnreadable`.
 - A transport failure, a 5xx or a 429 is `forge.ErrNetwork`: nothing is posted, the next gate tick tries again.
 - The fetch is unauthenticated: an image of a private repo answers 404 and becomes a finding.
@@ -277,7 +326,8 @@ decision and links the spec section it changed.
   forge URL both do). fanind reads the PR's files only when the section has decisions; an unreadable file list is an
   error and posts nothing.
 - The decisions that are not reflected go into the prompt under `Decisions without a spec change`, with the order to
-  name them as a blocker and mark the PR not ready. A comment that is ready anyway is not unreadable: fanind turns
+  name them as the open must-fix blocker `fanind-decision-spec` and mark the PR not ready. This is fanind's own
+  requirement, apart from the blocking rule; any other gap between a decision and its spec is minor (OC-73). A comment that is ready anyway is not unreadable: fanind turns
   the verdict into not ready and adds an open must-fix blocker `fanind-decision-spec` naming the computed list (same
   text as the prompt section), replacing an earlier blocker of that ID. The gate treats it like any red verdict and
   sends it to the worker, who links a spec document the PR changes or moves a non-decision out of `Decisions (self)`;
@@ -311,21 +361,21 @@ sudo password prompt is `review.ErrSudoPassword`, whose message names the fix.
 ## The blocker ledger and the progress budget (SCENARIOS OC-23 to OC-29; the arbiter OC-31 to OC-37)
 
 Besides `fanin-findings`, a fanin review comment carries one `fanin-blockers` block: a JSON list of blockers, each
-`{id, class, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
+`{id, class, impact, summary, evidence, acceptance, status}` (`model.Blocker`). `review.ParseBlockers` reads it; the block is
 required for a Not ready verdict and for a delta review, and a wrong one is `ErrUnreadable` with the one correction
 attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
 (OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
-From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a note that
-does not block is left out, except a real defect outside the PR, a `follow-up` with its impact.
+From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a minor
+finding is left out, except a line the prompt asks for by name (such as an unfetched screenshot) and a real defect
+outside the PR, a `follow-up` with its impact.
 
 - Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`, `description`. A Not ready verdict needs an open
   blocker of a class other than `follow-up`; a Ready one has none. `description` marks a blocker that rests only on
   the PR title or body (OC-30).
-- **Impact.** A `follow-up` names its `impact`: `wrong-behaviour`, `data-loss` or `security`; the reviewer gives it on
-  any other blocker that has one. A nit, a wording or comment change, a refactoring wish, a nice-to-have test or a doc
-  polish is never a blocker: it stands in the prose of the verdict or is left out. A missing or unknown impact is no
-  schema error and does not change the verdict; `Tx.SaveBlockers` then keeps the follow-up in the ledger and queues no
-  task (OC-28). A ledger stored without the field stays readable.
+- **Impact.** A blocking blocker names its kind of the [blocking rule](#the-blocking-rule-scenarios-oc-73) as its
+  `impact`. A `follow-up` names `wrong-behaviour`, `data-loss` or `security` (`model.AllBlockerImpacts`). A missing or
+  other impact on a follow-up is no error and does not change the verdict; `Tx.SaveBlockers` then keeps it in the
+  ledger and queues no task (OC-28). A ledger stored without the field stays readable.
 - A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
   only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up and keeps its impact.
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the

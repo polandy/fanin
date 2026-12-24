@@ -51,7 +51,7 @@ const (
 )
 
 // openBlocker is the one must-fix blocker of the Not-ready fixtures.
-const openBlocker = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
+const openBlocker = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
 
 const (
 	gitBin        = "git"
