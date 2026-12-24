@@ -309,6 +309,20 @@ func TestListOpen(t *testing.T) {
 		}
 	})
 
+	t.Run("RH-45_a_fork_pr_is_marked", func(t *testing.T) {
+		from := func(head, base int) map[string]any {
+			return map[string]any{"number": number, keyState: valOpen, keyMerged: false, "mergeable": true,
+				"head": map[string]any{keyRef: headBranch, keySHA: headSHA, "repo_id": head},
+				"base": map[string]any{keyRef: baseBranch, keySHA: "000", "repo_id": base}}
+		}
+		f := newFake(t)
+		f.on(listPath, reply(http.StatusOK, []map[string]any{from(8, 7), from(7, 7)}))
+		got, err := f.client(t).ListOpen(context.Background(), repo)
+		if err != nil || len(got) != 2 || !got[0].Fork || got[1].Fork {
+			t.Errorf("ListOpen = %+v, %v; want the first PR from a fork and the second not", got, err)
+		}
+	})
+
 	t.Run("an_unreadable_entry_fails_the_list", func(t *testing.T) {
 		f := newFake(t)
 		f.on(listPath, reply(http.StatusOK, []map[string]any{prDoc(), prWith("head", map[string]any{})}))

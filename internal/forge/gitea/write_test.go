@@ -359,6 +359,52 @@ func TestSetTitle(t *testing.T) {
 	})
 }
 
+// see SCENARIOS RH-43
+func TestSetTextRH43(t *testing.T) {
+	const (
+		patchPath = "PATCH /api/v1/repos/acme/widget/pulls/42"
+		text      = "why"
+	)
+	for name, tc := range map[string]struct {
+		title string
+		want  map[string]any
+	}{
+		"RH-43_body_and_title_in_one_call": {title, map[string]any{keyTitle: title, "body": text}},
+		"RH-43_no_title_keeps_the_title":   {"", map[string]any{"body": text}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.on(patchPath, reply(http.StatusCreated, prDoc()))
+			if err := f.client(t).SetText(t.Context(), repo, number, tc.title, text); err != nil {
+				t.Fatalf("SetText = %v", err)
+			}
+			if diff := cmp.Diff(tc.want, f.body(patchPath)); diff != "" {
+				t.Errorf("patch body (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("RH-43_a_refused_edit_is_an_error", func(t *testing.T) {
+		f := newFake(t)
+		f.on(patchPath, reply(http.StatusNotFound, map[string]any{"message": "not found"}))
+		if err := f.client(t).SetText(t.Context(), repo, number, "", text); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("RH-43_an_invalid_request_fails_before_any_call", func(t *testing.T) {
+		f := newFake(t)
+		c := f.client(t)
+		for _, err := range []error{c.SetText(t.Context(), repo, number, title, " "),
+			c.SetText(t.Context(), repo, 0, title, text), c.SetText(t.Context(), "noslash", number, title, text)} {
+			if !errors.Is(err, forge.ErrInvalidRequest) {
+				t.Errorf("err = %v, want ErrInvalidRequest", err)
+			}
+		}
+		if calls := f.callList(); len(calls) != 0 {
+			t.Errorf("calls %v, want none", calls)
+		}
+	})
+}
+
 func TestClosePR(t *testing.T) {
 	const (
 		commentPath = "POST /api/v1/repos/acme/widget/issues/42/comments"
