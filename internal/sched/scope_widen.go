@@ -272,6 +272,12 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 	if err != nil {
 		return fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
 	}
+	if err := s.rearmWorking(ctx, p, task, run); err != nil {
+		return err
+	}
+	if left, err := s.headLeftRed(ctx, p, task, run); left || err != nil {
+		return err
+	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil
 	}
@@ -303,7 +309,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {

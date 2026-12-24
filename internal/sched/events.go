@@ -355,6 +355,7 @@ func (s *Scheduler) reported(ctx context.Context, ev model.Event) error {
 	if err != nil {
 		return fmt.Errorf("sched: record the result of run %s: %w", ev.RunID, err)
 	}
+	delete(s.heads.owed, ev.TaskID)
 	return nil
 }
 
@@ -389,8 +390,7 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.goHead, id)
 		delete(s.heads.gated, id)
 		delete(s.expected, id)
-		delete(s.heads.moving, id)
-		delete(s.heads.owed, id)
+		s.heads.endTurn(id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {

@@ -92,6 +92,15 @@ func (s *MergeQueue) hookResultPath(j mergeJob) string {
 // MG-7); neither step can undo the record.
 func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) error {
 	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		cur, err := tx.Run(ctx, j.run.ID)
+		if err != nil {
+			return err
+		}
+		if cur.State == model.RunWorking || cur.State == model.RunStalled {
+			if err := toReported(ctx, tx, cur, HeadDetail); err != nil {
+				return err
+			}
+		}
 		if err := tx.SetRunState(ctx, j.run.ID, model.RunSucceeded, detail); err != nil {
 			return err
 		}

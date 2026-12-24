@@ -40,7 +40,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
 		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
@@ -57,8 +57,13 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 				delete(s.hygieneDown, run.TaskID)
 				log.InfoContext(ctx, "sched: PR hygiene done", "pr", pr, "title", rep.Title, "merged", rep.Merged,
 					"conflict", rep.Conflict)
+				if s.heads.moving[run.TaskID] == head.HeadSHA {
+					s.heads.moving[run.TaskID] = next.HeadSHA
+				}
 				var nudged bool
-				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && !nudged {
+				if nudged, err = s.ruleNudge(ctx, p, run, rep.Violations); err == nil && nudged {
+					s.sentBackOn(run.TaskID, next.HeadSHA)
+				} else if err == nil {
 					err = s.scopeOrGate(ctx, p, run, task, pr, next)
 				}
 			} else if deferred, derr := s.deferRateLimit(ctx, p, run, ref, err); deferred {

@@ -20,6 +20,8 @@ type driverInput struct {
 	timers int
 	// repairing marks a WD-16 repair waiting out its backoff; leased background work in flight.
 	asked, leased, repairing, paneGone bool
+	// agentWorks marks a run whose agent is seen at work, also after the run counts as reported.
+	agentWorks bool
 	// mergeHeld marks a gating task whose merge a hold stops, ready a green verdict waiting for the go, afterOpen a
 	// queued task with an open after task.
 	mergeHeld, ready, afterOpen bool
@@ -37,7 +39,7 @@ func driverOf(in driverInput) model.DriverKind {
 		return model.DriverOwner
 	case in.leased:
 		return model.DriverLease
-	case liveWorker(in.run) && !in.paneGone:
+	case (liveWorker(in.run) || in.agentWorks) && !in.paneGone:
 		return model.DriverRun
 	case in.timers > 0 || in.repairing:
 		return model.DriverTimer
@@ -141,11 +143,12 @@ func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driver
 	_, held := s.host.heldMerges()[t.ID]
 	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.host.readyHeads()[t.ID] != "",
 		leased: pr.leased[t.ID] || picking || s.host.busyTurns()[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
-			s.host.catchingUpOn(t.ID),
+			s.host.catchingUpOn(t.ID) || s.host.headStepping(t.ID),
 		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return pr.open[id] })}
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]
 		in.paneGone = s.paneGone(in.run.ID)
+		in.agentWorks = s.host.watchOf(in.run.ID).working()
 	}
 	stale := s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID]).stale
 	for _, tm := range pr.armed[t.ID] {

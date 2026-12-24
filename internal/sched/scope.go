@@ -65,7 +65,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 		}
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
 		verdict, err := s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task)
 		state := verdict.State
 		var outside []string
@@ -119,8 +119,8 @@ func withScope(head forge.PR, state forge.StatusState, at time.Time) *forge.PR {
 }
 
 // repostScope posts fanin/scope again on the current head of the PR the task holds, from its widened allowed
-// paths; without a PR it does nothing. A reported done_pr run of a running task is gated with the new status
-// (SCENARIOS SC-3, SC-4, SC-7).
+// paths; without a PR it does nothing. A reported done_pr run of a running task, or one a head move brought here, is
+// gated with the new status (SCENARIOS SC-3, SC-4, SC-7, GH-104).
 func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.TaskID) error {
 	if s.d.Scopes == nil || s.d.Gates == nil {
 		return nil
@@ -146,7 +146,7 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, id, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, id, func(ctx context.Context) {
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		var verdict scope.Verdict
 		if err == nil {
@@ -172,8 +172,8 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 	return nil
 }
 
-// gateReposted gates head of PR pr when the task is running and its latest run reported done_pr on it; the gate
-// goes on with no worker run and no question (SCENARIOS SC-4, SC-6).
+// gateReposted gates head of PR pr when the task is running and its latest run reported done_pr on it or a head move
+// opened its turn; the gate goes on with no worker run and no question (SCENARIOS SC-4, SC-6, GH-104).
 func (s *Scheduler) gateReposted(ctx context.Context, p config.Project, id model.TaskID, pr int,
 	head *forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)
@@ -184,8 +184,8 @@ func (s *Scheduler) gateReposted(ctx context.Context, p config.Project, id model
 	if err != nil {
 		return err
 	}
-	if task.State != model.TaskRunning || run.State != model.RunReported || run.Result == nil ||
-		run.Result.Kind != model.ResultDonePR || run.Result.PR != pr {
+	reported := run.State == model.RunReported && holdsPR(run) && run.Result.PR == pr
+	if task.State != model.TaskRunning || run.State.Terminal() || !reported && !s.headTurnOpen(run) {
 		return nil
 	}
 	return s.startGate(ctx, p, run, pr, head)

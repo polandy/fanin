@@ -81,6 +81,7 @@ type reconcileHost interface {
 	watch(ctx context.Context, project string, run model.Run)
 	busyTurns() map[model.TaskID]turnState
 	catchingUpOn(id model.TaskID) bool
+	headStepping(id model.TaskID) bool
 	cursorOf(project string) int64
 	eventCursor() int64
 	gateStates() map[model.TaskID]gate.State

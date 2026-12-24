@@ -20,17 +20,21 @@ const HeadDetail = "PR head moved"
 
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
 // move whose gate is on its way, polls a head read in flight, again a push that came during one, owed a run a
-// head move reported whose gate start failed.
+// head move reported whose gate has not started. sentBack is a head whose worker went back to work before its gate,
+// steps the steps on the way to the gate in flight, begun the head read for a run that is starting.
 type headState struct {
-	gated, moving      map[model.TaskID]string
-	polls, again, owed map[model.TaskID]bool
+	gated, moving, sentBack map[model.TaskID]string
+	polls, again, owed      map[model.TaskID]bool
+	steps                   map[model.TaskID]int
+	begun                   map[model.RunID]string
 	// forge is the hold on forge calls after a rate limit, by forge account name (GH-95).
 	forge map[string]rateHold
 }
 
 func newHeadState() headState {
 	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
-		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}}
+		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}, sentBack: map[model.TaskID]string{},
+		steps: map[model.TaskID]int{}, begun: map[model.RunID]string{}}
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -91,7 +95,7 @@ func (s *Scheduler) pollHeads(ctx context.Context, pr progress) {
 }
 
 // headTarget is the run and PR whose head task t follows: a gating task, or a running one whose PR is known and
-// whose latest run works or was reported by a head move; owed says a head move reported it and its gate start failed.
+// whose latest run works or was reported by a head move; owed says a head move reported it and its gate has not started.
 func headTarget(t model.Task, runs []model.Run, owed bool) (model.Run, int, bool) {
 	if t.Shape != model.ShapePR || (t.State != model.TaskRunning && t.State != model.TaskGating) {
 		return model.Run{}, 0, false
@@ -151,7 +155,9 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 }
 
 // headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40): a running
-// task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight.
+// task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight. A working run stays at
+// work on a head it did not push and is told once (SCENARIOS GH-103); a turn that ended without a gate starts again
+// (SCENARIOS GH-104).
 func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.TaskID, pr int, head forge.PR) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
@@ -177,11 +183,20 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 		}
 		return s.regateHead(ctx, p, run, pr, head)
 	}
-	if s.heads.moving[id] == sha {
-		return nil
+	if driven, err := s.headDriven(ctx, id, sha); err != nil || driven {
+		return err
+	}
+	carried, err := s.carriedHead(ctx, run, sha)
+	if err != nil {
+		return err
 	}
 	s.heads.moving[id] = sha
-	if run, err = s.headReport(ctx, p, run); err == nil {
+	if carried {
+		err = s.tellCarried(ctx, p, run, pr, sha)
+	} else if run, err = s.headReport(ctx, p, run); err == nil {
+		s.heads.owed[id] = true
+	}
+	if err == nil {
 		err = s.headRead(ctx, p, run, pr, head)
 	}
 	if err != nil {
@@ -203,12 +218,7 @@ func (s *Scheduler) headReport(ctx context.Context, p config.Project, run model.
 		return run, err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if run.State == model.RunStalled {
-			if err := tx.SetRunState(ctx, run.ID, model.RunWorking, HeadDetail); err != nil {
-				return err
-			}
-		}
-		if err := tx.SetRunState(ctx, run.ID, model.RunReported, HeadDetail); err != nil {
+		if err := toReported(ctx, tx, run, HeadDetail); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)
@@ -277,8 +287,7 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 	if sha != "" {
 		s.heads.gated[id] = sha
 	}
-	delete(s.heads.moving, id)
-	delete(s.heads.owed, id)
+	s.heads.endTurn(id)
 	delete(s.expected, id)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetTaskState(ctx, id, model.TaskGating, GatingDetail+"#"+strconv.Itoa(pr)); err != nil {

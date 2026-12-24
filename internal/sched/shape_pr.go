@@ -361,8 +361,15 @@ func (s *GateControl) backToWork(ctx context.Context, p config.Project, run mode
 	}
 	now := s.d.Clock.Now()
 	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil {
 			return err
+		}
+		// A run on a head it did not push works on through the gate (GH-103).
+		if cur.State != model.RunWorking {
+			if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
+				return err
+			}
 		}
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {

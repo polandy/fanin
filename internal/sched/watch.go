@@ -51,6 +51,18 @@ type watch struct {
 	gen      int
 }
 
+// working reports whether the newest status of w's agent is at work; an unread or lost status is none.
+func (w *watch) working() bool {
+	if w == nil || !w.seen || w.unknown || !w.streaming {
+		return false
+	}
+	switch w.last.Type {
+	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane, runtime.RunEventBackground:
+		return true
+	}
+	return false
+}
+
 // SpawnFailedDetail leads the detail of a run whose worker did not start.
 const SpawnFailedDetail = model.DetailSpawnFailed
 
@@ -58,6 +70,7 @@ const SpawnFailedDetail = model.DetailSpawnFailed
 // is closed, and a stop by ctx changes nothing.
 func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run, h runtime.RunHandle, err error) {
 	delete(s.spawning, run.ID)
+	attrs := s.startAttrs(run.ID)
 	if ctx.Err() != nil {
 		return
 	}
@@ -81,7 +94,7 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 			return err
 		}
 		live = true
-		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, ""); err != nil {
+		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunWorking, "", attrs); err != nil {
 			return err
 		}
 		if err := reportAgain(ctx, tx, p.Name, cur, s.cursorOf(p.Name)); err != nil {

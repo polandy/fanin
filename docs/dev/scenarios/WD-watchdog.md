@@ -367,3 +367,11 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: owner task fanin-1078 (several identical "re-run the CI run" questions on one evening of saturated
   runners; a pr task in `gate_read` for 4h23m on 2026-12-20 while its CI ran and restarted after each merge to
   main). Test: `internal/sched/state_budget_ci_test.go`, `internal/gate/backlog_test.go`. Mark: NEW.
+
+**WD-34**
+- Given: a running task whose newest run counts as `reported` while the agent of that run is still seen at work (its
+  newest pane status is working, answered in the pane, or background work).
+- Then: the run drives the task (WD-30 driver `run`), so no `undriven` event comes, and a `reported` state budget (WD-28)
+  that runs out appends no `budget_exceeded` and asks nothing: its timer is armed again for one more budget. Once the
+  agent has stopped or its status cannot be read, both come as WD-28 and WD-30 say.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.

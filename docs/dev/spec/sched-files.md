@@ -194,6 +194,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `cold_wait.go` | Hands a run over on a gate red when its cache is cold | `cold_wait_test.go` |
 | `gate_phase.go` | Records what each gate read saw and the phase it gives | `gate_phase_test.go` |
 | `gate_refuse.go` | Asks the owner when a gating task has no stored PR | - |
+| `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
