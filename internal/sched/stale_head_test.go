@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
@@ -134,4 +136,20 @@ func TestStaleHeadMerge(t *testing.T) {
 			t.Errorf("merged heads (-want +got):\n%s", diff)
 		}
 	})
+}
+
+// see SCENARIOS MG-48: a catch-up the store cannot record is logged; the updated branch is gated again all the same.
+func TestCatchUpNotRecorded(t *testing.T) {
+	r, bs := staleRig(t, 1, nil, nil)
+	r.until(r.taskIn("a1", model.TaskDone))
+	if got := len(bs.updated()); got != 1 {
+		t.Fatalf("branch updates = %d, want 1", got)
+	}
+	var logs strings.Builder
+	s := &Scheduler{d: Deps{Store: closedStore(t, clock.NewManual(epoch)), Log: slog.New(slog.NewTextHandler(&logs, nil))}}
+	s.noteCatchUp(t.Context(), mergeJob{p: config.Project{Name: projAlpha, Base: baseMain},
+		run: model.Run{ID: "r1", TaskID: "a1"}, pr: prNumber}, "h1")
+	if !strings.Contains(logs.String(), "catch-up not recorded") {
+		t.Errorf("log = %q, want the unrecorded catch-up", logs.String())
+	}
 }

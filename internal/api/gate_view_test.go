@@ -170,7 +170,7 @@ func TestGH90SnapshotGateHistoryUnreadable(t *testing.T) {
 // TestGH85GateFacts: the undriven episode, the go, an open question and a hold that stops the merge reach the facts.
 func TestGH85GateFacts(t *testing.T) {
 	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
-	f := snapFacts{gates: map[model.TaskID]model.GateRecord{"g1": *greenRecord("c1", at(1))},
+	f := snapFacts{gateLine: gateLine{gates: map[model.TaskID]model.GateRecord{"g1": *greenRecord("c1", at(1))}},
 		holds: []model.Hold{
 			{Project: projBeta, Kind: model.HoldMerge, CreatedAt: at(2)},
 			{Project: projAlpha, Kind: model.HoldCI, FixTask: "g1", CreatedAt: at(3)},
@@ -189,5 +189,67 @@ func TestGH85GateFacts(t *testing.T) {
 	}
 	if p := gate.PhaseOf(got); p != model.GatePhaseUndriven {
 		t.Errorf("GH-85: phase = %s, want %s", p, model.GatePhaseUndriven)
+	}
+}
+
+// see SCENARIOS MG-47
+// TestMG47SnapshotMergeLine: the stored line decides the places: the task with the turn is next through its catch-up
+// CI, the waiting ones follow by position whatever their phase start, a parked one has no place.
+func TestMG47SnapshotMergeLine(t *testing.T) {
+	e := newEnv(t)
+	catchUp := greenRecord("c1", t0)
+	catchUp.Phase, catchUp.Reading.CI = model.GatePhaseCI, model.GateCIRunning
+	gatingTask(t, e, "g1", 11, catchUp)
+	gatingTask(t, e, "g2", 12, greenRecord("c2", t0.Add(-time.Minute)))
+	gatingTask(t, e, "g3", 13, greenRecord("c3", t0.Add(-3*time.Minute)))
+	parked := greenRecord("c4", t0)
+	parked.Phase, parked.Reading.CI = model.GatePhaseCI, model.GateCIRunning
+	gatingTask(t, e, "g4", 14, parked)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		for _, id := range []model.TaskID{"g4", "g1", "g2", "g3"} {
+			if err := tx.EnterMergeLine(ctx, projAlpha, id); err != nil {
+				return err
+			}
+		}
+		if err := tx.ParkMergeTurn(ctx, "g4"); err != nil {
+			return err
+		}
+		return tx.TakeMergeTurn(ctx, "g1")
+	})
+	gates := gatesOf(snapshot(t, e))
+	want := map[string]wire.GateTurn{
+		"g1": {State: string(model.GateTurnNext)},
+		"g2": {State: string(model.GateTurnQueued), Position: 2, Ahead: "g1"},
+		"g3": {State: string(model.GateTurnQueued), Position: 3, Ahead: "g2"},
+		"g4": {State: string(model.GateTurnNone)},
+	}
+	for id, w := range want {
+		if diff := cmp.Diff(w, gates[id].Turn); diff != "" {
+			t.Errorf("MG-47: turn of %s (-want +got):\n%s", id, diff)
+		}
+	}
+	if got := gates["g1"].Phase; got != string(model.GatePhaseCI) {
+		t.Errorf("MG-47: phase of the first = %s, want %s: its catch-up CI runs", got, model.GatePhaseCI)
+	}
+	if got := gates["g2"].Phase; got != string(model.GatePhaseTurn) {
+		t.Errorf("MG-47: phase of the second = %s, want %s", got, model.GatePhaseTurn)
+	}
+}
+
+// failingTurns is a store whose merge lines cannot be read.
+type failingTurns struct {
+	*store.Store
+}
+
+var errTurns = errors.New("merge lines unreadable")
+
+func (failingTurns) MergeTurns(context.Context) ([]model.MergeTurn, error) { return nil, errTurns }
+
+// see SCENARIOS MG-47
+// TestMG47SnapshotMergeLineUnreadable: an unreadable merge line fails the snapshot, never a guessed place.
+func TestMG47SnapshotMergeLineUnreadable(t *testing.T) {
+	e := newEnvConfig(t, func(c *Config) { c.Source = failingTurns{c.Source.(*store.Store)} })
+	if resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil); resp.StatusCode == http.StatusOK {
+		t.Errorf("MG-47: snapshot with an unreadable merge line = %d, want an error", resp.StatusCode)
 	}
 }

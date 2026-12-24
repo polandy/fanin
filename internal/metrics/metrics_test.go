@@ -292,3 +292,21 @@ func TestDBSizeMetricsOB27(t *testing.T) {
 		t.Error("metrics show a size before the first sample; want none")
 	}
 }
+
+// see SCENARIOS MG-48: the counter is there at 0 and counts one per green_discarded event.
+func TestMetricsGreenDiscarded(t *testing.T) {
+	st := openStore(t)
+	transition(t, st, func(ctx context.Context, tx *store.Tx) error {
+		return tx.CreateTask(ctx, model.Task{ID: "a1", Project: projAlpha, Title: "x", Shape: model.ShapePR})
+	})
+	if _, _, body := scrape(t, st); !hasLine(body, `fanin_green_discarded_total{project="alpha"} 0`) {
+		t.Errorf("MG-48: metrics lack the counter at 0:\n%s", body)
+	}
+	transition(t, st, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGreenDiscarded, Project: projAlpha, TaskID: "a1"})
+		return err
+	})
+	if _, _, body := scrape(t, st); !hasLine(body, `fanin_green_discarded_total{project="alpha"} 1`) {
+		t.Errorf("MG-48: metrics do not count the event:\n%s", body)
+	}
+}
