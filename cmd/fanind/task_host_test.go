@@ -36,7 +36,10 @@ const (
 type thSpy struct {
 	mu    sync.Mutex
 	calls []string
+	lines []string
 	head  string
+	// ahead answers each commit count but the upstream's, which cannot be read; empty answers none.
+	ahead string
 }
 
 func (s *thSpy) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
@@ -48,7 +51,13 @@ func (s *thSpy) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.calls = append(s.calls, at)
+	s.calls, s.lines = append(s.calls, at), append(s.lines, line)
+	if s.ahead != "" && strings.Contains(line, "rev-list --count") {
+		if strings.Contains(line, "@{u}") {
+			return runtime.Result{}, errHG
+		}
+		return runtime.Result{Stdout: []byte(s.ahead + "\n")}, nil
+	}
 	if strings.Contains(line, "symbolic-ref") || strings.Contains(line, "--show-current") {
 		return runtime.Result{Stdout: []byte(s.head + "\n")}, nil
 	}
@@ -164,7 +173,7 @@ func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 			return err
 		},
 		"guard": func(ctx context.Context, _ config.Project, task model.Task) error {
-			g, err := guard.New(guard.Deps{Config: r.sd.Config, Runs: thRuns{task}, Verify: thVerify{}, Runner: r.fg.treeRunner(),
+			g, err := guard.New(guard.Deps{Config: r.sd.Config, Runs: thRuns{task}, Verify: thVerify{}, Runner: r.fg.treeRunner(), OnHost: sched.OnTaskHost,
 				Tree: sched.WorktreeOf(r.st), Log: slog.New(slog.DiscardHandler)})
 			if err != nil {
 				return err
@@ -225,6 +234,42 @@ func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 			}
 			if len(git.argv) != 1 || !strings.Contains(git.argv[0], "/"+config.DefaultMirrorDirPrefix+want+"/") {
 				t.Errorf("git %q, want one prune in the mirror of %s", git.argv, want)
+			}
+		})
+	}
+}
+
+// TestStopCheckOfTwoTasks covers SCENARIOS LD-14: the stop check of a task on host B compares with origin's branch and
+// names fanin_push, the one of a local task compares with its upstream and names git push.
+func TestStopCheckOfTwoTasks(t *testing.T) {
+	r := newTHRig(t)
+	r.spy.ahead = "1"
+	for _, tc := range []struct {
+		task                   model.TaskID
+		place, asked, says, no string
+	}{
+		{"gamma-2", thHostB, "origin/" + hgBranch + "..HEAD", "call " + faninmcp.ToolPush, "git push"},
+		{"gamma-3", thHere, "@{u}..HEAD", "git push -u", faninmcp.ToolPush},
+	} {
+		t.Run("LD-14_the_task_on_"+tc.place, func(t *testing.T) {
+			r.spy.took()
+			r.spy.lines = nil
+			task := r.tasks[tc.task]
+			task.PR = 7
+			g, err := guard.New(guard.Deps{Config: r.sd.Config, Runs: thRuns{task}, Verify: thVerify{}, Runner: r.fg.treeRunner(),
+				OnHost: sched.OnTaskHost, Tree: sched.WorktreeOf(r.st), Log: slog.New(slog.DiscardHandler)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			why, err := g.Stop(t.Context(), "r1", "tok")
+			if err != nil || !strings.Contains(why, tc.says) || strings.Contains(why, tc.no) {
+				t.Errorf("Stop = %q %v, want %q and no %q", why, err, tc.says, tc.no)
+			}
+			if !strings.Contains(strings.Join(r.spy.lines, "\n"), tc.asked) {
+				t.Errorf("git calls %q, want one that counts %s", r.spy.lines, tc.asked)
+			}
+			if got := r.spy.took(); !slices.Contains(got, tc.place) || slices.Contains(got, thHostA) {
+				t.Errorf("called %v, want %s and never %s", got, tc.place, thHostA)
 			}
 		})
 	}

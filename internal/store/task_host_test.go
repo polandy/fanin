@@ -299,3 +299,44 @@ func taskHostMigrated(t *testing.T) {
 		t.Errorf("hosts (-want +got):\n%s", diff)
 	}
 }
+
+// TestBranchHost covers the continued branch of SCENARIOS LD-14: an open worktree with the branch names the host.
+func TestBranchHost(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "byrow", "byrun", "bytask", "gone", "self")
+	for _, id := range []model.TaskID{"byrow", "byrun", "bytask", "gone", "self"} {
+		place(t, s, id, hostA)
+		registerOf(t, s, model.ResourceWorktree, "/srv/"+string(id), id)
+	}
+	registerOf(t, s, model.ResourceLocalBranch, "/srv/alpha:feat/row", "byrow")
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+		for id, branch := range map[model.TaskID]string{"bytask": "feat/task", "gone": "feat/gone", "self": "feat/self"} {
+			if err := tx.SetTaskBranch(ctx, id, branch); err != nil {
+				return err
+			}
+		}
+		return tx.CreateRun(ctx, model.Run{ID: "byrun-1", TaskID: "byrun", Number: 1, Slot: 1, Branch: "feat/run"})
+	})
+	if err := s.ReleaseResourceAt(t.Context(), model.ResourceWorktree, "/srv/gone"); err != nil {
+		t.Fatal(err)
+	}
+	for branch, want := range map[string]string{"feat/row": hostA, "feat/run": hostA, "feat/task": hostA, "feat/gone": "",
+		"feat/self": "", "row": "", "feat/none": ""} {
+		if got, err := s.BranchHost(t.Context(), project, branch, "self"); err != nil || got != want {
+			t.Errorf("LD-14: BranchHost(%s) = %q %v, want %q", branch, got, err, want)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for name, read := range map[string]func() error{
+		"BranchHost": func() error { _, err := s.BranchHost(context.Background(), cursorAlpha, "x", "self"); return err },
+		"TreeOwner":  func() error { _, _, err := s.TreeOwner(context.Background(), "/srv/x"); return err },
+		"TaskHosts":  func() error { _, err := s.TaskHosts(context.Background()); return err },
+		"release":    func() error { return s.ReleaseResource(context.Background(), 1) },
+	} {
+		if read() == nil {
+			t.Errorf("LD-14: %s on a closed store = nil, want an error", name)
+		}
+	}
+}
