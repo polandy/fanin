@@ -762,3 +762,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   to the same task, and any `after` task that ended canceled or failed without a successor, also beside an open one.
   An unreadable store is an error.
 - Source: owner task fanin-1311. Test: `internal/store/stack_test.go`. Mark: CHANGES (new).
+
+**CH-81**
+- Given: a run spec with `From`, a commit of `origin/<FromBranch>`, and a new branch.
+- Then: `FromBranch` is fetched instead of the base and the worktree's branch starts at `From`. A failed fetch adds no
+  worktree, without a fallback to the base; a project on a remote host is refused before any git command; `Adopt` wins
+  over `From`.
+- Source: owner task fanin-1312. Test: `internal/worktree/worktree_test.go`, `internal/sched/basefeed_test.go`.
+  Mark: CHANGES (new).

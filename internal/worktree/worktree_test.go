@@ -2,6 +2,8 @@ package worktree
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -311,5 +313,60 @@ func TestOwns(t *testing.T) {
 		if got := Owns(prefix, dir); got != want {
 			t.Errorf("Owns(%q, %q) = %t, want %t", prefix, dir, got, want)
 		}
+	}
+}
+
+// see SCENARIOS CH-81
+func TestPrepareStacked(t *testing.T) {
+	p := config.Project{Name: project, Path: repoPath, Base: baseBranch}
+	remoteP := p
+	remoteP.Host = "build1"
+	const head, onto = "abc123", "feat/6-pred"
+	stacked := Tree{Path: tree, Branch: branch, From: head, FromBranch: onto}
+	adopting := stacked
+	adopting.Adopt = true
+	list := git("worktree", "list", "--porcelain")
+	show := git("show-ref", "--verify", "--quiet", "refs/heads/"+branch)
+	remoteRef := git("ls-remote", "--exit-code", "origin", "refs/heads/"+branch)
+	ok := testutil.Reply{}
+	type step struct {
+		argv  []string
+		reply testutil.Reply
+	}
+	missing := []step{{list, testutil.Reply{Stdout: listing()}}, {show, testutil.Reply{ExitCode: 1}}}
+	for name, c := range map[string]struct {
+		p      config.Project
+		tree   Tree
+		script []step
+		want   error
+		msg    string
+	}{
+		"CH-81_a_stacked_branch_starts_at_the_predecessors_head": {p: p, tree: stacked,
+			script: append(slices.Clone(missing), step{git("fetch", "--quiet", "origin", onto), ok},
+				step{git("worktree", "add", "-b", branch, tree, head), ok})},
+		"CH-81_an_unfetchable_predecessor_adds_nothing": {p: p, tree: stacked,
+			script: append(slices.Clone(missing),
+				step{git("fetch", "--quiet", "origin", onto), testutil.Reply{ExitCode: 128, Stderr: noRemote}}),
+			want: ErrGit},
+		"CH-81_a_remote_project_is_refused": {p: remoteP, tree: stacked, want: ErrGit,
+			msg: "project " + project + ": a branch from " + onto + " needs a local project; the mirror feeds only the base"},
+		"CH-81_adopt_wins": {p: p, tree: adopting,
+			script: append(slices.Clone(missing), step{remoteRef, ok}, step{git("fetch", "--quiet", "origin", branch), ok},
+				step{git("worktree", "add", "-b", branch, tree, "origin/"+branch), ok})},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			for _, st := range c.script {
+				r.Expect(st.argv, st.reply)
+			}
+			err := New(r).Prepare(t.Context(), c.p, c.tree)
+			if !errors.Is(err, c.want) {
+				t.Errorf("Prepare = %v, want %v", err, c.want)
+			}
+			if c.msg != "" && (err == nil || !strings.Contains(err.Error(), c.msg)) {
+				t.Errorf("Prepare = %v, want %q", err, c.msg)
+			}
+			r.Done()
+		})
 	}
 }
