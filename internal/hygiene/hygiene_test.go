@@ -23,7 +23,9 @@ const (
 	remoteHd  = "origin/" + branch
 	ownerTree = "/work/widget-9-continue"
 	taskText  = "add the widget"
-	goodTitle = "feat: add the widget"
+	// mergedHead is the merge commit the hygiene pushes.
+	mergedHead = "5e6f"
+	goodTitle  = "feat: add the widget"
 )
 
 var errBoom = errors.New("exit status 1")
@@ -159,13 +161,69 @@ func TestTidy(t *testing.T) {
 		behind(r, "3")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		r.Done()
-		if err != nil || !rep.Merged || rep.Conflict || !rep.Changed() {
-			t.Fatalf("Run = %+v, %v; want the base merged and pushed", rep, err)
+		if err != nil || !rep.Merged || rep.Conflict || !rep.Changed() || rep.Commit != mergedHead {
+			t.Fatalf("Run = %+v, %v; want the base merged and pushed as %s", rep, err, mergedHead)
+		}
+	})
+
+	for _, tc := range []struct{ name, before, after, commit string }{
+		{"a_base_merge_that_moves_HEAD_is_fanind's", origHead, mergedHead + "\n", mergedHead},
+		{"an_unpushed_base_merge_of_the_worker_is_pushed_but_not_fanind's", mergedHead + "\n", mergedHead + "\n", ""},
+	} {
+		t.Run("MG-43_"+tc.name, func(t *testing.T) {
+			r := testutil.NewRecordingRunner(t)
+			fetch(r)
+			behind(r, "3")
+			r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: tc.before})
+			r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+			r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: tc.before})
+			r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+			r.Expect(mergeCheck(), testutil.Reply{})
+			r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: tc.after})
+			r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
+			rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+			r.Done()
+			if err != nil || !rep.Merged || rep.Commit != tc.commit {
+				t.Fatalf("Run = %+v, %v; want a push that names fanind's merge %q", rep, err, tc.commit)
+			}
+		})
+	}
+
+	t.Run("MG-43_a_HEAD_unreadable_before_the_base_merge_pushes_nothing", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "3")
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{ExitCode: 128, Stderr: "fatal"})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if !errors.Is(err, hygiene.ErrGit) || rep.Merged {
+			t.Fatalf("Run = %+v, %v; want ErrGit and no push", rep, err)
+		}
+	})
+
+	t.Run("MG-43_a_merge_whose_commit_is_unreadable_is_not_pushed", func(t *testing.T) {
+		r := testutil.NewRecordingRunner(t)
+		fetch(r)
+		behind(r, "3")
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
+		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
+		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
+		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{ExitCode: 128, Stderr: "fatal"})
+		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
+		r.Done()
+		if !errors.Is(err, hygiene.ErrGit) || rep.Merged {
+			t.Fatalf("Run = %+v, %v; want ErrGit and no merge reported", rep, err)
 		}
 	})
 
@@ -175,6 +233,7 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 1, Stderr: "CONFLICT"})
 		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{Stdout: "abc\n"})
 		r.Expect(git(tree, "merge", "--abort"), testutil.Reply{})
@@ -191,6 +250,7 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{ExitCode: 128, Stderr: "local changes"})
 		r.Expect(git(tree, "rev-parse", "-q", "--verify", "MERGE_HEAD"), testutil.Reply{ExitCode: 1})
 		_, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
@@ -206,6 +266,7 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{ExitCode: 1, Stderr: "docs/ui.md:3:<<<<<<< HEAD"})
 		r.Expect(git(tree, "reset", "--hard", strings.TrimSpace(origHead)), testutil.Reply{})
@@ -222,6 +283,7 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{ExitCode: 2, Stderr: "not a work tree"})
 		r.Expect(git(tree, "reset", "--hard", strings.TrimSpace(origHead)), testutil.Reply{})
@@ -238,15 +300,19 @@ func TestTidy(t *testing.T) {
 		behind(r, "2")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "rejected"})
 		fetch2(r)
 		behind(r, "2")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "rejected"})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		r.Done()
@@ -261,8 +327,10 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		r.Done()
@@ -295,8 +363,10 @@ func TestTidy(t *testing.T) {
 		r.Expect(git(ownerTree, "rev-list", "--count", remoteHd+".."+remoteBr), testutil.Reply{Stdout: "1\n"})
 		r.Expect(git(ownerTree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(ownerTree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(ownerTree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(ownerTree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergecheck.Argv(ownerTree, mergecheck.All, "HEAD"), testutil.Reply{})
+		r.Expect(git(ownerTree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(ownerTree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
 		req := request(goodTitle)
 		req.TaskID = "widget-9"
@@ -340,15 +410,19 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "non-fast-forward"})
 		fetch2(r)
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{})
 		rep, err := hygiene.Tidy{Titles: &fakeTitles{}, Runner: r}.Run(ctx, request(goodTitle))
 		r.Done()
@@ -363,8 +437,10 @@ func TestTidy(t *testing.T) {
 		behind(r, "1")
 		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteHd), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: origHead})
 		r.Expect(git(tree, "merge", "--no-edit", remoteBr), testutil.Reply{})
 		r.Expect(mergeCheck(), testutil.Reply{})
+		r.Expect(git(tree, "rev-parse", "HEAD"), testutil.Reply{Stdout: mergedHead + "\n"})
 		r.Expect(git(tree, "push", "origin", "HEAD:refs/heads/"+branch), testutil.Reply{ExitCode: 1, Stderr: "non-fast-forward"})
 		fetch2(r)
 		behind(r, "0")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -36,6 +37,17 @@ func (f *fileForge) File(_ context.Context, gotRepo, ref, p string) ([]byte, err
 		return nil, forge.ErrNotFound
 	}
 	return []byte(body), nil
+}
+
+// ownerPatchForge is a fileForge that also reads patches.
+type ownerPatchForge struct {
+	*fileForge
+	patches  []forge.FilePatch
+	patchErr error
+}
+
+func (f *ownerPatchForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
+	return f.patches, f.patchErr
 }
 
 func ownerTarget(t gate.Target) gate.Target {
@@ -91,6 +103,39 @@ func TestQL16OwnerPathsNeedGo(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestQL16OwnerPathsWithALoosening: a PR on an owner path that also loosens a guard names both, so the owner's go covers
+// what it was asked for.
+func TestQL16OwnerPathsWithALoosening(t *testing.T) {
+	tg := ownerTarget(githubTarget())
+	tg.GuardPaths = []string{guardFile}
+	newForge := func() *ownerPatchForge {
+		ff := answer(openPR())
+		ff.files = []string{gateGo, guardFile}
+		return &ownerPatchForge{fileForge: &fileForge{fakeForge: ff, contents: listing(fullList)},
+			patches: onePatch(guardFile, "-max: 10\n+max: 12\n")}
+	}
+	t.Run("MG-43_both_are_named", func(t *testing.T) {
+		got, err := gate.Read(context.Background(), newForge(), tg)
+		if err != nil || got.Verdict != gate.Red || got.Cause != gate.CauseOwner || got.Head == "" {
+			t.Fatalf("Read = %+v, %v; want RED owner with its head", got, err)
+		}
+		text := strings.Join(got.Reasons, "; ")
+		for _, want := range []string{"changes owner paths: " + gateGo, gate.OwnerPathsNeedGo, "guarded file " + guardFile,
+			gate.GuardNeedsGo} {
+			if !strings.Contains(text, want) {
+				t.Errorf("reasons %q do not name %q", text, want)
+			}
+		}
+	})
+	t.Run("MG-43_an_unreadable_diff_is_an_error", func(t *testing.T) {
+		f := newForge()
+		f.patchErr = forge.ErrNetwork
+		if _, err := gate.Read(context.Background(), f, tg); !errors.Is(err, gate.ErrUnreadable) {
+			t.Fatalf("err = %v, want ErrUnreadable", err)
+		}
+	})
 }
 
 // TestQL16OwnerPathsPass: a PR outside the list, a PR with the owner's go and a project without a list stay green.

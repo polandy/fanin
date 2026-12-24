@@ -32,10 +32,10 @@ func baseAhead(ctx context.Context, r gate.Reader, repo, base, head string) (for
 }
 
 // updateBranch merges the base into the PR branch through r; a forge that cannot is an error wrapping gate.ErrUnreadable.
-func updateBranch(ctx context.Context, r gate.Reader, repo string, n int, head string) error {
+func updateBranch(ctx context.Context, r gate.Reader, repo string, n int, head string) (string, error) {
 	bs, ok := r.(forge.BaseSync)
 	if !ok {
-		return fmt.Errorf("%w: the forge of %s cannot update a branch", gate.ErrUnreadable, repo)
+		return "", fmt.Errorf("%w: the forge of %s cannot update a branch", gate.ErrUnreadable, repo)
 	}
 	return bs.UpdateBranch(ctx, repo, n, head)
 }
@@ -64,7 +64,7 @@ func (c *ciTap) BaseAhead(ctx context.Context, repo, base, head string) (forge.B
 }
 
 // UpdateBranch forwards the branch update that goes with the base compare.
-func (c *ciTap) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+func (c *ciTap) UpdateBranch(ctx context.Context, repo string, n int, head string) (string, error) {
 	return updateBranch(ctx, c.Reader, repo, n, head)
 }
 
@@ -79,7 +79,7 @@ func (h *headReader) BaseAhead(ctx context.Context, repo, base, head string) (fo
 }
 
 // UpdateBranch forwards the branch update that goes with the base compare.
-func (h *headReader) UpdateBranch(ctx context.Context, repo string, n int, head string) error {
+func (h *headReader) UpdateBranch(ctx context.Context, repo string, n int, head string) (string, error) {
 	return updateBranch(ctx, h.Reader, repo, n, head)
 }
 

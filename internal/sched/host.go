@@ -61,8 +61,9 @@ func (s *Scheduler) isPicking(id model.TaskID) bool {
 // watchedRuns is the live map of the runs the loop watches.
 func (s *Scheduler) watchedRuns() map[model.RunID]*watch { return s.watched }
 
-// catchingUpOn says the task's branch is being caught up with the base before its review (SCENARIOS OC-21).
-func (s *Scheduler) catchingUpOn(id model.TaskID) bool { return s.catchingUp[id] }
+// catchingUpOn says the task's branch is being caught up with the base before its review (SCENARIOS OC-21), or its go
+// is being settled off the loop (SCENARIOS MG-43).
+func (s *Scheduler) catchingUpOn(id model.TaskID) bool { return s.catchingUp[id] || s.asides[id] != 0 }
 
 // cursorOf is the project's last applied store event (SCENARIOS FP-10).
 func (s *Scheduler) cursorOf(project string) int64 { return s.cursors[project] }

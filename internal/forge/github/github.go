@@ -60,7 +60,7 @@ var (
 	// tokenScopeMarkers are gh's answers to a call the token's scopes do not allow; they win over the 403 of authMarkers.
 	tokenScopeMarkers = []string{"without `workflow` scope"}
 	// notMergeableMarkers are gh's answers to a PR that no longer merges cleanly into its base.
-	notMergeableMarkers = []string{"cannot be cleanly created", "is not mergeable"}
+	notMergeableMarkers = []string{"cannot be cleanly created", "is not mergeable", "Merge conflict", "merge conflict"}
 	notFoundMarkers     = []string{
 		"HTTP 404", "Could not resolve to a", "no pull requests found", "Reference does not exist",
 	}
@@ -160,11 +160,11 @@ func (c *Client) gh(ctx context.Context, stdin []byte, args ...string) ([]byte, 
 		now := c.clock.Now()
 		if attempt >= c.secondaryRetries || wait > forge.SecondaryMaxWait {
 			rl.Until = now.Add(min(wait, forge.RateLimitMaxWait))
-			c.backoff.Extend(rl.Until)
+			c.backoff.Extend(rl.Until, false)
 			c.log.WarnContext(ctx, "forge: secondary rate limit persists", "op", op, "retries", attempt, "until", rl.Until)
 			return nil, rl
 		}
-		c.pause.Extend(now.Add(wait))
+		c.pause.Extend(now.Add(wait), false)
 		c.log.WarnContext(ctx, "forge: secondary rate limit, retrying", "op", op, "attempt", attempt+1, "wait", wait)
 		if err := c.wait(ctx, wait); err != nil {
 			return nil, fmt.Errorf("forge: %s: %w", op, err)
@@ -188,10 +188,10 @@ const maxShift = 16
 // once runs gh a single time: it honours the account backoff and the secondary pause, takes a limiter slot, and
 // classifies a failure.
 func (c *Client) once(ctx context.Context, stdin []byte, argv []string, op string) ([]byte, error) {
-	if until, ok := c.backoff.Until(c.clock.Now()); ok {
-		return nil, &forge.RateLimitedError{Until: until, Detail: op + " held back by the account's rate limit"}
+	if until, known, ok := c.backoff.Until(c.clock.Now()); ok {
+		return nil, &forge.RateLimitedError{Until: until, Known: known, Detail: op + " held back by the account's rate limit"}
 	}
-	if until, ok := c.pause.Until(c.clock.Now()); ok {
+	if until, _, ok := c.pause.Until(c.clock.Now()); ok {
 		if err := c.wait(ctx, until.Sub(c.clock.Now())); err != nil {
 			return nil, fmt.Errorf("forge: %s: %w", op, err)
 		}
@@ -224,14 +224,15 @@ func (c *Client) classify(ctx context.Context, op string, err error) error {
 	match := straightQuotes.Replace(tail)
 	switch {
 	case containsAny(match, rateLimitMarkers):
-		until := c.clock.Now().Add(rateLimitWait(match, c.clock.Now()))
 		detail := fmt.Sprintf("%s: exit %d: %s", op, exit.Code, tail)
 		if secondaryLimit(match) {
+			until := c.clock.Now().Add(rateLimitWait(match, c.clock.Now()))
 			return &forge.RateLimitedError{Until: until, Detail: detail, Secondary: true}
 		}
-		c.backoff.Extend(until)
-		c.log.Warn("forge: rate limited", "op", op, "until", until)
-		return &forge.RateLimitedError{Until: until, Detail: detail}
+		until, known := c.primaryWait(ctx, match)
+		c.backoff.Extend(until, known)
+		c.log.WarnContext(ctx, "forge: rate limited", "op", op, "until", until, "reset_known", known)
+		return &forge.RateLimitedError{Until: until, Known: known, Detail: detail}
 	case exit.Code < 0:
 		// A gh killed by a signal (a deploy restart) says nothing about the forge or the login.
 		return fmt.Errorf("%w: %s: killed by a signal (exit %d): %s", forge.ErrNetwork, op, exit.Code, tail)
@@ -283,7 +284,10 @@ func retryAfter(tail string) (time.Duration, bool) {
 }
 
 // RateLimitedUntil returns the reset of the account's active rate-limit backoff.
-func (c *Client) RateLimitedUntil() (time.Time, bool) { return c.backoff.Until(c.clock.Now()) }
+func (c *Client) RateLimitedUntil() (time.Time, bool) {
+	until, _, ok := c.backoff.Until(c.clock.Now())
+	return until, ok
+}
 
 // rateLimitWait reads the wait from retry-after or x-ratelimit-reset in gh's answer, else the default; it never
 // passes forge.RateLimitMaxWait.
@@ -291,12 +295,23 @@ func rateLimitWait(stderr string, now time.Time) time.Duration {
 	wait := forge.RateLimitDefaultWait
 	if d, ok := retryAfter(stderr); ok {
 		wait = d
-	} else if m := resetRe.FindStringSubmatch(stderr); m != nil {
-		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
-			wait = time.Unix(n, 0).Sub(now)
-		}
+	} else if at, ok := headerReset(stderr); ok {
+		wait = at.Sub(now)
 	}
 	return min(max(wait, 0), forge.RateLimitMaxWait)
+}
+
+// headerReset reads x-ratelimit-reset in gh's answer.
+func headerReset(stderr string) (time.Time, bool) {
+	m := resetRe.FindStringSubmatch(stderr)
+	if m == nil {
+		return time.Time{}, false
+	}
+	n, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return time.Unix(n, 0), true
 }
 
 // opName is the program and its subcommand words, without flags or free text such as a PR body.

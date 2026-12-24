@@ -26,7 +26,7 @@ const (
 	prURL      = "https://github.com/acme/widget/pull/42"
 	flagState  = "--state"
 	stateOpen  = "open"
-	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
+	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 	secondaryNoWait = "gh: You have exceeded a secondary rate limit. (HTTP 403)"
 	secondaryWait30 = "gh: You have exceeded a secondary rate limit. (HTTP 403)\nretry-after: 30"

@@ -103,6 +103,9 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for _, a := range s.inflight {
 		ids[a.lease.TaskID] = true
 	}
+	for id := range s.asides {
+		ids[id] = true
+	}
 	for id := range s.busy {
 		ids[id] = true
 	}
@@ -159,7 +162,7 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 		l.Gate = raw
 	}
 	switch {
-	case s.busy[id] != turnIdle:
+	case s.busy[id] != turnIdle || s.asides[id] != 0:
 		l.Phase = loopReading
 	case s.inFlight(id, model.LeasePreGo) || s.waiting(id, model.LeasePreGo):
 		l.Phase = loopChecking

@@ -69,6 +69,13 @@ type BaseMerges interface {
 	OnlyMerges(ctx context.Context, tree, from, to string) (bool, error)
 }
 
+// PureMerges tells whether a commit is a merge of the base that adds nothing of its own; an optional part of a
+// BranchWork, so a go without it never crosses a head move (SCENARIOS MG-43).
+type PureMerges interface {
+	// PureMerge returns the first parent of commit; ErrNotPure says what else commit holds.
+	PureMerge(ctx context.Context, p config.Project, commit string) (parent string, err error)
+}
+
 // TrackedFiles tells whether git tracks a path in a worktree; an optional part of a BranchWork.
 type TrackedFiles interface {
 	Tracked(ctx context.Context, tree, path string) (bool, error)
@@ -77,6 +84,8 @@ type TrackedFiles interface {
 // GitBranchWork runs git in the run's worktree, through the runner.
 type GitBranchWork struct {
 	Runner runtime.Runner
+	// Own are the repos PureMerge judges a merge in; nil judges none.
+	Own *OwnRepos
 }
 
 func (g GitBranchWork) git(ctx context.Context, tree string, args ...string) (string, error) {
