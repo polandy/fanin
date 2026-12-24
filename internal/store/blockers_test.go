@@ -277,7 +277,7 @@ func TestFollowUpTasks(t *testing.T) {
 		s := open(t)
 		b := impactBlocker("B1", model.ImpactDataLoss)
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			return tx.CreateTask(ctx, model.Task{ID: "o1", Project: "other", Title: FollowUpTitle + b.Summary,
+			return tx.CreateTask(ctx, model.Task{ID: "o1", Project: otherProject, Title: FollowUpTitle + b.Summary,
 				Shape: model.ShapePR})
 		})
 		if got := saveFollowUps(t, s, parent, b); len(got.Queued) != 1 {
