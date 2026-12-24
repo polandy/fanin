@@ -40,7 +40,8 @@ type skip struct {
 }
 
 // watchStalls raises each project with ready tasks, no worker and no event for loop_stall_after: it logs why every
-// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again.
+// ready task is skipped, asks the owner once and counts it (SCENARIOS WD-13). A recovered project may be raised again;
+// one whose host is not up is not raised (RH-31).
 func (s *Timers) watchStalls(ctx context.Context) error {
 	s.stallWake = time.Time{}
 	_, limited := s.host.quotaUntil()
@@ -49,7 +50,7 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 			delete(s.stalled, p.Name)
 			continue
 		}
-		if s.host.quotaPlanned(p.Name) {
+		if s.host.quotaPlanned(p.Name) || s.d.hostHold(p) != "" {
 			delete(s.stalled, p.Name)
 		} else if err := s.watchStall(ctx, p); err != nil {
 			return err
@@ -63,11 +64,15 @@ func (s *Timers) watchStalls(ctx context.Context) error {
 }
 
 func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
-	load, err := s.host.load(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return err
 	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	load, err := s.host.loadOf(ctx, p, v)
+	if err != nil {
+		return err
+	}
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
@@ -118,14 +123,15 @@ func (s *Timers) stallAsked(ctx context.Context, project string) ([]model.OwnerQ
 
 // raiseStall logs the skip reason of every ready task and asks the owner what to do about the oldest one.
 func (s *Timers) raiseStall(ctx context.Context, p config.Project, ready []model.Task, quiet time.Duration) error {
-	open, err := s.host.openPRs(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return err
 	}
-	fixes, err := s.host.fixLane(ctx, p)
+	open, err := s.host.openPRsOf(ctx, p, v)
 	if err != nil {
 		return err
 	}
+	fixes := fixLaneOf(v.tasks)
 	skips := make([]skip, 0, len(ready))
 	for _, t := range ready {
 		sk, err := s.skipOf(ctx, p, t, open, fixes)

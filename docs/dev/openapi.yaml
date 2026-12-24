@@ -2714,6 +2714,37 @@ paths:
                 $ref: '#/components/schemas/StatsLearn'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/causes:
+    get:
+      summary: Recurring costs against the window before
+      description: >-
+        The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+      operationId: get_stats_causes
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'The window, e.g. 24h or 7d; empty is 7d.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCauses'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
@@ -4750,6 +4781,16 @@ components:
         last_seen:
           type: string
           format: date-time
+        state:
+          type: string
+          description: 'The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).'
+        state_cause:
+          type: string
+          description: 'Why the host is not up; absent when it is.'
+        state_since:
+          type: string
+          format: date-time
+          description: 'When state last changed.'
     Lease:
       type: object
       description: >-
@@ -6290,7 +6331,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
@@ -6318,6 +6359,12 @@ components:
           type: string
           format: date-time
           description: 'Since is when the reason began.'
+        gate:
+          $ref: '#/components/schemas/Gate'
+        next_look:
+          type: string
+          format: date-time
+          description: 'NextLook is when the armed gate timer of a gating task is due; absent when none is armed.'
     Worker:
       type: object
       description: >-
@@ -6378,7 +6425,7 @@ components:
           nullable: true
         status:
           type: string
-          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+          description: 'Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).'
         regressed:
           type: boolean
           description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
@@ -6772,7 +6819,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
+          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.'
         count:
           type: integer
     StatsLearnTask:
@@ -6835,6 +6882,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsLearnTask'
+    StatsCauseRow:
+      type: object
+      description: >-
+        StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+      required: [key, tasks, rate, previous_tasks, previous_rate, status]
+      properties:
+        key:
+          type: string
+        tasks:
+          type: integer
+        rate:
+          type: number
+          nullable: true
+        previous_tasks:
+          type: integer
+        previous_rate:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).'
+    StatsCauses:
+      type: object
+      description: >-
+        StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+      required: [range, project, from, to, gated, previous_gated, rows]
+      properties:
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        answers_from:
+          type: string
+          format: date-time
+          description: 'AnswersFrom is the oldest counted answer; absent while none is counted.'
+        gated:
+          type: integer
+        previous_gated:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCauseRow'
     StatsAfterWindowEdge:
       type: object
       description: >-

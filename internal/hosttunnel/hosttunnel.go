@@ -75,6 +75,8 @@ type Host struct {
 	Address string
 	// Port is the host's tunnel_port, bound on its loopback.
 	Port int
+	// ControlPath is the probe's shared ssh socket, empty without control_master; the tunnel keeps its own.
+	ControlPath string
 }
 
 // Status is a tunnel's state, its cause when down and when it last changed.
@@ -262,7 +264,7 @@ func (s *Supervisor) attempt(ctx context.Context, h Host) error {
 // Probe asks fanind's health route through h's tunnel, from the host's own loopback.
 func (s *Supervisor) Probe(ctx context.Context, h Host) error {
 	url := "http://" + net.JoinHostPort(loopback, strconv.Itoa(h.Port)) + healthPath
-	r := sshexec.New(s.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address})
+	r := sshexec.New(s.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address, ControlPath: h.ControlPath})
 	_, err := r.Run(ctx, runtime.Cmd{Argv: []string{"curl", "-fsS", "-o", "/dev/null", "--max-time", probeCurlSeconds, url},
 		Timeout: ProbeTimeout})
 	if err != nil {

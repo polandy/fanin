@@ -174,7 +174,7 @@
   `min_sample` (no colour), else `missed` when it is outside its target, else `regressed` when it moved in its bad
   direction by more than `relative` against the previous window (which also needs `min_sample` samples), else `ok`.
   A value exactly on the target or exactly at the threshold is not a miss and not a regression. A measure without a
-  target is judged by regression alone; slot utilisation has a band and no regression direction.
+  target is not judged (SF-72); slot utilisation has a band and no regression direction.
 - Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
 
 **SF-26**
@@ -444,3 +444,52 @@
   other projects' tokens and runs out. The Stats view's Routing card shows both splits.
 - Source: owner task fanin-1142. Test: `internal/model/stats_split_test.go`, `internal/store/statsquery_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats-drill.test.js`. Mark: CHANGES (new).
+
+**SF-63**
+- A stats update reads the slot horizon from its watermark on: the stored horizon or, if later, the latest `at` of
+  the events after `last_seq`, which equals the latest event time of the whole log. After one update, a second with
+  no new event reads at most 600 pages with 1,000 and with 50,000 events, the two counts at most 20 apart. An events
+  table it cannot read fails the update and moves no watermark.
+- Source: owner task fanin-1574. Test: `internal/store/slots_horizon_test.go`. Mark: CHANGES (new).
+
+**SF-88**
+- An archived task keeps where it came from: its tombstone records `origin`, the first that matches of `fix` (fix
+  lane), `follow_up` (label `learn` or `verify-maintain`, or a title that starts with `follow-up: `) and `planned`
+  (everything else). A tombstone without one reads as `follow_up` with that title, else as unknown, never as
+  `planned`; a value outside these is a corrupt store error naming the table and the id.
+- Source: owner task fanin-1544. Test: `internal/store/origin_test.go`. Mark: CHANGES (new).
+
+**SF-89**
+- The recurring costs of a window count, per key `red:<cause>` (not `infra`), `owner:<kind>` and
+  `answer:<cause>:<answer>`, the distinct tasks and the events in `(from, to]`, next to the distinct gated tasks.
+  Tasks labelled `learn` or `learn-fix`, events of no task and answers without the `answer` attribute count nowhere.
+  Archiving or pruning a task, or a rebuild after it, changes none of these figures. An unreadable store is an error.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`, `internal/store/statscauses_test.go`.
+  Mark: CHANGES (new).
+
+**SF-90**
+- A row's status is `regressed` or `improved` when its rate per 100 gated tasks rose or fell past the stats
+  regression rule against the window before, else `steady`. It is `too_little_data` with fewer gated tasks than the
+  minimum in either window, or when the window before starts before the counts are complete (for an `answer:` key:
+  before the oldest counted answer). Rows are sorted by tasks of the window, then key, at most 30.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-91**
+- `GET /api/v1/stats/causes?range=&project=` answers the rows with both rates and the status, and `answers_from`
+  once an answer is counted. An unreadable store is a 500, never an empty table; an unknown range or project is 400.
+- Source: owner task fanin-1565. Test: `internal/api/stats_causes_test.go`. Mark: CHANGES (new).
+
+**SF-92**
+- `fanin stats causes [--range] [--project]` prints one line per key with both rates and the status and from when
+  answers are counted; a failed read exits non-zero. `fanin stats report` ends with the block "Recurring costs",
+  its first five rows, or the read error.
+- Source: owner task fanin-1565. Test: `cmd/fanin/cmd_stats_causes_test.go`, `cmd/fanin/cmd_stats_report_test.go`.
+  Mark: CHANGES (new).
+
+**SF-72**
+- A measure without a bound in the targets is `not_judged`, never `ok` or `regressed`, also without enough samples;
+  its `change` is still served and the Stats view says "not judged" without a status dot or colour. The health gaps
+  name `no_prices` (token rows, none priced; it replaces `unpriced_tokens`) and `busy_unknown` (no busy second in the
+  slot hours, some in the class hours), and the view words both without a count. An unreadable store is a 500.
+- Source: owner task fanin-1314. Test: `internal/model/stats_targets_test.go`,
+  `internal/api/stats_query_route_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (new).

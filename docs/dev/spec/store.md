@@ -115,7 +115,7 @@ tags C-STORE and C-LOCK.
 | `formal_results` | (`run_id`, `area`), index (`project`, `area`, `checked_at`) | the formal-verification result of a run per area (0084, SCENARIOS FV-12): outcome, tool, version, bounds, counterexample and state graph JSON (capped, `ErrFormalTooLarge`), sync commit, head sha, `checked_at`. `Tx.RecordFormalResult` writes, `FormalResultsByRun` and `FormalResultsByProject` (latest per area) read |
 | `task_gate` | `task_id` | the last gate reading of a task with the phase it gives (0093, SCENARIOS GH-84 to GH-87; spec [gate](gate.md#gate-phase-scenarios-gh-84-to-gh-90)): `head`, `gate_phase` (a `model.GatePhase`), `since` (when that phase began), `read_at`, `reading` (JSON of `model.GateReading`: the four conditions, open and failed checks, the CI start). `Tx.SetGateRecord` replaces it; the scheduler writes it only when a read changes the reading, and `since` only when the phase changes. `Store.GateRecord` and `Store.GateRecordsOf` read it; a reading that is not JSON is `ErrCorrupt`. The row stays when the task leaves `gating`; only a gating task shows it. Not to be confused with `task_loop.gate_phase`, the gate work in flight of the resume state |
 | `run_stacks` | `run_id`, indexes (`project`, `ended`) and `task_id` | a run whose branch builds on the open PR of another task (0116, CH-78): the predecessor `on_task` with its `branch` and `pr`, the predecessor heads (`synced_head` the branch holds, `head` the newest known, `told_head` the newest compared with the run's files, `sent_back_head` the one a done report was sent back for, `done_head` the one a report was accepted at) and `ended` (`landed`, `conflict`, `orphaned`, empty while active). The task's next run takes an active relation over with `done_head` emptied; it is archived with its run |
-| `task_tombstones` | `id`, index `project` | what stays live of an archived task (0107, OB-43): project, title, state, PR, `superseded_by`, `after_ids`, `created_at`, `finished_at`, `archived_at`, `archive_file`; the trigger `tasks_archived_id` refuses a task insert with an archived id. See [Archive](#archive) |
+| `task_tombstones` | `id`, index `project` | what stays live of an archived task (0107, OB-43): project, title, state, PR, `superseded_by`, `after_ids`, `created_at`, `finished_at`, `archived_at`, `archive_file`, `origin` (0117, SF-88; empty = not recorded); the trigger `tasks_archived_id` refuses a task insert with an archived id. See [Archive](#archive) |
 | `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
 
 ## Event attrs
@@ -143,10 +143,12 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `worker_nudged` | `kind` |
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
-| `question_answered` | `kind`, `answered_by` |
+| `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
+| `host_state` | `host`, `host_was` and `host_state` (each a `model.HostState`, RH-28); a daemon event |
+| `host_held` | `host`, `host_state` (a `model.HostState`, RH-31) |
 | `stack_changed` | `kind` (a `model.StackStep`), `head` (the synced head), `note` (CH-78) |
 | `gate_phase` | `gate_phase` (a `model.GatePhase`), `head` when the reading names one; appended only when the phase of a gating task changes (GH-86) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |
@@ -186,6 +188,11 @@ error from it rolls the write back and is returned (SQ-14). `storetest.FailAt` a
 hooks (SQ-15). `store.WithReadHook(func(query string) error)` runs before each query of the writer connection, and
 an error from it fails that read (SQ-14). fanind never sets either (SQ-16).
 
+`store.WithPageCount()` makes `PageReads()` count the database pages read from the file since `Open` by the writer,
+the stats reader and the read pool (the maintenance connection is not counted): each connection adds SQLite's cache
+misses after a statement runs and after its rows close. Without the option nothing is read and `PageReads` is 0. A
+driver connection that cannot report them fails `Open` with `ErrNoPageCount` (SQ-49).
+
 ### Event write budget (SCENARIOS SQ-22 to SQ-25)
 
 `AppendEvent` charges each event to a budget per (type, project, task) before it inserts it. `model.EventClasses`,
@@ -210,6 +217,11 @@ log; the rate alarm told the owner but nothing stopped the writer.
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
 
+`Tx.OpenWaits(ctx)` reads the waits of all projects as a `model.WaitGraph` (SCENARIOS XP-22b to XP-22d): the `after_ids`
+of every task that is not in a terminal state and has a wait, and `superseded_by` of every failed or canceled task in
+`tasks` and `task_tombstones`. A malformed `after_ids` is `ErrCorrupt` with the task's ID and no graph. It exists on
+`Tx` only, so a cycle check and the wait it allows are one transaction; see [cross-project](cross-project.md#cycles).
+
 ## Event rows
 
 An event row stores its repeating strings once (migration 0105, SCENARIOS SQ-45). `type_id` and `project_id` point at
@@ -221,14 +233,16 @@ run numbers per task in memory, loaded on a miss. A read inside a `Transition` n
 back dictionary row frees its id for another name; it reads the one row instead. An id no dictionary holds, or a run
 number the task does not have, is `ErrCorrupt`. Aggregate reads (counts, rates, metrics) name the ids in SQL.
 
-The table has two indexes, (`task_id`, `seq`) and (`type_id`, `seq`). There is no project index: the newest event of
+The table has three indexes, (`task_id`, `seq`), (`type_id`, `seq`) and `events_task_type` (`task_id`, `type_id`, `seq`;
+migration 0118). There is no project index: the newest event of
 each project is the row `project_latest` the append keeps, which `LatestEvents` and `LastEventAt` (the time of the
 project's newest event) read, and the retention pass repoints a row whose event it deleted. A read of one type in one
 project (`LastProjectEvent`, `ProjectEventsAfter`, the revert lookup, the red evidence) searches (`type_id`, `seq`)
 and filters `project_id`: an index (`type_id`, `project_id`, `seq`) would sort every plain type read in a temp B-tree,
 as `EXPLAIN QUERY PLAN` shows. `EventsFiltered` with only a project walks `seq` in order and filters the project, so a
-page stops at its limit (AC-34). Task reads that also name a type (`LastTaskEvent`, `TaskEventsOfType`, `NudgeCounts`)
-keep the planner on the task index. `TestEventReadPlans` runs every events read of the store and checks its plan: an
+page stops at its limit (AC-34). A read by task and type uses `events_task_type` (`LastTaskEvent`, `LatestEventsOf`,
+`TaskEventsOfType`, `NudgeCounts`, `QueuedBy`), so it costs a few pages per task however many other events the task
+holds (SQ-48); only `NudgeCounts` sorts its matched rows in a temp B-tree for its own `GROUP BY`. `TestEventReadPlans` runs every events read of the store and checks its plan: an
 index or the `seq` key, no full scan except the whole-log counts, the time-window task list and the retention pass,
 and no temp B-tree for an `ORDER BY seq` except a read of several types, which sorts only the rows it matched.
 
@@ -259,8 +273,13 @@ may keep it. Each remaining reader moves onto facts the same way and leaves the 
 
 ## Feed for the API
 
-- `Changed()` returns a channel that closes after the next committed `Transition`; take it before reading, then wait
-  on it. A rolled-back transaction does not close it.
+- `Changed()` returns a channel that closes after the next committed `Transition` that changed a row; take it before
+  reading, then wait on it. A rolled-back transaction does not close it.
+- `Transition` compares SQLite's `total_changes()` before `fn` and after the phase sync. Equal values mean the commit
+  changed no row: it closes no `Changed` channel and adds nothing to `WriteCount`, while the write hook runs and the
+  event budget and the left states are applied as after any commit. So a transition whose only event the write budget
+  dropped wakes nobody (SQ-50). An UPDATE that matches a row counts as a change even when it writes the same values.
+  Every other committed write counts in `WriteCount`, whatever it changed.
 - `EventsAfter(ctx, seq, limit)` reads events above `seq` in append order; `LastEventSeq` is the newest `seq`
   (0 when empty); `AllHolds` lists the active holds of every project; `Locks` lists every lock row, expired leases
   included; `LatestEvents` returns the newest event of each project. `OpenTaskQuestion` is the newest open question of a
@@ -382,7 +401,11 @@ tasks stay live.
   `pruned_tasks`, `task_quality`, `fix_causes` and the CI, learn, suspect and telemetry rows. `deriveTask` keeps the
   stored facts of a tombstoned task, so a rebuild never needs archived rows.
 - **Tombstones.** `task_tombstones` (migration 0107) keeps the id, project, title, state, PR, `superseded_by`,
-  `after_ids`, creation and finish time, `archived_at` and the archive file. `TaskRef` (store and `Tx`) answers the
+  `after_ids`, creation and finish time, `archived_at`, the archive file and, since 0117, `origin` (SF-88):
+  `fix` (the task is in the fix lane), else `follow_up` (label `learn` or `verify-maintain`, or a title that starts
+  with `follow-up: `), else `planned`. A live task's origin is computed when it is read, not stored. An empty value is
+  a task archived before the column, with no backfill: it reads as `follow_up` when the title has that prefix, else it
+  is unknown, shown as "Origin not recorded" and never counted as planned. Any other value is a corrupt row. `TaskRef` (store and `Tx`) answers the
   live row or the tombstone as a task; `Ready`, `ResolveAfter`, `DoneIDsOf` and the intake's wait check use it.
   `NextTaskID` counts tombstones, and the trigger `tasks_archived_id` refuses an archived id, which `CreateTask`
   reports as `ErrInvalid`.
@@ -472,3 +495,8 @@ check-name fragments in `model.ClassifyCI`; a project-config override is a later
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
 `stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
 only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
+
+A stats update reads the slot horizon (`stats_state.slot_horizon`, the latest event time) from its watermark on:
+the stored value covers the events up to `last_seq`, and the update takes the larger of it and the latest `at` of the
+events after `last_seq`. With no stored horizon (a zero mark) it reads all events once. An update with nothing to
+derive therefore does not walk the `events` table (SF-63).

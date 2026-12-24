@@ -95,15 +95,15 @@ and may not be listed.
 
 Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6; prepared, not yet
 scheduled): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
-the state dir, default `mirrors/<host>`). Rules beyond the schema:
+the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
 
 - A host with some but not all of `fanin_path`, `workdir` and `tunnel_port`, named by a `loop: fanin` project, is
   refused (`remote-host-keys`); a host with none keeps the `loop-fanin-local-host` refusal.
-- On such a project `worker_runtime` must be `hc` (`remote-host-runtime`); an `opencode` kind or fallback
-  (`remote-host-kind`) and a `verify_run` (`remote-host-verify-run`) are refused.
+- On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
+  (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
-- The four keys are restart-only; `address` and `observe` stay live.
+- These five keys are restart-only; `address` and `observe` stay live.
 
 ## forges.yaml
 
@@ -161,7 +161,7 @@ Project-only keys (not allowed under `defaults`):
 | `formal_verify` | map | `{timeout: 20m}` | the formal verification run: `timeout` (`20m`, positive); a project key only, never under `defaults`, an unknown key is an error ([formal spec](formal.md), FV-1, FV-2) |
 | `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model`, `maintain` (`schedule` weekly `M H * * D` or `off`, default `0 3 * * 1`; `on_mapped_merge`, default `true`; the `verify-maintain` loop reads it on its next pass, VF-29; `setup`, a shell command fanind runs in a maintain run's worktree before its worker starts, and `setup_timeout`, default `10m`, VF-59) ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `explore` | map | none | opt-in scheduled exploration run: `tool` (`bombadil`), `launch` and `cleanup` (required; a list or a string split on whitespace), `specs` (`[]`), `schedule` (daily `M H * * *`, `0 2 * * *`), `time_limit` (`20m`, at most `max_time_limit`, which is `2h` and at most 24h), `launch_timeout`, `deny_urls`, `confirm`, `keep_days`, `keep_bytes` ([explore spec](explore.md), EX-1); never under `defaults` |
-| `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`), `lesson_decay_weeks` (`8`), `lesson_budget_bytes` (`2048`) ([quality spec](quality.md), QL-1 to QL-3) |
+| `quality` | map | none | quality ladder: `mirror`, `guard_paths` (a block needs `mirror`, a non-empty `guard_paths` or both), `preset`, `report`, `api_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`), `lesson_decay_weeks` (`8`), `lesson_budget_bytes` (`2048`) ([quality spec](quality.md), QL-1 to QL-3) |
 | `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
 | `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |

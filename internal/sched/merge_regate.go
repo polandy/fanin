@@ -27,14 +27,22 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 			return mergeEnd{}, res.Head, false
 		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "" && res.Head != j.goHead:
 			return mergeEnd{moved: true}, "", true
-		case res.Wait == gate.WaitNoChecks && res.Head != "":
-			return mergeEnd{}, res.Head, false // the go was for a Gitea PR without CI (GT-8, MG-20)
+		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "":
+			return mergeEnd{}, res.Head, false // the go was for this head of a Gitea PR without CI (GT-8, MG-20)
 		case res.Verdict == gate.Pending:
 			return mergeEnd{pending: true}, "", true
 		}
 		return mergeEnd{red: &res}, "", true
 	}
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
+}
+
+// stampNoCI is res with the head the gate read set on a NOCI verdict, so the owner's go binds to it (SCENARIOS GT-8).
+func (c *ciTap) stampNoCI(res gate.Result) gate.Result {
+	if res.Verdict == gate.NoCI && c.ok {
+		res.Head = c.pr.HeadSHA
+	}
+	return res
 }
 
 // policyRefusedBefore reports whether the base branch policy already refused a merge of head for task id.

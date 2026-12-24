@@ -124,6 +124,25 @@ func TestHostLoad(t *testing.T) {
 			t.Errorf("hosts (-golden +got):\n%s", diff)
 		}
 	})
+	t.Run("RH-30_the_snapshot_keeps_the_probed_state_and_its_cause", func(t *testing.T) {
+		down := string(model.HostTunnelDown)
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare, State: down, StateCause: warnSlow, StateSince: &seen},
+			{Name: hostBox}}}, hostPlacement)
+		raw, err := json.Marshal(snapshot(t, e).Hosts)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var got []map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got[0]["state"] != down || got[0]["state_cause"] != warnSlow || got[0]["state_since"] != seen.Format(time.RFC3339Nano) {
+			t.Errorf("host = %v, want state, state_cause and state_since", got[0])
+		}
+		if _, ok := got[1]["state"]; ok {
+			t.Errorf("host = %v, want no state for a host nobody probes", got[1])
+		}
+	})
 	t.Run("UI-9_a_host_without_projects_has_capacity_0", func(t *testing.T) {
 		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare}}}, hostPlacement)
 		fillHostRuns(t, e)

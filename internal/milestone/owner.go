@@ -217,7 +217,7 @@ func (s *Service) close(ctx context.Context, m model.Milestone, detail string, c
 	if err != nil {
 		return err
 	}
-	quality, hits, err := s.retroLessons(ctx, m)
+	project, hits, err := s.retroLessons(ctx, m)
 	if err != nil {
 		return err
 	}
@@ -240,8 +240,8 @@ func (s *Service) close(ctx context.Context, m model.Milestone, detail string, c
 		if err := tx.SetMilestoneRetro(ctx, m.ID, retro); err != nil {
 			return err
 		}
-		if quality != nil {
-			if err := lesson.Record(ctx, tx, m.Project, *quality, hits); err != nil {
+		if project != nil {
+			if err := lesson.Record(ctx, tx, m.Project, *project.Quality, project.Lessons.Window.Std(), hits); err != nil {
 				return err
 			}
 		}

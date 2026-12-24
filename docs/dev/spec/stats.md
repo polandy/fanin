@@ -78,6 +78,40 @@ its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touc
   `by=cause` for `owner_touches`. The gate is not changed: the numbers only measure.
 - `fanin stats report` prints one line: the touches, the touch-free share and the touches by cause.
 
+## Recurring costs (SF-89 to SF-92)
+
+One table says which costs recur and whether they moved. `model.CauseKeyOf` builds the keys:
+
+| Key | Event |
+|---|---|
+| `red:<cause>` | a red `gate_verdict` (`model.RedCauseOf`); `infra` is left out |
+| `owner:<kind>` | `owner_intervened`, by its `kind` attribute |
+| `answer:<cause>:<answer>` | `question_answered` with the `answer` attribute (EA-16); `<cause>` is its `cause` attribute, `none` when empty |
+
+`Store.UpdateStats` writes each task's cost events and gate verdicts to `cause_hits`, one row per event, next to its
+facts. Archive and prune keep those rows, as they keep the facts, so every range stays complete (they are deleted
+with the facts after 400 days). Events of tasks labelled `learn` or `learn-fix` and events of no task get no row.
+`Store.StatsCauses(project, from, to)` reads `(from, to]` from there and counts per key the distinct tasks and the
+events, next to the gated tasks (distinct tasks with any `gate_verdict`); like the facts it follows the event log
+by up to one stats update. It also reads the time of the oldest counted answer and the time the rows are complete
+from: the oldest event at the first update, or, for tasks archived or pruned before the table existed, the finish of
+the last such task. Events written before the `answer` attribute have none and count nowhere.
+
+A row holds the key and, for the window and the window of the same length before it, the tasks and their rate per
+100 gated tasks. The rate has no target and is still judged (SF-72 is about the measures): its status follows the
+regression rule of the stats (`stats.regression`, default 20 % and 20 samples, where a sample is a gated task):
+
+- `too_little_data`: either window has too few gated tasks, or the window before starts before the rows are
+  complete, or, for an `answer:` key, before the oldest counted answer.
+- `regressed` / `improved`: the rate rose / fell by more than the relative limit.
+- `steady`: everything else, including a key that had no task in the window before (no change can be computed; the
+  two rates show it).
+
+Rows are sorted by tasks of the window, then key, at most 30; a key of the window before alone is a row with 0
+tasks. `GET /api/v1/stats/causes?range=7d&project=p` and `fanin stats causes [--range 7d] [--project P]` show them;
+an unreadable store is a 500, never an empty table. `fanin stats report` ends with the block "Recurring costs", the
+first five rows; a failed read prints its error there and the rest of the report stays.
+
 ## Slot occupancy (metrics M04)
 
 Scenarios SF-9 to SF-12. `capacity_changed` (attrs `host`, `slots`, `reachable`) is a daemon event: fanind records
@@ -239,7 +273,12 @@ Arbiter card shows the four per project. `fanin stats breakdown [--metric M] [--
 ledger rows without a task form one row without an ID, and slot utilisation, peak workers and slot occupancy have
 none. `health` reports the watermark against the newest event, the facts version against `model.FactsVersion`,
 `compacted_to`, `slot_horizon`, coverage per metric over 30 days and the gaps (`stale_facts`, `events_behind`,
-`legacy_facts`, `unpriced_tokens`, `no_capacity`). Bad parameters are a 400 naming the valid values; an unreadable
+`legacy_facts`, `unpriced_tokens`, `no_capacity`, `no_prices`, `busy_unknown`; SF-72). `no_prices` stands when the
+window holds token rows and none has a list price; it counts the rows and replaces `unpriced_tokens`. `busy_unknown`
+stands when the slot hours hold no busy second while the class hours hold some; it counts the slot hours. The view
+words both without the count: "no token row of the last 30 days has a list price, so USD figures are missing or $0:
+check prices in fanin.yaml" and "the busy time of the workers is not recorded, so Slot utilisation shows 0 %";
+`fanin stats report` names a hint for both. Bad parameters are a 400 naming the valid values; an unreadable
 store is a 500. Change markers and the before/after compare build on these routes, see below.
 
 `GET /api/v1/stats/view` answers the full `#stats` view in one round trip: the `summary`, the `health` and the
@@ -424,12 +463,13 @@ owner's initial value of 2026-12-02 (`model.DefaultTargets`, to revisit after fo
 p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, tokens per merge at most 1.5M, red CI at
 most 10 %, utilisation 35 to 80 %; regression is 20 % worse than the window before with at least 20 samples.
 
-`summary` adds to each metric its `target`, a `status` and `change` against the previous window. `status` is
+`summary` adds to each metric its `target`, a `status` and `change` against the previous window. A metric without a
+target is `not_judged`, never `regressed`, and the view shows it without a status dot or colour (SF-72); its `change`
+is still served. For a metric with a target, `status` is
 `too_little_data` when the value has fewer samples than `min_sample` (no colour), else `missed` outside the target,
 else `regressed` when it moved in its bad direction by more than `relative` (the previous window needs `min_sample`
-samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens,
-runs, questions and red CI, down for merges and the two ratios that should rise; slot utilisation is a band and has no
-regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
+samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens
+and red CI, down for the two ratios that should rise; slot utilisation is a band and has no regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
 target, the observed p85, the share of merged tasks within the target and whether it is met. Flagging running tasks
 older than the target is not part of it.
 

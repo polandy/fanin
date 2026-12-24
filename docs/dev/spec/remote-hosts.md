@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -32,6 +32,8 @@ runs:
   as a local run would.
 - `control_master: true` reuses one connection per host: the socket is `<state>/ssh/<host>.sock` (directory 0700),
   `ControlPersist` is `SSHControlPersist` (10 min). A stale socket is ssh's to replace; the runner never deletes it.
+  The tunnel probe and the health probe share it; the tunnel itself keeps a connection of its own, and so does git over ssh
+  (`GIT_SSH_COMMAND`).
 - A remote program that is missing (exit 127) is `runtime.ErrProgramMissing`, naming the host and `fanin_path`.
 
 ## hosts.yaml (RH-5, RH-6)
@@ -52,7 +54,7 @@ renamed). A host that takes `loop: fanin` workers adds:
   host only `loop: bash` projects or `observe: true` use needs none of them.
 - Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
   `<state>/<mirror_dir>/<project>.git` (a bare repo).
-- `fanin_path`, `workdir` and `tunnel_port` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
+- `fanin_path`, `workdir`, `tunnel_port`, `mirror_dir` and `control_master` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
   that changes them is named in the answer and kept at the old value.
 
 ## Worktree on the host (RH-7 to RH-10)
@@ -80,7 +82,10 @@ The host holds no forge credential and no git credential, and the remote clone h
    `+` or `-`, or holds `:`, whitespace, `..` or a glob character is `ErrRefused` before any command runs, so no
    refspec can write `refs/heads` and a checked-out branch is never touched. Every failure wraps `mirror.ErrFeed`
    (with `ErrHostUnreachable` when the host is down), names the host and the fix, and fails the spawn before any
-   worktree is prepared. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
+   worktree is prepared. When the fetch fails for another cause than the network, the feed asks origin for each
+   `branch` (`git ls-remote --exit-code`); one origin says it lacks makes the error `worktree.ErrBranchMissing` too, so
+   the task starts fresh as SP-41 says. A network error of that question is wrapped, so the spawn is retried (SP-32);
+   any other failure to ask leaves the fetch error. A remote project with no `BaseFeed` is `ErrNoBaseFeed`.
    The forge repo of a remote project is read from the mirror's `origin` (`git -C <mirror> remote get-url origin`),
    not from the host's clone, which has none.
 3. `Prepare` then runs `git worktree add -b <branch> <path> origin/<base>` on the host with no `git fetch`
@@ -101,8 +106,10 @@ host:
   never read as "not listed", "branch missing" or "removed".
 - A host with no runner (an unknown name) is `ErrGit` naming the host.
 
-A feed push that fails with `ErrHostUnreachable` is a network-class failure: the run ends failed and the task
-waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other failed feed or git step is `ErrGit`.
+A spawn step that fails with `ErrHostUnreachable` (the feed, the worktree, the run files) is a network-class failure:
+the run ends failed and the task waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other
+failed feed or git step is `ErrGit`. git reports a dropped ssh in the feed push as its own exit 128, so a failed push
+asks the host runner for `true`, and an unreachable answer makes the failure `ErrHostUnreachable`.
 
 ## Run files (RH-11, RH-12)
 
@@ -216,8 +223,9 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    and telling the worker to push with `git push` and report `done_pr`. The worker's word alone never registers a
    branch (RH-36).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
-   A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
-   (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`
+   A Deliverer's `faninmcp.ErrPushRefused` (step 6) stays a 403 `forbidden` refusal. Any other Deliverer error, or an
+   answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered` (502 `delivery_failed`) with its cause; none
+   is ever a success (RH-37). `fanind` wires `sched.BranchDelivery`
    (`cmd/fanind/push.go`); `sched.NoDeliverer`, which refuses every push with that error, is the fail-closed stand-in
    for a fanind that runs without forges.
 
@@ -251,7 +259,10 @@ step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    in the project checkout: its `refs/heads/<branch>` is pushed from `<path>`. The pushed head is
    `git rev-parse --verify <ref>^{commit}`; a host that is not an ssh host in hosts.yaml, a task without a worktree,
    a remote project without a mirror, a failed fetch or a ref without a commit is `sched.ErrPushFetch`.
-6. Refuses a branch the forge reports as protected.
+6. Refuses a branch the forge reports as protected (`forge.BranchProtection`, the branch's `protected` flag), before
+   the fetch of step 5: `faninmcp.ErrPushRefused` (403 `forbidden`). A branch the forge does not have yet is not
+   protected there; the forge still refuses a push its rules forbid. An unreadable answer is an error and nothing is
+   pushed (RH-24).
 7. `git -C <mirror> push -q origin refs/fanin/remote/<branch>:refs/heads/<branch>` with no `+` and no
    `--force`, with the control host's git credential: the forge refuses a non-fast-forward, and `fanind` answers
    `sched.ErrPushRejected` telling the worker it must not rewrite its branch; it pushes once, never retries or
@@ -289,22 +300,37 @@ does not take a try of the `ReapPerPass` budget, and is tried again at the first
 
 | State | When |
 |---|---|
-| `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout) or its answer is unreadable |
-| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build matches only its own commit) |
-| `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process is in its backoff |
+| `unreachable` | the probe's ssh failed (`ErrHostUnreachable`, the connect timeout), the command failed (a `fanin` without `host-probe`), or its answer is unreadable |
+| `version_mismatch` | the host's `fanin` version is not `fanind`'s build version (a dev build is `dev+<commit>` and matches only its own commit; one without a commit matches nothing) |
+| `tunnel_down` | the probe ran but the tunnel did not answer, or the tunnel process has ended and is in its backoff |
 | `up` | none of the above |
 
 - The state is kept in memory, set at start to `unreachable` until the first probe answers, and each change
-  appends one `host_state` event (subject the host, detail old and new state and the cause).
+  appends one `host_state` event (a daemon event; attrs `host`, `host_was`, `host_state`; detail old and new state
+  and the cause). The in-memory state changes first; an event that cannot be written is tried again after the next
+  probe. The first probe runs 5 s after the start, so the tunnel can come up before it.
+- The tunnel supervisor's own last probe does not count: `host-probe` asks through the same tunnel and is newer.
+  `fanin host-probe` exits 0 with `tunnel: down` and an `error` when the tunnel does not answer.
 - `fanin doctor` adds a `remote-host` row per worker host (subject the host): `ssh <address> true` without a
   prompt, the version, `fanin_path` executable, `workdir` writable, `hc machine ls` lists the host, and the tunnel
   answers. It replaces the `skip` that a remote project's rows get today.
-- `GET /api/v1/fleet` and `fanin status` show each host's state; a host that is not `up` carries the cause.
+- `GET /api/v1/snapshot` `hosts` ([api: Host](api.md#host)) and `fanin status` show each host's state; a host that
+  is not `up` carries the cause. There is no `/api/v1/fleet` route: `snapshot.hosts` is the fleet view.
 - Dispatch starts nothing on a host that is not `up`: no spawn, no handover's fresh run, no fix run. The reason is
   `host <name> <state>` (the dispatcher's admission reason, WD-13). A queued task waits; no stuck budget is spent.
+  It is the queue wait kind `host` (planned) and raises no stalled loop. A task whose host goes down during its
+  model pick stays queued.
+- A handover or nudge that falls due for a live run on such a host is kept, the newest one per run, and runs once the
+  host is `up`; one `host_held` event per run and state records it. It is dropped when the run ended or the task
+  left `running` and `gating`. It is kept in memory: after a restart the gate and the run timers bring it up again.
+- A host no probe covers counts as `unreachable`: a start is never a guess.
 - The live runs of a host that is not `up` show status `unknown` (WD-11's unknown stretch: an unknown never ends a
   run, the stall and worker timers are spared, the owner is asked only after `unknown_status_limit`). A run's
-  status is read again when the host is `up`.
+  status is read again when the host is `up`, with a fresh stall window. Until then no observation is retried, and
+  `snapshot.hosts` lists these runs as workers with status `unknown`, whatever `hc` answered; `fanin status` names
+  them on the host's line. The run stores its host (`runs.host`) when its worker starts.
+- The gate is built before remote projects are scheduled: `ErrRemoteHost` still refuses them until the spawn, feed
+  and delivery parts are wired.
 
 ## Refused at load (RH-32 to RH-34)
 

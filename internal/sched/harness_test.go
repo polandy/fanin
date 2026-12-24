@@ -152,8 +152,12 @@ type harness struct {
 	baseSync    BaseSync
 	hygiene     PRHygiene
 	outages     ForgeOutages
+	// temp keeps the runs' temp directories (SCENARIOS SP-39, SW-22).
+	temp RunTemp
 	// triager runs the failure triage (SCENARIOS TR-1, TR-3).
 	triager Triager
+	// far, when set, puts project alpha on the remote host hostFar with this health (SCENARIOS RH-31).
+	far *fakeHosts
 	// bots switches the auto-merge of bot PRs (SCENARIOS MG-38).
 	bots BotMerges
 	// questions takes the workers' dialogs and pane answers.
@@ -304,7 +308,7 @@ func (h *harness) start() {
 	if h.loopClk != nil {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
-	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Clock: clk,
+	s, err := New(Deps{Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Temp: h.temp, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, Bots: h.bots, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Installer: h.installer, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {
@@ -334,6 +338,7 @@ func (h *harness) start() {
 		h.t.Fatal(err)
 	}
 	h.s, h.lastChanged = s, h.st.Changed()
+	h.moveFar()
 	go func() { h.done <- runOnLoop(h.t, func() error { return h.s.Run(ctx) }) }()
 	h.settle()
 }
@@ -585,12 +590,15 @@ func (h *harness) quiet() {
 }
 
 // marker appends a marker event and returns its seq.
+// markerDetail marks an event a test appends only to wake the loop.
+const markerDetail = "marker"
+
 func (h *harness) marker() int64 {
 	h.t.Helper()
 	var seq int64
 	h.tx(func(ctx context.Context, tx *store.Tx) error {
 		var err error
-		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: "marker"})
+		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
 		return err
 	})
 	return seq

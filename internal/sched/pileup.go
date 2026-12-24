@@ -12,16 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// openPRs returns the PRs the project's started, unmerged tasks hold, each with its class and, for a parked one,
-// its reason and unpark trigger (SCENARIOS CH-8).
-func (s *Admission) openPRs(ctx context.Context, p config.Project) ([]model.OpenPR, error) {
-	v, err := s.host.view(ctx, p)
-	if err != nil {
-		return nil, err
-	}
-	return s.openPRsOf(ctx, p, v)
-}
-
 // openPRsOf is openPRs over a view read just before.
 func (s *Admission) openPRsOf(ctx context.Context, p config.Project, v projectView) ([]model.OpenPR, error) {
 	var open []model.OpenPR
@@ -151,24 +141,24 @@ func disjoint(p config.Project) bool {
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).
 func (s *Admission) admit(ctx context.Context, p config.Project, task model.Task) (model.Admission, error) {
-	open, err := s.openPRs(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return model.Admission{}, err
 	}
-	fixes, err := s.fixLane(ctx, p)
+	open, err := s.openPRsOf(ctx, p, v)
 	if err != nil {
 		return model.Admission{}, err
 	}
-	return model.Admit(task, open, limits(p), fixes[task.ID]), nil
+	return model.Admit(task, open, limits(p), fixLaneOf(v.tasks)[task.ID]), nil
 }
 
 // fixLane returns the project's unfinished tasks marked as fix lane; a ci hold marks its fix task for good.
 func (s *Admission) fixLane(ctx context.Context, p config.Project) (map[model.TaskID]bool, error) {
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
-		return nil, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return nil, err
 	}
-	return fixLaneOf(tasks), nil
+	return fixLaneOf(v.tasks), nil
 }
 
 // fixLaneOf is fixLane over tasks read just before.
@@ -330,7 +320,11 @@ func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.Ta
 
 // holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.
 func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
@@ -363,14 +357,15 @@ func laneSlots(p config.Project) int {
 // fixLaneTask returns the ready fix-lane task that no picker holds, no hold blocks and no other fix-lane task keeps
 // waiting.
 func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	fixes, err := s.fixLane(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	fixes := fixLaneOf(v.tasks)
 	if len(fixes) == 0 {
 		return model.Task{}, false, nil
 	}
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}

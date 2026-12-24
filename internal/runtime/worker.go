@@ -70,6 +70,8 @@ type RunSpec struct {
 	Branch string
 	// Adopt says Branch is an existing pushed branch the run continues, not a new one.
 	Adopt bool
+	// From, when set, is the commit of origin/<FromBranch> a new Branch starts at in place of the base (SCENARIOS CH-81).
+	From, FromBranch string
 	// Agent is the slot's agent name; it carries no lane name (concept C-SLOTS).
 	Agent string
 	// Title is the task's short title for the session name; empty leaves it out.
@@ -89,6 +91,8 @@ type RunSpec struct {
 	SkillDir string
 	// PathDir, when set, goes first on the pane's PATH before the agent starts.
 	PathDir string
+	// TempDir, when set, is the run's own temp directory on Host; the agent gets it as ClaudeTempEnv.
+	TempDir string
 	// Runtime is the terminal runtime to start in, RuntimeHerdr or RuntimeHC; empty is RuntimeHerdr.
 	Runtime string
 }

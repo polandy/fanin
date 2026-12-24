@@ -151,8 +151,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   without a header row.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
-  `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
+  `stale_facts`, `legacy_facts`, `no_capacity`, each with its count; `no_prices` and `busy_unknown` as a sentence
+  without one, SF-72) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+  A figure without a target reads "not judged", with no status dot and no coloured top border (SF-72).
 - **Cost section (UI-R48).** After the cards, from the view's `cost` ([stats](stats.md) "Cost"): three tiles, Paid
   (solid, the green tag "real spend", "$200 / month, prorated", for a set "their share of …"), API equivalent (dashed
   outline over the hatch, tag "hypothetical", "at list prices, not charged") and Value ("×4.0", "$450 not paid"); they

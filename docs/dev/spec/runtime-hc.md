@@ -60,7 +60,8 @@ a non-zero exit code. The adapter matches on `kind`, never on the message.
 
 `<launch>` is the claude command line of the herdr adapter: `claude --permission-mode auto --strict-mcp-config
 --mcp-config <file> [--settings <file>] [--model <m>] --name <session> <prompt>`. The prompt goes in as claude's
-first argument, so no send can be dropped while claude boots. With a PATH directory the launch is
+first argument, so no send can be dropped while claude boots. With a temp directory the launch starts with
+`env TMPDIR=<dir> CLAUDE_CODE_TMPDIR=<dir>` (SP-39). With a PATH directory the launch is
 `sh -c 'PATH="$0:$PATH" exec "$@"' <dir> claude ...`; the `exec` leaves claude as the terminal's own program, so its
 status reports reach hc. The argv shows in `hc get` and `hc ls`; a prompt never carries a secret.
 

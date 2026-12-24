@@ -88,9 +88,9 @@ metrics:                            # optional
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
-defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
-worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
-`min` above its `max` is an error.
+defaults and the key is live. A figure without a target is `not_judged`. One with a target is `too_little_data` below
+`min_sample` samples, `missed` outside its target and `regressed` when it got more than `relative` worse than the
+window before. A bad value, an unknown measure or a `min` above its `max` is an error.
 
 `sonnet_candidate.max_diff_lines` is the largest diff, in changed lines, of a merged PR that the token cost report and
 the Stats view flag as "likely solvable by sonnet": the PR ran mostly on an opus model, needed no fix round and its
@@ -249,11 +249,16 @@ hosts:
 | `fanin_path`, `workdir` | none | absolute paths; a host that has any of the three worker keys needs all of `fanin_path`, `workdir` and `tunnel_port` once a `loop: fanin` project names it (rule `remote-host-keys`) |
 | `tunnel_port` | none | two hosts with the same port are refused (rule `tunnel-port-unique`) |
 | `mirror_dir` | `mirrors/<host>` | an absolute path or one with `..` is refused (rule `mirror-dir`) |
+| `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
-A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-host-runtime`), no `opencode`
-kind or fallback (rule `remote-host-kind`) and no `verify_run` (rule `remote-host-verify-run`). The four keys are
+A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
+kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`). These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
+
+`fanind` probes such a host every 30 s over ssh with `<fanin_path> host-probe` and shows its state in `fanin status`
+and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (install `fanind`'s own `fanin` build at
+`fanin_path`). No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 ```yaml
 forges:
@@ -488,7 +493,7 @@ mirror command, reads the report and guards the files that hold the checks.
 ```yaml
 quality:
   preset: [go, shell]       # go, web-ts, php, nix, shell
-  mirror: make ci           # required: the one CI mirror command
+  mirror: make ci           # the one CI mirror command; this or guard_paths is needed
   report: quality-report    # CI artifact that holds quality-report.json
   api_paths: ["pkg/**"]     # the API surface
   guard_paths: [Makefile, "quality/**"]  # loosening these needs your go
@@ -499,13 +504,15 @@ quality:
   lesson_budget_bytes: 2048 # default 2048, 256 to 16384
 ```
 
-`mirror` is required; an unknown key under `quality` is an error. `fanin config effective <project>` shows the block
+The block needs `mirror`, a non-empty `guard_paths` or both; an unknown key under `quality` is an error. Without `mirror` the
+project keeps its `verify` steps and `guard_paths` still holds loosenings for your go. `fanin config effective <project>` shows the block
 with its defaults.
 
 With `mirror`, a worker's `fanin_verify` and the push guard hook run that one command (timeout `verify_timeout`) instead of the
 `verify` steps, and the worker prompt names it. `guard_paths` is enforced at the gate: a green PR whose diff loosens a matching file (a baseline number up, a rule
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
-`owner` and waits for your go for that PR; a tightening diff passes. To hold every change to a set of files, not only a loosening one, list
+`owner` and waits for your go for that PR; a tightening diff passes. A guarded lint suppression list (a file whose name ends in
+`suppressions.json`, such as `eslint-suppressions.json`) passes as long as it only loses entries or lowers counts. To hold every change to a set of files, not only a loosening one, list
 them in the repo file `gate.owner_paths_file` names.
 
 Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
@@ -513,7 +520,11 @@ Lessons: each review finding counts a hit on its rule as a lesson of the project
 lesson not hit for `lesson_decay_weeks` moves to a cold archive; a new hit brings it back. The most-hit lessons go into
 every worker prompt as a `Lessons from past reviews` block of at most `lesson_budget_bytes`; the rest wait in the
 archive. A lesson whose rung is `compiler` or `check` never goes into a prompt: once it has `promote_after` hits,
-fanin queues one task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` of them open at once.
+fanin queues one high-priority task `check: enforce <rule>` to turn it into a check, at most `auto_task_limit` check
+tasks open at once. `fanin stats learn` lists it with cause `review:<rule>` and judges it one `lessons.window` after its
+merge: `ineffective` when 2 or more later tasks still got the finding, `effective` when none did in 30 reviewed tasks,
+else `inconclusive`. An ineffective check gets one follow-up task `check: close the gaps of <rule>`; if that does not
+hold the rule either, you get one note and no further task.
 `report` and `nightly` are only read and checked for now.
 
 ## worker-kinds.yaml

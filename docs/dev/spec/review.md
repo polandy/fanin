@@ -141,13 +141,29 @@ The prompt keeps what fanind read itself apart from what the worker says:
   commit, and no non-test Go file imports it at that commit or at the PR head (import path from the nearest `go.mod`;
   `testdata/` is test by its path already). A package no test imports, or production code imports, stays source.
   fanind reads this with `git grep` on the commit, only when the path verdict is `broken`; an unreadable import graph
-  keeps that verdict and is logged. An unreadable or empty history is
+  keeps that verdict and is logged. A change of comments only is no source change (OC-71): a source file of a commit
+  counts as neither when its diff in that commit (`git show --first-parent --unified=0 <sha> -- <file>`) has added or
+  removed lines and each is blank or a whole-line comment: `//` for `.go`, `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs` and
+  `.cjs`, `#` for `.sh`, `.py`, `.yaml`, `.yml` and `.toml`. Each line is judged on its own. Code with a trailing
+  comment, block comments, docstrings and every other extension stay source, and so do an added, deleted, renamed or
+  binary file and a mode change. A directive is code: a comment whose text starts, in any case, with `go:`, `+build`,
+  `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
+  `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
+  packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
+  posts nothing. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
   `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
   task's answered questions, owner or pane, not fanin's own closes), before the worker's report; absent without one.
   A finding they waived is no blocker and no reason for not ready, so a waiver sticks across re-reviews (OC-20).
+- **Known rule keys of this project; reuse one when it fits, write a new key only for a new rule**
+  (`Request.KnownKeys`, LR-21): after the waivers, one line `- <key> (<layer>)` per key. The keys are the 40 with the
+  most distinct tasks among the project's `review_finding` events of the last 28 days, ties by key; the layer is that
+  of the key's newest finding. Archived tasks are not read, so with the default `archive_after` (14 days) the block
+  covers about 14 days. The block is at most 2000 bytes, cut by dropping whole lines from the end; without a finding
+  there is no block. It is a hint and no verdict input: an unreadable store gives no block, logs a warning and the
+  review runs (LR-22).
 - **Worker's report (unverified claims)**: the kind, PR or branch and text of the run's last `fanin_report`
   (`Request.Claim`), or `none`. The prompt says to check every claim against the diff and the evidence and to
   name a claim the evidence contradicts as a finding.

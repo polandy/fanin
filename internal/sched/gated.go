@@ -84,15 +84,15 @@ func (s *GateControl) closeGated(ctx context.Context, id model.TaskID) error {
 // lease or owner item to wait on, for loop_stall_after: such a task would sit forever (SCENARIOS MG-16).
 func (s *GateControl) watchGated(ctx context.Context, p config.Project) error {
 	grace := p.LoopStallAfter.Std()
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	view, err := s.host.view(ctx, p)
 	if err != nil {
-		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return err
 	}
 	armed, err := s.armedTasks(ctx)
 	if err != nil {
 		return err
 	}
-	for _, t := range tasks {
+	for _, t := range view.tasks {
 		if t.State != model.TaskGating || s.waitsOnSomething(ctx, t.ID, armed) {
 			continue
 		}
@@ -132,11 +132,15 @@ func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id mod
 	if s.d.Gates == nil {
 		return s.askStuckGreen(ctx, p, id, v, v.Head)
 	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
 	runs, err := s.d.Store.Runs(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok {
 		return nil
 	}
@@ -229,7 +233,7 @@ func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t mo
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		return nil
 	}

@@ -75,9 +75,15 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	return s.handOverAs(ctx, p, run, reason, why, fallback, false)
 }
 
-// handOverWith is handOver with opts.
+// handOverWith is handOver with opts; it waits while the host is not up (RH-31).
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
+	held, err := s.holdForHost(ctx, p, run, "handover", func(ctx context.Context, p config.Project) error {
+		return s.handOverWith(ctx, p, run, reason, why, fallback, o)
+	})
+	if err != nil || held {
+		return err
+	}
 	diag, triaged, err := s.capabilityTriage(ctx, run)
 	if err != nil {
 		return err
@@ -261,6 +267,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		"worktree", spec.Worktree)
 	sctx, cancel := context.WithCancel(ctx)
 	s.spawning[run.ID] = cancel
+	s.trackTemp(p, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
 		err := s.prepareTree(sctx, p, &spec)
@@ -270,6 +277,9 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		}
 		if err == nil {
 			err = s.maintainSetup(sctx, p, task, spec)
+		}
+		if err == nil {
+			spec.TempDir, err = s.makeTemp(sctx, p, spec)
 		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })

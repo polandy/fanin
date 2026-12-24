@@ -118,6 +118,7 @@ func (s *Scheduler) reap(ctx context.Context) {
 	}
 	s.sweepTrees(ctx)
 	s.sweepWip(ctx)
+	s.cleanTemp(ctx)
 }
 
 // reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,

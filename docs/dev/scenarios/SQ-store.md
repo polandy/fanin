@@ -314,3 +314,46 @@
   that fails fails the ledger write too, and the ledger keeps the earlier rows only. Migration 0106 backfills the rollup
   from the existing ledger.
 - Source: owner task fanin-859 (2026-12-12). Test: `internal/store/usage_daily_test.go`. Mark: NEW.
+
+**SQ-48**
+- A read by task and type (`LatestEventsOf`, `LastTaskEvent`, `Tx.LastTaskEvent`, `TaskEventsOfType`,
+  `Tx.TaskEventsOfType`, `NudgeCounts`, `Tx.QueuedBy`) searches `events_task_type` (`task_id`, `type_id`, `seq`) with
+  no scan and no temp B-tree (`NudgeCounts` groups in one). `LatestEventsOf` of 20 tasks reads at most 3 pages more
+  per task with 5,000 other events each than with 10; `LastTaskEvent` of a type the task lacks reads at most 8 pages.
+  A store from before the migration gains the index and reads the same events.
+- Source: owner task fanin-1570 (2026-12-23), `docs/dev/spec/store.md` (Event rows). Test:
+  `internal/store/typeindex_test.go`. Mark: NEW.
+
+**SQ-49**
+- With `WithPageCount()`, `PageReads` rises on a read of the writer, of `Reader()` and on `UpdateStats`; without the
+  option it is 0. A driver connection without `sqlite.DBStatus` fails `Open` with `ErrNoPageCount`, naming the
+  connection.
+- Source: owner task fanin-1570 (2026-12-23), `docs/dev/spec/store.md` (Transactions). Test:
+  `internal/store/typeindex_test.go`. Mark: NEW.
+
+**SQ-50**
+- A `Transition` whose `fn` writes nothing, only reads, or updates no row leaves `WriteCount` and the `Changed` channel
+  as they were; one that inserts a row closes the channel and adds 1. One whose only event the write budget dropped is
+  silent too, and the drop still counts in `SuppressedCounts`. A change count that cannot be read rolls the
+  transition back and is returned.
+- Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/store.md` (Feed for the API). Test:
+  `internal/store/idlecommit_test.go`. Mark: NEW.
+
+**SQ-51**
+- Given: a ci hold that names a working fix task and an expedited fix-lane task that is ready but has no lane slot.
+- Then: the loop parks. The log holds one `hold_passed`; one post to the loop makes exactly one step, which opens no
+  transaction and leaves `WriteCount`; a real write wakes the loop again. A `hold_passed` that cannot be read is an
+  error naming the task and the hold, and nothing is written.
+- Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
+  `internal/sched/idle_hold_test.go`. Mark: NEW.
+
+**SQ-52**
+- Given: projects that a stop hold keeps idle, each with an open task, a start now lane task and ended ones.
+- Then: a step on an unchanged store runs at most one `ProjectTasks`, one `RunsOf` and one `EndedTaskSlots` per
+  project and one `StartNowTasks` in all, with 2 and with 6 projects, with 10 and with 500 tasks; a second step on the
+  same store runs none. Every pick of a step shares that read.
+- A write between two phases is seen by the next reader: a new task, a start now mark and the slot of an ended task's
+  run. An unreadable read holds the project, or fails the step, keeps nothing, and the retry reads again. A read of the
+  open PRs off the loop makes its own read.
+- Source: owner task fanin-1573 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
+  `internal/sched/read_once_test.go`. Mark: NEW.

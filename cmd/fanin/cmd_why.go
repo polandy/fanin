@@ -27,6 +27,10 @@ func runWhy(ctx context.Context, g Globals, out cli.Output, args []string) error
 	if err != nil {
 		return fmt.Errorf("why %s: %w", args[0], err)
 	}
-	out.Println(w.Sentence)
+	if w.Gate == nil {
+		out.Println(w.Sentence)
+		return nil
+	}
+	out.Printf("%s", renderWhyGate(args[0], w, cliGateClock.Now(), columns(g.Getenv)))
 	return nil
 }

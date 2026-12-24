@@ -46,8 +46,10 @@ type Deps struct {
 	// Planner runs the plan run of a plan task; nil fails every plan task (SCENARIOS PL-2).
 	Planner Planner
 	Files   RunFiles
-	Clock   clock.Clock
-	Log     *slog.Logger
+	// Temp keeps each run's temp directory; nil leaves every worker fanind's TMPDIR (SCENARIOS SP-39, SW-22).
+	Temp  RunTemp
+	Clock clock.Clock
+	Log   *slog.Logger
 	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
 	Unpushed Unpushed
 	// Busy reads the facts that show a silent worker is busy; nil reads none (SCENARIOS AW-33).
@@ -126,7 +128,9 @@ type Deps struct {
 	Owner Questions
 	// BaseFeed pushes the mirror's base refs to a remote host's clone before each worktree prepare there; nil fails
 	// every remote spawn (RH-8, RH-10).
-	BaseFeed  BaseFeed
+	BaseFeed BaseFeed
+	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
+	Hosts     HostHealth
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
 	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)

@@ -5,15 +5,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-failures=0
-
-expect() { # expect <pass|fail> <name> <command...>
-  local want=$1 name=$2
-  shift 2
-  "$@" >/dev/null 2>&1
-  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
-  if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: wanted $want, got $got" >&2; failures=$((failures + 1)); fi
-}
+# shellcheck source=scripts/expect.sh
+. scripts/expect.sh
 
 # check-no-sleeps
 expect fail "no-sleeps rejects time.Sleep in a test" scripts/check-no-sleeps.sh scripts/testdata/sleeps
@@ -234,64 +227,9 @@ expect fail "skills intake rejects a vendored original under a short sha" tpchec
 expect pass "AC-11 gen-check passes on the repo tree" scripts/check-gen.sh
 sed 's|^  /api/v1/health:|  /api/v1/gen-probe:\n    get:\n      operationId: getGenProbe\n      x-fanin-auth: public\n      responses:\n        "200": {description: ok}\n&|' docs/dev/openapi.yaml > "$tmp/spec-edited.yaml"
 expect fail "AC-11 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
-# check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
+# check-api-breaking: its cases are their own script, so the integration test runs them alone (AC-3).
 root=$PWD
-api="$tmp/api"
-spec_with() { # spec_with <extra path block> <response property>
-  printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/a:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                in: {type: string}\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                type: object\n                properties:\n                  %s: {type: string}\n%b' "$2" "$1"
-}
-mkdir -p "$api"
-git -C "$api" init -q
-spec_with "" out > "$api/openapi.yaml"
-git -C "$api" add openapi.yaml
-git -C "$api" -c user.name=t -c user.email=t@t commit -qm base
-api_check() { (cd "$api" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "api-breaking accepts an unchanged spec" api_check HEAD openapi.yaml
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$api/openapi.yaml"
-expect pass "api-breaking accepts an added route" api_check HEAD openapi.yaml
-spec_with "" renamed > "$api/openapi.yaml"
-expect fail "api-breaking rejects a renamed response property" api_check HEAD openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed route" api_check HEAD openapi.yaml
-sed 's/in: {type: string}/renamed: {type: string}/' < <(spec_with "" out) > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed request property" api_check HEAD openapi.yaml
-expect error "api-breaking rejects a missing base ref" api_check no-such-ref openapi.yaml
-rm "$api/openapi.yaml"
-expect fail "api-breaking rejects a missing spec" api_check HEAD openapi.yaml
-spec_with "" out > "$api/openapi.yaml"
-mkdir -p "$tmp/api2"
-git -C "$tmp/api2" init -q
-git -C "$tmp/api2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
-cp "$api/openapi.yaml" "$tmp/api2/openapi.yaml"
-expect pass "api-breaking passes when the base has no spec yet" bash -c "cd '$tmp/api2' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-expect error "api-breaking fails without oasdiff" env OASDIFF=no-such-oasdiff bash -c "cd '$api' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-# check-api-breaking default base: the merge base with origin/main, not its moving tip (AC-3).
-mb="$tmp/mb"
-mkdir -p "$mb"
-git -C "$mb" init -q -b main
-gitmb() { git -C "$mb" -c user.name=t -c user.email=t@t "$@"; }
-spec_with "" out > "$mb/openapi.yaml"
-gitmb add openapi.yaml
-gitmb commit -qm base
-gitmb checkout -q -b feature
-gitmb checkout -q main
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$mb/openapi.yaml"
-gitmb commit -qam "main adds a path"
-gitmb update-ref refs/remotes/origin/main main
-gitmb checkout -q feature
-mb_check() { (cd "$mb" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "AC-3 api-breaking ignores a path main gained after the branch point" mb_check "" openapi.yaml
-expect fail "AC-3 api-breaking against the tip of main flags the path the branch lacks" mb_check origin/main openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$mb/openapi.yaml"
-expect fail "AC-3 api-breaking rejects a path the branch removed from the merge base" mb_check "" openapi.yaml
-git clone -q --depth 1 --no-single-branch "file://$mb" "$tmp/mb-shallow"
-git -C "$tmp/mb-shallow" fetch -q --depth 1 origin main
-git -C "$tmp/mb-shallow" update-ref refs/remotes/origin/main FETCH_HEAD
-cp "$mb/openapi.yaml" "$tmp/mb-shallow/openapi.yaml"
-shallow_check() { (cd "$tmp/mb-shallow" && "$root/scripts/check-api-breaking.sh" "" openapi.yaml); }
-expect error "AC-3 api-breaking exits 2 when the merge base is missing in a shallow clone" shallow_check
-shallow_msg() { [[ $(shallow_check 2>&1) == *"fetch more history"* ]]; }
-expect pass "AC-3 api-breaking names the fix for a shallow clone" shallow_msg
+scripts/test-api-breaking.sh || failures=$((failures + 1))
 
 # check-private-data --staged: only the lines a commit would add
 pd="$tmp/pd"
@@ -385,6 +323,12 @@ expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.
 # cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
 expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
 expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "test-shards.sh regex ./cmd/fanin"'
+# internal/store reached the 120s limit on a CI runner and internal/api 95s of it (fanin-1234)
+for pkg in internal/store internal/api; do
+  expect pass "shuffle shards $pkg" bash -c "make -pn test-shuffle-rest 2>/dev/null | grep -E '^SHARDED_PKGS ' | grep -qF './$pkg'"
+  expect pass "ci-test-shuffle-rest runs the $pkg shards" bash -c "make -n ci-test-shuffle-rest 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+  expect pass "test-shuffle runs the $pkg shards" bash -c "make -n test-shuffle 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+done
 
 # test-shards
 sh=./scripts/testdata/shards
@@ -401,6 +345,26 @@ if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\n
 FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
+# check-source-rules
+sr=./scripts/testdata/source-rules
+srl() { local f="$tmp/$1"; shift; printf '%s\n' "$@" > "$f"; echo "$f"; } # srl <name> <line...>
+expect pass "QL-45 source-rules accepts a passing test" scripts/check-source-rules.sh "$(srl sr-pass "$sr TestPass")"
+expect fail "QL-45 source-rules rejects a failing test" scripts/check-source-rules.sh "$(srl sr-fail "$sr TestFail")"
+expect fail "QL-45 source-rules rejects a listed test that does not exist" scripts/check-source-rules.sh "$(srl sr-gone "$sr TestGone")"
+expect fail "QL-45 source-rules rejects a skipped test" scripts/check-source-rules.sh "$(srl sr-skip "$sr TestSkip")"
+expect pass "QL-45 source-rules runs a tagged test" scripts/check-source-rules.sh "$(srl sr-tag "$sr TestTagged integration")"
+expect fail "QL-45 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
+scripts/check-source-rules.sh "$(srl sr-stop "$sr TestFail" "./scripts/testdata/shards TestA")" > "$tmp/sr-stop.out" 2>&1
+expect pass "QL-45 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
+scripts/check-source-rules.sh "$(srl sr-on "$sr TestPass" "./scripts/testdata/shards TestGone" "$sr TestTagged integration")" > "$tmp/sr-on.out" 2>&1
+expect pass "QL-45 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
+scripts/check-source-rules.sh "$(srl sr-main "$sr/mainfail TestPass")" > "$tmp/sr-main.out" 2>&1
+expect pass "QL-45 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
+expect error "QL-45 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
+expect error "QL-45 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
+expect error "QL-45 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
+expect pass "QL-45 ci-checks runs the source rules" bash -c 'make -n ci-checks 2>/dev/null | grep -q "scripts/check-source-rules.sh"'
 
 # run-parallel: FIFOs prove what overlaps; every wait is bounded only so that a broken helper fails instead of hanging
 rp=scripts/run-parallel.sh

@@ -54,6 +54,18 @@ A project with `serial_parallel: lanes` gets one line per lane under its project
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
 lane and are not listed.
 
+Under each project line, and before the lanes, the gating tasks show where their gate is, in the web UI's words:
+
+```
+  needs you
+    a2  Waits for your go  12 min  #616  Green on 1a2b3c4; it merges on your go.
+  gating
+    a1  CI runs  7 min  #606  9/12, about 6 min; review ready
+```
+
+Each line has the task, the phase, how long it has lasted, the PR and a detail. Tasks that wait on you come first.
+With `$COLUMNS` set, a line that is too long loses its detail.
+
 A daemon that cannot be reached is an error (exit 1), never an empty status.
 
 ## fanin why
@@ -63,7 +75,25 @@ fanin why t1    # task t1 waits for the owner's answer to question q3.
 ```
 
 `fanin why <task>` prints in one sentence what holds a task, from `GET /api/v1/tasks/{id}/why` (read token), which
-answers `{reason_code, sentence, since}`. The first reason that applies wins:
+answers `{reason_code, sentence, since}` and, for a gating task, `gate` (the object of the snapshot) and `next_look`
+(when its armed gate timer is due). A gating task prints more than the sentence:
+
+```
+a1  CI runs 7 min  head bb8b927
+
+CI runs on bb8b927: 9 of 12 green, test and e2e still running.
+
+  up to date   yes
+  CI           running  9/12 · open: test, e2e
+  review       ready
+  merge turn   none
+
+who acts: CI
+next look: when a check finishes, at the latest in 30 s
+```
+
+The `next look` line is missing when no gate timer is armed. The sentence of reason `gate` is the gate's own; after a
+new head it still names the old and the new one. The first reason that applies wins:
 
 1. `terminal`: the task is done or canceled.
 2. `owner_question`: an open question waits for your answer; `owner_action`: the task is in the backlog, paused,
@@ -126,6 +156,7 @@ fanin stats report             # weekly report from the stats API: metrics again
 fanin stats after-windows      # overlap windows of after-edges, from the event log; --project P, --since 14d
 fanin stats breakdown          # owner interventions per project; --by kind, --range 24h, --project P, --metric M
 fanin stats learn              # learn tasks: cause, state, PR, the cause's reds before and after the merge, verdict; --project P
+fanin stats causes             # recurring costs per 100 gated tasks against the window before; --range, --project
 fanin pause alpha              # stop alpha before its next worker; stays stopped until resume
 fanin pause alpha --for 2h     # same, and resume by itself after 2 hours
 fanin resume alpha             # let alpha start workers again
@@ -383,10 +414,12 @@ and answer 410.
   The MCP tools cannot accept warnings: complete the text and send `allowed_paths`, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
-  branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
+  branch that another worktree has checked out, one origin lacks (with `--pr`), the base branch, `--worker opencode` and
   `--branch` on an analysis or a plan are refused. When the worktree of a `done` or `canceled` task still has `B`
   checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
+  Without `--pr`, a `B` that origin no longer has when the task starts is dropped: the task starts on a new branch from
+  the base branch, and its events name the missing one. A network error while asking origin is retried and keeps `B`.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. A bracket in a segment is a
   character class (`[id]` matches `i` or `d`), so a SvelteKit or Next folder is written `\[id\]`; `task add` refuses an
@@ -1118,7 +1151,7 @@ the command exits 2. Setup: [API](api.md#mcp).
 - `fanin_queue_batch` (`project`, `ops` with `task`, `priority`, `place`, `ref`, optional `revision`): same as `fanin task batch`; answers the revision and the undo batch to send back as is.
 - `fanin_task_edit` (`task`, optional `text`, `title`, `model`, `priority`, `after`): same as `fanin task edit`.
 - `fanin_status` (optional `project`): tasks, runs, questions, holds, locks and the newest events, as JSON.
-- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence` and `since`; same as `fanin why`.
+- `fanin_why` (`task`): what holds the task, as `reason_code`, `sentence`, `since` and, for a gating task, `gate`; same as `fanin why`.
 
 Every tool announces a title and the hints `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, so a
 client can ask before a destructive call. An argument a tool does not know is refused with the JSON-RPC error -32602
@@ -1134,7 +1167,10 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_report` (`kind`, plus `pr`, `branch`, `issue`, `issue_url`, `text`, `reason`, `test` or `widen_paths`): the
   run's result. `kind` is one of `done_pr`, `pushed`, `committed`, `issue`, `file`, `nothing`, `blocked`; a `blocked` report
   names `reason`: `verify_red_outside_diff` (with `test`), `needs_secret`, `needs_decision` or `env_broken`, and
-  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. Texts are
+  may name in `widen_paths` the files outside `allowed_paths` a push was refused on. A worker that reports a red its own
+  PR caused (red on the PR head, green on the merge base, the test inside `allowed_paths`) is sent back once to fix it,
+  and the next such report asks you (stop cause `own_red`). This needs a GitHub forge, which can read the checks of
+  a commit. Texts are
   kept as one line of at most 400 characters.
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
@@ -1177,8 +1213,8 @@ for each run; without them the command refuses to start and names the missing va
   on a worker pushing an assets branch. The URLs pin the assets commit. GitHub forges only; fanin never deletes
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
-  branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
+  branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
+  protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
   merge check (local projects only), the scope check and the verify steps. The run's worktree must have the branch
   checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
@@ -1266,7 +1302,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
 - The unit's `WatchdogSec=180s` restarts fanind when its scheduler loop completes no step for that long; the
   loop feeds the watchdog itself, so a hung loop is restarted and an idle one is not. Keep `WatchdogSec` above
   60 s.
-- `fanin overview [project...]` prints each project's board: done this run, next, waiting for owner (with the
+- `fanin overview [project...]` first prints a `Gate` block with the gating tasks of the shown projects, as
+  `fanin status` lists them, then each project's board: done this run, next, waiting for owner (with the
   reason: the latest state detail, or the failed or canceled task a stranded one waits on), ready for go (PR
   number and gate verdict line), holds with the command that lifts them, and decisions. Below it come the
   project's token totals per task shape, model and phase (pick, plan, review, implementation, fix rounds, nudges)
@@ -1280,7 +1317,8 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
   (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
-  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). A project whose workflows
+  fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). The `unit-tmp` row fails when the unit has a
+  private `/tmp`, which hides the [runs' temp directories](#temp-directories-of-runs) from the workers. A project whose workflows
   have jobs without `timeout-minutes` gets a `job-timeouts` row with status `warn` naming them; set one per job so
   a hung job fails instead of keeping the gate pending. A local GitHub project whose repo has `.github/workflows`
   gets a `token-scope` row that fails when the token's `X-OAuth-Scopes` lack `workflow` (GitHub refuses to merge a
@@ -1408,6 +1446,10 @@ mechanical checks, and sends you a note; it asks no question. Entries of the pro
 same way, and an entry whose cause did not drop is removed from the memory, with the reason in the log. All of these
 tasks pass the normal gate, review and merge like any learn task.
 
+`fanin stats learn` also lists the check tasks of review rules (cause `review:<rule>`, kind `check` or `follow_up`);
+they are judged as [configuration](configuration.md) says under Lessons, need no `## Learned` section and are no part
+of a curate task.
+
 Learned rules pile up, so fanind keeps them short with a curate task (`learn: curate the learned project
 instructions`, labels `learn` and `curate`). It is queued once `learn.curate_after` learn tasks (default 5) merged since
 the last curate task, or once the instruction and skill files under `learn.allowed_paths` exceed
@@ -1416,6 +1458,26 @@ the last curate task, or once the instruction and skill files under `learn.allow
 it can, and removes a learned rule only when a check now enforces it or its learn task was `ineffective`; lines no learn
 task added stay untouched. The PR body lists each removed rule under `## Removed rules` and each memory entry it
 folded under `## Folded lessons`; fanind drops those entries after the merge. It merges on green like any learn task.
+
+`fanin stats causes [--range 7d] [--project p]` (or `GET /api/v1/stats/causes`) says which costs recur and whether
+they moved:
+
+```
+gated tasks 50, before 40; answers counted since 2026-11-20 09:30
+Key              Tasks  Per 100  Before  Per 100  Status
+red:lint         20     40.0     10      25.0     regressed
+red:test         5      10.0     12      30.0     improved
+owner:hold_lift  1      2.0      0       0.0      steady
+```
+
+A key is a red cause (`red:`), an owner workaround (`owner:`) or an answer to an owner question (`answer:<question
+kind>:<option>`, `text` for a free-text answer). `Tasks` counts the distinct tasks with that cost in the window, `Per
+100` the same per 100 tasks that got a gate verdict; `Before` and its rate are the window of the same length before.
+`regressed` and `improved` mean the rate moved by more than the `stats.regression` limit (20 percent); a key new in
+this window stays `steady`, so read the two rates. `too_little_data` means a window has fewer than 20 gated tasks or
+reaches back before the recorded history (for answers: before answers were counted). Archived tasks stay counted;
+learn tasks count nowhere. The
+weekly report (`fanin stats report`) ends with the first five rows.
 
 ## Worktrees and logs
 
@@ -1448,6 +1510,28 @@ waiting for the next minute. A worktree that existed before the resource table h
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`
 when no task owns it) and whether its HEAD is pushed. It deletes nothing. Use it to review an old backlog, then
 remove trees by hand with `git worktree remove`.
+
+## Temp directories of runs
+
+Each run of a Claude worker has one temp directory, `/tmp/fanin-run-<uid>/<run id>`, where `<uid>` is the user fanind
+runs as. The worker, its reviews and its verify runs get it as `TMPDIR`, so their temp files and the session's scratchpad
+land there. When `TMPDIR` is set for fanind, that directory takes the place of `/tmp`. An opencode worker runs as
+another user and keeps the host's temp directory.
+
+fanind deletes the directory with all its content once the run has ended for good: its worker is closed, no review or
+verify of the task runs, and the task is `done`, `canceled` or `failed` or a newer run replaced this one. A paused run keeps its
+directory. At its start and once a day fanind also deletes every run directory there whose run has ended **or is not
+in its store**; age plays no role. Keep nothing in `fanin-run-<uid>` that you still need. A symlink, a file, a name that is no
+run ID and another user's directory are left alone and logged once. A failed removal is logged with its path and tried
+again by the next sweep.
+
+**A second fanind of the same user on one host** (a test instance, a second config) needs its own `TMPDIR`: it does not
+know the runs of the first one and would delete their directories while they work. Start it with, for example,
+`TMPDIR=/var/tmp/fanin-test`, a directory that exists. As a systemd unit it needs `Environment=TMPDIR=...` and the same path in
+`ReadWritePaths=`, because `ProtectSystem=strict` leaves everything else read-only.
+
+The herdr or hc server must see the same directory, so fanind's unit must not set `PrivateTmp=true` (see
+[Install](install.md#enable-the-unit)).
 
 ## The CLI never migrates the database
 

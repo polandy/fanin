@@ -423,9 +423,9 @@ func TestBillableBudget(t *testing.T) {
 	})
 }
 
-// see SCENARIOS SP-39
+// see SCENARIOS SP-42
 func TestHandoverLaunchRead(t *testing.T) {
-	t.Run("SP-39_an_unreadable_runs_read_delays_the_launch_and_fails_nothing", func(t *testing.T) {
+	t.Run("SP-42_an_unreadable_runs_read_delays_the_launch_and_fails_nothing", func(t *testing.T) {
 		parallel(t)
 		h := newHarness(t, wallConfig())
 		var failed atomic.Bool

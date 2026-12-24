@@ -94,6 +94,7 @@ type gateHost interface {
 	hasLease(ctx context.Context, id model.TaskID, kind model.LeaseKind) (bool, error)
 	headClaim(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head string) (why string, foreign bool, err error)
+	headReport(ctx context.Context, p config.Project, run model.Run) (model.Run, error)
 	hygieneHead(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
 	liftBecause(ctx context.Context, p config.Project, h model.Hold, why string) (bool, error)
@@ -167,6 +168,7 @@ type gateHost interface {
 	hygieneOutages() map[model.TaskID]netOutage
 	inflightLeases() map[string]leased
 	slotWaiting() map[model.TaskID]*slotWait
+	view(ctx context.Context, p config.Project) (projectView, error)
 	standingGo(id model.TaskID, head string) bool
 	stuckReading() map[model.TaskID]bool
 	wakeStallBy(due time.Time)

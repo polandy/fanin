@@ -44,6 +44,19 @@ nothing drives, a predecessor that is canceled, failed, parked or itself stuck).
   `git ls-files`; a file fanin or the machine put there, VF-57): no suspect test and no fix task. The path is named as
   fanin's own file in the log and the nudge; a PR task is nudged once (`nudge-verify-red`), a repeat pauses it with
   `paused <agent>: red path is untracked, fanin's own file, not a project test: <path>: <text>`.
+- Own red (BR-18; `internal/sched/own_red.go`): a `verify_red_outside_diff` report, or a `needs_decision` report that
+  names a `test`, is first checked for a red the task's own PR caused. All four must hold: the task is a PR task with
+  a PR and the report has no `widen_paths`; a check of the PR head is `failure`; every such check that exists on the
+  merge base (`git merge-base HEAD origin/<base>` in the run's worktree) is `success` there, and at least one exists
+  there (checks are matched by workflow and name; a required status nobody posted is not a job); the test's file (the
+  path before the first `:`) is inside `allowed_paths` (a task without them holds every file). The reads run off the
+  loop. It fails closed: an unreadable PR, worktree, merge base or check list, a pending check on either commit, or a
+  forge that cannot read the checks of a commit leaves the report to the rules below; a read error is logged.
+  An own red records no suspect test, queues no fix task and asks nothing: the run goes back to `working` with its
+  stall and timeout timers and gets `nudge-own-red` (fix it in this task, then `done_pr`), beside a `worker_nudged`
+  event `own red in scope: <checks>; head <sha>, merge base <sha>`; both carry the nudge kind `verify_red`. After
+  `OwnRedNudges` (1) such nudge the next own red moves the task to `needs_owner` with stop cause `own_red` and the
+  `resume` attribute, which the autopilot class `own_red` can answer.
 - `verify_red_outside_diff`: the test's key (`model.SuspectKey`, the path without `:<line>`) is recorded in
   `suspect_tests` (event `suspect_test`). When it is the `SuspectRepeats` (2) naming since the test's last fix
   task and no fix task of it is live, one fix task is queued: shape PR, priority high, title
