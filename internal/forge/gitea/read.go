@@ -24,8 +24,9 @@ var statusStates = map[string]forge.CheckState{
 }
 
 type refJSON struct {
-	Ref string `json:"ref"`
-	SHA string `json:"sha"`
+	Ref    string `json:"ref"`
+	SHA    string `json:"sha"`
+	RepoID int64  `json:"repo_id"`
 }
 
 type prJSON struct {
@@ -266,6 +267,7 @@ func toPR(repo string, r prJSON) (forge.PR, error) {
 		Repo: repo, Number: r.Number, Title: r.Title, Body: r.Body, URL: r.HTMLURL, State: state, Mergeable: mergeable,
 		Draft:      r.Draft,
 		HeadBranch: r.Head.Ref, HeadSHA: r.Head.SHA, BaseBranch: r.Base.Ref,
+		Fork: r.Head.RepoID != r.Base.RepoID,
 	}, nil
 }
 

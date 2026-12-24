@@ -189,7 +189,7 @@ func TestPRUnreadable(t *testing.T) {
 
 func TestListOpen(t *testing.T) {
 	argv := []string{"gh", "pr", "list", flagRepo, repo, "--state", "open", flagLimit, "1000", flagJSON,
-		"number,title,url,state,headRefName,headRefOid,baseRefName"}
+		"number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"}
 	t.Run("lists_heads_without_checks", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(argv, testutil.Reply{Stdout: `[{"number":42,"title":"t","url":"u","state":"OPEN",` +
@@ -202,6 +202,16 @@ func TestListOpen(t *testing.T) {
 			HeadBranch: headBranch, HeadSHA: "abc", BaseBranch: baseBranch}}
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("ListOpen (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("RH-45_a_fork_pr_is_marked", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(argv, testutil.Reply{Stdout: `[{"number":42,"state":"OPEN","headRefName":"feat/widget",` +
+			`"headRefOid":"abc","baseRefName":"main","isCrossRepository":true},{"number":43,"state":"OPEN",` +
+			`"headRefName":"feat/widget","headRefOid":"abc","baseRefName":"main","isCrossRepository":false}]`})
+		got, err := c.ListOpen(context.Background(), repo)
+		if err != nil || len(got) != 2 || !got[0].Fork || got[1].Fork {
+			t.Errorf("ListOpen = %+v, %v; want PR 42 from a fork and PR 43 not", got, err)
 		}
 	})
 	t.Run("GH-14_entry_without_head_branch_is_unreadable", func(t *testing.T) {

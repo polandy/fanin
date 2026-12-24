@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // DescriptionTimeout bounds the read of a done_pr's PR description.
@@ -77,8 +78,8 @@ func (s *Service) refuseDescription(ctx context.Context, id model.RunID, token s
 	}
 	log.InfoContext(ctx, "report: done_pr refused, decisions missing", "missing", len(missing))
 	return fmt.Errorf("%w: name each under ## Decisions (self) with a spec document the PR changes or "+
-		"\"no spec impact: <reason>\":\n- %s\nedit the PR description with gh pr edit, then report done_pr again",
-		ErrDescription, strings.Join(missing, "\n- "))
+		"\"no spec impact: <reason>\":\n- %s\nedit the PR description with gh pr edit, or call %s with your branch and the "+
+		"whole new body, then report done_pr again", ErrDescription, strings.Join(missing, "\n- "), faninmcp.ToolPush)
 }
 
 // unchecked returns run id and its project; check is true when token is the run's, the run is current, holds no

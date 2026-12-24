@@ -36,6 +36,8 @@ const (
 	keyMerged  = "merged"
 	keyStatus  = "status"
 
+	keyHead         = "head"
+	keyBase         = "base"
 	keyRef          = "ref"
 	keySHA          = "sha"
 	keyCommit       = "commit"
@@ -139,7 +141,7 @@ func prDoc() map[string]any {
 	return map[string]any{
 		"number": number, "title": title, "body": prBody, "html_url": "https://git.example.com/acme/widget/pulls/42",
 		keyState: valOpen, keyMerged: false, "mergeable": true,
-		"head": map[string]any{keyRef: headBranch, keySHA: headSHA}, "base": map[string]any{keyRef: baseBranch, keySHA: "000"},
+		keyHead: map[string]any{keyRef: headBranch, keySHA: headSHA}, keyBase: map[string]any{keyRef: baseBranch, keySHA: "000"},
 	}
 }
 
