@@ -25,3 +25,4 @@
 ./cmd/fanin TestCLISurfaceGolden
 ./cmd/fanind TestLoopsGuardEveryLoopFP19
 ./cmd/fanind TestAnalysisEndToEnd integration
+./internal/scenariocheck TestQL47ReadmeIsComplete
