@@ -19,6 +19,7 @@ import (
 	"github.com/polandy/fanin/internal/deploy"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/palette"
+	"github.com/polandy/fanin/internal/safego"
 )
 
 func init() { RegisterBuiltin(registerSnapshot) }
@@ -39,14 +40,14 @@ func registerSnapshot(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, err.Error())
 				return
 			}
-			key := snapKey{seq: seq, writes: s.Source().WriteCount(), gen: s.configGeneration(), window: window, live: s.liveState()}
-			entry, ok := s.snap.get(key, s.Clock().Now())
-			if !ok {
-				if entry, err = s.buildEntry(r, key); err != nil {
-					s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
-					WriteError(w, http.StatusInternalServerError, wire.CodeInternal, err.Error())
-					return
-				}
+			key := s.snapKeyOf(seq, window)
+			entry, err := s.snap.load(r.Context(), key, s.Clock().Now(), func(ctx context.Context) (snapEntry, error) {
+				return s.buildEntry(ctx, key)
+			})
+			if err != nil {
+				s.Logger().ErrorContext(r.Context(), "api: snapshot", "err", err)
+				WriteError(w, http.StatusInternalServerError, wire.CodeInternal, err.Error())
+				return
 			}
 			if matchesETag(r, entry.tag) {
 				writeNotModified(w, entry.tag)
@@ -74,34 +75,95 @@ type snapKey struct {
 	live   string
 }
 
-// snapEntry is one built snapshot: its encoded body, ETag and build time.
+// snapKeyOf is the key of a snapshot of the done window as of event seq and the daemon's present state.
+func (s *Server) snapKeyOf(seq int64, window time.Duration) snapKey {
+	return snapKey{seq: seq, writes: s.Source().WriteCount(), gen: s.configGeneration(), window: window, live: s.liveState()}
+}
+
+// snapEntry is one built snapshot: its encoded body, ETag, build time and the facts it was built from.
 type snapEntry struct {
 	key   snapKey
 	tag   string
 	body  []byte
 	built time.Time
+	// facts are shared by every reader of the entry and never written.
+	facts snapFacts
 }
 
-// snapCache holds the last built snapshot, one entry.
+// snapCache holds the last built snapshot, one entry, and the builds in flight, at most one per key.
 type snapCache struct {
-	mu    sync.Mutex
-	entry *snapEntry
+	mu      sync.Mutex
+	entry   *snapEntry
+	flights map[snapKey]*snapFlight
+	// joined, when set, is called by a request about to wait on another's build; for tests.
+	joined func()
+}
+
+// snapFlight is one build in flight; entry and err are set before done closes.
+type snapFlight struct {
+	done  chan struct{}
+	entry snapEntry
+	err   error
 }
 
 // get is the entry for key while it is younger than SnapshotCacheMaxAge at now.
 func (c *snapCache) get(key snapKey, now time.Time) (snapEntry, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.fresh(key, now)
+}
+
+// fresh is get with mu held.
+func (c *snapCache) fresh(key snapKey, now time.Time) (snapEntry, bool) {
 	if c.entry == nil || c.entry.key != key || now.Sub(c.entry.built) >= SnapshotCacheMaxAge {
 		return snapEntry{}, false
 	}
 	return *c.entry, true
 }
 
-func (c *snapCache) put(e snapEntry) {
+// load answers for key from the cache, else from the build of key in flight, else by building; a failed build is not
+// cached. The build does not end with the context of the request that started it, since others wait on it (SCENARIOS
+// AC-39).
+func (c *snapCache) load(ctx context.Context, key snapKey, now time.Time,
+	build func(context.Context) (snapEntry, error)) (snapEntry, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.entry = &e
+	if e, ok := c.fresh(key, now); ok {
+		c.mu.Unlock()
+		return e, nil
+	}
+	if f := c.flights[key]; f != nil {
+		c.mu.Unlock()
+		if c.joined != nil {
+			c.joined()
+		}
+		select {
+		case <-f.done:
+			return f.entry, f.err
+		case <-ctx.Done():
+			return snapEntry{}, fmt.Errorf("wait for the snapshot build: %w", ctx.Err())
+		}
+	}
+	f := &snapFlight{done: make(chan struct{})}
+	if c.flights == nil {
+		c.flights = map[snapKey]*snapFlight{}
+	}
+	c.flights[key] = f
+	c.mu.Unlock()
+
+	f.err = safego.Call(context.WithoutCancel(ctx), func(ctx context.Context) (err error) {
+		f.entry, err = build(ctx)
+		return err
+	})
+
+	c.mu.Lock()
+	delete(c.flights, key)
+	if f.err == nil {
+		e := f.entry
+		c.entry = &e
+	}
+	c.mu.Unlock()
+	close(f.done)
+	return f.entry, f.err
 }
 
 func (s *Server) configGeneration() uint64 {
@@ -129,10 +191,14 @@ func (s *Server) liveState() string {
 	return string(b)
 }
 
-// buildEntry builds and encodes the snapshot for key and caches it; a failed build caches nothing.
-func (s *Server) buildEntry(r *http.Request, key snapKey) (snapEntry, error) {
+// buildEntry reads the facts of key and builds and encodes its snapshot.
+func (s *Server) buildEntry(ctx context.Context, key snapKey) (snapEntry, error) {
 	now := s.Clock().Now()
-	snap, err := buildSnapshot(s, r, key.seq, key.window)
+	f, err := s.readFacts(ctx, key.window)
+	if err != nil {
+		return snapEntry{}, fmt.Errorf("the store could not be read: %w", err)
+	}
+	snap, err := s.shapeSnapshot(ctx, key.seq, f)
 	if err != nil {
 		return snapEntry{}, fmt.Errorf("the store could not be read: %w", err)
 	}
@@ -140,9 +206,7 @@ func (s *Server) buildEntry(r *http.Request, key snapKey) (snapEntry, error) {
 	if err != nil {
 		return snapEntry{}, fmt.Errorf("encode the snapshot: %w", err)
 	}
-	e := snapEntry{key: key, tag: snapshotETag(key, body), body: append(body, '\n'), built: now}
-	s.snap.put(e)
-	return e, nil
+	return snapEntry{key: key, tag: snapshotETag(key, body), body: append(body, '\n'), built: now, facts: f}, nil
 }
 
 // snapshotETag names the sequence and config generation the snapshot was built for, and its body, so a change
@@ -152,12 +216,8 @@ func snapshotETag(key snapKey, body []byte) string {
 	return `"` + strconv.FormatInt(key.seq, 10) + "-" + strconv.FormatUint(key.gen, 10) + "-" + hex.EncodeToString(sum[:etagBytes]) + `"`
 }
 
-func buildSnapshot(s *Server, r *http.Request, seq int64, window time.Duration) (wire.Snapshot, error) {
-	ctx := r.Context()
-	f, err := s.readFacts(ctx, window)
-	if err != nil {
-		return wire.Snapshot{}, err
-	}
+// shapeSnapshot builds the sections of the snapshot from the facts f.
+func (s *Server) shapeSnapshot(ctx context.Context, seq int64, f snapFacts) (wire.Snapshot, error) {
 	snap := newSnapshot(s, seq)
 	snap.DoneOmitted = f.doneOmitted
 	if err := s.headSection(ctx, &snap); err != nil {

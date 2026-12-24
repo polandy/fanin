@@ -110,8 +110,8 @@ func NewPusher(d PusherDeps) (*Pusher, error) {
 
 // Push checks the run token (RH-35) and that in.Branch is the run's own branch and neither the base, main nor
 // master (RH-36), registering a local run's branch first if it has none, then runs the Guard (RH-22: a refusal is
-// faninmcp.ErrPushRefused) and delivers it; a Deliverer error or an
-// answer without a PR is faninmcp.ErrPushNotDelivered (RH-37).
+// faninmcp.ErrPushRefused) and delivers it; a Deliverer's ErrPushRefused
+// stays a refusal, any other error or an answer without a PR is faninmcp.ErrPushNotDelivered (RH-37).
 func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in faninmcp.Push) (faninmcp.PushAnswer, error) {
 	run, task, err := p.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -138,7 +138,7 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		Title: in.Title, Body: in.Body})
 	if err != nil {
 		log.WarnContext(ctx, "sched: push not delivered", "branch", run.Branch, "err", err)
-		if errors.Is(err, faninmcp.ErrPushNotDelivered) {
+		if errors.Is(err, faninmcp.ErrPushNotDelivered) || errors.Is(err, faninmcp.ErrPushRefused) {
 			return faninmcp.PushAnswer{}, err
 		}
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: branch %s: %w", faninmcp.ErrPushNotDelivered, run.Branch, err)

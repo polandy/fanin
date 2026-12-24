@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: spec, not built. Its scenarios are RH-1 to RH-37 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -32,6 +32,8 @@ runs:
   as a local run would.
 - `control_master: true` reuses one connection per host: the socket is `<state>/ssh/<host>.sock` (directory 0700),
   `ControlPersist` is `SSHControlPersist` (10 min). A stale socket is ssh's to replace; the runner never deletes it.
+  The tunnel probe shares it; the tunnel itself keeps a connection of its own, and so does git over ssh
+  (`GIT_SSH_COMMAND`).
 - A remote program that is missing (exit 127) is `runtime.ErrProgramMissing`, naming the host and `fanin_path`.
 
 ## hosts.yaml (RH-5, RH-6)
@@ -52,7 +54,7 @@ renamed). A host that takes `loop: fanin` workers adds:
   host only `loop: bash` projects or `observe: true` use needs none of them.
 - Two worker hosts may share `mirror_dir` only if no project runs on both: one mirror per project, at
   `<state>/<mirror_dir>/<project>.git` (a bare repo).
-- `fanin_path`, `workdir` and `tunnel_port` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
+- `fanin_path`, `workdir`, `tunnel_port`, `mirror_dir` and `control_master` are restart-only keys like `host` ([config: Runtime reload](config.md#runtime-reload)); a reload
   that changes them is named in the answer and kept at the old value.
 
 ## Worktree on the host (RH-7 to RH-10)
@@ -104,8 +106,10 @@ host:
   never read as "not listed", "branch missing" or "removed".
 - A host with no runner (an unknown name) is `ErrGit` naming the host.
 
-A feed push that fails with `ErrHostUnreachable` is a network-class failure: the run ends failed and the task
-waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other failed feed or git step is `ErrGit`.
+A spawn step that fails with `ErrHostUnreachable` (the feed, the worktree, the run files) is a network-class failure:
+the run ends failed and the task waits behind `spawn_retry` exactly as SP-32 does for a failed fetch. Any other
+failed feed or git step is `ErrGit`. git reports a dropped ssh in the feed push as its own exit 128, so a failed push
+asks the host runner for `true`, and an unreachable answer makes the failure `ErrHostUnreachable`.
 
 ## Run files (RH-11, RH-12)
 
@@ -219,8 +223,9 @@ answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands th
    and telling the worker to push with `git push` and report `done_pr`. The worker's word alone never registers a
    branch (RH-36).
 3. `sched.Pusher` hands a `sched.PushRequest` (project, task, run, branch, title, body) to the `sched.Deliverer`.
-   A Deliverer error, or an answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered`
-   (502 `delivery_failed`) with its cause, never a success (RH-37). `fanind` wires `sched.BranchDelivery`
+   A Deliverer's `faninmcp.ErrPushRefused` (step 6) stays a 403 `forbidden` refusal. Any other Deliverer error, or an
+   answer without a PR number or URL, is `faninmcp.ErrPushNotDelivered` (502 `delivery_failed`) with its cause; none
+   is ever a success (RH-37). `fanind` wires `sched.BranchDelivery`
    (`cmd/fanind/push.go`); `sched.NoDeliverer`, which refuses every push with that error, is the fail-closed stand-in
    for a fanind that runs without forges.
 
@@ -254,7 +259,10 @@ step 7 are not built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    in the project checkout: its `refs/heads/<branch>` is pushed from `<path>`. The pushed head is
    `git rev-parse --verify <ref>^{commit}`; a host that is not an ssh host in hosts.yaml, a task without a worktree,
    a remote project without a mirror, a failed fetch or a ref without a commit is `sched.ErrPushFetch`.
-6. Refuses a branch the forge reports as protected.
+6. Refuses a branch the forge reports as protected (`forge.BranchProtection`, the branch's `protected` flag), before
+   the fetch of step 5: `faninmcp.ErrPushRefused` (403 `forbidden`). A branch the forge does not have yet is not
+   protected there; the forge still refuses a push its rules forbid. An unreadable answer is an error and nothing is
+   pushed (RH-24).
 7. `git -C <mirror> push -q origin refs/fanin/remote/<branch>:refs/heads/<branch>` with no `+` and no
    `--force`, with the control host's git credential: the forge refuses a non-fast-forward, and `fanind` answers
    `sched.ErrPushRejected` telling the worker it must not rewrite its branch; it pushes once, never retries or

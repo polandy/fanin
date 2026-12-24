@@ -169,19 +169,26 @@ func registerTasks(r *Registry) {
 			}
 			project := q.Get(keyProject)
 			out := wire.Tasks{Tasks: []wire.Task{}, Limit: limit, Notice: notice}
+			var listed []model.Task
+			var ids []model.TaskID
 			for _, t := range ts {
 				if (project != "" && t.Project != project) || (status != "" && t.State != status) {
 					continue
 				}
-				if limit > 0 && len(out.Tasks) == limit {
+				if limit > 0 && len(listed) == limit {
 					break
 				}
+				listed, ids = append(listed, t), append(ids, t.ID)
+			}
+			facts, err := s.verdictEvents(r.Context(), ids)
+			if err != nil {
+				writeOwnerError(s, w, r, err)
+				return
+			}
+			for _, t := range listed {
 				dto := taskDTO(t)
 				s.resolveAfter(r.Context(), t, &dto)
-				if _, err := s.withVerdict(r.Context(), t, &dto); err != nil {
-					writeOwnerError(s, w, r, err)
-					return
-				}
+				s.applyVerdictEvents(r.Context(), t, &dto, facts.verdicts[t.ID], facts.triages[t.ID])
 				out.Tasks = append(out.Tasks, dto)
 			}
 			WriteJSON(w, http.StatusOK, out)
