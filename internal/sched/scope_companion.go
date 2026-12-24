@@ -41,6 +41,12 @@ type HolderDiffReader interface {
 	BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error)
 }
 
+// OriginRunner is a runner whose worktrees may be on a host without an origin (SCENARIOS SC-49).
+type OriginRunner interface {
+	// OriginOf names the repository that stands in for tree's origin and its runner; "" means tree has its own origin.
+	OriginOf(ctx context.Context, tree string) (string, runtime.Runner, error)
+}
+
 // errHolderBusy is a worktree whose branch cannot be judged: not checked out, or in a merge or rebase.
 var errHolderBusy = errors.New("sched: worktree is not at rest on its task's branch")
 
@@ -69,30 +75,49 @@ func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, 
 			return nil, err
 		}
 	}
-	base, pushed, err := g.fetchHeads(ctx, tree, p.Base, branch)
+	origin, originDir, mirrored := g, tree, false
+	if or, ok := g.Runner.(OriginRunner); ok {
+		dir, r, err := or.OriginOf(ctx, tree)
+		if err != nil {
+			return nil, fmt.Errorf("sched: find the origin of %s: %w", tree, err)
+		}
+		if dir != "" {
+			origin, originDir, mirrored = GitBranchWork{Runner: r}, dir, true
+		}
+	}
+	base, pushed, err := origin.fetchHeads(ctx, originDir, p.Base, branch)
 	if err != nil {
 		return nil, err
 	}
-	tips := []string{"refs/heads/" + branch}
-	if pushed != "" {
-		tips = append(tips, pushed)
+	treeBase := base
+	if mirrored {
+		treeBase = "refs/remotes/origin/" + p.Base // the tree's host lacks the commits just fetched into the mirror
 	}
-	var files []string
-	for _, tip := range tips {
-		out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", base+"..."+tip, "--")
+	files, err := g.diffFiles(ctx, tree, treeBase, localHeads+branch)
+	if err != nil {
+		return nil, err
+	}
+	if pushed != "" {
+		ahead, err := origin.diffFiles(ctx, originDir, base, pushed)
 		if err != nil {
 			return nil, err
 		}
-		files = append(files, strings.Split(out, "\x00")...)
+		files = append(files, ahead...)
 	}
 	slices.Sort(files)
 	return slices.DeleteFunc(slices.Compact(files), func(f string) bool { return f == "" }), nil
 }
 
+// diffFiles lists the files tip changed since it left base in dir, NUL-split as git prints them.
+func (g GitBranchWork) diffFiles(ctx context.Context, dir, base, tip string) ([]string, error) {
+	out, err := g.git(ctx, dir, "diff", "--name-only", "--no-renames", "-z", base+"..."+tip, "--")
+	return strings.Split(out, "\x00"), err
+}
+
 // fetchHeads fetches the heads of base and branch on origin into tree and moves none of its refs, which a lease push
 // relies on; pushed is "" for a branch origin does not have (SCENARIOS SC-48).
 func (g GitBranchWork) fetchHeads(ctx context.Context, tree, base, branch string) (baseSHA, pushed string, err error) {
-	baseRef, branchRef := "refs/heads/"+base, "refs/heads/"+branch
+	baseRef, branchRef := localHeads+base, localHeads+branch
 	out, err := g.git(ctx, tree, "ls-remote", "origin", baseRef, branchRef)
 	if err != nil {
 		return "", "", err

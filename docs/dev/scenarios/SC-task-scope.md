@@ -445,3 +445,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: second guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
   `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-49**
+- Given: the request of SC-41, and the holder's worktree is on a worker host, whose clone has no origin.
+- Then: the diff joins the local branch, read on the host, and the branch head of origin, read in the project's mirror on
+  the control host, and SC-41, SC-42 and SC-48 hold as for a worktree here. No ref moves on the host or in the mirror.
+  When the project has no mirror or origin cannot be read, fanind refuses as in SC-44
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: review of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/remotehosts_test.go`, `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).

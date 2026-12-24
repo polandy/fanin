@@ -147,6 +147,8 @@ clone gets its host from the caller, and a remote project's path without either 
   without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
 - `fetch origin [<branch>…]` feeds the base and the named branches, or the worktree's own one when none is named.
 - `ls-remote` and `remote prune` run on the mirror.
+- The diff of a scope holder's branch must move no ref, so it uses no feed: `hostGit.OriginOf` names the mirror and
+  `sched` fetches and diffs there ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45), SC-49).
 
 The Stop hook ([worker contract](worker-contract.md)) counts a remote run's unpushed commits as `origin/<branch>..HEAD`,
 the ref the feed back keeps current, and names `fanin_push` as the fix (RH-40): the clone has no remote, so no branch

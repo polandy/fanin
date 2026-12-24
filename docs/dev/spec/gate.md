@@ -343,6 +343,14 @@ origin, each against its merge base with the current base head of origin, so a f
 merge of the base there adds nothing (SC-48). `BranchFiles` asks origin for both heads and fetches them without moving a ref of
 the worktree, since the holder's lease push relies on them. A branch that was never pushed is read locally alone; an
 origin that cannot be read refuses as unreadable. The worktree must also be at rest on that branch.
+
+On a worker host the clone has no origin, and a [feed](remote-hosts.md#faninds-git-work-in-a-remote-worktree-rh-39) would
+move its `refs/remotes/origin/*`. So `BranchFiles` asks the runner for the stand-in of origin (`sched.OriginRunner`,
+`hostGit.OriginOf`): it fetches both heads into the project's mirror on the control host, moving no ref there either, and
+diffs the pushed head in the mirror. The local branch is diffed on the host against its `refs/remotes/origin/<base>`, the
+base of the last feed: the worktree can only have merged a base that was fed, so the merge base is the same. A missing
+mirror or a missing `refs/remotes/origin/<base>` refuses as unreadable (SC-49).
+
 `BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
 git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47).
 

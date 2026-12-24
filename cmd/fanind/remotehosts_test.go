@@ -286,8 +286,8 @@ func TestBranchFilesOfAHolderOnAWorkerHostSC49(t *testing.T) {
 		r := newHGRig(t)
 		r.delivery.Mirror = func(config.Project) string { return "" }
 		atRest(r)
-		if got, err := read(r); err == nil {
-			t.Errorf("BranchFiles = %q, %v; want an error", got, err)
+		if got, err := read(r); !errors.Is(err, errNoMirrorDir) {
+			t.Errorf("BranchFiles = %q, %v; want errNoMirrorDir", got, err)
 		}
 	})
 	t.Run("SC-49_an_owner_unreadable_from_the_origin_on_is_unreadable", func(t *testing.T) {
