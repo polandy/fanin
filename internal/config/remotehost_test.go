@@ -29,6 +29,7 @@ func remoteTree(hosts, gamma string) map[string]string {
 	return files
 }
 
+// see SCENARIOS RH-32, RH-33, RH-34
 // TestLoadRemoteHostKeysRH5 covers SCENARIOS RH-5 and RH-6: the host keys load, a worker host without them, with a
 // clashing tunnel port, a bad runtime or kind, a verify_run or a bad mirror_dir is refused naming key, value and fix.
 func TestLoadRemoteHostKeysRH5(t *testing.T) {
@@ -50,6 +51,13 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 		{"RH-5_bare_host", hostsYAML, gammaYAML, fileGamma, []string{rhPtrHost, rhGamma, ruleRemoteHostKeys}},
 		{"RH-5_worker_runtime_herdr", remoteHostsYAML, strings.Replace(gammaYAML, "hc", "herdr", 1), fileGamma,
 			[]string{"/worker_runtime", `"herdr"`, ruleRemoteHostRuntime, "worker_runtime: hc"}},
+		{"RH-32_worker_runtime_herdr", remoteHostsYAML, strings.Replace(gammaYAML, "hc", "herdr", 1), fileGamma,
+			[]string{"/worker_runtime", "remote-runtime-hc"}},
+		{"RH-32_no_worker_runtime", remoteHostsYAML, strings.Replace(gammaYAML, "worker_runtime: hc\n", "", 1), fileGamma,
+			[]string{"/worker_runtime", "remote-runtime-hc"}},
+		{"RH-33_opencode_kind", remoteHostsYAML, gammaYAML + "worker_kind: opencode\n", fileGamma, []string{"remote-no-opencode"}},
+		{"RH-33_opencode_fallback", remoteHostsYAML, gammaYAML + "fallback: opencode\n", fileGamma, []string{"remote-no-opencode"}},
+		{"RH-34_verify_run", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma, []string{"remote-no-verify-run"}},
 		{"RH-5_opencode_kind", remoteHostsYAML, gammaYAML + "worker_kind: opencode\n", fileGamma,
 			[]string{"/worker_kind", rhOpencode, ruleRemoteHostKind}},
 		{"RH-5_opencode_fallback", remoteHostsYAML, gammaYAML + "fallback: opencode\n", fileGamma,
@@ -186,5 +194,24 @@ func TestRemoteHostPathRH5(t *testing.T) {
 				t.Errorf("Load = %v, want ErrInvalid by %s naming alpha", err, ruleRemoteHostPath)
 			}
 		})
+	}
+}
+
+// see SCENARIOS RH-3
+func TestControlMasterKeyRH3(t *testing.T) {
+	cfg, _ := mustLoad(t, remoteTree(remoteHostsYAML+"    control_master: true\n", strings.Replace(gammaYAML, "loop: fanin\n", "", 1)))
+	if !cfg.Hosts[rhHostA].ControlMaster {
+		t.Fatal("control_master: true not loaded")
+	}
+	if cfg, _ := mustLoad(t, baseTree()); cfg.Hosts[rhHostA].ControlMaster {
+		t.Error("control_master defaults to true, want false")
+	}
+	old := map[string]Host{"h": {Name: "h", Address: "a"}}
+	next := map[string]Host{"h": {Name: "h", Address: "a", ControlMaster: true}}
+	if diff := cmp.Diff([]Change{{"hosts.h.control_master", ClassRestart}}, diffHosts(old, next)); diff != "" {
+		t.Errorf("changes (-want +got):\n%s", diff)
+	}
+	if keepHostKeys(next, old)["h"].ControlMaster || liveHosts(next)["h"].ControlMaster {
+		t.Error("control_master must be restart-only")
 	}
 }

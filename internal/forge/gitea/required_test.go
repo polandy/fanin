@@ -77,3 +77,33 @@ func TestMerge405GT16(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS RH-24
+func TestBranchProtectedRH24(t *testing.T) {
+	const path = "GET /api/v1/repos/acme/widget/branches/feat/x"
+	for _, tc := range []struct {
+		name    string
+		h       http.HandlerFunc
+		want    bool
+		wantErr bool
+	}{
+		{"protected", raw(http.StatusOK, `{"protected":true}`), true, false},
+		{"not protected", raw(http.StatusOK, `{"protected":false}`), false, false},
+		{"not on the forge yet", raw(http.StatusNotFound, `{"message":"not found"}`), false, false},
+		{caseServerError, raw(http.StatusInternalServerError, "boom"), false, true},
+		{caseBrokenJSON, raw(http.StatusOK, `{"protected":`), false, true},
+		{"no protected field", raw(http.StatusOK, `{}`), false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			f.on(path, tc.h)
+			got, err := f.client(t).BranchProtected(context.Background(), repo, "feat/x")
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("BranchProtected = %v, %v", got, err)
+			}
+		})
+	}
+	if _, err := newFake(t).client(t).BranchProtected(context.Background(), "bad", "x"); !errors.Is(err, forge.ErrInvalidRequest) {
+		t.Errorf("bad repo = %v, want ErrInvalidRequest", err)
+	}
+}

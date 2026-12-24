@@ -13,12 +13,14 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/worktree"
 )
 
 // The git words and ref prefixes of a feed.
 const (
 	gitProgram   = "git"
+	probeProgram = "true"
 	quietFlag    = "--quiet"
 	remoteName   = "origin"
 	headsPrefix  = "refs/heads/"
@@ -124,6 +126,10 @@ func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branch
 	}
 	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: push, Timeout: runtime.GitLimit("push"),
 		Env: []string{EnvSSHCommand + "=" + host.SSHCommand}}); err != nil {
+		// git hides ssh's exit code, so ask the host runner whether the host still answers (RH-10).
+		if _, probeErr := host.Runner.Run(ctx, runtime.Cmd{Argv: []string{probeProgram}, Timeout: runtime.ToolTimeout}); errors.Is(probeErr, sshexec.ErrHostUnreachable) {
+			err = errors.Join(probeErr, err)
+		}
 		return fmt.Errorf("%w: project %s: push the base to host %s (%s): %w; fix: check the host's ssh access and clone path", ErrFeed,
 			p.Name, host.Name, host.Address, err)
 	}

@@ -33,6 +33,12 @@ func PushPRBody(req PushRequest) string {
 	return fmt.Sprintf("Pushed by fanind through %s for task %s, run %s.", PushToolName, req.Task.ID, req.Run.ID)
 }
 
+// PushForge is what a delivery reads from and opens on the forge; it can also tell a protected branch (RH-24).
+type PushForge interface {
+	OCForge
+	forge.BranchProtection
+}
+
 // BranchDelivery is the Deliverer of fanin_push: it fetches a remote run's branch from the host's worktree into the
 // project's mirror (a local run's is in the checkout), pushes it to origin fast-forward only with the control host's
 // credential and opens or reuses its PR. The host then gets only the refs origin has (RH-23, RH-25, RH-39).
@@ -40,7 +46,7 @@ type BranchDelivery struct {
 	// Local runs git on the control host.
 	Local runtime.Runner
 	// Forge is the forge client of a project.
-	Forge func(ctx context.Context, p config.Project) (OCForge, error)
+	Forge func(ctx context.Context, p config.Project) (PushForge, error)
 	// Repo is a project's owner/name on its forge.
 	Repo func(ctx context.Context, p config.Project) (string, error)
 	// PRURL is the web link of PR n of repo.
@@ -63,6 +69,9 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 	client, err := d.Forge(ctx, p)
 	if err != nil {
 		return faninmcp.PushAnswer{}, fmt.Errorf("sched: forge of project %s for the push of %s: %w", p.Name, branch, err)
+	}
+	if err := d.refuseProtected(ctx, client, p, branch); err != nil {
+		return faninmcp.PushAnswer{}, err
 	}
 	dir, ref := p.Path, localHeads+branch
 	if isRemote(p) {
@@ -114,6 +123,23 @@ func (d BranchDelivery) feedBack(ctx context.Context, p config.Project, branch s
 	}
 	if err := d.Feed.Feed(ctx, p, p.Base, branch); err != nil {
 		return fmt.Errorf("sched: feed origin/%s back to host %s: %w; call %s again", branch, p.Host, err, PushToolName)
+	}
+	return nil
+}
+
+// refuseProtected refuses a branch the forge protects, before anything is fetched or pushed (RH-24).
+func (d BranchDelivery) refuseProtected(ctx context.Context, client PushForge, p config.Project, branch string) error {
+	repo, err := d.Repo(ctx, p)
+	if err != nil {
+		return fmt.Errorf("sched: repo of project %s for the push of %s: %w", p.Name, branch, err)
+	}
+	protected, err := client.BranchProtected(ctx, repo, branch)
+	if err != nil {
+		return fmt.Errorf("sched: protection of branch %s on %s: %w", branch, repo, err)
+	}
+	if protected {
+		return fmt.Errorf("%w: branch %q is protected on %s; commit on a branch of its own and push that",
+			faninmcp.ErrPushRefused, branch, repo)
 	}
 	return nil
 }

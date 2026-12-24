@@ -2,8 +2,10 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -76,3 +78,34 @@ func (c *Client) RequiredChecks(ctx context.Context, repo, branch string) ([]str
 	}
 	return names, nil
 }
+
+// BranchProtected reads the protected flag of branch (RH-24).
+func (c *Client) BranchProtected(ctx context.Context, repo, branch string) (bool, error) {
+	if !strings.Contains(repo, "/") || branch == "" {
+		return false, fmt.Errorf("%w: protection of repo %q branch %q; pass owner/name and a branch",
+			forge.ErrInvalidRequest, repo, branch)
+	}
+	parts := strings.Split(branch, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	out, err := c.gh(ctx, nil, "api", "repos/"+repo+"/branches/"+strings.Join(parts, "/"))
+	if errors.Is(err, forge.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("protection of %s %s: %w", repo, branch, err)
+	}
+	var b struct {
+		Protected *bool `json:"protected"`
+	}
+	if err := json.Unmarshal(out, &b); err != nil {
+		return false, fmt.Errorf("%w: protection of %s %s: %w", forge.ErrUnreadable, repo, branch, err)
+	}
+	if b.Protected == nil {
+		return false, fmt.Errorf("%w: protection of %s %s: no protected flag", forge.ErrUnreadable, repo, branch)
+	}
+	return *b.Protected, nil
+}
+
+var _ forge.BranchProtection = (*Client)(nil)

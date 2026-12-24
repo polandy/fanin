@@ -249,10 +249,11 @@ hosts:
 | `fanin_path`, `workdir` | none | absolute paths; a host needs all of `fanin_path`, `workdir` and `tunnel_port` once a `loop: fanin` project names it (rule `remote-host-keys`) |
 | `tunnel_port` | none | two hosts with the same port are refused (rule `tunnel-port-unique`) |
 | `mirror_dir` | `mirrors/<host>` | an absolute path or one with `..` is refused (rule `mirror-dir`) |
+| `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
-A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-host-runtime`), no `opencode`
-kind or fallback (rule `remote-host-kind`) and no `verify_run` (rule `remote-host-verify-run`), and no `loop: fanin` project on another
-host may have the same clone or worktree path (rule `remote-host-path`). Restart `fanind` after adding a worker host. The four keys are
+A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
+kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`), and no `loop: fanin` project on another
+host may have the same clone or worktree path (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
 
