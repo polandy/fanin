@@ -33,15 +33,17 @@ func PushPRBody(req PushRequest) string {
 	return fmt.Sprintf("Pushed by fanind through %s for task %s, run %s.", PushToolName, req.Task.ID, req.Run.ID)
 }
 
-// PushForge is what a delivery reads from and opens on the forge; it can also tell a protected branch (RH-24).
+// PushForge is what a delivery reads from, opens and edits on the forge; it can also tell a protected branch (RH-24).
 type PushForge interface {
 	OCForge
 	forge.BranchProtection
+	forge.PRText
+	PR(ctx context.Context, repo string, number int) (forge.PR, error)
 }
 
 // BranchDelivery is the Deliverer of fanin_push: it fetches a remote run's branch from the host's worktree into the
 // project's mirror (a local run's is in the checkout), pushes it to origin fast-forward only with the control host's
-// credential and opens or reuses its PR. The host then gets only the refs origin has (RH-23, RH-25, RH-39).
+// credential and opens its PR or reuses it with the text given. The host then gets only the refs origin has (RH-23, RH-25, RH-39).
 type BranchDelivery struct {
 	// Local runs git on the control host.
 	Local runtime.Runner
@@ -98,13 +100,19 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 	if err != nil {
 		return faninmcp.PushAnswer{}, err
 	}
+	updated := !opened && strings.TrimSpace(req.Body) != ""
+	if updated {
+		if err := setPRText(ctx, client, pr, req.Title, req.Body); err != nil {
+			return faninmcp.PushAnswer{}, err
+		}
+	}
 	if isRemote(p) {
 		if err := d.feedBack(ctx, p, branch); err != nil {
 			return faninmcp.PushAnswer{}, err
 		}
 	}
 	return faninmcp.PushAnswer{Pushed: strings.TrimSpace(sha), PR: pr.Number, URL: d.PRURL(p, pr.Repo, pr.Number),
-		Opened: opened}, nil
+		Opened: opened, Updated: updated}, nil
 }
 
 // rejected is the refusal of a push over a newer origin/<branch>, which is fed to the host so the worker can merge it.
@@ -195,7 +203,7 @@ func (d BranchDelivery) fetchTree(ctx context.Context, p config.Project, tree, s
 }
 
 // prStep is the push and PR step OCPush and BranchDelivery share: ref goes to origin's branch with no force, then
-// the branch's open PR is reused or one is opened with title (else ref's subject) and body.
+// the branch's own open PR, never a fork's, is reused or one is opened with title (else ref's subject) and body.
 type prStep struct {
 	git   func(ctx context.Context, args ...string) (string, error)
 	forge OCForge
@@ -219,7 +227,7 @@ func (s prStep) deliver(ctx context.Context, p config.Project, ref, branch, titl
 		return OCPR{}, false, fmt.Errorf("sched: list the open PRs of %s: %w", repo, err)
 	}
 	for _, pr := range open {
-		if pr.HeadBranch == branch {
+		if pr.HeadBranch == branch && !pr.Fork {
 			return OCPR{Repo: repo, Number: pr.Number}, false, nil
 		}
 	}

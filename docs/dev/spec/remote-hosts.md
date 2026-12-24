@@ -1,7 +1,7 @@
 # Remote worker hosts spec
 
 Status: `loop: fanin` runs on remote hosts; remote reaping and the rest of [Not yet](#not-yet) are not built.
-Its scenarios are RH-1 to RH-40 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
+Its scenarios are RH-1 to RH-46 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
 RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
@@ -246,8 +246,8 @@ A remote run cannot push: the host has no credential, and its settings deny `Bas
 `Bash(gh *)` and `Bash(git remote *)` on top of the usual deny list. Instead the worker calls the worker MCP tool
 `fanin_push` (`faninmcp.ToolPush`), and `fanind` delivers. A local run may call it too; only a remote run needs it.
 
-The tool takes `branch` (required: the run's own branch) and `title` and `body` (optional: the text of the PR a
-first push opens; empty takes the defaults of step 8). It has no other argument, so a force flag is an invalid
+The tool takes `branch` (required: the run's own branch) and `title` and `body` (optional: the text of the PR; for
+a first push, empty takes the defaults of step 8; for an open PR see [PR text](#pr-text-of-an-open-pr-rh-43-to-rh-46)). It has no other argument, so a force flag is an invalid
 argument, never a forced push. It posts `faninmcp.Push` to `POST /api/v1/runs/{id}/push` with the run token and
 answers `faninmcp.PushAnswer`; the route (`internal/api/push_route.go`) hands the body to `sched.Pusher`:
 
@@ -313,14 +313,34 @@ built yet; `sched.BranchDelivery` runs 5, 7, 8 and 9):
    forces, and opens no PR. Either way `refs/remotes/origin/<branch>` and the base are then fed back to the host
    (RH-39), so pushed commits count as pushed there and a rejected worker can merge `origin/<branch>`. A failed feed back
    is an error naming the host; calling `fanin_push` again is safe, as the push and the PR are found done.
-8. Reuses the PR if one is open for the branch (`ListOpen`), else opens it with the worker's `title` and `body`, or
+8. Reuses the PR if one is open for the branch (`ListOpen`) and sets the given text on it (next section), else opens it with the worker's `title` and `body`, or
    the branch's last subject and `sched.PushPRBody` (naming the task, the run and `fanin_push`) where they are empty,
    through the forge client ([forge](forge.md)). The push of step 7 and this step are one shared step with
    `OCPush.Deliver` (`prStep` in `internal/sched/deliver_branch.go`), which runs it with the opencode subject and body.
-9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>}`; the URL is the forge's PR link (`forge.PRURL`). The worker then reports `done_pr` as usual.
+9. Answers `{pushed: <sha>, pr: <n>, url: <PR URL>, opened: <bool>, updated: <bool>}`; the URL is the forge's PR link (`forge.PRURL`). The worker then reports `done_pr` as usual.
 
 A run's later fix pushes call `fanin_push` again; step 8 then reuses the PR. A fetch, push or forge call that
 fails is an error answer naming the step, never a reported PR.
+
+### PR text of an open PR (RH-43 to RH-46)
+
+A worker without `gh` corrects the PR text (a dead link, a missing section, a changed decision list) with
+`fanin_push`:
+
+- With a non-blank `body`, the push of a branch whose PR is open replaces the PR's body, and its title when `title` is
+  given, in one call of the forge client (`forge.PRText`, GitHub and Gitea). The answer has `updated: true`. Without a
+  body the PR stays as it is; a title alone changes nothing (RH-43).
+- The push of an unmoved head is a no-op for git, so a text-only fix needs no commit. It runs the same checks as every
+  push (step 4), and the review runs again because the PR text changed ([review](review.md), OC-30).
+- fanind's own lines in the live body stay: the line of `sched.PushPRBody`, the opencode line (`sched.OCBuiltBy`) and
+  the Gitea footer (`forge.Footer`). Those the new body lacks go to its top, each once, because the gate and the squash
+  read the end of a body as its trailers and the rest by section. All other text is replaced (RH-44).
+- The PR must be the run's own: its head is the run's registered branch in the project's repository. A fork's PR with
+  the same branch name (`forge.PR.Fork`) is neither reused nor changed (RH-45).
+- A live body that cannot be read, or an update the forge refuses, is `faninmcp.ErrPushNotDelivered` with its cause and
+  names the PR; the branch is pushed by then and a second call is safe (RH-43).
+- The tool description, the remote prompt note, the fix step of the worker prompt, the fix, review and hygiene nudges,
+  the description hint and the refusal of a `done_pr` with missing decisions all name this way (RH-46).
 
 The change that gives RH-23 and RH-25 their tests also takes them out of the shared, tighten-only
 `scripts/scenario-open.txt` and lowers `scenario_open` in `quality/baseline.json` (112 → 110); both files count

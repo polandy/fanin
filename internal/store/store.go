@@ -80,6 +80,7 @@ type Option func(*openConfig)
 type openConfig struct {
 	unsynced  bool
 	readOnly  bool
+	checkFile bool // see WithQuickCheck
 	cost      func() model.CostTable
 	writeHook func(n int, op string) error
 	readHook  func(query string) error
@@ -201,7 +202,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
-	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
+	if err := s.init(ctx, path, migrations, cfg.readOnly, cfg.checkFile); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	if !cfg.readOnly {
@@ -218,12 +219,9 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	return s, nil
 }
 
-func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly bool) error {
+func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly, checkFile bool) error {
 	if readOnly {
-		if err := checkSchema(ctx, s.db, migrations); err != nil {
-			return fmt.Errorf("store: open %s read-only: %w", path, err)
-		}
-		return nil
+		return s.initReadOnly(ctx, path, migrations, checkFile)
 	}
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
@@ -258,10 +256,18 @@ func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnl
 			return err
 		}
 	}
+	return s.finishOpen(ctx, to)
+}
+
+// finishOpen runs the once-only steps after the migrations to version to; the compaction is last.
+func (s *Store) finishOpen(ctx context.Context, to int) error {
 	if err := s.confirmLegacyDecisions(ctx, to); err != nil {
 		return err
 	}
-	return s.moveLegacyCIRuns(ctx)
+	if err := s.moveLegacyCIRuns(ctx); err != nil {
+		return err
+	}
+	return s.compactOnce(ctx)
 }
 
 // querier is what *sql.DB and *sql.Tx share, so reads work inside and outside a transaction.
@@ -327,27 +333,6 @@ func (s *Store) exec(ctx context.Context, op, query string, args ...any) (sql.Re
 		s.committed.Add(1)
 	}
 	return res, err
-}
-
-func toDB(t time.Time) int64 {
-	if t.IsZero() {
-		return 0
-	}
-	return t.UnixNano()
-}
-
-func fromDB(n int64) time.Time {
-	if n == 0 {
-		return time.Time{}
-	}
-	return time.Unix(0, n).UTC()
-}
-
-func boolToDB(b bool) int64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // scanAll reads every row with scan and closes rows.
