@@ -111,7 +111,7 @@ const RunsDir = runtail.RunsDirName
 
 // StateDir is the directory next to the store where the post-merge hooks run and the pre-go checks keep their
 // worktrees.
-const StateDir = "state"
+const StateDir = config.StateDirName
 
 // OCShimDir is the directory next to the store that holds the opencode launcher shim.
 const OCShimDir = "oc-bin"
