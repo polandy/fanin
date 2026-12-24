@@ -39,9 +39,9 @@ func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
 	}
 	ids := []model.TaskID{ev.TaskID}
 	if ev.Type == model.EventTaskState || ev.Type == model.EventTaskSuperseded {
-		waiters, err := s.waitersOn(ctx, ev.Project, ev.TaskID)
+		waiters, err := s.queuedAfter(ctx, ev.Project, ev.TaskID)
 		if err != nil {
-			s.budgets.started = false // the waiters are unknown: the next timer pass arms every open task
+			s.budgets.started = false // unknown waiters: the next timer pass arms every open task
 			return s.oweBudget(ctx, p, ev.TaskID, err)
 		}
 		ids = append(ids, waiters...)

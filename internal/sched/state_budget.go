@@ -55,14 +55,13 @@ type budgetFacts struct {
 	read    bool
 	readAt  time.Time
 	// wait is the recorded queue wait; waitAt the newest queue_waiting, task_released or task_edited; movedAt the
-	// newest task_released or task_edited; livePred says the after task or PR holder it waits on moves or carries its
-	// own budget, predAt is when that one last moved; follows says another waiter is the head behind the same holder.
+	// newest task_released or task_edited; end is what the wait is on, livePred and predAt are its live and since.
 	wait     model.WaitKind
 	waitAt   time.Time
 	movedAt  time.Time
 	livePred bool
-	follows  bool
 	predAt   time.Time
+	end      waitEnd
 	// retryable says the newest task_state recorded a transient cause; answeredAt the newest question_answered.
 	retryable  bool
 	answeredAt time.Time
@@ -79,7 +78,7 @@ func phaseOf(f budgetFacts) (model.BudgetPhase, time.Time) {
 	case model.TaskGating:
 		return gatingBudgetPhase(f, later(since, f.retriedAt))
 	case model.TaskQueued:
-		planned := f.wait != model.WaitParkedCeiling && (f.livePred || f.follows)
+		planned := f.livePred && (f.wait == model.WaitPredecessor || f.wait == model.WaitActivePR)
 		if slices.Contains(blockedWaits, f.wait) && !planned {
 			return model.PhaseQueuedBlocked, later(later(since, f.waitAt), f.predAt)
 		}
@@ -194,6 +193,7 @@ type budgetView struct {
 	since time.Time
 	from  time.Time
 	hold  model.BudgetHold
+	end   waitEnd
 	mark  budgetMark
 	armed *store.Timer
 }
@@ -240,7 +240,7 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (budgetVie
 	f.ciWait = ciWait || s.gates[id].Waiting()
 	phase, since := phaseOf(f)
 	mark.current = mark.covers(phase, since, later(stateSince(task), f.movedAt))
-	v := budgetView{phase: phase, since: since, from: since, mark: mark, armed: armed}
+	v := budgetView{phase: phase, since: since, from: since, end: f.end, mark: mark, armed: armed}
 	if phase == "" {
 		delete(s.budgets.heldAt, id)
 	} else if p, ok := s.project(task.Project); ok {
@@ -256,7 +256,6 @@ func (s *Scheduler) budgetState(ctx context.Context, id model.TaskID) (budgetVie
 // budgetFacts reads the facts phaseOf needs for task's state.
 func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFacts, error) {
 	f := budgetFacts{task: task}
-	p, _ := s.project(task.Project)
 	at := func(typ model.EventType) (time.Time, error) {
 		ev, ok, err := s.lastTaskEvent(ctx, task.ID, typ)
 		if err != nil || !ok {
@@ -332,11 +331,17 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 			return f, fmt.Errorf("sched: %w", rerr)
 		}
 		f.wait = kinds[task.ID]
-		end, werr := s.waitEndOf(ctx, p, task, f.wait)
-		if werr != nil {
-			return f, werr
+		switch f.wait {
+		case model.WaitPredecessor:
+			f.end, err = s.livePredecessor(ctx, task)
+		case model.WaitActivePR:
+			p, _ := s.project(task.Project)
+			f.end, err = s.activeHolder(ctx, p, task)
 		}
-		f.livePred, f.follows, f.predAt = end.live, end.follows, end.since
+		if err != nil {
+			return f, err
+		}
+		f.livePred, f.predAt = f.end.live, f.end.since
 		if f.movedAt, err = newest(model.EventTaskReleased, model.EventTaskEdited); err != nil {
 			return f, err
 		}

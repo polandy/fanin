@@ -287,17 +287,12 @@ These scenarios cover how a hung loop is detected and killed.
   owed and the next timer pass arms it. A queued task whose first open `after` task is live (queued, running,
   gating, post_merge, needs_owner, paused) waits as planned and has no budget: a chain of 3 behind a running task
   asks nothing past the budget, a chain whose head is stuck asks exactly once, for the head, and a waiter behind a
-  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. An `after`
-  task stands for the end of its `superseded_by` chain: a failed one with a running replacement asks nothing, and
-  `task_superseded` arms the waiter again. A wait on the active PR has no budget while the holder is running, gating,
-  `post_merge` or queued, or parked with a fix task that moves; behind a holder that waits on the owner it counts from
-  that holder's state change, for the oldest waiter only. A holder queued behind its own waiter is a deadlock and the
-  waiter asks. The question names the stuck end of the chain and what it waits for. An unreadable or cyclic chain is an
-  error and asks nothing. A reopened store keeps the deadline. A
+  canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. Which wait
+  is live, and what the question names, is WD-38. A
   `queued_blocked` question is asked once per queued stay: a new wait kind neither re-asks an acknowledged one nor
   closes an open one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
 - Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`,
-  `internal/sched/state_budget_chain_test.go`, `internal/sched/state_budget_wait_test.go`,
+  `internal/sched/state_budget_chain_test.go`,
   `internal/config/config_test.go`.
   Mark: NEW.
 
@@ -405,3 +400,18 @@ These scenarios cover how a hung loop is detected and killed.
   running tasks that hold the slots. A CI run that does not finish (verdict pending) keeps its budget.
 - Source: owner task fanin-1585 (2026-12-23: the owner was asked to re-run a finished, red CI). Test:
   `internal/sched/state_budget_hold_test.go` (`TestStateBudgetSlotWait`), `internal/api/why_route_test.go`. Mark: NEW.
+
+**WD-38**
+- Given: the state budgets of WD-28 and a queued task whose recorded wait is `predecessor`, `active_pr` or
+  `parked_ceiling`.
+- Then: the `queued_blocked` budget runs only when nothing the task waits on moves. An `after` task stands for the end
+  of its `superseded_by` chain: a failed one with a running replacement asks nothing, and `task_superseded` arms the
+  waiter again. An `active_pr` wait has no budget while one holder of an open PR is live (not parked, and queued,
+  running, gating or `post_merge`), also beside a paused one; without a live holder, or without any, the clock runs,
+  and a holder's state change arms the waiter again. `parked_ceiling` always runs the clock. The question ends the
+  text with `It waits on <id>, which is <state>.` (`unknown` for a task the store does not know). A chain where
+  nothing moves asks exactly once, for its head. A reopened store keeps the deadline. A cycle of `superseded_by`
+  links, or an unreadable chain, is an error of the pass and asks nothing; the arm is owed to the next pass.
+- Source: owner task fanin-1186 (a waiter was asked about after 24h although its failed predecessor had been
+  replaced by a running task). Test: `internal/sched/state_budget_chain_test.go`,
+  `internal/sched/state_budget_test.go`. Mark: NEW.

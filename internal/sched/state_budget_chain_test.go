@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // queuedAfter adds a queued task id after pred whose recorded wait is kind.
@@ -356,16 +357,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Fatalf("state_budget of c1 due = %v, want %v", due, want)
 		}
 		r.at(10 * time.Hour)
-		st, err := store.Open(t.Context(), r.h.path, r.h.clk, store.WithoutSync())
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := st.Close(); err != nil {
-				t.Error(err)
-			}
-		})
-		r.h.st = st
+		r.h.st = storetest.OpenFile(t, r.h.path, r.h.clk, nil, store.WithoutSync())
 		r.h.withOwner()
 		r.restart()
 		if got := r.h.timers("c1")[TimerStateBudget]; !got.Equal(due) {
