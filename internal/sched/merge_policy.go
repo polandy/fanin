@@ -40,7 +40,7 @@ func goRule(p config.Project, auto bool, note string, files []string) (bool, str
 // bindReady marks head as the one the green verdict of task id is for; a standing go for another head is dropped.
 func (s *MergeQueue) bindReady(id model.TaskID, head string) {
 	if g := s.goHead[id]; g != "" && g != head {
-		delete(s.goAgain, id)
+		s.dropStanding(id)
 		delete(s.goHead, id)
 	}
 	if head == "" {

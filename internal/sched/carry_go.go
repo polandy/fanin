@@ -35,6 +35,7 @@ type goCover struct {
 func (s *Scheduler) forgetGo(id model.TaskID) {
 	delete(s.goHead, id)
 	delete(s.covers, id)
+	delete(s.resumeOwed, id)
 }
 
 // ownerFindings are the reasons res needs the owner for; another head's go covers none that it was not asked with.
@@ -137,10 +138,15 @@ func (s *Scheduler) goCrosses(ctx context.Context, p config.Project, run model.R
 func (s *Scheduler) carryGo(ctx context.Context, p config.Project, run model.Run, from, head string) error {
 	id := run.TaskID
 	s.goHead[id] = head
+	job, owed := s.resumeOwed[id]
+	delete(s.resumeOwed, id) // the carried go merges on the new head's own green
 	err := s.goEvent(ctx, p, run, model.EventGoCarried, from, head,
 		fmt.Sprintf("go carried from %s to %s: pure merge of %s", from, head, p.Base))
 	if err != nil {
 		s.goHead[id] = from
+		if owed {
+			s.resumeOwed[id] = job
+		}
 		return err
 	}
 	if c, ok := s.covers[id]; ok && c.head == from {
@@ -157,13 +163,17 @@ func (s *Scheduler) endGo(ctx context.Context, p config.Project, run model.Run, 
 	if from == "" {
 		return nil
 	}
+	job, owed := s.resumeOwed[id]
 	delete(s.goHead, id)
-	delete(s.goAgain, id)
+	s.dropStanding(id)
 	err := s.goEvent(ctx, p, run, model.EventGoEnded, from, head, fmt.Sprintf("go for %s ended: %s", from, why))
 	if err != nil {
 		s.goHead[id] = from
 		if again {
 			s.goAgain[id] = true
+		}
+		if owed {
+			s.resumeOwed[id] = job
 		}
 	}
 	return err

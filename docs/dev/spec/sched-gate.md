@@ -225,6 +225,10 @@ its green, the go still standing. A merge resumed after a restart whose PR could
 post-merge hook still runs once. While that merge is owed the task keeps the phase `merging`, so a restart during the
 wait runs it again.
 
+The owed merge lives only as long as its go: whatever ends the go, carries it to another head or gates a head it was not
+given for drops the merge too, and the gate reads decide again. Under `merge.policy: go` a resumed merge with no go head
+merges nothing; its PR is gated again (a PR the forge already shows merged still ends through the merge path).
+
 ## PR head trigger (GH-39 to GH-43)
 
 The gate also starts on a new PR head without a worker report. fanind reads the head of a PR task that is

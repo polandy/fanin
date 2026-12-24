@@ -975,6 +975,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-107**
 - Given: the re-gate of a merge, or the PR read of a merge resumed after a restart, hits a rate limit.
 - Then: no owner question and the go stands: the PR merges after the reset. A resumed merge whose PR is already merged
-  ends through the merge path and runs the post-merge hook once, also after a second restart before the reset.
+  ends through the merge path and runs the post-merge hook once, also after a second restart before the reset. A go that ends or moves to another head takes the owed merge with it.
+  Under `merge.policy: go` a resumed merge with no go head merges nothing and the gate asks anew.
 - Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/merge_queue_test.go`.
   Mark: NEW.

@@ -122,8 +122,14 @@ func (s *MergeQueue) oweResume(j mergeJob, end mergeEnd) {
 // forgetPending drops what was kept for a later merge of task id, now that one begins.
 func (s *MergeQueue) forgetPending(id model.TaskID) {
 	delete(s.host.heldMerges(), id)
-	delete(s.goAgain, id)
 	delete(s.mergeErr, id)
+	s.dropStanding(id)
+}
+
+// dropStanding drops the standing go of task id and the resumed merge owed on it: without that go nothing may start
+// the merge again, after a restart either (SCENARIOS GH-107).
+func (s *MergeQueue) dropStanding(id model.TaskID) {
+	delete(s.goAgain, id)
 	delete(s.resumeOwed, id)
 }
 

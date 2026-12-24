@@ -204,6 +204,9 @@ func (s *Reconciler) mergedBefore(ctx context.Context, j mergeJob, fixFor string
 			j.ref(), err)}, true
 	}
 	if pr.State != forge.StateMerged {
+		if j.p.Merge.Policy == config.MergePolicyGo && j.goHead == "" {
+			return mergeEnd{pending: true, ungiven: true}, true // no go names a head: the gate asks anew (GH-107)
+		}
 		return mergeEnd{}, false
 	}
 	return s.host.afterMerge(ctx, j, fixFor, pr.HeadSHA), true

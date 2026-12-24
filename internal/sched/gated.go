@@ -39,7 +39,7 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		}
 	}
 	if !stands {
-		delete(s.host.goAgains(), run.TaskID)
+		s.host.dropStanding(run.TaskID)
 	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
 	s.host.bindReady(run.TaskID, res.Head)
