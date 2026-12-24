@@ -89,10 +89,11 @@ func TestBlockingKindOC73(t *testing.T) {
 	for _, c := range []model.BlockerClass{model.BlockerMustFix, model.BlockerCritical, model.BlockerDescription} {
 		for name, impact := range map[string]string{"no": "", "an_unknown": `"style"`, "a_null": "null"} {
 			bad := withBlockers("["+openOf("B7", c, impact)+"]", kindNotReady)
-			t.Run("OC-73_a_"+string(c)+"_with_"+name+"_kind_is_retried_and_may_turn_ready", func(t *testing.T) {
-				got, rr, err := runReview(t, request(), bad, withBlockers("[]", kindReady))
-				if err != nil || got.Verdict != review.Ready {
-					t.Fatalf("Review = %+v, %v; want ready on the retry", got, err)
+			t.Run("OC-73_a_"+string(c)+"_with_"+name+"_kind_is_retried_and_named", func(t *testing.T) {
+				got, rr, err := runReview(t, request(), bad,
+					withBlockers("["+openOf("B7", c, `"untested-behaviour"`)+"]", kindNotReady))
+				if err != nil || got.Verdict != review.NotReady {
+					t.Fatalf("Review = %+v, %v; want not ready on the retry", got, err)
 				}
 				_, note, _ := strings.Cut(string(rr.Calls()[5].Stdin), review.CorrectionNote)
 				for _, want := range []string{"B7", "minor", string(model.ImpactUntestedBehaviour)} {
@@ -111,7 +112,8 @@ func TestBlockingKindOC73(t *testing.T) {
 	}
 	t.Run("OC-73_one_blocker_without_a_kind_next_to_a_real_one_is_retried", func(t *testing.T) {
 		both := withBlockers("["+mustFixJSON+","+openOf("B7", model.BlockerMustFix, "")+"]", kindNotReady)
-		got, _, err := runReview(t, request(), both, withBlockers("["+mustFixJSON+"]", kindNotReady))
+		got, _, err := runReview(t, request(), both,
+			withBlockers("["+mustFixJSON+","+minorOf("B7", model.BlockerMustFix, "")+"]", kindNotReady))
 		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 {
 			t.Errorf("Review = %+v, %v; want not ready with B1 alone", got, err)
 		}
