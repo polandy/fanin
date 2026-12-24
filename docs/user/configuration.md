@@ -679,7 +679,7 @@ Settings, in a project file or under `defaults`:
 | `review_skill` | string | `/pr-review` | |
 | `review_model` | string | `sonnet` | model of the review run; with `review_kind: opencode` an opencode model (`provider/model`) |
 | `review_timeout` | duration | `30m` | longest review run |
-| `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step while another holds the host; keep it below `stall_after` |
+| `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step while another holds the host (then `busy`, the place in the queue is kept for 10 minutes); keep it below `stall_after` |
 | `push_verify_timeout` | duration | `45m` | longest push guard hook: the `verify` steps it runs before a worker's `git push`; set it above the whole suite |
 | `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question, except one for `AskUserQuestion` (see [operation](operation.md#permission-questions)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: `claude` runs `review_skill` with `review_model` once CI is green (`review_model: opus` gives an Opus review), `opencode` reviews it in the sandbox right after the push |
