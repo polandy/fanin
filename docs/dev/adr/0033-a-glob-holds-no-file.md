@@ -21,7 +21,8 @@ the owner, 70 of them for a path a started task covered, and the owner answered 
 ## Decision
 
 Option B, for a widening by exact files. The branch diff against the base is read at the time of the request, and a
-diff that cannot be read refuses the widening. A serial project with `serial_parallel: disjoint` or
+diff that cannot be read refuses the widening. The diff is that of the holder's branch by name, not of `HEAD`; a
+worktree that is not on that branch, or is in a merge or rebase, counts as unreadable. A serial project with `serial_parallel: disjoint` or
 `optimistic` keeps option A and its own refusal, as the owner decided for both (CH-62, CH-93). The rules are in the
 [gate spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45).
 
@@ -30,5 +31,6 @@ diff that cannot be read refuses the widening. A serial project with `serial_par
 - The owner is asked where a clash is known: a named file, a changed file, or one on the owner-path list.
 - Two started tasks can edit one file when the holder changes it after the widening, or has changed it without a
   commit yet. The later PR then conflicts and its worker gets the merge conflict nudge.
+- A request that arrives while the holder rebases or resolves a merge goes to the owner, also when the file is free.
 - Every refusal of a worker's question is an `auto_refused` event with its `rule`, so the remaining causes can be
   counted. Revisit the rule if conflict rounds between widened tasks grow.

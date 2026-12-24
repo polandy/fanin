@@ -427,3 +427,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#a-refused-scope-question-is-recorded-scenarios-sc-46)).
 - Source: owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`, `internal/store/question_test.go`,
   `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-47**
+- Given: the request of SC-41, and the holder's worktree is not at rest on the holder's branch: a rebase or merge
+  stopped on a conflict, a detached `HEAD`, another branch checked out, or no branch at all.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44, also when `HEAD` shows no change to the file. At
+  rest, the diff is that of the holder's branch by name, not of `HEAD`
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).

@@ -15,6 +15,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 // BaseFileReader reads a file of the project's base branch; an optional part of a BranchWork (SCENARIOS SC-38).
@@ -35,13 +36,39 @@ func (g GitBranchWork) BaseFile(ctx context.Context, p config.Project, path stri
 
 // HolderDiffReader reads what a task's branch changed; an optional part of a BranchWork (SCENARIOS SC-41).
 type HolderDiffReader interface {
-	// BranchFiles lists the files of tree's commits past origin's base, a renamed file under both names.
-	BranchFiles(ctx context.Context, p config.Project, tree string) ([]string, error)
+	// BranchFiles lists the files of branch's commits past origin's base, a renamed file under both names; a tree that
+	// is not on branch, or is in a merge or rebase, is an error (SCENARIOS SC-47).
+	BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error)
 }
 
-// BranchFiles lists the files HEAD of tree changed since it left origin's base.
-func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree string) ([]string, error) {
-	out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...HEAD", "--")
+// errHolderBusy is a worktree whose branch cannot be judged: not checked out, or in a merge or rebase.
+var errHolderBusy = errors.New("sched: worktree is not at rest on its task's branch")
+
+// refAbsent is the exit code of git rev-parse -q --verify for a ref that does not exist.
+const refAbsent = 1
+
+// BranchFiles lists the files branch, checked out and at rest in tree, changed since it left origin's base.
+func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error) {
+	if branch == "" {
+		return nil, fmt.Errorf("%w: read the branch diff in %s", ErrNoBranch, tree)
+	}
+	head, err := g.Head(ctx, tree)
+	if err != nil {
+		return nil, err
+	}
+	if head != branch {
+		return nil, fmt.Errorf("%w: %s has %q checked out, want %q", errHolderBusy, tree, head, branch)
+	}
+	for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD"} {
+		_, err := g.git(ctx, tree, "rev-parse", "-q", "--verify", ref)
+		if err == nil {
+			return nil, fmt.Errorf("%w: %s has a %s", errHolderBusy, tree, ref)
+		}
+		if exit := (*runtime.ExitError)(nil); !errors.As(err, &exit) || exit.Code != refAbsent {
+			return nil, err
+		}
+	}
+	out, err := g.git(ctx, tree, "diff", "--name-only", "--no-renames", "-z", "origin/"+p.Base+"...refs/heads/"+branch, "--")
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +115,7 @@ func companionFacts(ctx context.Context, clashes ClashChecks, branches BranchWor
 // holderTrees lists the worktrees of the other started tasks that cover a file of files only by a glob or directory;
 // nil means holders are not weighed by their diff: a sideBySide project (CH-62, CH-93) or a path that is no exact file.
 func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.TaskID, files []string) (
-	map[model.TaskID]string, error) {
+	map[model.TaskID]worktree.Tree, error) {
 	if sideBySide(p) || slices.ContainsFunc(files, func(f string) bool { return !scope.ExactFile(f) }) {
 		return nil, nil
 	}
@@ -96,7 +123,7 @@ func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.
 	if err != nil {
 		return nil, fmt.Errorf("sched: read the tasks of %s to weigh a widening of %s: %w", p.Name, id, err)
 	}
-	trees := map[model.TaskID]string{}
+	trees := map[model.TaskID]worktree.Tree{}
 	for _, t := range tasks {
 		if t.ID == id || t.State.Terminal() || !slices.ContainsFunc(scope.Inside(t.AllowedPaths, files),
 			func(f string) bool { return !scope.NamedBy(t.AllowedPaths, f) }) {
@@ -118,7 +145,7 @@ func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.
 			return nil, err
 		}
 		if ok {
-			trees[t.ID] = tree.Path
+			trees[t.ID] = tree
 		}
 	}
 	return trees, nil
@@ -127,7 +154,7 @@ func (s *Scheduler) holderTrees(ctx context.Context, p config.Project, id model.
 // holderDiffs reads the branch diff of each tree; one that cannot be read is logged and left out, which refuses the
 // widening (SCENARIOS SC-44).
 func holderDiffs(ctx context.Context, log *slog.Logger, branches BranchWork, p config.Project,
-	trees map[model.TaskID]string) map[model.TaskID][]string {
+	trees map[model.TaskID]worktree.Tree) map[model.TaskID][]string {
 	if trees == nil {
 		return nil
 	}
@@ -135,7 +162,7 @@ func holderDiffs(ctx context.Context, log *slog.Logger, branches BranchWork, p c
 	for id, tree := range trees {
 		files, err := []string(nil), errNoDiffReader
 		if dr, ok := branches.(HolderDiffReader); ok {
-			files, err = dr.BranchFiles(ctx, p, tree)
+			files, err = dr.BranchFiles(ctx, p, tree.Path, tree.Branch)
 		}
 		if err != nil {
 			log.WarnContext(ctx, "sched: branch diff of another started task unreadable", "holder", id, "err", err)

@@ -333,9 +333,14 @@ renamed file under both names. A glob or directory entry alone holds nothing (SC
 `sched.startCompanions` reads the diffs off the loop with the companion facts, through the optional
 `sched.HolderDiffReader` of `Deps.Branches` (`GitBranchWork.BranchFiles` in the holder's worktree), for each started task
 that covers a requested file only by a glob. `owner.AutoWidenTx` gets them as `AutoWiden.Diffs`. A holder whose diff is
-missing (git failed, no worktree, no reader, started during the read) refuses its files with
+missing (git failed, no worktree, no reader, started during the read, not at rest on its branch) refuses its files with
 `scope.RefusedUnreadable`; that wins over `scope.RefusedOtherTask`, so no replacement is tried (SC-44). A
 companion passes whatever the diff says, so it needs none.
+
+The diff is `origin/<base>...refs/heads/<branch>`, the holder's branch by name, never `HEAD`: a rebase that stopped on a
+conflict or a detached `HEAD` shows only part of the work, or none. The worktree must also be at rest on that branch.
+`BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
+git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47).
 
 The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
 only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
