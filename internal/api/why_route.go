@@ -27,11 +27,7 @@ func registerWhy(r *Registry) {
 				WriteError(w, http.StatusBadRequest, wire.CodeBadRequest, msg)
 				return
 			}
-			why, in, err := s.whyOf(r.Context(), model.TaskID(id))
-			var view *wire.Gate
-			if err == nil && in.Task.State == model.TaskGating {
-				view, err = s.gateOf(r, in.Task.ID)
-			}
+			why, in, view, err := s.whyOf(r.Context(), model.TaskID(id))
 			switch {
 			case errors.Is(err, store.ErrNotFound):
 				WriteError(w, http.StatusNotFound, wire.CodeNotFound,
@@ -55,35 +51,67 @@ func registerWhy(r *Registry) {
 	}})
 }
 
-// whyOf names what holds task id (SCENARIOS BR-12) and returns the facts it read; a missing task is store.ErrNotFound.
-func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, WhyInput, error) {
+// whyOf names what holds task id (SCENARIOS BR-12) and returns the facts it read and the gate of a gating task; a
+// missing task is store.ErrNotFound.
+func (s *Server) whyOf(ctx context.Context, id model.TaskID) (Why, WhyInput, *wire.Gate, error) {
 	t, err := s.Source().Task(ctx, id)
 	if err != nil {
-		return Why{}, WhyInput{}, fmt.Errorf("read task %q: %w", id, err)
+		return Why{}, WhyInput{}, nil, fmt.Errorf("read task %q: %w", id, err)
 	}
 	in := WhyInput{Task: t}
+	var view *wire.Gate
 	if !t.State.Terminal() {
-		if in, err = s.whyInput(ctx, t); err != nil {
-			return Why{}, in, err
+		f, err := s.whyFacts(ctx)
+		if err != nil {
+			return Why{}, in, nil, err
+		}
+		snap, err := s.whySnapshot(ctx, t, f)
+		if err != nil {
+			return Why{}, in, nil, err
+		}
+		if in, err = s.whyInput(ctx, t, f, snap); err != nil {
+			return Why{}, in, nil, err
+		}
+		if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(t.ID) }); i >= 0 {
+			view = snap.Tasks[i].Gate
 		}
 	}
 	why := WhyOf(in)
 	if why.Code == WhyNoDriver {
 		s.Logger().ErrorContext(ctx, whyNoDriverLog, "task_id", t.ID, "project", t.Project, "state", t.State)
 	}
-	return why, in, nil
+	return why, in, view, nil
 }
 
-// gateOf is the snapshot's gate object of task id (SCENARIOS ST-9), nil when the snapshot has none.
-func (s *Server) gateOf(r *http.Request, id model.TaskID) (*wire.Gate, error) {
-	snap, err := buildSnapshot(s, r, 0, DefaultDoneSince)
+// whyFacts are the cached snapshot's facts while it answers for the present key, else read now and not stored
+// (SCENARIOS AC-38).
+func (s *Server) whyFacts(ctx context.Context) (snapFacts, error) {
+	seq, err := s.Source().LastEventSeq(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("build the gate of task %q: %w", id, err)
+		return snapFacts{}, fmt.Errorf("read last event: %w", err)
 	}
-	if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(id) }); i >= 0 {
-		return snap.Tasks[i].Gate, nil
+	if e, ok := s.snap.get(s.snapKeyOf(seq, DefaultDoneSince), s.Clock().Now()); ok {
+		return e.facts, nil
 	}
-	return nil, nil
+	return s.readFacts(ctx, DefaultDoneSince)
+}
+
+// whySnapshot shapes the facts f as far as why of task t reads them: a gating task needs the whole snapshot, whose
+// gate object (SCENARIOS ST-9) reads the questions and leases too.
+func (s *Server) whySnapshot(ctx context.Context, t model.Task, f snapFacts) (wire.Snapshot, error) {
+	if t.State == model.TaskGating {
+		snap, err := s.shapeSnapshot(ctx, 0, f)
+		if err != nil {
+			return snap, fmt.Errorf("build the gate of task %q: %w", t.ID, err)
+		}
+		return snap, nil
+	}
+	snap := newSnapshot(s, 0)
+	idx, err := s.taskSection(ctx, &snap, f)
+	if err != nil {
+		return snap, err
+	}
+	return snap, s.projectSection(ctx, &snap, f, idx)
 }
 
 // gateTimerKinds are the timers whose firing reads a gate again.
@@ -99,26 +127,15 @@ func nextGateTimer(timers []ArmedTimer) *time.Time {
 }
 
 // whyInput gathers the facts WhyOf reads about open task t; the queued wait comes from the snapshot's setWaiting.
-func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
+func (s *Server) whyInput(ctx context.Context, t model.Task, f snapFacts, snap wire.Snapshot) (WhyInput, error) {
 	in := WhyInput{Task: t}
-	f, err := s.readFacts(ctx, DefaultDoneSince)
-	if err != nil {
-		return in, err
-	}
-	snap := newSnapshot(s, 0)
-	idx, err := s.taskSection(ctx, &snap, f)
-	if err != nil {
-		return in, err
-	}
-	if err := s.projectSection(ctx, &snap, f, idx); err != nil {
-		return in, err
-	}
 	if i := slices.IndexFunc(snap.Tasks, func(d wire.Task) bool { return d.ID == string(t.ID) }); i >= 0 {
 		dto := snap.Tasks[i]
 		if w := dto.Waiting; w != nil {
 			in.Waiting = &model.Waiting{Kind: model.WaitKind(w.Kind), Class: model.WaitClass(w.WaitKind),
 				Short: w.Short, Text: w.Text, Root: model.TaskID(w.Root)}
 		}
+		var err error
 		if in.AfterOpen, err = s.openAfter(ctx, t, dto.After); err != nil {
 			return in, err
 		}
@@ -144,6 +161,7 @@ func (s *Server) whyInput(ctx context.Context, t model.Task) (WhyInput, error) {
 			in.GateHead = gateStartedHead(started)
 		}
 	}
+	var err error
 	if in.Leases, err = s.leasesOf(ctx, t.ID); err != nil {
 		return in, err
 	}
