@@ -206,7 +206,7 @@ limit, and answers once
 | `outcome` | `pass`, `fail` (a step exited non-zero), `timeout` (a step ran past `verify_timeout` and was killed) or `busy` (the host lease stayed taken) |
 | `passed` | the steps that passed, in order |
 | `step` | the step that failed, timed out or found the lease busy |
-| `detail` | `exit <code>`, the time limit, or the lease wait |
+| `detail` | `exit <code>`, the time limit, or the lease wait with the run's place in the host's queue |
 | `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
 
 - A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
@@ -218,6 +218,23 @@ limit, and answers once
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
   so two workers never run a heavy step on one host at once. A second heavy step waits up to `verify_timeout` for
   it, then answers `busy` (SCENARIOS AW-19). Light steps and other hosts never wait.
+- The lease goes to the runs in the order they first asked (SCENARIOS AW-67). A run answered `busy` keeps its
+  place for `verify.KeepPlace` (10m): its next call, from `fanin_verify` or the push guard, waits at that place.
+  While it is away the lease passes it by, so it holds up nobody; after `KeepPlace` its place is gone and a later
+  call queues last. A canceled wait gives its place up. `detail` names the place (`place 2 of 5 in the queue`).
+- A step that passed is not run again for the same commit (`verify.Passed`, in memory, SCENARIOS AW-68): the push
+  guard after `fanin_verify`, a call after `busy`, a call after one that was cut. A pass holds for the project, host,
+  worktree path, head commit, commit of the fetched base branch (`refs/remotes/origin/<base>`), step name and exact
+  command. It is stored only when the tree was clean (no uncommitted or untracked change) with the same head and
+  base before and after the step; only a pass is stored, and a fail or timeout forgets it. An unreadable head,
+  state or base means no reuse: the step runs. A reused step takes no lease, is listed in `passed` and counts as
+  passed for the head's verify statuses. The token check, the scope check and the push guard's own checks (branch,
+  merge and force rules) run on every call; nothing but a step's command is ever skipped. A restart of fanind
+  forgets every pass; the store keeps one head per worktree and at most `verify.PassedMax` (1024) passes.
+- A step that runs is not cut when its caller hangs up (the push hook's timeout, an interrupted tool call): it runs
+  to its end or to `verify_timeout`, its pass is stored, and the call ends with an error without starting a further
+  step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
+  caller. Only fanind's stop, after the drain, kills a running step.
 - Before each step and with the outcome, fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without

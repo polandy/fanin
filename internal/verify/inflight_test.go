@@ -34,15 +34,11 @@ func (c *countingFlight) BeginVerify(run string) (func(), error) {
 	return func() { c.ended++ }, nil
 }
 
-// lateRunner is a step whose process outlives its canceled call until the test releases it.
-type lateRunner struct {
-	started, canceled, release chan struct{}
-}
+// lateRunner is a step whose process runs until the test releases it, whatever its caller does.
+type lateRunner struct{ started, release chan struct{} }
 
 func (l *lateRunner) Run(ctx context.Context, _ runtime.Cmd) (runtime.Result, error) {
 	close(l.started)
-	<-ctx.Done()
-	close(l.canceled)
 	<-l.release
 	return runtime.Result{}, ctx.Err()
 }
@@ -81,7 +77,7 @@ func TestVerifyInFlight(t *testing.T) {
 		clk := &signalClock{Manual: clock.NewManual(time.Time{}), armed: make(chan time.Duration, 1)}
 		s, flight := newService(t, testutil.NewRecordingRunner(t), clk, runs(), project(projAlpha, "", unit)), &countingFlight{}
 		s.d.InFlight = flight
-		release, err := s.d.Leases.Take(t.Context(), clk, "", testTimeout)
+		release, err := s.d.Leases.Take(t.Context(), clk, "", "other", testTimeout)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,7 +106,7 @@ func TestVerifyInFlight(t *testing.T) {
 	})
 
 	t.Run("RP-54_a_hung_up_caller_counts_until_its_process_ended", func(t *testing.T) {
-		r := &lateRunner{started: make(chan struct{}), canceled: make(chan struct{}), release: make(chan struct{})}
+		r := &lateRunner{started: make(chan struct{}), release: make(chan struct{})}
 		s, ds := newService(t, r, clock.NewManual(time.Time{}), runs(), project(projAlpha, "", lint)), drain.New()
 		s.d.InFlight = ds
 		ctx, hangUp := context.WithCancel(t.Context())
@@ -122,7 +118,6 @@ func TestVerifyInFlight(t *testing.T) {
 		<-r.started
 		ds.Start()
 		hangUp()
-		<-r.canceled
 		if ds.On() || !ds.Draining() {
 			t.Error("the drain left the hold while the step's process still ran")
 		}
