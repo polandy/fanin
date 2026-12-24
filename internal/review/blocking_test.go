@@ -27,7 +27,7 @@ func openOf(id string, class model.BlockerClass, impact string) string {
 		impact = `"impact":` + impact + `,`
 	}
 	return `{"id":"` + id + `","class":"` + string(class) + `",` + impact +
-		`"summary":"s","evidence":"internal/x.go:3","acceptance":"a","status":"open"}`
+		`"summary":"finding ` + id + `","evidence":"internal/x.go:3","acceptance":"a","status":"open"}`
 }
 
 // TestBlockingRulePromptOC73 covers SCENARIOS OC-73: every reviewer reads the one rule and that it wins.

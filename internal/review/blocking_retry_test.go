@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/ledger"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/review"
 )
@@ -30,6 +33,94 @@ func captureLog(t *testing.T) *bytes.Buffer {
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return &logs
+}
+
+// withField returns the blocker JSON b with the raw JSON field added.
+func withField(b, field string) string { return strings.Replace(b, "{", "{"+field+",", 1) }
+
+// renamed returns the blocker JSON b under another id with its content kept.
+func renamed(b, from, to string) string {
+	return strings.Replace(b, `{"id":"`+from+`"`, `{"id":"`+to+`"`, 1)
+}
+
+// TestCorrectionRetryFirstAnswerRulesOC73 covers SCENARIOS OC-73: the first answer stays the authority; the
+// correction retry only supplies a missing kind or downgrades a blocker without one.
+func TestCorrectionRetryFirstAnswerRulesOC73(t *testing.T) {
+	const (
+		mustFix  = model.BlockerMustFix
+		critical = model.BlockerCritical
+	)
+	noKind, real := openOf("B7", mustFix, ""), openOf("B1", mustFix, rawWrong)
+	for name, tt := range map[string]struct{ first, second, verdict string }{
+		"a_minor_that_swaps_content_with_a_blocker_of_a_kind": {real + "," + noKind,
+			renamed(openOf("B7", mustFix, rawWrong), "B7", "B1") + "," + renamed(minorOf("B1", mustFix, ""), "B1", "B7"),
+			kindNotReady},
+		"a_minor_that_swaps_content_with_another_one_without_a_kind": {noKind + "," + openOf("B8", mustFix, ""),
+			renamed(minorOf("B8", mustFix, ""), "B8", "B7") + "," + renamed(openOf("B7", mustFix, rawWrong), "B7", "B8"),
+			kindNotReady},
+		"a_minor_with_new_content": {noKind, strings.Replace(strings.Replace(minorOf("B7", mustFix, ""),
+			"finding B7", "a typo", 1), "x.go:3", "y.go:9", 1), kindReady},
+		"a_renamed_blocker": {noKind, renamed(openOf("B7", mustFix, rawWrong), "B7", "B9"), kindNotReady},
+		"two_blockers_merged_into_one": {real + "," + noKind,
+			strings.Replace(real, "finding B1", "finding B1 and finding B7", 1), kindNotReady},
+		"a_blocker_of_a_kind_turned_done": {real + "," + noKind,
+			strings.Replace(real, `"open"`, `"done"`, 1) + "," + minorOf("B7", mustFix, ""), kindReady},
+		"a_blocker_of_a_kind_turned_follow_up": {real + "," + noKind,
+			openOf("B1", model.BlockerFollowUp, rawWrong) + "," + minorOf("B7", mustFix, ""), kindReady},
+		"a_ready_verdict_with_a_blocker_left": {real + "," + noKind, real + "," + minorOf("B7", mustFix, ""), kindReady},
+		"a_ready_verdict_next_to_a_new_blocker": {noKind,
+			minorOf("B7", mustFix, "") + "," + openOf("B9", critical, rawSecurity), kindReady},
+		"a_security_hint_answered_with_another_kind": {openOf("B7", mustFix, `"security-hole"`),
+			openOf("B7", mustFix, `"wrong-user-docs"`), kindNotReady},
+		"a_critical_first_called_minor_and_then_left_out": {minorOf("B1", critical, ""), "", kindReady},
+	} {
+		t.Run("OC-73_"+name+"_is_unreadable", func(t *testing.T) {
+			got, _, err := runReview(t, request(), withBlockers("["+tt.first+"]", kindNotReady),
+				withBlockers("["+tt.second+"]", tt.verdict))
+			if !errors.Is(err, review.ErrUnreadable) || got.Verdict == review.Ready {
+				t.Errorf("Review = %+v, %v; want ErrUnreadable, never ready", got, err)
+			}
+		})
+	}
+	t.Run("OC-73_every_field_but_the_missing_kind_stays_from_the_first_answer", func(t *testing.T) {
+		late := withField(openOf("B1", mustFix, rawWrong), `"in_fix_diff":true`)
+		quoted := withField(noKind, `"rule_quote":"never do this"`)
+		followUp := openOf("B3", model.BlockerFollowUp, rawSecurity)
+		reworded := strings.NewReplacer("finding B1", "nothing much", "x.go:3", "z.go:1", `"a"`, `"b"`).
+			Replace(openOf("B1", mustFix, `"wrong-user-docs"`))
+		logs := captureLog(t)
+		got, _, err := runReview(t, request(),
+			withBlockers("["+late+","+quoted+","+followUp+"]", kindNotReady),
+			withBlockers("["+reworded+","+openOf("B7", mustFix, rawWrong)+","+openOf("B9", mustFix, rawWrong)+"]", kindNotReady))
+		if err != nil || got.Verdict != review.NotReady {
+			t.Fatalf("Review = %+v, %v; want not ready", got, err)
+		}
+		want := []model.Blocker{
+			{ID: "B1", Class: mustFix, Impact: model.ImpactWrongBehaviour, Summary: "finding B1", InFixDiff: true},
+			{ID: "B7", Class: mustFix, Impact: model.ImpactWrongBehaviour, Summary: "finding B7", RuleQuote: "never do this"},
+			{ID: "B3", Class: model.BlockerFollowUp, Impact: model.ImpactSecurity, Summary: "finding B3"},
+		}
+		for i := range want {
+			want[i].Evidence, want[i].Acceptance, want[i].Status = wantMustFix.Evidence, "a", model.BlockerOpen
+		}
+		if diff := cmp.Diff(want, got.Blockers); diff != "" {
+			t.Errorf("blockers (-want +got):\n%s", diff)
+		}
+		if !strings.Contains(logs.String(), "B9") {
+			t.Errorf("log %q does not name the new B9 that is not taken over", logs.String())
+		}
+	})
+	t.Run("OC-73_a_late_blocker_stays_blocking_in_the_ledger_when_the_retry_forgets_its_fields", func(t *testing.T) {
+		got, _, err := runReview(t, request(),
+			withBlockers("["+withField(noKind, `"in_fix_diff":true`)+"]", kindNotReady),
+			withBlockers("["+openOf("B7", mustFix, rawWrong)+"]", kindNotReady))
+		if err != nil {
+			t.Fatalf("Review: %v", err)
+		}
+		if out := ledger.Apply(nil, model.BlockerProgress{Rounds: 1}, got.Blockers); len(out.Demoted) != 0 {
+			t.Errorf("Demoted = %v, want none", out.Demoted)
+		}
+	})
 }
 
 // TestCorrectionRetryKeepsBlockersOC73 covers SCENARIOS OC-73: the correction retry never loses a blocker of the
