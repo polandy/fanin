@@ -1,8 +1,10 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -130,4 +132,34 @@ func TestUnknownStatusIsObservedAgain(t *testing.T) {
 			t.Errorf("stops = %d, want none", n)
 		}
 	})
+}
+
+// see SCENARIOS WD-11
+func TestStoppedFakeObserverLeavesTheEvent(t *testing.T) {
+	const tries = 64 // the select of a stopped observer picks the event or the stop at random
+	for range tries {
+		synctest.Test(t, func(t *testing.T) { // a lost event is a deadlock of the bubble, reported at once
+			rt := newFakeRuntime()
+			h := runtime.RunHandle{Agent: "a1"}
+			feed := rt.feed(h.Agent)
+			go func() { feed <- idle() }()
+			synctest.Wait()
+			stopped, stop := context.WithCancel(t.Context())
+			stop()
+			old, err := rt.Observe(stopped, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev, ok := <-old; ok {
+				t.Fatalf("a stopped observer passed %v on, want it left to the next one", ev)
+			}
+			next, err := rt.Observe(t.Context(), h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := <-next; !ok {
+				t.Error("the next observer ended without the event")
+			}
+		})
+	}
 }

@@ -6,9 +6,44 @@ import (
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 )
+
+// see SCENARIOS WD-34
+func TestFixBlockedInDrain(t *testing.T) {
+	t.Run("WD-34_DP-25_no_fix_lane_question_is_asked_while_a_drain_holds", func(t *testing.T) {
+		h := newHarness(t, laneConfig())
+		h.withOwner()
+		h.drainSw = drain.New()
+		h.drainSw.Start()
+		h.laneTask("f1")
+		h.start()
+		v := model.Liveness{FixBlocked: []model.FixBlock{{Task: "f1", Reason: model.FixBlockNoSlot, Action: "do it"}}}
+		asked := func(ctx context.Context) int {
+			if err := h.s.raiseFixBlocks(ctx, h.alpha(), v); err != nil {
+				t.Errorf("raiseFixBlocks = %v", err)
+			}
+			qs, err := h.st.OpenQuestions(ctx)
+			if err != nil {
+				t.Errorf("OpenQuestions = %v", err)
+			}
+			return len(qs)
+		}
+		var held, after int
+		h.onLoop(func(ctx context.Context) {
+			held = asked(ctx)
+			if _, err := h.drainSw.Cancel(); err != nil {
+				t.Errorf("Cancel = %v", err)
+			}
+			after = asked(ctx)
+		})
+		if held != 0 || after != 1 {
+			t.Errorf("questions = %d in drain and %d after it, want 0 and 1", held, after)
+		}
+	})
+}
 
 // see SCENARIOS WD-27
 func TestFixBlocked(t *testing.T) {
