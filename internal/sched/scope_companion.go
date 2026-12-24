@@ -69,7 +69,7 @@ func companionFacts(ctx context.Context, clashes ClashChecks, branches BranchWor
 // replacement: done gets the result. Facts that cannot be read refuse it (SCENARIOS SC-37, SC-38).
 func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run model.Run, w widening) {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.goCounted(ctx, log, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		var facts *scope.CompanionFacts
 		at, ferr := s.d.onHostOf(ctx, p, run.TaskID)
 		if ferr == nil {

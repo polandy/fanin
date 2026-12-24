@@ -56,6 +56,8 @@ type fakeMergeHost struct {
 
 func (f *fakeMergeHost) gatedHead(model.TaskID) string { return f.gated }
 
+func (f *fakeMergeHost) checkedHead(context.Context, model.Run) (string, error) { return "", nil }
+
 func (f *fakeMergeHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }

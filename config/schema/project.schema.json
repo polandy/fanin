@@ -39,6 +39,7 @@
       }
     },
     "host_check": {"description": "shell command that proves the project's toolchain on a host; fanin doctor runs it with a 60s limit", "type": "string", "minLength": 1},
+    "rank": {"description": "order among projects that wait for the same host's free slot; top goes before normal, the default", "enum": ["top", "normal"]},
     "forge": {"description": "a forge of forges.yaml", "$ref": "settings.schema.json#/$defs/name"},
     "fallback": {"description": "worker kind used when worker_kind is unavailable", "$ref": "settings.schema.json#/$defs/name"},
     "quota_fallback": {
