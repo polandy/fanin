@@ -131,7 +131,7 @@ func deferSites() []deferSite {
 	}
 	repost := func(t *testing.T, r *siteRig, _ error) error { return r.s.repostScope(t.Context(), r.p, deferredTask) }
 	scopeRed := func(t *testing.T, r *siteRig, _ error) error {
-		return r.s.gateScopeRed(t.Context(), r.p, r.run, heldPR)
+		return r.s.gateScopeRed(t.Context(), r.p, r.run, heldPR, "")
 	}
 	blocked := func(t *testing.T, r *siteRig, _ error) error {
 		_, err := r.s.scopeBlocked(t.Context(), r.p, r.task, r.run, blockedRes)
@@ -203,10 +203,10 @@ func (s deferSite) do(t *testing.T, err error) *siteRig {
 	return r
 }
 
-// see SCENARIOS GH-104
+// see SCENARIOS GH-106
 func TestForgeDeferEveryCaller(t *testing.T) {
 	for _, site := range deferSites() {
-		t.Run("GH-104_every_caller_defers/"+site.name, func(t *testing.T) {
+		t.Run("GH-106_every_caller_defers/"+site.name, func(t *testing.T) {
 			site.do(t, limited(resetIn)).wantDeferred(t, site.timer)
 		})
 	}
@@ -221,7 +221,7 @@ func TestForgeDeferEveryCaller(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-104_a_running_task_whose_run_has_not_reported_gets_no_timer", func(t *testing.T) {
+	t.Run("GH-106_a_running_task_whose_run_has_not_reported_gets_no_timer", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskRunning, model.RunWorking, donePR)
 		deferred, err := r.s.deferForge(t.Context(), r.p, r.run, "#7", limited(resetIn))
 		if err != nil || !deferred {
@@ -230,7 +230,7 @@ func TestForgeDeferEveryCaller(t *testing.T) {
 		r.wantDeferred(t, "")
 	})
 
-	t.Run("GH-104_a_task_that_waits_on_the_owner_is_not_deferred", func(t *testing.T) {
+	t.Run("GH-106_a_task_that_waits_on_the_owner_is_not_deferred", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskPaused, model.RunReported, donePR)
 		deferred, err := r.s.deferForge(t.Context(), r.p, r.run, "#7", limited(resetIn))
 		if err != nil || deferred {
@@ -247,7 +247,7 @@ func TestForgeDeferEveryCaller(t *testing.T) {
 		r.wantAsked(t)
 	})
 
-	t.Run("GH-104_a_store_error_while_picking_the_retry_is_returned_without_a_question", func(t *testing.T) {
+	t.Run("GH-106_a_store_error_while_picking_the_retry_is_returned_without_a_question", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, donePR)
 		r.s.d.Store = closedStore(t, r.h.clk)
 		err := r.s.askOwnerErr(t.Context(), r.p, r.run, model.StopGate, limited(resetIn), "x")
@@ -304,9 +304,9 @@ func (r *siteRig) fireHead(t *testing.T, tm store.Timer) {
 	}
 }
 
-// see SCENARIOS GH-104
+// see SCENARIOS GH-106
 func TestForgeDeferBlockedReport(t *testing.T) {
-	t.Run("GH-104_a_blocked_report_is_weighed_after_the_reset", func(t *testing.T) {
+	t.Run("GH-106_a_blocked_report_is_weighed_after_the_reset", func(t *testing.T) {
 		r, tm := blockedRetry(t)
 		r.f.files = []string{outsideFile}
 		r.fireHead(t, tm)
@@ -321,7 +321,7 @@ func TestForgeDeferBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-104_a_blocked_report_with_no_scope_to_weigh_blocks_after_the_reset", func(t *testing.T) {
+	t.Run("GH-106_a_blocked_report_with_no_scope_to_weigh_blocks_after_the_reset", func(t *testing.T) {
 		r, tm := blockedRetry(t)
 		r.task.AllowedPaths = nil
 		r.fireHead(t, tm)
@@ -330,7 +330,7 @@ func TestForgeDeferBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-104_a_stale_head_retry_does_not_weigh_it_twice", func(t *testing.T) {
+	t.Run("GH-106_a_stale_head_retry_does_not_weigh_it_twice", func(t *testing.T) {
 		r, tm := blockedRetry(t)
 		r.event(t, model.EventResultReported)
 		r.fireHead(t, tm)
@@ -342,7 +342,7 @@ func TestForgeDeferBlockedReport(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-104_a_head_retry_without_a_rate_limit_leaves_a_blocked_run_alone", func(t *testing.T) {
+	t.Run("GH-106_a_head_retry_without_a_rate_limit_leaves_a_blocked_run_alone", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskRunning, model.RunReported, blockedRes)
 		r.event(t, model.EventResultReported)
 		r.h.tx(func(ctx context.Context, tx *store.Tx) error {
@@ -356,9 +356,9 @@ func TestForgeDeferBlockedReport(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-104
+// see SCENARIOS GH-106
 func TestForgeDeferWidenedScope(t *testing.T) {
-	t.Run("GH-104_a_widened_scope_is_posted_again_before_the_gate_reads", func(t *testing.T) {
+	t.Run("GH-106_a_widened_scope_is_posted_again_before_the_gate_reads", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, donePR)
 		r.gates.err = limited(resetIn)
 		if err := r.s.repostScope(t.Context(), r.p, deferredTask); err != nil {
@@ -386,13 +386,13 @@ func TestForgeDeferWidenedScope(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-104
+// see SCENARIOS GH-106
 func TestForgeDeferGateTarget(t *testing.T) {
 	for name, wrap := range map[string]string{
 		"verify_status_read":   "read acme/alpha#42 to post its verify statuses: %w",
 		"required_checks_read": "read the required checks of acme/alpha main: %w",
 	} {
-		t.Run("GH-104_a_limit_while_building_the_gate_target_waits/"+name, func(t *testing.T) {
+		t.Run("GH-106_a_limit_while_building_the_gate_target_waits/"+name, func(t *testing.T) {
 			r := prRig(t, outageConfig(), pendingPR(), greenPR())
 			gates := &fakeGates{forge: r.f}
 			r.gates = gates
@@ -423,9 +423,9 @@ func TestForgeDeferGateTarget(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-105
+// see SCENARIOS GH-107
 func TestForgeDeferKeepsTheMerge(t *testing.T) {
-	t.Run("GH-105_a_limited_re_gate_keeps_the_merge", func(t *testing.T) {
+	t.Run("GH-107_a_limited_re_gate_keeps_the_merge", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		gates := &fakeGates{forge: r.f}
 		r.gates = gates
@@ -465,7 +465,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 		{"still_open_over_a_second_restart", greenPR(), 1, []string{merged42, merged42, hooked42}},
 		{"already_merged_over_a_second_restart", mergedPR(), 1, []string{merged42, hooked42}},
 	} {
-		t.Run("GH-105_a_limited_read_of_a_resumed_merge_keeps_it/"+tc.name, func(t *testing.T) {
+		t.Run("GH-107_a_limited_read_of_a_resumed_merge_keeps_it/"+tc.name, func(t *testing.T) {
 			r := newMergeRig(t, mergeConfig())
 			gates := &fakeGates{forge: r.f}
 			r.gates = gates
@@ -497,7 +497,7 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 	}
 }
 
-// see SCENARIOS GH-104, SC-6
+// see SCENARIOS GH-106, SC-6
 func TestForgeDeferLeftScope(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -506,15 +506,15 @@ func TestForgeDeferLeftScope(t *testing.T) {
 		step int
 	}{
 		{"gate_target", func(r *siteRig) { r.gates.err = limited(resetIn) }, func(r *siteRig) { r.gates.err = nil }, 0},
-		{"head_read", func(r *siteRig) { r.f.errs = []error{limited(resetIn)} }, func(r *siteRig) { r.f.errs = nil }, 1},
+		{"head_read", func(r *siteRig) { r.f.errs = []error{limited(resetIn)} }, func(r *siteRig) { r.f.errs = nil }, 2},
 	} {
-		t.Run("GH-104_a_scope_left_as_is_is_gated_red_after_the_reset/"+tc.name, func(t *testing.T) {
+		t.Run("GH-106_a_scope_left_as_is_is_gated_red_after_the_reset/"+tc.name, func(t *testing.T) {
 			r := newSiteRig(t, model.TaskRunning, model.RunReported, donePR)
 			r.sc.state, r.f.files = forge.StatusFailure, []string{outsideFile}
 			r.event(t, model.EventResultReported)
 			r.h.tx(func(ctx context.Context, tx *store.Tx) error {
 				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: deferredTask,
-					Project: projAlpha, RunID: r.run.ID, Kind: model.QuestionScope, Question: ffQuestion, WidenPaths: []string{outsideFile},
+					Project: projAlpha, RunID: r.run.ID, Kind: model.QuestionScope, Question: ffQuestion, WidenPaths: []string{outsideFile}, Head: greenPR().HeadSHA,
 					Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 				if err != nil {
 					return err
@@ -522,7 +522,7 @@ func TestForgeDeferLeftScope(t *testing.T) {
 				return tx.AnswerQuestion(ctx, id, model.ScopeLeave, model.AnsweredByOwner)
 			})
 			tc.fail(r)
-			if err := r.s.gateScopeRed(t.Context(), r.p, r.run, heldPR); err != nil {
+			if err := r.s.gateScopeRed(t.Context(), r.p, r.run, heldPR, greenPR().HeadSHA); err != nil {
 				t.Fatal(err)
 			}
 			for range tc.step {

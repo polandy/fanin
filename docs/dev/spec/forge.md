@@ -82,7 +82,7 @@ The GitHub client keeps one `forge.Backoff` per account: while it runs, every `g
 rate limit, with the same `Known`, without starting `gh`.
 
 The scheduler defers every step that fails this way, also while it only builds the gate target (the verify statuses
-and required checks are read then), through one helper (`deferForge`, SCENARIOS GH-104): the task keeps its state, no
+and required checks are read then), through one helper (`deferForge`, SCENARIOS GH-106): the task keeps its state, no
 try is counted, no question opens, and a `forge_rate_limited` event names the reset. Which timer starts the step
 again is in [PR tasks](sched-gate.md). The gate's spent resets (`gate unreachable`) and every other error ask as
 before.

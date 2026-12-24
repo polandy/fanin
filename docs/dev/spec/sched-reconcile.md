@@ -154,15 +154,20 @@ The repairs above fix gaps fanin knows. The invariant names the other side: ever
 task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
 driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
 `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
-lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a verify of the reported run in
-flight (`verify`); a drain that the next step of a reported or gating task waits for, until `drain_timeout`
-(`drain`; it ends no `undriven` episode already open); a live run that is starting,
-working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
-`state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
-(`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
-other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
+lease, a gate turn, a PR read, a step from a new head to its gate, a picker, a work save or a pending retry (`lease`);
+a verify of the reported run in flight (`verify`); a drain that the next step of a reported or gating task waits for,
+until `drain_timeout` (`drain`; it ends no `undriven` episode already open); a live run that is starting, working or
+stalled, or a reported one whose agent is still seen at work (WD-37), its pane not gone (`run`); an armed timer of the
+task that the pass does not disarm, the `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff
+(`timer`); a merge hold of a gating task (`hold`); a green, ready verdict waiting for the go (`go`); a queued
+task's open `after` task (`dependency`); any other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
 WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
 another repair is already working on counts as driven, so it raises no second alarm.
+
+The same pass drives a new PR head whose way to the gate ended before the gate started (GH-104): it reads the head and
+starts the turn again, so such a task is not flagged. It leaves the head alone while a step (hygiene, scope,
+widening) is in flight, a `head_retry` timer is armed, or the worker was sent back on that head for a broken PR rule.
+See [PR head trigger](sched-gate.md#pr-head-trigger-gh-39-to-gh-43).
 
 A task without a driver counts in `fanin_tasks_without_driver` on that pass, together with the tasks that had a
 gap. On the second pass in a row without a driver the pass appends one `undriven` event: its run is the task's

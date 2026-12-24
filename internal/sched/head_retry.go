@@ -46,7 +46,8 @@ func (s *GateControl) headAgain(ctx context.Context, p config.Project, run model
 	return err == nil, err
 }
 
-// fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.
+// fireHeadRetry reads the head of a reported PR, or of one a working run carries, again; a task or run that moved on
+// only loses the timer.
 func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t store.Timer, task model.Task,
 	runs []model.Run) error {
 	if err := s.host.rearm(ctx, t, time.Time{}, nil); err != nil {
@@ -66,6 +67,9 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 		if ok {
 			return s.checkHead(ctx, p, cur, pr)
 		}
+	}
+	if s.host.retryCarried(ctx, p, task, runs) {
+		return nil
 	}
 	if took, err := s.weighDeferred(ctx, p, task, run); took || err != nil {
 		return err

@@ -34,7 +34,7 @@ type MergeQueue struct {
 	// made is the base merge commits of each task fanind made, caughtUp the head it last updated before asking for the go (MG-43).
 	made     map[model.TaskID][]string
 	caughtUp map[model.TaskID]string
-	// resumeOwed are the resumed merges a rate limit interrupted before their PR was read (GH-105).
+	// resumeOwed are the resumed merges a rate limit interrupted before their PR was read (GH-107).
 	resumeOwed map[model.TaskID]mergeJob
 }
 
@@ -104,6 +104,7 @@ type mergeHost interface {
 	waiting(id model.TaskID, kind model.LeaseKind) bool
 	withDiffLines(ctx context.Context, j mergeJob) mergeJob
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
+	checkedHead(ctx context.Context, run model.Run) (string, error)
 	gatedHead(id model.TaskID) string
 	heldMerges() map[model.TaskID]mergeJob
 	setClosing(id model.RunID, on bool)

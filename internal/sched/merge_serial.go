@@ -151,15 +151,10 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 // retries the merge (SCENARIOS WD-9, MG-22).
 func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
+	if err := s.bindHeads(ctx, &j); err != nil {
+		return err
+	}
 	s.forgetPending(id)
-	if j.goHead = s.goHead[id]; j.goHead != "" {
-		j.regate = true
-	}
-	if j.readyHead = s.readyHead[id]; j.readyHead == "" && !j.regate {
-		s.logFor(j.p.Name, id, j.run.ID).WarnContext(ctx, "sched: merge without a green head; it re-gates first",
-			"pr", j.ref())
-		j.regate = true
-	}
 	j.sync = s.syncs[id]
 	l, actx, err := s.host.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
 		return s.host.mergeExpired(ctx, j)

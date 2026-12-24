@@ -59,7 +59,7 @@ type Scheduler struct {
 	stuckReads   map[model.TaskID]bool
 	heads        headState
 	scopeChecked map[model.TaskID]bool   // tasks whose token scope was checked at gate start (MG-28)
-	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-104)
+	scopeOwed    map[model.TaskID]bool   // widened scopes a rate limit kept from being posted (GH-106)
 	retries      retryState              // pre-go and merge retries and their backoffs (MG-22, RP-27)
 	descReview   map[model.TaskID]string // OC-30: description fingerprint seen
 	// accepting is the head whose owner-accepted fanin/review status is being posted, per task (SCENARIOS OC-50).

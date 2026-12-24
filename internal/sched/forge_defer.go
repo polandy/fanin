@@ -14,7 +14,7 @@ import (
 )
 
 // deferForge defers a gate step that failed on a forge rate limit until the reset, without a question. It reports
-// false for any other error, and for a task the step cannot be started again for (SCENARIOS GH-35, GH-104).
+// false for any other error, and for a task the step cannot be started again for (SCENARIOS GH-35, GH-106).
 func (s *Scheduler) deferForge(ctx context.Context, p config.Project, run model.Run, ref string,
 	err error) (bool, error) {
 	until, ok := forge.RateLimitUntil(err)
@@ -128,7 +128,7 @@ func (s *MergeQueue) forgetPending(id model.TaskID) {
 }
 
 // merging reports whether a merge of task id is in flight, waits for its retry or is owed after a rate limit; the
-// stored phase then stays merging, so a restart runs the merge again (SCENARIOS GH-105).
+// stored phase then stays merging, so a restart runs the merge again (SCENARIOS GH-107).
 func (s *Scheduler) merging(id model.TaskID) bool {
 	_, owed := s.resumeOwed[id]
 	return owed || s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge)
@@ -144,7 +144,7 @@ func (s *Scheduler) gateLeftScope(ctx context.Context, p config.Project, run mod
 	if err != nil || !ok || q.Answer == model.ScopeWiden {
 		return false, err
 	}
-	return true, s.gateScopeRed(ctx, p, run, run.Result.PR)
+	return true, s.gateScopeRed(ctx, p, run, run.Result.PR, q.Head)
 }
 
 // lastSeq is the sequence number of the task's newest event of type typ, 0 without one.
