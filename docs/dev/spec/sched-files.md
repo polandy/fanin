@@ -82,6 +82,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
+| `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
 
 ## Reactor
 
