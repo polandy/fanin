@@ -276,10 +276,18 @@ func (r *mergeRig) blockHandedOver(res model.Result) model.Run {
 	r.until(func() bool { return r.loopOf("a1").Gate != nil })
 	next := r.nextRun(first, nil)
 	r.withContext(next.ID, bigContext)
+	r.noBackground()
 	r.f.answer(redPR())
+	// The hold is for the gate's read: a head read of the same pass must not take it.
+	r.onLoop(func(context.Context) { r.s.heads.polls["a1"] = true })
 	held, release := r.f.holdRead(func(forge.PR) bool { return true })
 	r.clk.Advance(pastTTL)
 	r.await(held)
+	r.quiet()
+	r.onLoop(func(context.Context) {
+		delete(r.s.heads.polls, "a1")
+		delete(r.s.heads.again, "a1")
+	})
 	r.tx(func(ctx context.Context, tx *store.Tx) error { return tx.SetRunResult(ctx, next.ID, res) })
 	r.until(r.runIn(next.ID, model.RunReported))
 	r.quiet()
