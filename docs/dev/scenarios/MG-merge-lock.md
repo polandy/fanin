@@ -87,6 +87,8 @@ These scenarios cover how merges are serialised and what happens after one.
     worker but the fix task with `NUDGE_CI_FIXED`; a green lift tells the fix task itself with `nudge-ci-green`
     (MG-35).
   - A failed nudge is named in the lift line.
+  - When the store cannot list the live workers after a lift, the hold stays lifted, no worker is nudged and the read
+    fails as an error, never as "no live worker".
   - `--ci-fix` without a hold merges like any task.
   - Only a failed newest completed run of a check on the base head opens a hold; a cancelled, skipped or
     superseded run does not.
