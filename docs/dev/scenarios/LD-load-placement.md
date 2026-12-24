@@ -2,11 +2,12 @@
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
 The judge is a pure function that nothing calls yet: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler
-asks a placement for the host of every start (LD-1), which reads no load yet. The rest (events, waits, `fanin why`) stays
+asks a placement for the host of every start (LD-1), which reads no load yet and spreads a project's tasks over its
+hosts by their live workers (LD-12, LD-13, LD-17). The rest (events, waits, `fanin why`) stays
 in the [concept](../concepts/load-placement.md) until it is built.
 
 **LD-1**
-- Given: no placement is wired.
+- Given: no placement is wired, a project with one host.
 - Then: every start is asked for its host and answered with the task's kept host, else the project's; admission is
   unchanged.
 - The scheduler asks before the pick and again right before the run is written; the second answer binds and its start
@@ -54,7 +55,45 @@ in the [concept](../concepts/load-placement.md) until it is built.
 
 The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labels and needs
 ([`spec/placement.md`](../spec/placement.md)) and the doctor rows of a listed host
-([`spec/remote-hosts.md`](../spec/remote-hosts.md#doctor-rh-29)). How a start chooses a host is not built.
+([`spec/remote-hosts.md`](../spec/remote-hosts.md#doctor-rh-29)) and the spread of a project's tasks over its hosts
+([`spec/placement.md`](../spec/placement.md#the-spread)). Choosing a host by load, label or `host_check` is not built.
+
+**LD-12**
+- Given: a project with `hosts: [a, b]`, both up, no load judge; two ready tasks.
+- Then: the first starts on A, the second on B, each with its worktree and run files over its own host's runner, and
+  the task and the run store the host. A start that waits for its picker counts on its host, so two starts of one
+  pass take two hosts. `local` in the list is a host like the others. A later run of a task stays on its host.
+- With A not `up` every new task starts on B and the project is not held; the tasks kept on A wait.
+- Every listed host is wired: a listed host without a runner fails the start, naming the project and the host; the
+  temp sweep covers every listed host; the capacity of each listed host counts the project's `max_parallel`, and
+  the placement list has one entry per host.
+- A project with one host behaves as before (LD-1).
+- Source: concept load-placement. Test: `internal/sched` `TestLD12TwoTasksOfOneProjectRunOnTwoHosts`,
+  `TestLD12OneHostDownNeverStopsTheProject`, `TestLD12EveryListedHostMustBeWired`,
+  `TestLD12TheTempSweepListsEveryListedHost`; `cmd/fanind` `TestCapacityOfAProjectOnSeveralHosts`,
+  `TestPlacement`. Mark: CHANGES (new).
+
+**LD-13**
+- Given: hosts A and B with live workers; then A with 8 cores and B with 4.
+- Then: the new task goes to the host with the fewer live workers, on a tie to the first of the list. With the cores
+  of both known the workers count per core (2 on A against 1 on B is a tie, 2 against 2 goes to A); with the cores of
+  one unknown the plain count decides. The cores of the control host are its own count, those of a worker host its
+  reading's.
+- The answer names every host with a reason: the chosen one, `not_best` with both counts, `kept`, `not_up`,
+  `no_mirror`, `worker_kind`. A live count that cannot be read is an error, never zero.
+- Source: concept load-placement. Test: `internal/sched` `TestLD13LeastLoaded`,
+  `TestLD13TheSpreadWeighsTheWorkersByTheCores`, `TestLD13TheAnswerNamesEveryHost`; `cmd/fanind` `TestHostCores`.
+  Mark: CHANGES (new).
+
+**LD-17**
+- Given: a project with `hosts: [a, b]`, no load judge; A is down and B has no mirror; then both down; then both
+  not probed yet.
+- Then: the task stays queued without a picker call or a run row, `fanin why` names the reason of each host, and it
+  starts once a host is allowed again. With no host up the project is held as a one-host project is (RH-5); a host
+  whose health is unknown is not up. A mirror that is missing names its `git clone --bare`; one that cannot be read
+  is an error text of its own, never "present".
+- Source: concept load-placement. Test: `internal/sched` `TestLD17NoHostUpHoldsTheProject`,
+  `TestLD17NoHostAllowedKeepsTheTaskQueued`; `cmd/fanind` `TestHostMirror`. Mark: CHANGES (new).
 
 **LD-14**
 - Given: a task whose first run started on host B, and later a project whose configured host is A, also after a restart.

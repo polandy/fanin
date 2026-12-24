@@ -1,11 +1,11 @@
 # Kept host spec: the host of a task
 
-Status: the kept host is built; choosing between several hosts is not. The concept is
+Status: the kept host is built; a new task's host is chosen by [the spread](placement.md#the-spread), not yet by load. The concept is
 [load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
 home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
-there.
+there when the list has one host, and on the host the spread chooses when it has several.
 
 ## The kept host
 

@@ -235,8 +235,8 @@ orchestrator agent. The hosts are read through `hc`, so each needs an entry in `
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
 project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
-every task's first run starts on the first host of the list, even if that host does not state what the task needs.
-Choosing a host by need and load is not built yet.
+a task's first run starts on one of the listed hosts ([several hosts](#a-project-on-several-hosts)), even if that
+host does not state what the task needs. Choosing a host by need and load is not built yet.
 
 `os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
 built yet: you may name them in needs, where nothing checks them, but not write them as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
@@ -442,6 +442,31 @@ fanind reviews each PR head once, after its checks are green. After a fix push o
 only the diff since that review when the fix changes nothing but files the review named.
 A project with a render check gets no carried review for a base merge.
 
+### A project on several hosts
+
+List the hosts in the project file; the control host is `local`:
+
+```yaml
+# projects/alpha.yaml
+hosts: [host-a, host-b]     # instead of host: host-a
+```
+
+Before the restart that reads it:
+
+- each worker host has its keys in `hosts.yaml` and the setup of [Remote worker hosts](install.md#remote-worker-hosts);
+- the repository is cloned on each host at the project's `path` (the same path on every host);
+- the project's mirror for each worker host exists on the control host (`fanin doctor` names the
+  `git clone --bare` for a missing one).
+
+Then `fanind` starts each new task on the listed host that is up and has the fewest live workers for its cores, on a
+tie the first of the list. A task keeps its host ([below](#the-host-a-task-keeps)). A host that is down or has no
+mirror gets no new task, the others go on, and `fanin why <task>` names the reason of each host when none takes the
+task. The project stops starting work only while none of its hosts is up. `max_parallel` is the project's limit over
+all its hosts together.
+
+To go back to one host, write `host: host-a` (or a list of one) and restart `fanind`: new tasks start there, and
+tasks that already started on another host finish there, so keep that host in `hosts.yaml` until they are done.
+
 ### The host a task keeps
 
 A task keeps the host of its first run until `fanind` has removed its worktree and local branch there, which it does
@@ -454,7 +479,7 @@ does not move it, since its work is in the worktree there. Either:
 
 - add `<H>` to `hosts.yaml` again, list it in `hosts` of a project and restart `fanind`; the task goes on by itself; or
 - give up the work on `<H>`: `fanin task cancel <task>` and queue the task again without its branch. The new task
-  starts on the first host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
+  starts on a host of the list. The old worktree stays on `<H>` until `fanind` can reach that host again.
 
 ## Verify run
 
