@@ -146,9 +146,8 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	if info, err := os.Stat(path); cfg.unsynced && err == nil && info.Size() > 0 {
 		vacuum = "" // it syncs the header of a file with pages, even with synchronous(OFF)
 	}
-	dsn := fmt.Sprintf("file:%s?%s_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)"+
-		"&_pragma=journal_size_limit(%d)&_pragma=foreign_keys(1)&_txlock=immediate",
-		path, vacuum, BusyTimeout.Milliseconds(), JournalSizeLimit)
+	dsn := fmt.Sprintf("file:%s?%s_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=journal_size_limit(%d)"+
+		"&_pragma=foreign_keys(1)&_txlock=immediate", path, vacuum, BusyTimeout.Milliseconds(), JournalSizeLimit)
 	if cfg.readOnly {
 		dsn = fmt.Sprintf("file:%s?mode=ro&_pragma=busy_timeout(%d)&_pragma=foreign_keys(1)&_pragma=query_only(1)",
 			path, BusyTimeout.Milliseconds())
