@@ -21,6 +21,8 @@ type Host struct {
 	MirrorDir  string `yaml:"mirror_dir,omitempty"`
 	// ControlMaster shares one ssh connection per host (RH-3); restart-only.
 	ControlMaster bool `yaml:"control_master,omitempty"`
+	// Labels are the owner's statement of what the host offers.
+	Labels []string `yaml:"labels,omitempty"`
 }
 
 type hostsFile struct {
@@ -32,7 +34,8 @@ type hostsFile struct {
 		TunnelPort int    `yaml:"tunnel_port"`
 		MirrorDir  string `yaml:"mirror_dir"`
 		// ControlMaster is the control_master key.
-		ControlMaster bool `yaml:"control_master"`
+		ControlMaster bool     `yaml:"control_master"`
+		Labels        []string `yaml:"labels"`
 	} `yaml:"hosts"`
 }
 
@@ -50,46 +53,70 @@ const (
 // DefaultMirrorDirPrefix is what a host's mirror_dir defaults to, followed by the host name (RH-6).
 const DefaultMirrorDirPrefix = "mirrors/"
 
-// isRemoteLoop reports whether p runs loop: fanin workers on a host other than this one.
-func (p Project) isRemoteLoop() bool { return p.Loop == LoopFanin && p.Host != HostLocal }
-
-// checkRemoteHost checks a loop: fanin project on a remote host: the host carries the worker keys, the runtime is
-// hc, the kind is Claude, there is no verify_run (RH-5) and no project of another host shares its clone path.
-func (c Config) checkRemoteHost(path string, p Project) error {
-	if !p.isRemoteLoop() {
+// RemoteHosts are the hosts other than this one that p, a loop: fanin project, may run workers on.
+func (p Project) RemoteHosts() []string {
+	if p.Loop != LoopFanin {
 		return nil
 	}
-	h := c.Hosts[p.Host]
-	for _, k := range []struct {
-		key string
-		set bool
-	}{{"fanin_path", h.FaninPath != ""}, {"workdir", h.Workdir != ""}, {"tunnel_port", h.TunnelPort != 0}} {
-		if !k.set {
-			return refErr(path, "/host", p.Host, ruleRemoteHostKeys, "a host without "+k.key+" in "+fileHosts+", needed by loop: "+
-				LoopFanin+" project "+projectOfPath(path), "set "+k.key+" on host "+p.Host+" in "+fileHosts)
+	return slices.DeleteFunc(slices.Clone(p.HostNames()), func(h string) bool { return h == HostLocal })
+}
+
+// checkRemoteHost checks a loop: fanin project with a remote host: each host carries the worker keys, the runtime is
+// hc, the kind is Claude, there is no verify_run (RH-5) and no project on another host shares its clone path.
+func (c Config) checkRemoteHost(path string, p Project) error {
+	remotes := p.RemoteHosts()
+	if len(remotes) == 0 {
+		return nil
+	}
+	for _, name := range remotes {
+		h := c.Hosts[name]
+		for _, k := range []struct {
+			key string
+			set bool
+		}{{"fanin_path", h.FaninPath != ""}, {"workdir", h.Workdir != ""}, {"tunnel_port", h.TunnelPort != 0}} {
+			if !k.set {
+				return refErr(path, c.hostPointer(path, p, name), name, ruleRemoteHostKeys, "a host without "+k.key+" in "+fileHosts+
+					", needed by loop: "+LoopFanin+" project "+projectOfPath(path), "set "+k.key+" on host "+name+" in "+fileHosts)
+			}
 		}
 	}
+	on := strings.Join(remotes, ", ")
 	if p.WorkerRuntime != WorkerRuntimeHC {
-		return refErr(path, "/worker_runtime", p.WorkerRuntime, ruleRemoteHostRuntime, "not run on remote host "+p.Host,
+		return refErr(path, "/worker_runtime", p.WorkerRuntime, ruleRemoteHostRuntime, "not run on remote host "+on,
 			"set worker_runtime: "+WorkerRuntimeHC)
 	}
 	for _, k := range []struct{ ptr, kind string }{{"/worker_kind", p.WorkerKind}, {"/fallback", p.Fallback}} {
 		if k.kind == WorkerKindOpencode {
-			return refErr(path, k.ptr, k.kind, ruleRemoteHostKind, "not run on remote host "+p.Host+", which takes Claude workers only",
+			return refErr(path, k.ptr, k.kind, ruleRemoteHostKind, "not run on remote host "+on+", which takes Claude workers only",
 				"use a Claude kind or host "+HostLocal)
 		}
 	}
 	if p.VerifyRun != nil {
-		return refErr(path, "/verify_run", p.VerifyRun.Skill, ruleRemoteHostVerifyRun, "not run on remote host "+p.Host+": the verify run starts on "+HostLocal,
+		return refErr(path, "/verify_run", p.VerifyRun.Skill, ruleRemoteHostVerifyRun, "not run on remote host "+on+": the verify run starts on "+HostLocal,
 			"drop verify_run or use host "+HostLocal)
 	}
 	for _, o := range c.Projects {
-		if o.Loop == LoopFanin && o.Host != p.Host && (o.Path == p.Path || o.TreeRoot() == p.TreeRoot()) {
-			return refErr(path, "/path", p.Path, ruleRemoteHostPath, "also the clone or worktree path of project "+o.Name+" on host "+o.Host+
-				"; fanind tells worktrees apart by path", "give the clone on "+p.Host+" another path")
+		if o.Name != p.Name && o.Loop == LoopFanin && hostsDiffer(p, o) && (o.Path == p.Path || o.TreeRoot() == p.TreeRoot()) {
+			return refErr(path, "/path", p.Path, ruleRemoteHostPath, "also the clone or worktree path of project "+o.Name+" on host "+
+				strings.Join(o.HostNames(), ", ")+"; fanind tells worktrees apart by path", "give the clone on "+on+" another path")
 		}
 	}
 	return nil
+}
+
+// hostsDiffer reports whether some host of a is not some host of b.
+func hostsDiffer(a, b Project) bool {
+	return slices.ContainsFunc(a.HostNames(), func(x string) bool {
+		return slices.ContainsFunc(b.HostNames(), func(y string) bool { return x != y })
+	})
+}
+
+// hostPointer is where the project file names host: /host, or its entry of /hosts.
+func (c Config) hostPointer(path string, p Project, host string) string {
+	if c.at(projectFile(projectOfPath(path)), ptrHosts) == "" {
+		return ptrHost
+	}
+	return pointer(ptrHosts, fmt.Sprint(slices.Index(p.HostNames(), host)))
 }
 
 // TreeRoot is what the path of every worktree of p starts with, before the task: <worktree dir>/<repo>-.
@@ -106,6 +133,9 @@ func (c Config) checkHostKeys(path string) error {
 	ports := map[int]string{}
 	for _, name := range slices.Sorted(maps.Keys(c.Hosts)) {
 		h := c.Hosts[name]
+		if err := checkStatedLabels(path, pointer("/hosts", name, "labels"), h.Labels); err != nil {
+			return err
+		}
 		if h.MirrorDir != "" && (pathpkg.IsAbs(h.MirrorDir) || slices.Contains(strings.Split(h.MirrorDir, "/"), "..")) {
 			return refErr(path, pointer("/hosts", name, "mirror_dir"), h.MirrorDir, ruleMirrorDir, "absolute or with ..",
 				"give a path under the state dir, such as mirrors/"+name)

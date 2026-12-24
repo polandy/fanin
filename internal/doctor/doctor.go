@@ -164,7 +164,10 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.jobTimeouts(p)
 		dr.verifyRun(ctx, p)
 		dr.preGoHost(ctx, p)
+		dr.hostToolchain(ctx, p)
 	}
+	dr.remoteHosts(ctx)
+	dr.hostLabels(ctx)
 	dr.systemd(ctx)
 	return dr.res
 }

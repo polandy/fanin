@@ -19,6 +19,11 @@ const (
 	addrA, addrB, addrC = "host-a.example.com", "host-b.example.com", "host-c.example.com"
 	workdir             = "/srv/fanin"
 	checkCmd            = "go version"
+	sshProgram          = "ssh"
+	partProbe           = "host-probe"
+	partLogin           = "claude auth status"
+	partDocker          = "'docker' 'info'"
+	nameSearchPath      = "PATH"
 )
 
 // sshAnswers answers ssh calls by address and a part of the remote command line; everything else is the local fake.
@@ -33,7 +38,7 @@ type remoteAnswer struct {
 }
 
 func (s *sshAnswers) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
-	if len(cmd.Argv) == 0 || cmd.Argv[0] != "ssh" {
+	if len(cmd.Argv) == 0 || cmd.Argv[0] != sshProgram {
 		return s.fakeRunner.Run(ctx, cmd)
 	}
 	s.seen = append(s.seen, cmd)
@@ -47,7 +52,7 @@ func (s *sshAnswers) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 }
 
 func exit(code int, stderr string) error {
-	return &runtime.ExitError{Argv: []string{"ssh"}, Code: code, StderrTail: stderr}
+	return &runtime.ExitError{Argv: []string{sshProgram}, Code: code, StderrTail: stderr}
 }
 
 func probeAnswer(tunnel string, protocol int) string {
@@ -57,11 +62,11 @@ func probeAnswer(tunnel string, protocol int) string {
 // healthyHost answers every doctor call on addr.
 func healthyHost(addr string) []remoteAnswer {
 	return []remoteAnswer{
-		{addr: addr, part: "host-probe", out: probeAnswer("ok", faninmcp.Protocol)},
+		{addr: addr, part: partProbe, out: probeAnswer("ok", faninmcp.Protocol)},
 		{addr: addr, part: "test -d"},
-		{addr: addr, part: "claude auth status"},
+		{addr: addr, part: partLogin},
 		{addr: addr, part: checkCmd, out: "go version go1.26 linux/amd64\nsecond line\n"},
-		{addr: addr, part: "docker info"},
+		{addr: addr, part: partDocker},
 		{addr: addr, part: "chromium"},
 	}
 }
@@ -145,7 +150,7 @@ func TestLD16HostToolchain(t *testing.T) {
 	t.Run("LD-16_ssh_failure_and_timeout_fail", func(t *testing.T) {
 		r := listHosts(
 			remoteAnswer{addr: addrB, part: checkCmd, err: exit(255, "Connection refused")},
-			remoteAnswer{addr: addrC, part: checkCmd, err: &runtime.TimeoutError{Argv: []string{"ssh"}, Timeout: time.Minute}},
+			remoteAnswer{addr: addrC, part: checkCmd, err: &runtime.TimeoutError{Argv: []string{sshProgram}, Timeout: time.Minute}},
 		)
 		res := run(t, listedCfg(t, check), r, env)
 		wantRow(t, find(t, res, doctor.CheckHostToolchain, "alpha/host-b"), doctor.Fail, "Connection refused")
@@ -155,7 +160,7 @@ func TestLD16HostToolchain(t *testing.T) {
 		r := listHosts()
 		run(t, listedCfg(t, check), r, env)
 		for _, c := range r.seen {
-			if line := c.Argv[len(c.Argv)-1]; c.Argv[0] == "ssh" && strings.Contains(line, checkCmd) {
+			if line := c.Argv[len(c.Argv)-1]; c.Argv[0] == sshProgram && strings.Contains(line, checkCmd) {
 				if !strings.HasPrefix(line, "cd '"+workdir+"' && ") || c.Timeout != time.Minute {
 					t.Errorf("call %q with limit %s", line, c.Timeout)
 				}
@@ -175,6 +180,10 @@ func TestLD16HostToolchain(t *testing.T) {
 			}
 		}
 	})
+	t.Run("LD-16_a_pass_without_output", func(t *testing.T) {
+		r := listHosts(remoteAnswer{addr: addrB, part: checkCmd})
+		wantRow(t, find(t, run(t, listedCfg(t, check), r, env), doctor.CheckHostToolchain, "alpha/host-b"), doctor.OK, "without output")
+	})
 	t.Run("LD-16_no_host_check_skips", func(t *testing.T) {
 		wantRow(t, find(t, run(t, listedCfg(t, ""), listHosts(), env), doctor.CheckHostToolchain, "alpha"), doctor.Skip, "host_check")
 	})
@@ -187,15 +196,21 @@ func TestLD16HostLabel(t *testing.T) {
 	})
 	t.Run("LD-16_failing_checks_warn", func(t *testing.T) {
 		r := listHosts(
-			remoteAnswer{addr: addrA, part: "docker info", err: exit(1, "daemon down")},
+			remoteAnswer{addr: addrA, part: partDocker, err: exit(1, "daemon down")},
 			remoteAnswer{addr: addrA, part: "chromium", err: exit(1, "")},
 		)
 		res := run(t, listedCfg(t, "needs: [docker]\n"), r, env)
 		wantRow(t, find(t, res, doctor.CheckHostLabel, "host-a"), doctor.Warn, "docker", "browser")
 	})
 	t.Run("LD-16_an_unreachable_host_warns", func(t *testing.T) {
-		r := listHosts(remoteAnswer{addr: addrA, part: "docker info", err: exit(255, "Connection refused")})
+		r := listHosts(remoteAnswer{addr: addrA, part: partDocker, err: exit(255, "Connection refused")})
 		wantRow(t, find(t, run(t, listedCfg(t, ""), r, env), doctor.CheckHostLabel, "host-a"), doctor.Warn, "not checked")
+	})
+	t.Run("LD-16_a_local_program_that_is_missing_fails_the_check", func(t *testing.T) {
+		r := healthy()
+		r.fails = map[string]error{"docker info": runtime.ErrProgramMissing}
+		dir := writeConfig(t, func(f map[string]string) { f["fanin.yaml"] += "local_labels: [docker]\n" })
+		wantRow(t, find(t, run(t, dir, r, env), doctor.CheckHostLabel, "local"), doctor.Warn, "docker is stated")
 	})
 	t.Run("LD-16_local_labels_and_unchecked_labels", func(t *testing.T) {
 		dir := writeConfig(t, func(f map[string]string) { f["fanin.yaml"] += "local_labels: [gpu]\n" })
@@ -211,15 +226,17 @@ func TestRH29RemoteHostRow(t *testing.T) {
 		answer remoteAnswer
 		want   []string
 	}{
-		{"RH-29_ssh", remoteAnswer{addr: addrA, part: "host-probe", err: exit(255, "Permission denied")}, []string{"ssh", "Permission denied"}},
-		{"RH-29_fanin_path", remoteAnswer{addr: addrA, part: "host-probe", err: exit(127, "not found")}, []string{"fanin_path"}},
-		{"RH-29_unreadable_answer", remoteAnswer{addr: addrA, part: "host-probe", out: "nonsense"}, []string{"fanin_path"}},
-		{"RH-29_protocol", remoteAnswer{addr: addrA, part: "host-probe", out: probeAnswer("ok", faninmcp.Protocol+1)}, []string{"protocol", "install"}},
-		{"RH-29_no_protocol", remoteAnswer{addr: addrA, part: "host-probe", out: probeAnswer("ok", 0)}, []string{"protocol"}},
-		{"RH-29_tunnel", remoteAnswer{addr: addrA, part: "host-probe", out: probeAnswer("down", faninmcp.Protocol)}, []string{"tunnel", "7421"}},
+		{"RH-29_ssh", remoteAnswer{addr: addrA, part: partProbe, err: exit(255, "Permission denied")}, []string{"ssh", "Permission denied"}},
+		{"RH-29_fanin_path", remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")}, []string{"fanin_path"}},
+		{"RH-29_unreadable_answer", remoteAnswer{addr: addrA, part: partProbe, out: "nonsense"}, []string{"fanin_path"}},
+		{"RH-29_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", faninmcp.Protocol+1)}, []string{"protocol", "install"}},
+		{"RH-29_no_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", 0)}, []string{"protocol"}},
+		{"RH-29_tunnel", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("down", faninmcp.Protocol)}, []string{"tunnel", "7421"}},
 		{"RH-29_workdir", remoteAnswer{addr: addrA, part: "test -d", err: exit(1, "")}, []string{"workdir", "mkdir"}},
-		{"RH-29_login", remoteAnswer{addr: addrA, part: "claude auth status", err: exit(1, "user@example.com")}, []string{"login", "claude auth login"}},
-		{"RH-29_no_claude", remoteAnswer{addr: addrA, part: "claude auth status", err: exit(127, "")}, []string{"claude", "PATH"}},
+		{"RH-29_login", remoteAnswer{addr: addrA, part: partLogin, err: exit(1, "user@example.com")}, []string{"login", "claude auth login"}},
+		{"RH-29_ssh_not_run", remoteAnswer{addr: addrA, part: partProbe, err: errors.New("fork failed")}, []string{"ssh not run", "fork failed"}},
+		{"RH-29_login_over_a_broken_ssh", remoteAnswer{addr: addrA, part: partLogin, err: exit(255, "")}, []string{"login not checked"}},
+		{"RH-29_no_claude", remoteAnswer{addr: addrA, part: partLogin, err: exit(127, "")}, []string{"claude", nameSearchPath}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := find(t, run(t, listedCfg(t, "", all...), listHosts(tc.answer), env), doctor.CheckRemoteHost, "host-a")
@@ -239,6 +256,13 @@ func TestRH29RemoteHostRow(t *testing.T) {
 		r := listHosts()
 		r.answers[cmdHCMachines] = `{"machines":[{"name":"host-a"}]}`
 		wantRow(t, find(t, run(t, listedCfg(t, "", all...), r, env), doctor.CheckRemoteHost, "host-b"), doctor.Fail, "hc machine add host-b")
+	})
+	t.Run("RH-29_unreadable_mirror", func(t *testing.T) {
+		dir := listedCfg(t, "", "host-b", "host-c")
+		if err := os.WriteFile(filepath.Join(dir, "state", "mirrors", "host-a"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		wantRow(t, find(t, run(t, dir, listHosts(), env), doctor.CheckRemoteHost, "host-a"), doctor.Fail, "not read", "alpha")
 	})
 	t.Run("RH-29_missing_mirror", func(t *testing.T) {
 		res := run(t, listedCfg(t, "", "host-a"), listHosts(), env)

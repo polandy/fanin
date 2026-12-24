@@ -1,0 +1,31 @@
+# Placement spec: hosts, labels, needs
+
+Status: the config side is built. Every start goes to the first host of a project's list; choosing among the hosts is
+not built. Scenarios: [`LD`](../scenarios/LD-load-placement.md).
+
+## Hosts of a project
+
+`hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
+the home, where every start goes. `path` and `worktree_dir` are the same on every host.
+
+## Labels
+
+A host has labels, like the `runs-on` of a CI runner. `os:<goos>` and `arch:<goarch>` are measured by the probe and
+may not be written in the config (rule `label-name`). Every other label (`[a-z0-9][a-z0-9_.-]*`, at most 63
+characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `local_labels` in `fanin.yaml` for
+`local`.
+
+## Needs
+
+A task's needs are the union of its own needs (none until `task add` takes them), the project's `needs` and the
+needs of every `needs_rules` entry whose label the task carries (`config.Project.TaskNeeds`). A host is allowed for
+a task only when it has every needed label: a hard filter that no priority, fix lane or start now passes. A task
+without needs may start on every host of its project.
+
+Needs that no host of the list can meet are refused, naming the project, the missing label and the fix (rule
+`needs-unmet`). At config load one host must state every label of the project's `needs`, alone and together with
+each rule's needs. `os:` and `arch:` needs are never judged at load: only a reading can tell.
+
+## Not in this concept
+
+- A `prefers` list on a task (labels a host should have but need not): `needs` is a hard filter.

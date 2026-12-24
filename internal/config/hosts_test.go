@@ -9,7 +9,10 @@ import (
 )
 
 const (
-	fileGamma = "projects/gamma.yaml"
+	fileLDGamma = "projects/gamma.yaml"
+
+	hostB    = "host-b"
+	labelGPU = "gpu"
 
 	twoHostsYAML = `hosts:
   host-a:
@@ -25,7 +28,7 @@ const (
     tunnel_port: 7422
     labels: [gpu]
 `
-	gammaYAML = `path: /srv/gamma
+	ldGammaYAML = `path: /srv/gamma
 forge: github
 loop: fanin
 worker_runtime: hc
@@ -33,9 +36,9 @@ max_parallel: 1
 `
 )
 
-// gammaTree is the base tree with two worker hosts and gamma, whose extra lines follow gammaYAML.
+// gammaTree is the base tree with two worker hosts and gamma, whose extra lines follow ldGammaYAML.
 func gammaTree(extra string) map[string]string {
-	return with(map[string]string{fileHosts: twoHostsYAML, fileGamma: gammaYAML + extra})
+	return with(map[string]string{fileHosts: twoHostsYAML, fileLDGamma: ldGammaYAML + extra})
 }
 
 func loadGamma(t *testing.T, extra string) Project {
@@ -65,7 +68,7 @@ func wantLoadError(t *testing.T, files map[string]string, want ...string) {
 func TestLD15HostsList(t *testing.T) {
 	t.Run("LD-15_first_entry_is_the_home", func(t *testing.T) {
 		p := loadGamma(t, "hosts: [host-b, host-a]\n")
-		if p.Host != "host-b" || !cmp.Equal(p.Hosts, []string{"host-b", "host-a"}) {
+		if p.Host != "host-b" || !cmp.Equal(p.Hosts, []string{hostB, rhHostA}) {
 			t.Errorf("host %q, hosts %v", p.Host, p.Hosts)
 		}
 	})
@@ -73,10 +76,10 @@ func TestLD15HostsList(t *testing.T) {
 		one, _ := mustLoad(t, gammaTree("host: host-a\n"))
 		list, _ := mustLoad(t, gammaTree("hosts: [host-a]\n"))
 		p, _ := one.Project("gamma")
-		if !cmp.Equal(p.Hosts, []string{"host-a"}) {
+		if !cmp.Equal(p.Hosts, []string{rhHostA}) {
 			t.Errorf("hosts = %v", p.Hosts)
 		}
-		list.Dir = one.Dir
+		list.Store = one.Store
 		if d := Diff(one, list); len(d) != 0 {
 			t.Errorf("Diff = %v, want none", d)
 		}
@@ -85,17 +88,17 @@ func TestLD15HostsList(t *testing.T) {
 		name, extra string
 		want        []string
 	}{
-		{"LD-15_host_and_hosts_together", "host: host-a\nhosts: [host-a]\n", []string{"gamma", "/hosts", "host and hosts"}},
-		{"LD-15_neither_host_nor_hosts", "", []string{"gamma", "hosts"}},
-		{"LD-15_empty_list", "hosts: []\n", []string{"gamma", "hosts"}},
-		{"LD-15_duplicate", "hosts: [host-a, host-a]\n", []string{"gamma", "hosts"}},
-		{"LD-15_unknown_host", "hosts: [host-a, host-z]\n", []string{"gamma", "/hosts/1", "host-z", ruleHostKnown}},
-		{"LD-15_remote_rules_for_a_local_home", "hosts: [local, host-a]\nworker_runtime: herdr\n", []string{"gamma", ruleRemoteHostRuntime, "host-a"}},
+		{"LD-15_host_and_hosts_together", "host: host-a\nhosts: [host-a]\n", []string{rhGamma, "/hosts", "host and hosts"}},
+		{"LD-15_neither_host_nor_hosts", "", []string{rhGamma, rhHosts}},
+		{"LD-15_empty_list", "hosts: []\n", []string{rhGamma, rhHosts}},
+		{"LD-15_duplicate", "hosts: [host-a, host-a]\n", []string{rhGamma, rhHosts}},
+		{"LD-15_unknown_host", "hosts: [host-a, host-z]\n", []string{rhGamma, "/hosts/1", "host-z", ruleHostKnown}},
+		{"LD-15_remote_rules_for_a_local_home", "hosts: [local, host-a]\nworker_runtime: herdr\n", []string{rhGamma, ruleRemoteHostRuntime, rhHostA}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			files := gammaTree(tc.extra)
 			if tc.name == "LD-15_remote_rules_for_a_local_home" {
-				files[fileGamma] = strings.Replace(gammaYAML, "worker_runtime: hc\n", "", 1) + tc.extra
+				files[fileLDGamma] = strings.Replace(ldGammaYAML, "worker_runtime: hc\n", "", 1) + tc.extra
 			}
 			wantLoadError(t, files, tc.want...)
 		})
@@ -103,26 +106,26 @@ func TestLD15HostsList(t *testing.T) {
 	t.Run("LD-15_a_second_host_without_worker_keys", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a, host-b]\n")
 		files[fileHosts] = strings.Replace(twoHostsYAML, "    tunnel_port: 7422\n", "", 1)
-		wantLoadError(t, files, "gamma", "host-b", "tunnel_port", ruleRemoteHostKeys)
+		wantLoadError(t, files, rhGamma, hostB, "tunnel_port", ruleRemoteHostKeys)
 	})
 	t.Run("LD-15_an_observe_only_second_host", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a, host-b]\n")
 		files[fileHosts] = twoHostsYAML + "    observe: true\n"
-		wantLoadError(t, files, "gamma", "host-b", ruleHostObserve)
+		wantLoadError(t, files, rhGamma, hostB, ruleHostObserve)
 	})
 	t.Run("LD-15_two_hosts_with_one_mirror_dir", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a, host-b]\n")
 		files[fileHosts] = strings.ReplaceAll(twoHostsYAML, "    labels:", "    mirror_dir: mirrors/shared\n    labels:")
-		wantLoadError(t, files, "gamma", "host-a", "host-b", "mirrors/shared", "give each")
+		wantLoadError(t, files, rhGamma, rhHostA, "host-b", "mirrors/shared", "give each")
 	})
 	t.Run("LD-15_shared_clone_path_across_hosts", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a, host-b]\n")
-		files["projects/delta.yaml"] = gammaYAML + "hosts: [host-a, host-b]\n"
+		files["projects/delta.yaml"] = ldGammaYAML + "hosts: [host-a, host-b]\n"
 		wantLoadError(t, files, ruleRemoteHostPath, "/srv/gamma")
 	})
 	t.Run("LD-15_one_shared_single_host_may_share_a_path", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a]\n")
-		files["projects/delta.yaml"] = gammaYAML + "host: host-a\n"
+		files["projects/delta.yaml"] = ldGammaYAML + "host: host-a\n"
 		mustLoad(t, files)
 	})
 }
@@ -135,9 +138,9 @@ func TestLD15Needs(t *testing.T) {
 		for _, tc := range []struct {
 			labels, own, want []string
 		}{
-			{nil, nil, []string{"docker"}},
-			{[]string{"macos"}, nil, []string{"docker", "os:darwin"}},
-			{[]string{"macos", "cuda"}, []string{"gpu", "docker"}, []string{"arch:arm64", "docker", "gpu", "os:darwin"}},
+			{nil, nil, []string{LabelDocker}},
+			{[]string{"macos"}, nil, []string{LabelDocker, "os:darwin"}},
+			{[]string{"macos", "cuda"}, []string{labelGPU, LabelDocker}, []string{"arch:arm64", LabelDocker, labelGPU, "os:darwin"}},
 		} {
 			if d := cmp.Diff(tc.want, p.TaskNeeds(tc.labels, tc.own)); d != "" {
 				t.Errorf("needs of %v and %v (-want +got):\n%s", tc.labels, tc.own, d)
@@ -153,7 +156,7 @@ func TestLD15Needs(t *testing.T) {
 		files := gammaTree("host: local\nneeds: [browser]\n")
 		files[fileFanin] = faninYAML + "local_labels: [browser]\n"
 		cfg, _ := mustLoad(t, files)
-		if !cmp.Equal(cfg.LocalLabels, []string{"browser"}) || !cmp.Equal(cfg.Hosts["host-a"].Labels, []string{"docker"}) {
+		if !cmp.Equal(cfg.LocalLabels, []string{"browser"}) || !cmp.Equal(cfg.Hosts["host-a"].Labels, []string{LabelDocker}) {
 			t.Errorf("local_labels %v, labels %v", cfg.LocalLabels, cfg.Hosts["host-a"].Labels)
 		}
 	})
@@ -164,15 +167,15 @@ func TestLD15Needs(t *testing.T) {
 		name, extra string
 		want        []string
 	}{
-		{"LD-15_default_need_no_host_has", "hosts: [host-a, host-b]\nneeds: [browser]\n", []string{"gamma", "/needs", "browser", "labels"}},
-		{"LD-15_default_needs_no_one_host_has", "hosts: [host-a, host-b]\nneeds: [docker, gpu]\n", []string{"gamma", "/needs", "gpu"}},
-		{"LD-15_rule_no_host_can_meet", "hosts: [host-a]\nneeds_rules: [{label: cuda, needs: [gpu]}]\n", []string{"gamma", "/needs_rules/0", "gpu"}},
-		{"LD-15_rule_beside_the_default", "hosts: [host-a, host-b]\nneeds: [docker]\nneeds_rules: [{label: cuda, needs: [gpu]}]\n", []string{"gamma", "/needs_rules/0", "gpu"}},
-		{"LD-15_upper_case_need", "host: host-a\nneeds: [Docker]\n", []string{"gamma", "Docker", ruleLabel}},
-		{"LD-15_need_with_a_space", "host: host-a\nneeds: [\"a b\"]\n", []string{"gamma", "a b", ruleLabel}},
-		{"LD-15_too_long_need", "host: host-a\nneeds: [" + strings.Repeat("a", 64) + "]\n", []string{"gamma", ruleLabel}},
-		{"LD-15_rule_without_needs", "host: host-a\nneeds_rules: [{label: x}]\n", []string{"gamma", "needs_rules"}},
-		{"LD-15_rule_with_empty_needs", "host: host-a\nneeds_rules: [{label: x, needs: []}]\n", []string{"gamma", "needs_rules"}},
+		{"LD-15_default_need_no_host_has", "hosts: [host-a, host-b]\nneeds: [browser]\n", []string{rhGamma, "/needs", "browser", "labels"}},
+		{"LD-15_default_needs_no_one_host_has", "hosts: [host-a, host-b]\nneeds: [docker, gpu]\n", []string{rhGamma, "/needs", labelGPU}},
+		{"LD-15_rule_no_host_can_meet", "hosts: [host-a]\nneeds_rules: [{label: cuda, needs: [gpu]}]\n", []string{rhGamma, "/needs_rules/0", "gpu"}},
+		{"LD-15_rule_beside_the_default", "hosts: [host-a, host-b]\nneeds: [docker]\nneeds_rules: [{label: cuda, needs: [gpu]}]\n", []string{rhGamma, "/needs_rules/0", "gpu"}},
+		{"LD-15_upper_case_need", "host: host-a\nneeds: [Docker]\n", []string{rhGamma, "Docker", ruleLabel}},
+		{"LD-15_need_with_a_space", "host: host-a\nneeds: [\"a b\"]\n", []string{rhGamma, "a b", ruleLabel}},
+		{"LD-15_too_long_need", "host: host-a\nneeds: [" + strings.Repeat("a", 64) + "]\n", []string{rhGamma, ruleLabel}},
+		{"LD-15_rule_without_needs", "host: host-a\nneeds_rules: [{label: x}]\n", []string{rhGamma, "needs_rules"}},
+		{"LD-15_rule_with_empty_needs", "host: host-a\nneeds_rules: [{label: x, needs: []}]\n", []string{rhGamma, "needs_rules"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) { wantLoadError(t, gammaTree(tc.extra), tc.want...) })
 	}
@@ -198,7 +201,7 @@ func TestLD15ReloadClasses(t *testing.T) {
 	files[fileFanin] = faninYAML + "local_labels: [docker]\n"
 	files[fileHosts] = strings.Replace(twoHostsYAML, "[docker]", "[docker, browser]", 1)
 	next, _ := mustLoad(t, files)
-	next.Dir = old.Dir
+	next.Store = old.Store
 	got := map[string]Class{}
 	for _, c := range Diff(old, next) {
 		got[c.Key] = c.Class
