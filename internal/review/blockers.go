@@ -217,15 +217,15 @@ func deltaNote(ledger []model.Blocker, since, head string) string {
 	return b.String()
 }
 
-// readBlockers parses the blockers of a comment with verdict and checks them against the blockers the first answer
-// held, none on the first try, and the ledger the review was given.
+// readBlockers parses the blockers of a comment with verdict, settles the blockers the first answer held with them,
+// none on the first try, and checks the result against the ledger the review was given.
 func readBlockers(ctx context.Context, req Request, body string, verdict Verdict, held []model.Blocker) (
 	[]model.Blocker, error) {
 	blockers, err := ParseBlockers(body, verdict == NotReady || openLedger(req.Ledger) || len(held) > 0)
 	if err != nil || blockers == nil {
 		return blockers, err
 	}
-	if blockers, err = settleHeld(ctx, req, held, blockers); err != nil {
+	if blockers, err = settleHeld(ctx, req, verdict, held, blockers); err != nil {
 		return nil, err
 	}
 	return blockers, checkLedger(verdict, blockers, req.Ledger)

@@ -213,6 +213,13 @@ func TestCorrectionRetryKeepsBlockersOC73(t *testing.T) {
 			t.Errorf("log %q does not name the downgraded B7", logs.String())
 		}
 	})
+	t.Run("OC-73_a_downgrade_with_a_new_summary_keeps_the_path", func(t *testing.T) {
+		got, _, err := runReview(t, request(), withBlockers("["+noKind+"]", kindNotReady),
+			withBlockers("["+strings.Replace(minorOf("B7", mustFix, ""), "finding B7", "a typo", 1)+"]", kindReady))
+		if err != nil || got.Verdict != review.Ready {
+			t.Errorf("Review = %+v, %v; want ready", got, err)
+		}
+	})
 	t.Run("OC-73_a_first_answer_cannot_use_the_minor_status", func(t *testing.T) {
 		minor := withBlockers("["+minorOf("B7", mustFix, "")+"]", kindReady)
 		got, _, err := runReview(t, request(), minor, minor)

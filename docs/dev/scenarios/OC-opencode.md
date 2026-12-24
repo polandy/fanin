@@ -595,9 +595,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   fanind. An owner-decision blocker, `fanind-decision-spec` (OC-52), a blocker already in the ledger and a done one need
   no kind.
 - Then: the correction note of any retry names every open blocker of the first answer, those with a kind too, and the
-  second answer must list each again as open. One it omits, sets done or makes a follow-up is `review.ErrUnreadable`
-  and logged, never ready. A blocker without a kind becomes minor only by its own entry with status `minor`; a
-  critical or security one never does.
+  second answer must list each again as open. One it omits, renames, merges, sets done or makes a follow-up is
+  `review.ErrUnreadable` and logged, never ready. The first answer's blockers are the result: the second only supplies
+  a missing kind, every other field stays, and a new blocker is logged and not taken over.
+- Then: a blocker without a kind becomes minor only by its own entry with status `minor` and the same summary or
+  evidence, which no other blocker of the first answer matches as well; a critical or security one never does.
 - Then: a broken test-first order, a feature map without an update and a screenshot URL that answers no image are minor.
   CI, the review of the current head, the guard check, the push guard and the owner's go are unchanged.
 - The shipped `pr-review` skill repeats the rule word for word and has no other blocking rule.

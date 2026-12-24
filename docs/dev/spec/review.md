@@ -86,13 +86,21 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   `critical` or `description` blocker names one as its `impact`. One without a kind, or with an unknown one, makes the
   comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
   a ready one.
-- **The retry keeps the first answer's blockers.** Whatever made the first answer unreadable, its open blockers that
-  make a review not ready are held (`internal/review/retry.go`), those with a kind too: they are logged and the
-  correction note names each. The second answer must list each again under the same ID as an open blocker, a critical
-  one as critical. A held blocker that is left out, `done` or turned into a `follow-up` makes the review
-  `review.ErrUnreadable`, whatever the verdict; the error and the log name it.
+- **The first answer stays the authority.** When an unreadable first answer has an open blocker that makes a review not
+  ready, with a kind or without, its whole blocker list is the result's list (`internal/review/retry.go`). The open
+  ones are logged and given in the correction note. The second answer only supplies a missing kind per ID or a downgrade
+  to minor; summary, evidence, acceptance, class, status, `in_fix_diff`, `rule_quote` and an existing kind stay as
+  first given. A new blocker, or one the first answer had as `done` or `follow-up` and the second as open, is logged
+  and not taken over; a ready verdict next to one is unreadable.
+- **Every held blocker needs an answer.** The second answer lists each under the same ID as an open blocker, a critical
+  one as critical. One that is left out, renamed, merged, `done` or turned into a `follow-up` makes the review
+  `review.ErrUnreadable`, whatever the verdict; the error and the log name it. A blocker whose unknown impact names
+  security takes only the kind `security`. An open ledger blocker the first answer left out is not taken from the
+  second either, so that review is unreadable too.
 - **Downgrade to minor.** Only a held blocker without a kind may become minor, and only by its own entry with
-  `"status": "minor"` (`model.BlockerMinor`). It is logged and taken out of the result, so no ledger holds it. A
+  `"status": "minor"` (`model.BlockerMinor`). The entry must have the summary or the evidence (the path) of the held
+  blocker unchanged and match no other held blocker as well, so two IDs cannot swap their findings; otherwise the
+  review is unreadable. A downgrade is logged and taken out of the result, so no ledger holds it. A
   `critical` blocker, one whose impact names security, one with a kind, an `owner-decision` and one of the stored
   ledger cannot be downgraded. A first answer cannot use the status. A first answer whose blocker block does not
   parse holds nothing.
