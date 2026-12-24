@@ -6,26 +6,26 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// laneColumns are taskColumns plus the lane, which list reads of the current schema add; readTask leaves it out, so
-// a store at an older schema still reads tasks in a transition (SCENARIOS CH-64).
-const laneColumns = taskColumns + `, lane`
+// currentColumns are taskColumns plus the columns only the current schema has, which every task read outside a write
+// adds; readTask leaves them out, so a store at an older schema still writes tasks (SCENARIOS CH-64, LD-14).
+const currentColumns = taskColumns + `, lane, host`
 
-// scanTaskLane scans a row of laneColumns.
-func scanTaskLane(sc scanner) (model.Task, error) {
-	var lane string
-	t, err := scanTask(laneScanner{sc: sc, lane: &lane})
-	t.Lane = lane
+// scanCurrentTask scans a row of currentColumns.
+func scanCurrentTask(sc scanner) (model.Task, error) {
+	var lane, host string
+	t, err := scanTask(moreScanner{sc: sc, more: []any{&lane, &host}})
+	t.Lane, t.Host = lane, host
 	return t, err
 }
 
-// laneScanner scans the lane after the task columns.
-type laneScanner struct {
+// moreScanner scans more after the task columns.
+type moreScanner struct {
 	sc   scanner
-	lane *string
+	more []any
 }
 
-// Scan scans dest, then the lane.
-func (l laneScanner) Scan(dest ...any) error { return l.sc.Scan(append(dest, l.lane)...) }
+// Scan scans dest, then the further columns.
+func (m moreScanner) Scan(dest ...any) error { return m.sc.Scan(append(dest, m.more...)...) }
 
 // createLane writes the lane of a task just created, apart from the insert, so a store at an older schema still
 // creates tasks without one (SCENARIOS CH-64).

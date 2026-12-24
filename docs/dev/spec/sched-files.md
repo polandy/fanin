@@ -314,6 +314,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |
 | `sweep_trees.go` | Removes worktree directories of done or canceled tasks | `sweep_trees_test.go` |
+| `task_host.go` | Answers which host a task and a worktree are on | `task_host_test.go` |
 | `sweep_wip.go` | Deletes the wip branches of ended tasks | `sweep_wip_test.go` |
 
 ## Learning
