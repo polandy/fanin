@@ -17,6 +17,8 @@ import (
 const (
 	kindNotReady = "Not ready"
 	kindReady    = "Ready"
+	// sinceFiles is the file list of a fix push that changes only a file the earlier review named.
+	sinceFiles = "internal/x.go\n"
 )
 
 // openOf is an open blocker of class with the raw JSON impact; an empty impact leaves the field out.
@@ -30,7 +32,7 @@ func openOf(id string, class model.BlockerClass, impact string) string {
 
 // TestBlockingRulePromptOC73 covers SCENARIOS OC-73: every reviewer reads the one rule and that it wins.
 func TestBlockingRulePromptOC73(t *testing.T) {
-	pr := forge.PR{Number: 7, HeadSHA: "abc", HeadBranch: "feat/x", BaseBranch: "main"}
+	pr := forge.PR{Number: 7, HeadSHA: "0a1b2c3", HeadBranch: "fix/rule", BaseBranch: "main"}
 	prompts := map[string]string{"claude": review.Prompt("/pr-review", pr), "opencode": review.OCPrompt(pr, "d")}
 	for name, p := range prompts {
 		t.Run("OC-73_the_"+name+"_prompt_carries_the_rule_once", func(t *testing.T) {
@@ -175,7 +177,7 @@ func TestMinorSectionsOC73(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(sinceAncestorArgv, testutil.Reply{})
-		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: "internal/x.go\n"})
+		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		scriptRun(rr)
 		f := notReadyParent(forge.StatusFailure)
 		if _, err := newSetup(rr, f).reviewer().Review(t.Context(), sinceRequest()); err != nil {

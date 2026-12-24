@@ -30,9 +30,10 @@ func TestBlockingRuleOC73(t *testing.T) {
 		}
 	})
 	t.Run("OC-73_the_rule_wins_over_the_project_texts", func(t *testing.T) {
+		wins := prompt.BlockingRuleWins
 		for _, want := range []string{"wins", "review skill", "CLAUDE.md", "minor"} {
-			if !strings.Contains(prompt.BlockingRuleWins, want) {
-				t.Errorf("the precedence lacks %q: %s", want, prompt.BlockingRuleWins)
+			if !strings.Contains(wins, want) {
+				t.Errorf("the precedence lacks %q: %s", want, wins)
 			}
 		}
 	})
