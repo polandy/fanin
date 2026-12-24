@@ -107,10 +107,10 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`FX`](scenarios/FX-fix-admission.md): Fix admission
 - [`LR`](scenarios/LR-learning-loop.md): Learning loop
 - [`RH`](scenarios/RH-remote-hosts.md): Remote hosts
+- [`LD`](scenarios/LD-load-placement.md): Load-aware placement
 
 ## Adding a scenario
 
 - A new scenario goes into the file of its area, with the next free number of that prefix. Never renumber or reuse an ID.
 - A new area gets a new file `scenarios/<PREFIX>-<area>.md` that starts with a `## Title` heading, and one line in the list above.
 - Every ID is defined once across all files (`make scenario-check` fails on a duplicate) and needs a test that cites it.
-- [`LD`](scenarios/LD-load-placement.md): Load-aware placement

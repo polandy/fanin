@@ -2,3 +2,4 @@
 hosts:
   host-a:
     address: host-a.example.com
+    # labels: [docker, gpu]   # what the host offers; os: and arch: are reserved, not measured yet

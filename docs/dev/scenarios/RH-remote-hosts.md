@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -168,8 +168,9 @@ and `git` on PATH in the integration tests.
 
 **RH-29**
 - `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, the protocol number, `fanin_path`, `workdir`,
-  `hc machine ls` or the tunnel, each with its fix.
-- Source: —. Test: —. Mark: CHANGES (new).
+  `hc machine ls`, the tunnel, a missing worker login or a missing mirror of a project that lists the host, each with
+  its fix. `fanind` keeps a tunnel to every listed host.
+- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
 
 **RH-30**
 - `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.

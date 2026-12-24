@@ -54,8 +54,8 @@ type snapFacts struct {
 	states   map[model.TaskID]model.Event
 	suspects map[model.TaskID][]string
 	triages  map[model.TaskID]model.Event
-	// gateStarts is the newest gate_started event of each open task.
-	gateStarts map[model.TaskID]model.Event
+	// gateStarts and goes are the newest gate_started and owner_go event of each open task.
+	gateStarts, goes map[model.TaskID]model.Event
 	// fixBlocked and fixAdmitted are the newest fix_blocked and fix_admitted event of each open lane task.
 	fixBlocked, fixAdmitted map[model.TaskID]model.Event
 	// laneOccupants are the recorded fix lane occupants of each project (SCENARIOS FX-4).
@@ -155,8 +155,8 @@ func (s *Server) readFacts(ctx context.Context, window time.Duration) (snapFacts
 	if err = readParkFacts(ctx, src, ids, &f); err != nil {
 		return f, err
 	}
-	if f.gateStarts, err = src.LatestEventsOf(ctx, model.EventGateStarted, ids); err != nil {
-		return f, fmt.Errorf("read the gate starts of the open tasks: %w", err)
+	if err = readGateEvents(ctx, src, ids, &f); err != nil {
+		return f, err
 	}
 	if f.triages, err = src.LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
 		return f, fmt.Errorf("read the triages of the open tasks: %w", err)
@@ -227,7 +227,7 @@ func (s *Server) taskSection(ctx context.Context, snap *wire.Snapshot, f snapFac
 		dto.Prompt = ""
 		s.resolveAfter(ctx, t, &dto)
 		if ev, ok := f.verdicts[t.ID]; ok && !s.staleVerdict(ev, f.gateStarts[t.ID]) {
-			if reason := s.applyVerdict(ctx, t, &dto, ev); reason != "" {
+			if reason := s.applyVerdict(ctx, t, &dto, ev, f.goes[t.ID]); reason != "" {
 				idx.unparsed[dto.ID] = reason
 			}
 		}
