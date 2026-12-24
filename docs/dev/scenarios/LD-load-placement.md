@@ -153,9 +153,9 @@ The order in which projects that wait for one host are served ([`spec/placement.
 - Given: a project with two hosts in its list, one of which has a `host_paths` entry with its own clone and worktree
   dir.
 - Then: a task works below the paths of its host, a host without an entry below the project's own. What fanind reads for
-  itself takes the entry of `local`, else the project's own. An entry of a host that is not listed, a relative path and
+  itself, `instructions_file` included, takes the entry of `local`, else the project's own. An entry of a host that is not listed, a relative path and
   a clone another project has on another host are refused; a change of an entry needs a restart. On one host an entry
   gives no two projects the same clone, a clone or worktree dir inside the other's clone, or the same worktree names; a
   shared worktree dir with two clone names loads, and so does every pair without `host_paths` that loaded before.
-- Source: —. Test: `internal/config` `TestLD21HostPaths`, `TestLD21NoTwoProjectsShareTheDirsOfAHost`, `internal/sched` `TestLD21EachTaskWorksBelowItsHostsClone`,
+- Source: —. Test: `internal/config` `TestLD21HostPaths`, `TestLD21NoTwoProjectsShareTheDirsOfAHost`, `internal/sched` `TestLD21EachTaskWorksBelowItsHostsClone`, `TestLD21TheInstructionsFileIsReadInTheControlHostsClone`,
   `cmd/fanind` `TestLD21FanindReadsTheControlHostsClone`. Mark: CHANGES (new).
