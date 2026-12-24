@@ -70,6 +70,8 @@ type RunSpec struct {
 	Branch string
 	// Adopt says Branch is an existing pushed branch the run continues, not a new one.
 	Adopt bool
+	// From, when set, is the commit of origin/<FromBranch> a new Branch starts at in place of the base (SCENARIOS CH-81).
+	From, FromBranch string
 	// Agent is the slot's agent name; it carries no lane name (concept C-SLOTS).
 	Agent string
 	// Title is the task's short title for the session name; empty leaves it out.

@@ -58,8 +58,7 @@ func TestAssess(t *testing.T) {
 		{"SF-25_improvement_is_ok", MeasureCycleP50, val(500, 30), val(1000, 30), StatusOK, false},
 		{"SF-25_higher_is_better_for_ratios", MeasureFirstReview, val(0.7, 30), val(0.95, 30), StatusRegressed, true},
 		{"SF-25_previous_below_min_sample_is_not_compared", MeasureFirstReview, val(0.7, 30), val(0.95, 5), StatusOK, false},
-		{"SF-25_previous_zero_is_not_compared", MeasureRunsPerMerge, val(2, 30), val(0, 30), StatusOK, false},
-		{"SF-25_no_target_regresses_by_direction", MeasureMerged, val(30, 30), val(60, 30), StatusRegressed, true},
+		{"SF-25_previous_zero_is_not_compared", MeasureCIRed, val(0.05, 30), val(0, 30), StatusOK, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -83,6 +82,47 @@ func TestAssess(t *testing.T) {
 	t.Run("SF-25_a_measure_without_a_target_carries_none", func(t *testing.T) {
 		if got := tg.Assess(MeasureMerged, val(30, 30), val(30, 30)); got.Target != nil {
 			t.Errorf("target = %+v, want nil", got.Target)
+		}
+	})
+}
+
+// TestAssessWithoutBound: see SCENARIOS SF-72.
+func TestAssessWithoutBound(t *testing.T) {
+	tg := DefaultTargets()
+
+	t.Run("SF-72_no_bound_is_not_judged", func(t *testing.T) {
+		judged := 0
+		for _, m := range Measures {
+			if _, ok := tg.Bounds[m]; ok {
+				continue
+			}
+			judged++
+			// a previous value that makes cur worse in the measure's bad direction
+			prev := val(100+100*m.badSign()*-0.5, 50)
+			got := tg.Assess(m, val(100, 50), prev)
+			if got.Status != StatusNotJudged || got.Regressed || got.Target != nil || got.Change == nil {
+				t.Errorf("%s: Assess = %+v, want not_judged, not regressed, with a change", m, got)
+			}
+		}
+		if judged == 0 {
+			t.Fatal("every measure has a default bound, the table is empty")
+		}
+	})
+
+	t.Run("SF-72_merged_is_never_regressed", func(t *testing.T) {
+		for _, cur := range []Value{{}, val(1, 1), val(30, 30), val(0, 30)} {
+			got := tg.Assess(MeasureMerged, cur, val(60, 30))
+			if got.Status != StatusNotJudged || got.Regressed {
+				t.Errorf("Assess(merged, %+v) = %s regressed=%v, want not_judged", cur, got.Status, got.Regressed)
+			}
+		}
+	})
+
+	t.Run("SF-72_bounded_measures_unchanged", func(t *testing.T) {
+		for m := range tg.Bounds {
+			if got := tg.Assess(m, val(100, 50), val(100, 50)); got.Status == StatusNotJudged {
+				t.Errorf("%s has a bound and is not judged", m)
+			}
 		}
 	})
 }
