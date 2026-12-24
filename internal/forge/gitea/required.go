@@ -2,6 +2,9 @@ package gitea
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"path"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -47,3 +50,26 @@ func (c *Client) RequiredContexts(ctx context.Context, repo, branch string) ([]s
 }
 
 var _ forge.RequiredContexts = (*Client)(nil)
+
+// BranchProtected reads the protected flag of branch (SCENARIOS RH-24).
+func (c *Client) BranchProtected(ctx context.Context, repo, branch string) (bool, error) {
+	base, err := repoPath(repo)
+	if err != nil {
+		return false, err
+	}
+	var b struct {
+		Protected *bool `json:"protected"`
+	}
+	err = c.do(ctx, call{method: http.MethodGet, path: base + "/branches/" + refPath(branch), out: &b})
+	switch {
+	case errors.Is(err, forge.ErrNotFound):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("protection of %s %s: %w", repo, branch, err)
+	case b.Protected == nil:
+		return false, fmt.Errorf("%w: protection of %s %s: no protected flag", forge.ErrUnreadable, repo, branch)
+	}
+	return *b.Protected, nil
+}
+
+var _ forge.BranchProtection = (*Client)(nil)

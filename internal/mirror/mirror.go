@@ -13,11 +13,14 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
+	"github.com/polandy/fanin/internal/worktree"
 )
 
 // The git words and ref prefixes of a feed.
 const (
 	gitProgram   = "git"
+	probeProgram = "true"
 	quietFlag    = "--quiet"
 	remoteName   = "origin"
 	headsPrefix  = "refs/heads/"
@@ -27,6 +30,8 @@ const (
 	// MirrorSuffix names a project's bare repo under the mirror directory.
 	MirrorSuffix = ".git"
 	dirPerm      = 0o700
+	// lsRemoteMissing is the exit code of `git ls-remote --exit-code` for a ref that does not exist.
+	lsRemoteMissing = 2
 )
 
 var (
@@ -74,7 +79,8 @@ func Path(state string, h config.Host, project string) string {
 
 // Feed fetches origin's base and each branch into the mirror, then pushes those refs to refs/remotes/origin/ of
 // p's clone on its host, never to refs/heads. A step that fails is an error wrapping ErrFeed (and
-// sshexec.ErrHostUnreachable when the host is down); nothing is prepared after it (RH-8, RH-10).
+// sshexec.ErrHostUnreachable when the host is down); nothing is prepared after it (RH-8, RH-10). A branch origin
+// lacks is worktree.ErrBranchMissing too (SP-41).
 func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branches ...string) error {
 	names := append([]string{base}, branches...)
 	for _, n := range names {
@@ -106,15 +112,49 @@ func (f *Feeder) Feed(ctx context.Context, p config.Project, base string, branch
 		push = append(push, "+"+remotePrefix+n+":"+remotePrefix+n)
 	}
 	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: fetch, Timeout: runtime.GitLimit("fetch")}); err != nil {
+		gone, askErr := f.missing(ctx, dir, branches, err)
+		if askErr != nil {
+			return fmt.Errorf("%w: project %s: ask origin for its branches: %w; the fetch into %s failed: %w", ErrFeed,
+				p.Name, askErr, dir, err)
+		}
+		if gone != "" {
+			return fmt.Errorf("%w: %w: project %s: origin has no branch %s: %w; fix: push it", ErrFeed,
+				worktree.ErrBranchMissing, p.Name, gone, err)
+		}
 		return fmt.Errorf("%w: project %s: fetch origin into %s: %w; fix: check the control host's git credential", ErrFeed,
 			p.Name, dir, err)
 	}
 	if _, err := f.Local.Run(ctx, runtime.Cmd{Argv: push, Timeout: runtime.GitLimit("push"),
 		Env: []string{EnvSSHCommand + "=" + host.SSHCommand}}); err != nil {
+		// git hides ssh's exit code, so ask the host runner whether the host still answers (RH-10).
+		if _, probeErr := host.Runner.Run(ctx, runtime.Cmd{Argv: []string{probeProgram}, Timeout: runtime.ToolTimeout}); errors.Is(probeErr, sshexec.ErrHostUnreachable) {
+			err = errors.Join(probeErr, err)
+		}
 		return fmt.Errorf("%w: project %s: push the base to host %s (%s): %w; fix: check the host's ssh access and clone path", ErrFeed,
 			p.Name, host.Name, host.Address, err)
 	}
 	return nil
+}
+
+// missing is the first of branches origin says it does not have after the fetch failed with fetchErr, else "". Only
+// that answer counts: after a network error nothing is asked, one while asking is returned, and any other failure to
+// ask is no answer (SP-41).
+func (f *Feeder) missing(ctx context.Context, dir string, branches []string, fetchErr error) (string, error) {
+	if runtime.IsNetworkError(fetchErr) {
+		return "", nil
+	}
+	for _, b := range branches {
+		_, err := f.Local.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "-C", dir, "ls-remote", "--exit-code",
+			remoteName, headsPrefix + b}, Timeout: runtime.GitLimit("ls-remote")})
+		var exit *runtime.ExitError
+		if errors.As(err, &exit) && exit.Code == lsRemoteMissing {
+			return b, nil
+		}
+		if runtime.IsNetworkError(err) {
+			return "", err
+		}
+	}
+	return "", nil
 }
 
 // ensure makes the bare mirror at dir: an existing one stays, a missing one is cloned from the origin URL.

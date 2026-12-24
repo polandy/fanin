@@ -108,3 +108,34 @@ func TestRequiredChecksInterrupted(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS RH-24
+func TestBranchProtectedRH24(t *testing.T) {
+	argv := []string{"gh", api, "repos/" + repo + "/branches/feat/a%23b"}
+	for _, tc := range []struct {
+		name    string
+		reply   testutil.Reply
+		want    bool
+		wantErr bool
+	}{
+		{"protected", testutil.Reply{Stdout: `{"name":"x","protected":true}`}, true, false},
+		{"not protected", testutil.Reply{Stdout: `{"name":"x","protected":false}`}, false, false},
+		{"not on the forge yet", testutil.Reply{ExitCode: 1, Stderr: "gh: Branch not found (HTTP 404)"}, false, false},
+		{"refused", testutil.Reply{ExitCode: 1, Stderr: "gh: Resource not accessible (HTTP 403)"}, false, true},
+		{"unreadable", testutil.Reply{Stdout: `{"broken"`}, false, true},
+		{"no protected field", testutil.Reply{Stdout: `{}`}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(argv, tc.reply)
+			got, err := c.BranchProtected(context.Background(), repo, "feat/a#b")
+			if got != tc.want || (err != nil) != tc.wantErr {
+				t.Errorf("BranchProtected = %v, %v", got, err)
+			}
+		})
+	}
+	c, _ := newClient(t)
+	if _, err := c.BranchProtected(context.Background(), "bad", "x"); !errors.Is(err, forge.ErrInvalidRequest) {
+		t.Errorf("bad repo = %v, want ErrInvalidRequest", err)
+	}
+}

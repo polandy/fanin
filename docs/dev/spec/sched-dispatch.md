@@ -23,6 +23,12 @@ A task with `branch` continues that pushed branch (SP-17): its tree has the usua
 checks out `origin/<branch>` (after `ls-remote` proves it exists) instead of branching from the base. A local branch
 without a worktree that equals `origin/<branch>` is checked out at the path as is; a diverging one is `ErrBranchExists`.
 
+A branch origin lacks is `ErrBranchMissing` (SP-41). For a task without `pr`, `startFresh` releases the task's claim on
+the local branch of that name, so the reaper never deletes it, then in one transaction ends the run failed, clears the
+task's `branch` and queues the task again; the detail of both state events is `branch missing on origin: <branch>; ...`.
+The next dispatch starts on a new branch from the base, without a handover until a worker has started (`startsFresh`).
+A task with `pr` fails with the reason and keeps its branch, and so does any task whose branch origin did not answer for.
+
 When another worktree has the branch checked out, `Prepare` returns `*worktree.HeldError` (an `ErrInUse`) naming
 that holder (SP-19). The scheduler looks for the task of the project, other than the spawning one, with a run whose
 worktree is the holder. Only a `done`, `canceled` or `failed` holder is released: `Worktrees.Release` refuses a dirty tree
@@ -74,7 +80,7 @@ forge that is not GitHub or of a shape other than PR (SP-9). An opencode spec ca
 project's base. A started worker that cannot be
 recorded is logged as having unknown status and keeps its slot: no second worker is started.
 
-A `git fetch` that fails on the network while preparing the worktree (`runtime.IsNetworkError`: DNS, refused, timed out, unreachable, git's net timeout) ends the run failed (`git network down: ...`) and keeps the task queued behind a `spawn_retry` timer: 60 s doubling, capped at `gate.NetworkBackoffMax`, no stuck budget spent. After `gate.network_outage` the spawn fails as SP-8 with a retryable stuck question, `resume` recommended; other git errors fail at once (SP-32). The outage start is kept in memory, so a restart begins the bound again.
+A `git fetch` or `git ls-remote` that fails on the network while preparing the worktree (`runtime.IsNetworkError`: DNS, refused, timed out, unreachable, git's net timeout) ends the run failed (`git network down: ...`) and keeps the task queued behind a `spawn_retry` timer: 60 s doubling, capped at `gate.NetworkBackoffMax`, no stuck budget spent. After `gate.network_outage` the spawn fails as SP-8 with a retryable stuck question, `resume` recommended; other git errors fail at once (SP-32). The outage start is kept in memory, so a restart begins the bound again.
 
 ## Model quota (GH-64 to GH-70)
 

@@ -71,6 +71,7 @@ func remoteFiles(t *testing.T, h *fakeHost) (Files, config.Project) {
 
 func remoteRun() model.Run { return model.Run{ID: testRunIDRem, Token: testToken} }
 
+// see SCENARIOS RH-11
 func TestRH11RemoteRunFilesAreWrittenOverTheHostRunner(t *testing.T) {
 	h := &fakeHost{}
 	f, p := remoteFiles(t, h)
@@ -96,6 +97,7 @@ func TestRH11RemoteRunFilesAreWrittenOverTheHostRunner(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-11
 func TestRH11RemoteRunKeepsALocalCopyForLiveAndClosed(t *testing.T) {
 	h := &fakeHost{}
 	f, p := remoteFiles(t, h)
@@ -119,6 +121,7 @@ func TestRH11RemoteRunKeepsALocalCopyForLiveAndClosed(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-12
 func TestRH12RemoteMCPConfigNamesFaninPathAndTunnelURL(t *testing.T) {
 	h := &fakeHost{}
 	f, p := remoteFiles(t, h)
@@ -160,6 +163,7 @@ func TestRH12RemoteMCPConfigNamesFaninPathAndTunnelURL(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-21
 func TestRH21RemoteSettingsDenyPushAndGhLocalUnchanged(t *testing.T) {
 	remoteDeny := []string{"Bash(git push *)", "Bash(gh *)", "Bash(git remote *)"}
 	h := &fakeHost{}
@@ -188,6 +192,7 @@ func TestRH21RemoteSettingsDenyPushAndGhLocalUnchanged(t *testing.T) {
 
 var errUnreachable = errors.New("fake: " + sshexec.ErrHostUnreachable.Error())
 
+// see SCENARIOS RH-11
 func TestRH11UnreachableHostFailsPrepareAndLeavesNoLocalRun(t *testing.T) {
 	cases := []struct {
 		name string
@@ -210,6 +215,7 @@ func TestRH11UnreachableHostFailsPrepareAndLeavesNoLocalRun(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-11
 func TestRH11UnknownRemoteHostFailsClosed(t *testing.T) {
 	f := Files{Dir: t.TempDir(), DaemonURL: testDaemonURL}
 	_, err := f.Prepare(t.Context(), config.Project{Name: "p", Host: "nowhere"}, remoteRun(), nil)
@@ -218,6 +224,7 @@ func TestRH11UnknownRemoteHostFailsClosed(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-11
 func TestRH11SkillDirIsCopiedToTheHostAsTar(t *testing.T) {
 	local := t.TempDir()
 	skill := filepath.Join(local, ".claude", "skills", "x")
@@ -273,6 +280,7 @@ func TestRH11SkillCopyFailures(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-21
 func TestRH21RemotePromptPointsAtFaninPush(t *testing.T) {
 	if !strings.Contains(RemotePromptNote, PushToolName) || PushToolName != "fanin_push" {
 		t.Errorf("RH-21: note %q does not name %q", RemotePromptNote, PushToolName)

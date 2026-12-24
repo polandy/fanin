@@ -342,7 +342,7 @@ func (t tree) build() (Config, error) {
 	}
 	for name, h := range hosts.Hosts {
 		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
-			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name)}
+			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name), ControlMaster: h.ControlMaster}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	for name, k := range kinds.Kinds {

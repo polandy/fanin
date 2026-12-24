@@ -15,6 +15,7 @@ import (
 
 const remoteFanin = "/bin/fanin"
 
+// see SCENARIOS RH-13
 func TestRH13TunnelHostsOnePerWorkerHost(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
@@ -38,11 +39,34 @@ func TestRH13TunnelHostsOnePerWorkerHost(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-13
 func TestRH13StartTunnelsWithoutWorkerHostsStops(t *testing.T) {
 	d := deps{clock: clock.NewManual(time.Unix(0, 0))}
 	s := startTunnels(context.Background(), config.Config{}, "127.0.0.1:7420", slog.New(slog.DiscardHandler), d)
 	s.Stop()
 	if _, ok := s.State("w1"); ok {
 		t.Fatal("a tunnel without a worker host")
+	}
+}
+
+// see SCENARIOS RH-3
+func TestControlPathFollowsTheHostKeyRH3(t *testing.T) {
+	cfg := config.Config{
+		Store: "/srv/fanin/fanin.db",
+		Hosts: map[string]config.Host{
+			"w1": {Name: "w1", Address: "a.example.org", TunnelPort: 7421, ControlMaster: true},
+			"w2": {Name: "w2", Address: "b.example.org", TunnelPort: 7422},
+		},
+		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}, {Name: "b", Loop: config.LoopFanin, Host: "w2"}},
+	}
+	sock := "/srv/fanin/state/ssh/w1.sock"
+	got := tunnelHosts(cfg)
+	if len(got) != 2 || got[0].ControlPath != sock || got[1].ControlPath != "" {
+		t.Errorf("tunnel hosts = %+v, want %s for w1 only", got, sock)
+	}
+	for name, want := range map[string]string{"w1": sock, "w2": ""} {
+		if got := controlPath(cfg, cfg.Hosts[name]); got != want {
+			t.Errorf("controlPath(%s) = %q, want %q", name, got, want)
+		}
 	}
 }

@@ -414,10 +414,12 @@ and answer 410.
   The MCP tools cannot accept warnings: complete the text and send `allowed_paths`, or use the CLI.
 - `--branch B` (with `--pr N`) makes the task continue the pushed branch `B` instead of starting a new one: the
   worker works on `origin/B` in its own worktree and its PR must be `N` and head `B`. `--pr` needs `--branch`; a
-  branch that another worktree has checked out, one origin lacks, the base branch, `--worker opencode` and
+  branch that another worktree has checked out, one origin lacks (with `--pr`), the base branch, `--worker opencode` and
   `--branch` on an analysis or a plan are refused. When the worktree of a `done` or `canceled` task still has `B`
   checked out, fanind removes that worktree and its local branch first, if it is clean and origin has its commits;
   otherwise the spawn fails and names the worktree to commit, push or remove. A `failed` task keeps its worktree.
+  Without `--pr`, a `B` that origin no longer has when the task starts is dropped: the task starts on a new branch from
+  the base branch, and its events name the missing one. A network error while asking origin is retried and keeps `B`.
 - `--allow` limits the files the task's PR may change: a repo-relative path (`internal/gate/` for a directory),
   or a glob (`*` within a directory, `**` across directories), at most 20. A bracket in a segment is a
   character class (`[id]` matches `i` or `d`), so a SvelteKit or Next folder is written `\[id\]`; `task add` refuses an
@@ -1211,8 +1213,8 @@ for each run; without them the command refuses to start and names the missing va
   on a worker pushing an assets branch. The URLs pin the assets commit. GitHub forges only; fanin never deletes
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
-  branch without force and opens or reuses its PR. Another branch, the base, `main` or `master` is refused, and a
-  failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
+  branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
+  protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
   merge check (local projects only), the scope check and the verify steps. The run's worktree must have the branch
   checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
