@@ -95,6 +95,19 @@ func (c *crossRig) merge(id model.TaskID) {
 	})
 }
 
+// archive moves every finished task out of the live store and asserts it moved want of them.
+func (c *crossRig) archive(want int) {
+	c.t.Helper()
+	if _, err := c.st.UpdateStats(context.Background()); err != nil {
+		c.t.Fatalf("UpdateStats: %v", err)
+	}
+	got, err := c.st.ArchiveTasks(context.Background(), store.ArchiveBatch{Before: c.clk.Now().Add(time.Second),
+		Limit: store.ArchiveBatchTasks, Files: archive.Dir{Path: c.t.TempDir()}})
+	if err != nil || got.Tasks != want {
+		c.t.Fatalf("ArchiveTasks = %+v, %v; want %d archived", got, err, want)
+	}
+}
+
 func (c *crossRig) ready(ids ...model.TaskID) []model.TaskID {
 	c.t.Helper()
 	var tasks []model.Task
@@ -196,14 +209,7 @@ func TestXP_7_verified_is_refused_when_it_can_never_be_met(t *testing.T) {
 	planTask := c.add(TaskRequest{Project: xFanin, Plan: "split the store"})
 	old := c.add(TaskRequest{Project: xFanin, Task: "old change"})
 	c.merge(old.ID)
-	if _, err := c.st.UpdateStats(context.Background()); err != nil {
-		t.Fatalf("UpdateStats: %v", err)
-	}
-	got, err := c.st.ArchiveTasks(context.Background(), store.ArchiveBatch{Before: c.clk.Now().Add(time.Second),
-		Limit: store.ArchiveBatchTasks, Files: archive.Dir{Path: t.TempDir()}})
-	if err != nil || got.Tasks != 1 {
-		t.Fatalf("ArchiveTasks = %+v, %v; want %s archived", got, err, old.ID)
-	}
+	c.archive(1)
 
 	cases := []struct {
 		name, same, why string
@@ -223,5 +229,49 @@ func TestXP_7_verified_is_refused_when_it_can_never_be_met(t *testing.T) {
 				c.add(waits(project, tc.on, false))
 			}
 		})
+	}
+}
+
+// see SCENARIOS XP-7b
+func TestXP_7b_a_wait_that_ends_in_an_archived_canceled_task_is_refused(t *testing.T) {
+	c := newCross(t)
+	alone := c.add(TaskRequest{Project: xFanin, Task: "dropped change"})
+	first := c.add(TaskRequest{Project: xFanin, Task: "first try"})
+	second := c.add(TaskRequest{Project: xFanin, Task: "second try"})
+	replaced := c.add(TaskRequest{Project: xFanin, Task: "replaced change"})
+	done := c.add(TaskRequest{Project: xFanin, Task: "the replacement"})
+	c.merge(done.ID)
+	c.tx(func(ctx context.Context, tx *store.Tx) error {
+		for _, id := range []model.TaskID{alone.ID, first.ID, second.ID, replaced.ID} {
+			if err := tx.SetTaskState(ctx, id, model.TaskCanceled, ""); err != nil {
+				return err
+			}
+		}
+		if err := tx.SetTaskSupersededBy(ctx, first.ID, second.ID); err != nil {
+			return err
+		}
+		return tx.SetTaskSupersededBy(ctx, replaced.ID, done.ID)
+	})
+	c.archive(5)
+
+	for name, tc := range map[string]struct{ on, end model.TaskID }{
+		"no replacement":          {alone.ID, alone.ID},
+		"replacement is canceled": {first.ID, second.ID},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := &crossRig{t: t, svc: c.svc, st: c.st, clk: c.clk}
+			want := string(tc.end) + " was canceled, has no replacement and is archived, so this wait is never met. " +
+				"Drop " + string(tc.on) + " from after."
+			for _, project := range []string{xFanin, xQuill} {
+				for _, verified := range []bool{false, true} {
+					c.refused(waits(project, tc.on, verified), want)
+				}
+			}
+		})
+	}
+	// The positive signal: a canceled task with a done replacement is waited for.
+	got := c.add(waits(xQuill, replaced.ID, false))
+	if ready := c.ready(got.ID); !slices.Equal(ready, []model.TaskID{got.ID}) {
+		t.Errorf("ready = %v; want %s", ready, got.ID)
 	}
 }
