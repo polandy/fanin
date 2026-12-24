@@ -324,3 +324,77 @@ func TestXP_19c_a_wait_without_an_end_leaves_the_other_waits_explained(t *testin
 		t.Errorf("q1 waiting = %+v, want the wait on gone", w)
 	}
 }
+
+// see SCENARIOS XP-19
+func TestXP_19_a_plain_waiter_keeps_the_hook_outcome_of_a_verified_one(t *testing.T) {
+	e := crossEnv(t)
+	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+		if err := crossTask(ctx, tx, "f1", crossFanin, model.TaskDone); err != nil {
+			return err
+		}
+		for _, typ := range []model.EventType{model.EventMerged, model.EventHookFailed} {
+			if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: crossFanin, TaskID: "f1"}); err != nil {
+				return err
+			}
+		}
+		// q0 holds quill's only slot, so the pass starts nothing although q2's wait is met.
+		if err := crossTask(ctx, tx, "q0", crossQuill, model.TaskRunning); err != nil {
+			return err
+		}
+		if err := tx.CreateRun(ctx, model.Run{ID: "q0-1", TaskID: "q0", Number: 1, Slot: 1,
+			State: model.RunWorking, Branch: "feat/q0"}); err != nil {
+			return err
+		}
+		if err := crossTask(ctx, tx, "q1", crossQuill, model.TaskQueued); err != nil {
+			return err
+		}
+		if err := tx.SetTaskAfterLevels(ctx, "q1", []model.TaskID{"f1"}, []model.TaskID{"f1"}); err != nil {
+			return err
+		}
+		return crossTask(ctx, tx, "q2", crossQuill, model.TaskQueued, "f1")
+	})
+	got := waitingOf(t, snapshot(t, e), "q1")
+	want := schedulerWaits(t, e)["q1"]
+	const text = "waits for f1 in fanin: merged, but its check after the merge failed"
+	if want.Text != text || got == nil || got.Text != text {
+		t.Errorf("q1 waiting = %+v, scheduler %+v; want text %q", got, want, text)
+	}
+}
+
+// see SCENARIOS XP-19c
+func TestXP_19c_a_wait_without_an_end_behind_the_other_projects_task_does_not_fail_the_snapshot(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		loop bool
+	}{
+		{name: "a_missing_task"},
+		{name: "a_supersede_loop", loop: true},
+	} {
+		t.Run("XP-19c_"+c.name, func(t *testing.T) {
+			e := crossEnv(t)
+			e.tx(t, func(ctx context.Context, tx *store.Tx) error {
+				if c.loop {
+					for _, id := range []model.TaskID{missingTask, "f0"} {
+						if err := crossTask(ctx, tx, id, crossFanin, model.TaskCanceled); err != nil {
+							return err
+						}
+					}
+					if err := tx.SetTaskSupersededBy(ctx, missingTask, "f0"); err != nil {
+						return err
+					}
+					if err := tx.SetTaskSupersededBy(ctx, "f0", missingTask); err != nil {
+						return err
+					}
+				}
+				if err := crossTask(ctx, tx, "f1", crossFanin, model.TaskQueued, missingTask); err != nil {
+					return err
+				}
+				return crossTask(ctx, tx, "q1", crossQuill, model.TaskQueued, "f1")
+			})
+			const text = "waits for f1 in fanin: in the queue"
+			if w := waitingOf(t, snapshot(t, e), "q1"); w == nil || w.Text != text || w.Root != "f1" {
+				t.Errorf("q1 waiting = %+v, want root f1, text %q", w, text)
+			}
+		})
+	}
+}
