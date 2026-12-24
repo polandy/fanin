@@ -1491,7 +1491,7 @@ type ProjectInfo struct {
 	// Serial Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial *bool `json:"serial,omitempty"`
 
-	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
+	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).
 	SerialParallel *string `json:"serial_parallel,omitempty"`
 
 	// SharedPaths SharedPaths are scope_shared_paths: no overlap of two tasks' allowed_paths (SCENARIOS SC-34).
