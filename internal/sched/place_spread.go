@@ -32,8 +32,12 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 	}
 	at := Placement{Candidates: make([]Candidate, 0, len(names))}
 	var allowed []string
+	home := sp.homeMirror(p, names[0])
 	for _, name := range names {
 		why := sp.refused(p, task, name)
+		if why.Kind == "" && name != names[0] {
+			why = home
+		}
 		if why.Kind == "" {
 			allowed = append(allowed, name)
 		}
@@ -84,7 +88,7 @@ func (sp spread) refused(p config.Project, task model.Task, host string) PlaceRe
 	if host == config.HostLocal {
 		return PlaceReason{}
 	}
-	if task.WorkerKind == intake.KindOpencode {
+	if kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind)); kind == intake.KindOpencode {
 		return PlaceReason{Kind: PlaceWorkerKind,
 			Text: fmt.Sprintf("host %s runs no %s worker", host, intake.KindOpencode)}
 	}
@@ -92,6 +96,18 @@ func (sp spread) refused(p config.Project, task model.Task, host string) PlaceRe
 		if err := d.HostMirror(p, host); err != nil {
 			return PlaceReason{Kind: PlaceNoMirror, Text: fmt.Sprintf("host %s: %v", host, err)}
 		}
+	}
+	return PlaceReason{}
+}
+
+// homeMirror is why no host of p takes a new task while the mirror of its first host is missing: fanind reads the
+// project through it (forge, review, picker), wherever the task runs. The zero reason with a mirror or a local home.
+func (sp spread) homeMirror(p config.Project, home string) PlaceReason {
+	if home == config.HostLocal || sp.s.d.HostMirror == nil {
+		return PlaceReason{}
+	}
+	if err := sp.s.d.HostMirror(p, home); err != nil {
+		return PlaceReason{Kind: PlaceNoMirror, Text: fmt.Sprintf("the project's first host %s: %v", home, err)}
 	}
 	return PlaceReason{}
 }
