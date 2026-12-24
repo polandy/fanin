@@ -40,7 +40,7 @@ func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run, string, error) (bool, error) {
+func (f *fakeGateHost) deferForge(context.Context, config.Project, model.Run, string, error) (bool, error) {
 	return false, nil
 }
 

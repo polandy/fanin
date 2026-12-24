@@ -253,6 +253,8 @@ func TestMergeQueueRegate(t *testing.T) {
 			res: gate.Result{Verdict: gate.Green, Head: "h2"}, goHead: "h1", moved: true},
 		{name: "MG-2_a_pending_re_gate_reads_again", gates: unitGates{}, res: gate.Result{Verdict: gate.Pending},
 			pending: true},
+		{name: "GH-105_a_limited_re_gate_is_pending_never_a_question", gates: unitGates{}, err: limited(resetIn),
+			pending: true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
