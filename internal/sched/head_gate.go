@@ -21,12 +21,13 @@ const HeadDetail = "PR head moved"
 // headState is what the loop keeps of PR heads: gated is the head of each task's last gate start, moving a head
 // move whose gate is on its way, polls a head read in flight, again a push that came during one, owed a run a
 // head move reported whose gate has not started. sentBack is a head whose worker went back to work before its gate,
-// steps the steps on the way to the gate in flight, begun the head read for a run that is starting.
+// steps the steps on the way to the gate in flight, newer the last head seen during them, begun the head read for a run
+// that is starting.
 type headState struct {
-	gated, moving, sentBack map[model.TaskID]string
-	polls, again, owed      map[model.TaskID]bool
-	steps                   map[model.TaskID]int
-	begun                   map[model.RunID]string
+	gated, moving, sentBack, newer map[model.TaskID]string
+	polls, again, owed             map[model.TaskID]bool
+	steps                          map[model.TaskID]int
+	begun                          map[model.RunID]string
 	// forge is the hold on forge calls after a rate limit, by forge account name (GH-95).
 	forge map[string]rateHold
 }
@@ -34,7 +35,7 @@ type headState struct {
 func newHeadState() headState {
 	return headState{gated: map[model.TaskID]string{}, moving: map[model.TaskID]string{}, polls: map[model.TaskID]bool{},
 		again: map[model.TaskID]bool{}, owed: map[model.TaskID]bool{}, sentBack: map[model.TaskID]string{},
-		steps: map[model.TaskID]int{}, begun: map[model.RunID]string{}}
+		newer: map[model.TaskID]string{}, steps: map[model.TaskID]int{}, begun: map[model.RunID]string{}}
 }
 
 // headAt is the detail of a gate_started event: the PR and the head the turn starts on.
@@ -265,7 +266,8 @@ func (s *Scheduler) regateHead(ctx context.Context, p config.Project, run model.
 }
 
 // startGate moves the task to gating and reads the gate of its PR, first from head when it is set (SCENARIOS GH-11);
-// gate_started and the gated head are written with the move (GH-39). A second way to the same head starts nothing.
+// gate_started and the gated head are written with the move (GH-39). A second way to the same head starts nothing, nor
+// does a head that a newer one outran (GH-104).
 func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.Run, pr int, head *forge.PR) error {
 	id := run.TaskID
 	var sha string
@@ -277,6 +279,9 @@ func (s *Scheduler) startGate(ctx context.Context, p config.Project, run model.R
 		if err != nil || task.State == model.TaskGating {
 			return err
 		}
+	}
+	if s.outrun(id, sha) {
+		return nil
 	}
 	if sha != "" {
 		if err := s.endReviews(ctx, p, id, sha); err != nil {

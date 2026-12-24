@@ -937,7 +937,10 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
   works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
   head with `fanin/scope` red (SC-6) and is not asked again.
-- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
+- A newer head seen while a step of an older one is in flight: the older head's gate never starts. Once its last step
+  ended fanind reads the PR again and the newer head goes the whole way (hygiene, scope, gate), so files outside the
+  scope still ask the owner and never merge. The head fanind's own base merge pushes in a step is no newer head.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`, `internal/sched/head_newer_test.go`. Mark: NEW.
 
 **GH-105**
 - Given: a run pushed a head and was then handed over (e.g. a cold gate red, AW-64), so the fresh run starts on a

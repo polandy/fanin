@@ -309,7 +309,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {

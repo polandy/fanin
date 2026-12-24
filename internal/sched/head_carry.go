@@ -17,26 +17,74 @@ import (
 const StartHeadUnreadLog = "sched: head at the run's start unread; a head seen now counts as its push"
 
 // headStep runs fn, one step of task id's way from a head to its gate, in the background; the step ends once the loop
-// took what fn posted, so a step that starts the next one leaves no gap (SCENARIOS GH-104).
-func (s *Scheduler) headStep(ctx context.Context, log *slog.Logger, id model.TaskID, fn func(context.Context)) {
+// took what fn posted, so a step that starts the next one leaves no gap. A newer head seen meanwhile is read again once
+// the last step ended (SCENARIOS GH-104).
+func (s *Scheduler) headStep(ctx context.Context, log *slog.Logger, p config.Project, id model.TaskID,
+	fn func(context.Context)) {
 	s.heads.steps[id]++
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		defer s.post(ctx, func(context.Context) {
-			if s.heads.steps[id]--; s.heads.steps[id] <= 0 {
-				delete(s.heads.steps, id)
+		defer s.post(ctx, func(ctx context.Context) {
+			if s.heads.steps[id]--; s.heads.steps[id] > 0 {
+				return
+			}
+			delete(s.heads.steps, id)
+			if s.heads.newer[id] == "" {
+				return
+			}
+			delete(s.heads.newer, id)
+			if err := s.readTaskHead(ctx, p, id); err != nil {
+				s.fail(ctx, err)
 			}
 		})
 		fn(ctx)
 	})
 }
 
+// outrun reports whether a head newer than sha came during the steps of task id's way to a gate on sha. That gate must
+// not start, since a gating task takes a new head without a scope check; the turn ends and the newer head gets its own.
+func (s *Scheduler) outrun(id model.TaskID, sha string) bool {
+	newer := s.heads.newer[id]
+	if newer == "" || sha == "" {
+		return false
+	}
+	if newer == sha {
+		delete(s.heads.newer, id)
+		return false
+	}
+	delete(s.heads.moving, id)
+	s.heads.owed[id] = true
+	return true
+}
+
+// readTaskHead reads the PR head of task id when the task still follows one.
+func (s *Scheduler) readTaskHead(ctx context.Context, p config.Project, id model.TaskID) error {
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
+	runs, err := s.d.Store.Runs(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
+	}
+	if run, pr, ok := headTarget(task, runs, s.heads.owed[id]); ok {
+		s.readHead(ctx, p, id, run, pr)
+	}
+	return nil
+}
+
 // headStepping reports whether a step of task id's way from a head to its gate is in flight.
 func (s *Scheduler) headStepping(id model.TaskID) bool { return s.heads.steps[id] > 0 }
 
 // headDriven reports whether something still drives running task id to a gate on sha: a step in flight, the worker sent
-// back on that head, or an armed head retry of the same head's turn.
+// back on that head, or an armed head retry of the same head's turn. A step in flight for another head keeps sha as the newer one.
 func (s *Scheduler) headDriven(ctx context.Context, id model.TaskID, sha string) (bool, error) {
-	if s.headStepping(id) || s.heads.sentBack[id] == sha {
+	if s.headStepping(id) {
+		if delete(s.heads.newer, id); s.heads.moving[id] != sha {
+			s.heads.newer[id] = sha
+		}
+		return true, nil
+	}
+	if s.heads.sentBack[id] == sha {
 		return true, nil
 	}
 	if s.heads.moving[id] != sha {

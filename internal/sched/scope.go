@@ -65,7 +65,7 @@ func (s *Scheduler) scopeHead(ctx context.Context, p config.Project, run model.R
 		}
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		verdict, err := s.d.Scopes.PostScope(ctx, p, pr, head.HeadSHA, task)
 		state := verdict.State
 		var outside []string
@@ -146,7 +146,7 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, id, run.ID)
-	s.headStep(ctx, log, id, func(ctx context.Context) {
+	s.headStep(ctx, log, p, id, func(ctx context.Context) {
 		head, err := r.PR(ctx, target.Repo, target.Number)
 		var verdict scope.Verdict
 		if err == nil {

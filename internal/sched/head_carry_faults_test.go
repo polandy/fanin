@@ -34,6 +34,9 @@ func TestCarriedHeadUnreadableStore(t *testing.T) {
 		{"GH-104_the_run_timers", func(ctx context.Context, p config.Project) error {
 			return r.s.rearmWorking(ctx, p, task, run)
 		}},
+		{"GH-104_the_task_of_a_newer_head", func(ctx context.Context, p config.Project) error {
+			return r.s.readTaskHead(ctx, p, "a1")
+		}},
 		{"GH-104_the_head_retry", func(ctx context.Context, _ config.Project) error {
 			r.s.heads.moving["a1"] = headSecond
 			defer delete(r.s.heads.moving, "a1")

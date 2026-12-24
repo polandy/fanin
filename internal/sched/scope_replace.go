@@ -68,7 +68,7 @@ func (s *Scheduler) startReplace(ctx context.Context, p config.Project, run mode
 		return false, err
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		changed, rerr := sv.Changed(ctx, p, tree.Path)
 		s.post(ctx, func(ctx context.Context) {
 			if err := s.replaceChanged(ctx, p, run, files, changed, rerr, q, fallback); err != nil {

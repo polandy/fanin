@@ -225,6 +225,10 @@ read or a gate read in flight is read by the next pass.
   (`headStep`) or a `head_retry` timer is armed it goes on by itself. After a scope widening `gateReposted` starts the gate
   also for a run a head move brought there, which has no `done_pr`. A worker sent back for a broken PR rule is waited for.
   A `head_retry` that fires while the run is still at work reads the head again and keeps the outage count of PH-15.
+- a newer head comes while a step of the older one is in flight (GH-104): fanind keeps it as the task's newer head and
+  does not start the older head's gate, because a `gating` task takes a new head without a scope check. When the last step
+  ended, the PR is read again and that head goes through hygiene and scope to its own gate. Two turns never run side by
+  side. The head of fanind's own base merge replaces the turn's head and is not newer.
 - head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
   unless a gate read, a merge or a hold is in flight; the next pass retries then.
 - head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error

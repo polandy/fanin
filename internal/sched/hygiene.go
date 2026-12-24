@@ -40,7 +40,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
-	s.headStep(ctx, log, run.TaskID, func(ctx context.Context) {
+	s.headStep(ctx, log, p, run.TaskID, func(ctx context.Context) {
 		rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
 		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
