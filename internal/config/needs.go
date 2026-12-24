@@ -81,7 +81,7 @@ func checkStatedLabels(path, ptr string, labels []string) error {
 	for i, l := range labels {
 		at := pointer(ptr, fmt.Sprint(i))
 		if measured(l) {
-			return refErr(path, at, l, ruleLabel, "measured by the probe", "drop it from the labels")
+			return refErr(path, at, l, ruleLabel, "reserved for a measured label", "drop it from the labels")
 		}
 		if !validName(l) {
 			return refErr(path, at, l, ruleLabel, "no label name", labelFix)

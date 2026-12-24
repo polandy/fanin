@@ -201,7 +201,11 @@ func (d *doctor) probeHost(ctx context.Context, r runtime.Runner, h config.Host)
 		return []string{fmt.Sprintf("ssh not run: %v; check ssh on this host", err)}, false
 	}
 	var a hosthealth.Answer
-	if err := json.Unmarshal(res.Stdout, &a); err != nil {
+	err = json.Unmarshal(res.Stdout, &a)
+	if err == nil && a.Version == "" {
+		err = hosthealth.ErrAnswer
+	}
+	if err != nil {
 		return []string{fmt.Sprintf("unreadable probe answer: %v; check that fanin_path %s is a fanin CLI", err, h.FaninPath)}, true
 	}
 	if a.Protocol < faninmcp.MinProtocol || a.Protocol > faninmcp.Protocol {

@@ -227,18 +227,19 @@ hosts:
     observe: true                   # shown in the Hosts tab only; no project may use it
 ```
 
-An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project with
-`host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
+An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project that
+names it in `host` or `hosts` is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
 orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
 ### Labels and needs
 
 A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
-project's tasks require. They work like the `runs-on` of a CI runner. Every start still goes to the first host of
-the list; choosing by need and load is not built yet.
+project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
+every task still starts on the first host of the list, even if that host does not state what the task needs.
+Choosing a host by need and load is not built yet.
 
-`os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are measured by fanind: you may need them, never write them
-as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
+`os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
+built yet: you may name them in needs, where nothing checks them, but not write them as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
 characters) is your statement, in `hosts.<name>.labels` or, for `local`, `local_labels` in `fanin.yaml`:
 
 ```yaml

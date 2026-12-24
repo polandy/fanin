@@ -405,7 +405,7 @@ order, so the note does not say older. A change of the note alone appends no eve
   limit, in the host's `workdir`, or on `local` in the project's `path`. A pass shows the first output line; a
   failure names the project, the host and the first output line; an ssh failure, a timeout or an unreadable result
   fails the row. A project without `host_check` gets a `skip` row.
-- `host-label`, one row per host that states labels: a warning, never a failure, when `docker` is stated and
+- `host-label`, one row per host that states labels (observe-only hosts left out): a warning, never a failure, when `docker` is stated and
   `docker info` does not exit 0, or `browser` is stated and none of `chromium`, `chromium-browser` or
   `google-chrome` is on PATH, or the host could not be asked. Other labels have no check (`skip`).
 
