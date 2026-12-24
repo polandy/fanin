@@ -28,32 +28,37 @@ func (s *Scheduler) aside(ctx context.Context, p config.Project, run model.Run,
 	s.asides[id] = n
 	s.goCounted(ctx, s.logFor(p.Name, id, run.ID), func(ctx context.Context) {
 		end := work(ctx)
-		s.post(ctx, func(ctx context.Context) {
-			if ctx.Err() != nil {
-				return
-			}
-			latest := s.asides[id] == n
-			defer func() {
-				if s.asides[id] == n {
-					delete(s.asides, id)
-				}
-			}()
-			if s.gone(ctx, id) {
-				return
-			}
-			stale, err := s.staleGate(ctx, run)
-			if err == nil {
-				err = end(ctx, latest && !stale && !s.movedOn(id))
-			}
-			if err != nil {
-				if _, waits := s.gates[id]; latest && !waits {
-					s.gates[id] = gate.State{}
-				}
-				s.fail(ctx, fmt.Errorf("sched: settle the go of %s: %w", id, err))
-			}
-		})
+		s.post(ctx, func(ctx context.Context) { s.asideDone(ctx, run, n, end) })
 	})
 	return nil
+}
+
+// asideDone applies end, what step n off the loop of run's task brought.
+func (s *Scheduler) asideDone(ctx context.Context, run model.Run, n uint64, end asideEnd) {
+	id := run.TaskID
+	if ctx.Err() != nil {
+		return
+	}
+	latest := s.asides[id] == n
+	defer func() {
+		if s.asides[id] == n {
+			delete(s.asides, id)
+		}
+	}()
+	if s.gone(ctx, id) {
+		return
+	}
+	stale, err := s.staleGate(ctx, run)
+	if err == nil {
+		err = end(ctx, latest && !stale && !s.movedOn(id))
+	}
+	if err == nil {
+		return
+	}
+	if _, waits := s.gates[id]; latest && !waits {
+		s.gates[id] = gate.State{}
+	}
+	s.fail(ctx, fmt.Errorf("sched: settle the go of %s: %w", id, err))
 }
 
 // movedOn reports whether a gate read, a gate wait or a merge of task id decides instead of a step off the loop.
