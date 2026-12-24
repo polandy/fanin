@@ -161,7 +161,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |
 | `keep_work.go` | Marks a stuck question to resume when there is work to keep | `keep_work_test.go` |
-| `salvage.go` | Pushes the work of a cancelled task's worktree to wip | - |
+| `salvage.go` | Pushes the work of a cancelled task's worktree to wip and holds its replacement until then | `replace_keep_test.go` |
 
 ## Results
 

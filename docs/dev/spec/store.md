@@ -339,6 +339,7 @@ A restart opens the same file and reads:
 - `ArmedTimers(ctx)` to re-arm every timer, and `DueTimers(ctx)` for those already due at the clock's now.
 - `OpenQuestions(ctx)` for the questions still waiting for the owner; `Tx.OpenRunQuestions(ctx, run)` for those of
   one run, oldest first.
+- `CanceledFor(ctx, task)`: the canceled tasks whose `superseded_by` chain leads to the task, for the salvage wait (SP-42).
 - `ProjectTasks(ctx, project)`, `ProjectQuestions(ctx, project)` and `Projects(ctx)` for the per-project Markdown render
   (`docs/dev/spec/render.md`); they return every row, whatever its age or state.
 - `DecisionFacts(ctx, id)`: the decision facts of a task from its `task_loop` row (see sched-phases.md, Decision facts);
