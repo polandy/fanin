@@ -1,1 +1,1 @@
-The review of your PR found problems: {{HINT}}. Address the review on the same branch; do not open a new PR. Push the fix to the PR branch and end with your status line; no report is needed. fanin gates the PR again and waits for its CI.
+The review of your PR found problems: {{HINT}}. Address the review on the same branch; do not open a new PR. Push the fix to the PR branch and end with your status line; no report is needed. fanin gates the PR again and waits for its CI. {{INCLUDE:pr-text}}

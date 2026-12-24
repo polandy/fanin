@@ -111,6 +111,8 @@ type PR struct {
 	HeadBranch string
 	HeadSHA    string
 	BaseBranch string
+	// Fork marks a PR whose head branch is in another repository; only ListOpen fills it.
+	Fork bool
 	// Checks is filled by Forge.PR only; ListOpen leaves it nil.
 	Checks []Check
 }
@@ -185,6 +187,15 @@ type Forge interface {
 	SquashMerge(ctx context.Context, req MergeRequest) error
 	// DeleteBranch deletes a branch of the repo.
 	DeleteBranch(ctx context.Context, repo, branch string) error
+}
+
+// Footer is the line that ends the body of a PR fanind opens for a pushed Gitea branch.
+const Footer = "Opened by fanin."
+
+// PRText replaces the text of an open pull request (see SCENARIOS RH-43).
+type PRText interface {
+	// SetText sets the body, and the title unless it is empty, in one call; an empty body is ErrInvalidRequest.
+	SetText(ctx context.Context, repo string, number int, title, body string) error
 }
 
 // PRCloser closes an open pull request with a comment and keeps its branch (see SCENARIOS PC-1).

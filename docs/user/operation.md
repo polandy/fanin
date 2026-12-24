@@ -1256,7 +1256,7 @@ for each run; without them the command refuses to start and names the missing va
   to the branch `assets/pr-<n>-<slug>` with its own forge login and answers their raw URLs, so a UI PR never blocks
   on a worker pushing an assets branch. The URLs pin the assets commit. GitHub forges only; fanin never deletes
   these branches, so a merged PR keeps its images.
-- `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
+- `fanin_push` (`branch`, optional `title` and `body` for the PR): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
   protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind
   runs the checks of a worker's `git push`: the merge check, the scope check and the verify
@@ -1267,6 +1267,10 @@ for each run; without them the command refuses to start and names the missing va
   fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
   control host's git credential; nothing is written to the host. A rejected push (the worker rewrote its branch) is
   a `delivery_failed` error and is never forced; a second call reuses the open PR.
+  With a `body`, a call on a branch whose PR is open replaces the PR's body (and its title, if given), also without a
+  new commit. So a worker without `gh` corrects a PR text the review rejects by itself. It overwrites edits you made to
+  the body by hand; only the lines fanind wrote stay. Without a `body` the PR text stays as it is, and a PR from a fork
+  is never touched. A failed update is an error to the worker.
 
 A report counts only with the token of the task's current run; a report from an older run is refused and logged.
 A worker without MCP writes `result.json` (the same fields plus `"token"`) into its run directory instead. fanind

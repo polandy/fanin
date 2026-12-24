@@ -87,7 +87,8 @@ func TestReportDescriptionAW66(t *testing.T) {
 				t.Errorf("message = %q, want %q in it", msg, want)
 			}
 		}
-		if want := "edit the PR description with gh pr edit, then report done_pr again"; !strings.HasSuffix(msg, want) {
+		if want := "edit the PR description with gh pr edit, or call fanin_push with your branch and the " +
+			"whole new body, then report done_pr again"; !strings.HasSuffix(msg, want) {
 			t.Errorf("message = %q, want it to end with %q", msg, want)
 		}
 		if len(f.calls) != 1 || f.calls[0] != 42 {

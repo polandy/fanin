@@ -51,6 +51,26 @@ type rhForge struct {
 	// protected names the branches the forge protects; protErr fails the read.
 	protected []string
 	protErr   error
+	// body is the live body of every PR, prErr fails its read; textErr fails SetText, texts records it.
+	body    string
+	prErr   error
+	textErr error
+	texts   []rhText
+}
+
+// rhText is one SetText call.
+type rhText struct {
+	PR          int
+	Title, Body string
+}
+
+func (f *rhForge) PR(_ context.Context, repo string, n int) (forge.PR, error) {
+	return forge.PR{Repo: repo, Number: n, Body: f.body}, f.prErr
+}
+
+func (f *rhForge) SetText(_ context.Context, _ string, n int, title, body string) error {
+	f.texts = append(f.texts, rhText{PR: n, Title: title, Body: body})
+	return f.textErr
 }
 
 func (f *rhForge) BranchProtected(_ context.Context, _, branch string) (bool, error) {
