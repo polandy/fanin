@@ -9,8 +9,8 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// TestSC51ReportEventKeepsThePR: a report's event names its PR, which a later report of the run does not take away
-// (SCENARIOS SC-51).
+// TestSC51ReportEventKeepsThePR: a report's event names its PR and branch, which a later report of the run does not take away
+// (SCENARIOS SC-51, SC-53).
 func TestSC51ReportEventKeepsThePR(t *testing.T) {
 	s, _ := newStore(t)
 	createTasks(t, s, "t1")
@@ -24,7 +24,7 @@ func TestSC51ReportEventKeepsThePR(t *testing.T) {
 		if err := tx.SetRunResult(ctx, "r1", model.Result{Kind: model.ResultNothing, Text: "no change"}); err != nil {
 			return err
 		}
-		return tx.SetLateResult(ctx, "r1", model.Result{Kind: model.ResultDonePR, PR: 43})
+		return tx.SetLateResult(ctx, "r1", model.Result{Kind: model.ResultPushed, Branch: "feat/b"})
 	})
 	evs, err := s.Events(t.Context(), "t1")
 	if err != nil {
@@ -36,7 +36,7 @@ func TestSC51ReportEventKeepsThePR(t *testing.T) {
 			got = append(got, ev.Attrs)
 		}
 	}
-	if d := cmp.Diff([]model.Attrs{{model.AttrPR: "42"}, nil, {model.AttrPR: "43"}}, got); d != "" {
+	if d := cmp.Diff([]model.Attrs{{model.AttrPR: "42"}, nil, {"branch": "feat/b"}}, got); d != "" {
 		t.Errorf("report attrs (-want +got):\n%s", d)
 	}
 }

@@ -176,6 +176,13 @@ func (d *diffBranchWork) BranchFiles(_ context.Context, _ config.Project, _, bra
 // globRig starts b1 holding held, then the high-priority a1, which no replacement takes; edit changes the readers.
 func globRig(t *testing.T, cfg config.Config, held []string, edit func(*mergeRig, *diffBranchWork)) (*mergeRig, model.Run) {
 	t.Helper()
+	return globRigOn(t, cfg, held, "", edit)
+}
+
+// globRigOn is globRig with b1 started on branch, when set.
+func globRigOn(t *testing.T, cfg config.Config, held []string, branch string, edit func(*mergeRig, *diffBranchWork)) (
+	*mergeRig, model.Run) {
+	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
 	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{globFile}}
@@ -186,7 +193,10 @@ func globRig(t *testing.T, cfg config.Config, held []string, edit func(*mergeRig
 		edit(r, work)
 	}
 	r.start()
-	r.startScoped("b1", held)
+	b := withPaths("b1", held...)
+	b.Branch = branch
+	r.addTask(b)
+	r.until(r.runIn(RunID("b1", 1), model.RunWorking))
 	a := withPaths("a1", widenBase...)
 	a.Priority = model.PriorityHigh
 	r.addTask(a)
@@ -235,8 +245,8 @@ func TestScopeGlobOfStartedHolderSC41(t *testing.T) {
 	})
 	t.Run("SC-47_the_diff_is_read_of_the_branch_of_the_holder", func(t *testing.T) {
 		var work *diffBranchWork
-		r, run := globRig(t, widenConfig(), []string{configGlob}, func(_ *mergeRig, w *diffBranchWork) { work = w })
-		r.sql(`UPDATE tasks SET branch = '` + branchB + `' WHERE id = 'b1'`)
+		r, run := globRigOn(t, widenConfig(), []string{configGlob}, branchB,
+			func(_ *mergeRig, w *diffBranchWork) { work = w })
 		r.sql(`UPDATE runs SET branch = '` + branchB + `' WHERE task_id = 'b1'`)
 		r.askScope(run, []string{globFile})
 		r.drained()

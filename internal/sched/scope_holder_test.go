@@ -202,7 +202,19 @@ func (v headViews) PRView(_ context.Context, _ config.Project, pr int) (forge.PR
 	if !ok {
 		return forge.PR{}, errNoForge
 	}
-	return forge.PR{Repo: repoAlpha, Number: pr, State: forge.StateOpen, HeadBranch: head}, nil
+	return forge.PR{Repo: repoAlpha, Number: pr, State: forge.StateOpen, HeadBranch: head, HeadSHA: pushedHead}, nil
+}
+
+// pushedHead is the head of a holder's branch on origin.
+const pushedHead = "c0ffee1"
+
+// movedViews answers every PR on another head commit than origin's.
+type movedViews struct{ headViews }
+
+func (v movedViews) PRView(ctx context.Context, p config.Project, pr int) (forge.PR, error) {
+	view, err := v.headViews.PRView(ctx, p, pr)
+	view.HeadSHA = "0ddba11"
+	return view, err
 }
 
 // forkViews answers every PR as one of a fork.
@@ -324,11 +336,75 @@ func TestScopeHolderReportedPRSC51(t *testing.T) {
 	})
 }
 
+// see SCENARIOS SC-53
+func TestScopeHolderNamedOnAnotherBranchSC53(t *testing.T) {
+	const other = "feat/other"
+	onOwn := func(kind model.ResultKind, pr int) model.Result {
+		return model.Result{Kind: kind, PR: pr, Branch: headBranch}
+	}
+	named := func(kind model.ResultKind, pr int) model.Result {
+		return model.Result{Kind: kind, PR: pr, Branch: other}
+	}
+	// say reports each result as the worker does; one after the first is kept as a late result.
+	say := func(results ...model.Result) func(*mergeRig, model.Run) {
+		return func(r *mergeRig, run model.Run) {
+			rep := report.New(r.st, r.clk, slog.New(slog.DiscardHandler))
+			for i, res := range results {
+				err := rep.Report(r.t.Context(), run.ID, string(run.Token), res)
+				if late := errors.Is(err, report.ErrResultStands); late != (i > 0) || err != nil && !late {
+					r.t.Fatalf("report %d = %v", i, err)
+				}
+				r.drained()
+			}
+		}
+	}
+	own := headViews{prNumber: headBranch}
+	cases := []struct {
+		name   string
+		branch string
+		views  PRViews
+		act    func(r *mergeRig, run model.Run)
+		widens bool
+	}{
+		{"SC-53_every_name_agrees", headBranch, own, say(onOwn(model.ResultDonePR, prNumber), onOwn(model.ResultPushed, 0)), true},
+		{"SC-53_a_push_to_another_branch_without_a_pr", headBranch, own, say(named(model.ResultPushed, 0)), false},
+		{"SC-53_a_push_to_another_branch_after_a_done_pr", headBranch, own,
+			say(donePR, named(model.ResultPushed, 0)), false},
+		{"SC-53_a_push_kept_as_the_done_pr_of_the_known_pr", headBranch, own, say(named(model.ResultDonePR, prNumber)), false},
+		{"SC-53_a_commit_on_another_branch", headBranch, own, say(named(model.ResultCommitted, 0)), false},
+		{"SC-53_a_push_a_later_report_replaced", headBranch, own, func(r *mergeRig, run model.Run) {
+			say(named(model.ResultPushed, 0))(r, run)
+			r.report(run, model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsDecision, Text: "which key?"})
+		}, false},
+		{"SC-53_a_run_recorded_on_another_branch", headBranch, own, func(r *mergeRig, _ model.Run) {
+			r.sql(`UPDATE runs SET branch = '` + other + `' WHERE task_id = 'b1'`)
+		}, false},
+		{"SC-53_a_local_branch_made_for_the_task", headBranch, own, func(r *mergeRig, run model.Run) {
+			if err := r.st.RegisterResource(r.t.Context(), model.Resource{Kind: model.ResourceLocalBranch, Project: projAlpha,
+				TaskID: "b1", RunID: run.ID, Locator: BranchLocator(r.cfg.Projects[0].Path, other)}); err != nil {
+				r.t.Fatal(err)
+			}
+		}, false},
+		{"SC-53_a_head_the_owner_was_asked_to_adopt", oldBranch, headViews{prNumber: oldBranch}, say(donePR), false},
+		{"SC-53_a_pr_on_another_head_commit", headBranch, movedViews{own}, say(donePR), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r, run := prHolderRig(t, tc.branch, tc.views, nil)
+			b1 := r.run(RunID("b1", 1))
+			r.sql(`UPDATE runs SET branch = '` + tc.branch + `' WHERE task_id = 'b1'`)
+			tc.act(r, b1)
+			r.askScope(run, []string{globFile})
+			r.checkWeighed(tc.widens)
+		})
+	}
+}
+
 // prHolderRig is globRig with b1 on branch and holding configGlob, a gate that reads PR prNumber pending on
 // headBranch, and views; onDiff, when set, runs during each diff read.
 func prHolderRig(t *testing.T, branch string, views PRViews, onDiff func()) (*mergeRig, model.Run) {
 	t.Helper()
-	r, run := globRig(t, widenConfig(), []string{configGlob}, func(r *mergeRig, w *diffBranchWork) {
+	r, run := globRigOn(t, widenConfig(), []string{configGlob}, branch, func(r *mergeRig, w *diffBranchWork) {
 		r.f.answer(pendingPR())
 		if views != nil {
 			r.prs = views
@@ -337,7 +413,6 @@ func prHolderRig(t *testing.T, branch string, views PRViews, onDiff func()) (*me
 			r.branches = &readHook{diffBranchWork: w, hook: onDiff}
 		}
 	})
-	r.sql(`UPDATE tasks SET branch = '` + branch + `' WHERE id = 'b1'`)
 	return r, run
 }
 
