@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -85,6 +86,26 @@ func readFailure(step gate.Step, err error) error {
 	case !step.Final && (step.State.ReadErrors > 0 || step.State.NetworkFailures > 0):
 		return fmt.Errorf("%w (%d failed reads, %d network failures)", errReadRetried, step.State.ReadErrors,
 			step.State.NetworkFailures)
+	}
+	return nil
+}
+
+// gateWaiting keeps the wait of a gate step without a verdict and logs it.
+func (s *Scheduler) gateWaiting(ctx context.Context, p config.Project, run model.Run, ref string, step gate.Step) error {
+	prev := s.gates[run.TaskID]
+	s.gates[run.TaskID] = step.State
+	if !step.RateLimitedUntil.IsZero() {
+		if err := s.startRateHold(ctx, p, run, step.RateLimitedUntil); err != nil {
+			return err
+		}
+	}
+	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
+		log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
+			"until", step.State.WaitEnds, "pending", step.Result.Pending)
+	} else {
+		log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait, "pending", step.Result.Pending,
+			"timer", step.Timer.Kind, "due", step.Timer.DueAt)
 	}
 	return nil
 }
