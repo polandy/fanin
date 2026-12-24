@@ -136,8 +136,8 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   holders wait on the owner.
 
   Without a blocker the clock runs, from the newest moment another task of the project may have stopped blocking: the
-  `state_since` of one that is `post_merge`, `needs_owner`, `paused`, `failed`, `done` or `canceled`, or the creation
-  of an active hold. It does not ask which of them blocked, so the rule holds under every `serial_parallel` mode and
+  `state_since` of one that is `post_merge`, `failed`, `done` or `canceled` or whose PR is parked (`needs_owner`,
+  `paused`, held, or queued on its reserved numbers, CH-76), or the creation of an active hold. It does not ask which of them blocked, so the rule holds under every `serial_parallel` mode and
   the active limit. For a `predecessor` wait whose `after` tasks are all done it is the newest `state_since` of those.
   So a waiter that was silent for long is not asked about the moment its blocker merges or parks, and it is asked a
   full budget later when it still waits.

@@ -54,9 +54,9 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 	if err != nil {
 		return waitEnd{}, err
 	}
-	open = model.Blocking(t, open, limits(p))
-	if len(open) == 0 {
-		return s.holderLeft(ctx, p, t)
+	held := open
+	if open = model.Blocking(t, held, limits(p)); len(open) == 0 {
+		return s.holderLeft(ctx, p, t, held)
 	}
 	slices.SortFunc(open, func(a, b model.OpenPR) int { return cmp.Compare(a.Task, b.Task) })
 	var stuck waitEnd
@@ -76,13 +76,13 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 	return stuck, nil
 }
 
-// releasingStates are the states in which a task may have stopped blocking a waiter: merged, parked or ended.
-var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskNeedsOwner, model.TaskPaused,
-	model.TaskFailed, model.TaskDone, model.TaskCanceled}
+// releasingStates are the states of a task that merged or ended, and so blocks no waiter any more.
+var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskFailed, model.TaskDone, model.TaskCanceled}
 
-// holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended, merged or parked,
-// or an active hold was set.
-func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task) (waitEnd, error) {
+// holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended or merged, a parked
+// holder of held last changed its state, or an active hold was set.
+func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task,
+	held []model.OpenPR) (waitEnd, error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
 		return waitEnd{}, fmt.Errorf("sched: read what %s waited on for its state budget: %w", t.ID, err)
@@ -93,7 +93,10 @@ func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Ta
 	}
 	var end waitEnd
 	for _, o := range tasks {
-		if o.ID != t.ID && slices.Contains(releasingStates, o.State) {
+		parked := slices.ContainsFunc(held, func(h model.OpenPR) bool {
+			return h.Task == o.ID && h.Class == model.ClassParked
+		})
+		if o.ID != t.ID && (parked || slices.Contains(releasingStates, o.State)) {
 			end.since = later(end.since, stateSince(o))
 		}
 	}
