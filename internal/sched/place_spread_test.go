@@ -16,8 +16,9 @@ import (
 )
 
 // spreadHarness lists hosts for alpha, each remote one wired, with the health of states; a host states lacks is not
-// probed.
-func spreadHarness(t *testing.T, hosts []string, states map[string]model.HostState) *harness {
+// probed. edit changes alpha before the scheduler reads it.
+func spreadHarness(t *testing.T, hosts []string, states map[string]model.HostState,
+	edit ...func(*config.Project)) *harness {
 	t.Helper()
 	cfg := testConfig()
 	cfg.Hosts = map[string]config.Host{}
@@ -32,6 +33,9 @@ func spreadHarness(t *testing.T, hosts []string, states map[string]model.HostSta
 	}
 	p := &cfg.Projects[0]
 	p.Host, p.Hosts, p.WorkerRuntime, p.MaxParallel = hosts[0], hosts, config.WorkerRuntimeHC, 4
+	for _, e := range edit {
+		e(p)
+	}
 	h := newHarness(t, cfg)
 	h.files = Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Remotes: remotes}
 	h.remoteHosts, h.baseFeed = wired, &fakeFeed{}

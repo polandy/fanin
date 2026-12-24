@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/sched"
+)
+
+const (
+	hpClone = "/data/alpha"
+	hpTrees = "/data/trees"
+)
+
+// hpConfig is one project on this host and a worker host, which has its own clone and worktree dir.
+func hpConfig() config.Config {
+	cfg := hgConfig()
+	cfg.Projects = []config.Project{{Name: hgLocal, Path: hgLocalDir, Base: baseBranch, Host: config.HostLocal,
+		Hosts: []string{config.HostLocal, hgHost}, Loop: config.LoopFanin,
+		HostPaths: map[string]config.HostDirs{hgHost: {Path: hpClone, WorktreeDir: hpTrees}}}}
+	return cfg
+}
+
+// see SCENARIOS LD-20, LD-14: a path below a host entry's clone or worktree dir names no host either.
+func TestLD20PathsOfAHostEntryNameNoHost(t *testing.T) {
+	noOwner := func(context.Context, string) (config.Project, bool, error) { return config.Project{}, false, nil }
+	for _, dir := range []string{hpClone, hpClone + "/docs", hpTrees + "/alpha-9-gone", hgLocalDir} {
+		if _, ok, err := hostAt(t.Context(), hpConfig(), noOwner, dir); ok || !errors.Is(err, sched.ErrTreeHost) {
+			t.Errorf("host of %s = %t, %v; want ErrTreeHost", dir, ok, err)
+		}
+	}
+}
+
+// see SCENARIOS LD-20, LD-5: each host is asked for the disk of its own worktree dir.
+func TestLD20EachHostIsAskedForItsOwnDisks(t *testing.T) {
+	cfg := hpConfig()
+	if diff := cmp.Diff([]string{hpTrees, "/srv/fanin"}, hostDisks(cfg, hgHost)); diff != "" {
+		t.Errorf("disks (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS LD-20, LD-14: what fanind reads for itself is the control host's clone, whatever host the task is on.
+func TestLD20FanindReadsTheControlHostsClone(t *testing.T) {
+	cfg := hpConfig()
+	bound := cfg.Projects[0].OnHost(hgHost)
+	fg := &forges{live: cfg}
+	for name, read := range map[string]func() (config.Project, error){
+		"home":    func() (config.Project, error) { return fg.home(bound), nil },
+		"control": func() (config.Project, error) { return fg.control(bound) },
+	} {
+		got, err := read()
+		if err != nil || got.Path != hgLocalDir || got.WorktreeDir != "" || got.Host != config.HostLocal {
+			t.Errorf("%s = %s, %q on %s, %v; want the clone here", name, got.Path, got.WorktreeDir, got.Host, err)
+		}
+	}
+	c := controlDirs{live: cfg, bases: newBaseTrees(&forges{}, &treeGit{}, slog.New(slog.DiscardHandler))}
+	probe, errs := runHeadless(t, c, hgLocal, bound.Path)
+	if err := errors.Join(errs...); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]string{hgLocalDir, hgLocalDir, hgLocalDir, hgLocalDir}, probe.dirs); diff != "" {
+		t.Errorf("headless runs (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS LD-20, GT-11: the CI mirror of a task on another host runs in the clone here.
+func TestLD20TheMirrorRunsInTheControlHostsClone(t *testing.T) {
+	p := mirrorProject()
+	here := p.Path
+	p.HostPaths = map[string]config.HostDirs{hgHost: {Path: hpClone, WorktreeDir: hpTrees}}
+	m := &mirrorFake{}
+	mr := newMirrorRuns(m, slog.Default()).For(p.OnHost(hgHost))
+	if _, err := mr.Run(t.Context(), mirrorRepo, 7, mirrorHead); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := mr.(mirrorRun)
+	if !ok || got.p.Path != here || got.p.WorktreeDir != p.WorktreeDir {
+		t.Errorf("mirror in %s, %q; want %s", got.p.Path, got.p.WorktreeDir, here)
+	}
+}
