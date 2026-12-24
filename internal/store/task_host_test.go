@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"testing/fstest"
 
@@ -306,6 +307,93 @@ func taskHostMigrated(t *testing.T) {
 	want := map[string]string{tMoved: hostB, tUnplaced: "", tIdle: "", tEnded: "", tLeftover: hostA}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("hosts (-want +got):\n%s", diff)
+	}
+}
+
+// The tasks of the pin migration test.
+const (
+	pinMigration = "0123"
+	hostLocal    = "local"
+	tTree        = "tree"
+	tBranchOnly  = "branch-only"
+	tFreed       = "freed"
+	tNoRun       = "no-run"
+	tFar         = "far"
+	tNext        = "next"
+	pinBranch    = "feat/pin"
+	// A run that never launched has no pane and no host, wherever it was to start.
+	tNeverLaunched  = "never-launched"
+	tFarThenNever   = "far-then-never"
+	tLocalThenNever = "local-then-never"
+	tFarThenLocal   = "far-then-local"
+	pinPane         = "p1"
+	insertPinRun    = `INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at,
+		ended_at, host, pane, fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
+		VALUES (?, ?, ?, 1, ?, '', 'failed', '', 0, 0, ?, ?, 0, 0, 0, 0, 0, 0)`
+)
+
+// pinRun is a run of the pin migration test; one without a pane never launched.
+type pinRun struct{ host, pane string }
+
+// TestTaskHostPinMigration covers the store of SCENARIOS LD-14 that migration 0121 left without a host: a task that
+// still has a worktree or a local branch keeps the host of its newest run that launched, `local` for the control
+// host; a run that never launched proves no host.
+func TestTaskHostPinMigration(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	old, err := open(ctx, path, clock.NewManual(t0), migrationsBefore(t, pinMigration))
+	if err != nil {
+		t.Fatalf("open before the migration: %v", err)
+	}
+	ids := []string{tTree, tBranchOnly, tFreed, tNoRun, tFar, tNext, tNeverLaunched, tFarThenNever, tLocalThenNever,
+		tFarThenLocal}
+	createTasks(t, old, ids...)
+	onLocal, onFar, never := pinRun{pane: pinPane}, pinRun{host: hostB, pane: pinPane}, pinRun{}
+	for id, runs := range map[string][]pinRun{tTree: {onLocal}, tBranchOnly: {onLocal}, tFreed: {onLocal}, tFar: {onLocal},
+		tNeverLaunched: {never}, tFarThenNever: {onFar, never}, tLocalThenNever: {onLocal, never},
+		tFarThenLocal: {onFar, onLocal, never}} {
+		for i, r := range runs {
+			if _, err := old.db.ExecContext(ctx, insertPinRun, id+"-"+strconv.Itoa(i+1), id, i+1, pinBranch+"-"+id,
+				r.host, r.pane); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	mustTx(t, old, func(ctx context.Context, tx *Tx) error { return tx.SetTaskBranch(ctx, tTree, pinBranch) })
+	for _, id := range []string{tTree, tFreed, tNoRun, tFar, tNeverLaunched, tFarThenNever, tLocalThenNever, tFarThenLocal} {
+		registerOf(t, old, model.ResourceWorktree, "/srv/"+id, model.TaskID(id))
+	}
+	registerOf(t, old, model.ResourceLocalBranch, "/srv/alpha:feat/only", tBranchOnly)
+	if err := old.ReleaseResourceAt(ctx, model.ResourceWorktree, "/srv/"+tFreed); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, old.db, "UPDATE tasks SET host = '' WHERE id != '"+tFar+"'")
+	mustExec(t, old.db, "UPDATE tasks SET host = '"+hostA+"' WHERE id = '"+tFar+"'")
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+	if err != nil {
+		t.Fatalf("open with the migration: %v", err)
+	}
+	closeOnCleanup(t, s)
+	got := map[string]string{}
+	for _, id := range ids {
+		got[id] = hostOf(t, s, model.TaskID(id))
+	}
+	want := map[string]string{tTree: hostLocal, tBranchOnly: hostLocal, tFreed: "", tNoRun: "", tFar: hostA,
+		tNext: "", tNeverLaunched: "", tFarThenNever: hostB, tLocalThenNever: hostLocal, tFarThenLocal: hostLocal}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("LD-14: hosts after the migration (-want +got):\n%s", diff)
+	}
+	if got, err := s.BranchHost(ctx, project, pinBranch, tNext); err != nil || got != hostLocal {
+		t.Errorf("LD-14: BranchHost of a branch in a worktree on the control host = %q %v, want %q", got, err, hostLocal)
+	}
+	if err := s.ReleaseResourceAt(ctx, model.ResourceWorktree, "/srv/"+tTree); err != nil {
+		t.Fatal(err)
+	}
+	if got := hostOf(t, s, tTree); got != "" {
+		t.Errorf("LD-14: host after the worktree is released = %q, want it free", got)
 	}
 }
 

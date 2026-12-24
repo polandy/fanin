@@ -27,6 +27,9 @@ func (d *Deps) fillOptional() {
 	if d.BeforeSpawn == nil {
 		d.BeforeSpawn = func(model.TaskID) {}
 	}
+	if d.Placer == nil {
+		d.Placer = placeOff{}
+	}
 }
 
 // checkRequiredDeps names every required Deps field left nil for the loop: fanin projects the scheduler drives

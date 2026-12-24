@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
@@ -182,6 +183,8 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		Planner:     controlPlanner{Planner: plan.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), 0).WithRepo(plan.GitRepo{Runner: runner}), dirs: dirs},
 		Triage:      controlTriager{Triager: triage.New(headless.New(exec.Runner{Clock: d.clock, Secrets: d.secrets}), cfg.Picker.Model, 0), dirs: dirs},
 		Files:       files,
+		HostCores:   hostCores(d.hosts.Load, goruntime.NumCPU()),
+		HostMirror:  hostMirror(live, state),
 		BaseFeed:    feed,
 		RemoteHosts: wiredHosts(remotes, log)}, fg, nil
 }

@@ -30,6 +30,7 @@ type Timers struct {
 // timerHost is what Timers calls outside itself: runs, leases, store transitions, gates, notes and the loop state
 // it reads.
 type timerHost interface {
+	place(ctx context.Context, p config.Project, task model.Task) (Placement, error)
 	startsHeld() bool
 	activity(ctx context.Context, run model.Run) (time.Time, error)
 	afterScan(ctx context.Context, p config.Project, h runtime.RunHandle, ev runtime.RunEvent,

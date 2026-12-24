@@ -1,11 +1,11 @@
 # Kept host spec: the host of a task
 
-Status: the kept host is built; choosing between several hosts is not. The concept is
+Status: the kept host is built; a new task's host is chosen by [the spread](placement.md#the-spread), not yet by load. The concept is
 [load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
 home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
-there.
+there when the list has one host, and on the host the spread chooses when it has several.
 
 ## The kept host
 
@@ -22,8 +22,13 @@ there.
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
 - Nothing else releases it: a task without such a row (no branch of its own, or filled by the migration after its
   worktree was gone) keeps its host for good.
-- Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. An empty
-  `runs.host` stays empty and the project's host applies.
+- Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. That run's
+  `runs.host` is empty when it ran on the control host and also when it never launched, so 0121 left such a task
+  without a host. Migration 0123 fills it while an open `worktree` or `local_branch` row of the task exists, from the
+  newest run that launched, the one with a `pane` (`Tx.SetRunWorker` writes pane and host once the start succeeded):
+  that run's host, and `local` where it has none. In a project with several hosts the next run, and a task that
+  continues the branch, stay with the work that is there. A task without a launched run, or whose rows are all
+  released, stays free and the project's host applies.
 
 ## Who reads it
 
@@ -41,7 +46,8 @@ Three groups read the project's own host:
 
 ## A path names no host
 
-The clone and the worktree dir have the same path on every host of a project, so a path alone never decides where git,
+The clone and the worktree dir may have the same path on every host of a project (`host_paths`,
+[placement](placement.md#hosts-of-a-project), only may differ), so a path alone never decides where git,
 the skills or `verify_run.maintain.setup` run (`hostAt`, `cmd/fanind/remotehosts.go`):
 
 - In a worktree the host is that of the task that owns it: the open `worktree` row whose locator is the directory or
