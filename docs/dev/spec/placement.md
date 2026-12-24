@@ -1,7 +1,7 @@
 # Placement spec: hosts, labels, needs
 
 Status: the config side is built. Every start goes to the first host of a project's list; choosing among the hosts is
-not built. Scenarios: [`LD`](../scenarios/LD-load-placement.md).
+not built ([concept](../concepts/load-placement.md)). Scenarios: [`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
 

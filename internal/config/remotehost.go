@@ -1,6 +1,7 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	pathpkg "path"
@@ -37,6 +38,15 @@ type hostsFile struct {
 		ControlMaster bool     `yaml:"control_master"`
 		Labels        []string `yaml:"labels"`
 	} `yaml:"hosts"`
+}
+
+// addTo adds every host of the file to out, with its defaults.
+func (f hostsFile) addTo(out map[string]Host) {
+	for name, h := range f.Hosts {
+		out[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
+			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name), ControlMaster: h.ControlMaster,
+			Labels: h.Labels}
+	}
 }
 
 // Rule names of the remote worker host checks (RH-5, RH-6).
