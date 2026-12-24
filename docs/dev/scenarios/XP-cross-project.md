@@ -9,7 +9,7 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 | Row | Decision | Test |
 |---|---|---|
 | D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | `task add`: XP-1 to XP-6; the rest not built (tasks 08, 12, 16) |
-| D2 | Levels merged, verified, deployed; a level that can never be met is refused | verified at `task add`: XP-3, XP-7; the rest not built (tasks 08, 13, 14, 16) |
+| D2 | Levels merged, verified, deployed; a level that can never be met is refused | verified at `task add`: XP-3, XP-7; a chain ending archived and canceled: XP-7b; the rest not built (tasks 08, 13, 14, 16) |
 | D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46c; the rest not built (tasks 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
 | D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler, XP-19 in the API; the rest not built (tasks 14, 18) |
@@ -79,6 +79,12 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Then: the add is refused and names the plain ID to write; the plain wait is accepted.
 - Source: owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
   (`TestXP_7_verified_is_refused_when_it_can_never_be_met`). Mark: NEW.
+
+**XP-7b**
+- Given: a wait on an archived canceled task, or on one whose `superseded_by` chain ends in such a task.
+- Then: the add is refused at every level and says to drop the wait; a chain that ends in a done task is accepted.
+- Source: review of owner task fanin-1361. Test: `internal/intake/cross_project_test.go`
+  (`TestXP_7b_a_wait_that_ends_in_an_archived_canceled_task_is_refused`). Mark: NEW.
 
 **XP-10**
 - Given: a queued task that waits for a task of another project, in each state that task can have.

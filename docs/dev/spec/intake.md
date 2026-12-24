@@ -35,8 +35,10 @@ task detail still carries the whole first line, for a cut title with or without 
   model.
 - Opencode (kind named `intake.KindOpencode`) runs only GitHub projects' owner tasks: a Gitea project or an analysis is
   refused (SP-9).
-- `After` tasks must exist, of any project, else `ErrInvalid` (XP-1, XP-5); an archived one counts as `done`. An
-  approved plan's tasks still wait only on their own project (XP-6), and `task edit` too.
+- `After` tasks must exist, of any project, else `ErrInvalid` (XP-1, XP-5); an archived one is judged by the
+  state its tombstone keeps. A wait whose `superseded_by` chain ends in an archived canceled task is `ErrInvalid` at
+  every level, because it is never met (XP-7b). An approved plan's tasks still wait only on their own project (XP-6),
+  and `task edit` too.
 - A `@verified` wait that can never be met is `ErrInvalid` naming the plain ID to write instead (XP-7), inside one
   project too: the target is archived (its check result is no longer kept), does not end with a merge (an analysis,
   plan or decision), or its project has no `post_merge_hook`. These are refused because such a task would never start.

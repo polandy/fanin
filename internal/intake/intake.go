@@ -224,6 +224,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		if err != nil {
 			return "", err
 		}
+		if err := checkEnd(ctx, tx, dep); err != nil {
+			return "", err
+		}
 		if err := checkReach(cfg, d, archived, r.levelOf(dep)); err != nil {
 			return "", err
 		}

@@ -318,6 +318,7 @@ and answer 410.
   `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the wait to plain `ID`, to let it go.
   `task add` refuses `@verified` where it can never be met and names the plain `ID` to write instead: a project
   without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
+  `task add` also refuses a wait that ends in an archived canceled task without a replacement: it is never met.
 - `--after` takes a task of any project, see [A task that waits for another project](#a-task-that-waits-for-another-project).
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
