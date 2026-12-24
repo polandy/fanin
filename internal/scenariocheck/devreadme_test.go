@@ -17,7 +17,26 @@ var readmeRoots = []string{"cmd/", "internal/", "pkg/", "scripts/", "config/", "
 
 // readmeGaps returns one message per spec without a link, folder without its path and named path that does not exist.
 func readmeGaps(readme string, specs, dirs []string, exists func(string) bool) []string {
-	return nil
+	var gaps []string
+	for _, s := range specs {
+		if !strings.Contains(readme, "](spec/"+s+")") && !strings.Contains(readme, "](spec/"+s+"#") {
+			gaps = append(gaps, "no link to spec/"+s+"; add its line under Specs")
+		}
+	}
+	for _, d := range dirs {
+		if !strings.Contains(readme, "`"+d+"`") {
+			gaps = append(gaps, "no line for the folder "+d+"; add it to the Code map")
+		}
+	}
+	for _, m := range readmeBacktick.FindAllStringSubmatch(readme, -1) {
+		p := m[1]
+		rooted := slices.ContainsFunc(readmeRoots, func(r string) bool { return strings.HasPrefix(p, r) })
+		placeholder := strings.ContainsAny(p, "<*") || strings.Contains(p, "NNNN")
+		if rooted && !placeholder && !exists(p) {
+			gaps = append(gaps, "the path "+p+" does not exist; correct or remove it")
+		}
+	}
+	return gaps
 }
 
 // TestQL47ReadmeGaps: see SCENARIOS QL-47.
