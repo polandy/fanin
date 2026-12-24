@@ -376,7 +376,7 @@
   waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
 - The attention `go` ends with the recorded go, not with the merge: once an `owner_go` is newer than the verdict,
-  `gate_verdict.ready` is false and the PR leaves `board.ready`, until a newer ready verdict asks again
+  `gate_verdict.ready` is false in the snapshot, the task list and the task read, and the PR leaves `board.ready`, until a newer ready verdict asks again
   (UI-R13 tests: `gate_head_test.go`, `board_stages_test.go`).
 - A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -179,9 +180,13 @@ func TestUIR13TheGoEndsOnTheRecordedGo(t *testing.T) {
 			}
 			snap := snapshot(t, e)
 			d := snapTask(t, snap, "h1")
-			for i, g := range []*wire.GateVerdict{d.GateVerdict, detail.Task.GateVerdict} {
+			var list wire.Tasks
+			if err := json.Unmarshal(e.do(t, http.MethodGet, tasksPath, ownerToken, nil).Body, &list); err != nil || len(list.Tasks) != 1 {
+				t.Fatalf("task list = %+v, %v, want the one task", list.Tasks, err)
+			}
+			for i, g := range []*wire.GateVerdict{d.GateVerdict, detail.Task.GateVerdict, list.Tasks[0].GateVerdict} {
 				if g == nil || g.Ready != tc.ready {
-					t.Errorf("reader %d verdict = %+v, want ready %v (0 snapshot, 1 task read)", i, g, tc.ready)
+					t.Errorf("reader %d verdict = %+v, want ready %v (0 snapshot, 1 task read, 2 task list)", i, g, tc.ready)
 				}
 			}
 			owner := d.Attention != nil && d.Attention.Owner
