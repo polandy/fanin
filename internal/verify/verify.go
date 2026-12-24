@@ -164,10 +164,11 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		env = append(env, runtime.TempEnv(dir)...)
 	}
 	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st}
+	skip := s.reusedAtStart(c, steps)
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
-	for _, step := range steps {
-		if s.reused(c, step) {
+	for i, step := range steps {
+		if skip[i] && c.st.sameTracked(st) {
 			log.InfoContext(ctx, "verify: step passed on this commit before, not run again", "step", step.Name)
 			res.Passed = append(res.Passed, step.Name)
 			book = append(book, StepStatus{Name: step.Name, State: forge.StatusSuccess, Summary: DescriptionPass})

@@ -33,13 +33,20 @@ var (
 	headB = strings.Repeat("b", 40)
 	baseA = strings.Repeat("c", 40)
 	baseB = strings.Repeat("d", 40)
+	// Fingerprints as sha256sum prints them: of the tracked files, and of the ignored files before and after a change.
+	filesA   = strings.Repeat("1", 64) + "  -\n"
+	filesB   = strings.Repeat("2", 64) + "  -\n"
+	ignoredA = strings.Repeat("3", 64) + "  -\n"
+	ignoredB = strings.Repeat("4", 64) + "  -\n"
 )
 
 // treeRunner is a worktree at a head: it answers the git reads of a verify call and records the steps that ran.
 type treeRunner struct {
 	mu                 sync.Mutex
 	head, base, status string
+	files, ignored     string
 	headErr            error
+	hidden             string // untracked files git lists only when the call asks for them
 	changed            string
 	ran                []string
 	diffs              int
@@ -53,7 +60,7 @@ type treeRunner struct {
 }
 
 func newTree() *treeRunner {
-	return &treeRunner{head: headA, base: baseA, changed: inScope, exit: map[string]int{}}
+	return &treeRunner{head: headA, base: baseA, files: filesA, ignored: ignoredA, changed: inScope, exit: map[string]int{}}
 }
 
 // gated makes each step wait for the test.
@@ -68,6 +75,13 @@ func (r *treeRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	}
 	step := cmd.Argv[len(cmd.Argv)-1]
 	r.mu.Lock()
+	if print, ok := map[string]string{trackedPrint: r.files, ignoredPrint: r.ignored}[step]; ok {
+		r.mu.Unlock()
+		if print == "" {
+			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 1}
+		}
+		return runtime.Result{Stdout: []byte(print)}, nil
+	}
 	r.ran = append(r.ran, step)
 	if r.onStep != nil {
 		r.onStep(r, step)
@@ -105,6 +119,8 @@ func (r *treeRunner) git(argv []string) (runtime.Result, error) {
 			return runtime.Result{}, &runtime.ExitError{Argv: argv, Code: 128}
 		}
 		return out(r.base + "\n")
+	case argv[0] == statusCmd[1] && slices.Contains(argv, "--untracked-files=normal"):
+		return out(r.status + r.hidden)
 	case argv[0] == "status":
 		return out(r.status)
 	case slices.Contains(argv, "--name-only"):
@@ -197,7 +213,12 @@ func TestVerifyReuse(t *testing.T) {
 		{"a_new_commit_of_the_base_branch", func(_ *Service, r *treeRunner) { r.base = baseB }, both},
 		{"an_uncommitted_change", func(_ *Service, r *treeRunner) { r.status = dirtyNow }, both},
 		{"an_untracked_file", func(_ *Service, r *treeRunner) { r.status = "?? new.go\n" }, both},
+		{"an_untracked_file_a_git_setting_hides", func(_ *Service, r *treeRunner) { r.hidden = "?? new.go\n" }, both},
 		{"an_unreadable_base", func(_ *Service, r *treeRunner) { r.base = "" }, both},
+		{"unreadable_tracked_files", func(_ *Service, r *treeRunner) { r.files = "" }, both},
+		{"unreadable_ignored_files", func(_ *Service, r *treeRunner) { r.ignored = "" }, both},
+		{"a_fingerprint_command_that_failed_in_part", func(_ *Service, r *treeRunner) { r.ignored = "x\n" + ignoredA }, both},
+		{"an_ignored_file_that_is_gone_or_changed", func(_ *Service, r *treeRunner) { r.ignored = ignoredB }, both},
 		{"an_unreadable_head", func(_ *Service, r *treeRunner) { r.headErr = errors.New("not a git repository") }, both},
 		{"another_worktree", func(s *Service, _ *treeRunner) {
 			s.d.Tree = func(context.Context, config.Project, model.Task, string) (string, bool, error) {
@@ -249,6 +270,48 @@ func TestVerifyReuse(t *testing.T) {
 		mustPass(t, s)
 		wantSteps(t, r, cmdLint, cmdTest, cmdTest, cmdLint, cmdTest)
 	})
+	t.Run("AW-68_a_tracked_file_changed_and_put_back_during_a_step_stores_no_pass", func(t *testing.T) {
+		r := newTree()
+		r.onStep = func(r *treeRunner, step string) {
+			if step == cmdTest {
+				r.files = filesB // the tree is clean again, but a tracked file was written meanwhile
+			}
+		}
+		s := reuseService(t, r, manual())
+		mustPass(t, s)
+		r.set(func(r *treeRunner) { r.onStep = nil })
+		mustPass(t, s)
+		wantSteps(t, r, cmdLint, cmdTest, cmdTest)
+		mustPass(t, s)
+		wantSteps(t, r, cmdLint, cmdTest, cmdTest)
+	})
+	t.Run("AW-68_a_step_that_writes_ignored_build_output_is_reused", func(t *testing.T) {
+		r := newTree()
+		r.onStep = func(r *treeRunner, step string) {
+			if step == cmdTest {
+				r.ignored = ignoredB
+			}
+		}
+		s := reuseService(t, r, manual())
+		mustPass(t, s)
+		mustPass(t, s)
+		// lint passed before the output was there, so it runs again; the heavy step that wrote it does not.
+		wantSteps(t, r, cmdLint, cmdTest, cmdLint)
+		mustPass(t, s)
+		wantSteps(t, r, cmdLint, cmdTest, cmdLint)
+	})
+	t.Run("AW-68_a_light_step_that_runs_again_and_writes_ignored_output_keeps_the_heavy_pass", func(t *testing.T) {
+		r := newTree()
+		n := 0
+		r.onStep = func(r *treeRunner, _ string) {
+			n++
+			r.ignored = strings.Repeat(strconv.Itoa(n%10), 64) + "  -\n" // every step leaves new output
+		}
+		s := reuseService(t, r, manual())
+		mustPass(t, s)
+		mustPass(t, s)
+		wantSteps(t, r, cmdLint, cmdTest, cmdLint)
+	})
 	t.Run("AW-68_a_failed_step_is_run_again", func(t *testing.T) {
 		r := newTree()
 		r.exit[cmdTest] = 2
@@ -262,6 +325,29 @@ func TestVerifyReuse(t *testing.T) {
 			}
 		}
 		wantSteps(t, r, cmdLint, cmdTest, cmdTest)
+	})
+	t.Run("AW-68_a_head_that_moves_during_the_lease_wait_is_the_one_the_pass_is_stored_for", func(t *testing.T) {
+		r := newTree()
+		clk := &signalClock{Manual: clock.NewManual(time.Time{}), armed: make(chan time.Duration, 4)}
+		s := reuseService(t, r, clk)
+		release, err := s.d.Leases.Take(ctx, clk, config.HostLocal, "other", longWait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Run(ctx, "r1", testToken)
+			done <- err
+		}()
+		<-clk.armed
+		r.set(func(r *treeRunner) { r.head = headB })
+		release()
+		if err := <-done; err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		mustPass(t, s)
+		// lint passed on the old head and runs again; test passed on the new one and does not.
+		wantSteps(t, r, cmdLint, cmdTest, cmdLint)
 	})
 	t.Run("AW-68_a_call_after_busy_repeats_no_light_step", func(t *testing.T) {
 		r := newTree()
@@ -298,8 +384,8 @@ func TestVerifyReuse(t *testing.T) {
 // TestPassedStore covers SCENARIOS AW-68: the store keeps passes only, of one head per worktree, and is bounded.
 func TestPassedStore(t *testing.T) {
 	key := func(tree, head, step string) passKey {
-		return passKey{project: projAlpha, host: config.HostLocal, tree: tree, head: head, base: baseA, step: step,
-			run: "make " + step}
+		return passKey{project: projAlpha, host: config.HostLocal, tree: tree, head: head, base: baseA,
+			ignored: ignoredA, step: step, run: "make " + step}
 	}
 	t.Run("AW-68_a_fail_drops_the_pass_of_its_key", func(t *testing.T) {
 		p := NewPassed()
@@ -320,6 +406,22 @@ func TestPassedStore(t *testing.T) {
 		}
 		if !p.has(key("/work/other", headA, stepLint)) || !p.has(key(testTree, headB, stepLint)) {
 			t.Error("a pass of another worktree or of the new head is gone")
+		}
+	})
+	t.Run("AW-68_a_pass_holds_for_one_state_of_the_ignored_files", func(t *testing.T) {
+		p := NewPassed()
+		was := key(testTree, headA, stepLint)
+		now := was
+		now.ignored = ignoredB
+		p.add(was)
+		p.add(now)
+		if p.has(was) || !p.has(now) || p.size() != 1 {
+			t.Errorf("after a second pass on other ignored files: old %t, new %t, size %d; want only the new one",
+				p.has(was), p.has(now), p.size())
+		}
+		p.drop(was)
+		if p.size() != 0 {
+			t.Error("a fail on other ignored files left the pass of the step")
 		}
 	})
 	t.Run("AW-68_the_store_is_bounded_oldest_first", func(t *testing.T) {

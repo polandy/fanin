@@ -225,17 +225,29 @@ limit, and answers once
 - A step that passed is not run again for the same commit (`verify.Passed`, in memory, SCENARIOS AW-68): the push
   guard after `fanin_verify`, a call after `busy`, a call after one that was cut. A pass holds for the project, host,
   worktree path, head commit, commit of the fetched base branch (`refs/remotes/origin/<base>`), step name and exact
-  command. It is stored only when the tree was clean (no uncommitted or untracked change) with the same head and
-  base before and after the step; only a pass is stored, and a fail or timeout forgets it. An unreadable head,
-  state or base means no reuse: the step runs. A reused step takes no lease, is listed in `passed` and counts as
-  passed for the head's verify statuses. The token check, the scope check and the push guard's own checks (branch,
+  command, and for one state of the ignored files. It is stored only when the tree was clean (no uncommitted or
+  untracked change, whatever `status.showUntrackedFiles` says) with the same head and base before and after the step, and no tracked file was written while
+  the step ran; only a pass is stored, and a fail or timeout forgets it. Two fingerprints carry this, each one
+  `sha256sum` over `stat` data, read before and after every step that runs:
+  - tracked files (path, size, inode, mtime, ctime): it must be the same before and after the step, so a file
+    changed during the step and put back before its end stores no pass (the ctime moved);
+  - ignored files (path, size, mtime, ctime), which `git status` does not list: the pass is stored with their
+    state after the step, so the step's own build output belongs to it, and is reused only while that state is
+    unchanged. An ignored file added, removed or changed later runs the step.
+
+  Which steps are reused is decided when the call starts; a step that runs again and writes ignored output costs
+  the steps after it nothing, and its own earlier neighbours run again at the next call. An unreadable head, state,
+  base or fingerprint (no `git`, GNU `stat`, `xargs` or `sha256sum` on the host, a command that failed in part)
+  means no reuse: the step runs. Not seen by either check, as in a run of the step by the push guard itself: an
+  untracked or ignored file that exists only while the step runs. A reused step takes no lease, is listed in
+  `passed` and counts as passed for the head's verify statuses. The token check, the scope check and the push guard's own checks (branch,
   merge and force rules) run on every call; nothing but a step's command is ever skipped. A restart of fanind
   forgets every pass; the store keeps one head per worktree and at most `verify.PassedMax` (1024) passes.
 - A step that runs is not cut when its caller hangs up (the push hook's timeout, an interrupted tool call): it runs
   to its end or to `verify_timeout`, its pass is stored, and the call ends with an error without starting a further
   step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
   caller. Only fanind's stop, after the drain, kills a running step.
-- Before each step and with the outcome, fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
+- Before each step it runs or waits for, and with the outcome (a step reused at the start of the call sends none), fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
