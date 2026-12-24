@@ -53,7 +53,7 @@ renamed). A host that takes `loop: fanin` workers adds:
 | `control_master` | bool | `false` | one shared ssh connection per host (see Host runner) |
 
 - A worker host is one that a `loop: fanin` project lists in `host` or `hosts`; `fanind` keeps a tunnel to and probes
-  each one, though every start goes to the home. Such a host without `fanin_path`, `workdir`
+  each one, though a task's first start goes to the home. Such a host without `fanin_path`, `workdir`
   or `tunnel_port` is a load error (rule `remote-host-keys`), naming the host, the project and the missing key. A
   host only `loop: bash` projects or `observe: true` use needs none of them.
 - Two `loop: fanin` projects may not share a clone path or a worktree path unless both list only one and the same

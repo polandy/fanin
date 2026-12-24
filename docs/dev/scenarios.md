@@ -105,7 +105,6 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`QD`](scenarios/QD-quota-dispatch.md): Quota-aware dispatch
 - [`RC`](scenarios/RC-red-cause-lessons.md): Red-cause lessons
 - [`FX`](scenarios/FX-fix-admission.md): Fix admission
-- [`LD`](scenarios/LD-kept-host.md): The kept host of a task
 - [`LR`](scenarios/LR-learning-loop.md): Learning loop
 - [`RH`](scenarios/RH-remote-hosts.md): Remote hosts
 - [`LD`](scenarios/LD-load-placement.md): Load-aware placement

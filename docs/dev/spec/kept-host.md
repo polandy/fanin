@@ -1,7 +1,7 @@
 # Kept host spec: the host of a task
 
 Status: the kept host is built; choosing between several hosts is not. The concept is
-[load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-kept-host.md).
+[load-placement](../concepts/load-placement.md), the scenarios are [`LD`](../scenarios/LD-load-placement.md).
 
 The host a task runs on is a property of the task, `tasks.host`, not of its project. "The project's host" below is its
 home, the first host of its list ([placement](placement.md#hosts-of-a-project)): every task without a kept host starts
@@ -20,6 +20,8 @@ there.
 - The host is released, set to empty, in the transaction that releases the task's last open `worktree` and
   `local_branch` row. The reaper removes the local branch after the worktree, on the same host, so releasing at
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
+- Nothing else releases it: a task without such a row (no branch of its own, or filled by the migration after its
+  worktree was gone) keeps its host for good.
 - Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. An empty
   `runs.host` stays empty and the project's host applies.
 
@@ -44,7 +46,8 @@ the skills or `verify_run.maintain.setup` run (`hostAt`, `cmd/fanind/remotehosts
 
 - In a worktree the host is that of the task that owns it: the open `worktree` row whose locator is the directory or
   holds it (`Store.TreeOwner`).
-- In the clone the caller names the host (`sched.RunnerOn`).
+- In the clone the caller names the host (`sched.RunnerOn`), also for the owner path list a companion widening reads
+  (`GitBranchWork.BaseFile`).
 - A path of a project with a worker host in its list, also one whose home is `local`, that no task owns and for which
   no host is named is `sched.ErrTreeHost`. It never runs locally on a guess.
 - Every other path is on the control host.
@@ -57,6 +60,8 @@ kept on another host alone.
 - A host that is not `up` holds the task as RH-31 does, with the same reason and wait. The task does not start
   elsewhere.
 - A kept host that is no longer in `hosts.yaml` holds the task with `host <H> is not configured`. Add the host again,
-  or remove the worktree by hand.
+  list it in a project and restart `fanind`, or cancel the task and queue it again without its branch. Removing the
+  worktree by hand releases nothing: only the reaper releases the rows, and it needs a runner for that host. The user
+  side is in [configuration](../../user/configuration.md#the-host-a-task-keeps).
 - Runners, tunnels and probes are wired at start for the hosts a project names. A kept host that no project names any
   more is unreachable for its tasks until a project names it again and `fanind` restarts.
