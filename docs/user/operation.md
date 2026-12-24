@@ -1214,9 +1214,10 @@ for each run; without them the command refuses to start and names the missing va
   these branches, so a merged PR keeps its images.
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
-  protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
-  merge check, the scope check and the verify steps. The run's worktree must have the branch
-  checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
+  protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind
+  runs the checks of a worker's `git push`: the merge check, the scope check and the verify
+  steps, but not the test-first order check. The run's worktree must have the branch checked out, at the same commit
+  before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
   It counts as a verify run in a drain: `fanin deploy ready` names it, and a new push during a drain answers 503. A remote worker must use it; a local one may. For a remote run fanind
   fetches the branch from the host's worktree over ssh into the project's mirror and pushes it from there with the
@@ -1260,8 +1261,18 @@ passed once is not verified again. For a task with `allowed_paths` the same hook
 branch's diff against `origin/<base>` and deny the push, naming every path outside the scope (a rename or deletion
 counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
-get the scope question or widen with `fanin task scope --add`, which takes effect without a restart. `push_verify_timeout` (default 45m) bounds that hook: set it above your whole
-suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
+get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
+
+In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
+the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
+when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
+commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. An
+order that cannot be computed (an unreadable history, an invalid `review_skip_paths` pattern, a forge missing from
+`forges.yaml`) denies the push too and names the cause: fix that and push again. Docs-only and tests-only branches,
+changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up. `fanin_push`
+does not run this check; the review still states the order of such a head.
+
+`push_verify_timeout` (default 45m) bounds the push hook: set it above your whole suite. A `git commit` on the base branch is denied. A worker whose PR is open cannot stop with a dirty tree,
 unpushed commits or a branch behind its base; it is told once and then ends. The guard hook lets a worker rebase its
 own branch and push it with `--force-with-lease` or `--force-if-includes` with an explicit refspec; a plain
 `--force`/`-f`, a `+refspec`, a force push to the base branch or to any other branch is denied. A denied plain

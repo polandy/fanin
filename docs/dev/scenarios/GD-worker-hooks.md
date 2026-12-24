@@ -98,3 +98,24 @@
 - Then: the push is denied before the verify tier runs, the reason names the file (and line); a check that cannot run
   denies too (fail closed).
 - Source: owner task fanin-829. Test: `internal/guard/guard_test.go`. Mark: CHANGES (new).
+
+**GD-13**
+- Given: a Claude worker of a project whose review states the test-first order (a GitHub project) pushes its task
+  branch, and the first commit of `origin/<base>..<pushed head>` that changes source has no test-only commit before it.
+- Then: the push is denied before the verify tier runs. The reason names that commit, its files and the fix (the
+  failing tests in a commit of their own before it, the rewrite pushed with `--force-with-lease`). A push that only
+  adds commits to such a history is denied the same way. With a test-only commit first the push goes on to verify.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-14**
+- Given: as GD-13, but the branch changes docs only or tests only, merges the base, has no commit of its own or
+  changes only `review_skip_paths`; or the project is not on GitHub; or the push sends another branch, tags only
+  (a named tag, or `--tags` without a refspec) or a deletion.
+- Then: the test-first order does not deny the push; the verify tier runs as before.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
+
+**GD-15**
+- Given: as GD-13, but the order cannot be computed: the branch, the pushed head, the commits or the changed files
+  cannot be read, a `review_skip_paths` pattern is invalid or the project's forge is not configured.
+- Then: the push is denied with the cause (fail closed), never let through.
+- Source: owner task fanin-1554. Test: `internal/guard/guard_test.go`, `internal/review/pushorder_test.go`. Mark: CHANGES (new).
