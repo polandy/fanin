@@ -520,7 +520,7 @@ func TestStateBudgetWaiterRearm(t *testing.T) {
 		r.queuedAfter("c1", "", model.WaitActivePR)
 		r.at(time.Hour)
 		r.do(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "stop"})
+			_, err := tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldMerge, Reason: "the merge waits"})
 			return err
 		})
 		if r.h.timers("c1")[TimerStateBudget].IsZero() {
