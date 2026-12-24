@@ -63,6 +63,12 @@ func registerDrain(r *Registry) {
 	}})
 }
 
+// drainSection is the drain in the snapshot, read at one moment (SCENARIOS DP-6, RP-53).
+func drainSection(d *drain.State) wire.Drain {
+	stage, verifying := d.Status()
+	return wire.Drain{Draining: stage != drain.StageNone, Stage: string(stage), Verifying: verifying}
+}
+
 // writeDraining answers 503 to a command that would start work while fanind drains (SCENARIOS RP-20).
 func writeDraining(w http.ResponseWriter) {
 	WriteError(w, http.StatusServiceUnavailable, wire.CodeDraining, drain.ErrDraining.Error())

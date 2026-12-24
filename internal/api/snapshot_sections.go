@@ -10,7 +10,6 @@ import (
 
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/deploy"
-	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/version"
@@ -90,7 +89,6 @@ type taskIndex struct {
 
 // newSnapshot is an empty snapshot whose lists encode as [], never null.
 func newSnapshot(s *Server, seq int64) wire.Snapshot {
-	stage, verifying := s.cfg.Drain.Status()
 	snap := wire.Snapshot{
 		Version: version.Version,
 		Commit:  version.CommitID(),
@@ -98,7 +96,7 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{},
-		Drain:  wire.Drain{Draining: stage != drain.StageNone, Stage: string(stage), Verifying: verifying},
+		Drain:  drainSection(s.cfg.Drain),
 		Stream: streamInfo(),
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}
