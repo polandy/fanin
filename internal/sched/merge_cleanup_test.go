@@ -17,9 +17,11 @@ var errCleanup = errors.New("worktree is dirty")
 
 // fakeCleaner records each cleanup and fails it with err.
 type fakeCleaner struct {
-	mu   sync.Mutex
-	prs  []string
-	stop *fakeRuntime
+	mu  sync.Mutex
+	prs []string
+	// hosts are the project's host of each cleanup.
+	hosts []string
+	stop  *fakeRuntime
 	// paneAtCleanup is the stopped-agent count seen at the first cleanup.
 	paneAtCleanup int
 	err           error
@@ -32,7 +34,7 @@ func (f *fakeCleaner) Cleanup(_ context.Context, p config.Project, _ model.TaskI
 	if len(f.prs) == 0 && f.stop != nil {
 		f.paneAtCleanup = len(f.stop.stops())
 	}
-	f.prs = append(f.prs, p.Name+"#"+strconv.Itoa(pr))
+	f.prs, f.hosts = append(f.prs, p.Name+"#"+strconv.Itoa(pr)), append(f.hosts, p.Host)
 	return f.err
 }
 
