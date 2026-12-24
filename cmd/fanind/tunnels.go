@@ -16,13 +16,15 @@ func tunnelHosts(cfg config.Config) []hosttunnel.Host {
 	seen := map[string]bool{}
 	var out []hosttunnel.Host
 	for _, p := range cfg.Projects {
-		h, ok := cfg.Hosts[p.Host]
-		if p.Loop != config.LoopFanin || p.Host == config.HostLocal || !ok || h.TunnelPort == 0 || seen[p.Host] {
-			continue
+		for _, name := range p.RemoteHosts() {
+			h, ok := cfg.Hosts[name]
+			if !ok || h.TunnelPort == 0 || seen[name] {
+				continue
+			}
+			seen[name] = true
+			out = append(out, hosttunnel.Host{Name: name, Address: h.Address, Port: h.TunnelPort,
+				ControlPath: controlPath(cfg, h)})
 		}
-		seen[p.Host] = true
-		out = append(out, hosttunnel.Host{Name: p.Host, Address: h.Address, Port: h.TunnelPort,
-			ControlPath: controlPath(cfg, h)})
 	}
 	slices.SortFunc(out, func(a, b hosttunnel.Host) int { return cmp.Compare(a.Name, b.Name) })
 	return out
