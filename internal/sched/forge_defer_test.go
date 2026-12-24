@@ -455,12 +455,15 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 	})
 
 	for _, tc := range []struct {
-		name  string
-		after forge.PR
-		want  []string
+		name     string
+		after    forge.PR
+		restarts int
+		want     []string
 	}{
-		{"still_open", greenPR(), []string{merged42, merged42, hooked42}},
-		{"already_merged", mergedPR(), []string{merged42, hooked42}},
+		{"still_open", greenPR(), 0, []string{merged42, merged42, hooked42}},
+		{"already_merged", mergedPR(), 0, []string{merged42, hooked42}},
+		{"still_open_over_a_second_restart", greenPR(), 1, []string{merged42, merged42, hooked42}},
+		{"already_merged_over_a_second_restart", mergedPR(), 1, []string{merged42, hooked42}},
 	} {
 		t.Run("GH-105_a_limited_read_of_a_resumed_merge_keeps_it/"+tc.name, func(t *testing.T) {
 			r := newMergeRig(t, mergeConfig())
@@ -479,11 +482,63 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 				t.Fatalf("task state = %s, want the merge kept", got)
 			}
 			r.noBackground()
+			for range tc.restarts {
+				r.stop()
+				r.restartWith(func(*fakeRuntime) {})
+				r.noBackground()
+			}
 			gates.err = nil
 			r.advance(resetDue.Sub(r.clk.Now()))
 			r.until(r.taskIn("a1", model.TaskDone))
 			if diff := cmp.Diff(tc.want, r.log.all()); diff != "" {
 				t.Errorf("merges (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// see SCENARIOS GH-104, SC-6
+func TestForgeDeferLeftScope(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(r *siteRig)
+		lift func(r *siteRig)
+		step int
+	}{
+		{"gate_target", func(r *siteRig) { r.gates.err = limited(resetIn) }, func(r *siteRig) { r.gates.err = nil }, 0},
+		{"head_read", func(r *siteRig) { r.f.errs = []error{limited(resetIn)} }, func(*siteRig) {}, 1},
+	} {
+		t.Run("GH-104_a_scope_left_as_is_is_gated_red_after_the_reset/"+tc.name, func(t *testing.T) {
+			r := newSiteRig(t, model.TaskRunning, model.RunReported, donePR)
+			r.sc.state, r.f.files = forge.StatusFailure, []string{outsideFile}
+			r.event(t, model.EventResultReported)
+			r.h.tx(func(ctx context.Context, tx *store.Tx) error {
+				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: deferredTask,
+					Project: projAlpha, RunID: r.run.ID, Kind: model.QuestionScope, Question: ffQuestion})
+				if err != nil {
+					return err
+				}
+				return tx.AnswerQuestion(ctx, id, model.ScopeLeave, model.AnsweredByOwner)
+			})
+			tc.fail(r)
+			if err := r.s.gateScopeRed(t.Context(), r.p, r.run, heldPR); err != nil {
+				t.Fatal(err)
+			}
+			for range tc.step {
+				r.step(t)
+			}
+			tc.lift(r)
+			r.h.clk.Advance(resetIn + gate.RateLimitMargin)
+			r.fireHead(t, r.armed(t, TimerHeadRetry))
+			r.step(t)
+			if got := r.h.task(deferredTask).State; got != model.TaskGating {
+				t.Errorf("task state = %s, want %s", got, model.TaskGating)
+			}
+			if got := r.sc.posted(); len(got) != 0 {
+				t.Errorf("scope posts = %v, want the red status left alone", got)
+			}
+			if evs := r.h.events(deferredTask, model.EventScopeWidened); len(evs) != 0 {
+				t.Errorf("widenings = %q, want none", evs)
 			}
 		})
 	}
