@@ -66,9 +66,8 @@ func TestStepWithoutChangeParks(t *testing.T) {
 		}
 		waits = r.harness.waits.Load()
 		r.quiet()
-		if r.harness.waits.Load() == waits {
-			t.Error("a real write made no step, want the loop woken")
-		}
+		// The step publishes its cursor before it counts its wait, so the count is waited for (SQ-51).
+		r.until(func() bool { return r.harness.waits.Load() > waits })
 	})
 }
 

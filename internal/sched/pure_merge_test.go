@@ -14,11 +14,8 @@ const (
 	otherTree = "1111111111111111111111111111111111111111"
 )
 
-// The git subcommands whose answers the tests script.
-const (
-	askMergeTree = "merge-tree"
-	askMergeBase = "merge-base"
-)
+// askMergeTree is the git subcommand of a fresh merge.
+const askMergeTree = "merge-tree"
 
 // gitReply is the answer of one git subcommand; code is its exit code.
 type gitReply struct {
@@ -51,15 +48,12 @@ func TestPureMerge(t *testing.T) {
 			ErrNotPure, "changes a fresh merge does not"},
 		{"a_conflict", map[string]gitReply{askMergeTree: {out: freshTree + "\nCONFLICT", code: 1}},
 			ErrNotPure, "conflict"},
-		{"a_second_parent_off_the_base", map[string]gitReply{askMergeBase: {code: 1}}, ErrNotPure,
-			"not on origin/main"},
-		{"an_unreadable_ancestry", map[string]gitReply{askMergeBase: {code: 128}}, errAny, ""},
 		{"a_failed_merge-tree", map[string]gitReply{askMergeTree: {code: 129}}, errAny, ""},
 		{"a_merge-tree_without_a_tree", nil, errGitAnswer, "git version"},
 		{"an_unreadable_tree", map[string]gitReply{askMergeTree: {out: freshTree}, rhRevParse: {code: 128}}, errAny, ""},
 	} {
 		t.Run("MG-43_"+tc.name, func(t *testing.T) {
-			err := pureMerge(t.Context(), scriptedGit(tc.replies), "new", "old", "base", "origin/main")
+			err := pureMerge(t.Context(), scriptedGit(tc.replies), "new", "old", "base")
 			switch {
 			case errors.Is(tc.want, errAny):
 				if err == nil || errors.Is(err, ErrNotPure) || errors.Is(err, errGitAnswer) {

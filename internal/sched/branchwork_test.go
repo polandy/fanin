@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -17,6 +19,16 @@ const treeA1 = "/r/alpha-a1"
 
 // mergeRev is the last merge commit the fake log answers.
 const mergeRev = "abcdef1234567"
+
+// baseAnswer is a forge whose base branch holds commit on.
+type baseAnswer struct {
+	on  string
+	err error
+}
+
+func (b baseAnswer) OnBase(_ context.Context, _ config.Project, commit string) (bool, error) {
+	return b.err == nil && commit == b.on, b.err
+}
 
 func TestMergeFacts(t *testing.T) {
 	p := testConfig().Projects[0]
@@ -144,9 +156,8 @@ func TestGitBranchWork(t *testing.T) {
 		}
 		url := []string{"git", "-C", p.Path, "remote", "get-url", rhOrigin}
 		initRepo := own("init", "--quiet", "--bare", "--template=", "/state/purity/"+p.Name+".git")
-		fetch := own("fetch", "--quiet", "--no-tags", forgeURL, "+refs/heads/"+p.Base+":"+ownBaseRef, "+new:"+ownCommitRef)
+		fetch := own("fetch", "--quiet", "--no-tags", "--", forgeURL, "+new:"+ownCommitRef)
 		parents := own("rev-list", "--parents", "-n", "1", "new")
-		onBase := own(askMergeBase, "--is-ancestor", "base", ownBaseRef)
 		broken := testutil.Reply{ExitCode: 128, Stderr: "fatal: offline"}
 		fetched := func(r *testutil.RecordingRunner, out string) {
 			r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
@@ -154,14 +165,15 @@ func TestGitBranchWork(t *testing.T) {
 			r.Expect(fetch, testutil.Reply{})
 			r.Expect(parents, testutil.Reply{Stdout: out})
 		}
+		offline := errors.New("forge offline")
 		for name, tc := range map[string]struct {
 			script func(r *testutil.RecordingRunner)
+			base   baseAnswer
 			want   string
 			pure   bool // the error is ErrNotPure
 		}{
-			"pure": {want: goH0, script: func(r *testutil.RecordingRunner) {
+			"pure": {want: goH0, base: baseAnswer{on: "base"}, script: func(r *testutil.RecordingRunner) {
 				fetched(r, "new h0 base\n")
-				r.Expect(onBase, testutil.Reply{})
 				r.Expect(own(askMergeTree, "--write-tree", goH0, "base"), testutil.Reply{Stdout: tree + "\n"})
 				r.Expect(own("rev-parse", "new^{tree}"), testutil.Reply{Stdout: tree + "\n"})
 			}},
@@ -182,22 +194,23 @@ func TestGitBranchWork(t *testing.T) {
 				r.Expect(parents, broken)
 			}},
 			"a_worker_commit": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0\n") }},
-			"off_the_base": {pure: true, script: func(r *testutil.RecordingRunner) {
-				fetched(r, "new h0 base\n")
-				r.Expect(onBase, testutil.Reply{ExitCode: 1})
-			}},
+			"off_the_base": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
+			"no_forge_answer": {base: baseAnswer{on: "base", err: offline},
+				script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
 		} {
 			r := testutil.NewRecordingRunner(t)
 			tc.script(r)
-			got, err := GitBranchWork{Runner: r, Own: &OwnRepos{Runner: r, Dir: "/state/purity"}}.PureMerge(t.Context(), p, "new")
+			got, err := GitBranchWork{Runner: r, Own: &OwnRepos{Runner: r, Dir: "/state/purity", Base: tc.base}}.PureMerge(t.Context(), p, "new")
 			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, ErrNotPure) != tc.pure {
 				t.Errorf("%s: PureMerge = %q, %v; want %q, not pure %v", name, got, err, tc.want, tc.pure)
 			}
 			r.Done()
 		}
-		if _, err := (GitBranchWork{Runner: testutil.NewRecordingRunner(t)}).PureMerge(t.Context(), p, "new"); !errors.Is(err,
-			errNoOwnRepo) {
-			t.Errorf("PureMerge without a repo = %v, want %v", err, errNoOwnRepo)
+		for name, own := range map[string]*OwnRepos{"no_repo": nil, "no_forge": {Dir: "/state/purity"}} {
+			_, err := GitBranchWork{Runner: testutil.NewRecordingRunner(t), Own: own}.PureMerge(t.Context(), p, "new")
+			if !errors.Is(err, errNoOwnRepo) {
+				t.Errorf("%s: PureMerge = %v, want %v", name, err, errNoOwnRepo)
+			}
 		}
 	})
 

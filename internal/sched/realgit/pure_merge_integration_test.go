@@ -5,6 +5,7 @@
 package realgit
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,6 +17,19 @@ import (
 	"github.com/polandy/fanin/internal/runtime/exec"
 	"github.com/polandy/fanin/internal/sched"
 )
+
+// forgeBase is the forge's view of the base: the main branch of the real origin at this path.
+type forgeBase string
+
+func (f forgeBase) OnBase(ctx context.Context, p config.Project, commit string) (bool, error) {
+	_, err := exec.Runner{}.Run(ctx, runtime.Cmd{Argv: []string{"git", "-C", string(f), "merge-base", "--is-ancestor",
+		commit, "refs/heads/" + p.Base}, Timeout: runtime.GitTimeout})
+	var exit *runtime.ExitError
+	if errors.As(err, &exit) {
+		return false, nil // git exits 1 for no ancestor and 128 for a commit the origin does not have
+	}
+	return err == nil, err
+}
 
 // see SCENARIOS MG-43
 func TestPureMergeOnRealGit(t *testing.T) {
@@ -54,7 +68,7 @@ func TestPureMergeOnRealGit(t *testing.T) {
 	edited := git(tree, "commit-tree", "HEAD^{tree}", "-p", pure+"^1", "-p", pure+"^2", "-m", "merge with an edit")
 
 	git(tree, "push", "-q", "origin", pure+":refs/heads/pure", edited+":refs/heads/edited")
-	own := &sched.OwnRepos{Runner: exec.Runner{}, Dir: filepath.Join(t.TempDir(), "own")}
+	own := &sched.OwnRepos{Runner: exec.Runner{}, Dir: filepath.Join(t.TempDir(), "own"), Base: forgeBase(origin)}
 	for _, tc := range []struct {
 		name, commit, parent string
 		want                 error
@@ -113,6 +127,7 @@ func newEditedMerges(t *testing.T, attributes, edit string) *editedMerges {
 	t.Helper()
 	m := &editedMerges{t: t, origin: filepath.Join(t.TempDir(), "origin"), tree: filepath.Join(t.TempDir(), "tree"),
 		own: sched.OwnRepos{Runner: exec.Runner{}, Dir: filepath.Join(t.TempDir(), "own")}}
+	m.own.Base = forgeBase(m.origin)
 	if err := os.Mkdir(m.origin, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -167,6 +182,32 @@ func TestPureMergeIgnoresTheWorkersRepo(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS MG-43
+func TestPureMergeIgnoresARewrittenOrigin(t *testing.T) {
+	t.Run("MG-43_a_clean_merge_of_a_forged_base_is_not_pure", func(t *testing.T) {
+		m := newEditedMerges(t, "", "ONE\nedited\n")
+		forged := filepath.Join(t.TempDir(), "forged")
+		m.git(m.tree, "clone", "-q", "--bare", m.origin, forged)
+		m.git(m.tree, "checkout", "-q", "-b", "forged-main", "origin/main")
+		m.commit(m.tree, "evil.txt", "never on the base\n")
+		m.git(m.tree, "push", "-q", forged, "HEAD:refs/heads/main")
+		m.git(m.tree, "config", "remote.origin.url", forged)
+		m.git(m.tree, "config", "remote.origin.pushurl", m.origin)
+		m.git(m.tree, "fetch", "-q", "origin")
+		m.git(m.tree, "checkout", "-q", "-b", "caught-up", m.goHead)
+		m.git(m.tree, "merge", "-q", "--no-edit", "origin/main")
+		merge := m.git(m.tree, "rev-parse", "HEAD")
+		m.git(m.tree, "push", "-q", "origin", "HEAD:refs/heads/feat", "--force")
+		m.git(m.tree, "push", "-q", forged, "HEAD:refs/heads/feat", "--force")
+		if parent, err := m.judge(merge); !errors.Is(err, sched.ErrNotPure) || parent != "" {
+			t.Errorf("PureMerge of the forged base = %q, %v; want %v", parent, err, sched.ErrNotPure)
+		}
+		if parent, err := m.judge(m.clean); err != nil || parent != m.goHead {
+			t.Errorf("PureMerge of the real base = %q, %v; want %q", parent, err, m.goHead)
+		}
+	})
 }
 
 func (m *editedMerges) judge(commit string) (string, error) {
