@@ -2,6 +2,7 @@ package gate_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -90,6 +91,109 @@ func TestGateRateLimit(t *testing.T) {
 		}
 		if !strings.Contains(step.Err.Error(), "3 consecutive") || !strings.Contains(step.Err.Error(), "gate.rate_limit_resets") {
 			t.Errorf("err = %q, want the count and the config key", step.Err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name  string
+		known bool
+	}{
+		{"GH-94_four_known_resets_in_a_row_do_not_end_the_gate", true},
+		{"GH-94_four_guessed_resets_end_it", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clk := clock.NewManual(start)
+			f := &fakeForge{}
+			w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+			var st gate.State
+			var step gate.Step
+			for i := 1; i <= 4 && !step.Final; i++ {
+				reset := clk.Now().Add(50 * time.Minute)
+				f.reads = []read{{err: &forge.RateLimitedError{Until: reset, Known: tc.known, Detail: "quota"}}}
+				var err error
+				if step, err = w.Turn(context.Background(), &fakeTimers{}, st); err != nil {
+					t.Fatalf("turn %d: %v", i, err)
+				}
+				if step.Final {
+					continue
+				}
+				if !step.RateLimitedUntil.Equal(reset) || !step.Timer.DueAt.Equal(reset.Add(gate.RateLimitMargin)) {
+					t.Fatalf("turn %d waits until %s, timer %s; want the reset %s", i, step.RateLimitedUntil,
+						step.Timer.DueAt, reset)
+				}
+				st = step.State
+				clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+			}
+			if tc.known && (step.Final || st.RateLimits != 0) {
+				t.Errorf("step %+v with %d counted, want a fourth wait and nothing counted", step, st.RateLimits)
+			}
+			if !tc.known && (!errors.Is(step.Err, gate.ErrUnreachable) || st.RateLimits != 3) {
+				t.Errorf("step %+v with %d counted, want gate unreachable after 3", step, st.RateLimits)
+			}
+		})
+	}
+
+	knownTurn := func(t *testing.T, w *gate.Watcher, clk *clock.Manual, f *fakeForge, st gate.State,
+		wait time.Duration) gate.Step {
+		t.Helper()
+		reset := clk.Now().Add(wait - gate.RateLimitMargin)
+		f.reads = []read{{err: &forge.RateLimitedError{Until: reset, Known: true, Detail: "quota"}}}
+		step, err := w.Turn(context.Background(), &fakeTimers{}, st)
+		if err != nil {
+			t.Fatalf("turn at %s: %v", clk.Now(), err)
+		}
+		if !step.Final {
+			clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+		}
+		return step
+	}
+	const knownBound = 6 * time.Hour
+
+	t.Run("GH-94_known_resets_in_a_row_end_the_gate_once_they_last_the_bound", func(t *testing.T) {
+		clk := clock.NewManual(start)
+		f := &fakeForge{}
+		w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+		var st gate.State
+		for _, wait := range []time.Duration{time.Hour, time.Hour, time.Hour, time.Hour, time.Hour, time.Hour - time.Second,
+			time.Second + gate.RateLimitMargin} {
+			step := knownTurn(t, w, clk, f, st, wait)
+			if step.Final {
+				t.Fatalf("final after %s: %v, want a wait below %s", clk.Now().Sub(start), step.Err, knownBound)
+			}
+			// A restart restores the state from its JSON.
+			raw, err := json.Marshal(step.State)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st = gate.State{}
+			if err := json.Unmarshal(raw, &st); err != nil {
+				t.Fatal(err)
+			}
+		}
+		step := knownTurn(t, w, clk, f, st, time.Hour)
+		if !step.Final || !errors.Is(step.Err, gate.ErrUnreachable) || !errors.Is(step.Err, forge.ErrRateLimited) {
+			t.Fatalf("step %+v after %s, want gate unreachable by the rate limit", step, clk.Now().Sub(start))
+		}
+		if step.State.RateLimits != 0 {
+			t.Errorf("%d counted, want no known reset counted", step.State.RateLimits)
+		}
+	})
+
+	t.Run("GH-94_a_good_read_clears_the_time_of_known_resets", func(t *testing.T) {
+		clk := clock.NewManual(start)
+		f := &fakeForge{}
+		w := gate.NewWatcher(f, clk, limits(), project, taskID, githubTarget())
+		step := knownTurn(t, w, clk, f, gate.State{}, time.Hour)
+		f.reads = []read{{pr: pendingPR(check("ci", forge.CheckPending, 0), review(forge.CheckSuccess, 1, ""))}}
+		step, err := w.Turn(context.Background(), &fakeTimers{}, step.State)
+		if err != nil || step.Final {
+			t.Fatalf("good read = %+v, %v, want a wait on the pending check", step, err)
+		}
+		clk.Advance(step.Timer.DueAt.Sub(clk.Now()))
+		for clk.Now().Before(start.Add(knownBound + 30*time.Minute)) {
+			if step = knownTurn(t, w, clk, f, step.State, time.Hour); step.Final {
+				t.Fatalf("final after %s: %v, want the good read to restart the bound", clk.Now().Sub(start), step.Err)
+			}
 		}
 	})
 
