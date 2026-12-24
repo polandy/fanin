@@ -62,11 +62,16 @@ func TestDescriptionBlocker(t *testing.T) {
 		r.blockerRound(run, 1)
 		live.set(titleAfter)
 		r.report(run, donePR)
-		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(reviewedAgain(rv))
 		if got := len(r.rt.sent(run.Worker.Agent)); got != 1 {
 			t.Errorf("OC-30: nudges = %d, want 1: a new description reviews again, it does not nudge again", got)
 		}
 	})
+}
+
+// reviewedAgain holds from the second review on: the fake's fixed fingerprint keeps reviewing, so a count can pass 2.
+func reviewedAgain(rv *fakeReviewer) func() bool {
+	return func() bool { return len(rv.reviewed()) >= 2 }
 }
 
 // descRestartRig runs one description-only red review, then restarts fanind with the live title set to title.
@@ -96,7 +101,7 @@ func TestDescriptionBlockerRestart(t *testing.T) {
 	t.Run("OC-30_a_changed_description_reviews_again_after_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRig(t, titleAfter)
 		r.report(run, donePR)
-		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(reviewedAgain(rv))
 	})
 	t.Run("OC-30_an_unchanged_description_does_not_review_again_after_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRig(t, titleBefore)
@@ -120,7 +125,7 @@ func TestDescriptionRestartKeepsHint(t *testing.T) {
 	t.Run("OC-30_a_not_ready_review_without_blockers_keeps_its_fingerprint_over_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRound(t, titleAfter, nil)
 		r.report(run, donePR)
-		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(reviewedAgain(rv))
 	})
 	t.Run("OC-30_an_unchanged_description_without_blockers_does_not_review_again_after_a_restart", func(t *testing.T) {
 		r, rv, run := descRestartRound(t, titleBefore, nil)
@@ -148,7 +153,7 @@ func TestDescriptionSeenCleared(t *testing.T) {
 		}
 		live.set(titleAfter)
 		r.report(run, donePR)
-		r.until(func() bool { return len(rv.reviewed()) == 2 })
+		r.until(reviewedAgain(rv))
 		r.until(func() bool {
 			got, err := r.st.DescriptionSeen(t.Context(), projAlpha, 42)
 			return err == nil && got == ""
@@ -197,7 +202,7 @@ func TestDescriptionEditAfterNotReady(t *testing.T) {
 			r.blockerRound(run, 1)
 			live.set(titleAfter)
 			r.report(run, donePR)
-			r.until(func() bool { return len(rv.reviewed()) == 2 })
+			r.until(reviewedAgain(rv))
 		})
 		t.Run("OC-30_"+name+"_no_body_edit_reviews_once", func(t *testing.T) {
 			r, rv := blockerRig(t, rounds...)
