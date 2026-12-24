@@ -227,11 +227,42 @@ hosts:
     observe: true                   # shown in the Hosts tab only; no project may use it
 ```
 
-An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project with
-`host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
+An `observe: true` host appears in the fleet view with its agents and load but never takes a worker: a project that
+names it in `host` or `hosts` is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
 orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
-Keys for a remote worker host, one that a `loop: fanin` project names in `host` (setup:
+### Labels and needs
+
+A project may list several hosts, and hosts may differ. A label says what a host offers; a need says what a
+project's tasks require, like the `runs-on` of a CI runner. Today needs are only checked when the config is loaded:
+every task still starts on the first host of the list, even if that host does not state what the task needs.
+Choosing a host by need and load is not built yet.
+
+`os:linux`, `os:darwin`, `arch:amd64` and `arch:arm64` are reserved for labels fanind will measure. Measuring is not
+built yet: you may name them in needs, where nothing checks them, but not write them as labels. Every other label (`docker`, `browser`, `gpu`, `fast-disk`, any name of `a-z0-9_.-`, at most 63
+characters) is your statement, in `hosts.<name>.labels` or, for `local`, `local_labels` in `fanin.yaml`:
+
+```yaml
+# fanin.yaml
+local_labels: [docker]
+# hosts.yaml
+hosts:
+  host-a: {address: host-a.example.com, labels: [docker, gpu]}
+# projects/alpha.yaml
+hosts: [host-a, local]
+needs: [docker]                                    # every task
+needs_rules: [{label: macos, needs: [os:darwin]}]  # tasks labelled macos
+host_check: "go version && golangci-lint version"
+```
+
+A project whose `needs`, alone or with a rule's, no listed host states is refused when the config is loaded. `os:`
+and `arch:` needs are not judged then. `fanin doctor` warns when a stated `docker` label has no working
+`docker info`, or a stated `browser` has no `chromium`, `chromium-browser` or `google-chrome` on PATH.
+
+A project with any remote host in its list follows the remote rules for all of them: `loop: fanin` needs
+`worker_runtime: hc`, Claude kinds only and no `verify_run`.
+
+Keys for a remote worker host, one that a `loop: fanin` project lists in `host` or `hosts` (setup:
 [Remote worker hosts](install.md#remote-worker-hosts)):
 
 ```yaml
@@ -637,7 +668,11 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `host` | name | required | `local` or a host of `hosts.yaml` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use: `local` or names of `hosts.yaml`, at least one, none twice. Every start goes to the first. All hosts share `path` and `worktree_dir` |
+| `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; do not set both |
+| `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
+| `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
+| `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; `fanin doctor` runs it on each host, 60 s limit |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
