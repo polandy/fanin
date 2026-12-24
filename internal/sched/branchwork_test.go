@@ -140,7 +140,7 @@ func TestGitBranchWork(t *testing.T) {
 		for name, tc := range map[string]struct {
 			script func(r *testutil.RecordingRunner)
 			want   string
-			pure   bool // the error is errNotPure
+			pure   bool // the error is ErrNotPure
 		}{
 			"pure": {want: goH0, script: func(r *testutil.RecordingRunner) {
 				r.Expect(fetch, testutil.Reply{})
@@ -167,7 +167,7 @@ func TestGitBranchWork(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			tc.script(r)
 			got, err := GitBranchWork{Runner: r}.PureMerge(t.Context(), p, treeA1, "new")
-			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, errNotPure) != tc.pure {
+			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, ErrNotPure) != tc.pure {
 				t.Errorf("%s: PureMerge = %q, %v; want %q, not pure %v", name, got, err, tc.want, tc.pure)
 			}
 			r.Done()

@@ -48,10 +48,10 @@ func TestPureMerge(t *testing.T) {
 		{"a_clean_merge_with_the_fresh_tree", map[string]gitReply{askMergeTree: {out: freshTree + "\n"},
 			rhRevParse: {out: freshTree + "\n"}}, nil, ""},
 		{"a_hand_edit", map[string]gitReply{askMergeTree: {out: freshTree + "\n"}, rhRevParse: {out: otherTree + "\n"}},
-			errNotPure, "changes a fresh merge does not"},
+			ErrNotPure, "changes a fresh merge does not"},
 		{"a_conflict", map[string]gitReply{askMergeTree: {out: freshTree + "\nCONFLICT", code: 1}},
-			errNotPure, "conflict"},
-		{"a_second_parent_off_the_base", map[string]gitReply{askMergeBase: {code: 1}}, errNotPure,
+			ErrNotPure, "conflict"},
+		{"a_second_parent_off_the_base", map[string]gitReply{askMergeBase: {code: 1}}, ErrNotPure,
 			"not on origin/main"},
 		{"an_unreadable_ancestry", map[string]gitReply{askMergeBase: {code: 128}}, errAny, ""},
 		{"a_failed_merge-tree", map[string]gitReply{askMergeTree: {code: 129}}, errAny, ""},
@@ -62,7 +62,7 @@ func TestPureMerge(t *testing.T) {
 			err := pureMerge(t.Context(), scriptedGit(tc.replies), "new", "old", "base", "origin/main")
 			switch {
 			case errors.Is(tc.want, errAny):
-				if err == nil || errors.Is(err, errNotPure) || errors.Is(err, errGitAnswer) {
+				if err == nil || errors.Is(err, ErrNotPure) || errors.Is(err, errGitAnswer) {
 					t.Errorf("Pure = %v, want the git error", err)
 				}
 			case !errors.Is(err, tc.want) || (tc.text != "" && !strings.Contains(err.Error(), tc.text)):

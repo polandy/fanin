@@ -195,7 +195,7 @@ func (g *goRig) asksAgainFor(head, why string) {
 
 // see SCENARIOS MG-43
 func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
-	notPure := func(why string) error { return fmt.Errorf("%w: %s", errNotPure, why) }
+	notPure := func(why string) error { return fmt.Errorf("%w: %s", ErrNotPure, why) }
 	for _, tc := range []struct {
 		name string
 		err  error
