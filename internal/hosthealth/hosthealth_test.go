@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -231,5 +233,30 @@ func TestRH28BuildVersion(t *testing.T) {
 	}
 	if BuildVersion() == "" {
 		t.Error("BuildVersion is empty")
+	}
+}
+
+func TestRH3HealthProbeSharesTheControlConnection(t *testing.T) {
+	sock := filepath.Join(t.TempDir(), "ssh", hostW1+".sock")
+	for _, tc := range []struct {
+		name, path string
+		want       []string
+	}{
+		{"with_control_master", sock, []string{"ControlMaster=auto", "ControlPath=" + sock, "ControlPersist=10m"}},
+		{"without_control_master", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := w1
+			h.ControlPath = tc.path
+			ssh := &fakeSSH{out: answerUp}
+			m := New([]Host{h}, Deps{Runner: ssh, Clock: clock.NewManual(t0), Version: build, Log: slog.New(slog.DiscardHandler)})
+			if st, err := m.probe(t.Context(), h, fakeTunnel{}); st != model.HostUp || err != nil {
+				t.Fatalf("probe = %s, %v, want up", st, err)
+			}
+			got := slices.DeleteFunc(slices.Clone(ssh.calls[0].Argv), func(a string) bool { return !strings.HasPrefix(a, "Control") })
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("control options of the probe = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
