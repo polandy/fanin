@@ -57,6 +57,8 @@ var (
 // Answer is what fanin host-probe prints on the host.
 type Answer struct {
 	Version string `json:"version"`
+	// Protocol is faninmcp.Protocol of the host's build; a build without one sends none.
+	Protocol int `json:"protocol"`
 	// Tunnel is TunnelOK or TunnelDown; Error says why it is down.
 	Tunnel string `json:"tunnel"`
 	Error  string `json:"error,omitempty"`
@@ -88,6 +90,8 @@ type Deps struct {
 	Clock  clock.Clock
 	// Version is fanind's own build, as BuildVersion gives it.
 	Version string
+	// Protocol and MinProtocol bound the host protocol numbers fanind serves.
+	Protocol, MinProtocol int
 	// Record stores a change; a failed one is tried again after the next probe.
 	Record func(ctx context.Context, c Change) error
 	// Log is nil for slog.Default.
@@ -173,20 +177,23 @@ func (m *Monitor) run(ctx context.Context, h Host, tunnels Tunnels) {
 		case <-ctx.Done():
 			return
 		}
-		state, cause := m.probe(ctx, h, tunnels)
+		state, note, cause := m.probe(ctx, h, tunnels)
 		if ctx.Err() != nil {
 			return
 		}
-		m.set(h.Name, state, cause)
+		m.set(ctx, h.Name, state, note, cause)
 		recorded = m.record(ctx, h.Name, recorded, state, cause)
 		wait = ProbeEvery
 	}
 }
 
-func (m *Monitor) set(host string, state model.HostState, cause error) {
+func (m *Monitor) set(ctx context.Context, host string, state model.HostState, note string, cause error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	next := model.HostHealth{State: state, Since: m.health[host].Since}
+	if m.health[host].Note != note {
+		m.log.InfoContext(ctx, "hosthealth: host note", "host", host, "note", note)
+	}
+	next := model.HostHealth{State: state, Note: note, Since: m.health[host].Since}
 	if cause != nil {
 		next.Cause = cause.Error()
 	}
@@ -213,36 +220,51 @@ func (m *Monitor) record(ctx context.Context, host string, from, to model.HostSt
 	return to
 }
 
-// probe asks h once and judges the answer; every state but up has a cause.
-func (m *Monitor) probe(ctx context.Context, h Host, tunnels Tunnels) (model.HostState, error) {
+// probe asks h once and judges the answer; every state but up has a cause, only up can have a note.
+func (m *Monitor) probe(ctx context.Context, h Host, tunnels Tunnels) (model.HostState, string, error) {
 	url := "http://" + net.JoinHostPort(loopback, strconv.Itoa(h.Port))
 	r := sshexec.New(m.d.Runner, sshexec.Config{Name: h.Name, Address: h.Address, ControlPath: h.ControlPath})
 	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{h.FaninPath, Command, "--" + FlagURL, url}, Timeout: ProbeTimeout})
 	if err != nil {
-		return model.HostUnreachable, fmt.Errorf("probe host %s: %w; check its ssh access and that %s has the %s command",
+		return model.HostUnreachable, "", fmt.Errorf("probe host %s: %w; check its ssh access and that %s has the %s command",
 			h.Name, err, h.FaninPath, Command)
 	}
 	var a Answer
 	if err := json.Unmarshal(res.Stdout, &a); err != nil {
-		return model.HostUnreachable, fmt.Errorf("%w: host %s: %w; check that %s is a fanin CLI", ErrAnswer, h.Name, err, h.FaninPath)
+		return model.HostUnreachable, "", fmt.Errorf("%w: host %s: %w; check that %s is a fanin CLI", ErrAnswer, h.Name, err, h.FaninPath)
 	}
 	if a.Version == "" || (a.Tunnel != TunnelOK && a.Tunnel != TunnelDown) {
-		return model.HostUnreachable, fmt.Errorf("%w: host %s: version %q, tunnel %q; install fanind's fanin build at %s",
+		return model.HostUnreachable, "", fmt.Errorf("%w: host %s: version %q, tunnel %q; install fanind's fanin build at %s",
 			ErrAnswer, h.Name, a.Version, a.Tunnel, h.FaninPath)
 	}
-	if !sameBuild(a.Version, m.d.Version) {
-		return model.HostVersionMismatch, fmt.Errorf("host %s has fanin %s, fanind is %s; install fanind's build at %s",
-			h.Name, a.Version, m.d.Version, h.FaninPath)
+	if err := m.checkProtocol(h, a.Protocol); err != nil {
+		return model.HostVersionMismatch, "", err
 	}
 	if a.Tunnel != TunnelOK {
-		return model.HostTunnelDown, fmt.Errorf("host %s: %s did not answer through the tunnel: %s; check that tunnel_port %d is free there",
+		return model.HostTunnelDown, "", fmt.Errorf("host %s: %s did not answer through the tunnel: %s; check that tunnel_port %d is free there",
 			h.Name, url, a.Error, h.Port)
 	}
 	// Only an ended process counts: this probe is newer than the tunnel's own last one.
 	if st, ok := tunnels.State(h.Name); !ok || errors.Is(st.Err, hosttunnel.ErrTunnelEnded) {
-		return model.HostTunnelDown, fmt.Errorf("host %s has no running tunnel: %w", h.Name, errors.Join(hosttunnel.ErrTunnelEnded, st.Err))
+		return model.HostTunnelDown, "", fmt.Errorf("host %s has no running tunnel: %w", h.Name, errors.Join(hosttunnel.ErrTunnelEnded, st.Err))
 	}
-	return model.HostUp, nil
+	if !sameBuild(a.Version, m.d.Version) {
+		return model.HostUp, "other build " + a.Version, nil
+	}
+	return model.HostUp, "", nil
+}
+
+// checkProtocol refuses a host protocol number outside the served range, and a missing one.
+func (m *Monitor) checkProtocol(h Host, protocol int) error {
+	if protocol < 1 {
+		return fmt.Errorf("host %s: the fanin at fanin_path %s reports no protocol number; install fanind's build there",
+			h.Name, h.FaninPath)
+	}
+	if protocol < m.d.MinProtocol || protocol > m.d.Protocol {
+		return fmt.Errorf("host %s: fanin speaks protocol %d, fanind serves %d to %d; install fanind's build at %s",
+			h.Name, protocol, m.d.MinProtocol, m.d.Protocol, h.FaninPath)
+	}
+	return nil
 }
 
 // BuildVersion is this binary's version as the probe compares it: the stamp, or dev+<commit> without one.

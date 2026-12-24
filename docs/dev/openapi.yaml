@@ -4787,6 +4787,9 @@ components:
         state_cause:
           type: string
           description: 'Why the host is not up; absent when it is.'
+        state_note:
+          type: string
+          description: 'What an up host differs in: "other build <version>" when its build is not fanind''s; absent otherwise (SCENARIOS RH-42).'
         state_since:
           type: string
           format: date-time

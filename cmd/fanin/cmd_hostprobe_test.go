@@ -9,6 +9,7 @@ import (
 
 	"github.com/polandy/fanin/internal/cli"
 	"github.com/polandy/fanin/internal/hosthealth"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 func TestRH28HostProbe(t *testing.T) {
@@ -41,7 +42,7 @@ func TestRH28HostProbe(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &a); err != nil {
 				t.Fatalf("answer %q: %v", out, err)
 			}
-			if a.Version != hosthealth.BuildVersion() || a.Tunnel != c.tunnel || !strings.Contains(a.Error, c.cause) {
+			if a.Version != hosthealth.BuildVersion() || a.Protocol != faninmcp.Protocol || a.Tunnel != c.tunnel || !strings.Contains(a.Error, c.cause) {
 				t.Errorf("answer = %+v, want tunnel %s with %q", a, c.tunnel, c.cause)
 			}
 		})

@@ -22,10 +22,11 @@ const AttrHostState = "host_state"
 // AttrHostWas is the HostState a host_state moves its host from.
 const AttrHostWas = "host_was"
 
-// HostHealth is a worker host's state, its cause when it is not up and when the state last changed.
+// HostHealth is a worker host's state, its cause when it is not up, a note when it is, and when the state last changed.
 type HostHealth struct {
 	State HostState
 	Cause string
+	Note  string
 	Since time.Time
 }
 

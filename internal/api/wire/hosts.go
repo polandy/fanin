@@ -40,8 +40,10 @@ type Host struct {
 	Reachable bool       `json:"reachable"`
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
 	// State is the probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; empty for a
-	// host fanind does not probe. StateCause says why it is not up and StateSince when it last changed (SCENARIOS RH-30).
+	// host fanind does not probe. StateCause says why it is not up, StateNote what an up host differs in and StateSince
+	// when State last changed (SCENARIOS RH-30, RH-42).
 	State      string     `json:"state,omitempty"`
 	StateCause string     `json:"state_cause,omitempty"`
+	StateNote  string     `json:"state_note,omitempty"`
 	StateSince *time.Time `json:"state_since,omitempty"`
 }

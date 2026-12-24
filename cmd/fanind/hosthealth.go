@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // healthHosts are the hosts fanind probes: each one it keeps a tunnel to (RH-28).
@@ -23,8 +24,13 @@ func healthHosts(cfg config.Config) []hosthealth.Host {
 
 // newHostHealth is the health monitor of cfg's worker hosts; it probes once started with the tunnels.
 func newHostHealth(cfg config.Config, st *store.Store, log *slog.Logger, d deps) *hosthealth.Monitor {
-	return hosthealth.New(healthHosts(cfg), hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock,
-		Version: hosthealth.BuildVersion(), Record: recordHostState(st), Log: log})
+	return hosthealth.New(healthHosts(cfg), healthDeps(st, log, d))
+}
+
+// healthDeps are the monitor's seams: this build and the host protocol numbers it serves (RH-41).
+func healthDeps(st *store.Store, log *slog.Logger, d deps) hosthealth.Deps {
+	return hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock, Version: hosthealth.BuildVersion(),
+		Protocol: faninmcp.Protocol, MinProtocol: faninmcp.MinProtocol, Record: recordHostState(st), Log: log}
 }
 
 // recordHostState appends one host_state event per change, which also wakes the scheduler (RH-28).
