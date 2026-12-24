@@ -64,7 +64,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if slot == 0 {
 			return nil
 		}
-		task, ok, err := next(ctx, p)
+		task, ok, err := s.pickInOrder(ctx, p, next)
 		if err != nil || !ok {
 			return err
 		}
@@ -77,7 +77,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 
 // slotFor is the free slot of the next start and the pick that fills it: a ready task within max_parallel, else a
 // fix-lane task in a lane slot, else the fix task of an active ci hold; slot 0 when none is free.
-func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Context, config.Project) (model.Task, bool, error)) {
+func (s *Admission) slotFor(load load, p config.Project) (int, pickFunc) {
 	if slot := load.free(p.MaxParallel); slot != 0 {
 		return slot, s.nextTask
 	}
@@ -85,6 +85,32 @@ func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Cont
 		return slot, s.fixLaneTask
 	}
 	return load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots), s.holdFixTask
+}
+
+// pickFunc chooses the next task of a project to start; ok is false when none may.
+type pickFunc func(ctx context.Context, p config.Project) (task model.Task, ok bool, err error)
+
+// pickInOrder is next, asked again while the queue order changed during the pick: next reads the order first and then
+// what is free, so a move committed before a slot freed always decides who takes it (SCENARIOS CH-90).
+func (s *Admission) pickInOrder(ctx context.Context, p config.Project, next pickFunc) (model.Task, bool, error) {
+	before, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	for {
+		task, ok, err := next(ctx, p)
+		if err != nil || !ok {
+			return model.Task{}, false, err
+		}
+		after, err := s.host.view(ctx, p)
+		if err != nil {
+			return model.Task{}, false, err
+		}
+		if sameOrder(before.tasks, after.tasks) {
+			return task, true, nil
+		}
+		before = after
+	}
 }
 
 // startPicked begins task in slot unless the quota gate holds it, and records a fix-lane start.
