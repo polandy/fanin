@@ -7,7 +7,7 @@ LN-1 to LN-6, CH-6 to CH-8, WD-1 to WD-3, WD-5, WD-10, WD-11, FP-3, FP-6, AW-10 
 `fanind` is the event loop. The owner session only answers. The bash orchestrator keeps every project with
 `loop: bash` (the default), and `fanind --shadow` keeps importing the bash state of those projects only.
 
-The spec is one file per scheduler component, each under 300 lines. A non-testable gap sits in the owning file's
+The spec is one file per scheduler component, each under 300 lines (the file table, one row per file, is longer). A non-testable gap sits in the owning file's
 "Open" section; a testable one is a scenario (`docs/dev/scenarios/`).
 
 | Part | File | Holds |
@@ -22,3 +22,4 @@ The spec is one file per scheduler component, each under 300 lines. A non-testab
 | Reconcile | [sched-reconcile](sched-reconcile.md) | resume, stuck tasks, scope answers, reconciliation, reaper, cancel, run end, reconfigure |
 | Restart | [sched-restart](sched-restart.md) | restart at any time, drain, activity leases, limits |
 | Phases | [sched-phases](sched-phases.md) | loop state, decision facts, resume by task phase |
+| Files | [sched-files](sched-files.md) | every production file with its purpose and main test |
