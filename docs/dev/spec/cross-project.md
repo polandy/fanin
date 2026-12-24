@@ -162,7 +162,7 @@ own builder, which the web UI, the TUI and the CLI print unchanged, does not do 
 | failed | `it failed` | stuck | you | built |
 | cancelled, not replaced | `it was cancelled` | stuck | you | built |
 | done, level verified, hook failed | `merged, but its check after the merge failed` | stuck | you | built |
-| done, level verified, hook not passed yet | `merged, its check after the merge has not passed` | planned | fanin | built |
+| done, level verified, hook not passed yet | `merged, its check after the merge has not passed` | stuck | you | built |
 | done, level verified or deployed, no merge or no hook | `done, but it has no check after a merge, so "merged and checked" cannot be reached` | stuck | you | not built, task 06 |
 | done, level deployed, pending | `merged, not deployed yet` | planned | fanin | not built, task 14 |
 | done, level deployed, deploy in flight | `merged, the deploy is being finished` | planned | fanin | not built, task 14 |
@@ -181,10 +181,13 @@ project's facts are never applied to the waiting task (XP-11), nor the waiting p
 - A wait of the other task is planned: only one hop is read, so the state of the task behind it is not known here.
 - A task that was replaced keeps the ID the wait names; the project and the state are those of the task at the end of
   its `superseded_by` chain. The further hop is named by the ID at the end of its chain, so a circle is found.
+- A check that has not passed is stuck, as inside one project: the hook outcome does not say whether a check is still
+  running or can never come, and no wait may be silently endless.
 - Merges count as stopped when an active hold of the project stops the merge of that task (`Store.MergeHold`).
 - The scheduler reads a task of another project with `Store.TaskRef`; a task, pause, hold or hook it cannot read fails
   the pass and records no reason, and is never shown as cancelled (XP-16). A met wait is no reason at all: a done
-  task at the plain level (XP-18), a passed hook at the verified level, in the same project too (XP-17).
+  task at the plain level, also an archived one of the same project (XP-18), a passed hook at the verified level, in
+  the same project too (XP-17).
 
 ## API
 

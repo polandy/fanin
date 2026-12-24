@@ -209,7 +209,8 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 	return rootWaiting(holder, holder.ID, in), true
 }
 
-// rootWaiting says why root, the end of a chain inside one project, is not done; holder is the task that waits for it.
+// rootWaiting says why root, the end of a chain inside one project, is not done; holder, the task
+// that waits for it, is read only for a done root.
 func rootWaiting(holder Task, root TaskID, in WaitInput) Waiting {
 	var why string
 	class := WaitPlanned

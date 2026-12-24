@@ -90,7 +90,8 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
   (`TestXP_17_a_passed_verified_wait_is_no_reason_a_failed_one_is_stuck`). Mark: NEW.
 
 **XP-18**
-- Given: a plain wait on a done task of another project.
+- Given: a plain wait on a done task of another project, or on a done and archived task of the same project.
 - Then: it is no reason: the next open wait is explained, and a task without another wait starts.
 - Source: owner task fanin-1357. Test: `internal/sched/queue_wait_cross_test.go`
-  (`TestXP_18_a_done_task_of_another_project_under_a_plain_wait_is_no_reason`). Mark: NEW.
+  (`TestXP_18_a_done_task_of_another_project_under_a_plain_wait_is_no_reason`,
+  `TestXP_18_an_archived_done_task_of_the_same_project_is_no_reason`). Mark: NEW.

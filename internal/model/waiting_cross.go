@@ -53,7 +53,7 @@ func (f ForeignTask) sentence() (string, WaitClass) {
 	case f.State == TaskDone && f.Hook == HookFailed:
 		return "merged, but its check after the merge failed", WaitStuck
 	case f.State == TaskDone:
-		return "merged, its check after the merge has not passed", WaitPlanned
+		return "merged, its check after the merge has not passed", WaitStuck
 	case f.Asks || f.State == TaskNeedsOwner:
 		return "it waits for your answer", WaitStuck
 	case f.State == TaskRunning:
