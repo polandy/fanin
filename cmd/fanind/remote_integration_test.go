@@ -163,7 +163,12 @@ func newRHBox(t *testing.T, forgeURL, origin string, tunnelPort int) rhBox {
 	version.Version = rhBuild
 	t.Cleanup(func() { version.Version = built })
 	faninPath := filepath.Join(b.host, "bin", "fanin")
-	b.write(faninPath, "#!/bin/sh\necho '{\"version\":\""+hosthealth.BuildVersion()+"\",\"tunnel\":\"ok\"}'\n", 0o700)
+	answer, err := json.Marshal(hosthealth.Answer{Version: hosthealth.BuildVersion(), Protocol: faninmcp.Protocol,
+		Tunnel: hosthealth.TunnelOK})
+	if err != nil {
+		t.Fatalf("encode the probe answer: %v", err)
+	}
+	b.write(faninPath, "#!/bin/sh\necho '"+string(answer)+"'\n", 0o700)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 
