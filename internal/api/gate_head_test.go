@@ -179,9 +179,9 @@ func TestUIR13TheGoEndsOnTheRecordedGo(t *testing.T) {
 			}
 			snap := snapshot(t, e)
 			d := snapTask(t, snap, "h1")
-			for name, g := range map[string]*wire.GateVerdict{"snapshot": d.GateVerdict, "task read": detail.Task.GateVerdict} {
+			for i, g := range []*wire.GateVerdict{d.GateVerdict, detail.Task.GateVerdict} {
 				if g == nil || g.Ready != tc.ready {
-					t.Errorf("%s verdict = %+v, want ready %v", name, g, tc.ready)
+					t.Errorf("reader %d verdict = %+v, want ready %v (0 snapshot, 1 task read)", i, g, tc.ready)
 				}
 			}
 			owner := d.Attention != nil && d.Attention.Owner
@@ -210,7 +210,7 @@ func TestUIR13AFailedReadOfTheGoFailsTheSnapshot(t *testing.T) {
 			cfg.Source = &b
 		})
 		gatingWith(t, e, projAlpha, "t1", "ready #17: GREEN code fix")
-		for _, path := range []string{"/api/v1/snapshot", tasksPath, tasksPath + "/t1", whyT1Path} {
+		for _, path := range []string{snapshotPath, tasksPath, tasksPath + "/t1", whyT1Path} {
 			if got := e.do(t, http.MethodGet, path, ownerToken, nil); got.StatusCode != http.StatusInternalServerError {
 				t.Errorf("GET %s = %d %s, want 500", path, got.StatusCode, got.Body)
 			}
