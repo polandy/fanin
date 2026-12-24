@@ -63,15 +63,15 @@ func (f firstAnswer) note() string {
 		raw = []byte(strings.Join(describe(standing), "\n"))
 	}
 	return fmt.Sprintf("\nYour first answer blocked on %v, given below. This answer can only add to it: give a blocker "+
-		"without a valid `impact` its kind, or list a further blocker with its kind. The blockers below stay open as first "+
-		"given, whatever this answer says; none becomes minor, done or a follow-up, and none is dropped. So list each again "+
-		"and keep the verdict `%s`. If no kind fits one, leave its `impact` out: this review is then unreadable, and the "+
+		"without a valid `impact` its kind, make one stronger (a stronger `class`, `in_fix_diff`, `rule_quote`), or list a "+
+		"further blocker with its kind. The blockers below stay open and at least as strong as first given, whatever this "+
+		"answer says; none becomes minor, done or a follow-up, and none is dropped. So list each again and keep the verdict `%s`. If no kind fits one, leave its `impact` out: this review is then unreadable, and the "+
 		"next full review can call the finding minor.\nBlockers of your first answer:\n%s\n",
 		idsOf(standing), NotReady, cut(string(raw), EarlierLimit))
 }
 
-// merge returns the blockers of the first answer with those of the retry added. A blocker open in either answer is
-// open. One the first answer had standing stays as first given and takes only a missing kind.
+// merge returns the blockers of the first answer with those of the retry added. A blocker in both answers is in no
+// field weaker than either answer has it.
 func (f firstAnswer) merge(ctx context.Context, req Request, retry []model.Blocker) []model.Blocker {
 	if len(f.blockers) == 0 {
 		return retry
@@ -84,7 +84,7 @@ func (f firstAnswer) merge(ctx context.Context, req Request, retry []model.Block
 			kept = append(kept, first)
 		}
 		if at >= 0 {
-			out[i] = raise(first, retry[at])
+			out[i] = strongest(first, retry[at])
 		}
 	}
 	if len(kept) > 0 {
@@ -98,18 +98,41 @@ func (f firstAnswer) merge(ctx context.Context, req Request, retry []model.Block
 	return out
 }
 
-// raise returns first with what the retry's entry for the same ID adds: that it stands, that it is open, or its kind.
-func raise(first, retry model.Blocker) model.Blocker {
+// classStrength lists the classes from weak to strong, by what settles an open blocker: nothing is needed, the owner's
+// word, an edit of the PR text, a fix, a fix the arbiter cannot waive.
+var classStrength = []model.BlockerClass{model.BlockerFollowUp, model.BlockerOwnerDecision, model.BlockerDescription,
+	model.BlockerMustFix, model.BlockerCritical}
+
+// impactStrength ranks a kind: one that blocks and queues a task, one that only blocks, none.
+func impactStrength(i model.BlockerImpact) int {
 	switch {
-	case !stands(first) && stands(retry):
-		return retry
-	case !first.Open() && retry.Open():
-		first.Status, first.Evidence = retry.Status, retry.Evidence
+	case i.Valid():
+		return 2
+	case i.Blocks():
+		return 1
 	}
-	if !first.Impact.Blocks() && retry.Impact.Blocks() {
-		first.Impact = retry.Impact
+	return 0
+}
+
+// strongest merges two answers on one blocker so that no field is weaker than in either. The text and, between equally
+// strong values, the value come from the first answer, or from the retry when only the retry has the blocker standing
+// or open.
+func strongest(first, retry model.Blocker) model.Blocker {
+	out, other := first, retry
+	if !stands(first) && stands(retry) || !first.Open() && retry.Open() {
+		out, other = retry, first
 	}
-	return first
+	if slices.Index(classStrength, other.Class) > slices.Index(classStrength, out.Class) {
+		out.Class = other.Class
+	}
+	if impactStrength(other.Impact) > impactStrength(out.Impact) {
+		out.Impact = other.Impact
+	}
+	out.InFixDiff = out.InFixDiff || other.InFixDiff
+	if out.RuleQuote == "" {
+		out.RuleQuote = other.RuleQuote
+	}
+	return out
 }
 
 // idsOf returns the IDs of the blockers.

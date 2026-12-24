@@ -129,7 +129,12 @@ func TestCorrectionRetryIsNeverWeakerThanEitherOC73(t *testing.T) {
 	captureLog(t)
 	for _, f := range reflect.VisibleFields(reflect.TypeFor[model.Blocker]()) {
 		if weakerThan[f.Name] == nil {
-			t.Errorf("model.Blocker.%s has no comparison in weakerThan; say when it is weaker and merge it in raise", f.Name)
+			t.Errorf("model.Blocker.%s has no comparison in weakerThan; say when it is weaker and merge it in strongest", f.Name)
+		}
+	}
+	for _, c := range model.AllBlockerClasses {
+		if _, ok := strengthOfClass[c]; !ok {
+			t.Errorf("class %s has no place in strengthOfClass; rank it here and in classStrength", c)
 		}
 	}
 	firsts, retries := answersFor("first"), answersFor("retry")

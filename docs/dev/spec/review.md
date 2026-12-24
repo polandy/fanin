@@ -87,10 +87,21 @@ the const; `shared/claude/pr-review.base.md` repeats it word for word, held by a
   comment unreadable: one retry asks for the kind, then `review.ErrUnreadable`. fanind never turns such a review into
   a ready one.
 - **The correction retry can only add.** Whatever made the first answer unreadable, its blockers are the base of the
-  result (`firstAnswer.merge` in `internal/review/retry.go`). An open one that makes the review not ready stays as first
-  given in every field; the second answer only supplies its kind when that is missing or unknown (`data_loss`).
-  Nothing makes it minor, `done`, a `follow-up` or absent. If it still has no kind, the review is
-  `review.ErrUnreadable`; a reviewer who thinks the finding is minor says so in the next full review.
+  result (`firstAnswer.merge` in `internal/review/retry.go`). Nothing makes an open one minor, `done`, a `follow-up` or
+  absent. If it still has no kind, the review is `review.ErrUnreadable`; a reviewer who thinks the finding is minor
+  says so in the next full review.
+- **Never weaker than either answer.** A blocker both answers list is merged field by field (`strongest`), and each
+  field takes the stronger value:
+  - `status`: `open` wins over `done`.
+  - `class`: `critical`, `must-fix`, `description`, `owner-decision`, `follow-up`, from strong to weak: what only a fix
+    settles wins over what an edit of the PR text or the owner's word settles. So a blocker one answer calls
+    `must-fix` and the other `owner-decision` goes to the worker, not to the owner.
+  - `impact`: a kind that also queues a task wins over one that only blocks, and that over a missing or unknown one.
+  - `in_fix_diff` and `rule_quote`: set in either answer is set, so a late blocker is not demoted.
+
+  Between equally strong values, and for `summary`, `evidence` and `acceptance`, the first answer counts; the second
+  counts when only there the blocker is open or makes the review not ready. A property test compares every field of
+  `model.Blocker` and fails for a new field without a comparison.
 - **What the retry adds.** A blocker only the second answer lists joins the result and needs a kind like any other. One
   that is open in either answer is open, also when the first set a ledger blocker `done`. A ready verdict with an open
   blocker in the result is unreadable. The open blockers of the first answer are logged, and so are those the second

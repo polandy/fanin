@@ -594,9 +594,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
   one, makes the comment unreadable: one retry naming it, then `review.ErrUnreadable`; never a ready verdict made by
   fanind. An owner-decision blocker, `fanind-decision-spec` (OC-52), a blocker already in the ledger and a done one need
   no kind.
-- Then: the correction retry can only add. The open blockers of the first answer stay open in the result as first given;
-  the second answer supplies a missing or unknown kind and nothing else. One it omits, renames, merges, or sets minor,
-  done or follow-up stays; still without a kind it is `review.ErrUnreadable`. The correction note names each and says so.
+- Then: the correction retry can only add. The open blockers of the first answer stay open in the result. One the second
+  answer omits, renames, merges, or sets minor, done or follow-up stays; still without a kind it is
+  `review.ErrUnreadable`. The correction note names each and says so.
+- Then: a blocker in both answers is in no field (status, class, kind, `in_fix_diff`, `rule_quote`) weaker than either
+  answer has it. So a late blocker that only the retry calls critical, in the fix diff or against a quoted rule still
+  blocks in the ledger.
 - Then: an open blocker only the second answer lists joins the result and needs a kind; a ledger blocker open in either
   answer is open. A ready verdict with an open blocker in the result, or after a not ready answer whose blocker block
   does not parse, is unreadable.
@@ -604,5 +607,5 @@ These scenarios cover sandboxed opencode workers and the PR review.
   CI, the review of the current head, the guard check, the push guard and the owner's go are unchanged.
 - The shipped `pr-review` skill repeats the rule word for word and has no other blocking rule.
 - Source: owner task of 2026-12-24 (most first reviews were not ready, many for minor findings only). Test:
-  `internal/review/blocking_test.go`, `internal/review/blocking_retry_test.go`, `internal/prompt/blocking_test.go`, `internal/model/blocker_test.go`,
-  `internal/arbiter/arbiter_test.go`. Mark: CHANGES (new).
+  `internal/review/blocking_test.go`, `internal/review/blocking_retry_test.go`, `internal/review/blocking_merge_test.go`,
+  `internal/prompt/blocking_test.go`, `internal/model/blocker_test.go`, `internal/arbiter/arbiter_test.go`. Mark: CHANGES (new).
