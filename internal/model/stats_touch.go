@@ -70,7 +70,7 @@ func touchOf(ev Event) (TouchKind, bool) {
 	return k, ok
 }
 
-// touches counts the owner touches and steering events of a task's events in order.
+// touches counts the touches and steering events, by anyone who is not fanin, of a task's events in order.
 type touches struct {
 	start time.Time
 	open  bool
@@ -109,7 +109,7 @@ func (t *touches) note(f *TaskFacts, ev Event) {
 // TouchFree reports whether the task merged without a touch (SCENARIOS SF-59).
 func (f TaskFacts) TouchFree() bool { return f.Outcome == OutcomeMerged && f.OwnerTouches == 0 }
 
-// byTouch is the owner touches per cause or kind key over the tasks finished in sc (SCENARIOS SF-61).
+// byTouch is the touches by anyone who is not fanin per cause or kind key over the tasks finished in sc (SCENARIOS SF-61).
 func byTouch(tasks []TaskFacts, sc Scope, by Dimension) []Group {
 	sums := map[string]int{}
 	for _, f := range tasks {
