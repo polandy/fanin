@@ -46,6 +46,7 @@ type treeRunner struct {
 	head, base, status string
 	files, ignored     string
 	headErr            error
+	hidden             string // untracked files git lists only when the call asks for them
 	changed            string
 	ran                []string
 	diffs              int
@@ -118,6 +119,8 @@ func (r *treeRunner) git(argv []string) (runtime.Result, error) {
 			return runtime.Result{}, &runtime.ExitError{Argv: argv, Code: 128}
 		}
 		return out(r.base + "\n")
+	case argv[0] == statusCmd[1] && slices.Contains(argv, "--untracked-files=normal"):
+		return out(r.status + r.hidden)
 	case argv[0] == "status":
 		return out(r.status)
 	case slices.Contains(argv, "--name-only"):
@@ -210,6 +213,7 @@ func TestVerifyReuse(t *testing.T) {
 		{"a_new_commit_of_the_base_branch", func(_ *Service, r *treeRunner) { r.base = baseB }, both},
 		{"an_uncommitted_change", func(_ *Service, r *treeRunner) { r.status = dirtyNow }, both},
 		{"an_untracked_file", func(_ *Service, r *treeRunner) { r.status = "?? new.go\n" }, both},
+		{"an_untracked_file_a_git_setting_hides", func(_ *Service, r *treeRunner) { r.hidden = "?? new.go\n" }, both},
 		{"an_unreadable_base", func(_ *Service, r *treeRunner) { r.base = "" }, both},
 		{"unreadable_tracked_files", func(_ *Service, r *treeRunner) { r.files = "" }, both},
 		{"unreadable_ignored_files", func(_ *Service, r *treeRunner) { r.ignored = "" }, both},
@@ -321,6 +325,29 @@ func TestVerifyReuse(t *testing.T) {
 			}
 		}
 		wantSteps(t, r, cmdLint, cmdTest, cmdTest)
+	})
+	t.Run("AW-68_a_head_that_moves_during_the_lease_wait_is_the_one_the_pass_is_stored_for", func(t *testing.T) {
+		r := newTree()
+		clk := &signalClock{Manual: clock.NewManual(time.Time{}), armed: make(chan time.Duration, 4)}
+		s := reuseService(t, r, clk)
+		release, err := s.d.Leases.Take(ctx, clk, config.HostLocal, "other", longWait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, err := s.Run(ctx, "r1", testToken)
+			done <- err
+		}()
+		<-clk.armed
+		r.set(func(r *treeRunner) { r.head = headB })
+		release()
+		if err := <-done; err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+		mustPass(t, s)
+		// lint passed on the old head and runs again; test passed on the new one and does not.
+		wantSteps(t, r, cmdLint, cmdTest, cmdLint)
 	})
 	t.Run("AW-68_a_call_after_busy_repeats_no_light_step", func(t *testing.T) {
 		r := newTree()
