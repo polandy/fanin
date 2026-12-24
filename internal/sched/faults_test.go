@@ -63,7 +63,16 @@ func (h *harness) exec(ctx context.Context, stmt string) error {
 			_, err = h.st.BackfillPhases(ctx)
 		}
 	}
+	if err == nil {
+		err = h.touched(ctx)
+	}
 	return errors.Join(err, db.Close())
+}
+
+// touched counts a store write that changes and signals nothing, so the loop keeps no task read from before it: the
+// store does not count a statement of exec (SCENARIOS SQ-52).
+func (h *harness) touched(ctx context.Context) error {
+	return h.st.Quiet(ctx, func(context.Context, *store.Tx) error { return nil })
 }
 
 // phaseInput matches a statement that writes a row a task's phase is derived from.
