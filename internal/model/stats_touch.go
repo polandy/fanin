@@ -6,11 +6,35 @@ import (
 	"time"
 )
 
-// TouchWindow is the span from the first owner event of a touch in which further owner events belong to it
+// The actor kinds of a touch; the facts keep the kind, never the actor's name (SCENARIOS SF-73).
+const (
+	ActorKindOwnerKey = "owner_key"
+	ActorKindConfirm  = "confirm"
+	ActorKindQueue    = "queue"
+	ActorKindPerson   = "person"
+)
+
+// touchActor is the kind of actor when it is someone other than fanin; false for fanin and no actor.
+func touchActor(actor string) (kind string, ok bool) {
+	switch actor {
+	case "", ActorFanind:
+		return "", false
+	case ActorOwner:
+		return ActorKindOwnerKey, true
+	case ActorConfirm:
+		return ActorKindConfirm, true
+	case ActorQueue:
+		return ActorKindQueue, true
+	default:
+		return ActorKindPerson, true
+	}
+}
+
+// TouchWindow is the span from the first event of a touch in which further events belong to it
 // (SCENARIOS SF-59).
 const TouchWindow = 15 * time.Second
 
-// TouchKind is what the owner did in one touch.
+// TouchKind is what someone other than fanin did in one touch.
 type TouchKind string
 
 // The touch kinds; the kind is also the cause key of a touch that closed no question.
@@ -26,22 +50,19 @@ const (
 	TouchIntervene TouchKind = "intervene"
 )
 
-// touchEvents maps the owner events that touch a task to their kind.
+// touchEvents maps the events that touch a task to their kind.
 var touchEvents = map[EventType]TouchKind{
 	EventOwnerGo: TouchGo, EventTaskResumed: TouchResume, EventGateRetried: TouchRetry,
 	EventTaskReleased: TouchRelease, EventTaskMarkedDone: TouchMarkDone, EventScopeWidened: TouchScope,
 	EventTaskEdited: TouchEdit, EventOwnerIntervened: TouchIntervene,
 }
 
-// steerEvents are the owner events that steer the queue and are no touch.
+// steerEvents are the events that steer the queue and are no touch.
 var steerEvents = []EventType{EventTaskPrioritized, EventTaskMoved, EventTaskExpedited}
 
-// touchOf reports the kind of touch ev is; false when it is no owner touch. An answer is one only when the owner
-// closed it, not fanin.
+// touchOf reports the kind of touch ev is, whoever acted; false when it is none. An answer is one only when fanin
+// did not close it.
 func touchOf(ev Event) (TouchKind, bool) {
-	if ev.Actor != ActorOwner {
-		return "", false
-	}
 	if ev.Type == EventQuestionAnswered {
 		return TouchAnswer, Answerer(ev.Attrs[AttrAnsweredBy]) != AnswererAuto
 	}
@@ -57,7 +78,11 @@ type touches struct {
 
 // note books ev on f: a touch, steering, or nothing.
 func (t *touches) note(f *TaskFacts, ev Event) {
-	if slices.Contains(steerEvents, ev.Type) && ev.Actor == ActorOwner {
+	actor, acted := touchActor(ev.Actor)
+	if !acted {
+		return
+	}
+	if slices.Contains(steerEvents, ev.Type) {
 		if ev.Attrs[AttrInheritedFrom] == "" {
 			f.OwnerSteers++
 		}
@@ -74,13 +99,14 @@ func (t *touches) note(f *TaskFacts, ev Event) {
 	}
 	f.OwnerTouches++
 	if f.TouchCauses == nil {
-		f.TouchCauses, f.TouchKinds = map[string]int{}, map[string]int{}
+		f.TouchCauses, f.TouchKinds, f.TouchActors = map[string]int{}, map[string]int{}, map[string]int{}
 	}
 	f.TouchCauses[cause]++
 	f.TouchKinds[string(kind)]++
+	f.TouchActors[actor]++
 }
 
-// TouchFree reports whether the task merged without an owner touch (SCENARIOS SF-59).
+// TouchFree reports whether the task merged without a touch (SCENARIOS SF-59).
 func (f TaskFacts) TouchFree() bool { return f.Outcome == OutcomeMerged && f.OwnerTouches == 0 }
 
 // byTouch is the owner touches per cause or kind key over the tasks finished in sc (SCENARIOS SF-61).
