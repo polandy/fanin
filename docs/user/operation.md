@@ -853,11 +853,12 @@ downgrades a critical blocker and never marks the PR ready.
 
 - `arbiter: recommend` (default): the ruling reaches you as a `blocker` question with a recommendation; nothing
   changes until you answer.
-- `arbiter: decide`: the arbiter itself downgrades non-critical blockers, which become `follow-up:` tasks and are
-  logged in the `arbiter_ruled` event. Set it only after you decided to trust it.
+- `arbiter: decide`: the arbiter itself downgrades non-critical blockers. One whose impact the review named (wrong
+  behaviour, data loss, security) becomes a `follow-up:` task; any other is dropped. The ruling is logged in the
+  `arbiter_ruled` event. Set it only after you decided to trust it.
 
 After the ruling: a fresh worker takes the task with the ledger (on `model_rules.upgrade` where set, within
-`max_runs_per_task`); a second stall with independent parts splits the task into follow-up tasks; the last step pauses
+`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks; the last step pauses
 the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
 error, as before.
 
@@ -1331,11 +1332,13 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
 - `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
   per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
-  and the systemd unit. The `gh` checks get the forge's `token_env` value as `GH_TOKEN` and nothing else from your shell; with that variable unset `forge-auth` warns by its name and `gh` uses its own login. Per project it also checks that the picker, worker and reviewer model exist for their
+  and the systemd unit. It adds a `remote-host` row per remote worker host, a `host-toolchain` row per project and
+  host (the project's `host_check`; `skip` without one) and a `host-label` row per host that states labels (a warning
+  when a stated `docker` or `browser` does not work). The `gh` checks get the forge's `token_env` value as `GH_TOKEN` and nothing else from your shell; with that variable unset `forge-auth` warns by its name and `gh` uses its own login. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
   `render` review check, that the reviewer takes image input (`review-image`; only `review_kind: claude`
   qualifies). A project on `worker_runtime: hc` gets an `hc` row: hc 0.1.22 or newer, and a host hc knows
-  (`hc machine ls`). It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
+  (`hc machine ls`); a project with several hosts gets one `hc` row per host. It resolves `hc`, `gh`, `git` and `claude` with the PATH of the fanind unit
   (`systemctl show fanind -p Environment`), not your shell's, one `daemon-path` row each; a tool missing there
   fails with the directory to add to the unit's path (`skip` when the unit sets no PATH). The `unit-tmp` row fails when the unit has a
   private `/tmp`, which hides the [runs' temp directories](#temp-directories-of-runs) from the workers. A project whose workflows

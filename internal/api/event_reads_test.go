@@ -145,7 +145,7 @@ func TestAC37ListBodyMatchesTheEventLog(t *testing.T) {
 				dto.Triage = ev.Attrs[model.AttrTriageClass]
 			case model.EventGateVerdict:
 				dto.PRURL = ""
-				s.applyVerdict(context.Background(), task, &dto, ev)
+				s.applyVerdict(context.Background(), task, &dto, ev, model.Event{})
 			}
 		}
 		want.Tasks = append(want.Tasks, dto)

@@ -18,6 +18,8 @@ project: beta # projects/beta.yaml
 settings:
   path: /path/to/repo # projects/beta.yaml:1
   host: host-a # projects/beta.yaml:2
+  hosts: # projects/beta.yaml:2
+    - host-a
   forge: gitea # projects/beta.yaml:3
   base: main # default
   worker_kind: opencode # projects/beta.yaml:4

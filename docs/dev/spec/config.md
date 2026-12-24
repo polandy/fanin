@@ -86,19 +86,23 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.redirect_url` | URL | required with `oidc` | `https://<host>/auth/callback`; its scheme decides the cookies' `Secure`; the path must be `/auth/callback` |
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
+| `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml
 
 `hosts.<name>.address` (string, required): the ssh destination. `local`, the host `fanind` runs on, is built in
-and may not be listed.
+and may not be listed. `hosts.<name>.labels` (list of names, default none, live) is what the host offers
+([placement](placement.md#labels)).
 
 Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and
 `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
 
-- A host without `fanin_path`, `workdir` or `tunnel_port`, named by a `loop: fanin` project, is refused
+- A host without `fanin_path`, `workdir` or `tunnel_port`, listed by a `loop: fanin` project, is refused
   (`remote-host-keys`).
-- Two `loop: fanin` projects on different hosts with the same clone or worktree path are refused (`remote-host-path`).
+- Two `loop: fanin` projects with the same clone or worktree path are refused (`remote-host-path`), unless both list
+  only one and the same host.
+- Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
   (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
@@ -148,7 +152,11 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `host` | name | required | `local` or a host of `hosts.yaml` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use, `local` or names of `hosts.yaml`, at least one, no duplicates; the first is the home, where every start goes; restart-only |
+| `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; both keys together are refused (`host-or-hosts`); restart-only |
+| `needs` | list of label names | none | what every task of the project needs of a host ([placement](placement.md#needs)); live |
+| `needs_rules` | list of `{label, needs}` | none | needs added for a task that carries `label`; both keys required; live |
+| `host_check` | shell command | none | proves the project's toolchain on a host; `fanin doctor` runs it ([remote-hosts](remote-hosts.md#doctor-rh-29)); live |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
@@ -192,7 +200,7 @@ Settings, in a project file or under `defaults`:
 | `push_verify_timeout` | duration | `45m` | longest push guard hook: the verify tier it runs before a worker's `git push` (GD-1) |
 | `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question, except one for `AskUserQuestion` (PM-1, PM-9, [spec](permission.md)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |
-| `arbiter` | `recommend` \| `decide` | `recommend` | how far the arbiter of a stuck review reaches: `recommend` sends its ruling to the owner question, `decide` lets it downgrade non-critical blockers to follow-up tasks (OC-31) |
+| `arbiter` | `recommend` \| `decide` | `recommend` | how far the arbiter of a stuck review reaches: `recommend` sends its ruling to the owner question, `decide` lets it downgrade non-critical blockers to follow-ups, a task each when it has an impact (OC-28, OC-31) |
 | `arbiter_model` | string | `opus` | model of the arbiter agent |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
@@ -331,9 +339,9 @@ for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `subscription`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `scope_companions`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| live: in effect at the reload | `models`, `prices`, `subscription`, `local_labels`, `hosts` (`labels` included), `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `scope_companions`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color`, `needs`, `needs_rules`, `host_check` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `source_paths`, `review_screenshot_hosts`, `review_screenshot_check` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
-| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `hosts`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
 `loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host

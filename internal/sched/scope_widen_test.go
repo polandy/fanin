@@ -54,22 +54,18 @@ func widenRig(t *testing.T, cfg config.Config, files []string) (*mergeRig, *fake
 	return r, sc
 }
 
-// drained waits for a loop wait after a marker that is settled: the events the loop appended itself are read too,
-// and no background goroutine is left. Each unsettled wait appends a new marker to wake the loop again.
+// drained steps the loop until it waits settled: the events the loop appended itself are read too, and no background
+// goroutine is left. It wakes the loop by a post, not by a marker: past the event budget the store drops a marker, and
+// a transition that changes no row wakes nobody (SCENARIOS SQ-22, SQ-50).
 func (r *mergeRig) drained() {
 	r.t.Helper()
-	seq := r.marker()
-	r.until(func() bool {
-		l := r.last.Load()
-		if l == nil || l.cursor < seq {
-			return false
+	for range untilSteps {
+		r.onLoop(func(context.Context) {})
+		if r.last.Load().settled() {
+			return
 		}
-		if l.settled() {
-			return true
-		}
-		seq = r.marker()
-		return false
-	})
+	}
+	r.t.Fatalf("%s: the loop never settled in %d steps; loop at its latest wait: %s", r.t.Name(), untilSteps, r.last.Load())
 }
 
 // fullEvents lists the task's events of typ with their actor.
