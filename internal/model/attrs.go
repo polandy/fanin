@@ -76,6 +76,8 @@ const (
 	AttrReady = "ready"
 	// AttrPR is the PR number of a ready gate_verdict, a merged event or a reported or late result.
 	AttrPR = "pr"
+	// AttrBranch is the branch a reported or late result names (SCENARIOS SC-53).
+	AttrBranch = "branch"
 	// AttrSummary is the summary line of a ready gate_verdict.
 	AttrSummary = "summary"
 	// AttrHoldKind is the HoldKind of a hold_set or hold_lifted.
@@ -294,6 +296,7 @@ var (
 	reviewSpec      = valueSet(AllReviewResults)
 	holdSpec        = map[string]attrSpec{AttrHoldKind: valueSet(AllHoldKinds), AttrHoldID: {}, AttrReason: {}}
 	waitSpec        = valueSet(AllDeployWaits)
+	reportSpec      = map[string]attrSpec{AttrPR: {integer: true}, AttrBranch: {}}
 	countSpec       = attrSpec{integer: true, zero: true}
 	runReasonValues = append(slices.Clone(valueSet(AllStallReasons).values), valueSet(AllRolloverReasons).values...)
 )
@@ -310,12 +313,10 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventTriaged:   {AttrTriageClass: valueSet(AllTriageClasses), AttrHead: {}},
 	EventFixOrigin: {AttrPR: {integer: true}, AttrHead: {}}, EventSharedRedOpened: {AttrHoldID: {}, AttrCause: {}},
 	EventSharedRedLifted: {AttrHoldID: {}, AttrReason: {}}, EventSharedRedUnreadable: {AttrPR: {integer: true}, AttrHead: {}},
-	EventLateResult: {AttrPR: {integer: true}}, EventResultReported: {AttrPR: {integer: true}},
-	EventFixQueued:              {AttrSource: valueSet(AllFixSources)},
-	EventFixBlocked:             {AttrReason: valueSet(AllFixBlockReasons)},
-	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)},
-	EventTokenOverBudget:        {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:                 {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventLateResult: reportSpec, EventResultReported: reportSpec,
+	EventFixQueued: {AttrSource: valueSet(AllFixSources)}, EventFixBlocked: {AttrReason: valueSet(AllFixBlockReasons)},
+	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)}, EventTokenOverBudget: {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
+	EventMerged: {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},
@@ -329,10 +330,9 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
 		AttrReachable: {values: []string{"true", "false"}}},
-	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)},
-	EventDeployWaiting:  {AttrReason: waitSpec},
-	EventDeployStarted:  {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
-	EventDeployFailed:   {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
+	EventMilestoneState: {AttrMilestone: {}, AttrMilestoneState: valueSet(AllMilestoneStates)}, EventDeployWaiting: {AttrReason: waitSpec},
+	EventDeployStarted: {AttrReason: waitSpec, AttrWaitedS: countSpec, AttrMerges: countSpec, AttrFrom: {}},
+	EventDeployFailed:  {AttrReason: valueSet([]DeployFailure{FailCommand, FailNotRestarted}), AttrFrom: {}},
 	EventDeployed: {AttrReason: waitSpec, AttrFrom: {}, AttrHead: {}, AttrWaitedS: countSpec,
 		AttrSinceMergeS: countSpec},
 	EventQuestionAsked: {AttrKind: valueSet([]QuestionClass{QuestionReal, QuestionArtefact}), AttrQuestion: {},

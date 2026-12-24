@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -232,7 +233,7 @@ type readHook struct {
 	hook func()
 }
 
-func (h *readHook) BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error) {
+func (h *readHook) BranchFiles(ctx context.Context, p config.Project, tree, branch string) (BranchDiff, error) {
 	h.hook()
 	return h.diffBranchWork.BranchFiles(ctx, p, tree, branch)
 }
@@ -436,30 +437,80 @@ func (r *mergeRig) checkWeighed(widens bool) {
 	r.checkRule(scope.RefusedUnreadable)
 }
 
-// see SCENARIOS SC-51
-func TestReportedPRsSC51(t *testing.T) {
-	report := func(run model.RunID, attrs model.Attrs) model.Event {
-		return model.Event{Type: model.EventResultReported, RunID: run, Detail: string(model.ResultDonePR), Attrs: attrs}
+// see SCENARIOS SC-51, SC-53
+func TestNamesOfSC53(t *testing.T) {
+	const b = "feat/b"
+	res := func(kind model.ResultKind, branch string, pr int) *model.Result {
+		return &model.Result{Kind: kind, Branch: branch, PR: pr}
 	}
-	pr := func(n string) model.Attrs { return model.Attrs{model.AttrPR: n} }
-	runs := []model.Run{{ID: "r1", Result: &model.Result{Kind: model.ResultDonePR, PR: 42}}, {ID: "r2"}}
+	event := func(typ model.EventType, kind model.ResultKind, attrs model.Attrs) model.Event {
+		return model.Event{Type: typ, RunID: "r1", Detail: string(kind), Attrs: attrs}
+	}
+	reported := func(kind model.ResultKind, attrs model.Attrs) model.Event {
+		return event(model.EventResultReported, kind, attrs)
+	}
+	refused := model.Event{Type: model.EventProgress, RunID: "r1", Attrs: model.Attrs{model.AttrDescriptionRefused: model.AttrTrue}}
+	branchAttr, prAttr := model.Attrs{model.AttrBranch: b}, model.Attrs{model.AttrPR: "42"}
+	local := func(id model.TaskID) []model.Resource {
+		return []model.Resource{{Kind: model.ResourceLocalBranch, TaskID: id, Locator: BranchLocator("/srv/alpha", b)}}
+	}
 	cases := []struct {
 		name string
+		task model.Task
+		runs []model.Run
 		evs  []model.Event
-		want []int
-		ok   bool
+		open []model.Resource
+		// branch and pr are the only names wanted; unknown is a report the store does not name.
+		branch  string
+		pr      int
+		unknown bool
 	}{
-		{"SC-51_the_pr_of_the_task_and_of_a_result_count", nil, []int{7, 42}, true},
-		{"SC-51_a_replaced_pr_counts", []model.Event{report("r1", pr("41")), report("r1", pr("42"))}, []int{7, 41, 42}, true},
-		{"SC-51_an_event_without_a_pr_is_the_result", []model.Event{report("r1", nil)}, []int{7, 42}, true},
-		{"SC-51_an_event_without_a_pr_of_a_run_without_a_result", []model.Event{report("r2", nil)}, nil, false},
-		{"SC-51_an_event_without_a_pr_before_a_later_report", []model.Event{report("r1", nil), report("r1", pr("42"))}, nil, false},
+		{name: "SC-53_nothing_names_nothing"},
+		{name: "SC-53_the_task", task: model.Task{Branch: b, PR: 42}, branch: b, pr: 42},
+		{name: "SC-53_a_local_branch", open: local("b1"), branch: b},
+		{name: "SC-53_a_local_branch_of_another_task", open: local("c1")},
+		{name: "SC-53_an_earlier_run", runs: []model.Run{{ID: "r0", Branch: b}, {ID: "r1"}}, branch: b},
+		{name: "SC-53_a_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultDonePR, b, 42)}}, branch: b, pr: 42},
+		{name: "SC-53_a_report_event", evs: []model.Event{reported(model.ResultPushed, branchAttr)}, branch: b},
+		{name: "SC-53_a_late_report_event", evs: []model.Event{event(model.EventLateResult, model.ResultPushed, branchAttr)}, branch: b},
+		{name: "SC-51_a_pr_of_a_report_event", evs: []model.Event{reported(model.ResultDonePR, prAttr)}, pr: 42},
+		{name: "SC-53_an_adopt_question", evs: []model.Event{event(model.EventTaskState, "",
+			model.Attrs{model.AttrAdoptBranch: b, model.AttrAdoptPR: "42"})}, branch: b, pr: 42},
+		{name: "SC-53_an_old_push_event_is_the_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultPushed, b, 0)}},
+			evs: []model.Event{reported(model.ResultPushed, nil)}, branch: b},
+		{name: "SC-53_an_old_push_event_of_a_replaced_result", runs: []model.Run{{ID: "r1", Result: res(model.ResultBlocked, "", 0)}},
+			evs: []model.Event{reported(model.ResultPushed, nil)}, unknown: true},
+		{name: "SC-51_an_old_done_pr_event_before_a_later_report", runs: []model.Run{{ID: "r1", Result: res(model.ResultDonePR, "", 42)}},
+			evs: []model.Event{reported(model.ResultDonePR, nil), reported(model.ResultDonePR, prAttr)}, unknown: true},
+		{name: "SC-51_a_repeated_event_without_a_name", evs: []model.Event{reported(model.ResultDonePR, prAttr),
+			reported(model.ResultDonePR, nil)}, pr: 42},
+		{name: "SC-51_a_refused_done_pr", evs: []model.Event{refused}, unknown: true},
+		{name: "SC-51_a_refused_done_pr_and_a_push", evs: []model.Event{refused, reported(model.ResultPushed, branchAttr)}, unknown: true},
+		{name: "SC-51_a_done_pr_after_its_refusal", evs: []model.Event{refused, reported(model.ResultDonePR, prAttr)}, pr: 42},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := reportedPRs(model.Task{PR: 7}, runs, tc.evs)
-			if ok != tc.ok || !slices.Equal(got, tc.want) {
-				t.Errorf("reportedPRs = %v, %v, want %v, %v", got, ok, tc.want, tc.ok)
+			tc.task.ID = "b1"
+			got, ok := namesOf(tc.task, tc.runs, tc.evs, tc.open)
+			if ok == tc.unknown {
+				t.Fatalf("namesOf ok = %v, want %v", ok, !tc.unknown)
+			}
+			if tc.unknown {
+				return
+			}
+			var branches []string
+			if tc.branch != "" {
+				branches = []string{tc.branch}
+			}
+			var prs []int
+			if tc.pr != 0 {
+				prs = []int{tc.pr}
+			}
+			if d := cmp.Diff(branches, slices.Sorted(maps.Keys(got.branches))); d != "" {
+				t.Errorf("branches (-want +got):\n%s", d)
+			}
+			if d := cmp.Diff(prs, slices.Sorted(maps.Keys(got.prs))); d != "" {
+				t.Errorf("prs (-want +got):\n%s", d)
 			}
 		})
 	}

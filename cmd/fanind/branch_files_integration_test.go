@@ -60,8 +60,9 @@ func holderRepo(t *testing.T) baseRepo {
 // see SCENARIOS SC-47
 func TestBranchFilesRealGitSC47(t *testing.T) {
 	read := func(t *testing.T, r baseRepo) ([]string, error) {
-		return sched.GitBranchWork{Runner: exec.Runner{}}.BranchFiles(t.Context(), config.Project{Base: "main"}, r.dir,
+		diff, err := sched.GitBranchWork{Runner: exec.Runner{}}.BranchFiles(t.Context(), config.Project{Base: "main"}, r.dir,
 			holderBranch)
+		return diff.Files, err
 	}
 	t.Run("SC-47_the_checked_out_branch_is_read", func(t *testing.T) {
 		got, err := read(t, holderRepo(t))
@@ -92,8 +93,9 @@ func TestBranchFilesRealGitSC47(t *testing.T) {
 // see SCENARIOS SC-48
 func TestBranchFilesOriginAheadSC48(t *testing.T) {
 	read := func(t *testing.T, r baseRepo) ([]string, error) {
-		return sched.GitBranchWork{Runner: exec.Runner{}}.BranchFiles(t.Context(), config.Project{Base: "main"}, r.dir,
+		diff, err := sched.GitBranchWork{Runner: exec.Runner{}}.BranchFiles(t.Context(), config.Project{Base: "main"}, r.dir,
 			holderBranch)
+		return diff.Files, err
 	}
 	// pushed is holderRepo with its branch on origin, and a second clone on that branch.
 	pushed := func(t *testing.T) (baseRepo, baseRepo) {
@@ -191,7 +193,7 @@ func TestBranchFilesOnAWorkerHostSC49(t *testing.T) {
 		refs := func() string { return b.git(b.clone(), "for-each-ref") + b.git(fg.mirrorDir(p), "for-each-ref") }
 		before := refs()
 		got, err := work.BranchFiles(t.Context(), p, tree, holderBranch)
-		if d := cmp.Diff(want, got); err != nil || d != "" {
+		if d := cmp.Diff(want, got.Files); err != nil || d != "" {
 			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 		}
 		if d := cmp.Diff(before, refs()); d != "" {

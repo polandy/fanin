@@ -167,10 +167,10 @@ type diffBranchWork struct {
 	branch string
 }
 
-func (d *diffBranchWork) BranchFiles(_ context.Context, _ config.Project, _, branch string) ([]string, error) {
+func (d *diffBranchWork) BranchFiles(_ context.Context, _ config.Project, _, branch string) (BranchDiff, error) {
 	offLoop("BranchWork.BranchFiles")
 	d.branch = branch
-	return d.diff, d.diffErr
+	return BranchDiff{Files: d.diff, Pushed: pushedHead}, d.diffErr
 }
 
 // globRig starts b1 holding held, then the high-priority a1, which no replacement takes; edit changes the readers.
@@ -404,7 +404,7 @@ func TestGitBranchFiles(t *testing.T) {
 		r.Expect(fetch, testutil.Reply{})
 		r.Expect(diff, testutil.Reply{Stdout: "api.go\x00docs/\u00fc b.md\x00"})
 		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, tree, branch)
-		if d := cmp.Diff([]string{"api.go", "docs/\u00fc b.md"}, got); err != nil || d != "" {
+		if d := cmp.Diff([]string{"api.go", "docs/\u00fc b.md"}, got.Files); err != nil || d != "" {
 			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 		}
 	})
@@ -418,7 +418,7 @@ func TestGitBranchFiles(t *testing.T) {
 		r.Expect(diff, testutil.Reply{Stdout: "both.go\x00local.go\x00"})
 		r.Expect(diffOf("c1"), testutil.Reply{Stdout: "ahead.go\x00both.go\x00"})
 		got, err := GitBranchWork{Runner: r}.BranchFiles(t.Context(), p, tree, branch)
-		if d := cmp.Diff([]string{"ahead.go", "both.go", "local.go"}, got); err != nil || d != "" {
+		if d := cmp.Diff(BranchDiff{Files: []string{"ahead.go", "both.go", "local.go"}, Pushed: "c1"}, got); err != nil || d != "" {
 			t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 		}
 	})
@@ -514,7 +514,7 @@ func TestGitBranchFilesReadsOriginInAMirrorSC49(t *testing.T) {
 				}
 				return
 			}
-			if d := cmp.Diff([]string{"ahead.go", "local.go"}, got); err != nil || d != "" {
+			if d := cmp.Diff([]string{"ahead.go", "local.go"}, got.Files); err != nil || d != "" {
 				t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
 			}
 		})

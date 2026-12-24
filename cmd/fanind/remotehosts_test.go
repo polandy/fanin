@@ -250,7 +250,8 @@ func TestBranchFilesOfAHolderOnAWorkerHostSC49(t *testing.T) {
 		}
 	}
 	read := func(r hgRig) ([]string, error) {
-		return sched.GitBranchWork{Runner: r.hostGit}.BranchFiles(t.Context(), hgConfig().Projects[0], hgTree, hgBranch)
+		diff, err := sched.GitBranchWork{Runner: r.hostGit}.BranchFiles(t.Context(), hgConfig().Projects[0], hgTree, hgBranch)
+		return diff.Files, err
 	}
 	for _, tc := range []struct {
 		name, heads string

@@ -99,7 +99,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   ([own red](sched-tasks.md#blocked-reasons-br-1-to-br-8), SCENARIOS BR-18).
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
-- Each report is one `result_reported` event whose detail is the kind and whose `pr` attr is its PR, if any (SC-51); `issue`, `nothing` and `blocked` arrive as
+- Each report is one `result_reported` event whose detail is the kind and whose attrs `pr` and `branch` are what it names (SC-51, SC-53); `issue`, `nothing` and `blocked` arrive as
   their own events like the others (SCENARIOS FP-3). A later report of the same run replaces the result;
   `pushed` on a PR task whose PR is known (an earlier `done_pr` of the run, or the task's `pr`) is stored as
   `done_pr` for that PR (SCENARIOS GH-18).
@@ -108,7 +108,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
-- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR as the event's `pr` attr,
+- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR and branch as the event's attrs,
   and the run's result stands. It is never dropped: when the run is sent back to work (a scope widening, SC-19) a
   late `done_pr` becomes its result, and the [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) adopts it or
   asks the owner once when nothing else moves the task (SC-20).

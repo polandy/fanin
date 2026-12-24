@@ -481,3 +481,14 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/scope/widen_test.go`,
   `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-53**
+- Given: the request of SC-41, and the store names a branch or head for the holder besides the one that was diffed: the
+  task's or a run's branch, a local branch made for the task, the branch of a report (`pushed`, `committed` or `done_pr`,
+  also one a later report replaced or a late one), a head the owner was asked to adopt (GH-64), or a PR whose head commit
+  is not the head of the branch on origin.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44; only when all of them agree do SC-41 and SC-42 hold.
+  The `result_reported` and `late_result` events carry the branch a report names as `branch`
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: second independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
+  `internal/sched/scope_broad_holder_test.go`, `internal/store/result_test.go`. Mark: CHANGES (C-LOOP).

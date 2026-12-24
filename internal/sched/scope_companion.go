@@ -32,11 +32,18 @@ func (g GitBranchWork) BaseFile(ctx context.Context, p config.Project, path stri
 	return res.Stdout, nil
 }
 
+// BranchDiff is what a task's branch changed: the files, sorted, and its head commit on origin, "" for a branch origin
+// does not have.
+type BranchDiff struct {
+	Files  []string
+	Pushed string
+}
+
 // HolderDiffReader reads what a task's branch changed; an optional part of a BranchWork (SCENARIOS SC-41).
 type HolderDiffReader interface {
 	// BranchFiles lists the files of branch's commits past origin's base, in tree and on origin, a renamed file under
 	// both names; a tree that is not on branch, or is in a merge or rebase, is an error (SCENARIOS SC-47, SC-48).
-	BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error)
+	BranchFiles(ctx context.Context, p config.Project, tree, branch string) (BranchDiff, error)
 }
 
 // OriginRunner is a runner whose worktrees may be on a host without an origin (SCENARIOS SC-49).
@@ -52,32 +59,32 @@ var errHolderBusy = errors.New("sched: worktree is not at rest on its task's bra
 const refAbsent = 1
 
 // BranchFiles lists the files branch, checked out and at rest in tree, changed since it left origin's base, there or on
-// origin, sorted.
-func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, branch string) ([]string, error) {
+// origin.
+func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, branch string) (BranchDiff, error) {
 	if branch == "" {
-		return nil, fmt.Errorf("%w: read the branch diff in %s", ErrNoBranch, tree)
+		return BranchDiff{}, fmt.Errorf("%w: read the branch diff in %s", ErrNoBranch, tree)
 	}
 	head, err := g.Head(ctx, tree)
 	if err != nil {
-		return nil, err
+		return BranchDiff{}, err
 	}
 	if head != branch {
-		return nil, fmt.Errorf("%w: %s has %q checked out, want %q", errHolderBusy, tree, head, branch)
+		return BranchDiff{}, fmt.Errorf("%w: %s has %q checked out, want %q", errHolderBusy, tree, head, branch)
 	}
 	for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD"} {
 		_, err := g.git(ctx, tree, "rev-parse", "-q", "--verify", ref)
 		if err == nil {
-			return nil, fmt.Errorf("%w: %s has a %s", errHolderBusy, tree, ref)
+			return BranchDiff{}, fmt.Errorf("%w: %s has a %s", errHolderBusy, tree, ref)
 		}
 		if exit := (*runtime.ExitError)(nil); !errors.As(err, &exit) || exit.Code != refAbsent {
-			return nil, err
+			return BranchDiff{}, err
 		}
 	}
 	origin, originDir, mirrored := g, tree, false
 	if or, ok := g.Runner.(OriginRunner); ok {
 		dir, r, err := or.OriginOf(ctx, tree)
 		if err != nil {
-			return nil, fmt.Errorf("sched: find the origin of %s: %w", tree, err)
+			return BranchDiff{}, fmt.Errorf("sched: find the origin of %s: %w", tree, err)
 		}
 		if dir != "" {
 			origin, originDir, mirrored = GitBranchWork{Runner: r}, dir, true
@@ -85,7 +92,7 @@ func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, 
 	}
 	base, pushed, err := origin.fetchHeads(ctx, originDir, p.Base, branch)
 	if err != nil {
-		return nil, err
+		return BranchDiff{}, err
 	}
 	treeBase := base
 	if mirrored {
@@ -93,17 +100,18 @@ func (g GitBranchWork) BranchFiles(ctx context.Context, p config.Project, tree, 
 	}
 	files, err := g.diffFiles(ctx, tree, treeBase, localHeads+branch)
 	if err != nil {
-		return nil, err
+		return BranchDiff{}, err
 	}
 	if pushed != "" {
 		ahead, err := origin.diffFiles(ctx, originDir, base, pushed)
 		if err != nil {
-			return nil, err
+			return BranchDiff{}, err
 		}
 		files = append(files, ahead...)
 	}
 	slices.Sort(files)
-	return slices.DeleteFunc(slices.Compact(files), func(f string) bool { return f == "" }), nil
+	files = slices.DeleteFunc(slices.Compact(files), func(f string) bool { return f == "" })
+	return BranchDiff{Files: files, Pushed: pushed}, nil
 }
 
 // diffFiles lists the files tip changed since it left base in dir, NUL-split as git prints them.

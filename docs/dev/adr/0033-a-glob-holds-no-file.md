@@ -22,8 +22,8 @@ the owner, 70 of them for a path a started task covered, and the owner answered 
 
 Option B, for a widening by exact files. The branch diff against the base is read at the time of the request, and a
 diff that cannot be read refuses the widening. The diff is that of the holder's branch by name, not of `HEAD`; a
-worktree that is not on that branch, or is in a merge or rebase, counts as unreadable, and so does a holder with a PR
-that is not proven to be on that branch. A serial project with `serial_parallel: disjoint` or
+worktree that is not on that branch, or is in a merge or rebase, counts as unreadable, and so does a holder for
+which the store names another branch, or a PR with another head, than the one diffed. A serial project with `serial_parallel: disjoint` or
 `optimistic` keeps option A and its own refusal, as the owner decided for both (CH-62, CH-93). The rules are in the
 [gate spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45).
 
