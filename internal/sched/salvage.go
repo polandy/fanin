@@ -154,21 +154,21 @@ func (s *Scheduler) startSalvage(ctx context.Context, p config.Project, task mod
 					log.WarnContext(ctx, paneCloseByHand, "agent", last.Worker.Agent, "err", err)
 				}
 			}
-			s.salvageAnswered(ctx, p, id, job.tree, target, pushed, err)
+			s.salvageAnswered(ctx, p, id, job, target, pushed, err)
 		})
 	})
 	return nil
 }
 
-// salvageAnswered records the end of the salvage of task id once the push of tree to target answered with pushed and
+// salvageAnswered records the end of the salvage of task id once the push of job to target answered with pushed and
 // err, or pushes again when its replacement needs another branch.
-func (s *Scheduler) salvageAnswered(ctx context.Context, p config.Project, id model.TaskID, tree treeRef, target string,
+func (s *Scheduler) salvageAnswered(ctx context.Context, p config.Project, id model.TaskID, job salvageJob, target string,
 	pushed bool, err error) {
-	log := s.logFor(p.Name, id, "").With("worktree", tree.Path, "branch", target)
+	log := s.logFor(p.Name, id, job.last.ID).With("worktree", job.tree.Path, "branch", target)
 	if err != nil {
 		log.ErrorContext(ctx, SalvageFailedLog, "err", err)
 	}
-	repl, moved, endErr := s.endSalvage(ctx, p, id, tree.Branch, target, pushed, err)
+	repl, moved, endErr := s.endSalvage(ctx, p, id, job.tree.Branch, target, pushed, err)
 	switch {
 	case endErr != nil:
 		s.fail(ctx, endErr)

@@ -16,7 +16,7 @@ func TestCanceledFor(t *testing.T) {
 		s, _ := newStore(t)
 		ctx := context.Background()
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			for _, id := range []model.TaskID{"a", "b", "c", broken, "other", "lone", "new", "new2"} {
+			for _, id := range []model.TaskID{"a", "b", "c", broken, "other", "lone", "heir", "heir2"} {
 				if err := tx.CreateTask(ctx, task(string(id))); err != nil {
 					return err
 				}
@@ -25,8 +25,8 @@ func TestCanceledFor(t *testing.T) {
 				id, by model.TaskID
 				state  model.TaskState
 			}{
-				{"a", broken, model.TaskCanceled}, {broken, "new", model.TaskFailed}, {"b", "new", model.TaskCanceled},
-				{"c", "b", model.TaskCanceled}, {"other", "new2", model.TaskCanceled},
+				{"a", broken, model.TaskCanceled}, {broken, "heir", model.TaskFailed}, {"b", "heir", model.TaskCanceled},
+				{"c", "b", model.TaskCanceled}, {"other", "heir2", model.TaskCanceled},
 			} {
 				if err := kill(ctx, tx, k.id, k.state, k.by); err != nil {
 					return err
@@ -34,7 +34,7 @@ func TestCanceledFor(t *testing.T) {
 			}
 			return tx.SetTaskState(ctx, "lone", model.TaskCanceled, "")
 		})
-		for by, want := range map[model.TaskID][]model.TaskID{"new": {"a", "b", "c"}, "new2": {"other"}, "lone": nil} {
+		for by, want := range map[model.TaskID][]model.TaskID{"heir": {"a", "b", "c"}, "heir2": {"other"}, "lone": nil} {
 			tasks, err := s.CanceledFor(ctx, by)
 			if err != nil {
 				t.Fatalf("CanceledFor(%s): %v", by, err)
@@ -53,7 +53,7 @@ func TestCanceledFor(t *testing.T) {
 		if err := s.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.CanceledFor(context.Background(), "new"); err == nil {
+		if _, err := s.CanceledFor(context.Background(), "heir"); err == nil {
 			t.Error("CanceledFor on a closed store succeeded")
 		}
 	})
