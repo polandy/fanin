@@ -228,6 +228,9 @@ func (s *Scheduler) quarantinedSalvage(ctx context.Context, tx *store.Tx, ev mod
 		return nil
 	}
 	task, err := tx.Task(ctx, ev.TaskID)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
