@@ -42,9 +42,9 @@ func readmeGaps(readme string, specs, dirs []string, exists func(string) bool) [
 // TestQL47ReadmeGaps: see SCENARIOS QL-47.
 func TestQL47ReadmeGaps(t *testing.T) {
 	const complete = "- [a](spec/a.md)\n- [b](spec/b.md#part)\n- `internal/x`: x\n- `cmd/y`: y\n"
+	const dir = "internal/x"
 	specs := []string{"a.md", "b.md"}
-	dirs := []string{"cmd/y", "internal/x"}
-	present := []string{"cmd/y", "internal/x"}
+	dirs := []string{"cmd/y", dir}
 	tests := []struct {
 		name   string
 		readme string
@@ -52,7 +52,7 @@ func TestQL47ReadmeGaps(t *testing.T) {
 	}{
 		{name: "complete", readme: complete},
 		{name: "missing spec", readme: strings.ReplaceAll(complete, "(spec/b.md#part)", ""), want: "b.md"},
-		{name: "missing folder", readme: strings.ReplaceAll(complete, "`internal/x`", "x"), want: "internal/x"},
+		{name: "missing folder", readme: strings.ReplaceAll(complete, "`"+dir+"`", "x"), want: dir},
 		{name: "dead path", readme: complete + "see `internal/gone.go`\n", want: "internal/gone.go"},
 		{name: "placeholder path", readme: complete +
 			"`internal/model/event_<topic>.go` `scripts/render/*.js` `internal/store/migrations/NNNN_slug.sql`\n"},
@@ -60,7 +60,7 @@ func TestQL47ReadmeGaps(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := readmeGaps(tt.readme, specs, dirs, func(p string) bool { return slices.Contains(present, p) })
+			got := readmeGaps(tt.readme, specs, dirs, func(p string) bool { return slices.Contains(dirs, p) })
 			if tt.want == "" {
 				if len(got) != 0 {
 					t.Errorf("gaps = %q, want none", got)
