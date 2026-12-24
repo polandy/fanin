@@ -159,12 +159,17 @@ func TestLD16HostToolchain(t *testing.T) {
 	t.Run("LD-16_runs_in_the_workdir_with_a_limit", func(t *testing.T) {
 		r := listHosts()
 		run(t, listedCfg(t, check), r, env)
+		calls := 0
 		for _, c := range r.seen {
 			if line := c.Argv[len(c.Argv)-1]; c.Argv[0] == sshProgram && strings.Contains(line, checkCmd) {
+				calls++
 				if !strings.HasPrefix(line, "cd '"+workdir+"' && ") || c.Timeout != time.Minute {
 					t.Errorf("call %q with limit %s", line, c.Timeout)
 				}
 			}
+		}
+		if calls != 3 {
+			t.Errorf("host_check ran %d times over ssh, want once per host", calls)
 		}
 	})
 	t.Run("LD-16_local_runs_in_the_project_path", func(t *testing.T) {
@@ -174,10 +179,18 @@ func TestLD16HostToolchain(t *testing.T) {
 			f["projects/alpha.yaml"] += "host_check: " + checkCmd + "\n"
 		})
 		wantRow(t, find(t, run(t, dir, r, env), doctor.CheckHostToolchain, "alpha/local"), doctor.OK, "go1.26")
+		calls := 0
 		for _, c := range r.seen {
-			if strings.Join(c.Argv, " ") == "sh -c "+checkCmd && (c.Dir != "/r/alpha" || c.Timeout != time.Minute) {
+			if strings.Join(c.Argv, " ") != "sh -c "+checkCmd {
+				continue
+			}
+			calls++
+			if c.Dir != "/r/alpha" || c.Timeout != time.Minute {
 				t.Errorf("dir %q, limit %s", c.Dir, c.Timeout)
 			}
+		}
+		if calls != 1 {
+			t.Errorf("host_check ran %d times, want once", calls)
 		}
 	})
 	t.Run("LD-16_a_pass_without_output", func(t *testing.T) {
@@ -229,6 +242,7 @@ func TestRH29RemoteHostRow(t *testing.T) {
 		{"RH-29_ssh", remoteAnswer{addr: addrA, part: partProbe, err: exit(255, "Permission denied")}, []string{"ssh", "Permission denied"}},
 		{"RH-29_fanin_path", remoteAnswer{addr: addrA, part: partProbe, err: exit(127, "not found")}, []string{"fanin_path"}},
 		{"RH-29_unreadable_answer", remoteAnswer{addr: addrA, part: partProbe, out: "nonsense"}, []string{"fanin_path"}},
+		{"RH-29_no_version", remoteAnswer{addr: addrA, part: partProbe, out: `{"protocol":` + strconv.Itoa(faninmcp.Protocol) + `,"tunnel":"ok"}`}, []string{"unreadable", "fanin_path"}},
 		{"RH-29_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", faninmcp.Protocol+1)}, []string{"protocol", "install"}},
 		{"RH-29_no_protocol", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("ok", 0)}, []string{"protocol"}},
 		{"RH-29_tunnel", remoteAnswer{addr: addrA, part: partProbe, out: probeAnswer("down", faninmcp.Protocol)}, []string{"tunnel", "7421"}},
