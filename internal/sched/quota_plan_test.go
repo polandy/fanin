@@ -367,7 +367,7 @@ func TestQuotaPlanFault(t *testing.T) {
 		now := h.clk.Now()
 		u.set(kindCC, reading(95, now.Add(planReset), 10, now.Add(7*24*time.Hour)), nil)
 		h.clk.Advance(planRecheck)
-		h.until(h.logged(stepFailed))
+		h.until(h.logged("record the quota warning"))
 		h.clearFault("events", "INSERT")
 		h.advance(RetryAfter)
 		h.planned("a1", 2)

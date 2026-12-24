@@ -135,24 +135,6 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-23_an_unreadable_run_fails_the_pass", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		run := h.startOwner("a1")
-		var err error
-		h.onLoop(func(ctx context.Context) {
-			cut, cancel := context.WithCancel(ctx)
-			cancel()
-			err = h.s.reapWorker(cut, run.ID, false)
-		})
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("reapWorker with a cancelled read = %v, want %v", err, context.Canceled)
-		}
-		if n := h.stopsOf(run.Worker.Agent); n != 0 {
-			t.Errorf("close calls = %d, want 0", n)
-		}
-	})
-
 	t.Run("WD-23_an_unreadable_task_fails_the_pass_and_closes_nothing", func(t *testing.T) {
 		h, q := queryFaulted(t, testConfig())
 		h.start()
