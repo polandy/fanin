@@ -190,6 +190,19 @@ func TestRateLimit(t *testing.T) {
 		})
 	}
 
+	t.Run("GH-34_a_secondary_limit_with_a_past_reset_waits_the_default", func(t *testing.T) {
+		past := fmt.Sprintf("HTTP 429\nx-ratelimit-reset: %d", start.Add(-time.Minute).Unix())
+		c, _, err := limitedCall(t, past)
+		var rl *forge.RateLimitedError
+		if !errors.As(err, &rl) || !rl.Secondary {
+			t.Fatalf("error = %v, want a secondary rate limit", err)
+		}
+		// With no retries left the client names its own wait, never one that is already over.
+		if until, ok := c.RateLimitedUntil(); !ok || !until.After(start) {
+			t.Errorf("RateLimitedUntil = %v (%v), want a wait after now", until, ok)
+		}
+	})
+
 	t.Run("GH-34_an_unbounded_reset_is_cut_to_the_maximum", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{ExitCode: 1, Stderr: "HTTP 429\nretry-after: 86400"})

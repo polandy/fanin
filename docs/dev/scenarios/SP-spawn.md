@@ -374,7 +374,7 @@ These scenarios cover starting a worker and handing it its prompt.
   `skip`, never ok, when systemd does not answer, the unit is not loaded or the answer is odd.
 - Source: review of PR #873. Test: `internal/doctor/unit_tmp_test.go`. Mark: NEW.
 
-**SP-42**
+**SP-43**
 - Given: a run is handed over and the store read of the task's runs fails when the fresh run is about to start.
 - Then: the task stays `running` and the fresh run stays `starting` (no failed spawn); after `RetryAfter` the launch is
   tried again and the run starts.

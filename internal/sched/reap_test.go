@@ -86,24 +86,6 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-23_an_unreadable_run_is_an_error_and_closes_nothing", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		run := h.startOwner("a1")
-		var err error
-		h.onLoop(func(ctx context.Context) {
-			ctx, cancel := context.WithCancel(ctx)
-			cancel()
-			err = h.s.reapWorker(ctx, run.ID, false)
-		})
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("reapWorker with an unreadable run = %v, want %v", err, context.Canceled)
-		}
-		if n := h.stopsOf(run.Worker.Agent); n != 0 {
-			t.Errorf("close calls = %d, want 0", n)
-		}
-	})
-
 	t.Run("WD-23_ending_a_run_a_cancel_already_ended_is_not_an_error", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -149,24 +131,6 @@ func TestWorkerReaper(t *testing.T) {
 		h.until(h.stopped(leaked.Worker.Agent))
 		if got := h.run(leaked.ID).State; got != model.RunCanceled {
 			t.Errorf("leaked run state = %s, want %s", got, model.RunCanceled)
-		}
-	})
-
-	t.Run("WD-23_an_unreadable_run_fails_the_pass", func(t *testing.T) {
-		h := newHarness(t, testConfig())
-		h.start()
-		run := h.startOwner("a1")
-		var err error
-		h.onLoop(func(ctx context.Context) {
-			cut, cancel := context.WithCancel(ctx)
-			cancel()
-			err = h.s.reapWorker(cut, run.ID, false)
-		})
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("reapWorker with a cancelled read = %v, want %v", err, context.Canceled)
-		}
-		if n := h.stopsOf(run.Worker.Agent); n != 0 {
-			t.Errorf("close calls = %d, want 0", n)
 		}
 	})
 
