@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/archive"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -310,4 +311,31 @@ func TestXP_18_a_done_task_of_another_project_under_a_plain_wait_is_no_reason(t 
 	if got := h.queueKinds("q2"); len(got) != 0 {
 		t.Errorf("queue_waiting kinds of q2 = %v, want none", got)
 	}
+}
+
+// see SCENARIOS XP-18
+func TestXP_18_an_archived_done_task_of_the_same_project_is_no_reason(t *testing.T) {
+	h := newHarness(t, crossConfig(t))
+	h.addWaiting("q0", projQuill, model.TaskQueued, nil, nil)
+	h.tx(func(ctx context.Context, tx *store.Tx) error {
+		for _, st := range []model.TaskState{model.TaskRunning, model.TaskGating, model.TaskDone} {
+			if err := tx.SetTaskState(ctx, "q0", st, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if _, err := h.st.UpdateStats(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.st.ArchiveTasks(t.Context(), store.ArchiveBatch{Before: h.clk.Now().Add(time.Second),
+		Limit: store.ArchiveBatchTasks, Files: archive.Dir{Path: archive.DirOf(h.path)}})
+	if err != nil || got.Tasks != 1 || h.live("q0") {
+		t.Fatalf("ArchiveTasks = %+v, %v; want q0 archived", got, err)
+	}
+	h.addWaiting("h1", projHarbor, model.TaskBacklog, nil, nil)
+	h.addWaiting("q1", projQuill, model.TaskQueued, []model.TaskID{"q0", "h1"}, nil)
+	h.start()
+	h.quiet()
+	h.wantWait("q1", model.WaitStuck, "waits for h1 in harbor: it is in the backlog")
 }

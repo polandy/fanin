@@ -64,7 +64,7 @@ func TestXP_10_each_state_of_the_other_projects_task_gives_its_sentence_and_clas
 		{"backlog", ForeignTask{State: TaskBacklog, Backlog: true}, false, "it is in the backlog", WaitStuck},
 		{"canceled", ForeignTask{State: TaskCanceled}, false, "it was cancelled", WaitStuck},
 		{"verified_not_passed", ForeignTask{State: TaskDone, Hook: HookUnknown}, true,
-			"merged, its check after the merge has not passed", WaitPlanned},
+			"merged, its check after the merge has not passed", WaitStuck},
 		{"verified_failed", ForeignTask{State: TaskDone, Hook: HookFailed}, true,
 			"merged, but its check after the merge failed", WaitStuck},
 	} {
