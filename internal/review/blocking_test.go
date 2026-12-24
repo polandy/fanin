@@ -113,9 +113,9 @@ func TestBlockingKindOC73(t *testing.T) {
 	t.Run("OC-73_one_blocker_without_a_kind_next_to_a_real_one_is_retried", func(t *testing.T) {
 		both := withBlockers("["+mustFixJSON+","+openOf("B7", model.BlockerMustFix, "")+"]", kindNotReady)
 		got, _, err := runReview(t, request(), both,
-			withBlockers("["+mustFixJSON+","+minorOf("B7", model.BlockerMustFix, "")+"]", kindNotReady))
-		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 1 {
-			t.Errorf("Review = %+v, %v; want not ready with B1 alone", got, err)
+			withBlockers("["+openOf("B7", model.BlockerMustFix, rawWrong)+"]", kindNotReady))
+		if err != nil || got.Verdict != review.NotReady || len(got.Blockers) != 2 {
+			t.Errorf("Review = %+v, %v; want not ready with both", got, err)
 		}
 	})
 	for name, b := range map[string]string{
