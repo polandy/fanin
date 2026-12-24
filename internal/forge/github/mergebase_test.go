@@ -42,6 +42,7 @@ func TestMergeBase(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
 		r.Expect(compareArgv, testutil.Reply{ExitCode: 1, Stderr: primaryStderr})
+		r.Expect(rateLimitArgv, testutil.Reply{Stdout: noneUsedUp})
 		if _, err := c.MergeBase(context.Background(), repo, number, headSHA); !errors.Is(err, forge.ErrRateLimited) {
 			t.Errorf("err = %v, want ErrRateLimited", err)
 		}
