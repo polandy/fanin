@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	coalesceMigration = "0121"
+	coalesceMigration = "0122"
 	coalesceFile      = migrationDir + "/" + coalesceMigration + "_queue_wait_coalesce.sql"
 	eventRowsSQL      = "SELECT concat_ws('|', seq, type_id, project_id, task_id, run_no, at, detail, attrs) FROM events ORDER BY seq"
 	runIDSeqsSQL      = "SELECT seq FROM event_run_ids ORDER BY seq"

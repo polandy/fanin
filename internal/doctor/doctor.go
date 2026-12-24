@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -163,7 +162,10 @@ func Run(ctx context.Context, d Deps) []Result {
 		dr.jobTimeouts(p)
 		dr.verifyRun(ctx, p)
 		dr.preGoHost(ctx, p)
+		dr.hostToolchain(ctx, p)
 	}
+	dr.remoteHosts(ctx)
+	dr.hostLabels(ctx)
 	dr.systemd(ctx)
 	return dr.res
 }
@@ -342,21 +344,6 @@ func (d *doctor) repo(ctx context.Context, p config.Project) (string, error) {
 		return "", fmt.Errorf("read the origin of %s: %w", p.Path, err)
 	}
 	return ParseRepo(strings.TrimSpace(string(out)))
-}
-
-// ParseRepo returns owner/name from a git remote URL, ssh or http(s).
-func ParseRepo(remote string) (string, error) {
-	path := remote
-	if u, err := url.Parse(remote); err == nil && u.Host != "" {
-		path = u.Path
-	} else if _, after, ok := strings.Cut(remote, ":"); ok {
-		path = after
-	}
-	parts := strings.Split(strings.Trim(strings.TrimSuffix(path, ".git"), "/"), "/")
-	if len(parts) < 2 || parts[len(parts)-1] == "" || parts[len(parts)-2] == "" {
-		return "", fmt.Errorf("remote %q has no owner/name; set origin to the forge URL of the repo", forge.Redact(remote))
-	}
-	return strings.Join(parts[len(parts)-2:], "/"), nil
 }
 
 // gh runs gh with the forge's token as GH_TOKEN, the one variable the runner's allowlist lets through; an unset

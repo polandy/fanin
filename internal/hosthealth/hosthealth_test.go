@@ -280,7 +280,7 @@ func TestRH3HealthProbeSharesTheControlConnection(t *testing.T) {
 			ssh := &fakeSSH{out: answerUp}
 			m := New([]Host{h}, Deps{Runner: ssh, Clock: clock.NewManual(t0), Version: build,
 				Protocol: maxProtocol, MinProtocol: minProtocol, Log: slog.New(slog.DiscardHandler)})
-			if st, _, err := m.probe(t.Context(), h, fakeTunnel{}); st != model.HostUp || err != nil {
+			if st, _, _, err := m.probe(t.Context(), h, 0, fakeTunnel{}); st != model.HostUp || err != nil {
 				t.Fatalf("probe = %s, %v, want up", st, err)
 			}
 			got := slices.DeleteFunc(slices.Clone(ssh.calls[0].Argv), func(a string) bool { return !strings.HasPrefix(a, "Control") })

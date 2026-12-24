@@ -132,7 +132,8 @@
   commits; `fanin_events_suppressed_total{type}` counts the drops. Each task has its own budget, and the window
   slides on the injected clock.
 - Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
-  `internal/metrics/metrics_test.go`. Mark: CHANGES (new).
+  `internal/metrics/metrics_test.go`, `internal/sched/drained_test.go` (a test's dropped marker fails it).
+  Mark: CHANGES (new).
 
 **SQ-23**
 - Then: an observation over the budget appends one `event_suppressed` per (type, task) and window, with attrs
@@ -337,7 +338,8 @@
   silent too, and the drop still counts in `SuppressedCounts`. A change count that cannot be read rolls the
   transition back and is returned.
 - Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/store.md` (Feed for the API). Test:
-  `internal/store/idlecommit_test.go`. Mark: NEW.
+  `internal/store/idlecommit_test.go`, `internal/sched/drained_test.go` (the harness wakes the loop past the budget).
+  Mark: NEW.
 
 **SQ-51**
 - Given: a ci hold that names a working fix task and an expedited fix-lane task that is ready but has no lane slot.
@@ -359,7 +361,7 @@
   `internal/sched/read_once_test.go`. Mark: NEW.
 
 **SQ-53**
-- Given: a store before migration 0121 whose tasks hold runs of equal `queue_waiting` events.
+- Given: a store before migration 0122 whose tasks hold runs of equal `queue_waiting` events.
 - Then: the migration deletes an event whose kind and text equal the task's `queue_waiting` event before it. Every
   change, the newest one per task with its time, other event types and other tasks stay. The task facts, `project_latest`
   and the next seq are as before; `event_run_ids` loses the rows of the deleted events. A failure rolls all of it back.
