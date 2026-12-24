@@ -26,7 +26,7 @@ func TestNewVerifierAsksTheDrain(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	clk := clock.NewManual(t0)
 	st := storetest.Open(t, clk)
-	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: "/srv/trees",
+	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: thTrees,
 		Base: baseBranch, Host: config.HostLocal, Verify: []config.VerifyStep{{Name: "test", Run: "make test"}}}}}
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: project, Title: "x", Prompt: "p", Shape: model.ShapePR}); err != nil {
@@ -36,7 +36,7 @@ func TestNewVerifierAsksTheDrain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.RegisterResource(t.Context(), model.Resource{Kind: model.ResourceWorktree, Locator: "/srv/trees/t1-x",
+	if err := st.RegisterResource(t.Context(), model.Resource{Kind: model.ResourceWorktree, Locator: thTree("t1"),
 		Project: project, TaskID: "t1"}); err != nil {
 		t.Fatal(err)
 	}
