@@ -1,0 +1,300 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"path/filepath"
+	"testing"
+	"testing/fstest"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/model"
+)
+
+const (
+	taskHostMigration = "0122_task_host.sql"
+	hostA             = "host-a"
+	hostB             = "host-b"
+	hostTree          = "/srv/alpha-t1-x"
+	hostBranch        = "/srv/alpha:feat/x"
+)
+
+// registerOf registers a resource of task with the locator.
+func registerOf(t *testing.T, s *Store, kind model.ResourceKind, locator string, task model.TaskID) {
+	t.Helper()
+	if err := s.RegisterResource(t.Context(), model.Resource{Kind: kind, Locator: locator, Project: cursorAlpha,
+		TaskID: task}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func place(t *testing.T, s *Store, id model.TaskID, host string) {
+	t.Helper()
+	mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.PlaceTask(ctx, id, host) })
+}
+
+func hostOf(t *testing.T, s *Store, id model.TaskID) string {
+	t.Helper()
+	got, err := s.Task(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got.Host
+}
+
+// TestTaskHost covers the store part of SCENARIOS LD-14: the host is chosen once, read by every task read and
+// released with the last worktree and branch of the task.
+func TestTaskHost(t *testing.T) {
+	t.Run("LD-14_a_chosen_host_is_kept_and_read_everywhere", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1", "t2")
+		before, err := s.Task(t.Context(), "t1")
+		if err != nil || before.Host != "" {
+			t.Fatalf("new task host = %q (%v), want none", before.Host, err)
+		}
+		place(t, s, "t1", hostA)
+		place(t, s, "t1", hostA)
+		after, err := s.Task(t.Context(), "t1")
+		if err != nil || after.Host != hostA || after.Revision != before.Revision {
+			t.Errorf("task = host %q revision %d (%v), want %s and revision %d", after.Host, after.Revision, err,
+				hostA, before.Revision)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			got, err := tx.Task(ctx, "t1")
+			if err != nil || got.Host != hostA {
+				t.Errorf("Tx.Task host = %q (%v), want %s", got.Host, err, hostA)
+			}
+			return nil
+		})
+		open, err := s.OpenTasks(t.Context())
+		if err != nil || len(open) != 2 || open[0].Host != hostA || open[1].Host != "" {
+			t.Errorf("OpenTasks = %+v (%v), want t1 on %s and t2 on none", open, err, hostA)
+		}
+	})
+	t.Run("LD-14_another_host_is_refused_while_one_is_kept", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		place(t, s, "t1", hostA)
+		err := s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error {
+			return tx.PlaceTask(ctx, "t1", hostB)
+		})
+		if !errors.Is(err, ErrHostKept) || hostOf(t, s, "t1") != hostA {
+			t.Errorf("PlaceTask = %v with host %q, want ErrHostKept and %s", err, hostOf(t, s, "t1"), hostA)
+		}
+	})
+	t.Run("LD-14_no_host_and_no_task_are_errors", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		for id, want := range map[model.TaskID]error{"t1": ErrInvalid, "nope": ErrNotFound} {
+			host := ""
+			if id == "nope" {
+				host = hostA
+			}
+			err := s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.PlaceTask(ctx, id, host) })
+			if !errors.Is(err, want) {
+				t.Errorf("PlaceTask(%s, %q) = %v, want %v", id, host, err, want)
+			}
+		}
+	})
+}
+
+// TestTaskHostRelease covers the release of SCENARIOS LD-14.
+func TestTaskHostRelease(t *testing.T) {
+	byID := func(s *Store, locator string) error {
+		open, err := s.OpenResources(context.Background(), cursorAlpha)
+		if err != nil {
+			return err
+		}
+		for _, r := range open {
+			if r.Locator == locator {
+				return s.ReleaseResource(context.Background(), r.ID)
+			}
+		}
+		return ErrNotFound
+	}
+	at := func(kind model.ResourceKind) func(*Store, string) error {
+		return func(s *Store, locator string) error { return s.ReleaseResourceAt(context.Background(), kind, locator) }
+	}
+	for name, release := range map[string][2]func(*Store, string) error{
+		"by_id":      {byID, byID},
+		"by_locator": {at(model.ResourceWorktree), at(model.ResourceLocalBranch)},
+	} {
+		t.Run("LD-14_the_last_removal_releases_the_host_"+name, func(t *testing.T) {
+			s, _ := newStore(t)
+			createTasks(t, s, "t1", "t2")
+			place(t, s, "t1", hostA)
+			place(t, s, "t2", hostB)
+			registerOf(t, s, model.ResourceWorktree, hostTree, "t1")
+			registerOf(t, s, model.ResourceLocalBranch, hostBranch, "t1")
+			registerOf(t, s, model.ResourcePane, "p1", "t1")
+			registerOf(t, s, model.ResourceWorktree, "/srv/alpha-t2-x", "t2")
+			if err := release[0](s, hostTree); err != nil {
+				t.Fatal(err)
+			}
+			if got := hostOf(t, s, "t1"); got != hostA {
+				t.Errorf("host = %q while the branch is left on it, want %s", got, hostA)
+			}
+			if err := release[1](s, hostBranch); err != nil {
+				t.Fatal(err)
+			}
+			if a, b := hostOf(t, s, "t1"), hostOf(t, s, "t2"); a != "" || b != hostB {
+				t.Errorf("hosts = %q, %q, want t1 released and t2 on %s", a, b, hostB)
+			}
+		})
+	}
+	t.Run("LD-14_a_branch_released_before_its_worktree_keeps_the_host", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		place(t, s, "t1", hostA)
+		registerOf(t, s, model.ResourceWorktree, hostTree, "t1")
+		registerOf(t, s, model.ResourceLocalBranch, hostBranch, "t1")
+		if err := at(model.ResourceLocalBranch)(s, hostBranch); err != nil {
+			t.Fatal(err)
+		}
+		if got := hostOf(t, s, "t1"); got != hostA {
+			t.Errorf("host = %q with a worktree on it, want %s", got, hostA)
+		}
+	})
+	t.Run("LD-14_a_pane_never_releases_the_host", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		place(t, s, "t1", hostA)
+		registerOf(t, s, model.ResourcePane, "p1", "t1")
+		if err := byID(s, "p1"); err != nil {
+			t.Fatal(err)
+		}
+		if got := hostOf(t, s, "t1"); got != hostA {
+			t.Errorf("host = %q after its pane closed, want %s", got, hostA)
+		}
+	})
+	t.Run("LD-14_a_failed_removal_keeps_the_host", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		place(t, s, "t1", hostA)
+		registerOf(t, s, model.ResourceWorktree, hostTree, "t1")
+		open, err := s.OpenResources(t.Context(), cursorAlpha)
+		if err != nil || len(open) != 1 {
+			t.Fatalf("open = %v (%v)", open, err)
+		}
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			_, err := tx.MarkResource(ctx, open[0].ID, "host unreachable")
+			return err
+		})
+		if got := hostOf(t, s, "t1"); got != hostA {
+			t.Errorf("host = %q, want %s kept", got, hostA)
+		}
+	})
+}
+
+// TestTreeOwner covers the owner lookup of SCENARIOS LD-14: the open worktree that holds a directory names its task.
+func TestTreeOwner(t *testing.T) {
+	s, _ := newStore(t)
+	createTasks(t, s, "t1", "t2")
+	place(t, s, "t1", hostA)
+	registerOf(t, s, model.ResourceWorktree, hostTree, "t1")
+	registerOf(t, s, model.ResourceLocalBranch, "/srv/branch", "t2")
+	registerOf(t, s, model.ResourceWorktree, "/srv/gone", "t2")
+	if err := s.ReleaseResourceAt(t.Context(), model.ResourceWorktree, "/srv/gone"); err != nil {
+		t.Fatal(err)
+	}
+	for dir, want := range map[string]model.TaskID{hostTree: "t1", hostTree + "/docs/dev": "t1", hostTree + "-2": "",
+		"/srv/gone": "", "/srv/branch": "", "/srv": ""} {
+		t.Run("LD-14_owner_of_"+filepath.Base(dir), func(t *testing.T) {
+			got, ok, err := s.TreeOwner(t.Context(), dir)
+			if err != nil || ok != (want != "") || got.ID != want {
+				t.Errorf("TreeOwner(%s) = %q %v %v, want %q", dir, got.ID, ok, err, want)
+			}
+			if want != "" && got.Host != hostA {
+				t.Errorf("owner host = %q, want %s", got.Host, hostA)
+			}
+		})
+	}
+}
+
+// TestTaskHosts covers SCENARIOS LD-14: the kept hosts are listed once each.
+func TestTaskHosts(t *testing.T) {
+	t.Run("LD-14_the_kept_hosts_are_listed_once", func(t *testing.T) {
+		s, _ := newStore(t)
+		createTasks(t, s, "t1", "t2", "t3", "t4")
+		place(t, s, "t1", hostB)
+		place(t, s, "t2", hostA)
+		place(t, s, "t3", hostB)
+		got, err := s.TaskHosts(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff([]string{hostA, hostB}, got); diff != "" {
+			t.Errorf("TaskHosts (-want +got):\n%s", diff)
+		}
+	})
+}
+
+// TestTaskHostMigration covers the migration of SCENARIOS LD-14 on a store with running tasks.
+func TestTaskHostMigration(t *testing.T) {
+	t.Run("LD-14_the_newest_runs_host_is_taken", taskHostMigrated)
+}
+
+func taskHostMigrated(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "fanin.db")
+	before := fstest.MapFS{}
+	entries, err := fs.ReadDir(migrationFS, migrationDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.Name() >= taskHostMigration {
+			continue
+		}
+		data, err := fs.ReadFile(migrationFS, migrationDir+"/"+e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[migrationDir+"/"+e.Name()] = &fstest.MapFile{Data: data}
+	}
+	old, err := open(ctx, path, clock.NewManual(t0), before)
+	if err != nil {
+		t.Fatalf("open before the migration: %v", err)
+	}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := old.db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range []string{"moved", "empty", "queued", "done", "leftover"} {
+		insertPreRankTask(t, old, id, cursorAlpha, "", false, t0)
+	}
+	exec(`UPDATE tasks SET state = 'running' WHERE id IN ('moved', 'empty')`)
+	exec(`UPDATE tasks SET state = 'done' WHERE id IN ('done', 'leftover')`)
+	for _, r := range []struct {
+		task   string
+		number int
+		host   string
+	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"empty", 1, ""}, {"done", 1, hostA}, {"leftover", 1, hostA}} {
+		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host)
+			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
+			r.host)
+	}
+	exec(`INSERT INTO resources (kind, locator, project, task_id, created_at) VALUES ('worktree', ?, ?, 'leftover', 0)`,
+		hostTree, cursorAlpha)
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := open(ctx, path, clock.NewManual(t0), migrationFS)
+	if err != nil {
+		t.Fatalf("open with the migration: %v", err)
+	}
+	closeOnCleanup(t, s)
+	got := map[string]string{}
+	for _, id := range []string{"moved", "empty", "queued", "done", "leftover"} {
+		got[id] = hostOf(t, s, model.TaskID(id))
+	}
+	want := map[string]string{"moved": hostB, "empty": "", "queued": "", "done": "", "leftover": hostA}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("hosts (-want +got):\n%s", diff)
+	}
+}
