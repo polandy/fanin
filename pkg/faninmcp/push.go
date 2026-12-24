@@ -10,7 +10,7 @@ import (
 
 // The errors of fanin_push (SCENARIOS RH-36, RH-37); fanind's push route maps them to 403 and 502.
 var (
-	// ErrPushRefused is a branch fanin_push will not push for the run: empty, not its own, the base, main or master.
+	// ErrPushRefused is a branch fanin_push will not push for the run: empty, not its own, the base, main, master or forge-protected.
 	ErrPushRefused = errors.New("faninmcp: push refused")
 	// ErrPushNotDelivered is a delivery that failed or answered no PR; it is never a success.
 	ErrPushNotDelivered = errors.New("faninmcp: push not delivered")
