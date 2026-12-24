@@ -330,6 +330,12 @@ for pkg in internal/store internal/api; do
   expect pass "test-shuffle runs the $pkg shards" bash -c "make -n test-shuffle 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
 done
 
+# make test-sched: RUN narrows the run only when given on the command line; CI's run stays the race run
+sched_recipe='make -s --no-print-directory -n test-sched'
+expect pass "QL-46 test-sched RUN runs one test without race" bash -c "o=\$($sched_recipe RUN=TestX) && grep -qF -- \"-run 'TestX'\" <<<\"\$o\" && ! grep -qF -- -race <<<\"\$o\""
+expect pass "QL-46 test-sched without RUN keeps the race run" bash -c "o=\$($sched_recipe) && grep -qF -- -race <<<\"\$o\" && ! grep -qF -- '-run ' <<<\"\$o\""
+expect pass "QL-46 test-sched ignores RUN from the environment" bash -c "o=\$(RUN=TestX $sched_recipe) && grep -qF -- -race <<<\"\$o\""
+
 # test-shards
 sh=./scripts/testdata/shards
 expect pass "test-shards check accepts a package split in two" scripts/test-shards.sh check $sh 2
