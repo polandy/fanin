@@ -1215,7 +1215,7 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
   protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind runs the checks of a worker's `git push`: the
-  merge check (local projects only), the scope check and the verify steps. The run's worktree must have the branch
+  merge check, the scope check and the verify steps. The run's worktree must have the branch
   checked out, at the same commit before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
   It counts as a verify run in a drain: `fanin deploy ready` names it, and a new push during a drain answers 503. A remote worker must use it; a local one may. For a remote run fanind
