@@ -275,8 +275,9 @@ func taskHostMigrated(t *testing.T) {
 		number int
 		host   string
 	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"empty", 1, ""}, {"done", 1, hostA}, {"leftover", 1, hostA}} {
-		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host)
-			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
+		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host,
+			fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
+			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?, 0, 0, 0, 0, 0, 0)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
 			r.host)
 	}
 	exec(`INSERT INTO resources (kind, locator, project, task_id, created_at) VALUES ('worktree', ?, ?, 'leftover', 0)`,
