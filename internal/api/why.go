@@ -224,6 +224,9 @@ func ownerAction(t model.Task) (Why, bool) {
 	switch t.State {
 	case model.TaskBacklog:
 		what = "is in the backlog until the owner promotes it"
+		if t.Milestone != "" {
+			what += " or milestone " + string(t.Milestone) + " starts"
+		}
 	case model.TaskPaused:
 		what = "is paused until the owner resumes it"
 	case model.TaskNeedsOwner:

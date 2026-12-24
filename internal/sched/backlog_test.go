@@ -103,7 +103,7 @@ func TestBacklogHasADriver(t *testing.T) {
 			t.Helper()
 			for _, id := range ids {
 				got := h.eventsOf(id, model.EventDriven)
-				if len(got) != 1 || got[0].Attrs[model.AttrDriver] != string(driverBacklog) {
+				if len(got) != 1 || got[0].Attrs[model.AttrDriver] != string(model.DriverBacklog) {
 					t.Fatalf("%s: driven events of %s = %+v, want one naming the backlog", when, id, got)
 				}
 				if n := len(h.events(id, model.EventUndriven)); n != 1 {

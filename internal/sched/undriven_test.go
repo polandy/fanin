@@ -11,9 +11,6 @@ import (
 // driverRun is the run of the driverOf cases.
 const driverRun model.RunID = "a1-1"
 
-// driverBacklog is the driver kind of a backlog task, named as its state.
-const driverBacklog = model.DriverKind(model.TaskBacklog)
-
 // see SCENARIOS WD-30
 func TestDriverOf(t *testing.T) {
 	working := model.Run{ID: driverRun, State: model.RunWorking}
@@ -42,7 +39,7 @@ func TestDriverOf(t *testing.T) {
 			want: model.DriverGo},
 		{name: "WD-30_a_queued_task_has_its_queue_slot", in: driverInput{state: model.TaskQueued}, want: model.DriverQueue},
 		{name: "WD-30_a_backlog_task_waits_in_the_backlog", in: driverInput{state: model.TaskBacklog},
-			want: driverBacklog},
+			want: model.DriverBacklog},
 		{name: "WD-30_a_backlog_learn_task_with_its_question_is_the_questions",
 			in: driverInput{state: model.TaskBacklog, asked: true}, want: model.DriverQuestion},
 		{name: "WD-30_a_needs_owner_task_is_the_owners", in: driverInput{state: model.TaskNeedsOwner}, want: model.DriverOwner},

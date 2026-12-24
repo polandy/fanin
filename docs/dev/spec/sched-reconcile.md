@@ -160,9 +160,9 @@ flight (`verify`); a drain that the next step of a reported or gating task waits
 working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
 `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
 (`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
-other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
-WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
-another repair is already working on counts as driven, so it raises no second alarm.
+other queued task, which the start pass takes (`queue`); a `backlog` task, parked until the owner promotes it or its
+milestone starts (`backlog`). Queued tasks are thus always driven (their stalls are WD-27 and WD-28), and so are
+backlog tasks and the owner's states; a running, gating or `post_merge` task can be undriven. A task another repair is already working on counts as driven, so it raises no second alarm.
 
 A task without a driver counts in `fanin_tasks_without_driver` on that pass, together with the tasks that had a
 gap. On the second pass in a row without a driver the pass appends one `undriven` event: its run is the task's
@@ -180,6 +180,8 @@ event named and appends `driven` (driver `repair`) in the same transaction. `tak
 command and not an owner question, because an open question is itself a driver and would end the episode at once.
 The service refuses (`owner.ErrHasDriver`, HTTP 409, the message naming the cause) when no episode is open, an open
 question, a live lease or a driving timer exists, or the task's state or newest run moved since the flag.
+It refuses every backlog task, whatever its episode says: `resume` would queue parked work, which only a promote or
+the milestone's start does.
 
 The episode shows everywhere the owner looks: one high note (`State` `undriven`, relay of the event), the task's
 `undriven` in the snapshot and its attention `undriven` (under "Needs you"; an open question still comes first),

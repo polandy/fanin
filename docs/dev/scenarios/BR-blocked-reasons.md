@@ -93,8 +93,8 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Given: the owner asks why a task does not move (`fanin why <task>`, `GET /api/v1/tasks/{id}/why`, `fanin_why`).
 - Then: `api.WhyOf` names the first reason that applies, in this order, each a constant code: `terminal` (done or
   canceled); `owner_question` (an open question, named); `owner_action` (paused, needs_owner, failed or backlog with
-  no open question); `hold` (named, with kind and reason: a ci or stop hold holds a queued task, any hold a gating
-  one); `project_paused` (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a
+  no open question; the sentence of a backlog task in a milestone also names the milestone's start); `hold` (named,
+  with kind and reason: a ci or stop hold holds a queued task, any hold a gating one); `project_paused` (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a
   duplicate); `pr_limit` (behind PR #n of task Y, or the parked ceiling); `no_slot` (busy slots or the fix lane);
   `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
   the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
