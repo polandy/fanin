@@ -474,7 +474,8 @@ hosts: [host-a, host-b]     # instead of host: host-a
 Before the restart that reads it:
 
 - each worker host has its keys in `hosts.yaml` and the setup of [Remote worker hosts](install.md#remote-worker-hosts);
-- the repository is cloned on each host at the project's `path` (the same path on every host);
+- the repository is cloned on each host at the project's `path`, or the one its `host_paths` entry names
+  ([paths per host](#paths-per-host));
 - the project's mirror for each worker host exists on the control host (`fanin doctor` names the
   `git clone --bare` for a missing one).
 

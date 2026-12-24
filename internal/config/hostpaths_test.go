@@ -13,28 +13,30 @@ const (
 	hpOwn   = "/srv/gamma"
 	hpThere = "/data/gamma"
 	hpTrees = "/data/trees"
+	// hpDir is the file's own worktree dir.
+	hpDir = "/srv/trees"
 )
 
 func dirsOf(p Project) HostDirs { return HostDirs{Path: p.Path, WorktreeDir: p.WorktreeDir} }
 
-// see SCENARIOS LD-20: a host entry gives the project another clone and worktree dir on that host.
-func TestLD20HostPaths(t *testing.T) {
+// see SCENARIOS LD-21: a host entry gives the project another clone and worktree dir on that host.
+func TestLD21HostPaths(t *testing.T) {
 	own, there := HostDirs{Path: hpOwn}, HostDirs{Path: hpThere, WorktreeDir: hpTrees}
 	for _, tc := range []struct {
 		name, extra string
 		control     HostDirs
 		on          map[string]HostDirs
 	}{
-		{"LD-20_a_host_without_an_entry_has_the_projects_own", hpBoth, own,
+		{"LD-21_a_host_without_an_entry_has_the_projects_own", hpBoth, own,
 			map[string]HostDirs{HostLocal: own, hostB: there}},
-		{"LD-20_the_entry_of_local_is_what_the_control_host_reads",
+		{"LD-21_the_entry_of_local_is_what_the_control_host_reads",
 			"hosts: [host-b, local]\nworktree_dir: /srv/trees\nhost_paths:\n  local:\n    path: /data/gamma\n",
-			HostDirs{Path: hpThere, WorktreeDir: "/srv/trees"},
-			map[string]HostDirs{hostB: {Path: hpOwn, WorktreeDir: "/srv/trees"},
-				HostLocal: {Path: hpThere, WorktreeDir: "/srv/trees"}}},
-		{"LD-20_without_local_the_control_host_reads_the_projects_own",
+			HostDirs{Path: hpThere, WorktreeDir: hpDir},
+			map[string]HostDirs{hostB: {Path: hpOwn, WorktreeDir: hpDir},
+				HostLocal: {Path: hpThere, WorktreeDir: hpDir}}},
+		{"LD-21_without_local_the_control_host_reads_the_projects_own",
 			"hosts: [host-a, host-b]\nhost_paths:\n" + hpFar, own, map[string]HostDirs{rhHostA: own, hostB: there}},
-		{"LD-20_a_key_left_out_of_an_entry_is_the_projects_own",
+		{"LD-21_a_key_left_out_of_an_entry_is_the_projects_own",
 			"hosts: [host-a, host-b]\nhost_paths:\n  host-b:\n    worktree_dir: /data/trees\n", own,
 			map[string]HostDirs{hostB: {Path: hpOwn, WorktreeDir: hpTrees}}},
 	} {
@@ -62,27 +64,27 @@ func TestLD20HostPaths(t *testing.T) {
 	}
 }
 
-func TestLD20HostPathsRefused(t *testing.T) {
+func TestLD21HostPathsRefused(t *testing.T) {
 	for _, tc := range []struct {
 		name, extra string
 		want        []string
 	}{
-		{"LD-20_a_host_the_project_does_not_list", "hosts: [local, host-b]\nhost_paths:\n  host-a:\n    path: /data/gamma\n",
-			[]string{"/host_paths/host-a", ruleHostPaths, "hosts"}},
-		{"LD-20_a_host_beside_a_host_key", "host: host-a\nhost_paths:\n" + hpFar, []string{"/host_paths/host-b", ruleHostPaths}},
-		{"LD-20_a_relative_path", "hosts: [host-b]\nhost_paths:\n  host-b:\n    path: data/gamma\n",
+		{"LD-21_a_host_the_project_does_not_list", "hosts: [local, host-b]\nhost_paths:\n  host-a:\n    path: /data/gamma\n",
+			[]string{"/host_paths/host-a", ruleHostPaths, rhHosts}},
+		{"LD-21_a_host_beside_a_host_key", "host: host-a\nhost_paths:\n" + hpFar, []string{"/host_paths/host-b", ruleHostPaths}},
+		{"LD-21_a_relative_path", "hosts: [host-b]\nhost_paths:\n  host-b:\n    path: data/gamma\n",
 			[]string{"/host_paths/host-b/path"}},
-		{"LD-20_a_relative_worktree_dir", "hosts: [host-b]\nhost_paths:\n  host-b:\n    worktree_dir: trees\n",
+		{"LD-21_a_relative_worktree_dir", "hosts: [host-b]\nhost_paths:\n  host-b:\n    worktree_dir: trees\n",
 			[]string{"/host_paths/host-b/worktree_dir"}},
-		{"LD-20_an_empty_entry", "hosts: [host-b]\nhost_paths:\n  host-b: {}\n", []string{"/host_paths/host-b"}},
-		{"LD-20_an_unknown_key_in_an_entry", "hosts: [host-b]\nhost_paths:\n  host-b:\n    colour: blue\n",
+		{"LD-21_an_empty_entry", "hosts: [host-b]\nhost_paths:\n  host-b: {}\n", []string{"/host_paths/host-b"}},
+		{"LD-21_an_unknown_key_in_an_entry", "hosts: [host-b]\nhost_paths:\n  host-b:\n    colour: blue\n",
 			[]string{"colour"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wantLoadError(t, gammaTree(tc.extra), tc.want...)
 		})
 	}
-	t.Run("LD-20_no_project_on_another_host_has_the_clone_of_a_host_entry", func(t *testing.T) {
+	t.Run("LD-21_no_project_on_another_host_has_the_clone_of_a_host_entry", func(t *testing.T) {
 		files := gammaTree("hosts: [host-a]\n")
 		files["projects/delta.yaml"] = strings.Replace(ldGammaYAML, hpOwn, "/srv/delta", 1) +
 			"hosts: [host-b]\nhost_paths:\n  host-b:\n    path: /srv/gamma\n"
@@ -90,14 +92,14 @@ func TestLD20HostPathsRefused(t *testing.T) {
 	})
 }
 
-// see SCENARIOS LD-20, CR-4: moving a clone or worktree dir of a host needs a restart.
-func TestLD20HostPathsNeedARestart(t *testing.T) {
-	const withDir = "worktree_dir: /srv/trees\n" + hpBoth
+// see SCENARIOS LD-21, CR-4: moving a clone or worktree dir of a host needs a restart.
+func TestLD21HostPathsNeedARestart(t *testing.T) {
+	const withDir = "worktree_dir: " + hpDir + "\n" + hpBoth
 	old, _ := mustLoad(t, gammaTree(withDir))
 	for name, extra := range map[string]string{
-		"LD-20_the_entry":            strings.Replace(withDir, hpThere, "/data/moved", 1),
-		"LD-20_the_dropped_entry":    "worktree_dir: /srv/trees\nhosts: [local, host-b]\n",
-		"LD-20_the_own_worktree_dir": strings.Replace(withDir, "/srv/trees", "/srv/moved", 1),
+		"LD-21_the_entry":            strings.Replace(withDir, hpThere, "/data/moved", 1),
+		"LD-21_the_dropped_entry":    "worktree_dir: " + hpDir + "\nhosts: [local, host-b]\n",
+		"LD-21_the_own_worktree_dir": strings.Replace(withDir, hpDir, "/srv/moved", 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			next := sameDir(t, old, gammaTree(extra))

@@ -29,8 +29,8 @@ func hpConfig() config.Config {
 	return cfg
 }
 
-// see SCENARIOS LD-20, LD-14: a path below a host entry's clone or worktree dir names no host either.
-func TestLD20PathsOfAHostEntryNameNoHost(t *testing.T) {
+// see SCENARIOS LD-21, LD-14: a path below a host entry's clone or worktree dir names no host either.
+func TestLD21PathsOfAHostEntryNameNoHost(t *testing.T) {
 	noOwner := func(context.Context, string) (config.Project, bool, error) { return config.Project{}, false, nil }
 	for _, dir := range []string{hpClone, hpClone + "/docs", hpTrees + "/alpha-9-gone", hgLocalDir} {
 		if _, ok, err := hostAt(t.Context(), hpConfig(), noOwner, dir); ok || !errors.Is(err, sched.ErrTreeHost) {
@@ -39,16 +39,16 @@ func TestLD20PathsOfAHostEntryNameNoHost(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20, LD-5: each host is asked for the disk of its own worktree dir.
-func TestLD20EachHostIsAskedForItsOwnDisks(t *testing.T) {
+// see SCENARIOS LD-21, LD-5: each host is asked for the disk of its own worktree dir.
+func TestLD21EachHostIsAskedForItsOwnDisks(t *testing.T) {
 	cfg := hpConfig()
-	if diff := cmp.Diff([]string{hpTrees, "/srv/fanin"}, hostDisks(cfg, hgHost)); diff != "" {
+	if diff := cmp.Diff([]string{hpTrees, cfg.Hosts[hgHost].Workdir}, hostDisks(cfg, hgHost)); diff != "" {
 		t.Errorf("disks (-want +got):\n%s", diff)
 	}
 }
 
-// see SCENARIOS LD-20, LD-14: what fanind reads for itself is the control host's clone, whatever host the task is on.
-func TestLD20FanindReadsTheControlHostsClone(t *testing.T) {
+// see SCENARIOS LD-21, LD-14: what fanind reads for itself is the control host's clone, whatever host the task is on.
+func TestLD21FanindReadsTheControlHostsClone(t *testing.T) {
 	cfg := hpConfig()
 	bound := cfg.Projects[0].OnHost(hgHost)
 	fg := &forges{live: cfg}
@@ -71,8 +71,8 @@ func TestLD20FanindReadsTheControlHostsClone(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20, GT-11: the CI mirror of a task on another host runs in the clone here.
-func TestLD20TheMirrorRunsInTheControlHostsClone(t *testing.T) {
+// see SCENARIOS LD-21, GT-11: the CI mirror of a task on another host runs in the clone here.
+func TestLD21TheMirrorRunsInTheControlHostsClone(t *testing.T) {
 	p := mirrorProject()
 	here := p.Path
 	p.HostPaths = map[string]config.HostDirs{hgHost: {Path: hpClone, WorktreeDir: hpTrees}}
@@ -87,8 +87,8 @@ func TestLD20TheMirrorRunsInTheControlHostsClone(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20, RH-38: the mirror of a project whose home is remote stays its clone here.
-func TestLD20TheMirrorCloneIgnoresHostEntries(t *testing.T) {
+// see SCENARIOS LD-21, RH-38: the mirror of a project whose home is remote stays its clone here.
+func TestLD21TheMirrorCloneIgnoresHostEntries(t *testing.T) {
 	cfg := hpConfig()
 	p := &cfg.Projects[0]
 	p.Host, p.Hosts = hgHost, []string{hgHost}
@@ -100,8 +100,8 @@ func TestLD20TheMirrorCloneIgnoresHostEntries(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20, SC-2: the scope of a task on another host reads the files of the clone here.
-func TestLD20TheScopeReadsTheControlHostsClone(t *testing.T) {
+// see SCENARIOS LD-21, SC-2: the scope of a task on another host reads the files of the clone here.
+func TestLD21TheScopeReadsTheControlHostsClone(t *testing.T) {
 	cfg := hpConfig()
 	here := t.TempDir()
 	cfg.Projects[0].Path = here

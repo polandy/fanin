@@ -21,8 +21,8 @@ const (
 	hpTrees = "/data/trees"
 )
 
-// see SCENARIOS LD-20: binding a project to a host takes that host's clone and worktree dir.
-func TestLD20TheBoundProjectHasItsHostsPaths(t *testing.T) {
+// see SCENARIOS LD-21: binding a project to a host takes that host's clone and worktree dir.
+func TestLD21TheBoundProjectHasItsHostsPaths(t *testing.T) {
 	p := config.Project{Name: projAlpha, Path: pathAlpha, Host: hostFar, Hosts: []string{hostFar, hostNext},
 		HostPaths: map[string]config.HostDirs{hostNext: {Path: hpClone, WorktreeDir: hpTrees}}}
 	next := OnTaskHost(p, model.Task{Host: hostNext})
@@ -35,8 +35,8 @@ func TestLD20TheBoundProjectHasItsHostsPaths(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20: two tasks of one project on two hosts each work below their host's clone.
-func TestLD20EachTaskWorksBelowItsHostsClone(t *testing.T) {
+// see SCENARIOS LD-21: two tasks of one project on two hosts each work below their host's clone.
+func TestLD21EachTaskWorksBelowItsHostsClone(t *testing.T) {
 	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp(), func(p *config.Project) {
 		p.HostPaths = map[string]config.HostDirs{hostNext: {Path: hpClone, WorktreeDir: hpTrees}}
 	})
@@ -61,8 +61,8 @@ func TestLD20EachTaskWorksBelowItsHostsClone(t *testing.T) {
 	}
 }
 
-// see SCENARIOS LD-20, SW-18: the sweep of this host reads the worktree dir of the entry of local.
-func TestLD20TheSweepReadsTheControlHostsWorktreeDir(t *testing.T) {
+// see SCENARIOS LD-21, SW-18: the sweep of this host reads the worktree dir of the entry of local.
+func TestLD21TheSweepReadsTheControlHostsWorktreeDir(t *testing.T) {
 	dir := t.TempDir()
 	done := filepath.Join(dir, "alpha-a5-done")
 	if err := os.Mkdir(done, 0o750); err != nil {
