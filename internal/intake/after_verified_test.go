@@ -10,7 +10,10 @@ import (
 
 func TestAfterVerifiedIntake(t *testing.T) {
 	t.Run("CH-64_enqueue_stores_the_verified_level_and_an_edit_replaces_it", func(t *testing.T) {
-		svc, st := newService(t)
+		_, st := newService(t)
+		cfg := testConfig()
+		cfg.Projects[0].PostMergeHook = xHook // a verified wait needs a hook
+		svc := New(cfg, st)
 		ctx := model.WithActor(context.Background(), model.ActorOwner)
 		a := enqueueEditable(t, svc, ctx)
 		b, err := svc.Enqueue(ctx, TaskRequest{Project: projGH, Task: editText, After: []model.TaskID{a.ID},

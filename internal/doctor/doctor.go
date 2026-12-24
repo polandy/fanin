@@ -17,7 +17,6 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/github"
 	"github.com/polandy/fanin/internal/gate"
-	"github.com/polandy/fanin/internal/runtail"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/herdr"
 	"github.com/polandy/fanin/internal/store"
@@ -197,15 +196,16 @@ func (d *doctor) scrub(s string) string {
 	return forge.Redact(s)
 }
 
+// store opens the store read-only: a deploy runs the new doctor while the old fanind still writes (SCENARIOS SQ-55).
 func (d *doctor) store() {
 	path := d.cfg.Store
 	if _, err := os.Stat(path); err != nil {
 		d.add(CheckStore, "", fmt.Errorf("no store file at %s: %w; start fanind once or fix store in fanin.yaml", path, err))
 		return
 	}
-	st, err := store.Open(context.Background(), path, clock.Real{}, store.WithTailKeeper(runtail.Keeper(runtail.RunsDir(path))))
+	st, err := store.Open(context.Background(), path, clock.Real{}, store.ReadOnly(), store.WithQuickCheck())
 	if err != nil {
-		d.add(CheckStore, "", fmt.Errorf("open %s: %w", path, err))
+		d.storeUnopened(path, fmt.Errorf("open %s: %w", path, err))
 		return
 	}
 	events, arch := d.storeEvents(st, path), d.storeArchive(st, path)

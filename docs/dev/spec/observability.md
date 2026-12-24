@@ -159,7 +159,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | Check | Subject | How |
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
-| `store` | | the file exists and opens with its migrations |
+| `store` | | the file exists, passes `quick_check` and opens read-only; pending migrations are a `warn` and skip `store-events` and `store-archive`, a newer schema fails (SQ-55) |
 | `store-backups` | | the `<db>.pre-N-to-M.bak` files next to the store and their total size (SQ-11) |
 | `store-archive` | | the archived task count, the files in `archive/` next to the store and their total size; fail when the directory or the tombstones cannot be read (OB-44, [store](store.md#archive)) |
 | `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |

@@ -174,6 +174,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `analysis_file.go` | Ends an analysis that reported a result file once fanind holds it | `analysis_file_test.go` |
 | `deliver.go` | Accepts a worker's push of its run and reads the worktree head | `deliver_test.go` |
 | `deliver_branch.go` | Delivers a fanin_push branch to origin and opens its PR | `deliver_branch_test.go` |
+| `deliver_text.go` | Sets the text a fanin_push gives on the open PR and keeps fanind's own lines | `deliver_text_test.go` |
 | `late_pr.go` | Takes a PR reported after its task moved to needs_owner | `loopfacts_test.go` |
 | `late_result.go` | Decides whether a late result is dropped, adopted or kept | `late_result_test.go` |
 | `nothing_subject.go` | Checks whether a nothing reason is off the task's subject | - |

@@ -38,7 +38,7 @@ in the [concept](../concepts/load-placement.md) until it is built.
 - A host without a reading, with one older than 90 s, with 0 cores, without a judged field or with a `swap_out` counter
   that went backwards is `unknown` with a reason, never `room`: an ordinary start is held, a priority start passes once
   per settling time, but not past `max_workers`.
-- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`, `TestLD5AHostWithoutAFullReadingIsUnknown`, `TestLD5AStaleOrMissingReadingIsUnknown`, `TestLD5AnUnreadMeasureKeepsItsHysteresis`, `TestLD5TheTightestDiskDecides`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5LoadRaisedTheProtocolOnly`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`, `TestLD5AHostWithoutAFullReadingIsUnknown`, `TestLD5AStaleOrMissingReadingIsUnknown`, `TestLD5AnUnreadMeasureKeepsItsHysteresis`, `TestLD5TheTightestDiskDecides`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
 
 **LD-6**
 - Given: host A soft-full by its load.
@@ -112,7 +112,9 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   worker host, also with `local` first, whose host cannot be told is an error, never a local run.
 - The owner path list a companion widening reads (SC-38) comes from the clone on the task's host.
 - What `fanind` reads for itself stays on the project's host, wherever the task runs.
-- Migrating a store with running tasks fills the host from the newest run; an empty one leaves the project's host.
+- Migrating a store with running tasks fills the host from the newest run. A task whose newest run was on the control
+  host, with a worktree or local branch still open, keeps `local`; one whose rows are released, or without a run,
+  stays free.
 - Source: concept load-placement. Test: `internal/store/task_host_test.go`, `internal/sched/task_host_test.go`,
   `internal/sched` `TestScopeCompanionReadsSC38`, `internal/verify` `TestVerifyRunsOnTheTasksHost`,
   `internal/guard` `TestStopAsksTheTasksHost`, `cmd/fanind/task_host_test.go`. Mark: CHANGES (new).
