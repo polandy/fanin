@@ -154,6 +154,36 @@ test('UI-R20 the headline: values, units, targets and status from the summary', 
   });
 });
 
+test('SF-72 a card without a target says not judged and has no dot', async (t) => {
+  const stats = (route, params) => (route === 'summary' ? H.statsSummary(params.range, {
+    merged: { value: 8, status: 'not_judged', samples: 8 },
+    cycle_time_p50: { value: 2400, target_max: 2700, status: 'ok', samples: 8 },
+  }) : H.emptyStats(route, params));
+  const { daemon, browser } = await setup(t, { stats });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-kpi', ...DESKTOP }, async ({ page }) => {
+    const merged = page.locator('.stats-kpi[data-metric=merged]');
+    assert.strictEqual(await merged.locator('.stats-kpi-state').innerText(), 'not judged');
+    assert.strictEqual(await merged.locator('.stats-state-dot').count(), 0);
+    assert.strictEqual(await page.locator('.stats-kpi[data-metric=cycle_time_p50] .stats-state-dot').count(), 1);
+    const borders = await page.evaluate(() => ['merged', 'tokens_per_merge', 'cycle_time_p50'].map((m) =>
+      getComputedStyle(document.querySelector('.stats-kpi[data-metric=' + m + ']')).borderTopColor));
+    assert.strictEqual(borders[0], borders[1], 'not judged has the neutral border of an unjudged card');
+    assert.notStrictEqual(borders[0], borders[2]);
+  });
+});
+
+test('SF-72 health names no prices and busy unknown in words', async (t) => {
+  const gaps = [{ kind: 'no_prices', count: 41 }, { kind: 'busy_unknown', count: 720 }];
+  const stats = (route, params) => (route === 'health' ? H.statsHealth({ gaps }) : fullStats(route, params));
+  const { daemon, browser } = await setup(t, { stats });
+  await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-gap', ...DESKTOP }, async ({ page }) => {
+    assert.deepStrictEqual(await page.locator('.stats-gap').allInnerTexts(), [
+      'no prices are configured, so cost is shown in tokens',
+      'the busy time of the workers is not recorded, so workers busy shows 0 %',
+    ]);
+  });
+});
+
 test('UI-R20 throughput: total and one row per project with its colour, by count, zero-merge projects last', async (t) => {
   const { daemon, browser } = await setup(t);
   await H.withPage(browser, daemon.base, { hash: '#stats', ready: '.stats-tp-row', ...DESKTOP }, async ({ page }) => {
