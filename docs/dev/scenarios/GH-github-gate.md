@@ -933,7 +933,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Given: a scheduler step fails on a forge rate limit, also inside the gate target (verify statuses, required checks).
 - Then: no owner question. The timer is `gate_retry` for a `gating` task, `head_retry` for a `running` task whose run
   reported `done_pr` or `blocked`, none for a run that has not reported. A `blocked` report is weighed after the reset,
-  never twice. A widened scope is posted again before the gate reads. A store error while picking the timer is
+  never twice. A scope the owner left as is gates the PR with `fanin/scope` red after the reset, with no new scope
+  question and no widening. A widened scope is posted again before the gate reads. A store error while picking the timer is
   returned, not asked. The gate's spent resets still ask once (GH-94).
 - Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/rate_limit_test.go`.
   Mark: NEW.
@@ -941,6 +942,6 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 **GH-105**
 - Given: the re-gate of a merge, or the PR read of a merge resumed after a restart, hits a rate limit.
 - Then: no owner question and the go stands: the PR merges after the reset. A resumed merge whose PR is already merged
-  ends through the merge path and runs the post-merge hook once.
+  ends through the merge path and runs the post-merge hook once, also after a second restart before the reset.
 - Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/merge_queue_test.go`.
   Mark: NEW.

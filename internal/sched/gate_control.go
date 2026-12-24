@@ -74,6 +74,7 @@ type gateHost interface {
 	closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error
 	committed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error
+	gateLeftScope(ctx context.Context, p config.Project, run model.Run) (bool, error)
 	deferForge(ctx context.Context, p config.Project, run model.Run, ref string,
 		err error) (bool, error)
 	disputed(ctx context.Context, run model.Run, l []model.Blocker) (bool, error)

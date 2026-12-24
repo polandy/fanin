@@ -75,6 +75,9 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 		delete(s.host.hygieneOutages(), t.TaskID)
 		return nil
 	}
+	if took, err := s.host.gateLeftScope(ctx, p, run); took || err != nil {
+		return err
+	}
 	return s.checkHead(ctx, p, run, run.Result.PR)
 }
 

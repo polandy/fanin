@@ -213,7 +213,8 @@ and run are read anew to pick the timer:
 - task `running`, run not reported: no timer, only the event, since the next report reads the forge anyway;
 - any other state: nothing is deferred and the owner is asked.
 
-On `head_retry` a `done_pr` run has its head read again. A `blocked` run is weighed against the scope again only when
+On `head_retry` a `done_pr` run has its head read again. If the owner answered its scope question with leave as is,
+the PR is gated with `fanin/scope` red instead, and the scope is not weighed again (SC-6). A `blocked` run is weighed against the scope again only when
 the task's newest `forge_rate_limited` event is newer than its newest `result_reported`; otherwise the timer is
 dropped. A widened scope that could not be posted on a `gating` task is posted on the `gate_retry` before the gate
 reads, and the gate reads at once after it (the mark is loop state: after a restart the gate reads the old status).
@@ -221,7 +222,8 @@ reads, and the gate reads at once after it (the mark is loop state: after a rest
 A merge whose re-gate or restart check hits a limit stays pending: the gate reads and defers, and the merge follows
 its green, the go still standing. A merge resumed after a restart whose PR could not be read runs again on the
 `gate_retry` instead of a gate read (GH-105): the PR may be merged already, which no gate read turns green, and the
-post-merge hook still runs once. That mark is loop state too.
+post-merge hook still runs once. While that merge is owed the task keeps the phase `merging`, so a restart during the
+wait runs it again.
 
 ## PR head trigger (GH-39 to GH-43)
 

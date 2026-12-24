@@ -151,9 +151,7 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 // retries the merge (SCENARIOS WD-9, MG-22).
 func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
-	delete(s.host.heldMerges(), id)
-	delete(s.goAgain, id)
-	delete(s.mergeErr, id)
+	s.forgetPending(id)
 	if j.goHead = s.goHead[id]; j.goHead != "" {
 		j.regate = true
 	}

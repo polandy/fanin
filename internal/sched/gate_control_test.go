@@ -40,6 +40,10 @@ func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
+func (f *fakeGateHost) gateLeftScope(context.Context, config.Project, model.Run) (bool, error) {
+	return false, nil
+}
+
 func (f *fakeGateHost) deferForge(context.Context, config.Project, model.Run, string, error) (bool, error) {
 	return false, nil
 }

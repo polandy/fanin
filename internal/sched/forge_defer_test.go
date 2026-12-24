@@ -506,7 +506,7 @@ func TestForgeDeferLeftScope(t *testing.T) {
 		step int
 	}{
 		{"gate_target", func(r *siteRig) { r.gates.err = limited(resetIn) }, func(r *siteRig) { r.gates.err = nil }, 0},
-		{"head_read", func(r *siteRig) { r.f.errs = []error{limited(resetIn)} }, func(*siteRig) {}, 1},
+		{"head_read", func(r *siteRig) { r.f.errs = []error{limited(resetIn)} }, func(r *siteRig) { r.f.errs = nil }, 1},
 	} {
 		t.Run("GH-104_a_scope_left_as_is_is_gated_red_after_the_reset/"+tc.name, func(t *testing.T) {
 			r := newSiteRig(t, model.TaskRunning, model.RunReported, donePR)
@@ -514,7 +514,8 @@ func TestForgeDeferLeftScope(t *testing.T) {
 			r.event(t, model.EventResultReported)
 			r.h.tx(func(ctx context.Context, tx *store.Tx) error {
 				id, err := tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: deferredTask,
-					Project: projAlpha, RunID: r.run.ID, Kind: model.QuestionScope, Question: ffQuestion})
+					Project: projAlpha, RunID: r.run.ID, Kind: model.QuestionScope, Question: ffQuestion, WidenPaths: []string{outsideFile},
+					Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 				if err != nil {
 					return err
 				}

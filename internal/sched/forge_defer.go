@@ -119,6 +119,34 @@ func (s *MergeQueue) oweResume(j mergeJob, end mergeEnd) {
 	s.resumeOwed[j.run.TaskID] = j
 }
 
+// forgetPending drops what was kept for a later merge of task id, now that one begins.
+func (s *MergeQueue) forgetPending(id model.TaskID) {
+	delete(s.host.heldMerges(), id)
+	delete(s.goAgain, id)
+	delete(s.mergeErr, id)
+	delete(s.resumeOwed, id)
+}
+
+// merging reports whether a merge of task id is in flight, waits for its retry or is owed after a rate limit; the
+// stored phase then stays merging, so a restart runs the merge again (SCENARIOS GH-105).
+func (s *Scheduler) merging(id model.TaskID) bool {
+	_, owed := s.resumeOwed[id]
+	return owed || s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge)
+}
+
+// gateLeftScope gates the PR of a run whose outside files the owner left as is, since a rate limit kept that gate
+// from starting; weighing the scope again would ask a second time (SCENARIOS SC-6). False for any other run.
+func (s *Scheduler) gateLeftScope(ctx context.Context, p config.Project, run model.Run) (bool, error) {
+	if run.State != model.RunReported || run.Result == nil || run.Result.Kind != model.ResultDonePR {
+		return false, nil
+	}
+	q, ok, err := s.pendingScopeAnswer(ctx, run)
+	if err != nil || !ok || q.Answer == model.ScopeWiden {
+		return false, err
+	}
+	return true, s.gateScopeRed(ctx, p, run, run.Result.PR)
+}
+
 // lastSeq is the sequence number of the task's newest event of type typ, 0 without one.
 func (s *GateControl) lastSeq(ctx context.Context, id model.TaskID, typ model.EventType) (int64, error) {
 	ev, err := s.d.Store.LastTaskEvent(ctx, id, typ)
@@ -135,7 +163,6 @@ func (s *GateControl) lastSeq(ctx context.Context, id model.TaskID, typ model.Ev
 // reads the gate.
 func (s *Scheduler) gateOwed(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	if j, ok := s.resumeOwed[run.TaskID]; ok {
-		delete(s.resumeOwed, run.TaskID)
 		return s.beginMerge(ctx, j)
 	}
 	if s.scopeOwed[run.TaskID] {
