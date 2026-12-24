@@ -180,11 +180,8 @@ func (s *Admission) tryReady(ctx context.Context, p config.Project, t model.Task
 			return model.Task{}, false, err
 		}
 	}
-	held, err := s.heldBack(ctx, p, t, s.dispatchHold)
-	if err != nil {
-		return t, false, err
-	}
-	return t, !held, nil
+	ok, err := s.startableTask(ctx, p, t, s.dispatchHold)
+	return t, ok, err
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
@@ -213,6 +210,10 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
+	host, ok, err := s.pickHost(ctx, p, task)
+	if err != nil || !ok {
+		return false, err
+	}
 	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
 		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
 		return nil
@@ -224,7 +225,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
@@ -325,14 +326,23 @@ func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task
 	return s.spawnRun(ctx, p, task, slot, hint, picked, "", prompt.Handover{})
 }
 
-// spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason.
+// spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason. Its placement answer binds: the
+// start is booked in the same step, so two projects cannot both take a host's last room.
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) (bool, error) {
 	log := s.logFor(p.Name, task.ID, "")
-	p, err := s.d.startOn(ctx, p, task)
+	at, err := s.place(ctx, p, task)
 	if err != nil {
 		return false, err
 	}
+	if at.Host == "" {
+		log.InfoContext(ctx, "sched: the task waits, no host takes its start now")
+		return false, nil
+	}
+	if len(at.Candidates) > 1 {
+		log.InfoContext(ctx, "sched: the task starts on one of the project's hosts", "host", at.Host, "others", placeWhy(at))
+	}
+	p = onHost(p, at.Host)
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return false, err
@@ -375,6 +385,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return false, nil
 	}
+	s.d.Placer.Started(at.Host, run.ID, s.d.Clock.Now())
 	s.host.closeSuperseded(ctx, p, superseded)
 	s.host.launch(ctx, p, task, run, spec)
 	return true, nil

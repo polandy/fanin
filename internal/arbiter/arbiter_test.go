@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
@@ -270,4 +271,16 @@ func TestRule(t *testing.T) {
 			t.Errorf("error = %v, want the run's error", err)
 		}
 	})
+}
+
+// see SCENARIOS OC-73
+func TestPromptBlockingRuleOC73(t *testing.T) {
+	guard, old := blocker("B1", model.BlockerMustFix), blocker("B2", model.BlockerMustFix)
+	guard.Impact = model.ImpactWeakenedGuard
+	p := Prompt(Input{Task: "t", Base: baseMain, Ledger: []model.Blocker{guard, old}})
+	for _, want := range []string{prompt.BlockingRule, "impact " + string(model.ImpactWeakenedGuard), "impact " + noImpact} {
+		if !strings.Contains(p, want) {
+			t.Errorf("OC-73: prompt lacks %q:\n%s", want, p)
+		}
+	}
 }

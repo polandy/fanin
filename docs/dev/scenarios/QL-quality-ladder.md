@@ -264,7 +264,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   tasks) or the review run's prompt.
 - Then: it carries `prompt.TimingRule`: no longer timeout, retry, sleep, slow or skip; a deterministic seam the test
   asserts on; a `Root cause:` section naming the cause, not the symptom. The review prompt adds that such a fix is not
-  ready.
+  ready, a blocker of kind `weakened-guard` (OC-73).
 - Source: task fanin-1039. Test: `internal/prompt/timing_test.go`, `internal/sched/timing_fix_test.go`,
   `internal/review/prompt_test.go`. Mark: CHANGES (new).
 

@@ -52,7 +52,8 @@ func (m *mirrorRuns) For(p config.Project) gate.Mirror {
 	if p.Quality == nil || p.Quality.Mirror == "" {
 		return nil
 	}
-	return mirrorRun{runs: m, p: p}
+	// The mirror runs here, whatever host the task of the PR is on.
+	return mirrorRun{runs: m, p: p.OnHost(config.HostLocal)}
 }
 
 type mirrorRun struct {

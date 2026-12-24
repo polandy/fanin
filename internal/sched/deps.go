@@ -134,11 +134,20 @@ type Deps struct {
 	// another remote host is ErrRemoteHost.
 	RemoteHosts map[string]bool
 	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
-	Hosts     HostHealth
-	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
-	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
-	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
-	Installer Installer    // runs verify_run.maintain.setup before a maintain run; nil with a setup pauses it (VF-59)
+	Hosts HostHealth
+	// Placer chooses the host of every start; nil is the spread: the task's kept host, else the project's one host, else
+	// of several the one with the fewest live workers for its size (LD-1, LD-13).
+	Placer Placer
+	// HostCores is the number of cores of a host, false when nobody measured it; the spread weighs the live workers
+	// of a host by it. Nil counts the workers plainly (LD-13).
+	HostCores func(host string) (int, bool)
+	// HostMirror is nil when the control host has the mirror of p that feeds host, else what is missing and how to make
+	// it; the spread starts no new task on a host without one. Nil skips the check (LD-17).
+	HostMirror func(p config.Project, host string) error
+	Worktrees  Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
+	Skills     Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
+	Legacy     LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
+	Installer  Installer    // runs verify_run.maintain.setup before a maintain run; nil with a setup pauses it (VF-59)
 	// Milestones moves the open milestones on before each dispatch; nil runs none (SCENARIOS MS-5 to MS-8).
 	Milestones Milestones
 	// ReloadWait bounds how long Reconfigure waits for the loop to take a config; zero is ReloadWait (CR-11).
@@ -147,9 +156,16 @@ type Deps struct {
 
 // checkHost refuses a project on a remote host fanind did not wire at its start.
 func (d Deps) checkHost(cfg config.Config, p config.Project) error {
-	if cfg.HostOf(p).Local || d.RemoteHosts[p.Host] {
-		return nil
+	names := p.HostNames()
+	if len(names) == 0 {
+		names = []string{p.Host}
 	}
-	return fmt.Errorf("%w: project %s on host %q; set the host's fanin_path, workdir and tunnel_port in hosts.yaml and "+
-		"restart fanind", ErrRemoteHost, p.Name, p.Host)
+	for _, host := range names {
+		if cfg.HostOf(config.Project{Host: host}).Local || d.RemoteHosts[host] {
+			continue
+		}
+		return fmt.Errorf("%w: project %s on host %q; set the host's fanin_path, workdir and tunnel_port in hosts.yaml and "+
+			"restart fanind", ErrRemoteHost, p.Name, host)
+	}
+	return nil
 }

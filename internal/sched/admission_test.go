@@ -47,6 +47,9 @@ func (f *fakeAdmissionHost) view(context.Context, config.Project) (projectView, 
 func (f *fakeAdmissionHost) drainHolds(context.Context, config.Project, model.Run) (bool, error) {
 	return false, nil
 }
+func (f *fakeAdmissionHost) startNows(context.Context) (map[model.TaskID]bool, error) {
+	return nil, nil
+}
 func (f *fakeAdmissionHost) slotWaiting() map[model.TaskID]*slotWait { return f.waits }
 func (f *fakeAdmissionHost) gateStates() map[model.TaskID]gate.State { return f.gates }
 func (f *fakeAdmissionHost) stoppedProjects() map[string]bool        { return f.stopped }

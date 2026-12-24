@@ -33,7 +33,7 @@ func (c BlockerClass) Blocking() bool {
 	return c == BlockerMustFix || c == BlockerCritical || c == BlockerDescription
 }
 
-// BlockerImpact says what a defect does to users; a follow-up without a valid one queues no task (SCENARIOS OC-28).
+// BlockerImpact is the kind of the blocking rule (prompt.BlockingRule, SCENARIOS OC-73) a defect is.
 type BlockerImpact string
 
 // The impacts.
@@ -41,9 +41,22 @@ const (
 	ImpactWrongBehaviour BlockerImpact = "wrong-behaviour"
 	ImpactDataLoss       BlockerImpact = "data-loss"
 	ImpactSecurity       BlockerImpact = "security"
+	// ImpactWeakenedGuard is a guard, check, CI rule or test weakened without the owner's approval.
+	ImpactWeakenedGuard BlockerImpact = "weakened-guard"
+	// ImpactUntestedBehaviour is changed behaviour without a test that fails without the change.
+	ImpactUntestedBehaviour BlockerImpact = "untested-behaviour"
+	// ImpactWrongUserDocs is user documentation that is wrong after the change.
+	ImpactWrongUserDocs BlockerImpact = "wrong-user-docs"
 )
 
-// AllBlockerImpacts lists every BlockerImpact.
+// AllBlockingImpacts lists the impacts that make a finding block.
+var AllBlockingImpacts = []BlockerImpact{ImpactWrongBehaviour, ImpactDataLoss, ImpactSecurity, ImpactWeakenedGuard,
+	ImpactUntestedBehaviour, ImpactWrongUserDocs}
+
+// Blocks reports whether i is one of AllBlockingImpacts.
+func (i BlockerImpact) Blocks() bool { return slices.Contains(AllBlockingImpacts, i) }
+
+// AllBlockerImpacts lists the impacts with which a follow-up queues a task (SCENARIOS OC-28).
 var AllBlockerImpacts = []BlockerImpact{ImpactWrongBehaviour, ImpactDataLoss, ImpactSecurity}
 
 // Valid reports whether i is one of AllBlockerImpacts.
@@ -87,7 +100,7 @@ type Blocker struct {
 	// ID is stable across the rounds of one PR.
 	ID    string       `json:"id"`
 	Class BlockerClass `json:"class"`
-	// Impact is what the defect does to users, as the reviewer gave it; empty on a ledger stored without the field.
+	// Impact is the kind of the blocking rule, as the reviewer gave it; empty on a ledger stored without the field.
 	Impact BlockerImpact `json:"impact,omitempty"`
 	// Summary is one line on what is wrong.
 	Summary string `json:"summary"`

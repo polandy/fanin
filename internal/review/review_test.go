@@ -709,7 +709,7 @@ func TestReviewLedgerRow(t *testing.T) {
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
 		rr.Expect(sinceAncestorArgv, testutil.Reply{})
-		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: "internal/x.go\n"})
+		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
 		rr.Expect(addArgv, testutil.Reply{})
 		rr.Expect(logArgv, testFirstLog)
 		rr.Expect(claudeArgv, claude[0])

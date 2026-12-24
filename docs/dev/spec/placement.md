@@ -2,14 +2,27 @@
 
 Status: built are the config side (hosts, labels, needs), the load reading with its transport
 ([ADR-0034](../adr/0034-own-load-probe.md)) and the judge ([the rule](#the-rule)), a pure function. Nothing calls the
-judge yet, so no start is held or ordered by load: a task's first start goes to the first host of its project's list,
-and the task then keeps it ([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
+judge yet, so no start is held or ordered by load. The tasks of a project that lists several hosts are spread over
+them by their live workers ([the spread](#the-spread)), and a task then keeps its host ([kept host](kept-host.md),
+[concept](../concepts/load-placement.md)). Scenarios:
 [`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
 
 `hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
-the home, where a task's first start goes. `path` and `worktree_dir` are the same on every host.
+the home: what `fanind` reads for itself (review worktrees, the wip heads, the project info) stays there, and a list
+of one host starts every task there. A list of several is [spread](#the-spread).
+`path` and `worktree_dir` are the same on every host unless `host_paths` says otherwise.
+
+`host_paths.<host>` gives a listed host its own `path` or `worktree_dir`; a key or entry left out is the project's.
+`config.Project.OnHost` is the one place that resolves it, and `sched` binds a task's project with it (`onHost`). A
+loaded project carries the control host's values (the entry of `local`, else the file's own), so a reader that is not
+about a task needs no binding. `Project.Own` keeps the file's values for the next binding.
+
+Every listed host is wired at the start: its runner, tunnel, probe and run-file host, the sweep of its run temp
+directories and its host gate. A listed host without a runner fails the start, naming the project and the host.
+`max_parallel` stays the project's limit over all its hosts; the capacity of a host counts it for every project
+that lists the host, as each host may get all of them.
 
 ## Labels
 
@@ -24,8 +37,8 @@ characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `lo
 A task's needs are the union of its own needs (none until `task add` takes them), the project's `needs` and the
 needs of every `needs_rules` entry whose label the task carries (`config.Project.TaskNeeds`).
 
-Today needs are only checked when the config is loaded. No start is filtered by them: every task's first run
-starts on the home, whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
+Today needs are only checked when the config is loaded. No start is filtered by them: a task's first run
+starts on a listed host whether or not that host states its needs. When choosing a host is built, a host is allowed for a task only when it
 has every needed label, a hard filter that no priority, fix lane or start now passes, and a task without needs may
 start on every host of its project.
 
@@ -159,6 +172,62 @@ starts before a `high` task of a normal one.
 
 `hostload.Choose` picks among the hosts an ordinary start may go to: the lowest charged load per core; among the hosts
 within 0.1 of that lowest the fewest live workers; then the order of the list given.
+
+## The spread
+
+A project that lists several hosts starts each new task on one of them (`internal/sched/place_spread.go`, the
+`Placer` when `fanind` wires no other). No load is read.
+
+A host is left out for a task, each with its reason in the answer:
+
+| Reason | When |
+|---|---|
+| `not_up` | its health is not `up`; a host not probed yet is not up, `local` always is |
+| `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run. Without the mirror of the home, when that is a worker host, every host is left out, `local` included: `fanind` reads the project through it (forge, review, picker) wherever the task runs |
+| `worker_kind` | a worker host and a task whose next run is of the kind `opencode` (its own kind, the project's or its quota fallback), which runs on the control host only |
+
+Among the rest the host with the fewest live workers for its size gets the task: workers divided by the host's cores
+when the cores of every candidate are known (the probe's reading, the control host's own count), else the plain
+count; on a tie the order of the list. A live worker is a task whose newest run has not ended, counted on its run's
+host, and a start that waits for its picker, counted on the host chosen for it, so two starts of one pass do not land
+on the same host. The workers of every project count.
+
+- A task with a [kept host](kept-host.md) is answered with that host and never moves; the other hosts carry the
+  reason `kept_elsewhere`.
+- No host left: the task stays queued, no picker call and no run row are spent, and `fanin why` shows the reasons of
+  all hosts, joined by `; `. The task behind it starts in the same pass.
+- The project is held (RH-5) only when none of its hosts is up. One host down holds the tasks kept there and nothing
+  else.
+- A count that cannot be read fails the step; it is never taken as zero.
+- A list of one host is not spread: its answer is the one of `off` below.
+
+## The seam
+
+The scheduler asks for the host of a start through `sched.Placer` (`Deps.Placer`, `internal/sched/place.go`) and
+knows no reading, limit or mode itself.
+
+`Place(task, project, class)` answers a `Placement`:
+
+| Field | Meaning |
+|---|---|
+| `Host` | where the run starts; empty when the task may start nowhere now |
+| `Candidates` | the hosts looked at, in list order, each with one reason: kind, text and, for `full` and `unknown`, the judge's verdict |
+| `WouldHold` | the start proceeds only because no hold is in force: the host is full or unknown |
+
+- `task.Host` in the question is the host the task must stay on: its [kept host](kept-host.md), else the host of the
+  worktree that has its branch, else empty. An answer that names another host is `sched.ErrPlacedElsewhere`.
+- The class is `start_now` for the owner's start now, `priority` for the fix lane and `high`, else `ordinary`.
+- It is asked twice. Before the pick, for every ready task about to start (`fill`, the fix lane's own slots, the fix
+  task of a ci hold, start now, the lane of a paused project): a task without a host is skipped, so the next one
+  starts in the same pass, and no picker call and no run row is spent. Again right before the run is written: that
+  answer binds, and `Started(host, run, at)` books the start in the same step of the loop, so two projects that picked
+  at once cannot both take the last room.
+- A handover keeps its host and is not asked; its fresh run is booked. A plan task starts no run and is not asked.
+- An error without a host fails the step, naming the task and the project. An error beside a host is logged with
+  `task_id` and `project`, and the start proceeds.
+
+Without a `Placer` the scheduler uses [the spread](#the-spread), which for a project with one host answers like
+`off`: the kept host, else the project's, whatever its load. `fanind` wires none yet.
 
 ## Not in this concept
 

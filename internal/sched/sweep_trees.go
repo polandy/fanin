@@ -27,12 +27,13 @@ func (s *Scheduler) sweepTrees(ctx context.Context) {
 		return
 	}
 	for _, p := range s.projects {
-		if p.WorktreeDir == "" {
+		dir := p.OnHost(config.HostLocal).WorktreeDir
+		if dir == "" {
 			continue
 		}
 		if err := s.sweepProject(ctx, p); err != nil {
 			s.d.Log.With("project", p.Name).WarnContext(ctx, "sched: reaper: sweep the worktree dir",
-				"dir", p.WorktreeDir, "err", err)
+				"dir", dir, "err", err)
 		}
 	}
 }
@@ -46,22 +47,21 @@ func (s *Scheduler) sweepProject(ctx context.Context, p config.Project) error {
 	if isRemote(p) && !slices.ContainsFunc(tasks, here) {
 		return nil
 	}
-	entries, err := os.ReadDir(p.WorktreeDir)
+	local := p.OnHost(config.HostLocal)
+	entries, err := os.ReadDir(local.WorktreeDir)
 	if err != nil {
-		return fmt.Errorf("read worktree_dir %s: %w; create it or fix the project's worktree_dir", p.WorktreeDir, err)
+		return fmt.Errorf("read worktree_dir %s: %w; create it or fix the project's worktree_dir", local.WorktreeDir, err)
 	}
-	local := p
-	local.Host = config.HostLocal
 	for _, e := range entries {
-		if !e.IsDir() || !s.isTreeOf(p, e.Name()) {
+		if !e.IsDir() || !s.isTreeOf(local, e.Name()) {
 			continue
 		}
 		s.reapScans++
-		dir := filepath.Join(p.WorktreeDir, e.Name())
+		dir := filepath.Join(local.WorktreeDir, e.Name())
 		var owner model.TaskID
 		keep := false
 		for _, t := range tasks {
-			if worktree.Owns(worktree.Prefix(p, string(t.ID)), dir) {
+			if worktree.Owns(worktree.Prefix(local, string(t.ID)), dir) {
 				owner = t.ID
 				keep = keep || !t.State.Terminal() || !here(t)
 			}
@@ -90,7 +90,7 @@ func (s *Scheduler) isTreeOf(p config.Project, name string) bool {
 		return false
 	}
 	for _, o := range s.projects {
-		ob := filepath.Base(o.Path) + "-"
+		ob := filepath.Base(o.OnHost(config.HostLocal).Path) + "-"
 		if o.Name != p.Name && len(ob) > len(base) && strings.HasPrefix(ob, base) && strings.HasPrefix(name, ob) {
 			return false
 		}
