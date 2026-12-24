@@ -198,7 +198,12 @@ only one key of the pick order in a regular slot: `nextTask` sorts ready tasks b
 task, overlap with an active PR, then lane order (which ties any pair with a task outside the lane), then rank, so a
 normal task can be picked before a lane task; the lane's extra slot (`fixLaneTask`) goes by `fix_lane_seq` alone. A
 batch undo restores the lane order first and then the rank order, using the rank-only placements `rank-top` and
-`rank-after` next to lane tasks, since a plain move would refuse the edge or change the lane (OA-61). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+`rank-after` next to lane tasks, since a plain move would refuse the edge or change the lane (OA-61).
+A pick reads the queue order first and then what is free (lane occupants, holds), and an owner's commit may land in
+between. So `pickInOrder` compares the queued tasks and their pick keys before and after each pick of `fill` and
+`fillPausedLane` and picks again when they differ: a move committed before a slot frees always decides who takes it
+(CH-90). Without a write in between, the second read is the kept view and costs no query; a write that leaves the order
+alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)

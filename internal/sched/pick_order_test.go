@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/polandy/fanin/internal/config"
@@ -138,4 +139,67 @@ func (tc moveThenFree) movedAt(t *testing.T, at int) (reached bool) {
 		t.Errorf("commit at place %d: runs of t3 = %d, of t4 = %d; want only t4, moved before t3 before the free", at, t3, t4)
 	}
 	return true
+}
+
+// see SCENARIOS CH-90, CH-8
+func TestPickInOrderFailsClosed(t *testing.T) {
+	p := config.Project{Name: projAlpha}
+	t.Run("CH-90_an_unreadable_order_before_the_pick_starts_nothing", func(t *testing.T) {
+		ad, host := newUnitAdmission(t, Deps{})
+		host.viewErr = errUnitStore
+		_, ok, err := ad.pickInOrder(t.Context(), p, func(context.Context, config.Project) (model.Task, bool, error) {
+			t.Error("the pick ran without a readable order")
+			return model.Task{}, true, nil
+		})
+		if ok || !errors.Is(err, errUnitStore) {
+			t.Errorf("pickInOrder = %v, %v; want %v", ok, err, errUnitStore)
+		}
+	})
+	t.Run("CH-90_an_unreadable_order_after_the_pick_starts_nothing", func(t *testing.T) {
+		ad, host := newUnitAdmission(t, Deps{})
+		_, ok, err := ad.pickInOrder(t.Context(), p, func(context.Context, config.Project) (model.Task, bool, error) {
+			host.viewErr = errUnitStore
+			return model.Task{ID: "t3"}, true, nil
+		})
+		if ok || !errors.Is(err, errUnitStore) {
+			t.Errorf("pickInOrder = %v, %v; want %v", ok, err, errUnitStore)
+		}
+	})
+}
+
+// see SCENARIOS CH-90, FP-20
+func TestPausedLanePickFailsClosed(t *testing.T) {
+	for name, breakRead := range map[string]func(h *harness, host *fakeAdmissionHost){
+		"the_lane_tasks": func(h *harness, host *fakeAdmissionHost) {
+			host.viewErr = errUnitStore
+			h.s.Admission.host = host
+		},
+		"the_lane_holders": func(h *harness, _ *fakeAdmissionHost) {
+			if err := h.exec(h.t.Context(), `ALTER TABLE lane_slots RENAME TO lane_slots_aside`); err != nil {
+				h.t.Error(err)
+			}
+		},
+	} {
+		t.Run("CH-90_unreadable_"+name+"_after_the_lane_pick_start_nothing", func(t *testing.T) {
+			h := newHarness(t, laneConfig())
+			h.tx(func(ctx context.Context, tx *store.Tx) error {
+				_, err := tx.SetHold(ctx, model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldStop, Reason: "wait"})
+				return err
+			})
+			h.laneTask("t3")
+			h.start()
+			h.quiet()
+			h.stop()
+			h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.LiftHold(ctx, "h1") })
+			real, broken := h.s.Admission.host, false
+			h.s.Admission.host = &boundaryHost{admissionHost: real, at: 3, commit: func() {
+				broken = true
+				breakRead(h, &fakeAdmissionHost{})
+			}}
+			_, ok, err := h.s.pausedLaneTask(t.Context(), h.alpha())
+			if ok || err == nil || !broken {
+				t.Errorf("pausedLaneTask = %v, %v, read broken = %v; want a read error", ok, err, broken)
+			}
+		})
+	}
 }
