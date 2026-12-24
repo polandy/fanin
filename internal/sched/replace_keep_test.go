@@ -385,7 +385,7 @@ func TestReplacementWaitsAcrossARestart(t *testing.T) {
 			if err := r.loopEnded(); err != nil {
 				r.t.Fatalf("Run after the drain = %v, want nil", err)
 			}
-			r.harness.drain()
+			r.drain()
 			r.unchecked.Store(false)
 			r.drainSw = nil
 		}},

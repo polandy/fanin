@@ -11,11 +11,12 @@ import (
 
 // see SCENARIOS SP-42
 func TestCanceledFor(t *testing.T) {
+	const broken = model.TaskID("broken")
 	t.Run("SP-42_the_canceled_tasks_of_every_chain_that_ends_in_the_task", func(t *testing.T) {
 		s, _ := newStore(t)
 		ctx := context.Background()
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-			for _, id := range []model.TaskID{"a", "b", "c", "broken", "other", "lone", "new", "new2"} {
+			for _, id := range []model.TaskID{"a", "b", "c", broken, "other", "lone", "new", "new2"} {
 				if err := tx.CreateTask(ctx, task(string(id))); err != nil {
 					return err
 				}
@@ -24,7 +25,7 @@ func TestCanceledFor(t *testing.T) {
 				id, by model.TaskID
 				state  model.TaskState
 			}{
-				{"a", "broken", model.TaskCanceled}, {"broken", "new", model.TaskFailed}, {"b", "new", model.TaskCanceled},
+				{"a", broken, model.TaskCanceled}, {broken, "new", model.TaskFailed}, {"b", "new", model.TaskCanceled},
 				{"c", "b", model.TaskCanceled}, {"other", "new2", model.TaskCanceled},
 			} {
 				if err := kill(ctx, tx, k.id, k.state, k.by); err != nil {
