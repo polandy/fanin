@@ -353,29 +353,28 @@ mirror or a missing `refs/remotes/origin/<base>` refuses as unreadable (SC-49).
 
 `BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
 git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47). The same holds when
-any run of the holder recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
+the holder's run recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
 branch changed, so none is read (SC-50).
 
-So a holder is readable only when every branch and head the store names for it agrees with what was diffed (SC-53).
-`namesOf` collects the names from all their sources:
+The diff stands for a holder's work only while nothing says the work went elsewhere, so `cleanReports` looks at the state
+of its reports first (SC-54). A holder is weighed by its diff only when both hold:
 
-| Source | Names |
-| --- | --- |
-| the task | `branch`, `pr` |
-| its open `local_branch` resources | the branch |
-| each run | `branch`, and the branch and PR of its result |
-| each `result_reported` and `late_result` event | the `branch` and `pr` attrs, since a later report overwrites the result |
-| each `task_state` event | the `adopt_branch` and `adopt_pr` attrs of a foreign head (GH-64) |
+- it has exactly one run, which is live or succeeded, not timed out, handed over, failed or canceled;
+- that run reported nothing, or exactly one result was accepted, a `done_pr`, and no other report came.
 
-Every branch must be the worktree's. For every PR the forge must name that branch as the head, not a fork's, at the commit
-origin's branch had when it was diffed; a head that cannot be read refuses (SC-51). GitHub's PR view does not say whether a
-PR is a fork's, but a fork's head commit is another one. A push between the two reads refuses too, and so does an earlier
-PR of the same branch that was closed at an older commit.
+In every other state it holds every file its globs name, as without this rule, and the request is refused with
+`scope.RefusedOtherTask`: after a result without a PR, a second result, any `late_result`, or a report that was not stored.
+The last kind leaves a `progress` event: with the attr `description_refused` for a `done_pr` refused for its description,
+also when the next one was accepted, and with `report_dropped` for the others
+([worker contract](worker-contract.md)). An `event_suppressed` for `progress` counts too, since the write budget may have
+dropped such a note. None of this expires: the task holds its globs until it ends. A second late result of a kind that
+the store does not keep (WD-20) needs no note, since the first one already decides.
 
-A report whose name is not stored refuses as well: a `done_pr`, `pushed` or `committed` event from before the attrs whose
-result was replaced, or a `done_pr` refused for its description and not repeated. On the loop the holder is read once more:
-one whose worktree, branches or PRs changed during the read counts as unreadable. A name never expires, so a task whose PR
-the owner closed with `close PR, keep branch`, or that moved to another branch, sends such requests to the owner until it ends.
+For a holder with a clean state the branch of its run and of its result must be the worktree's (SC-50, SC-53). For the PR
+of the result and of the task the forge must name that branch as the head, not a fork's, at the commit origin's branch had
+when it was diffed; a head that cannot be read refuses as unreadable (SC-51). GitHub's PR view does not say whether a PR is a
+fork's, but a fork's head commit is another one. A push between the two reads refuses too. On the loop the holder is
+read once more: one whose worktree, PRs or report state changed during the read counts as unreadable.
 
 An entry with an escape, such as `app/x\].ts`, is no exact file (`scope.ExactFile`): git names the file without the
 backslash, so it would never be found in a diff. It is weighed as a glob is, and a started task's glob holds it (SC-52).

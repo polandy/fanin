@@ -151,7 +151,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46) |
 | `auto_refused` | `class` of a stuck question (AU-2); `rule` and `question` (its ID) of a refused scope question (SC-46) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
+| `progress` | `description_refused` (AW-66) or `report_dropped` (SC-54) of a report that was not stored; of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 | `host_state` | `host`, `host_was` and `host_state` (each a `model.HostState`, RH-28); a daemon event |
 | `host_held` | `host`, `host_state` (a `model.HostState`, RH-31) |
@@ -175,7 +175,7 @@ transaction appends. Each `Tx` write appends its event in the same transaction:
 | `SetTaskState` (checked by `model.TaskState.CanTransition`) | `task_state` with `From`, `To` and the detail |
 | `CreateRun` | `run_started` |
 | `SetRunState` and `SetRunStateAttrs` (checked by `model.RunState.CanTransition`; a terminal state sets `ended_at`; the latter puts attrs such as the stall or rollover `reason` on the event) | `run_state` |
-| `SetRunResult` (normalised and validated) | `result_reported` (attrs `pr` and `branch`, as far as the report names them, SC-51, SC-53) |
+| `SetRunResult` (normalised and validated) | `result_reported` |
 | `SetRunBudget` (the run's running total; it queues a budget check, `Store.BudgetChecks` / `ClearBudgetCheck`, UI-R09) | none |
 | `SetRunCounts` (only the ladder and compaction counts, never the tokens), `SetRunBranch` (the scheduler's own bookkeeping) | none |
 | `SetHold` / `LiftHold` | `hold_set` / `hold_lifted` |
@@ -277,8 +277,8 @@ late result is undecided while `late_seq` is set and `late_decided_seq` is not a
 `TestNoEventReadsInDecisions` fails when a non-test file of `internal/owner` or `internal/arbiter`, or one of
 `internal/sched` outside its shrinking `eventsReaders` list, calls `Store.Events` (OA-93, OA-94); the API read routes
 may keep it. Each remaining reader moves onto facts the same way and leaves the list.
-The holder rule of a widening reads the PRs and branches a task reported by event type (`TaskEventsOfType`, indexed by
-task and type), since a run's result keeps only the last ones (SC-51, SC-53).
+The holder rule of a widening reads a task's report events by type (`TaskEventsOfType`, indexed by task and type), to
+see whether a second, late or dropped report came besides the run's result (SC-54).
 
 ## Feed for the API
 

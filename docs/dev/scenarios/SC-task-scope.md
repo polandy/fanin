@@ -459,23 +459,21 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `cmd/fanind/remotehosts_test.go`, `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-50**
-- Given: the request of SC-41, and a run of the holder, the last or an earlier one, recorded a branch or PR head (GH-31)
-  that is not the branch of the holder's worktree.
+- Given: the request of SC-41, and the run of the holder recorded a branch or PR head (GH-31) that is not the branch of the
+  holder's worktree.
 - Then: the diff counts as unreadable and fanind refuses as in SC-44; the recorded branch is not diffed
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
-- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`.
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
   Mark: CHANGES (C-LOOP).
 
 **SC-51**
-- Given: the request of SC-41, and the holder holds or ever reported a PR (`done_pr`, also one a later report replaced,
-  a late one, or one refused for its description) that is not proven to be on the branch of its worktree: the PR heads
-  another branch (GH-64) or a fork, its head cannot be read, or its number is not stored.
+- Given: the request of SC-41, and the holder reported one `done_pr` whose PR is not proven to be on the branch of its
+  worktree: the PR heads another branch (GH-64) or a fork, or its head cannot be read.
 - Then: the diff counts as unreadable and fanind refuses as in SC-44, whatever became of the task meanwhile. A report that
-  arrives while the diff is read counts too. When the forge names the holder's branch as the head of every such PR,
-  SC-41 and SC-42 hold. The `result_reported` and `late_result` events of a PR carry its number as `pr`
+  arrives while the diff is read counts too. When the forge names the holder's branch as the head, SC-41 and SC-42 hold
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
-- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
-  `internal/store/result_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
 
 **SC-52**
 - Given: a request names a file with an escaped glob character, such as `app/x\].ts` for `app/x].ts`.
@@ -486,12 +484,19 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
 
 **SC-53**
-- Given: the request of SC-41, and the store names a branch or head for the holder besides the one that was diffed: the
-  task's or a run's branch, a local branch made for the task, the branch of a report (`pushed`, `committed` or `done_pr`,
-  also one a later report replaced or a late one), a head the owner was asked to adopt (GH-64), or a PR whose head commit
-  is not the head of the branch on origin.
-- Then: the diff counts as unreadable and fanind refuses as in SC-44; only when all of them agree do SC-41 and SC-42 hold.
-  The `result_reported` and `late_result` events carry the branch a report names as `branch`
+- Given: the request of SC-41, and the holder's one accepted `done_pr` names another branch than its worktree's, or the PR's
+  head commit is not the head of that branch on origin.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44 ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: second independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-54**
+- Given: the request of SC-41, and the holder is in any other state than one live or succeeded run that reported nothing or
+  had exactly one result accepted, a `done_pr`: a result without a PR, a second or late result, a report that was not stored
+  (a second late one of its kind, a refused one, a repeated `done_pr` on another branch, one of an ended run), a run that
+  timed out, was handed over, failed or was canceled, or an earlier run.
+- Then: the holder holds every file its globs name, whatever its diff says, and fanind refuses as in SC-42. A report that was
+  not stored and is no plain repeat leaves one `progress` event with the attr `report_dropped` per run
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
-- Source: second independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
-  `internal/sched/scope_broad_holder_test.go`, `internal/store/result_test.go`. Mark: CHANGES (C-LOOP).
+- Source: guard check 6 of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
+  `internal/report/dropped_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).

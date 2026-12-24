@@ -39,22 +39,13 @@ func (t *Tx) RecordLateResult(ctx context.Context, id model.RunID, res model.Res
 	if err != nil {
 		return err
 	}
-	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: project, TaskID: run.TaskID,
-		RunID: id, Detail: string(res.Kind), Attrs: reportAttrs(res)})
-	return err
-}
-
-// reportAttrs is the attrs of a report's event: its PR and branch, which outlive a later report of the run (SCENARIOS
-// SC-51, SC-53).
-func reportAttrs(res model.Result) model.Attrs {
-	attrs := model.Attrs{}
+	var attrs model.Attrs
 	if res.PR > 0 {
-		attrs[model.AttrPR] = strconv.Itoa(res.PR)
+		attrs = model.Attrs{model.AttrPR: strconv.Itoa(res.PR)}
 	}
-	if res.Branch != "" {
-		attrs[model.AttrBranch] = res.Branch
-	}
-	return attrs
+	_, err = t.AppendEvent(ctx, model.Event{Type: model.EventLateResult, Project: project, TaskID: run.TaskID,
+		RunID: id, Detail: string(res.Kind), Attrs: attrs})
+	return err
 }
 
 func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, typ model.EventType) error {
@@ -83,7 +74,6 @@ func (t *Tx) setResult(ctx context.Context, id model.RunID, res model.Result, ty
 	}
 	_, err = t.AppendEvent(ctx, model.Event{
 		Type: typ, Project: project, TaskID: run.TaskID, RunID: id, Detail: string(res.Kind),
-		Attrs: reportAttrs(res),
 	})
 	return err
 }

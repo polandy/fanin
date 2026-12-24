@@ -2,7 +2,9 @@ package report
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
@@ -14,7 +16,7 @@ func (e *env) marks(t *testing.T) int {
 	t.Helper()
 	n := 0
 	for _, ev := range e.events(t, model.EventProgress) {
-		if ev.RunID == "r2" && ev.Attrs["report_dropped"] == model.AttrTrue {
+		if ev.RunID == "r2" && ev.Attrs[model.AttrReportDropped] == model.AttrTrue {
 			n++
 		}
 	}
@@ -26,6 +28,7 @@ func (e *env) marks(t *testing.T) int {
 func TestDroppedReportIsNotedSC54(t *testing.T) {
 	done := model.Result{Kind: model.ResultDonePR, PR: 42}
 	onB := model.Result{Kind: model.ResultDonePR, PR: 42, Branch: "feat/b"}
+	again := model.Result{Kind: model.ResultDonePR, PR: 42, Text: "done again"}
 	commit := model.Result{Kind: model.ResultCommitted, Branch: "feat/b"}
 	end := func(state model.RunState) func(*testing.T, *env) {
 		return func(t *testing.T, e *env) {
@@ -48,6 +51,7 @@ func TestDroppedReportIsNotedSC54(t *testing.T) {
 	}{
 		{"SC-54_a_done_pr_of_the_reported_pr_on_another_branch", &done, nil, curToken, onB, ErrUnchanged, 1},
 		{"SC-54_the_same_result_again", &done, nil, curToken, done, ErrUnchanged, 0},
+		{"SC-54_the_same_pr_with_another_text", &done, nil, curToken, again, ErrUnchanged, 0},
 		{"SC-54_a_refused_commit", nil, func(_ *testing.T, e *env) {
 			e.svc.RefuseCommits(func(model.Task) (string, bool) { return "claude", false })
 		}, curToken, commit, ErrCommitRefused, 1},
@@ -84,6 +88,26 @@ func TestDroppedReportIsNotedSC54(t *testing.T) {
 		})
 	}
 
+	t.Run("SC-54_a_note_that_cannot_be_kept_is_the_error", func(t *testing.T) {
+		e := newEnv(t)
+		if err := e.report(done); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", "file:"+e.path+"?_pragma=busy_timeout(5000)")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER fault_note BEFORE INSERT ON events
+			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.report(onB); err == nil || !strings.Contains(err.Error(), "report it again") {
+			t.Errorf("Report = %v, want the store's error with the fix", err)
+		}
+	})
 	t.Run("SC-54_an_unknown_run", func(t *testing.T) {
 		e := newEnv(t)
 		if err := e.svc.Report(t.Context(), "r9", curToken, onB); !errors.Is(err, store.ErrNotFound) {

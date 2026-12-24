@@ -197,7 +197,7 @@ func (s *Scheduler) startCompanions(ctx context.Context, p config.Project, run m
 			facts, ferr = companionFacts(ctx, s.d.Clashes, s.d.Branches, at)
 		}
 		if ferr == nil {
-			diffs = s.holderDiffs(ctx, log, p, holders)
+			diffs = s.holderDiffs(ctx, log, p, w.files, holders)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil {

@@ -346,12 +346,7 @@ func TestScopeHolderReportStateSC54(t *testing.T) {
 		}
 	}
 	refused := event(model.EventProgress, model.Attrs{model.AttrDescriptionRefused: model.AttrTrue})
-	dropped := event(model.EventProgress, model.Attrs{"report_dropped": model.AttrTrue})
-	runState := func(state model.RunState) func(*mergeRig, model.Run) {
-		return func(r *mergeRig, _ model.Run) {
-			r.sql(`UPDATE runs SET state = '` + string(state) + `' WHERE task_id = 'b1'`)
-		}
-	}
+	dropped := event(model.EventProgress, model.Attrs{model.AttrReportDropped: model.AttrTrue})
 	pushed := func(branch string) model.Result { return reportOn(model.ResultPushed, 0, branch) }
 	own := headViews{prNumber: headBranch, otherPR: headBranch, otherPR + 1: oldBranch}
 	for _, c := range []struct {
@@ -376,14 +371,31 @@ func TestScopeHolderReportStateSC54(t *testing.T) {
 			model.Attrs{model.AttrSuppressedType: string(model.EventProgress), model.AttrDropped: "1"}), scope.RefusedOtherTask},
 		{"other_suppressed_events_widen", event(model.EventSuppressed,
 			model.Attrs{model.AttrSuppressedType: string(model.EventQueueWaiting), model.AttrDropped: "1"}), ""},
-		{"a_timed_out_run", runState(model.RunTimedOut), scope.RefusedOtherTask},
-		{"a_handed_over_run", runState(model.RunRolledOver), scope.RefusedOtherTask},
-		{"a_failed_run", runState(model.RunFailed), scope.RefusedOtherTask},
-		{"a_canceled_run", runState(model.RunCanceled), scope.RefusedOtherTask},
 		{"an_earlier_run", func(r *mergeRig, _ model.Run) { r.sql(earlierRun) }, scope.RefusedOtherTask},
 	} {
 		holderCase{"SC-54_" + c.name, headBranch, own, c.act, c.rule}.check(t)
 	}
+}
+
+// see SCENARIOS SC-54
+func TestCleanReportsRunStatesSC54(t *testing.T) {
+	h := newHarness(t, testConfig())
+	s := loopSched(t, h.st, h.clk)
+	clean := []model.RunState{model.RunStarting, model.RunWorking, model.RunStalled, model.RunReported, model.RunSucceeded}
+	for _, state := range []model.RunState{model.RunStarting, model.RunWorking, model.RunStalled, model.RunReported,
+		model.RunSucceeded, model.RunFailed, model.RunTimedOut, model.RunRolledOver, model.RunCanceled} {
+		t.Run("SC-54_a_run_that_is_"+string(state), func(t *testing.T) {
+			got, err := s.cleanReports(t.Context(), "b1", []model.Run{{ID: RunID("b1", 1), State: state}})
+			if want := slices.Contains(clean, state); err != nil || got != want {
+				t.Errorf("cleanReports = %v, %v; want %v", got, err, want)
+			}
+		})
+	}
+	t.Run("SC-54_a_started_task_without_a_run", func(t *testing.T) {
+		if got, err := s.cleanReports(t.Context(), "b1", nil); err != nil || got {
+			t.Errorf("cleanReports = %v, %v; want false", got, err)
+		}
+	})
 }
 
 // earlierRun adds a succeeded run on the same branch before b1's.

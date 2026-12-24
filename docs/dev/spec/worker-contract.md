@@ -99,7 +99,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   ([own red](sched-tasks.md#blocked-reasons-br-1-to-br-8), SCENARIOS BR-18).
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
-- Each report is one `result_reported` event whose detail is the kind and whose attrs `pr` and `branch` are what it names (SC-51, SC-53); `issue`, `nothing` and `blocked` arrive as
+- Each report is one `result_reported` event whose detail is the kind; `issue`, `nothing` and `blocked` arrive as
   their own events like the others (SCENARIOS FP-3). A later report of the same run replaces the result;
   `pushed` on a PR task whose PR is known (an earlier `done_pr` of the run, or the task's `pr`) is stored as
   `done_pr` for that PR (SCENARIOS GH-18).
@@ -108,7 +108,7 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   `result_reported`, so the scheduler does not take it as the run's report (SCENARIOS WD-10). The
   [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) decides on it. A wrong token, and a run that failed, was
   canceled or succeeded, stay refused; progress, usage and hooks of an ended run stay refused too.
-- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR and branch as the event's attrs,
+- A different report of a `reported` run is kept as `late_result` too (WD-15), its PR as the event's `pr` attr,
   and the run's result stands. It is never dropped: when the run is sent back to work (a scope widening, SC-19) a
   late `done_pr` becomes its result, and the [reconciliation pass](sched-reconcile.md#reconciliation-wd-8) adopts it or
   asks the owner once when nothing else moves the task (SC-20).
@@ -123,6 +123,10 @@ scratchpad lies in the run's directory too. The reaper removes the directory whe
   nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
   gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
   before (AW-55).
+- A report with the run's token that is not stored leaves one `progress` event with the attr `report_dropped` per run of an
+  open task (SCENARIOS SC-54): a refused `committed`, a report of an ended run, or a `done_pr` for the known PR that names a
+  branch the stored result does not. A repeat that names nothing new leaves none. A note that cannot be written is the
+  answer's error, so the worker reports again. A scope widening reads it ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
   AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
   While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit, or
