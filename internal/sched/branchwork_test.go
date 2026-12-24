@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"strconv"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/mergecheck"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
@@ -17,6 +19,16 @@ const treeA1 = "/r/alpha-a1"
 
 // mergeRev is the last merge commit the fake log answers.
 const mergeRev = "abcdef1234567"
+
+// baseAnswer is a forge whose base branch holds commit on.
+type baseAnswer struct {
+	on  string
+	err error
+}
+
+func (b baseAnswer) OnBase(_ context.Context, _ config.Project, commit string) (bool, error) {
+	return b.err == nil && commit == b.on, b.err
+}
 
 func TestMergeFacts(t *testing.T) {
 	p := testConfig().Projects[0]
@@ -133,7 +145,76 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
-	t.Run("MG-33_only_merge_commits_past_the_approved_head_keep_the_go", func(t *testing.T) {
+	t.Run("MG-43_the_first_parent_of_a_pure_base_merge_is_answered_and_anything_else_is_an_error", func(t *testing.T) {
+		const (
+			tree     = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+			forgeURL = "forge:a/b"
+		)
+		own := func(args ...string) []string {
+			return append([]string{"git", "--git-dir=/state/purity/" + p.Name + ".git", "-c", "core.attributesFile=/dev/null"},
+				args...)
+		}
+		url := []string{"git", "-C", p.Path, "remote", "get-url", rhOrigin}
+		initRepo := own("init", "--quiet", "--bare", "--template=", "/state/purity/"+p.Name+".git")
+		fetch := own("fetch", "--quiet", "--no-tags", "--", forgeURL, "+new:"+ownCommitRef)
+		parents := own("rev-list", "--parents", "-n", "1", "new")
+		broken := testutil.Reply{ExitCode: 128, Stderr: "fatal: offline"}
+		fetched := func(r *testutil.RecordingRunner, out string) {
+			r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
+			r.Expect(initRepo, testutil.Reply{})
+			r.Expect(fetch, testutil.Reply{})
+			r.Expect(parents, testutil.Reply{Stdout: out})
+		}
+		offline := errors.New("forge offline")
+		for name, tc := range map[string]struct {
+			script func(r *testutil.RecordingRunner)
+			base   baseAnswer
+			want   string
+			pure   bool // the error is ErrNotPure
+		}{
+			"pure": {want: goH0, base: baseAnswer{on: promptBase}, script: func(r *testutil.RecordingRunner) {
+				fetched(r, "new h0 base\n")
+				r.Expect(own(askMergeTree, "--write-tree", goH0, "base"), testutil.Reply{Stdout: tree + "\n"})
+				r.Expect(own("rev-parse", "new^{tree}"), testutil.Reply{Stdout: tree + "\n"})
+			}},
+			"no_origin": {script: func(r *testutil.RecordingRunner) { r.Expect(url, broken) }},
+			"no_repo": {script: func(r *testutil.RecordingRunner) {
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
+				r.Expect(initRepo, broken)
+			}},
+			"no_fetch": {script: func(r *testutil.RecordingRunner) {
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
+				r.Expect(initRepo, testutil.Reply{})
+				r.Expect(fetch, broken)
+			}},
+			"no_parents": {script: func(r *testutil.RecordingRunner) {
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
+				r.Expect(initRepo, testutil.Reply{})
+				r.Expect(fetch, testutil.Reply{})
+				r.Expect(parents, broken)
+			}},
+			"a_worker_commit": {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0\n") }},
+			"off_the_base":    {pure: true, script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
+			"no_forge_answer": {base: baseAnswer{on: promptBase, err: offline},
+				script: func(r *testutil.RecordingRunner) { fetched(r, "new h0 base\n") }},
+		} {
+			r := testutil.NewRecordingRunner(t)
+			tc.script(r)
+			got, err := GitBranchWork{Runner: r, Own: &OwnRepos{Runner: r, Dir: "/state/purity", Base: tc.base}}.PureMerge(t.Context(), p, "new")
+			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, ErrNotPure) != tc.pure {
+				t.Errorf("%s: PureMerge = %q, %v; want %q, not pure %v", name, got, err, tc.want, tc.pure)
+			}
+			r.Done()
+		}
+		for name, own := range map[string]*OwnRepos{"no_repo": nil, "no_forge": {Dir: "/state/purity"}} {
+			_, err := GitBranchWork{Runner: testutil.NewRecordingRunner(t), Own: own}.PureMerge(t.Context(), p, "new")
+			if !errors.Is(err, errNoOwnRepo) {
+				t.Errorf("%s: PureMerge = %v, want %v", name, err, errNoOwnRepo)
+			}
+		}
+	})
+
+	t.Run("MG-33_only_merge_commits_past_the_approved_head_count_as_a_base_merge", func(t *testing.T) {
 		for _, tc := range []struct {
 			behind, own string
 			want        bool

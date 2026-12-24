@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/cleanup"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/forge/gitea"
 	"github.com/polandy/fanin/internal/forge/github"
@@ -50,6 +49,7 @@ type forges struct {
 	mirrorDir    func(config.Project) string // control-side mirror of a remote project; nil refuses them (RH-8)
 	trees        runtime.Runner              // runs git in the runs' worktrees where they are; nil is runner
 	feed         sched.BaseFeed              // feeds a remote project's clone; nil fails its pushes (RH-39)
+	origins      seenRepos                   // the repos each project's origin named since the start (MG-43)
 }
 
 var (
@@ -379,22 +379,4 @@ func (f *forges) DeleteBranch(ctx context.Context, p config.Project, branch stri
 		return err
 	}
 	return client.DeleteBranch(ctx, repo, branch)
-}
-
-// repo reads owner/name from the origin of p's checkout, or of its mirror for a remote project (RH-8).
-func (f *forges) repo(ctx context.Context, p config.Project) (string, error) {
-	dir, err := f.originDir(p)
-	if err != nil {
-		return "", err
-	}
-	argv := []string{gitProgram, "-C", dir, "remote", "get-url", "origin"}
-	res, err := f.runner.Run(ctx, runtime.Cmd{Argv: argv, Timeout: runtime.GitTimeout})
-	if err != nil {
-		return "", fmt.Errorf("read the origin of %s at %s: %w; set origin to the forge URL", p.Name, dir, err)
-	}
-	repo, err := doctor.ParseRepo(strings.TrimSpace(string(res.Stdout)))
-	if err != nil {
-		return "", fmt.Errorf("origin of %s at %s: %w", p.Name, dir, err)
-	}
-	return repo, nil
 }

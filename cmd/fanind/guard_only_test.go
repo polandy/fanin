@@ -28,7 +28,9 @@ func (f *guardForge) BaseAhead(context.Context, string, string, string) (forge.B
 	return forge.BaseDiff{}, nil
 }
 
-func (f *guardForge) UpdateBranch(context.Context, string, int, string) error { return nil }
+func (f *guardForge) UpdateBranch(context.Context, string, int, string) (string, error) {
+	return "", nil
+}
 
 func (f *guardForge) Runs(context.Context, string, string) (forge.RunState, error) {
 	return forge.RunState{}, nil

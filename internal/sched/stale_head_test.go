@@ -38,7 +38,7 @@ func (b *fakeBaseSync) Behind(_ context.Context, _ config.Project, _ int, head s
 	return b.behind[head], b.err
 }
 
-func (b *fakeBaseSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) error {
+func (b *fakeBaseSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) (string, error) {
 	offLoop("BaseSync.UpdateBranch")
 	b.mu.Lock()
 	b.updates = append(b.updates, head)
@@ -47,7 +47,7 @@ func (b *fakeBaseSync) UpdateBranch(_ context.Context, _ config.Project, _ int, 
 	if !b.noop && (err == nil || errors.Is(err, forge.ErrHeadMoved)) {
 		b.f.answer(movedPR())
 	}
-	return err
+	return "", err
 }
 
 func (b *fakeBaseSync) updated() []string {

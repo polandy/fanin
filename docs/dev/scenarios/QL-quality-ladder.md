@@ -105,7 +105,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Given: `gate.owner_paths_file` names a list of globs in the repo (fanin's own: `.fanin/owner-paths`).
 - Then: the gate reads the list from the PR's base branch; a green PR that changes a listed path, or the list file
   itself, is RED with cause `owner`, a reason naming the matched paths and `changes fanind's guard code; it needs
-  the owner's go for this PR`; the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
+  the owner's go for this PR`, together with the reasons of a loosened guard (QL-6); the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
   PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
   repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
 - Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
@@ -317,3 +317,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   line runs the matching tests without `-race`; without it, or with `RUN` from the environment only, the race run
   stays.
 - Source: task fanin-1023. Test: `internal/sched/filetable_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-47**
+- Given: `docs/dev/README.md`, the page that says where code goes and what a change must touch.
+- Then: a file of `docs/dev/spec` it does not link, a first-level folder of `cmd`, `internal` or `pkg` whose
+  backticked path it lacks, or a backticked path under `cmd/`, `internal/`, `pkg/`, `scripts/`, `config/` or `docs/`
+  that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
+  runs the check through `scripts/source-rules.txt` (QL-45).
+- Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
