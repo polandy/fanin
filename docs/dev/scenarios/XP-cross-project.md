@@ -10,7 +10,7 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 |---|---|---|
 | D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | not built (tasks 05, 08, 12, 16) |
 | D2 | Levels merged, verified, deployed; a level that can never be met is refused | not built (tasks 05, 08, 13, 14, 16) |
-| D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; the rest not built (tasks 04, 08, 09) |
+| D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46c; the rest not built (tasks 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
 | D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler; the rest not built (tasks 02, 14, 18) |
 
@@ -19,10 +19,10 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 | Row | Case | Test |
 |---|---|---|
 | C1 | The task waited for failed: one item, not one per waiter | not built (tasks 06, 07) |
-| C2 | Cancelled without a replacement: the wait is dropped | not built (task 04) |
-| C3 | Cancelled with its waiters (cascade), in any project | not built (task 04) |
-| C4 | Replaced or superseded: the wait moves and keeps its level | not built (task 04) |
-| C5 | Superseded by a task of a third project: refused | not built (task 04) |
+| C2 | Cancelled without a replacement: the wait is dropped | XP-40, XP-43 |
+| C3 | Cancelled with its waiters (cascade), in any project | XP-41, XP-43 |
+| C4 | Replaced or superseded: the wait moves and keeps its level | XP-42, XP-44 |
+| C5 | Superseded by a task of a third project: refused | XP-45 |
 | C6 | The task waited for asks the owner: no second question | sentence: XP-10, XP-14; the rest not built (task 25) |
 | C7 | Its project is paused | sentence: XP-10, XP-14; the rest not built (task 25) |
 | C8 | Merges of its project are stopped | sentence: XP-10, XP-14; the rest not built (task 25) |
@@ -149,3 +149,92 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
   does not contain the edited task refuses nothing.
 - Source: owner task fanin-1359. Test: `internal/intake/edit_test.go`
   (`TestEdit/XP-22e_an_edit_checks_the_graph_of_open_waits`). Mark: NEW.
+
+**XP-40**
+- Given: a queued task of another project waits for a task that is cancelled without a replacement.
+- Then: its wait is dropped, its other waits keep their level, and its activity says `fanin dropped the wait for <id>:
+  it was cancelled without a replacement`; the release is one decision of fanind and no question. Several waits
+  dropped at once are named together.
+- Source: owner task fanin-1360. Test: `internal/owner/cancel_cross_test.go`
+  (`TestXP_40_a_cancel_without_a_replacement_drops_the_wait_of_a_task_of_another_project`,
+  `TestXP_40_two_waits_dropped_at_once_are_named_together`). Mark: NEW.
+
+**XP-41**
+- Given: a cancel with cascade of a task that a task of another project waits for, which a task of a third project
+  waits for.
+- Then: all three are canceled; a task that waits for none of them stays queued.
+- Source: owner task fanin-1360. Test: `internal/owner/cancel_cross_test.go`
+  (`TestXP_41_a_cascade_cancels_the_waiter_of_another_project`). Mark: NEW.
+
+**XP-42**
+- Given: a cancel with a replacement; tasks of two other projects wait for the task, one at the level verified.
+- Then: both wait for the replacement, each at its level, and their activity says `fanin moved the wait from <old> to
+  <new>: <old> was replaced`.
+- Source: owner task fanin-1360. Test: `internal/owner/cancel_cross_test.go`
+  (`TestXP_42_a_replacement_takes_over_the_wait_of_another_project_with_its_level`). Mark: NEW.
+
+**XP-43**
+- Given: the effects of a cancel are asked for, without a replacement, with one and with cascade.
+- Then: one line counts and names the tasks it reaches, for a cascade all of them; a task of another project is
+  followed by its project. Without a waiter there is no line, and nothing changes.
+- Source: owner task fanin-1360. Test: `internal/owner/cancel_cross_test.go`
+  (`TestXP_43_the_effect_lines_name_the_other_project`). Mark: NEW.
+
+**XP-44**
+- Given: a failed task that a task of another project waits for at the level verified is superseded.
+- Then: the wait ends at the replacement with its level, and the activity of the waiting task says so.
+- Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_44_a_supersede_moves_the_wait_of_another_project`). Mark: NEW.
+
+**XP-45**
+- Given: a cancel or a supersede names a replacement of another project.
+- Then: it is refused with `replacement "<id>" belongs to project <a>, not <b>` and nothing changes, also when a task
+  of that project waits.
+- Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_45_a_replacement_of_another_project_is_refused`). Mark: NEW.
+
+**XP-46**
+- Given: the replacement waits, through tasks of two other projects, for the task it is to replace.
+- Then: the cancel and the supersede are refused with the path of the circle, and nothing changes.
+- Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_46_a_replacement_that_would_close_a_circle_through_another_project_is_refused_with_the_path`). Mark: NEW.
+
+**XP-46a**
+- Given: as XP-46, but the task between them is in the backlog.
+- Then: both are refused with the path.
+- Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_46a_a_replacement_that_closes_a_circle_through_a_backlog_task_is_refused`). Mark: NEW.
+
+**XP-46b**
+- Given: `task add --replaces` of a task whose new replacement would wait for it through a task of another project.
+- Then: the add is refused with the path and stores no task; without that wait it is stored.
+- Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_46b_task_add_replaces_is_refused_the_same_way_and_stores_no_task`). Mark: NEW.
+
+**XP-46c**
+- Given: the replacement waits for a task of another project that is on an older circle; the replacement is not on it.
+- Then: the cancel and the supersede are done.
+- Source: review of owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_46c_a_circle_that_only_lies_behind_the_replacement_refuses_nothing`). Mark: NEW.
+
+**XP-47**
+- Given: tasks of two other projects have a stuck question on a failed task, which is superseded.
+- Then: the question closes in the other project too; it stays on a task that still waits for another failed one.
+- Source: owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
+  (`TestXP_47_stale_stuck_questions_close_in_the_other_project`). Mark: NEW.
+
+**XP-48**
+- Given: the wait list or the state of a waiting task of another project cannot be read.
+- Then: the cancel, with and without cascade, fails and names that task. The task to cancel is still open and its
+  other waiters keep their waits.
+- Source: owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
+  (`TestXP_48_an_unreadable_waiter_in_the_other_project_fails_the_cancel_and_changes_nothing`). Mark: NEW.
+
+**XP-49**
+- Given: a failed task that a task of another project waits for, which a task of a third project waits for.
+- Then: its stuck question offers `release dependents` with the one direct waiter, and its `cancel` counts both. The
+  release drops the wait of the direct waiter only. When a waiter cannot be read, the answer fails and names it, no wait
+  is dropped and the question stays open.
+- Source: review of owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
+  (`TestXP_49_the_stuck_question_of_a_failed_task_counts_and_releases_the_waiters_of_other_projects`,
+  `TestXP_49_an_unreadable_waiter_of_another_project_releases_nothing`). Mark: NEW.
