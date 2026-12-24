@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
@@ -110,7 +111,7 @@ type Input struct {
 	Claim string
 }
 
-// noImpact is how the prompt shows a blocker without a valid impact.
+// noImpact is how the prompt shows a blocker without a kind of the blocking rule.
 const noImpact = "none"
 
 // Prompt builds the arbiter's prompt.
@@ -124,7 +125,7 @@ func Prompt(in Input) string {
 	b.WriteString("## Blocker ledger (the reviewer's position)\n")
 	for _, bl := range in.Ledger {
 		impact := bl.Impact
-		if !impact.Valid() {
+		if !impact.Blocks() {
 			impact = noImpact
 		}
 		fmt.Fprintf(&b, "- %s [%s, %s, impact %s]: %s (evidence: %s; done when: %s)\n", bl.ID, bl.Class, bl.Status,
@@ -134,14 +135,25 @@ func Prompt(in Input) string {
 	b.WriteString("## Rules\n" +
 		"- Rule per open blocker: `confirmed` (it stands; give a precise acceptance test), `downgraded` (real but " +
 		"outside this PR, so a follow-up) or `owner-decision` (a choice only the owner can make; say what it is).\n" +
-		"- A downgraded blocker becomes a task only when the ledger names its impact; without one it is dropped, so " +
-		"confirm it when it is a real defect that must be fixed.\n" +
+		"- Judge by the blocking rule below: confirm what it calls blocking, and downgrade what it calls minor.\n" +
+		"- A downgraded blocker becomes a task only when the ledger names its impact as " + followUpImpacts() + "; any " +
+		"other is dropped, so confirm it when it is a real defect that must be fixed.\n" +
 		"- You never downgrade a critical blocker and you never declare the PR ready.\n" +
-		"- Set `independent` to true only when the open blockers can be fixed in separate PRs without each other.\n\n")
+		"- Set `independent` to true only when the open blockers can be fixed in separate PRs without each other.\n\n" +
+		prompt.BlockingRule + "\n\n")
 	fmt.Fprintf(&b, "## Answer\nEnd with one block:\n```%s\n"+
 		`{"independent": false, "rulings": [{"id": "B1", "verdict": "confirmed", "acceptance": "TestX passes", "reason": "..."}]}`+
 		"\n```\n", Fence)
 	return b.String()
+}
+
+// followUpImpacts names the impacts that turn a downgraded blocker into a task.
+func followUpImpacts() string {
+	var names []string
+	for _, i := range model.AllBlockerImpacts {
+		names = append(names, string(i))
+	}
+	return strings.Join(names, ", ")
 }
 
 // Parse reads the ruling block of an answer; no block, bad JSON or an unknown verdict is ErrUnreadable.
