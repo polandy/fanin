@@ -19,12 +19,18 @@ import (
 func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
-			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/w", TunnelPort: 7421},
+			"w1": {Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Workdir: "/srv/workdir", TunnelPort: 7421},
 			"w2": {Name: "w2", Address: "orch.example.org", Observe: true},
 		},
-		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: "w1"}},
+		Projects: []config.Project{
+			{Name: "a", Loop: config.LoopFanin, Host: "w1", Path: "/srv/clones/a"},
+			{Name: "b", Loop: config.LoopFanin, Host: "w1", Path: "/srv/elsewhere/b", WorktreeDir: "/srv/trees"},
+			{Name: "c", Loop: config.LoopFanin, Host: "w1", Path: "/srv/clones/c"},
+			{Name: "d", Loop: config.LoopBash, Host: "w1", Path: "/srv/bash/d"},
+		},
 	}
-	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421}}
+	want := []hosthealth.Host{{Name: "w1", Address: pushAddr, FaninPath: remoteFanin, Port: 7421,
+		Disks: []string{"/srv/clones", "/srv/trees", "/srv/workdir"}}}
 	if d := cmp.Diff(want, healthHosts(cfg)); d != "" {
 		t.Fatalf("probed hosts (-want +got):\n%s", d)
 	}
