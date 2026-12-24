@@ -17,7 +17,7 @@ var (
 	updateArgv  = []string{"gh", api, flagMethod, "PUT", "repos/" + repo + "/pulls/42/update-branch", "-f",
 		"expected_head_sha=" + headSHA}
 	pullArgv   = []string{"gh", api, "repos/" + repo + "/pulls/42"}
-	mergesArgv = []string{"gh", api, flagMethod, "POST", "repos/" + repo + "/merges", "-f", "base=feat/x", "-f",
+	mergesArgv = []string{"gh", api, flagMethod, methodPost, "repos/" + repo + "/merges", "-f", "base=feat/x", "-f",
 		"head=" + baseBranch}
 )
 
@@ -84,7 +84,7 @@ func TestUpdateBranch(t *testing.T) {
 				r.Expect(tc.argv, tc.write)
 			}
 			merge, err := c.UpdateBranch(context.Background(), repo, number, headSHA)
-			if merge != tc.merge || (err != nil) != (tc.want != nil) || (tc.want != errAny && !errors.Is(err, tc.want)) {
+			if merge != tc.merge || (err != nil) != (tc.want != nil) || (!errors.Is(tc.want, errAny) && !errors.Is(err, tc.want)) {
 				t.Errorf("UpdateBranch = %q, %v; want %q, %v", merge, err, tc.merge, tc.want)
 			}
 			r.Done()

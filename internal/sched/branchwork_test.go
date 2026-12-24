@@ -134,19 +134,22 @@ func TestGitBranchWork(t *testing.T) {
 	})
 
 	t.Run("MG-43_the_first_parent_of_a_pure_base_merge_is_answered_and_anything_else_is_an_error", func(t *testing.T) {
-		const tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+		const (
+			tree     = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+			forgeURL = "forge:a/b"
+		)
 		own := func(args ...string) []string {
 			return append([]string{"git", "--git-dir=/state/purity/" + p.Name + ".git", "-c", "core.attributesFile=/dev/null"},
 				args...)
 		}
-		url := []string{"git", "-C", p.Path, "remote", "get-url", "origin"}
+		url := []string{"git", "-C", p.Path, "remote", "get-url", rhOrigin}
 		initRepo := own("init", "--quiet", "--bare", "--template=", "/state/purity/"+p.Name+".git")
-		fetch := own("fetch", "--quiet", "--no-tags", "forge:a/b", "+refs/heads/"+p.Base+":"+ownBaseRef, "+new:"+ownCommitRef)
+		fetch := own("fetch", "--quiet", "--no-tags", forgeURL, "+refs/heads/"+p.Base+":"+ownBaseRef, "+new:"+ownCommitRef)
 		parents := own("rev-list", "--parents", "-n", "1", "new")
 		onBase := own(askMergeBase, "--is-ancestor", "base", ownBaseRef)
 		broken := testutil.Reply{ExitCode: 128, Stderr: "fatal: offline"}
 		fetched := func(r *testutil.RecordingRunner, out string) {
-			r.Expect(url, testutil.Reply{Stdout: "forge:a/b\n"})
+			r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
 			r.Expect(initRepo, testutil.Reply{})
 			r.Expect(fetch, testutil.Reply{})
 			r.Expect(parents, testutil.Reply{Stdout: out})
@@ -164,16 +167,16 @@ func TestGitBranchWork(t *testing.T) {
 			}},
 			"no_origin": {script: func(r *testutil.RecordingRunner) { r.Expect(url, broken) }},
 			"no_repo": {script: func(r *testutil.RecordingRunner) {
-				r.Expect(url, testutil.Reply{Stdout: "forge:a/b\n"})
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
 				r.Expect(initRepo, broken)
 			}},
 			"no_fetch": {script: func(r *testutil.RecordingRunner) {
-				r.Expect(url, testutil.Reply{Stdout: "forge:a/b\n"})
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
 				r.Expect(initRepo, testutil.Reply{})
 				r.Expect(fetch, broken)
 			}},
 			"no_parents": {script: func(r *testutil.RecordingRunner) {
-				r.Expect(url, testutil.Reply{Stdout: "forge:a/b\n"})
+				r.Expect(url, testutil.Reply{Stdout: forgeURL + "\n"})
 				r.Expect(initRepo, testutil.Reply{})
 				r.Expect(fetch, testutil.Reply{})
 				r.Expect(parents, broken)
