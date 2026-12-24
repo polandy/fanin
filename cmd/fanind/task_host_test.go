@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -311,5 +312,28 @@ func TestHomeStaysTheProjectsHost(t *testing.T) {
 	}
 	if got := r.fg.mirrorDir(sched.OnTaskHost(r.p, r.tasks[thTask2])); !strings.Contains(got, thHostB) {
 		t.Errorf("LD-14: mirror of the task on %s = %q", thHostB, got)
+	}
+}
+
+// TestPathOfAProjectWithAWorkerHostNamesNoHost covers SCENARIOS LD-14: a path no task owns runs nowhere also in a
+// project whose home is this host, once its list names a worker host.
+func TestPathOfAProjectWithAWorkerHostNamesNoHost(t *testing.T) {
+	noOwner := func(context.Context, string) (config.Project, bool, error) { return config.Project{}, false, nil }
+	for name, tc := range map[string]struct {
+		hosts []string
+		want  error
+	}{
+		"local_first_with_a_worker_host": {[]string{config.HostLocal, thHostB}, sched.ErrTreeHost},
+		"local_only":                     {[]string{config.HostLocal}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config.Config{Projects: []config.Project{{Name: thProject, Path: "/srv/src/gamma", WorktreeDir: thTrees,
+				Host: config.HostLocal, Hosts: tc.hosts, Loop: config.LoopFanin}}}
+			for _, dir := range []string{"/srv/src/gamma", cfg.Projects[0].TreeRoot() + "9-gone"} {
+				if _, ok, err := hostAt(t.Context(), cfg, noOwner, dir); ok || !errors.Is(err, tc.want) {
+					t.Errorf("LD-14: host of %s = %t, %v; want no owner and %v", dir, ok, err, tc.want)
+				}
+			}
+		})
 	}
 }
