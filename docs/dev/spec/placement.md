@@ -193,8 +193,8 @@ the reason of that host, and is told of each start. `fanind` wires the keeper th
 
 ## The keeper
 
-`cmd/fanind/hostload.go` (its loop: `hostload_loop.go`) holds, in memory only and per host, the judge's hysteresis state, the newest reading, `os` and
-`arch`, the live workers and the unsettled starts. It keeps them in every mode of `placement.load`.
+`cmd/fanind/hostload.go` (its loop: `hostload_loop.go`) holds, in memory only and per host, the judge's hysteresis
+state, the newest reading, `os` and `arch`, the live workers and the unsettled starts. It keeps them in every mode of `placement.load`.
 
 - Live workers are counted from the store by the host of the run; a run without one counts on its project's host.
   `max_workers` is read from the current config, so a reload is in force at once.
