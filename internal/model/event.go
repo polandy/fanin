@@ -50,6 +50,7 @@ const (
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskEdited records an edit of a never-started task; the detail names the changed fields (SCENARIOS IN-7).
+	// fanind logs it too on a queued task whose wait moved to a replacement; the detail names both tasks (XP-42, XP-44).
 	EventTaskEdited EventType = "task_edited"
 	// EventTaskMoved records the owner's move of a task in its project's queue; the detail names the placement (OA-55).
 	EventTaskMoved EventType = "task_moved"

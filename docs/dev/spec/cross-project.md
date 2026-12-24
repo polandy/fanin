@@ -80,8 +80,8 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 - `WaitGraph.Circle` gives the path of the first circle reachable from the given tasks; one through a given task comes
   before one that only lies behind it (XP-20). Each hop goes to the end of the replacements, at most 64 at once; from
   the 64th the search walks on, so a longer chain hides no circle. A loop of replacements is a circle (XP-22).
-- `task edit` refuses only a circle that contains the edited task; one that was there before and lies behind it does
-  not block the edit (XP-22e).
+- `task edit` refuses only a circle that contains the edited task, and a cancel, a supersede and `--replaces` only one
+  that contains the replacement; one that was there before and lies behind it blocks neither (XP-22e, XP-46c).
 - The check runs wherever a wait is written: `task edit` (built inside one project; for a wait on another project
   not built, task 08), a cancel with a replacement, a supersede and `task add --replaces` (XP-46 to XP-46b)
   and the three places where fanind adds a wait itself (not built, task 09). `task add` without a replacement cannot close a circle.

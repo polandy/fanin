@@ -10,7 +10,7 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 |---|---|---|
 | D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | not built (tasks 05, 08, 12, 16) |
 | D2 | Levels merged, verified, deployed; a level that can never be met is refused | not built (tasks 05, 08, 13, 14, 16) |
-| D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46b; the rest not built (tasks 08, 09) |
+| D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; cancel, supersede and `--replaces`: XP-46 to XP-46c; the rest not built (tasks 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
 | D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler; the rest not built (tasks 02, 14, 18) |
 
@@ -211,6 +211,12 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Source: owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
   (`TestXP_46b_task_add_replaces_is_refused_the_same_way_and_stores_no_task`). Mark: NEW.
 
+**XP-46c**
+- Given: the replacement waits for a task of another project that is on an older circle; the replacement is not on it.
+- Then: the cancel and the supersede are done.
+- Source: review of owner task fanin-1360. Test: `internal/owner/supersede_cross_test.go`
+  (`TestXP_46c_a_circle_that_only_lies_behind_the_replacement_refuses_nothing`). Mark: NEW.
+
 **XP-47**
 - Given: tasks of two other projects have a stuck question on a failed task, which is superseded.
 - Then: the question closes in the other project too; it stays on a task that still waits for another failed one.
@@ -223,3 +229,12 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
   other waiters keep their waits.
 - Source: owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
   (`TestXP_48_an_unreadable_waiter_in_the_other_project_fails_the_cancel_and_changes_nothing`). Mark: NEW.
+
+**XP-49**
+- Given: a failed task that a task of another project waits for, which a task of a third project waits for.
+- Then: its stuck question offers `release dependents` with the one direct waiter, and its `cancel` counts both. The
+  release drops the wait of the direct waiter only. When a waiter cannot be read, the answer fails and names it, no wait
+  is dropped and the question stays open.
+- Source: review of owner task fanin-1360. Test: `internal/owner/stranded_cross_test.go`
+  (`TestXP_49_the_stuck_question_of_a_failed_task_counts_and_releases_the_waiters_of_other_projects`,
+  `TestXP_49_an_unreadable_waiter_of_another_project_releases_nothing`). Mark: NEW.

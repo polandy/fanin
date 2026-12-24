@@ -132,14 +132,18 @@ func cascaded(ctx context.Context, tx *store.Tx, deps []model.Task) ([]model.Tas
 	return out, nil
 }
 
-// checkCircle refuses by as the replacement of old when the waits of all projects would then run in a circle
-// (SCENARIOS XP-46, XP-46a).
+// checkCircle refuses by as the replacement of old when by would then wait on itself over the waits of all projects;
+// a circle that only lies behind by was there before and refuses nothing (SCENARIOS XP-46, XP-46a, XP-46c).
 func checkCircle(ctx context.Context, tx *store.Tx, old, by model.TaskID) error {
 	g, err := tx.OpenWaits(ctx)
 	if err != nil {
 		return err
 	}
-	if path := g.With(model.Replace{Old: old, New: by}).Circle(by); path != nil {
+	end, err := tx.ResolveAfter(ctx, by)
+	if err != nil {
+		return err
+	}
+	if path := g.With(model.Replace{Old: old, New: by}).Circle(by); len(path) > 0 && path[0] == end.ID {
 		return fmt.Errorf("%w: replacement %q would close a wait cycle: %s; name a task that does not wait on %s, or remove "+
 			"one of these waits", ErrBadReplacement, by, joinIDs(path, " -> "), old)
 	}
