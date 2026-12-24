@@ -59,6 +59,9 @@ func TestMergeCleanup(t *testing.T) {
 		if got := c.calls(); len(got) != 1 || got[0] != projAlpha+"#42" {
 			t.Errorf("cleanups = %v, want [%s#42]", got, projAlpha)
 		}
+		if c.hosts[0] != config.HostLocal {
+			t.Errorf("LD-14: cleanup on host %q, want the one the task keeps", c.hosts[0])
+		}
 		if !r.stopped(run.Worker.Agent)() || c.paneAtCleanup != 1 {
 			t.Errorf("stops at cleanup = %d, want the pane closed first", c.paneAtCleanup)
 		}
