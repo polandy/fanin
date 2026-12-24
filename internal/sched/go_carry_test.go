@@ -66,6 +66,7 @@ type movingBase struct {
 	updateErr error
 	behindErr error
 	updates   []string
+	ids       map[string]string // the merge commit an update names, when it is not next's
 	held      map[string]heldRead
 }
 
@@ -271,6 +272,16 @@ func TestGoEndsOnAnythingButAPureCatchUp(t *testing.T) {
 		g.base.moves(goH0)
 		g.answerGo()
 		g.asksAgainFor(goM1, "fanind did not make commit "+goM1)
+	})
+
+	t.Run("MG-43_another_pure_merge_on_the_go's_head_than_the_one_fanind_made_ends_the_go", func(t *testing.T) {
+		g := newGoRig(t)
+		g.base.next[goH0], g.base.ids = "x1", map[string]string{goH0: goM1}
+		g.bw.parents["x1"] = goH0
+		g.asked()
+		g.base.moves(goH0)
+		g.answerGo()
+		g.asksAgainFor("x1", "fanind did not make commit x1")
 	})
 
 	t.Run("MG-43_a_restart_between_the_catch-up_and_its_judgement_ends_the_go_and_asks_again", func(t *testing.T) {
