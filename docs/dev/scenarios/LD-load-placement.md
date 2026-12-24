@@ -1,19 +1,43 @@
 ## Load-aware placement
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
-The judging of a reading is not built yet: the parts of LD-5 (a host is `unknown`) and LD-11 (pressure `warn` makes a
-host full) that judge stay in the [concept](../concepts/load-placement.md) until it is.
+The judge is a pure function that nothing calls yet: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. What the
+scheduler does with them (events, waits, `fanin why`) stays in the [concept](../concepts/load-placement.md) until it is
+built.
+
+**LD-3**
+- Given: host A is full at load 1.2 per core, then reads 0.9, 0.6, 0.9, 0.6, 0.6.
+- Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room. Memory, disk and swap have
+  their own two limits. A reading given twice, a gap of more than 90 s or a missing field breaks the row.
+- Source: —. Test: `internal/hostload` `TestLD3OneChangeToFullAndOneToRoom`, `TestLD3ReadingsOutOfRowDoNotCount`, `TestLD3EachMeasureHasItsTwoLimits`, `TestLD3SwapNeedsTwoReadingsEachWay`. Mark: CHANGES (new).
+
+**LD-4**
+- Given: an idle 16-core host with enough memory and 10 ordinary starts asked for in one pass.
+- Then: 7 are allowed and the 8th is refused at a charged load of 1.0; 3 min later, with an idle reading, the rest are
+  allowed. A host with 8 GiB available takes one ordinary start; one with less, or with 2 cores, only a priority start.
+  Among several hosts with room the lowest charged load wins, within 0.1 the fewest live workers, then the list order.
+- Source: —. Test: `internal/hostload` `TestLD4AnIdleHostTakesSevenStartsThenWaits`, `TestLD4TheChargeCountsMemory`, `TestLD4AReadingIsJudgedWithTheChargeOfItsStarts`, `TestLD4TheTieBreakAmongHostsWithRoom`. Mark: CHANGES (new).
 
 **LD-5**
 - A probe answer without `memory_available`, or whose `load` is not the JSON reading, gives a reading that reports the
   field as absent, never zero; the host's state does not change. A host of an older `fanin` stays `up` without a load and
   gets no `--disk`; an upgraded one gets it on the next probe; a failed probe forgets the last answer.
-- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5LoadRaisedTheProtocolOnly`. Mark: CHANGES (new).
+- A host without a reading, with one older than 90 s, with 0 cores, without a judged field or with a `swap_out` counter
+  that went backwards is `unknown` with a reason, never `room`: an ordinary start is held, a priority start passes once
+  per settling time, but not past `max_workers`.
+- Source: —. Test: `internal/hostload` `TestLD5ReadingWithoutMemoryAvailable`, `TestLD5ALoadThatIsNotTheReadingGivesNoFields`, `TestLD5AReadingSurvivesTheWire`, `TestLD5AHostWithoutAFullReadingIsUnknown`, `TestLD5AStaleOrMissingReadingIsUnknown`, `TestLD5AnUnreadMeasureKeepsItsHysteresis`, `TestLD5TheTightestDiskDecides`; `internal/hosthealth` `TestLD5AnOlderHostStaysUpAndIsNeverAskedForDisks`, `TestLD5AnUpgradedHostIsAskedForDisksOnTheNextProbe`, `TestLD5AFailedProbeForgetsTheLastAnswer`, `TestLD5AnUnreadableLoadIsLoggedAndChangesNoState`, `TestLD5NoLoadOfAHostThatIsNotProbed`; `cmd/fanind` `TestLD5EveryListedHostIsAskedForItsProjectsDisks`; `pkg/faninmcp` `TestLD5LoadRaisedTheProtocolOnly`. Mark: CHANGES (new).
+
+**LD-6**
+- Given: host A soft-full by its load.
+- Then: a priority start passes once per settling time (3 min), an ordinary start never. At `max_workers`, below the
+  disk limit, below 5 % memory or at critical pressure neither starts; start now passes `max_workers` only.
+- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`. Mark: CHANGES (new).
 
 **LD-11**
 - Linux and macOS fixtures of the reader's sources parse to the same fields; a missing or unreadable source leaves its
   field absent, never zero. A disk path that does not exist yet is measured at its nearest existing parent.
-- Source: —. Test: `internal/hostload` `TestLD11LinuxAndMacOSParseToTheSameFields`, `TestLD11MissingLinuxSourceLeavesItsFieldAbsent`, `TestLD11MissingMacOSSourceLeavesItsFieldAbsent`, `TestLD11DiskOfAPathNotThereYetIsItsNearestParents`; `cmd/fanin` `TestLD11HostProbeGolden`, `TestLD11HostProbeWithADiskThatCannotBeMeasured`. Mark: CHANGES (new).
+  macOS pressure `warn` makes the host full (soft), `critical` hard.
+- Source: —. Test: `internal/hostload` `TestLD11LinuxAndMacOSParseToTheSameFields`, `TestLD11MissingLinuxSourceLeavesItsFieldAbsent`, `TestLD11MissingMacOSSourceLeavesItsFieldAbsent`, `TestLD11DiskOfAPathNotThereYetIsItsNearestParents`, `TestLD11MacOSPressureMakesTheHostFull`; `cmd/fanin` `TestLD11HostProbeGolden`, `TestLD11HostProbeWithADiskThatCannotBeMeasured`. Mark: CHANGES (new).
 
 Hosts, labels and needs ([`spec/placement.md`](../spec/placement.md)) and the doctor rows of a listed host
 ([`spec/remote-hosts.md`](../spec/remote-hosts.md#doctor-rh-29)). The scenarios cover the config and doctor side; how
@@ -34,3 +58,17 @@ a start chooses a host is not built.
   failure, never a pass. A stated `docker` whose check fails is a `host-label` warning, not a failure, and the label
   stays.
 - Source: —. Test: `internal/doctor` `TestLD16HostToolchain`, `TestLD16HostLabel`. Mark: CHANGES (new).
+
+The order in which projects that wait for one host are served ([`spec/placement.md`](../spec/placement.md#order-of-the-waiters)).
+
+**LD-18**
+- Given: waiting for host A: a `low` task of project P (rank `top`, 1 min), a `high` task of Q (rank `normal`, 10 min)
+  and a task of R (rank `normal`, 5 min); then a fix-lane task of R as well.
+- Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q.
+- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
+
+**LD-19**
+- Given: two projects P1 and P2 of rank `top` and a project Q of rank `normal`; P1 picks a `high` task waiting 1 min
+  before a `normal` one waiting 9 min, P2 has a task waiting 5 min; then neither top project has an offer.
+- Then: P2's task goes first, then P1's `high` task, then Q's; without a top offer Q's task goes first.
+- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
