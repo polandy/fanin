@@ -58,17 +58,21 @@ win; legacy review events are used only when the task has no `review_result`.
 
 ## Owner touches (SF-59 to SF-61)
 
-`zero_touch_ratio` counts nudges and runs, not the owner. `Derive` also counts what the owner did to each task, from
-its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`, `touch_kinds`; migration
-0110, `FactsVersion` 6, so the first start rebuilds).
+`zero_touch_ratio` counts nudges and runs, not who stepped in. `Derive` also counts what anyone who is not fanin did to
+each task, from its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`,
+`touch_kinds`, `touch_actors`; migrations 0110 and 0120, `FactsVersion` 8, so the first start rebuilds).
 
-- A **touch** is an event whose actor is `owner`: a `question_answered` not closed by fanin itself (`answered_by`
-  other than `auto`), `owner_go`, `task_resumed`, `gate_retried`, `task_released`, `task_marked_done`,
-  `scope_widened`, `task_edited` or `owner_intervened`. Events of fanin's own (no owner actor) never count.
-- Owner events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
+- A **touch** is an event of anyone who is not fanin (the actor is neither empty nor `fanind`): a `question_answered`
+  not closed by fanin itself (`answered_by` other than `auto`), `owner_go`, `task_resumed`, `gate_retried`,
+  `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`.
+- `touch_actors` counts the touches by **actor kind**: `owner_key` (actor `owner`), `confirm` (`owner-confirm`),
+  `queue` (the queue key) and `person` (any other actor, such as a signed-in person). The facts never keep the actor's
+  name. A touch of several events takes the actor kind of its first.
+- A task whose events are pruned cannot be derived again: it keeps the counts from before and an empty `touch_actors`.
+- Events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
   resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
-- **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by the owner) is counted apart in `owner_steers`
-  and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
+- **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by anyone who is not fanin) is counted apart in
+  `owner_steers` and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
 - Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
   `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
   `question_answered`), else the touch kind.
@@ -244,8 +248,8 @@ or mean without samples is null, a count is 0. Percentiles are nearest-rank.
 | `lead_time_p50` | seconds | merged: creation to finish |
 | `first_review_ready_ratio` | ratio | finished with a first review verdict |
 | `zero_touch_ratio`, `runs_per_merge`, `tokens_per_merge` | ratio, count, tokens | merged |
-| `touch_free_ratio` | ratio | merged: share with zero owner touches ([Owner touches](#owner-touches-sf-59-to-sf-61)) |
-| `owner_touches` | count | finished tasks with a touch: sum of their touches; lower is better, no target |
+| `touch_free_ratio` | ratio | merged: share with zero touches by anyone who is not fanin ([Owner touches](#owner-touches-sf-59-to-sf-61)) |
+| `owner_touches` | count | finished tasks with a touch: sum of the touches by anyone who is not fanin; lower is better, no target |
 | `tokens` | tokens | ledger rows; USD equivalent beside it |
 | `real_questions` | count | finished tasks with a real owner question |
 | `ci_red_ratio` | ratio | PR check runs, red = failure |

@@ -417,11 +417,11 @@
 - Source: owner task fanin-1052. Test: `internal/sched/usage_view_test.go`, `internal/api/stats_cost_test.go`. Mark: CHANGES (new).
 
 **SF-59**
-- `model.Derive` counts the owner touches of a task from its events: an event with the actor `owner` that is a
+- `model.Derive` counts the owner touches of a task from its events: an event of anyone who is not fanin (SF-73) that is a
   `question_answered` not closed by fanin (`answered_by` not `auto`), `owner_go`, `task_resumed`, `gate_retried`,
   `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`. A task answered only by
   fanind is touch-free; a recommended owner answer is a touch; an answer plus its resume within 15 s is one touch, a
-  resume 16 s later a second; owner steering (priority, move, expedite) is counted apart and is no touch. Each touch has
+  resume 16 s later a second; steering (priority, move, expedite) is counted apart and is no touch. Each touch has
   a kind and a cause key (the closed question's kind, else the touch kind). The columns survive a write and a read, an
   update equals a rebuild, and an unreadable event row or a corrupt column is an error, never a zero.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`. Mark: CHANGES (new).
@@ -493,3 +493,12 @@
   slot hours, some in the class hours), and the view words both without a count. An unreadable store is a 500.
 - Source: owner task fanin-1314. Test: `internal/model/stats_targets_test.go`,
   `internal/api/stats_query_route_test.go`, `scripts/render/stats.test.js`. Mark: CHANGES (new).
+
+**SF-73**
+- A touch or a steering event counts when its actor is neither empty nor `fanind`: the owner key, a confirmed action,
+  the queue key or a signed-in person. `task_facts.touch_actors` counts the touches by actor kind (`owner_key`,
+  `confirm`, `queue`, `person`), never by name; two events in one touch window are one touch with the first one's kind.
+  An update equals a rebuild, a task whose events are pruned keeps its counts with an empty `touch_actors` (facts
+  version 8), and a `touch_actors` that is no JSON fails the read.
+- Source: owner task fanin-1315. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`.
+  Mark: CHANGES (new).
