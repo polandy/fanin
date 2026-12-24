@@ -84,6 +84,21 @@ func TestPrepareTreeLocalProjectNeverFeedsRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-81
+func TestPrepareTreeFrom(t *testing.T) {
+	wt := &fakeWorktrees{}
+	s := &Scheduler{d: Deps{Worktrees: wt}}
+	p := config.Project{Name: projAlpha, Path: "/srv/alpha", Base: baseMain}
+	spec := &runtime.RunSpec{Worktree: "/srv/alpha-t1", Branch: featT1, From: "abc123", FromBranch: "feat/6-pred"}
+	if err := s.prepareTree(context.Background(), p, spec); err != nil {
+		t.Fatalf("prepareTree: %v", err)
+	}
+	want := []worktree.Tree{{Path: "/srv/alpha-t1", Branch: featT1, From: "abc123", FromBranch: "feat/6-pred"}}
+	if diff := cmp.Diff(want, wt.prepared()); diff != "" {
+		t.Errorf("prepared (-want +got):\n%s", diff)
+	}
+}
+
 // see SCENARIOS RH-10
 func TestPrepareTreeFailedFeedPreparesNothingRH10(t *testing.T) {
 	for name, feedErr := range map[string]error{
