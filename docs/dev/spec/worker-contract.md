@@ -225,7 +225,7 @@ limit, and answers once
   guard after `fanin_verify`, a call after `busy`, a call after one that was cut. A pass holds for the project, host,
   worktree path, head commit, commit of the fetched base branch (`refs/remotes/origin/<base>`), step name and exact
   command, and for one state of the ignored files. It is stored only when the tree was clean (no uncommitted or
-  untracked change) with the same head and base before and after the step, and no tracked file was written while
+  untracked change, whatever `status.showUntrackedFiles` says) with the same head and base before and after the step, and no tracked file was written while
   the step ran; only a pass is stored, and a fail or timeout forgets it. Two fingerprints carry this, each one
   `sha256sum` over `stat` data, read before and after every step that runs:
   - tracked files (path, size, inode, mtime, ctime): it must be the same before and after the step, so a file
@@ -246,7 +246,7 @@ limit, and answers once
   to its end or to `verify_timeout`, its pass is stored, and the call ends with an error without starting a further
   step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
   caller. Only fanind's stop, after the drain, kills a running step.
-- Before each step and with the outcome, fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
+- Before each step it runs or waits for, and with the outcome (a step reused at the start of the call sends none), fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step

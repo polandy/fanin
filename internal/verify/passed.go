@@ -148,7 +148,7 @@ func (s *Service) state(ctx context.Context, r runtime.Runner, p config.Project,
 	if err != nil {
 		return treeState{}, fmt.Errorf("verify: read the head of %s: %w", tree, err)
 	}
-	dirty, err := git("status", "--porcelain")
+	dirty, err := git("status", "--porcelain", "--untracked-files=normal")
 	if err != nil {
 		return treeState{}, fmt.Errorf("verify: read the state of %s: %w", tree, err)
 	}
