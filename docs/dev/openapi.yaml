@@ -4781,6 +4781,19 @@ components:
         last_seen:
           type: string
           format: date-time
+        state:
+          type: string
+          description: 'The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).'
+        state_cause:
+          type: string
+          description: 'Why the host is not up; absent when it is.'
+        state_note:
+          type: string
+          description: 'What an up host differs in: "other build <version>" when its build is not fanind''s; absent otherwise (SCENARIOS RH-42).'
+        state_since:
+          type: string
+          format: date-time
+          description: 'When state last changed.'
     Lease:
       type: object
       description: >-
@@ -6321,7 +6334,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
@@ -6415,7 +6428,7 @@ components:
           nullable: true
         status:
           type: string
-          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+          description: 'Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).'
         regressed:
           type: boolean
           description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
@@ -6809,7 +6822,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
+          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.'
         count:
           type: integer
     StatsLearnTask:

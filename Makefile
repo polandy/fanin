@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
+.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api ci-coverage ci-lint ci-checks check-source-rules check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking gen gen-check \
 	ui-unit ci-ui
 
@@ -24,9 +24,12 @@ ci-test-rest: build test-rest
 ci-test-shuffle-sched: test-shuffle-sched test-crash
 ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
+ci-checks: check-source-rules shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen-check
 ci: fast ci-checks ci-test ci-coverage
+
+check-source-rules:
+	scripts/check-source-rules.sh
 
 vendor-check:
 	go mod tidy
@@ -67,8 +70,13 @@ INTEGRATION_TIMEOUT ?= 120
 test: test-sched test-rest
 
 # The plain race run, split so the CI jobs run side by side: internal/sched alone, then every other package.
+# RUN=<regex> on the command line runs those tests only, without -race.
 test-sched:
+ifeq ($(origin RUN),command line)
+	go test -count=1 -run '$(RUN)' ./internal/sched
+else
 	go test -race -count=1 $(RACE_GCFLAGS) ./internal/sched
+endif
 
 test-rest:
 	go test -race -count=1 $(RACE_GCFLAGS) $$(go list $(GO_PKGS) | grep -vxF "$$(go list ./internal/sched)")

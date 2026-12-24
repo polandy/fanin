@@ -88,9 +88,9 @@ metrics:                            # optional
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
-defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
-worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
-`min` above its `max` is an error.
+defaults and the key is live. A figure without a target is `not_judged`. One with a target is `too_little_data` below
+`min_sample` samples, `missed` outside its target and `regressed` when it got more than `relative` worse than the
+window before. A bad value, an unknown measure or a `min` above its `max` is an error.
 
 `sonnet_candidate.max_diff_lines` is the largest diff, in changed lines, of a merged PR that the token cost report and
 the Stats view flag as "likely solvable by sonnet": the PR ran mostly on an opus model, needed no fix round and its
@@ -231,8 +231,8 @@ An `observe: true` host appears in the fleet view with its agents and load but n
 `host:` set to it is refused at load (rule `host-observe-only`). Use it to show the machine that runs your
 orchestrator agent. The hosts are read through `hc`, so each needs an entry in `hc machine ls`.
 
-Keys for a remote worker host (prepared, not yet scheduled: `loop: fanin` on a remote host is still refused with
-rule `loop-fanin-local-host` until remote hosts are scheduled; the keys are read and checked now):
+Keys for a remote worker host, one that a `loop: fanin` project names in `host` (setup:
+[Remote worker hosts](install.md#remote-worker-hosts)):
 
 ```yaml
 hosts:
@@ -246,14 +246,21 @@ hosts:
 
 | Key | Default | Rule |
 |---|---|---|
-| `fanin_path`, `workdir` | none | absolute paths; a host that has any of the three worker keys needs all of `fanin_path`, `workdir` and `tunnel_port` once a `loop: fanin` project names it (rule `remote-host-keys`) |
+| `fanin_path`, `workdir` | none | absolute paths; a host needs all of `fanin_path`, `workdir` and `tunnel_port` once a `loop: fanin` project names it (rule `remote-host-keys`) |
 | `tunnel_port` | none | two hosts with the same port are refused (rule `tunnel-port-unique`) |
 | `mirror_dir` | `mirrors/<host>` | an absolute path or one with `..` is refused (rule `mirror-dir`) |
+| `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
-A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-host-runtime`), no `opencode`
-kind or fallback (rule `remote-host-kind`) and no `verify_run` (rule `remote-host-verify-run`). The four keys are
+A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
+kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`), and no `loop: fanin` project on another
+host may have the same clone or worktree path (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
+
+`fanind` probes such a host every 30 s over ssh with `<fanin_path> host-probe` and shows its state in `fanin status`
+and `snapshot.hosts`: `up`, `tunnel_down`, `unreachable` or `version_mismatch` (the host's `fanin` speaks no protocol
+number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The build versions need not be equal: an `up`
+host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 ```yaml
 forges:
@@ -687,7 +694,7 @@ Settings, in a project file or under `defaults`:
 | `model_rules.labels[]` | `{label, model}` | none | worker model of a task that carries `label`; the first listed label wins (MC-1) |
 | `model_rules.paths[]` | `{glob, model}` | none | worker model of a task whose `allowed_paths` match `glob`; the first listed glob wins (MC-1) |
 | `oc_merge` | `auto` \| `manual` | `auto` | a green opencode PR merges or waits for the go |
-| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on host `local` only for now: `loop: fanin` on any other host is a config error at validate, start and reload (set `loop: bash` there until remote hosts are scheduled). The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
+| `loop` | `fanin` \| `bash` | `bash` | set `fanin` for every project fanin should run: `fanind` then starts the workers, gates their PRs, merges and nudges them, on `local` or on a [remote worker host](install.md#remote-worker-hosts); a remote host without its worker keys is a config error at validate, start and reload. The default `bash` leaves the project to an outside driver; `fanind` only reads it and starts nothing |
 | `stall_after` | duration | `15m` | no heartbeat for this long is a stall; a background shell whose pane output keeps changing counts as heartbeat, a silent one stalls after it. Set it per project for long silent commands |
 | `worker_timeout` | duration | `45m` | no heartbeat or result for this long ends the run |
 | `unknown_status_limit` | duration | `30m` | a worker whose status stays unreadable this long opens an owner question; fanin keeps observing it and ends no run on it |

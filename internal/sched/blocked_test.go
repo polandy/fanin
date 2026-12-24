@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -86,6 +87,16 @@ func (h *harness) restartDrain() {
 
 func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
 	envBroken := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "fanind refuses connections"}
+	t.Run("BR-7_an_unreadable_event_log_is_an_error_not_no_restart", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		restarted, err := r.s.restartedSince(ctx, time.Time{})
+		if !errors.Is(err, context.Canceled) || restarted {
+			t.Fatalf("restartedSince = %t, %v, want false and context.Canceled", restarted, err)
+		}
+	})
 	t.Run("BR-7_env_broken_in_a_restart_window_is_resumed_once_then_pauses", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()

@@ -47,20 +47,37 @@ func (s *Scheduler) sweepWip(ctx context.Context) {
 		log := s.d.Log.With("project", p.Name)
 		s.goCounted(ctx, log, func(ctx context.Context) {
 			heads, err := s.d.WipBranches.WipHeads(ctx, p)
-			var open []string
-			if err == nil && len(heads) > 0 {
-				open, err = s.d.WipBranches.OpenHeads(ctx, p)
-			}
-			s.post(ctx, func(ctx context.Context) {
-				if err != nil {
-					log.WarnContext(ctx, "sched: wip sweep: read the forge; the branches stay", "err", err)
-					s.wipPassed(p)
-					return
-				}
-				s.wipDelete(ctx, p, s.wipDue(ctx, p, heads, open))
-			})
+			s.post(ctx, func(ctx context.Context) { s.wipListed(ctx, p, heads, err) })
 		})
 	}
+}
+
+// wipListed reads the open PR list only when one of heads is due.
+func (s *Scheduler) wipListed(ctx context.Context, p config.Project, heads []string, err error) {
+	if err != nil {
+		s.wipUnread(ctx, p, err)
+		return
+	}
+	if len(s.wipDue(ctx, p, heads, nil)) == 0 {
+		s.wipPassed(p)
+		return
+	}
+	s.goCounted(ctx, s.d.Log.With("project", p.Name), func(ctx context.Context) {
+		open, err := s.d.WipBranches.OpenHeads(ctx, p)
+		s.post(ctx, func(ctx context.Context) {
+			if err != nil {
+				s.wipUnread(ctx, p, err)
+				return
+			}
+			s.wipDelete(ctx, p, s.wipDue(ctx, p, heads, open))
+		})
+	})
+}
+
+// wipUnread ends the pass of p on a failed forge read.
+func (s *Scheduler) wipUnread(ctx context.Context, p config.Project, err error) {
+	s.d.Log.With("project", p.Name).WarnContext(ctx, "sched: wip sweep: read the forge; the branches stay", "err", err)
+	s.wipPassed(p)
 }
 
 // wipPassed ends the pass of p.

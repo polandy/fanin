@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -29,8 +30,13 @@ func (s *Admission) dispatch(ctx context.Context) error {
 	return s.host.checkLiveness(ctx)
 }
 
-// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot.
+// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
+// host is not up gets the check alone (RH-31).
 func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
+	if s.d.hostHold(p) != "" {
+		_, err := s.host.checkInvariants(ctx, p)
+		return err
+	}
 	if err := s.host.fillGapped(ctx, p); err != nil {
 		return err
 	}
@@ -99,18 +105,19 @@ func (s *Admission) startPicked(ctx context.Context, p config.Project, task mode
 // then owner, then one that overlaps no active PR, then the owner's rank, then task ID (CH-6, CH-7, CH-25, CH-42). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
-	open, err := s.openPRs(ctx, p)
+	open, err := s.openPRsOf(ctx, p, v)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	fixes, err := s.fixLane(ctx, p)
-	if err != nil {
-		return model.Task{}, false, err
-	}
+	fixes := fixLaneOf(v.tasks)
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
 	if err != nil {
 		return model.Task{}, false, err
@@ -221,6 +228,10 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 	if task.State != model.TaskQueued {
 		return
 	}
+	if why := s.d.hostHold(p); why != "" {
+		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
+		return
+	}
 	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {
 		s.host.fail(ctx, fmt.Errorf("sched: read the holds of %s before a spawn: %w", p.Name, err))
 		return
@@ -282,6 +293,9 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.host.end(ctx, task, err.Error(), true)
 		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
+	}
+	if isRemote(p) {
+		branch = cmp.Or(spec.Branch, branch) // the only branch fanin_push takes from the host (RH-36)
 	}
 	s.host.dropFallback(task.ID)
 	s.host.beforeSpawn(task.ID)

@@ -60,7 +60,7 @@ const (
 	AttrArbiterAgreed = "arbiter_agreed"
 	// AttrRunState is the state a run_state event moves its run to.
 	AttrRunState = "state"
-	// AttrHost is the host of a capacity_changed.
+	// AttrHost is the host of a capacity_changed, host_state or host_held.
 	AttrHost = "host"
 	// AttrSlots is the slot count of a host in a capacity_changed; zero is allowed.
 	AttrSlots = "slots"

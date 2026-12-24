@@ -331,8 +331,9 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-source-rules (first in ci-checks) check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
+check-source-rules: ; scripts/check-source-rules.sh   # the rules of scripts/source-rules.txt
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
 check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go' cmd internal pkg
@@ -353,6 +354,10 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
+  that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
+  break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-45).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
@@ -433,8 +438,9 @@ Notes on the targets:
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
   GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a
-  wall clock, and the `scripts/test-checks.sh` lint runs of `internal/api` starve under the CPU of parallel packages
-  (2026-12-17: `internal/api` took 120s beside a 97s `cmd/fanind` and timed out; alone it takes about 60s).
+  wall clock, and a package starves under the CPU of parallel ones. An integration test runs only the script cases
+  it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
+  `scripts/test-api-breaking.sh` alone (AC-3).
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was

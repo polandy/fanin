@@ -90,7 +90,7 @@ func (s *Timers) raiseDeadlock(ctx context.Context, p config.Project, v model.Li
 // It also returns the project's open stalled-loop questions.
 func (s *Timers) livenessInput(ctx context.Context, p config.Project) (in model.LivenessInput,
 	stalled []model.OwnerQuestion, err error) {
-	in.Limits = limits(p)
+	in.Limits, in.HostDown = limits(p), s.d.hostHold(p)
 	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return in, nil, err

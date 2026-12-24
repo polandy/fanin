@@ -114,6 +114,7 @@ tags C-STORE and C-LOCK.
 | `explore_findings` | `id`, unique (`project`, `fingerprint`) | one finding of a project (0087, SCENARIOS EX-11 to EX-13; spec `explore.md`): `run_id` (first sight), `last_run_id`, `property`, `trace_path`, `screenshots` (JSON list), `repro_cmd`, `status` (`store.FindingNew`, `FindingConfirmed`, `FindingIgnored`), `task_id` (empty while none), `first_seen`, `last_seen`, `seen_count`. `Tx.UpsertExploreFinding` inserts as `new` or, for a known fingerprint, only moves `last_seen`, `last_run_id` and `seen_count` (first_seen, status, task and trace stay); `Tx.SetFindingTask` and `Tx.SetFindingStatus` change one (unknown is `ErrNotFound`), `Store.ListFindings` reads a project's, last seen first |
 | `formal_results` | (`run_id`, `area`), index (`project`, `area`, `checked_at`) | the formal-verification result of a run per area (0084, SCENARIOS FV-12): outcome, tool, version, bounds, counterexample and state graph JSON (capped, `ErrFormalTooLarge`), sync commit, head sha, `checked_at`. `Tx.RecordFormalResult` writes, `FormalResultsByRun` and `FormalResultsByProject` (latest per area) read |
 | `task_gate` | `task_id` | the last gate reading of a task with the phase it gives (0093, SCENARIOS GH-84 to GH-87; spec [gate](gate.md#gate-phase-scenarios-gh-84-to-gh-90)): `head`, `gate_phase` (a `model.GatePhase`), `since` (when that phase began), `read_at`, `reading` (JSON of `model.GateReading`: the four conditions, open and failed checks, the CI start). `Tx.SetGateRecord` replaces it; the scheduler writes it only when a read changes the reading, and `since` only when the phase changes. `Store.GateRecord` and `Store.GateRecordsOf` read it; a reading that is not JSON is `ErrCorrupt`. The row stays when the task leaves `gating`; only a gating task shows it. Not to be confused with `task_loop.gate_phase`, the gate work in flight of the resume state |
+| `task_facts` | `task_id` | the derived facts of a task ([stats](stats.md)); `touch_actors` (0120) is the JSON map of its touches by actor kind; a derived row without a touch holds `null`, a row not rewritten since 0120 holds `{}`, and both read as none; a value that is not JSON is `ErrCorrupt` |
 | `run_stacks` | `run_id`, indexes (`project`, `ended`) and `task_id` | a run whose branch builds on the open PR of another task (0116, CH-78): the predecessor `on_task` with its `branch` and `pr`, the predecessor heads (`synced_head` the branch holds, `head` the newest known, `told_head` the newest compared with the run's files, `sent_back_head` the one a done report was sent back for, `done_head` the one a report was accepted at) and `ended` (`landed`, `conflict`, `orphaned`, empty while active). The task's next run takes an active relation over with `done_head` emptied; it is archived with its run |
 | `task_tombstones` | `id`, index `project` | what stays live of an archived task (0107, OB-43): project, title, state, PR, `superseded_by`, `after_ids`, `created_at`, `finished_at`, `archived_at`, `archive_file`, `origin` (0117, SF-88; empty = not recorded); the trigger `tasks_archived_id` refuses a task insert with an archived id. See [Archive](#archive) |
 | `ci_reverts` | (`project`, `pr`) | a PR titled `Revert "<title> (#N)"` whose #N merged in the project within `model.RevertWindow` before it was first seen (0037, CI-4): the reverting task, the reverted PR and task, `merged_at`, `seen_at`; `Store.CIReverts` reads it |
@@ -147,6 +148,8 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
+| `host_state` | `host`, `host_was` and `host_state` (each a `model.HostState`, RH-28); a daemon event |
+| `host_held` | `host`, `host_state` (a `model.HostState`, RH-31) |
 | `stack_changed` | `kind` (a `model.StackStep`), `head` (the synced head), `note` (CH-78) |
 | `gate_phase` | `gate_phase` (a `model.GatePhase`), `head` when the reading names one; appended only when the phase of a gating task changes (GH-86) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |
@@ -214,6 +217,11 @@ log; the rate alarm told the owner but nothing stopped the writer.
 
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
+
+`Tx.OpenWaits(ctx)` reads the waits of all projects as a `model.WaitGraph` (SCENARIOS XP-22b to XP-22d): the `after_ids`
+of every task that is not in a terminal state and has a wait, and `superseded_by` of every failed or canceled task in
+`tasks` and `task_tombstones`. A malformed `after_ids` is `ErrCorrupt` with the task's ID and no graph. It exists on
+`Tx` only, so a cycle check and the wait it allows are one transaction; see [cross-project](cross-project.md#cycles).
 
 ## Event rows
 

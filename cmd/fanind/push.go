@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/mergecheck"
@@ -36,12 +37,10 @@ type pushGuard struct {
 	verify pushVerifier
 }
 
-// Check runs the merge check of a local project, then the verify tier, which checks the scope first.
-func (g pushGuard) Check(ctx context.Context, p config.Project, id model.RunID, token, tree string) error {
-	if p.Host == "" || p.Host == config.HostLocal {
-		if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
-			return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
-		}
+// Check runs the merge check where the worktree is, then the verify tier, which checks the scope first.
+func (g pushGuard) Check(ctx context.Context, _ config.Project, id model.RunID, token, tree string) error {
+	if err := mergecheck.Check(ctx, g.runner, tree, mergecheck.All); err != nil {
+		return fmt.Errorf("%w: %w\n%s", faninmcp.ErrPushRefused, err, pushAgain)
 	}
 	res, err := g.verify.Run(ctx, id, token)
 	switch {
@@ -79,6 +78,7 @@ func pushDelivery(live config.Source, st sched.OpenSource, fg *forges) sched.Bra
 			return fg.mirrorDir(p)
 		},
 		Host:     pushHosts(live, fg.runner),
+		Feed:     fg.feed,
 		Worktree: sched.WorktreeOf(st),
 	}
 }
@@ -95,6 +95,14 @@ func pushHeads(live config.Source, base runtime.Runner) func(name string) (sched
 	}
 }
 
+// controlPath is h's control socket under the state dir, empty without control_master (RH-3).
+func controlPath(cfg config.Config, h config.Host) string {
+	if !h.ControlMaster {
+		return ""
+	}
+	return sshexec.ControlPath(filepath.Join(filepath.Dir(cfg.Store), StateDir), h.Name)
+}
+
 // pushHosts resolves a worker host of hosts.yaml to its address and ssh options; base runs the local ssh.
 func pushHosts(live config.Source, base runtime.Runner) func(name string) (mirror.Host, error) {
 	return func(name string) (mirror.Host, error) {
@@ -102,18 +110,18 @@ func pushHosts(live config.Source, base runtime.Runner) func(name string) (mirro
 		if !ok || h.Local || h.Address == "" {
 			return mirror.Host{}, fmt.Errorf("%w: %q is no ssh worker host in hosts.yaml; give it an address", errNoPushHost, name)
 		}
-		r := sshexec.New(base, sshexec.Config{Name: h.Name, Address: h.Address})
+		r := sshexec.New(base, sshexec.Config{Name: h.Name, Address: h.Address, ControlPath: controlPath(live.Current(), h)})
 		return mirror.Host{Name: h.Name, Address: h.Address, Runner: r, SSHCommand: gitSSHCommand}, nil
 	}
 }
 
 // prForge is the forge client of p that lists and opens PRs.
-func (f *forges) prForge(_ context.Context, p config.Project) (sched.OCForge, error) {
+func (f *forges) prForge(_ context.Context, p config.Project) (sched.PushForge, error) {
 	client, kind, err := f.res.For(p.Name)
 	if err != nil {
 		return nil, fmt.Errorf("fanind: forge of project %s: %w", p.Name, err)
 	}
-	pf, ok := client.(sched.OCForge)
+	pf, ok := client.(sched.PushForge)
 	if !ok {
 		return nil, fmt.Errorf("fanind: project %s is on a %s forge that cannot open PRs; push by hand", p.Name, kind)
 	}

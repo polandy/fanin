@@ -39,6 +39,8 @@ var reportGapHints = map[string]string{
 	"legacy_facts":    "facts read from event text, not typed attributes",
 	"unpriced_tokens": "ledger rows without a price; their USD equivalent is missing",
 	"no_capacity":     "hours without a recorded slot capacity; utilisation skips them",
+	"no_prices":       "no ledger row has a list price, so USD figures are missing or $0; check prices in fanin.yaml",
+	"busy_unknown":    "the busy time of the workers is not recorded, so slot utilisation shows 0%",
 }
 
 func runStatsReport(ctx context.Context, g Globals, out cli.Output, args []string) error {
@@ -232,7 +234,7 @@ func sleLine(s wire.StatsSLE) string {
 	return line
 }
 
-// touchLine is the report line of the owner touches: their count, the touch-free share of the merges and the causes
+// touchLine is the report line of the touches by anyone who is not fanin: their count, the touch-free share of the merges and the causes
 // (SCENARIOS SF-61).
 func touchLine(sum wire.StatsSummary, causes wire.StatsBreakdown) string {
 	var free, touches wire.StatsMetric

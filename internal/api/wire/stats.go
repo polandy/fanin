@@ -19,7 +19,7 @@ type StatsMetric struct {
 	// TargetMin and TargetMax are the configured bound; null where a side is open or the measure has no target.
 	TargetMin *float64 `json:"target_min"`
 	TargetMax *float64 `json:"target_max"`
-	// Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).
+	// Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).
 	Status string `json:"status"`
 	// Regressed is set when the value got worse than the previous window past the configured rule.
 	Regressed bool `json:"regressed"`
@@ -150,7 +150,7 @@ type StatsCoverage struct {
 
 // StatsGap is one reason the numbers may be incomplete with the rows it affects.
 type StatsGap struct {
-	// Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.
+	// Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.
 	Kind  string `json:"kind"`
 	Count int64  `json:"count"`
 }

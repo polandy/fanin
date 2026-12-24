@@ -571,14 +571,14 @@ func TestLoadObserveHost(t *testing.T) {
 	})
 }
 
-// TestLoadRemoteLoopFaninCR16 covers SCENARIOS CR-16: loop: fanin on a remote host is a config error.
+// TestLoadRemoteLoopFaninCR16 covers SCENARIOS CR-16: loop: fanin on a remote host without its host keys is a config error.
 func TestLoadRemoteLoopFaninCR16(t *testing.T) {
-	t.Run("CR-16_remote_host_with_loop_fanin_is_refused_naming_project_and_key", func(t *testing.T) {
+	t.Run("CR-16_bare_remote_host_with_loop_fanin_is_refused_naming_project_and_key", func(t *testing.T) {
 		_, err := Load(writeTree(t, with(map[string]string{fileBeta: betaYAML + "loop: fanin\n"})))
 		if !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Load error = %v, want ErrInvalid", err)
 		}
-		for _, want := range []string{"beta", "/loop", "host-a", "set loop: bash there until remote hosts are scheduled"} {
+		for _, want := range []string{"beta", "/host", "host-a", ruleRemoteHostKeys} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q lacks %q", err, want)
 			}

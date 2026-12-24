@@ -376,3 +376,41 @@ func TestStatusGatePhaseST8(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS RH-30, RH-31: status names each probed host with its state, the cause and the runs it hides.
+func TestRH30StatusHostLines(t *testing.T) {
+	since := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	hosts := []wire.Host{
+		{Name: "local", Local: true},
+		{Name: "w1", State: string(model.HostUp), StateSince: &since},
+		{Name: "w2", State: string(model.HostTunnelDown), StateSince: &since, StateCause: "refused\nby peer",
+			Workers: []wire.Worker{{Agent: "a-1-r1", TaskID: "a-1", Status: wire.WorkerUnknown}}},
+		{Name: "observed", Observe: true},
+	}
+	want := []string{
+		"host w1" + fieldSpacer + "up since 2026-12-23T09:00:00Z",
+		"host w2" + fieldSpacer + "tunnel_down since 2026-12-23T09:00:00Z: refused by peer" + fieldSpacer +
+			"status unknown: a-1-r1 (a-1)",
+	}
+	if d := cmp.Diff(want, hostLines(hosts)); d != "" {
+		t.Errorf("host lines (-want +got):\n%s", d)
+	}
+}
+
+// see SCENARIOS RH-42: status names the other build of an up host after its state.
+func TestRH42StatusHostLines(t *testing.T) {
+	since := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	hosts := []wire.Host{
+		{Name: "w1", State: string(model.HostUp), StateSince: &since, StateNote: "other build 1.3.0\nx"},
+		{Name: "w2", State: string(model.HostUp), StateSince: &since},
+		{Name: "w3", State: string(model.HostVersionMismatch), StateSince: &since, StateCause: "protocol 2"},
+	}
+	want := []string{
+		"host w1" + fieldSpacer + "up since 2026-12-23T09:00:00Z (other build 1.3.0 x)",
+		"host w2" + fieldSpacer + "up since 2026-12-23T09:00:00Z",
+		"host w3" + fieldSpacer + "version_mismatch since 2026-12-23T09:00:00Z: protocol 2",
+	}
+	if d := cmp.Diff(want, hostLines(hosts)); d != "" {
+		t.Errorf("host lines (-want +got):\n%s", d)
+	}
+}

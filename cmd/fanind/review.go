@@ -53,6 +53,10 @@ func newReviews(f *forges, runner runtime.Runner, clk clock.Clock, log *slog.Log
 // Review reviews the head of PR pr of p and posts fanin/review on it; it returns the head it reviewed.
 func (r *reviews) Review(ctx context.Context, p config.Project, run model.Run, pr int,
 	head, since string) (sched.ReviewOutcome, error) {
+	p, err := r.forges.control(p)
+	if err != nil {
+		return sched.ReviewOutcome{}, err
+	}
 	client, kind, err := r.forges.res.For(p.Name)
 	if err != nil {
 		return sched.ReviewOutcome{}, fmt.Errorf("fanind: forge of project %s for the review of PR #%d: %w", p.Name, pr, err)
@@ -136,6 +140,10 @@ func (r *reviews) knownKeys(ctx context.Context, project string, run model.Run) 
 // Facts recomputes the facts a review states for the current head of PR pr of p, in the project's checkout
 // (SCENARIOS OC-63); it returns that head.
 func (r *reviews) Facts(ctx context.Context, p config.Project, pr int) (string, []model.Fact, error) {
+	p, err := r.forges.control(p)
+	if err != nil {
+		return "", nil, err
+	}
 	client, kind, err := r.forges.res.For(p.Name)
 	if err != nil {
 		return "", nil, fmt.Errorf("fanind: forge of project %s for the facts of PR #%d: %w", p.Name, pr, err)
@@ -164,6 +172,10 @@ func (r *reviews) Facts(ctx context.Context, p config.Project, pr int) (string, 
 // Clear releases the worktree of the review of PR pr of p a restart cut off through the reaper's removal (SCENARIOS
 // RP-22).
 func (r *reviews) Clear(ctx context.Context, p config.Project, pr int) error {
+	p, err := r.forges.control(p)
+	if err != nil {
+		return err
+	}
 	wt := review.Worktree(p.Path, pr)
 	if err := r.rm.Release(ctx, p, model.ResourceReviewWorktree, wt); err != nil {
 		return fmt.Errorf("fanind: clear the review worktree of PR #%d of project %s: %w", pr, p.Name, err)

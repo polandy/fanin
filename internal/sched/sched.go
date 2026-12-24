@@ -111,7 +111,12 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
-	quota      quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
+	// views and starts are the task reads kept while the store commits no write (SCENARIOS SQ-52).
+	views  map[string]viewAt
+	starts startsAt
+	// hostOwes are the handovers and nudges that wait for their host, by run (RH-31).
+	hostOwes map[model.RunID]hostOwed
+	quota    quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
@@ -124,7 +129,7 @@ func New(d Deps) (*Scheduler, error) {
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
 		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
@@ -136,9 +141,8 @@ func New(d Deps) (*Scheduler, error) {
 		if p.Loop != config.LoopFanin {
 			continue
 		}
-		if !d.Config.HostOf(p).Local {
-			return nil, fmt.Errorf("%w: project %s runs on host %q; set loop: %s there until remote hosts are "+
-				"scheduled", ErrRemoteHost, p.Name, p.Host, config.LoopBash)
+		if err := d.checkHost(d.Config, p); err != nil {
+			return nil, err
 		}
 		s.projects = append(s.projects, p)
 	}

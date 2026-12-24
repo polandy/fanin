@@ -13,6 +13,7 @@ commands:
   drain
   go
   hold
+  host-probe
   lessons
   mcp
   milestone
@@ -57,6 +58,7 @@ cmd_hold.go runHoldAddCI: --scope string
 cmd_hold.go runHoldAddRelease: --pr int
 cmd_hold.go runHoldAddRelease: --project string
 cmd_hold.go runHoldAddRelease: --reason string
+cmd_hostprobe.go runHostProbe: --url string
 cmd_lessons.go runLessonsList: --project string
 cmd_mcp.go newMCPServer: --tier string
 cmd_milestone.go runMilestoneAdd: --goal string

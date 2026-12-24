@@ -1,6 +1,6 @@
 # Waits between projects
 
-Status: spec, not built. A task of one project may wait for a task of another project. The design is the
+Status: spec, partly built. A task of one project may wait for a task of another project. The design is the
 [concept](../mockups/cross-project/concept.md) (sections 4, 5 and 8) with its
 [mockup](../mockups/cross-project/index.html); the decision on the level `deployed` is
 [ADR-0031](../adr/0031-deployed-level-for-waits.md).
@@ -71,18 +71,25 @@ B must have come: merged, verified ("merged and checked" in the UI) or deployed.
 ## Cycles
 
 - One graph over all projects: every task that is not final (backlog included) and has a wait, plus the
-  `superseded_by` of every task a wait names; one read (`Tx.OpenWaits`), one pure type (`model.WaitGraph`)
-  (not built, task 03).
+  `superseded_by` of every failed or canceled task, live or archived; one read (`Tx.OpenWaits`), one pure type
+  (`model.WaitGraph`). The links are not limited to tasks a stored wait names, because a planned wait may name another
+  one. A task that was retried stands for itself, as it does for readiness (XP-22b, XP-22c). A wait list that cannot
+  be read fails the read and names the task (XP-22d).
 - A planned change is applied to a copy before the check: new waits of a task, or "old is replaced by new" (a
-  replacement can close a circle the raw IDs do not show) (not built, task 03).
-- The check runs wherever a wait is written: `task edit` (not built, task 08), a cancel with a replacement and a
-  supersede (not built, task 04), `task add --replaces` (not built, tasks 04 and 05) and the three places where fanind
-  adds a wait itself (not built, task 09). `task add` without a replacement cannot close a circle.
+  replacement can close a circle the raw IDs do not show) (XP-22a).
+- `WaitGraph.Circle` gives the path of the first circle reachable from the given tasks; one through a given task comes
+  before one that only lies behind it (XP-20). Each hop goes to the end of the replacements, at most 64 at once; from
+  the 64th the search walks on, so a longer chain hides no circle. A loop of replacements is a circle (XP-22).
+- `task edit` refuses only a circle that contains the edited task, and a cancel, a supersede and `--replaces` only one
+  that contains the replacement; one that was there before and lies behind it blocks neither (XP-22e, XP-46c).
+- The check runs wherever a wait is written: `task edit` (built inside one project; for a wait on another project
+  not built, task 08), a cancel with a replacement, a supersede and `task add --replaces` (XP-46 to XP-46b)
+  and the three places where fanind adds a wait itself (not built, task 09). `task add` without a replacement cannot close a circle.
 - Where fanind would close a circle with its own wait, it does not add the wait: the task goes on and a log line names
   the path (not built, task 09).
 - Reading the graph and writing the wait happen in one store transition, so of two parallel edits that would close a
   circle exactly one is refused (not built, task 08).
-- A circle that exists anyway is shown, not waited out (not built, tasks 01 and 06):
+- A circle that exists anyway is shown, not waited out; the owner question about it is not built (task 06):
   `waits in a circle: quill-4 -> fanin-12 -> quill-4; remove one of these waits`.
 
 ## Scheduler
@@ -115,13 +122,13 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 | # | Case | What happens | Who is told | State |
 |---|---|---|---|---|
 | C1 | B failed | A stays queued, stuck. A asks only when B has no open question of its own, so many waiters are one item; this also holds inside one project and at every start of fanind. Retry or replacement of B frees A | the owner, once, on B; the cost names quill | not built, tasks 06 and 07 |
-| C2 | B cancelled, no replacement | A drops the wait, recorded as fanind's decision; the approval names A and its project before the owner confirms | nobody after the fact | not built, task 04 |
-| C3 | B cancelled with its waiters (cascade) | A is cancelled too, in any project; the approval names each with its project | the owner, on the approval | not built, task 04 |
-| C4 | B replaced or superseded | the wait moves to the replacement and keeps its level; the replacement must be of B's project | nobody | not built, task 04 |
+| C2 | B cancelled, no replacement | A drops the wait, recorded as fanind's decision; the approval names A and its project before the owner confirms | nobody after the fact | built; the approval does not show the line yet (UT-16) |
+| C3 | B cancelled with its waiters (cascade) | A is cancelled too, in any project; the approval names each with its project | the owner, on the approval | built; the approval does not show the line yet (UT-16) |
+| C4 | B replaced or superseded | the wait moves to the replacement and keeps its level; the replacement must be of B's project | nobody | built |
 | C5 | B superseded by a task of a third project | refused: `replacement "atlas-3" belongs to project atlas, not fanin`. Old data with such a chain is followed, and the level is checked against the end's project | the caller | holds today for the refusal |
-| C6 | B asks the owner | A waits, stuck, with no question of its own; B's item counts A | the owner, on B | not built, tasks 01 and 25 |
-| C7 | B's project paused | A waits, stuck; a pause with an end time is planned | the owner, on the pause | not built, tasks 01 and 25 |
-| C8 | Merges of B's project stopped | A waits; the stop's cost counts A | as the stop | not built, tasks 01 and 25 |
+| C6 | B asks the owner | A waits, stuck, with no question of its own; B's item counts A | the owner, on B | sentence built; the rest not built, task 25 |
+| C7 | B's project paused | A waits, stuck; a pause with an end time is planned | the owner, on the pause | sentence built; the rest not built, task 25 |
+| C8 | Merges of B's project stopped | A waits; the stop's cost counts A | as the stop | sentence built; the rest not built, task 25 |
 | C9 | B done and archived | the tombstone answers for merged; for verified and deployed B is not archived while A is open | nobody | not built, task 10 |
 | C10 | B merged, the deploy does not happen | A's sentence names the deploy state | the owner, through the deploy alarm | not built, task 14 |
 | C11 | `self_deploy` removed or moved, record and running commit differ with no deploy in flight, or the record unreadable | stuck; the question offers "wait for merged and checked instead" (recommended), "remove the wait", "cancel". fanin does not lower the level itself | the owner | not built, task 14 |
@@ -130,7 +137,7 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 | C14 | B in the backlog | stuck: "Leave it; I will queue it", "Remove the wait", "Cancel" | the owner | not built, task 06 |
 | C15 | A waits at verified or deployed and B ended without a hook | refused at add and edit where known then; later stuck: "Wait for merged instead" (recommended), "Remove the wait", "Cancel" | the owner | not built, tasks 05 and 06 |
 | C16 | B merged, its check after the merge failed | stuck; A asks nothing while the failed hook has an open item of its own, else as C15 | the owner | not built, task 06 |
-| C17 | B is on a circle (old data) | stuck: "Remove the wait", "Cancel" | the owner | not built, task 06 |
+| C17 | B is on a circle (old data) | stuck: "Remove the wait", "Cancel" | the owner | sentence built; the question not built, task 06 |
 
 - The stuck question of a queued task covers the reasons backlog, hook failed, no hook, project gone and circle
   (not built, task 06) and "cannot be deployed" (not built, task 14). Each has fixed options and a recommendation;
@@ -142,36 +149,52 @@ everything is also in both tasks' activity. No case creates a new kind of questi
 
 ## Sentences
 
-The daemon builds one sentence; the web UI, the TUI and the CLI print it unchanged (not built, task 01; the API,
-task 02):
+The scheduler and the API's snapshot build one sentence for a wait on a task of another project (`model.NewForeignTask`,
+`model.WaitingOf`; XP-10, XP-14, XP-19), which the web UI, the TUI and the CLI print unchanged:
 
 `waits for <task> in <project>: <state>`, inside one project `waits for <task>: <state>`; in a narrow row
-`after <task> (<project>)`.
+`after <task> (<project>)`. The form inside one project is not built; there the text stays `waits for <task>, which ...`.
 
 | State of the task waited for | `<state>` | Class | Whose | State |
 |---|---|---|---|---|
-| queued, nothing holds it | `in the queue` | planned | fanin | not built, task 01 |
-| in the backlog | `it is in the backlog` | stuck | you | not built, task 01 |
-| queued, with a wait of its own | `it waits for <task> [in <project>]` | as that wait | as that wait | not built, task 01 |
-| queued, its project paused | `<project> is paused` | stuck | you | not built, task 01 |
-| working | `a worker is on it` | planned | worker | not built, task 01 |
-| in checks, merging | `in checks`, `it is merging` | planned | fanin | not built, task 01 |
-| in checks, merges stopped | `in checks; merges of <project> are stopped` | stuck | fanin or you, as the stop | not built, task 01 |
-| asks the owner | `it waits for your answer` | stuck | you | not built, task 01 |
-| paused task | `it is paused` | stuck | you | not built, task 01 |
-| failed | `it failed` | stuck | you | not built, task 01 |
-| done, level verified, hook failed or not passed | `merged, but its check after the merge failed`, `merged, its check after the merge has not passed` | stuck | you | not built, task 01 |
-| done, level verified or deployed, no merge or no hook | `done, but it has no check after a merge, so "merged and checked" cannot be reached` | stuck | you | not built, task 01 |
+| queued, nothing holds it | `in the queue` | planned | fanin | built |
+| in the backlog | `it is in the backlog` | stuck | you | built |
+| queued, with a wait of its own | `it waits for <task> [in <project>]` | planned | fanin | built |
+| queued, its project paused | `<project> is paused` | stuck; planned when the pause has an end | you; fanin when the pause has an end | built |
+| working | `a worker is on it` | planned | worker | built |
+| in checks, merging | `in checks`, `it is merging` | planned | fanin | built |
+| in checks, merges stopped | `in checks; merges of <project> are stopped` | stuck | fanin or you, as the stop | built |
+| asks the owner | `it waits for your answer` | stuck | you | built |
+| paused task | `it is paused` | stuck | you | built |
+| failed | `it failed` | stuck | you | built |
+| cancelled, not replaced | `it was cancelled` | stuck | you | built |
+| done, level verified, hook failed | `merged, but its check after the merge failed` | stuck | you | built |
+| done, level verified, hook not passed yet | `merged, its check after the merge has not passed` | stuck | you | built |
+| done, level verified or deployed, no merge or no hook | `done, but it has no check after a merge, so "merged and checked" cannot be reached` | stuck | you | not built, task 06 |
 | done, level deployed, pending | `merged, not deployed yet` | planned | fanin | not built, task 14 |
 | done, level deployed, deploy in flight | `merged, the deploy is being finished` | planned | fanin | not built, task 14 |
 | done, level deployed, last deploy failed | `merged, not deployed: the last deploy failed, fanin tries again at <time>` | planned | fanin | not built, task 14 |
 | done, level deployed, commits differ, no deploy | `merged; fanind runs <a>, the deploy record says <b>` | stuck | you | not built, task 14 |
 | done, level deployed, project no longer deployed | `merged; fanin no longer deploys <project>, so "deployed" cannot be reached` | stuck | you | not built, task 14 |
-| project not in the config | `<project> is no longer set up in fanin` | stuck | you | not built, task 01 |
-| the walk returns to a seen task | `waits in a circle: a -> b -> a; remove one of these waits` | stuck | you | not built, task 01 |
+| project not in the config | `<project> is no longer set up in fanin` | stuck | you | not built, task 06 |
+| the walk returns to a seen task | `waits in a circle: a -> b -> a; remove one of these waits` | stuck | you | built |
 
 The walk along waits stops at the first task of another project and names at most one further hop, so another
-project's facts are never applied to the waiting task (not built, task 01).
+project's facts are never applied to the waiting task (XP-11), nor the waiting project's to the other task (XP-12).
+
+- When several states hold, the first of these shows: backlog, cancelled, failed, paused or done; an open question;
+  the task's own wait; the pause of its project; the queue. The pause counts only for a queued task, because a pause
+  stops new workers and not the running ones.
+- A wait of the other task is planned: only one hop is read, so the state of the task behind it is not known here.
+- A task that was replaced keeps the ID the wait names; the project and the state are those of the task at the end of
+  its `superseded_by` chain. The further hop is named by the ID at the end of its chain, so a circle is found.
+- A check that has not passed is stuck, as inside one project: the hook outcome does not say whether a check is still
+  running or can never come, and no wait may be silently endless.
+- Merges count as stopped when an active hold of the project stops the merge of that task (`Store.MergeHold`).
+- The scheduler reads a task of another project with `Store.TaskRef`; a task, pause, hold or hook it cannot read fails
+  the pass and records no reason, and is never shown as cancelled (XP-16). A met wait is no reason at all: a done
+  task at the plain level, also an archived one of the same project (XP-18), a passed hook at the verified level, in
+  the same project too (XP-17).
 
 ## API
 
@@ -180,12 +203,12 @@ No new route and no schema change for the edge. `POST /api/v1/tasks` and `PATCH 
 
 | Where | Change | State |
 |---|---|---|
-| `model.Waiting`, `wire.Waiting` | `root_project` (empty inside one project), `level` | not built, task 15 |
+| `model.Waiting`, `wire.Waiting` | `root_project` (empty inside one project), `level` | `model.Waiting.RootProject` built; the rest not built, task 15 |
 | wait kind | `other_project` for a wait on another project's task; stored as text | not built, task 19 |
 | `wire.Task` (snapshot and detail) | `waits[]`: `{task, project, title, level, met, text}`; `after` stays | not built, task 15 |
 | `GET /api/v1/tasks/{id}` | `waited_by[]`: `{task, project, title, level}` | not built, task 15 |
 | inbox items | `blocks` counts every project; `blocks_projects[]` | not built, task 25 |
-| confirmation effects | each effect task carries its project | not built, task 04 |
+| confirmation effects | each effect task carries its project | the lines are built (`owner.CancelEffects`, XP-43); no route carries them yet (UT-16) |
 | errors | 400 with the sentences of "The edge", "Levels" and "Cycles"; 409 for the refused reload | not built, tasks 05, 08, 16 and 17 |
 
 - `fanin why` adds one line per wait and "tasks that wait for <id>"; `task list` and `status` show

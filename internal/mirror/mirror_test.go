@@ -89,6 +89,7 @@ func TestMirrorPathRH6(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestFeedFetchesThenPushesRH8(t *testing.T) {
 	f, local, host, dir := setup(t, "")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -114,6 +115,7 @@ func TestFeedFetchesThenPushesRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestFeedOnlyTargetsRemoteTrackingRefsRH8(t *testing.T) {
 	f, local, _, dir := setup(t, "")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -137,6 +139,7 @@ func TestFeedOnlyTargetsRemoteTrackingRefsRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestFeedRefusesRefsHeadsRH8(t *testing.T) {
 	for _, ref := range []string{"refs/heads/main", "refs/remotes/origin/main", "", "a:b", "+main", "a b", "../x", "a..b"} {
 		t.Run(ref, func(t *testing.T) {
@@ -174,6 +177,7 @@ func TestFeedCreatesMissingMirrorRH6(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestFeedMissingMirrorWithoutOriginFailsRH8(t *testing.T) {
 	f, local, _, dir := setup(t, "")
 	err := f.Feed(context.Background(), project(), "main")
@@ -190,6 +194,7 @@ func TestFeedMissingMirrorWithoutOriginFailsRH8(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-10
 func TestFeedFailuresBlockTheStartRH10(t *testing.T) {
 	unreachable := errors.Join(sshexec.ErrHostUnreachable, errors.New("ssh could not connect"))
 	gitFail := &runtime.ExitError{Argv: []string{"git"}, Code: 128, StderrTail: "fatal: boom"}
@@ -231,6 +236,7 @@ func TestFeedFailuresBlockTheStartRH10(t *testing.T) {
 	}
 }
 
+// see SCENARIOS RH-8
 func TestFeedUnknownHostFailsClosedRH8(t *testing.T) {
 	f, local, _, _ := setup(t, "")
 	p := project()
@@ -241,5 +247,30 @@ func TestFeedUnknownHostFailsClosedRH8(t *testing.T) {
 	}
 	if len(local.calls) != 0 {
 		t.Errorf("ran %v", local.argvs())
+	}
+}
+
+// see SCENARIOS RH-10
+func TestFeedPushOverADroppedSSHIsUnreachableRH10(t *testing.T) {
+	gitFail := &runtime.ExitError{Argv: []string{"git"}, Code: 128, StderrTail: "ssh: connect to host build1: timed out"}
+	for name, tc := range map[string]struct {
+		probe       error
+		unreachable bool
+	}{
+		"host gone":  {errors.Join(sshexec.ErrHostUnreachable, errors.New("ssh could not connect")), true},
+		"host there": {nil, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, local, host, dir := setup(t, "")
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			local.failOn, local.err = "push", gitFail
+			host.failOn, host.err = "true", tc.probe
+			err := f.Feed(context.Background(), project(), "main")
+			if !errors.Is(err, mirror.ErrFeed) || errors.Is(err, sshexec.ErrHostUnreachable) != tc.unreachable {
+				t.Fatalf("Feed = %v, want unreachable %v", err, tc.unreachable)
+			}
+		})
 	}
 }

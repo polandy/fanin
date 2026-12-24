@@ -49,6 +49,7 @@ var waitWhy = map[model.WaitKind]WhyCode{
 	model.WaitFixLane:       WhyNoSlot,
 	model.WaitDuplicate:     WhyAfterTasks,
 	model.WaitModelQuota:    WhyTimer,
+	model.WaitHost:          WhyTimer,
 }
 
 // shortHead is how many characters of a head commit a reason shows.

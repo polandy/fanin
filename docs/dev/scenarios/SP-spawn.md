@@ -120,12 +120,30 @@ These scenarios cover starting a worker and handing it its prompt.
 - Given: a task names `branch` (and optionally `pr`) of a pushed branch to continue.
 - Then: `Worktrees.Prepare` adopts `origin/<branch>` as the run's branch: a worktree that already has it at the
   run's path is reused, else a fresh one checks it out from origin. A branch another worktree has checked out is
-  `ErrInUse` unless SP-19 releases it (SP-35 adopts a clean unowned one), a branch origin lacks `ErrBranchMissing`, a local branch without a worktree is checked out at the run's path when it equals
+  `ErrInUse` unless SP-19 releases it (SP-35 adopts a clean unowned one), a branch origin lacks `ErrBranchMissing` (SP-41 follows), a local branch without a worktree is checked out at the run's path when it equals
   `origin/<branch>`, else `ErrBranchExists`; each fails the spawn before the start. `pr` needs `branch`; both are for owner tasks, not on the base branch, not for
   opencode.
 - Source: honeycomb #465 (a handover merged the old branch into a new one and closed the old PR). Test:
   `internal/worktree/worktree_test.go`, `internal/sched/worktree_test.go`, `internal/intake/intake_test.go`.
   Mark: CHANGES.
+
+**SP-41**
+- Given: the start of a task that continues `branch` meets `worktree.ErrBranchMissing`: origin answered that it has no
+  such branch.
+- Then:
+  - Without `pr`: the run ends failed and the task is queued again with its `branch` cleared, both with the detail
+    `branch missing on origin: <branch>; starting on a new branch from <base>` in their state events. The next run gets
+    a new branch from the base; its prompt neither continues a branch nor carries a handover until a worker started. No
+    stuck question is asked, of the task or of the tasks that wait on it.
+  - With `pr`: the spawn fails as SP-8 does and the branch stays, because the task's work lives there.
+  - Only origin's answer counts (`git ls-remote --exit-code` ends with 2, for a remote host asked from the mirror after
+    its fetch failed). A network error while asking is retried as SP-32; an auth or any other error fails the spawn as
+    SP-8 does, and the owner can resume. Both keep the branch.
+  - A local branch of that name is neither deleted nor overwritten: the task's claim on it is released, so the reaper
+    leaves it too. A store that fails keeps the branch and fails the spawn.
+- Source: owner task fanin-1609 (a replaced task's branch was deleted on origin before the task got its slot). Test:
+  `internal/sched/branch_missing_test.go`, `internal/sched/branch_missing_faults_test.go`,
+  `internal/mirror/missing_test.go`, `internal/runtime/gitnet_test.go`. Mark: NEW.
 
 **SP-18**
 - Given: fanind stops and starts again while a task runs, gates with pending checks, gates with a review in
@@ -248,7 +266,7 @@ These scenarios cover starting a worker and handing it its prompt.
 - Test: `internal/sched/one_run_test.go`, `internal/store/run_live_test.go`, `internal/owner/tool_test.go`. Mark: NEW.
 
 **SP-32**
-- Given: a spawn whose `git fetch` of the worktree preparation fails on the network (DNS, connection refused or
+- Given: a spawn whose `git fetch` or `git ls-remote` of the worktree preparation fails on the network (DNS, connection refused or
   timed out, network unreachable, git's net timeout).
 - Then:
   - The run ends failed (`git network down: ...`) and the task stays queued; it is dispatched again after a backoff

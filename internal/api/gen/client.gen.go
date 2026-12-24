@@ -1210,9 +1210,21 @@ type Host struct {
 	Observe   bool     `json:"observe"`
 	Projects  []string `json:"projects"`
 	Reachable bool     `json:"reachable"`
-	Used      int      `json:"used"`
-	Warning   *string  `json:"warning,omitempty"`
-	Workers   []Worker `json:"workers"`
+
+	// State The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).
+	State *string `json:"state,omitempty"`
+
+	// StateCause Why the host is not up; absent when it is.
+	StateCause *string `json:"state_cause,omitempty"`
+
+	// StateNote What an up host differs in: "other build <version>" when its build is not fanind's; absent otherwise (SCENARIOS RH-42).
+	StateNote *string `json:"state_note,omitempty"`
+
+	// StateSince When state last changed.
+	StateSince *time.Time `json:"state_since,omitempty"`
+	Used       int        `json:"used"`
+	Warning    *string    `json:"warning,omitempty"`
+	Workers    []Worker   `json:"workers"`
 }
 
 // IntakeWarning IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
@@ -2036,7 +2048,7 @@ type StatsCoverage struct {
 type StatsGap struct {
 	Count int `json:"count"`
 
-	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.
+	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.
 	Kind string `json:"kind"`
 }
 
@@ -2159,7 +2171,7 @@ type StatsMetric struct {
 	Regressed bool `json:"regressed"`
 	Samples   int  `json:"samples"`
 
-	// Status Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).
+	// Status Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).
 	Status    string   `json:"status"`
 	TargetMax *float32 `json:"target_max"`
 
@@ -2840,7 +2852,7 @@ type VerifyTask struct {
 
 // Waiting Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 type Waiting struct {
-	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.
+	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.
 	Kind string `json:"kind"`
 
 	// Root Root is the task a chain member finally waits for; empty for the other kinds.

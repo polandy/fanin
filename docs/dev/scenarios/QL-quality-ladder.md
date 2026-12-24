@@ -299,3 +299,21 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   unjudged. An `ineffective` follow-up sends one note and queues no task.
 - Source: task fanin-1564. Test: `internal/sched/lesson_eval_test.go`, `internal/store/rulerate_test.go`.
   Mark: CHANGES (new).
+
+**QL-45**
+- Given: the list `scripts/source-rules.txt` of source-rule tests, run by `scripts/check-source-rules.sh`.
+- Then: `ci-checks` runs it first, one `go test` per package and tag in list order; a listed test that fails, is
+  skipped or does not exist is red with its rerun command; a red first group (the migration numbers) stops the run,
+  a later one lets the other groups run on; a `go test` that fails although every listed test passed names the
+  package and its rerun command; a missing or empty list and a malformed line exit 2. Every listed test
+  exists in its package.
+- Source: task fanin-1309. Test: `scripts/test-checks.sh`, `internal/scenariocheck/source_rules_test.go`.
+  Mark: CHANGES (new).
+
+**QL-46**
+- Given: the production files of `internal/sched` and `make test-sched`.
+- Then: `docs/dev/spec/sched-files.md` has exactly one row per non-test `.go` file, under a group heading; a missing,
+  stale, double or ungrouped row is a test failure that names the file. `make test-sched RUN=<regex>` on the command
+  line runs the matching tests without `-race`; without it, or with `RUN` from the environment only, the race run
+  stays.
+- Source: task fanin-1023. Test: `internal/sched/filetable_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).

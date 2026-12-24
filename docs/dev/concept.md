@@ -197,9 +197,9 @@ One PR per step unless it says otherwise; [ADR-0003](adr/0003-worker-runtime-hc.
 9. `feat(cli)`: `fanin attach <task|run>`; then `fanin tui` with the same views.
 10. Spike, then `feat(runtime)`: opencode under hc; the sandbox wrapper wraps any terminal runtime.
 11. `feat(sched)`: workers on remote hosts over ssh: spec [`spec/remote-hosts.md`](spec/remote-hosts.md),
-    decision [ADR-0027](adr/0027-remote-hosts-over-ssh.md), scenarios RH. Spec done; code next. After it: a
+    decision [ADR-0027](adr/0027-remote-hosts-over-ssh.md), scenarios RH. Built; remote reaping next. After it: a
     start waits while its host is full, then a project may name several hosts (concept
-    [`concepts/load-placement.md`](concepts/load-placement.md), not approved yet).
+    [`concepts/load-placement.md`](concepts/load-placement.md), approved, not built).
 12. Fewer screen reads, one PR each: no trust dialog before start; permission prompts through a hook as a
     structured question; the background footer.
 13. `chore(runtime)`: hc becomes the default; after a set number of clean tasks per project, `internal/runtime/herdr`

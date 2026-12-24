@@ -50,6 +50,7 @@ const (
 	EventTaskSuperseded  EventType = "task_superseded"
 	EventTaskPrioritized EventType = "task_prioritized"
 	// EventTaskEdited records an edit of a never-started task; the detail names the changed fields (SCENARIOS IN-7).
+	// fanind logs it too on a queued task whose wait moved to a replacement; the detail names both tasks (XP-42, XP-44).
 	EventTaskEdited EventType = "task_edited"
 	// EventTaskMoved records the owner's move of a task in its project's queue; the detail names the placement (OA-55).
 	EventTaskMoved EventType = "task_moved"
@@ -216,6 +217,12 @@ const (
 	// EventWorkSaved records what fanind saved and read of a paused run's branch after its worker stopped; its attr
 	// commits counts the commits past the base, absent when unreadable (SCENARIOS AW-51).
 	EventWorkSaved EventType = "work_saved"
+	// EventHostState records a change of a remote worker host's health, so it has no project; its attrs carry host,
+	// host_was and host_state (SCENARIOS RH-28).
+	EventHostState EventType = "host_state"
+	// EventHostHeld records a handover or nudge of a live run that waits for its host, once per run and state; its
+	// attrs carry host and host_state (SCENARIOS RH-31).
+	EventHostHeld EventType = "host_held"
 )
 
 // ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
@@ -250,7 +257,7 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded || t == EventRateExceeded
+		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -298,6 +305,7 @@ var AllEventTypes = []EventType{
 	EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded, EventSharedRedOpened, EventSharedRedLifted,
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
+	EventHostState, EventHostHeld,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

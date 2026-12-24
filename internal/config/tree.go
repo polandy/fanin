@@ -51,8 +51,6 @@ const (
 	ruleHostObserve = "host-observe-only"
 	// ruleLanes is a lanes setting serial_parallel lanes cannot run (SCENARIOS CH-67).
 	ruleLanes = "lanes"
-	// ruleLoopRemote is a loop: fanin project on a host that is not local.
-	ruleLoopRemote = "loop-fanin-local-host"
 	// ruleInstructionsSize is the rule a project's instructions text over MaxInstructionsBytes breaks.
 	ruleInstructionsSize = "instructions-size"
 	// ruleInstructionsBoth is the rule a project with instructions and instructions_file breaks.
@@ -342,7 +340,7 @@ func (t tree) build() (Config, error) {
 	}
 	for name, h := range hosts.Hosts {
 		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
-			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name)}
+			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name), ControlMaster: h.ControlMaster}
 	}
 	maps.Copy(cfg.Forges, forges.Forges)
 	for name, k := range kinds.Kinds {
