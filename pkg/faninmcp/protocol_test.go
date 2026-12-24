@@ -7,3 +7,11 @@ func TestRH41ProtocolBounds(t *testing.T) {
 		t.Errorf("protocol bounds: want 1 <= MinProtocol (%d) <= Protocol (%d)", MinProtocol, Protocol)
 	}
 }
+
+// The load in the probe answer (LD-5) and updated in the push answer (RH-43) raised the number without breaking an
+// older host.
+func TestLD5RH43RaisedTheProtocolOnly(t *testing.T) {
+	if Protocol != 3 || MinProtocol != 1 {
+		t.Errorf("Protocol = %d, MinProtocol = %d, want 3 and 1", Protocol, MinProtocol)
+	}
+}

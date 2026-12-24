@@ -154,7 +154,9 @@ The repairs above fix gaps fanin knows. The invariant names the other side: ever
 task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
 driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
 `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
-lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run that is starting,
+lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a verify of the reported run in
+flight (`verify`); a drain that the next step of a reported or gating task waits for, until `drain_timeout`
+(`drain`; it ends no `undriven` episode already open); a live run that is starting,
 working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
 `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
 (`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any

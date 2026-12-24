@@ -236,9 +236,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   A not-ready verdict of any kind, with or without blockers, records the description it saw.
 - Then: the review prompt carries the PR title and body read at review time, and a blocker that rests only on that
   text is class `description`; it blocks but never parks the PR. The nudge tells the worker to fix the title or body
-  (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
+  (`gh pr edit` or `fanin_push` with the new body, RH-46), and when the live title or body differs from the one the review saw, the gate runs the review again
   on the same head instead of re-reading the PR until it pauses the task. The fingerprint is stored with the
-  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not, with or without blockers, and the `gh pr edit` hint of a description-only review is still added. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
+  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not, with or without blockers, and the hint of a description-only review is still added. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
 - Source: the owner's task 422 and 582. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
 
 **OC-31**
@@ -504,7 +504,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: before a worker starts, fanind records `review_requested` (`reason=resume`) and reviews H again while the queued
   task is held from dispatch. A ready verdict starts the next run with the note to report the PR unchanged
   (`FreshReadyNote`), never with the old findings; a not-ready one pauses the task once (OC-67) and starts no worker.
-  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker.
+  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker. The same
+  holds for a fix-lane task, in an active and in a paused project (OC-72).
 - Source: owner task fanin-1044 (the resumed worker got the old findings, reported done in seconds and the task paused
   again). Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
 
@@ -572,3 +573,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: owner task fanin-1403 (a docs PR that corrected one comment was reported as broken order, a finding no worker
   could fix). Test: `internal/review/commentonly_test.go`, `internal/review/commentonly_integration_test.go`. Mark:
   CHANGES (new).
+
+**OC-72**
+- Given: a ready fix-lane task whose start is held, by a fresh review (OC-64) or by the quota gate, in an active or a
+  paused project, started now by the owner, or as the fix task of a ci hold past a full lane.
+- Then: one fill of the project begins the task at most once and passes it over for the rest of that fill; the next
+  ready task of the project starts in the same step and so do the tasks of the other projects. `fix_admitted` is
+  recorded only when a worker, picker or planner started, once per start, never for the held task. Once the fresh
+  review has its result the task starts (OC-64) or pauses (OC-67).
+- Source: owner task fanin-1684 (a resumed fix-lane task held for its fresh review was picked again without end, so no
+  project merged, gated or started for 13 minutes). Test: `internal/sched/fresh_fill_test.go`. Mark: CHANGES (new).

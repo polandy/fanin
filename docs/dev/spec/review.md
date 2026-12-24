@@ -354,7 +354,7 @@ does not block is left out, except a real defect outside the PR, a `follow-up` w
   The review reads the live PR title and body (`review.Fingerprint` of them is stored with every not-ready verdict and survives a restart). Once the live title or body differs from the
   one a not-ready review saw, the gate reviews the same head again instead of nudging or pausing, whatever the
   blockers were (OC-30); an unchanged description starts no review, and an unreadable PR is no change. When every open
-  blocker is a `description` one, the nudge also adds the `gh pr edit` hint. Both the fingerprint (kept in an empty ledger
+  blocker is a `description` one, the nudge also adds the hint to fix it with `gh pr edit` or `fanin_push` (RH-46). Both the fingerprint (kept in an empty ledger
   row when the verdict carried no blockers) and the hint (read from the stored ledger and fingerprint) survive a restart.
 
 ## A fresh review of an unchanged head (SCENARIOS OC-63 to OC-67)
@@ -378,6 +378,12 @@ all passed) and asks for a fresh review of the same head in three cases, each re
 
 At most one fresh review runs per head: a fresh review that is still not ready pauses the task once with its open
 blocker IDs and nudges nobody (OC-67); a later owner resume on that head starts a worker with the current findings.
+
+A task held for its fresh review never holds up the dispatch (OC-72). Every pick of a fill (ordinary, fix lane, paused
+lane, ci hold fix, start now) reads its tasks through `Admission.startable`, which leaves out a task held this way, one
+a picker holds and one that waits on the quota. `begin` says whether a worker, picker or planner started; a pick that
+started nothing is passed over until the fill of that project ends, so the next ready task gets its chance, and
+`fix_admitted` is appended only after a start.
 
 ## The arbiter and the escalation ladder (SCENARIOS OC-31 to OC-37)
 

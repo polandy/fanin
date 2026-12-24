@@ -1,6 +1,9 @@
 package store
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // The store's sentinels.
 var (
@@ -16,10 +19,14 @@ var (
 	ErrCorrupt = errors.New("store: corrupt data")
 	// ErrStaleRevision is a task write that names a revision another write has replaced; nothing was written.
 	ErrStaleRevision = errors.New("store: stale task revision")
+	// ErrHostKept means a task was placed on another host than the one it keeps (SCENARIOS LD-14).
+	ErrHostKept = errors.New("store: task keeps its host")
 	// ErrMigration is returned when the schema cannot be brought up to date.
 	ErrMigration = errors.New("store: migration failed")
 	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
 	ErrSchemaMismatch = errors.New("store: schema version mismatch")
+	// ErrSchemaOlder is the ErrSchemaMismatch of a schema with pending migrations, which the next start of fanind applies.
+	ErrSchemaOlder = fmt.Errorf("%w: pending migrations", ErrSchemaMismatch)
 	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
 	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
 )

@@ -1,7 +1,9 @@
 package doctor_test
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"github.com/polandy/fanin/internal/archive"
 	"os"
@@ -16,6 +18,8 @@ import (
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/storetest"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 const (
@@ -136,7 +140,7 @@ func TestDoctor(t *testing.T) {
 	t.Run("OB-3_a_healthy_setup_is_ok_in_every_row", func(t *testing.T) {
 		res := run(t, writeConfig(t, nil), healthy(), env)
 		for _, r := range res {
-			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken) && r.Status == doctor.Skip {
+			if (r.Check == doctor.CheckNotify || r.Check == doctor.CheckQueueToken || r.Check == doctor.CheckHostToolchain) && r.Status == doctor.Skip {
 				continue
 			}
 			if r.Status != doctor.OK {
@@ -584,4 +588,120 @@ func TestStoreArchiveOB44(t *testing.T) {
 	if got.Status != doctor.Fail {
 		t.Errorf("store-archive with an unreadable directory = %s %q; want fail", got.Status, got.Detail)
 	}
+}
+
+// storeState is what a doctor run must leave alone: the schema version, the auto_vacuum mode and the event rows.
+type storeState struct{ Version, AutoVacuum, Events int }
+
+// rawStore runs fn on a plain connection to the database at path.
+func rawStore(t *testing.T, path string, fn func(db *sql.DB) error) {
+	t.Helper()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.SetMaxOpenConns(1)
+	if err := errors.Join(fn(db), db.Close()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func readStore(t *testing.T, path string) (got storeState, raw []byte) {
+	t.Helper()
+	rawStore(t, path, func(db *sql.DB) error {
+		return errors.Join(db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&got.Version),
+			db.QueryRow(`PRAGMA auto_vacuum`).Scan(&got.AutoVacuum), db.QueryRow(`SELECT COUNT(*) FROM events`).Scan(&got.Events))
+	})
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got, raw
+}
+
+// TestStoreReadOnlySQ55 see SCENARIOS SQ-55: a deploy runs the new doctor while the old fanind still runs, so doctor
+// never migrates or compacts; a pending migration is a warning, a newer schema and a damaged file fail.
+func TestStoreReadOnlySQ55(t *testing.T) {
+	for _, tc := range []struct {
+		name, change string
+		want         doctor.Status
+		detail       string
+	}{
+		{"SQ-55_older_schema_warns", `DELETE FROM schema_migrations WHERE version = (SELECT MAX(version) FROM schema_migrations)`,
+			doctor.Warn, "start fanind once to migrate"},
+		{"SQ-55_newer_schema_fails", `INSERT INTO schema_migrations (version, name) SELECT MAX(version) + 1, 'newer' FROM schema_migrations`,
+			doctor.Fail, "upgrade fanin"},
+		{"SQ-55_current_schema_is_not_compacted", `SELECT 1`, doctor.OK, "fanin.db"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := writeConfig(t, nil)
+			path := filepath.Join(dir, "fanin.db")
+			st, err := store.Open(context.Background(), path, clock.Real{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+				if err := tx.CreateTask(ctx, model.Task{ID: "t1", Project: projAlpha, Title: "t", Shape: model.ShapePR}); err != nil {
+					return err
+				}
+				for range 3 {
+					if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQueueWaiting, Project: projAlpha, TaskID: "t1", At: time.Now(), Detail: "x"}); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			if err := errors.Join(err, st.Close()); err != nil {
+				t.Fatal(err)
+			}
+			rawStore(t, path, func(db *sql.DB) error {
+				for _, stmt := range []string{tc.change, `PRAGMA auto_vacuum = 0`, `VACUUM`} {
+					if _, err := db.Exec(stmt); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+			before, rawBefore := readStore(t, path)
+			if before.AutoVacuum != store.AutoVacuumNone || before.Events < 3 {
+				t.Fatalf("store before doctor = %+v, want mode 0 and the repeated events", before)
+			}
+
+			res := run(t, dir, healthy(), env)
+			if got := find(t, res, doctor.CheckStore, ""); got.Status != tc.want || !strings.Contains(got.Detail, tc.detail) {
+				t.Errorf("store = %s %q, want %s naming %q", got.Status, got.Detail, tc.want, tc.detail)
+			}
+			if failed := doctor.Failed(res) > 0; failed != (tc.want == doctor.Fail) {
+				t.Errorf("a failed row = %t, want %t: %+v", failed, !failed, res)
+			}
+			after, rawAfter := readStore(t, path)
+			if d := cmp.Diff(before, after); d != "" {
+				t.Errorf("doctor changed the store (-before +after):\n%s", d)
+			}
+			if !bytes.Equal(rawBefore, rawAfter) {
+				t.Error("doctor wrote to the database file")
+			}
+			if baks, err := store.ListMigrationBackups(path); err != nil || len(baks) > 0 {
+				t.Errorf("migration backups = %v, %v; want none", baks, err)
+			}
+		})
+	}
+
+	t.Run("SQ-55_damaged_file_fails", func(t *testing.T) {
+		dir := writeConfig(t, nil)
+		path := filepath.Join(dir, "fanin.db")
+		var root, size int64
+		rawStore(t, path, func(db *sql.DB) error {
+			return errors.Join(db.QueryRow(`SELECT rootpage FROM sqlite_master WHERE name = 'tasks'`).Scan(&root),
+				db.QueryRow(`PRAGMA page_size`).Scan(&size))
+		})
+		_, raw := readStore(t, path)
+		copy(raw[(root-1)*size:root*size], bytes.Repeat([]byte{0xff}, int(size)))
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := find(t, run(t, dir, healthy(), env), doctor.CheckStore, ""); got.Status != doctor.Fail || !strings.Contains(got.Detail, store.RestoreDoc) {
+			t.Errorf("store = %s %q, want fail naming the restore section", got.Status, got.Detail)
+		}
+	})
 }

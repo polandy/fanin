@@ -60,6 +60,8 @@ type Deps struct {
 	Runner runtime.Runner
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
+	OnHost func(p config.Project, task model.Task) config.Project
 	// PRs lets a run stop behind its base when the PR does not overlap it; nil means every behind branch refuses.
 	PRs PRs
 	// Log defaults to slog.Default.
@@ -78,8 +80,8 @@ type Service struct {
 
 // New returns the service; a missing collaborator is ErrDeps.
 func New(d Deps) (*Service, error) {
-	if d.Runs == nil || d.Verify == nil || d.Runner == nil || d.Tree == nil {
-		return nil, fmt.Errorf("%w: set Runs, Verify, Runner and Tree on guard.Deps", ErrDeps)
+	if d.Runs == nil || d.Verify == nil || d.Runner == nil || d.Tree == nil || d.OnHost == nil {
+		return nil, fmt.Errorf("%w: set Runs, Verify, Runner, Tree and OnHost on guard.Deps", ErrDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -116,6 +118,7 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	if !ok {
 		return denyAnswer(fmt.Sprintf("fanin: project %q of this run is not configured; ask the owner", task.Project)), nil
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return faninmcp.HookAnswer{}, fmt.Errorf("guard: resolve the worktree of task %s: %w", task.ID, err)

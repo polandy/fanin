@@ -575,7 +575,7 @@ These scenarios cover waiting for a worker's result and nudging it when it stops
 - Given: a worker reports `done_pr`, its run is current and holds no result, and the PR description misses a
   decision recorded with `fanin_decide`, or names one under `## Decisions (self)` without a spec document the PR
   changes and without `no spec impact: <reason>`.
-- Then: the report is refused with the missing items and the instruction to edit the description with `gh pr edit`
+- Then: the report is refused with the missing items and the instruction to edit the description with `gh pr edit` or `fanin_push`
   and report again; no result is recorded and the run stays working. The same run is refused only once, also after a
   restart; its next `done_pr` is accepted and the review decides. A complete description is accepted at once. A forge
   read that fails, is rate limited or takes over 20 seconds accepts the report and logs a warning. `pushed` turned

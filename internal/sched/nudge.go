@@ -154,6 +154,9 @@ func (s *Timers) silentStop(ctx context.Context, p config.Project, w *watch, ev 
 	if err != nil {
 		return err
 	}
+	if p, err = s.d.onHostOf(ctx, p, run.TaskID); err != nil {
+		return err
+	}
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		sc := scan{err: ErrNoScan}
 		if s.d.Unpushed != nil {

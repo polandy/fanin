@@ -64,6 +64,7 @@ func (s *Timers) fire(ctx context.Context, p config.Project, t store.Timer) erro
 	if err != nil {
 		return err
 	}
+	p = OnTaskHost(p, task)
 	runs, err := s.d.Store.Runs(ctx, t.TaskID)
 	if err != nil {
 		return err

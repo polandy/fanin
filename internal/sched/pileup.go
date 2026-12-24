@@ -114,29 +114,32 @@ func (s *Admission) parkOf(ctx context.Context, t model.Task, hold model.Hold, h
 	}
 }
 
-// limits are the project's PR limits, with the serial_parallel disjoint or lanes rule of a serial project (SCENARIOS
-// CH-60, CH-64).
+// limits are the project's PR limits, with the serial_parallel rule of a serial project (SCENARIOS CH-60, CH-64,
+// CH-91).
 func limits(p config.Project) model.Limits {
-	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial, Disjoint: disjoint(p),
-		Slots: p.MaxParallel, Overlap: scope.PathsOverlapExcept(p.ScopeSharedPaths)}
+	l := model.Limits{Active: p.MaxActivePRs, Parked: p.MaxParkedPRs, Serial: p.Serial,
+		Disjoint:   p.Serial && p.SerialParallel == config.SerialParallelDisjoint,
+		Optimistic: p.Serial && p.SerialParallel == config.SerialParallelOptimistic,
+		Slots:      p.MaxParallel, Overlap: scope.PathsOverlapExcept(p.ScopeSharedPaths)}
 	if p.LanesOn() {
 		l.Lanes, l.DefaultLane = p.LaneNames(), p.DefaultLane()
 	}
 	return l
 }
 
-// holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a disjoint project, which the owner
-// answers instead of a replacement (SCENARIOS CH-62).
+// holderRefusal is refusal, or RefusedSerialHolder for another task's scope in a sideBySide project, which the
+// owner answers instead of a replacement (SCENARIOS CH-62, CH-93).
 func holderRefusal(p config.Project, refusal scope.Refusal) scope.Refusal {
-	if refusal == scope.RefusedOtherTask && disjoint(p) {
+	if refusal == scope.RefusedOtherTask && sideBySide(p) {
 		return scope.RefusedSerialHolder
 	}
 	return refusal
 }
 
-// disjoint is true for a serial project with serial_parallel disjoint.
-func disjoint(p config.Project) bool {
-	return p.Serial && p.SerialParallel == config.SerialParallelDisjoint
+// sideBySide is true for a serial project with serial_parallel disjoint or optimistic, whose tasks hold it together.
+func sideBySide(p config.Project) bool {
+	l := limits(p)
+	return l.Disjoint || l.Optimistic
 }
 
 // admit decides whether task may start; an unreadable store admits nothing (SCENARIOS CH-8).
@@ -318,20 +321,17 @@ func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.Ta
 	return model.ClassOf(t.State, held, false) != model.ClassParked, nil
 }
 
-// holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.
+// holdFixTask returns the startable fix task of an active ci hold that no stop hold blocks.
 func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || s.host.quotaSkips(t.ID) {
-			continue
-		}
 		fix, err := s.isHoldFix(ctx, p, t.ID)
 		if err != nil {
 			return model.Task{}, false, err
@@ -354,8 +354,7 @@ func laneSlots(p config.Project) int {
 	return cmp.Or(p.FixLaneSlots, model.DefaultFixLaneSlots)
 }
 
-// fixLaneTask returns the ready fix-lane task that no picker holds, no hold blocks and no other fix-lane task keeps
-// waiting.
+// fixLaneTask returns the startable fix-lane task that no hold blocks and no other fix-lane task keeps waiting.
 func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	v, err := s.host.view(ctx, p)
 	if err != nil {
@@ -365,9 +364,9 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 	if len(fixes) == 0 {
 		return model.Task{}, false, nil
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
@@ -375,7 +374,7 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.host.quotaSkips(t.ID) {
+		if !fixes[t.ID] {
 			continue
 		}
 		busy, err := laneBusy(ctx, t.ID)

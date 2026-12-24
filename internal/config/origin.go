@@ -81,6 +81,18 @@ func (c Config) settingOrigin(project, p string) string {
 	return c.orDefault(fileFanin, "/"+keyDefaults+p)
 }
 
+const ptrHost, ptrHosts = "/host", "/hosts"
+
+// hostKey points host and hosts at whichever of the two the project file has.
+func (c Config) hostKey(project, p string) string {
+	for _, pair := range [][2]string{{ptrHost, ptrHosts}, {ptrHosts, ptrHost}} {
+		if p == pair[0] && c.at(projectFile(project), p) == "" && c.at(projectFile(project), pair[1]) != "" {
+			return pair[1]
+		}
+	}
+	return p
+}
+
 // origin says where the value at path of the effective config e comes from.
 func (c Config) origin(e Effective, path []string) string {
 	last := path[len(path)-1]
@@ -88,7 +100,7 @@ func (c Config) origin(e Effective, path []string) string {
 	case keyProjectName:
 		return projectFile(e.Name)
 	case "settings":
-		return c.settingOrigin(e.Name, pointer("", path[1:]...))
+		return c.settingOrigin(e.Name, c.hostKey(e.Name, pointer("", path[1:]...)))
 	case "daemon":
 		switch {
 		case (path[1] == "owner_token" || path[1] == "queue_token" || path[1] == "owner_confirm_token") && last == secSet:

@@ -125,6 +125,8 @@ type Config struct {
 	Metrics      Metrics           // Metrics switches the Prometheus endpoint; it is off by default.
 	// Hosts are the remote hosts of hosts.yaml by name; local is not among them.
 	Hosts map[string]Host
+	// LocalLabels are the stated labels of this host.
+	LocalLabels []string
 	// Forges are the forges of forges.yaml by name.
 	Forges map[string]Forge
 	// WorkerKinds are the kinds of worker-kinds.yaml by name.
@@ -202,12 +204,19 @@ type Picker struct {
 
 // Project is one project file with the daemon and schema defaults applied.
 type Project struct {
-	Name     string `yaml:"-"`
-	Path     string `yaml:"path"`
-	Host     string `yaml:"host"`
-	Forge    string `yaml:"forge"`
-	Base     string `yaml:"base"`
-	Fallback string `yaml:"fallback,omitempty"`
+	Name string `yaml:"-"`
+	Path string `yaml:"path"`
+	// Host is the home, the first of Hosts; Load fills both from whichever key the file has.
+	Host  string   `yaml:"host"`
+	Hosts []string `yaml:"hosts,omitempty"`
+	// Needs are the labels every task needs of a host; NeedsRules add some by task label.
+	Needs      []string    `yaml:"needs,omitempty"`
+	NeedsRules []NeedsRule `yaml:"needs_rules,omitempty"`
+	// HostCheck is the shell command fanin doctor runs on each host to prove the project's toolchain.
+	HostCheck string `yaml:"host_check,omitempty"`
+	Forge     string `yaml:"forge"`
+	Base      string `yaml:"base"`
+	Fallback  string `yaml:"fallback,omitempty"`
 	// QuotaFallback are the kinds and models a run may move to when its own runway is too short, in order (QD-6).
 	QuotaFallback []QuotaCandidate `yaml:"quota_fallback,omitempty"`
 	WorkerKind    string           `yaml:"worker_kind"`
@@ -230,8 +239,9 @@ type Project struct {
 	ReturnSlots  int `yaml:"return_slots"`
 	// Serial runs one task at a time through its merge: an open PR or live run holds the project (CH-58).
 	Serial bool `yaml:"serial"`
-	// SerialParallel is off, disjoint or lanes: a serial project's task whose allowed_paths overlap no holder's takes a
-	// further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64).
+	// SerialParallel is off, disjoint, lanes or optimistic: a serial project's task whose allowed_paths overlap no
+	// holder's takes a further slot, up to max_parallel holders (CH-60); under lanes one task per lane holds it (CH-64);
+	// under optimistic any task takes a further slot (CH-91).
 	SerialParallel string `yaml:"serial_parallel"`
 	// Lanes are the lanes of serial_parallel lanes; the lane without paths is the default lane (CH-64, CH-67).
 	Lanes        []Lane `yaml:"lanes,omitempty"`
@@ -335,23 +345,6 @@ type Project struct {
 
 // ReviewCheckRender is the review check kind that attaches a CI artifact's screenshots (SCENARIOS OC-10).
 const ReviewCheckRender = "render"
-
-// VerifyStep is one step of a project's verify tier.
-type VerifyStep struct {
-	Name string `yaml:"name"`
-	Run  string `yaml:"run"`
-	// Heavy takes the host's verify lease for the step (SCENARIOS AW-19).
-	Heavy bool `yaml:"heavy,omitempty"`
-}
-
-// ReviewCheck is one review_checks entry of a project file; the schema fills its defaults.
-type ReviewCheck struct {
-	Kind     string `yaml:"kind"`
-	Artifact string `yaml:"artifact"`
-	Widths   []int  `yaml:"widths"`
-	MaxFiles int    `yaml:"max_files"`
-	MaxBytes int64  `yaml:"max_bytes"`
-}
 
 // Load reads the config directory dir, validates every file against its embedded schema and the references
 // between the files, and applies the defaults.

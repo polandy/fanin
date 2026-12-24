@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -168,8 +168,9 @@ and `git` on PATH in the integration tests.
 
 **RH-29**
 - `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, the protocol number, `fanin_path`, `workdir`,
-  `hc machine ls` or the tunnel, each with its fix.
-- Source: —. Test: —. Mark: CHANGES (new).
+  `hc machine ls`, the tunnel, a missing worker login or a missing mirror of a project that lists the host, each with
+  its fix. `fanind` keeps a tunnel to every listed host.
+- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
 
 **RH-30**
 - `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.
@@ -247,3 +248,25 @@ and `git` on PATH in the integration tests.
 - An `up` host whose build is not fanind's shows the note `other build <version>` in `snapshot.hosts` (`state_note`) and
   `fanin status`; a change of the note alone appends no `host_state` event.
 - Source: —. Test: `internal/hosthealth` `TestRH42NoteChangeAppendsNoEvent`; `internal/fleet` `TestRH42HostsCarryTheNote`; `internal/api` `TestHostLoad`; `cmd/fanin` `TestRH42StatusHostLines`. Mark: CHANGES (new).
+
+**RH-43**
+- A `fanin_push` with a body on a branch whose PR is open sets that body, and the title if given, on the PR through the
+  forge client (GitHub and Gitea), also when the head did not move, and answers `updated: true`. Without a body, or with
+  a title alone, the PR stays as it is. An unreadable PR or a refused update is an error naming the PR, never a success.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH43PushSetsTheTextOfTheReusedPR`, `TestRH43FailedTextUpdateIsAnError`; `internal/forge/github`, `internal/forge/gitea` `TestSetTextRH43`; `pkg/faninmcp` `TestRH37PushTool`, `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
+
+**RH-44**
+- The text update keeps every line fanind itself wrote into the live body: those the new body lacks lead it, each once.
+  All other text is replaced, and the trailers at the end of the new body stay its last paragraph.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH44TextUpdateKeepsFanindsLines`. Mark: CHANGES (new).
+
+**RH-45**
+- `fanin_push` reuses and changes only the PR whose head is the run's branch in the project's repository; a fork's PR
+  with the same branch name and every other PR stay untouched.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH45OnlyTheRunsOwnPRIsTouched`; `internal/forge/github`, `internal/forge/gitea` `TestListOpen`. Mark: CHANGES (new).
+
+**RH-46**
+- The tool description, the remote prompt note, the fix step of the worker prompt, the fix, review and hygiene nudges,
+  the description hint and the `done_pr` refusal of AW-66 tell the worker to correct the PR text with `gh pr edit` or a
+  `fanin_push` with the whole new body.
+- Source: owner task fanin-1658. Test: `internal/prompt` `TestRH46PromptsNameTheWayToCorrectThePRText`; `internal/sched` `TestRH46WorkersAreToldHowToCorrectThePRText`; `pkg/faninmcp` `TestRH37PushToolSchema`; `internal/report` `TestReportDescriptionAW66`. Mark: CHANGES (new).

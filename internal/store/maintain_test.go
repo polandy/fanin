@@ -60,14 +60,15 @@ func TestStoragePragmas(t *testing.T) {
 		}
 	})
 
-	t.Run("SQ-29_an_existing_database_keeps_mode_0_and_a_pass_vacuums_nothing", func(t *testing.T) {
+	t.Run("SQ-29_a_database_that_could_not_be_compacted_keeps_mode_0_and_a_pass_vacuums_nothing", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "old.db")
 		old := rawDB(t, path)
 		mustExec(t, old, "CREATE TABLE junk(b BLOB)")
 		if err := old.Close(); err != nil {
 			t.Fatal(err)
 		}
-		s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(5, 0, 0, 0))
+		s, err := Open(t.Context(), path, clock.NewManual(t0), WithMaintenanceLimits(5, 0, 0, 0),
+			WithFreeSpace(func(string) (uint64, error) { return 0, nil }))
 		if err != nil {
 			t.Fatal(err)
 		}

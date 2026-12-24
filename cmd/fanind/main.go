@@ -112,7 +112,7 @@ const RunsDir = runtail.RunsDirName
 
 // StateDir is the directory next to the store where the post-merge hooks run and the pre-go checks keep their
 // worktrees.
-const StateDir = "state"
+const StateDir = config.StateDirName
 
 // OCShimDir is the directory next to the store that holds the opencode launcher shim.
 const OCShimDir = "oc-bin"
@@ -316,8 +316,8 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).
 func newVerifier(cfg config.Source, reports *report.Service, st *store.Store, log *slog.Logger, d deps) (*verify.Service, error) {
 	return verify.New(verify.Deps{Config: cfg, Runs: reports, Runner: runnerOf(d), Hosts: hostRunners(cfg, runnerOf(d)), Clock: d.clock,
-		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), Log: log, Book: d.book, Temp: verifyTemp(runTempOf(cfg, d)),
-		Passed: verify.NewPassed(), Stop: d.verifyStop})
+		Leases: verify.NewLeases(), Tree: sched.WorktreeOf(st), OnHost: sched.OnTaskHost, Log: log, Book: d.book,
+		Temp: verifyTemp(runTempOf(cfg, d)), Passed: verify.NewPassed(), Stop: d.verifyStop})
 }
 
 // fanin names the projects with loop: fanin.

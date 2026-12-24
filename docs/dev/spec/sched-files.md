@@ -82,12 +82,14 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
+| `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
 
 ## Reactor
 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
+| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
@@ -170,6 +172,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `analysis_file.go` | Ends an analysis that reported a result file once fanind holds it | `analysis_file_test.go` |
 | `deliver.go` | Accepts a worker's push of its run and reads the worktree head | `deliver_test.go` |
 | `deliver_branch.go` | Delivers a fanin_push branch to origin and opens its PR | `deliver_branch_test.go` |
+| `deliver_text.go` | Sets the text a fanin_push gives on the open PR and keeps fanind's own lines | `deliver_text_test.go` |
 | `late_pr.go` | Takes a PR reported after its task moved to needs_owner | `loopfacts_test.go` |
 | `late_result.go` | Decides whether a late result is dropped, adopted or kept | `late_result_test.go` |
 | `nothing_subject.go` | Checks whether a nothing reason is off the task's subject | - |
@@ -313,6 +316,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |
 | `sweep_trees.go` | Removes worktree directories of done or canceled tasks | `sweep_trees_test.go` |
+| `task_host.go` | Answers which host a task and a worktree are on | `task_host_test.go` |
 | `sweep_wip.go` | Deletes the wip branches of ended tasks | `sweep_wip_test.go` |
 
 ## Learning

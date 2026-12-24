@@ -77,19 +77,32 @@ func (h *harness) renamed(table string) (restore func()) {
 }
 
 func TestUnreadableStoreOnTheLoop(t *testing.T) {
-	for _, table := range []string{"tasks", "runs", tableTimers, "leases", tableQuestions} {
-		t.Run("WD-8_an_unreadable_"+table+"_table_fails_the_reconcile_read", func(t *testing.T) {
-			h := newHarness(t, testConfig())
-			h.unchecked.Store(true)
-			h.withOwner() // the open questions are read only with an owner
+	const eventsQuery = "FROM events e WHERE e.seq IN ("
+	for _, c := range []struct {
+		name, match string
+		skip        int
+		want        string
+	}{
+		{"open_tasks", "FROM tasks WHERE state NOT IN", 0, readOpenTasks},
+		{"runs", "FROM runs WHERE task_id IN (", 0, "read the runs of 1 tasks"},
+		{"armed_timers", "FROM timers", 0, readArmed},
+		{"leases", "FROM leases", 0, "read the leases"},
+		{"open_questions", "FROM owner_questions", 0, "read the open questions"},
+		{"undriven_events", eventsQuery, 0, "read the undriven events"},
+		{"driven_events", eventsQuery, 1, "read the driven events"},
+	} {
+		t.Run("WD-8_a_failed_read_of_the_"+c.name+"_fails_the_reconcile_read", func(t *testing.T) {
+			h, q := queryFaulted(t, testConfig())
+			h.withOwner()
 			h.start()
 			h.startOwner("a1")
-			restore := h.renamed(table)
-			var err error
-			h.onLoop(func(ctx context.Context) { _, err = h.s.readProgress(ctx) })
-			restore()
-			if err == nil || !strings.Contains(err.Error(), "sched: reconcile: read the") {
-				t.Errorf("readProgress = %v, want a reconcile read error", err)
+			err := h.failedOn(q, c.match, c.skip, func(ctx context.Context) error {
+				h.s.undriven.loaded = false // the events are read once per start
+				_, err := h.s.readProgress(ctx)
+				return err
+			})
+			if !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), "sched: reconcile: "+c.want) {
+				t.Errorf("readProgress = %v, want the store fault under %q", err, c.want)
 			}
 		})
 	}

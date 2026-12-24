@@ -73,3 +73,19 @@ func TestControlPathFollowsTheHostKeyRH3(t *testing.T) {
 		}
 	}
 }
+
+// see SCENARIOS RH-29: every listed worker host gets a tunnel, which fanin doctor probes through.
+func TestRH29TunnelHostsCoverEveryListedHost(t *testing.T) {
+	cfg := config.Config{
+		Hosts: map[string]config.Host{
+			"w1": {Name: "w1", Address: "w1.example.org", TunnelPort: 7421},
+			"w2": {Name: "w2", Address: "w2.example.org", TunnelPort: 7422},
+		},
+		Projects: []config.Project{{Name: "a", Loop: config.LoopFanin, Host: config.HostLocal,
+			Hosts: []string{config.HostLocal, "w2", "w1"}}},
+	}
+	want := []hosttunnel.Host{{Name: "w1", Address: "w1.example.org", Port: 7421}, {Name: "w2", Address: "w2.example.org", Port: 7422}}
+	if d := cmp.Diff(want, tunnelHosts(cfg)); d != "" {
+		t.Fatalf("tunnel hosts (-want +got):\n%s", d)
+	}
+}

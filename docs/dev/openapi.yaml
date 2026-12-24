@@ -3431,8 +3431,9 @@ paths:
         The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer.
         A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own,
         or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not
-        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success
-        (SCENARIOS RH-35 to RH-37).
+        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success.
+        A body is also set on the run's PR that is already open, with the title if given, and answers updated true
+        (SCENARIOS RH-35 to RH-37, RH-43).
       operationId: post_runs_id_push
       x-fanin-auth: run
       security:
@@ -3462,12 +3463,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pushed, pr, url, opened]
+                required: [pushed, pr, url, opened, updated]
                 properties:
                   pushed: {type: string}
                   pr: {type: integer}
                   url: {type: string}
                   opened: {type: boolean}
+                  updated: {type: boolean}
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -5078,7 +5080,7 @@ components:
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
         serial_parallel:
           type: string
-          description: 'SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).'
+          description: 'SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).'
         models:
           type: array
           items:

@@ -32,7 +32,7 @@
 - Source: `docs/user/operation.md`. Test: `cmd/fanin/store_readonly_test.go`. Mark: CHANGES (new).
 
 **SQ-7**
-- Every `store.Open` call under `cmd/fanin` passes `store.ReadOnly()`; fanind is the only caller that migrates.
+- Every `store.Open` call under `cmd/fanin` and `internal/doctor` passes `store.ReadOnly()`; fanind is the only caller that migrates.
 - Source: `docs/dev/spec/store.md`. Test: `cmd/fanin/store_readonly_test.go`. Mark: CHANGES (new).
 
 **SQ-8**
@@ -132,7 +132,8 @@
   commits; `fanin_events_suppressed_total{type}` counts the drops. Each task has its own budget, and the window
   slides on the injected clock.
 - Source: owner task fanin-735 (2026-12-07). Test: `internal/store/eventbudget_test.go`,
-  `internal/metrics/metrics_test.go`. Mark: CHANGES (new).
+  `internal/metrics/metrics_test.go`, `internal/sched/drained_test.go` (a test's dropped marker fails it).
+  Mark: CHANGES (new).
 
 **SQ-23**
 - Then: an observation over the budget appends one `event_suppressed` per (type, task) and window, with attrs
@@ -177,8 +178,8 @@
 **SQ-29**
 - Given: a database file that does not exist yet, and one that exists from an older build.
 - Then: the new file is created with `auto_vacuum = INCREMENTAL`, and the writer sets `journal_size_limit` to
-  `store.JournalSizeLimit` (64 MB). An existing file keeps mode 0 until the owner runs a `VACUUM`; a pass vacuums
-  nothing in it.
+  `store.JournalSizeLimit` (64 MB). An older file that could not be compacted (SQ-54) keeps mode 0; a pass
+  vacuums nothing in it.
 - Source: owner task fanin-738 (2026-12-08). Test: `internal/store/maintain_test.go`. Mark: CHANGES (new).
 
 **SQ-30**
@@ -272,7 +273,7 @@
   live run (a state that is not terminal) whose run directory exists into its `tail.txt`; a run without a directory
   is skipped and none is created. The tails of ended runs go with the column. A run directory that cannot be written
   fails the open with the run and the fix named, and the schema stays at the old version. The store writes no file
-  itself: `store.WithTailKeeper` (fanind and `fanin doctor` pass `runtail.Keeper`) does; an open without one fails
+  itself: `store.WithTailKeeper` (fanind passes `runtail.Keeper`) does; an open without one fails
   with `ErrNoTailKeeper` while a live run holds a tail and migrates when none does.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/store/runtail_test.go`. Mark: NEW.
 
@@ -337,7 +338,8 @@
   silent too, and the drop still counts in `SuppressedCounts`. A change count that cannot be read rolls the
   transition back and is returned.
 - Source: owner task fanin-1571 (2026-12-23), `docs/dev/spec/store.md` (Feed for the API). Test:
-  `internal/store/idlecommit_test.go`. Mark: NEW.
+  `internal/store/idlecommit_test.go`, `internal/sched/drained_test.go` (the harness wakes the loop past the budget).
+  Mark: NEW.
 
 **SQ-51**
 - Given: a ci hold that names a working fix task and an expedited fix-lane task that is ready but has no lane slot.
@@ -357,3 +359,29 @@
   open PRs off the loop makes its own read.
 - Source: owner task fanin-1573 (2026-12-23), `docs/dev/spec/sched-reactor.md` (step loop). Test:
   `internal/sched/read_once_test.go`. Mark: NEW.
+
+**SQ-53**
+- Given: a store before migration 0122 whose tasks hold runs of equal `queue_waiting` events.
+- Then: the migration deletes an event whose kind and text equal the task's `queue_waiting` event before it. Every
+  change, the newest one per task with its time, other event types and other tasks stay. The task facts, `project_latest`
+  and the next seq are as before; `event_run_ids` loses the rows of the deleted events. A failure rolls all of it back.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Retention). Test:
+  `internal/store/queue_wait_coalesce_test.go`. Mark: NEW.
+
+**SQ-54**
+- Given: a store file with `auto_vacuum` mode 0, opened for writing.
+- Then: `Open` compacts it once into incremental mode: the file is smaller, every row and the rowid order stay, and one
+  line `store: compacted` is logged. The next open, an incremental file and a read-only open do nothing.
+- Too little free space or an unreadable probe logs `store: compaction skipped`, a failed statement `store: compaction
+  failed`; the store opens in mode 0. A canceled context is an error.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Database). Test: `internal/store/compact_test.go`.
+  Mark: NEW.
+
+**SQ-55**
+- Given: a store with pending migrations and `auto_vacuum` mode 0, as the new `fanin doctor` finds it before a deploy
+  restarts `fanind`.
+- Then: doctor opens it read-only and leaves the file, its schema version and its rows as they are, writes no backup and
+  compacts nothing. The `store` row is a `warn` naming both versions, `store-events` and `store-archive` are a `skip`,
+  and no row fails. A newer schema and a damaged file stay a FAIL.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Migrations). Test: `internal/doctor/doctor_test.go`.
+  Mark: NEW.

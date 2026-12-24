@@ -28,8 +28,11 @@ tags C-STORE and C-LOCK.
   speed). A new per-step read with an `ORDER BY` gets such an index and joins `TestOrderedReads`, which covers the
   per-step event reads on the lean rows too (see Event rows).
 - The writer sets `journal_size_limit` to `store.JournalSizeLimit` (64 MB), so a checkpoint that completes cuts the
-  WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an existing file keeps mode 0
-  until the owner runs a `VACUUM` once (SQ-29). `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
+  WAL file back. A database created by this build gets `auto_vacuum = INCREMENTAL`; an older file (mode 0) is
+  rewritten into it once, as the last step of a writable `Open` (`compactOnce`: checkpoint, `VACUUM`, checkpoint; SQ-54). It
+  needs `CompactSpaceFactor` (2) times the file size plus `BackupMarginBytes` free; too little space, an unreadable
+  probe or a failed statement is a warning, the file stays in mode 0 and the next start tries again.
+  `Store.AutoVacuum` reports the mode, `fanin doctor` shows it (SQ-33).
 - Times are stored as Unix nanoseconds in UTC; `0` means unset. They come from the injected `clock.Clock`, never
   from the wall clock.
 
@@ -44,8 +47,9 @@ tags C-STORE and C-LOCK.
 - Only `fanind` migrates. `store.ReadOnly()` opens SQLite with `mode=ro` and `query_only`, never runs the migration
   step and wants the stored version to equal the build's latest migration; an older or a newer schema returns
   `store.ErrSchemaMismatch` with both versions and the fix (SQ-2 to SQ-5). Every `store.Open` under `cmd/fanin`
-  passes it (SQ-6, SQ-7), so a newer CLI never migrates the database of an older running `fanind`. A write through
-  such a store fails with SQLite's read-only error.
+  and `internal/doctor` passes it (SQ-6, SQ-7), so a newer CLI never migrates the database of an older running `fanind`. A write through
+  such a store fails with SQLite's read-only error. An older schema is `store.ErrSchemaOlder`, an `ErrSchemaMismatch`:
+  `fanin doctor` warns about it, because a deploy runs the new doctor before the restart (SQ-55).
 - Two files with the same number fail `Open` and the CI test `TestMigrationsAreSequential`, naming both: parallel PRs pick the same next number without a git conflict, so renumber the later one after merging `origin/main`.
 - A migration is never edited after it shipped; a change is a new file.
 - Before a migrating `Open` applies pending migrations from version N > 0 to M, it writes
@@ -77,7 +81,7 @@ tags C-STORE and C-LOCK.
 
 | Table | Key | Holds |
 |---|---|---|
-| `tasks` | `id` | `model.Task`; `lane` (0104, CH-64 to CH-66) is the task's lane in a `serial_parallel: lanes` project, empty elsewhere: `Tx.CreateTask` writes it apart from the insert and `Tx.SetTaskLane` re-sets it; `Store.Task`, `ProjectTasks` and `OpenTasks` read it after `taskColumns` (`laneColumns`), while `readTask` in a transition leaves it out, so a store at an older schema still reads its tasks there (`Tx.TaskLane` reads it alone); `start_now` (0100, CH-63) is 1 while the owner's start now stands: `Tx.SetTaskStartNow` sets it, any state change but to `queued` clears it, and `Store.StartNowTasks` reads it apart from `taskColumns` (as `phase`), so a store at an older schema still reads its tasks; `phase` (0098, RP-45 to RP-50) is the task's `model.TaskPhase`, empty until the scheduler's first start backfills it; a write whose change of it the transition table does not list fails with `model.ErrPhaseTransition`, and `Store.TaskPhases` reads it with the state for the restart (see [model](model.md#task-phases)); `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
+| `tasks` | `id` | `model.Task`; `host` (0121, LD-14) is the host the task keeps ([kept host](kept-host.md#the-kept-host)), `local` written out, empty while none is chosen: `Tx.PlaceTask` sets it, releasing the last open `worktree` and `local_branch` row clears it, every read but `readTask` in a transition has it; `lane` (0104, CH-64 to CH-66) is the task's lane in a `serial_parallel: lanes` project, empty elsewhere: `Tx.CreateTask` writes it apart from the insert and `Tx.SetTaskLane` re-sets it; `Store.Task`, `ProjectTasks` and `OpenTasks` read it after `taskColumns` (`currentColumns`), while `readTask` in a transition leaves it out, so a store at an older schema still reads its tasks there (`Tx.TaskLane` reads it alone); `start_now` (0100, CH-63) is 1 while the owner's start now stands: `Tx.SetTaskStartNow` sets it, any state change but to `queued` clears it, and `Store.StartNowTasks` reads it apart from `taskColumns` (as `phase`), so a store at an older schema still reads its tasks; `phase` (0098, RP-45 to RP-50) is the task's `model.TaskPhase`, empty until the scheduler's first start backfills it; a write whose change of it the transition table does not list fails with `model.ErrPhaseTransition`, and `Store.TaskPhases` reads it with the state for the restart (see [model](model.md#task-phases)); `after_ids` is a JSON array, `worker_kind` (0003) the owner's worker kind or empty; `revision` (0008) counts the row's writes; `branch` and `pr` (0010) are the branch and PR the task continues, empty and 0 for none; `priority` (0014) is `high` or `normal` (CH-6); `labels` (JSON array) and `upgrade` (0024) feed the model rules, `chosen_model` and `model_rule` (0024) are the model a run started with and the rule that chose it (MC-5) |
 | `queue_revisions` | `project` | `revision` (0079) of the project's queue: triggers on `tasks` bump it on an insert or delete of a queued or paused task and on a change of `state`, `rank`, `priority`, `fix_lane`, `after_ids` or `project` of a task that is or was queued or paused, whatever code wrote it; a project without a row is at 0. `QueueRevision` reads it, `Tx.QueueOrder` lists the queued and paused tasks by rank (SCENARIOS OA-61) |
 | `runs` | `id`, unique (`task_id`, `number`) | `model.Run` with its budget columns; `result` is the JSON report or empty; host, agent, workspace, tab and pane (0004, `Tx.SetRunWorker`); `context_pct`, the ladder counts `footer_waits`, `continue_nudges`, `secure_nudges`, the `hint` and `hint_is_prompt` (0086; the `hint` is empty and the flag set when it equals the task's prompt, SQ-40); the pane `tail` (0005) was dropped by 0090 (SQ-43), the tail is the file `tail.txt` of the run directory (SQ-41); `seen_input`, `seen_output`, the last counted status-line snapshot (0006); `runtime`, the terminal runtime the run started in, empty for herdr (0020, HC-17); `billable_tokens`, `compactions`, `compacting` (0028, AW-37, AW-38); the `hint` is capped at `model.RunHintCap` (SQ-34, see Retention); the run facts (0071, RP-32): `result_seq` and `state_seq` (its newest `result_reported` and `run_state`), `progress` (its newest `progress` detail), `verify_outcome` (its newest verify note's outcome, AW-56), written by `Tx.AppendEvent`; `late_seq` and `late_decided_seq` (0096, OA-89): the newest late result event and decision of the run |
 | `run_progress` | `run_id` | the progress record of a run (0091, OB-15): `at` and `note` of its newest note, `verify_step`, `verify_failed_step` and `verify_outcome` (the fold of its verify notes, like the task's), `notes` (every note counted) and `recent` (JSON: the newest `ProgressNotesKept` notes with their time); `Tx.NoteProgress` upserts it and folds a verify note into the task's `task_loop` verify facts, appending no event, so `Store.Quiet` may write it. It is not pruned: one small row per run |
@@ -362,7 +366,10 @@ A restart opens the same file and reads:
 
 The store keeps everything but telemetry, old events and archived tasks. Lifted holds and answered questions of a live
 task are never deleted or rewritten. Events are deleted only by `PruneEvents` below the stats watermark (SF-17) and by
-the archive pass below, which the daily retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38). The pass deletes the events of a `done` or
+the archive pass below, which the daily retention pass calls ([ADR-0025](../adr/0025-event-retention.md), OB-38), and once by
+migration 0122: of the `queue_waiting` rows of a task it deletes each one that repeats the kind and text of the one before
+it, except the task's newest (SQ-53). The task facts stay the same. A store from before 0105 keeps its repeats, because its
+events are copied after the migrations. The daily pass deletes the events of a `done` or
 `canceled` task that finished more than `event_retention` ago (default 90 days, `0s` turns it off), and events
 without a task after the shorter of `event_retention` and `model.DaemonEventRetention` (30 days). It keeps
 `capacity_changed` and the newest daemon event of each project and type. A task goes whole: all of its events lie
@@ -495,8 +502,8 @@ goes on from there. The red-CI reason comes from an ordered default table of
 check-name fragments in `model.ClassifyCI`; a project-config override is a later step.
 
 The derived stats layer has its own limits (SCENARIOS SF-15, SF-16): `task_facts` and `run_facts` 400 days,
-`stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` is the
-only event deletion allowed, and never past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
+`stats_hourly` and `slot_hourly` 90 days, then folded into `stats_daily`, which is kept. `Store.PruneEvents` never
+deletes past the stats watermark (SF-17); see `spec/stats.md` and Retention above.
 
 A stats update reads the slot horizon (`stats_state.slot_horizon`, the latest event time) from its watermark on:
 the stored value covers the events up to `last_seq`, and the update takes the larger of it and the latest `at` of the

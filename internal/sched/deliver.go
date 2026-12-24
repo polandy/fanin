@@ -50,7 +50,7 @@ type PushGuard interface {
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
-// push opens the PR with (empty takes the defaults).
+// push opens the PR with (empty takes the defaults) and a later one sets on it (an empty Body leaves it).
 type PushRequest struct {
 	Project config.Project
 	Task    model.Task
@@ -122,6 +122,7 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: project %q of task %q is not configured; report blocked "+
 			"env_broken", faninmcp.ErrPushRefused, task.Project, task.ID)
 	}
+	proj = OnTaskHost(proj, task)
 	if run.Branch == "" && !isRemote(proj) {
 		if run.Branch, err = p.register(ctx, proj, task, run, in.Branch); err != nil {
 			return faninmcp.PushAnswer{}, err

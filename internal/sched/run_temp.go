@@ -25,6 +25,7 @@ const (
 	tempRemoveFailed = "sched: cannot remove the temp directory of an ended run, the next sweep tries again"
 	tempLeftAlone    = "sched: left alone below the run temp root: no run directory of fanin"
 	tempListFailed   = "sched: cannot list the run temp directories, the next sweep tries again"
+	tempHostsFailed  = "sched: cannot read the hosts the tasks keep, the next sweep tries again"
 	tempUndecided    = "sched: cannot tell whether a run still needs its temp directory, it stays"
 )
 
@@ -89,18 +90,25 @@ func (s *Scheduler) cleanTemp(ctx context.Context) {
 	s.removeEndedTemp(ctx)
 }
 
-// tempHosts are the hosts of the scheduled projects, this one always among them.
-func (s *Scheduler) tempHosts() []string {
+// tempHosts are the hosts of the scheduled projects and those a task keeps, this one always among them.
+func (s *Scheduler) tempHosts(ctx context.Context) []string {
 	hosts := map[string]bool{config.HostLocal: true}
 	for _, p := range s.projects {
 		hosts[cmp.Or(p.Host, config.HostLocal)] = true
+	}
+	kept, err := s.d.Store.TaskHosts(ctx)
+	if err != nil {
+		s.d.Log.WarnContext(ctx, tempHostsFailed, "err", err)
+	}
+	for _, h := range kept {
+		hosts[h] = true
 	}
 	return slices.Sorted(maps.Keys(hosts))
 }
 
 func (s *Scheduler) sweepTemp(ctx context.Context) {
 	s.temp.busy = true
-	hosts := s.tempHosts()
+	hosts := s.tempHosts(ctx)
 	s.goCounted(ctx, s.d.Log, func(ctx context.Context) {
 		found := map[string][]runtmp.Entry{}
 		for _, host := range hosts {
