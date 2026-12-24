@@ -72,3 +72,23 @@ func TestRH28ChangeAppendsOneHostStateEvent(t *testing.T) {
 		t.Error("an unknown state was recorded")
 	}
 }
+
+func TestLD5EveryListedHostIsAskedForItsProjectsDisks(t *testing.T) {
+	cfg := config.Config{
+		Hosts: map[string]config.Host{
+			"a": {Name: "a", Address: "a.example.org", Workdir: "/srv/work-a", TunnelPort: 7421},
+			"b": {Name: "b", Address: "b.example.org", Workdir: "/srv/work-b", TunnelPort: 7422},
+		},
+		Projects: []config.Project{
+			{Name: "p", Loop: config.LoopFanin, Host: "a", Hosts: []string{"a", "b"}, Path: "/srv/clones/p"},
+		},
+	}
+	got := map[string][]string{}
+	for _, h := range healthHosts(cfg) {
+		got[h.Name] = h.Disks
+	}
+	want := map[string][]string{"a": {"/srv/clones", "/srv/work-a"}, "b": {"/srv/clones", "/srv/work-b"}}
+	if d := cmp.Diff(want, got); d != "" {
+		t.Errorf("disks (-want +got):\n%s", d)
+	}
+}
