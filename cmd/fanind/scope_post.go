@@ -21,21 +21,32 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 	if err != nil {
 		return scope.Verdict{}, err
 	}
+	facts, err := f.scopeFacts(ctx, p, task)
+	if err != nil {
+		return scope.Verdict{}, err
+	}
+	return scope.PostFor(ctx, client, repo, pr, head, facts)
+}
+
+// scopeFacts are what the scope of task is judged by; the files are those of the clone here, whatever host p is bound
+// to, or of origin's base where the home is remote.
+func (f *forges) scopeFacts(ctx context.Context, p config.Project, task model.Task) (scope.Facts, error) {
 	var guard []string
 	if p.Quality != nil {
 		guard = p.Quality.GuardPaths
 	}
+	home := f.home(p)
 	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt, Guard: guard, Shared: p.ScopeSharedPaths,
-		Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(p.Path, path)) },
-		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(p.Path, dir)) }}
-	if isRemote(f.home(p)) {
+		Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(home.Path, path)) },
+		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(home.Path, dir)) }}
+	if isRemote(home) {
 		dir, err := f.originDir(p)
 		if err != nil {
-			return scope.Verdict{}, err
+			return scope.Facts{}, err
 		}
 		base := baseTree{runner: f.runner, dir: dir, ref: "refs/remotes/origin/" + p.Base}
 		facts.Read = func(path string) ([]byte, error) { return base.Read(ctx, path) }
 		facts.List = func(dir string) ([]string, error) { return base.List(ctx, dir) }
 	}
-	return scope.PostFor(ctx, client, repo, pr, head, facts)
+	return facts, nil
 }

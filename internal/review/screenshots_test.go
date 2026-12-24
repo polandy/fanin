@@ -367,7 +367,7 @@ func TestReviewScreenshotCheckOC53(t *testing.T) {
 		"red":     {{Name: checkName, State: forge.CheckFailure, UpdatedAt: start}},
 		"missing": {{Name: "ci", State: forge.CheckSuccess, UpdatedAt: start}},
 	} {
-		t.Run("OC-53_"+name+"_check_keeps_the_blocker", func(t *testing.T) {
+		t.Run("OC-53_"+name+"_check_keeps_the_finding", func(t *testing.T) {
 			r := setup(t, ci)
 			if _, err := r.review(); err != nil {
 				t.Fatalf("Review: %v", err)
@@ -375,7 +375,7 @@ func TestReviewScreenshotCheckOC53(t *testing.T) {
 			r.rr.Done()
 			prompt := promptOf(t, r.rr, 0)
 			if !strings.Contains(prompt, finding) || strings.Contains(prompt, "is success on head") {
-				t.Errorf("prompt does not keep the blocker:\n%s", prompt)
+				t.Errorf("prompt does not keep the finding:\n%s", prompt)
 			}
 		})
 	}

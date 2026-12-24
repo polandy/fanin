@@ -90,11 +90,13 @@ func (s *Scheduler) cleanTemp(ctx context.Context) {
 	s.removeEndedTemp(ctx)
 }
 
-// tempHosts are the hosts of the scheduled projects and those a task keeps, this one always among them.
+// tempHosts are the hosts the scheduled projects list and those a task keeps, this one always among them.
 func (s *Scheduler) tempHosts(ctx context.Context) []string {
 	hosts := map[string]bool{config.HostLocal: true}
 	for _, p := range s.projects {
-		hosts[cmp.Or(p.Host, config.HostLocal)] = true
+		for _, h := range p.HostNames() {
+			hosts[h] = true
+		}
 	}
 	kept, err := s.d.Store.TaskHosts(ctx)
 	if err != nil {

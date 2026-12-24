@@ -153,8 +153,9 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
   measure and the count of waiting tasks; load from outside fanin does not clear by waiting.
 - **Tie-break (step 2).** Among the allowed hosts with room: the lowest charged load per core; within 0.1 the fewest
   live workers; then the order of the project's list, so the first host stays the home with the warm caches.
-- **With `off`.** No load is read and nothing is judged: a start takes the first allowed host of the list, which for
-  a project with one host is that host. The filters of section 4 (labels, `host_check`, `up`, the kept host) hold in
+- **With `off`.** No load is read and nothing is judged: a start takes the allowed host of the list with the fewest
+  live workers for its cores, on a tie the first ([the spread](../spec/placement.md#the-spread), built); for
+  a project with one host that is this host. The filters of section 4 (labels, `host_check`, `up`, the kept host) hold in
   every mode; `os` and `arch` come from the probe in every mode too.
 - **Restart.** Readings and charges are in memory. After a restart every host is `unknown` until its first reading,
   and the unsettled starts are read again from the runs younger than 3 min.
@@ -310,14 +311,13 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 **LD-12** (step 2)
 - Given: a project with `hosts: [a, b]`, A full, B with room.
 - Then: the task starts on B; its worktree, run files and mirror feed use B's runner; the task and the run store B.
-  Both hosts have had a tunnel, a probe and a run-file host since fanind's start. With A not `up` the project still
-  starts on B. With `off` and both `up` it starts on A, whatever the load.
-- Given: a second task of the project on A, with the same `path` and `worktree_dir`.
-- Then: git, guard, push, skills and removal of each task reach only its own host.
+- The wiring of every listed host, the start on B while A is not `up` and the spread with `off` have
+  [moved](../scenarios/LD-load-placement.md). Still to test: the choice by load.
 
 **LD-13** (step 2)
 - Given: both at 0.3 per core; then A at 0.3 and B at 0.6.
 - Then: the task goes to A both times (the list order on a near tie, the lower load otherwise).
+- The tie-break by live workers and list order has [moved](../scenarios/LD-load-placement.md).
 
 **LD-14** (step 2)
 - Given: a task that ran on B, parked with its worktree there, is resumed while B is full or unreachable and A idle.
@@ -346,6 +346,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   `host_check`, not `up`, no mirror), the task is skipped the same way in `off` and `observe` too, and the ready
   task behind it starts in the same pass. With `observe` and every host `up` but full, it
   starts on the one with the lowest charged load and the would-hold is recorded.
+- The skip with `off` (not `up`, no mirror) has [moved](../scenarios/LD-load-placement.md).
 
 **LD-18**
 - The order has [moved](../scenarios/LD-load-placement.md).

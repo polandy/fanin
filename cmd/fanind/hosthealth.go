@@ -31,7 +31,7 @@ func hostDisks(cfg config.Config, host string) []string {
 		if !slices.Contains(p.RemoteHosts(), host) {
 			continue
 		}
-		disks = append(disks, path.Dir(p.TreeRoot()))
+		disks = append(disks, path.Dir(p.OnHost(host).TreeRoot()))
 	}
 	slices.Sort(disks)
 	return slices.Compact(disks)
