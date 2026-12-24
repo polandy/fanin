@@ -217,6 +217,11 @@ log; the rate alarm told the owner but nothing stopped the writer.
 `Tx.Run`, `Tx.LatestRun` (the task's run with the highest number) and `Tx.Task` read inside the transaction, so a
 check and the write it guards see the same rows. `ArmTimer` and `DisarmTimer` write no event; they ride in the transaction of the state change they belong to.
 
+`Tx.OpenWaits(ctx)` reads the waits of all projects as a `model.WaitGraph` (SCENARIOS XP-22b to XP-22d): the `after_ids`
+of every task that is not in a terminal state and has a wait, and `superseded_by` of every failed or canceled task in
+`tasks` and `task_tombstones`. A malformed `after_ids` is `ErrCorrupt` with the task's ID and no graph. It exists on
+`Tx` only, so a cycle check and the wait it allows are one transaction; see [cross-project](cross-project.md#cycles).
+
 ## Event rows
 
 An event row stores its repeating strings once (migration 0105, SCENARIOS SQ-45). `type_id` and `project_id` point at
