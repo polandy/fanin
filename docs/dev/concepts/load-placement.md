@@ -41,6 +41,10 @@ Checked on `origin/main`:
 | 10 | Platform needs | Host labels (`os:`, `arch:` from the probe, more in `hosts.yaml`) matched against task labels by a project rule | A host name on the task: the queue should not know host names |
 | 11 | Paths on several hosts | The same `path` and `worktree_dir` on every allowed host | A per-host path map: add it when a real setup needs it |
 | 12 | ADR | One, with the first code PR: own probe against Prometheus | None: decision 2 is a real tradeoff |
+| 13 | Order between projects (decided, owner 2026-12-24) | A project has a `rank`, `top` or `normal` (default). On a host's free slot: fix lane, then top-ranked projects, then the rest; one rank shares by longest waiting | Priority across projects (the first draft): a `high` task of any project went before all ordinary work, so `high` meant two things |
+
+Decision 13 is the owner's; the others are recommendations. First assignment: honeycomb and fanin are `top`, every
+other project is `normal`.
 
 ## 1. Two steps
 
@@ -113,11 +117,19 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
   allowed only while the charge that includes it stays under the limit: `(load1 + 2 x (unsettled + 1)) / cores < 1.0`.
   An idle 16-core host with enough memory takes 7 starts in one pass and then waits; without the
   charge every project would see the same idle host and all would start there.
-- **One order per host.** When several projects wait for one host, the next start goes to the fix lane, then `high`,
-  then the task that waited longest, across projects. Inside a project the pick order is unchanged.
+- **One order per host.** When several projects wait for one host's free slot, the next start goes to the fix lane,
+  then to the top-ranked projects, then to the others.
+- **Rank.** A project file has `rank: top | normal`, default `normal`; any other value is a load error. Each project
+  offers the one task its own pick order puts first, so inside a project `high`, `normal` and `low` stay as they
+  are. Among the projects of one rank the slot goes to the offered task that has waited longest. Rank reserves
+  nothing: when no top-ranked task can start (none ready, the project at its `max_parallel`, an active PR, a quota
+  wait, no allowed host), a normal project gets the slot. Rank only orders waiters, so it acts in `enforce` and
+  changes nothing in `off`; it passes no hold and ends no worker. Two consequences: a `high` task of a normal
+  project waits behind an ordinary task of a top project, and a top backlog that never empties keeps the normal
+  projects waiting on a full host; the 30-minute note then names them.
 - **Priority.** A fix-lane task, a `high` task and the owner's start now prefer a host with room. When no allowed
   host has room they pass the soft holds, one per host and settling time, and never a hard limit (start now keeps
-  its own rule and passes `max_workers` too, CH-63). A nudge to a live worker starts nothing and is never held. A
+  its own rule and passes `max_workers` too, CH-63). These passes belong to the task, whatever its project's rank. A nudge to a live worker starts nothing and is never held. A
   handover's fresh run replaces a worker on the same host and passes the soft holds.
 - **No silent wait.** A load wait is a planned wait like the quota wait: no state change, no run, no stalled-loop
   question. When a host has been full for 30 min with a task waiting, the owner gets one note naming the host, the
@@ -144,6 +156,7 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 hosts:
   a: {address: host-a, max_workers: 6, labels: [gpu]}
 # projects/alpha.yaml
+rank: top                # step 1; default normal
 hosts: [a, b]            # replaces host; "host: a" stays valid and means [a]
 host_check: "go version && golangci-lint version"
 # fanin.yaml
@@ -160,8 +173,10 @@ One wait reason, `host_full`, in the words "full" and "has room", always with th
   - `task t12 waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves.`
   - `task t12 waits: it needs macos, only host B has it, and host B is full (6 of 6 workers).`
   - `task t12 waits: host A has given no load reading for 2 min.`
+  - `task t12 waits: host A is full (6 of 6 workers). 2 tasks of top-ranked projects start before it.`
 - **`fanin status`**, one line per host: `host A  full  load 3.1 per core  memory 12 %  disk 40 GiB  workers 6 of 6
-  holds 4 tasks since 14:02`. In `observe` mode: `would hold 4 tasks`.
+  holds 4 tasks since 14:02`. In `observe` mode: `would hold 4 tasks`. A project's line and the Projects view show
+  `top` next to a top-ranked project; `normal` is not shown.
 - **Hosts view**: a chip per host (Has room, Full, Settling, No reading, Unreachable), the four numbers each next to
   its limit, the sentence "Full: load 3.1 per core, limit 1.0", "Holds 4 tasks since 14:02" with the tasks linked, and
   the age of the reading. The queue shows the chip `host A full` on a waiting task.
@@ -191,8 +206,8 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 **LD-4**
 - Given: an idle 16-core host and 10 ready tasks in three projects placed there.
 - Then: 7 start in the first pass and 3 wait with `host_full`; with the clock moved 3 min and an idle reading, the
-  rest start. The first to start is the fix-lane task, then the `high` one, then the longest waiter, whatever the
-  order of the projects.
+  rest start. The first to start is the fix-lane task, then the tasks of the top-ranked project, then the others by
+  longest waiting, whatever the order of the project files.
 
 **LD-5**
 - Given: a reading without `memory_available`, one that is not the JSON reading, or one older than 90 s.
@@ -253,6 +268,19 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 - Given: every allowed host is full or not `up`.
 - Then: the task waits with one reason per host; no stuck budget is spent and no run row is written.
 
+**LD-18**
+- Given: host A with one free slot; ready tasks in project P (`rank: top`, waiting 1 min, priority `low`) and in
+  projects Q and R (no `rank`, waiting 10 and 5 min, Q's task `high`); then a fix-lane task in R as well.
+- Then: P's task starts first; on the next free slots Q's, then R's. With the fix-lane task present it starts
+  before P's. A `rank` other than `top` or `normal` fails the config load, naming the project, the value and the fix.
+
+**LD-19**
+- Given: two top-ranked projects P1 and P2 and a normal project Q on host A; P1 holds a `high` task waiting 1 min
+  and a `normal` one waiting 9 min, P2 a task waiting 5 min; then both P1 and P2 at their `max_parallel`.
+- Then: P1's `high` task is P1's offer and P2's task starts first (5 min against 1 min). With both top projects at
+  their `max_parallel`, Q's task takes the free slot at once and `fanin why` on a waiting top task names
+  `slots_busy`, not the host.
+
 ## 7. Tasks
 
 Each is one PR and ships its part of the spec (`docs/dev/spec/placement.md`), its scenarios and the user docs.
@@ -261,10 +289,10 @@ Tasks 1 to 5 are step 1.
 | # | PR | Builds | Model | Allowed paths | Needs |
 |---|---|---|---|---|---|
 | 1 | `feat(hostload)`: the reading | `internal/hostload`: the reading, the Linux and macOS readers from fixtures; `fanin host-probe` prints `load`; the ADR. LD-5 (parsing), LD-11 | sonnet | `internal/hostload/**`, `cmd/fanin/cmd_hostprobe*.go`, `cmd/fanin/testdata/**`, `docs/dev/adr/**`, `docs/dev/spec/placement.md`, `docs/dev/scenarios/**`, `docs/dev/scenarios.md` | fanin-1608 for the probe command; the readers do not |
-| 2 | `feat(hostload)`: the judge | The pure function: thresholds as constants, hysteresis, the charge, hard and soft, the order of waiters. LD-3, the arithmetic of LD-4 and LD-6 | opus | `internal/hostload/**`, `internal/model/**`, `docs/dev/spec/placement.md`, `docs/dev/scenarios/**` | 1 |
-| 3 | `feat(fanind)`: readings, `observe` | The probe loop keeps the readings (in process for `local`); `placement.load` and `hosts.<name>.max_workers` with schema and reload class; `host_load` events, the metrics. LD-1, LD-9, LD-10 | sonnet | `cmd/fanind/**`, `internal/config/**`, `config/**`, `internal/metrics/**`, `internal/model/**`, `internal/store/**`, `docs/dev/spec/**`, `docs/user/configuration.md`, `docs/dev/scenarios/**` | 2 |
-| 4 | `feat(sched)`: `enforce` | The gate in `fill` before the pick, wait kind `host_full`, the `why` sentence, the passes of fix lane, `high`, nudges and handover, the 30-minute note, no stalled question. LD-2, LD-4 to LD-8 | opus | `internal/sched/**`, `internal/model/**`, `internal/api/why.go`, `internal/api/waiting.go`, `internal/api/wire/**`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/operation.md`, `docs/dev/scenarios/**` | 3; fanin-1608 for remote hosts |
-| 5 | `feat(ui)`: the host's load | Fleet and snapshot fields (`openapi.yaml` first), `fanin status` line, the Hosts view, the queue chip | sonnet | `docs/dev/openapi.yaml`, `internal/api/**`, `cmd/fanin/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/spec/api.md`, `docs/user/operation.md`, `docs/dev/scenarios/**` | 3; text of 4 |
+| 2 | `feat(hostload)`: the judge | The pure function: thresholds as constants, hysteresis, the charge, hard and soft, the order of waiters with the project rank. LD-3, the arithmetic of LD-4, LD-6, LD-18 and LD-19 | opus | `internal/hostload/**`, `internal/model/**`, `docs/dev/spec/placement.md`, `docs/dev/scenarios/**` | 1 |
+| 3 | `feat(fanind)`: readings, `observe` | The probe loop keeps the readings (in process for `local`); `placement.load`, `hosts.<name>.max_workers` and the project's `rank` with schema and reload class; `host_load` events, the metrics. LD-1, LD-9, LD-10 | sonnet | `cmd/fanind/**`, `internal/config/**`, `config/**`, `internal/metrics/**`, `internal/model/**`, `internal/store/**`, `docs/dev/spec/**`, `docs/user/configuration.md`, `docs/dev/scenarios/**` | 2 |
+| 4 | `feat(sched)`: `enforce` | The gate in `fill` before the pick, wait kind `host_full`, the `why` sentence, the passes of fix lane, `high`, nudges and handover, the 30-minute note, no stalled question, the rank order between projects. LD-2, LD-4 to LD-8, LD-18, LD-19 | opus | `internal/sched/**`, `internal/model/**`, `internal/api/why.go`, `internal/api/waiting.go`, `internal/api/wire/**`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/operation.md`, `docs/dev/scenarios/**` | 3; fanin-1608 for remote hosts |
+| 5 | `feat(ui)`: the host's load | Fleet and snapshot fields (`openapi.yaml` first), `fanin status` line, the Hosts view, the queue chip, the project's rank | sonnet | `docs/dev/openapi.yaml`, `internal/api/**`, `cmd/fanin/**`, `scripts/render/**`, `docs/dev/spec/ui.md`, `docs/dev/spec/api.md`, `docs/user/operation.md`, `docs/dev/scenarios/**` | 3; text of 4 |
 | 6 | `feat(config)`: several hosts | `hosts` on a project (`host` stays valid), host labels, `placement.labels`, `host_check`, the load rules, doctor rows. Load part of LD-15, LD-16 | sonnet | `internal/config/**`, `config/**`, `internal/doctor/**`, `cmd/fanin/**`, `docs/dev/spec/**`, `docs/user/configuration.md`, `docs/dev/scenarios/**` | fanin-875-rh-enable |
 | 7 | `refactor(sched)`: the run's host | Worktree, run files, verify, delivery, mirror and reaper read the run's host, not the project's; `tasks.host` (one migration). No behaviour change with a list of one, proven by the existing RH tests | opus | `internal/sched/**`, `internal/worktree/**`, `internal/verify/**`, `internal/mirror/**`, `internal/store/**`, `internal/model/**`, `cmd/fanind/**`, `docs/dev/spec/**` | 6 |
 | 8 | `feat(sched)`: choose the host | Allowed hosts of a task (labels, host check, state), the tie-break, the kept host, the multi-host reasons. LD-12 to LD-17 | opus | `internal/sched/**`, `internal/hostload/**`, `internal/model/**`, `internal/api/why.go`, `internal/api/waiting.go`, `cmd/fanind/**`, `docs/dev/spec/**`, `docs/user/operation.md`, `docs/dev/scenarios/**` | 4, 7 |
