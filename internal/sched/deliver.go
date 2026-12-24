@@ -50,7 +50,7 @@ type PushGuard interface {
 }
 
 // PushRequest is one checked delivery: Branch is the run's registered branch, Title and Body the PR text a first
-// push opens the PR with (empty takes the defaults).
+// push opens the PR with (empty takes the defaults) and a later one sets on it (an empty Body leaves it).
 type PushRequest struct {
 	Project config.Project
 	Task    model.Task
