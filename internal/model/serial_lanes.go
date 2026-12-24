@@ -11,28 +11,16 @@ import (
 func admitInLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	switch {
 	case slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID }):
-		return resumeInLane(t, prs, limits)
+		return laneAdmission(t, prs, limits)
 	case slices.ContainsFunc(prs, t.continues):
 		return Admission{Admit: true}
 	}
-	return serialLanes(t, prs, limits)
-}
-
-// serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
-// is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
-// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69). A holder that waits on the owner
-// with no green gate or a given-up merge is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
-func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	return laneAdmission(t, prs, limits)
 }
 
-// resumeInLane admits holder t again when no other holder keeps its lane. A queued one and one that waits on the owner
-// never do, so two resumed holders cannot wait on each other (SCENARIOS CH-77).
-func resumeInLane(t Task, prs []OpenPR, limits Limits) Admission {
-	return laneAdmission(t, prs, limits)
-}
-
-// laneAdmission refuses t behind the first holder that keeps its lane.
+// laneAdmission admits t beside the holders prs of a serial_parallel lanes project when none keeps its lane, else
+// refuses it behind the first that does; holders of other lanes never count against it, so each lane keeps its slot
+// through its merge (SCENARIOS CH-64).
 func laneAdmission(t Task, prs []OpenPR, limits Limits) Admission {
 	if i := slices.IndexFunc(prs, laneKeeper(t, prs, limits)); i >= 0 {
 		return Admission{Wait: prs[i], Serial: true, Lane: limits.LaneOf(t.Lane)}
@@ -40,8 +28,11 @@ func laneAdmission(t Task, prs []OpenPR, limits Limits) Admission {
 	return Admission{Admit: true}
 }
 
-// laneKeeper reports whether a holder of prs keeps t's lane from it, by the rule of serialLanes, or of resumeInLane
-// when t holds a PR itself.
+// laneKeeper reports whether a holder of prs keeps t's lane from it: one outside the fix lane in that lane, an
+// unknown lane being the default one (SCENARIOS CH-64, CH-69). A holder that waits on the owner with no green gate or
+// a given-up merge is parked and holds no lane while at most limits.Parked such holders exist. A t that holds a PR
+// itself is never kept by a queued or an owner-waiting one, so two resumed holders cannot wait on each other
+// (SCENARIOS CH-77).
 func laneKeeper(t Task, prs []OpenPR, limits Limits) func(OpenPR) bool {
 	lane := limits.LaneOf(t.Lane)
 	resumed := slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID })

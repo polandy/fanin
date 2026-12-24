@@ -76,27 +76,29 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 	return stuck, nil
 }
 
-// holderLeft is the end of an active_pr wait nothing blocks: since is when the last task that would block t ended or
-// merged, zero when none did.
+// releasingStates are the states in which a task may have stopped blocking a waiter: merged, parked or ended.
+var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskNeedsOwner, model.TaskPaused,
+	model.TaskFailed, model.TaskDone, model.TaskCanceled}
+
+// holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended, merged or parked,
+// or an active hold was set.
 func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task) (waitEnd, error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
 	if err != nil {
 		return waitEnd{}, fmt.Errorf("sched: read what %s waited on for its state budget: %w", t.ID, err)
 	}
-	since := map[model.TaskID]time.Time{}
-	var left []model.OpenPR
+	holds, err := s.d.Store.Holds(ctx, p.Name)
+	if err != nil {
+		return waitEnd{}, fmt.Errorf("sched: read the holds for the state budget of %s: %w", t.ID, err)
+	}
+	var end waitEnd
 	for _, o := range tasks {
-		if o.ID != t.ID && (o.State.Terminal() || o.State == model.TaskPostMerge) {
-			since[o.ID] = stateSince(o)
-			left = append(left, model.OpenPR{Task: o.ID, Class: model.ClassActive, Lane: o.Lane, Paths: o.AllowedPaths,
-				FixLane: o.FixLane})
+		if o.ID != t.ID && slices.Contains(releasingStates, o.State) {
+			end.since = later(end.since, stateSince(o))
 		}
 	}
-	l := limits(p)
-	l.Slots = len(left) + 1 // ended tasks fill no slot
-	var end waitEnd
-	for _, o := range model.Blocking(t, left, l) {
-		end.since = later(end.since, since[o.Task])
+	for _, h := range holds {
+		end.since = later(end.since, h.CreatedAt)
 	}
 	return end, nil
 }

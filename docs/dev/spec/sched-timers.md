@@ -95,7 +95,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `review_start` | gating, the current verdict is red only for `no review for head` | the verdict, `review_failed`, `review_timed_out` | `review_start`, 10m |
   | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
-  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` (no blocking PR live) or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task or PR, or of the blocker that left | `queued_blocked`, 24h |
+  | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` (no blocking PR live) or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task or PR, or what last released the wait | `queued_blocked`, 24h |
   | `owner_wait` | `needs_owner` or `paused`, cause of the newest `task_state` not `transient` | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
@@ -135,11 +135,12 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   its `state_since`; every waiter behind it has its own budget. `parked_ceiling` always runs the clock, since its
   holders wait on the owner.
 
-  Without a blocker the clock runs, from when the blocker left: the newest `state_since` of the ended or `post_merge`
-  tasks that would have blocked the waiter, or, for a `predecessor` wait
-  whose `after` tasks are all done, the newest `state_since` of those.
-  So a waiter that was silent for long is not asked about the moment its blocker merges, and it is asked a full
-  budget later when it still waits.
+  Without a blocker the clock runs, from the newest moment another task of the project may have stopped blocking: the
+  `state_since` of one that is `post_merge`, `needs_owner`, `paused`, `failed`, `done` or `canceled`, or the creation
+  of an active hold. It does not ask which of them blocked, so the rule holds under every `serial_parallel` mode and
+  the active limit. For a `predecessor` wait whose `after` tasks are all done it is the newest `state_since` of those.
+  So a waiter that was silent for long is not asked about the moment its blocker merges or parks, and it is asked a
+  full budget later when it still waits.
 
   A chain that cannot be read, and a cycle or an over-long chain of `superseded_by` links, is an error of the pass,
   never "live" and never a question. A cycle or over-long chain fails the pass only after every other task's budget
