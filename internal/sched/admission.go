@@ -85,6 +85,7 @@ type admissionHost interface {
 	paused(project string) bool
 	projectList() []config.Project
 	slotWaiting() map[model.TaskID]*slotWait
+	startNows(ctx context.Context) (map[model.TaskID]bool, error)
 	stoppedProjects() map[string]bool
 	undrivenFlagged(id model.TaskID) bool
 }

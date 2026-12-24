@@ -134,7 +134,9 @@ type Deps struct {
 	// another remote host is ErrRemoteHost.
 	RemoteHosts map[string]bool
 	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
-	Hosts     HostHealth
+	Hosts HostHealth
+	// Placer chooses the host of every start; nil is placement off, the task's kept host or the project's (LD-1).
+	Placer    Placer
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
 	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)

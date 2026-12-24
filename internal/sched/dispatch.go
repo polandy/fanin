@@ -189,11 +189,8 @@ func (s *Admission) tryReady(ctx context.Context, p config.Project, t model.Task
 			return model.Task{}, false, err
 		}
 	}
-	held, err := s.heldBack(ctx, p, t, s.dispatchHold)
-	if err != nil {
-		return t, false, err
-	}
-	return t, !held, nil
+	ok, err := s.startable(ctx, p, t, s.dispatchHold)
+	return t, ok, err
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
@@ -328,14 +325,20 @@ func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task
 	return s.spawnRun(ctx, p, task, slot, hint, picked, "", prompt.Handover{})
 }
 
-// spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason.
+// spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason. Its placement answer binds: the
+// start is booked in the same step, so two projects cannot both take a host's last room.
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
 	branch string, ho prompt.Handover) error {
 	log := s.logFor(p.Name, task.ID, "")
-	p, err := s.d.startOn(ctx, p, task)
+	at, err := s.place(ctx, p, task)
 	if err != nil {
 		return err
 	}
+	if at.Host == "" {
+		log.InfoContext(ctx, "sched: the task waits, no host takes its start now")
+		return nil
+	}
+	p.Host = at.Host
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return err
@@ -378,6 +381,7 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: paused before the next worker")
 		return nil
 	}
+	s.d.Placer.Started(at.Host, run.ID, s.d.Clock.Now())
 	s.host.closeSuperseded(ctx, p, superseded)
 	s.host.launch(ctx, p, task, run, spec)
 	return nil

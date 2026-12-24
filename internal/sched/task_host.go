@@ -36,15 +36,25 @@ func (d *Deps) onHostOf(ctx context.Context, p config.Project, id model.TaskID) 
 // startOn is p on the host the next run of task starts on: the kept one, else the host of the open worktree that has
 // the branch task continues, else the project's (LD-14).
 func (d *Deps) startOn(ctx context.Context, p config.Project, task model.Task) (config.Project, error) {
-	if task.Host != "" || task.Branch == "" {
-		return OnTaskHost(p, task), nil
-	}
-	host, err := d.Store.BranchHost(ctx, p.Name, task.Branch, task.ID)
+	host, err := d.keptHost(ctx, p, task)
 	if err != nil {
-		return p, fmt.Errorf("sched: read the host of branch %s for task %s: %w", task.Branch, task.ID, err)
+		return p, err
 	}
 	p.Host = cmp.Or(host, p.Host)
 	return p, nil
+}
+
+// keptHost is the host the next run of task must start on: the kept one, else the host of the open worktree that has
+// the branch task continues; empty when the task is free to go to any host of p (LD-14).
+func (d *Deps) keptHost(ctx context.Context, p config.Project, task model.Task) (string, error) {
+	if task.Host != "" || task.Branch == "" {
+		return task.Host, nil
+	}
+	host, err := d.Store.BranchHost(ctx, p.Name, task.Branch, task.ID)
+	if err != nil {
+		return "", fmt.Errorf("sched: read the host of branch %s for task %s: %w", task.Branch, task.ID, err)
+	}
+	return host, nil
 }
 
 // startHold is why the host of task's next run holds its start, "" when it does not. A kept host the config no longer
