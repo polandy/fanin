@@ -162,7 +162,7 @@ func (s *Service) edited(ctx context.Context, tx *store.Tx, task model.Task, r E
 }
 
 // checkAfter refuses a wait on an unknown task, a task of another project, the task itself or one that waits on it
-// (SCENARIOS IN-10).
+// (SCENARIOS IN-10, XP-22e).
 func checkAfter(ctx context.Context, tx *store.Tx, task model.Task, after []model.TaskID) error {
 	for _, dep := range after {
 		if dep == task.ID {
@@ -178,11 +178,13 @@ func checkAfter(ctx context.Context, tx *store.Tx, task model.Task, after []mode
 			return invalidf("after %q belongs to project %s, not %s", dep, d.Project, task.Project)
 		}
 	}
-	all, err := tx.ProjectTasks(ctx, task.Project)
+	waits, err := tx.OpenWaits(ctx)
 	if err != nil {
 		return err
 	}
-	if path := waitCycle(all, task.ID, after); path != nil {
+	path := waits.With(model.SetWaits{Task: task.ID, After: after}).Circle(task.ID)
+	// A circle that does not contain the task was there before the edit.
+	if len(path) > 0 && path[0] == task.ID {
 		ids := make([]string, 0, len(path))
 		for _, id := range path {
 			ids = append(ids, string(id))
@@ -191,34 +193,6 @@ func checkAfter(ctx context.Context, tx *store.Tx, task model.Task, after []mode
 			strings.Join(ids, " -> "))
 	}
 	return nil
-}
-
-// waitCycle returns the waits from id back to id once id waits on after, or nil.
-func waitCycle(all []model.Task, id model.TaskID, after []model.TaskID) []model.TaskID {
-	waits := make(map[model.TaskID][]model.TaskID, len(all))
-	for _, t := range all {
-		waits[t.ID] = t.After
-	}
-	waits[id] = after
-	seen := map[model.TaskID]bool{}
-	var walk func(n model.TaskID, path []model.TaskID) []model.TaskID
-	walk = func(n model.TaskID, path []model.TaskID) []model.TaskID {
-		path = append(slices.Clone(path), n)
-		if n == id && len(path) > 1 {
-			return path
-		}
-		if seen[n] {
-			return nil
-		}
-		seen[n] = true
-		for _, a := range waits[n] {
-			if p := walk(a, path); p != nil {
-				return p
-			}
-		}
-		return nil
-	}
-	return walk(id, nil)
 }
 
 // thinWarnings warns about a text of fewer than ThinWords words: a worker that gets it asks or guesses (IN-10).

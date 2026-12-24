@@ -10,7 +10,7 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 |---|---|---|
 | D1 | The edge: `<task-id>[@level]`, no project prefix; owner and queue token may add it across projects, the planner not | not built (tasks 05, 08, 12, 16) |
 | D2 | Levels merged, verified, deployed; a level that can never be met is refused | not built (tasks 05, 08, 13, 14, 16) |
-| D3 | Cycles are checked over one graph of all projects wherever a wait is written | not built (tasks 03, 04, 08, 09) |
+| D3 | Cycles are checked over one graph of all projects wherever a wait is written | the graph and `task edit` inside one project: XP-20 to XP-22e; the rest not built (tasks 04, 08, 09) |
 | D4 | The scheduler: deployed readiness, start guard, number series, no priority along a wait | not built (tasks 09, 12, 13, 14) |
 | D5 | One sentence form for the level a wait shows | XP-10 to XP-14 in the scheduler; the rest not built (tasks 02, 14, 18) |
 
@@ -95,3 +95,57 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Source: owner task fanin-1357. Test: `internal/sched/queue_wait_cross_test.go`
   (`TestXP_18_a_done_task_of_another_project_under_a_plain_wait_is_no_reason`,
   `TestXP_18_an_archived_done_task_of_the_same_project_is_no_reason`). Mark: NEW.
+
+**XP-20**
+- Given: waits that lead from a task through tasks of three projects back to it.
+- Then: the graph gives the circle as a path that starts and ends with the same task. A circle through a given task comes
+  before one that only lies behind it.
+- Source: owner task fanin-1359. Test: `internal/model/wait_graph_test.go`
+  (`TestXP_20_a_circle_through_three_projects_is_found_with_its_path`). Mark: NEW.
+
+**XP-21**
+- Given: a chain of waits over projects without a circle.
+- Then: no circle is reported, until a planned wait closes one; the planned change leaves the graph itself unchanged.
+- Source: owner task fanin-1359. Test: `internal/model/wait_graph_test.go`
+  (`TestXP_21_a_chain_without_a_circle_gives_nil`). Mark: NEW.
+
+**XP-22**
+- Given: a wait on a superseded task.
+- Then: the search goes on at the end of its replacements and the path names that end. A loop of replacements is itself a
+  circle, and a circle behind more than 64 replacements is still found.
+- Source: owner task fanin-1359. Test: `internal/model/wait_graph_test.go`
+  (`TestXP_22_a_wait_on_a_superseded_task_is_followed_to_its_replacement`,
+  `TestXP_22_a_circle_behind_more_than_64_replacements_is_not_missed`). Mark: NEW.
+
+**XP-22a**
+- Given: B in the backlog waits for OLD, NEW waits for B, and OLD is to be replaced by NEW.
+- Then: the planned replacement closes the circle NEW -> B -> NEW, which the stored IDs do not show.
+- Source: owner task fanin-1359. Test: `internal/model/wait_graph_test.go`
+  (`TestXP_22a_a_planned_replace_closes_a_circle_that_the_raw_ids_do_not_show`). Mark: NEW.
+
+**XP-22b**
+- Given: tasks of two projects with waits, in the backlog, queued, running, gating, failed, done and canceled.
+- Then: the read holds the waits of all but the done and the canceled ones.
+- Source: owner task fanin-1359. Test: `internal/store/open_waits_test.go`
+  (`TestXP_22b_open_waits_holds_the_waits_of_open_tasks_of_two_projects_and_none_of_final_ones`). Mark: NEW.
+
+**XP-22c**
+- Given: an archived canceled task with a replacement, a chain of live replacements behind it, and a retried task that
+  still names one.
+- Then: the replacements of the archived and the live tasks are read; the retried task stands for itself.
+- Source: owner task fanin-1359. Test: `internal/store/open_waits_test.go`
+  (`TestXP_22c_replaced_is_read_for_an_archived_task`). Mark: NEW.
+
+**XP-22d**
+- Given: an open task of any project whose stored wait list is malformed, or a table that cannot be read.
+- Then: the read fails, names the task or the read, and gives no graph.
+- Source: owner task fanin-1359. Test: `internal/store/open_waits_test.go`
+  (`TestXP_22d_a_malformed_after_ids_of_any_open_task_fails_open_waits_and_names_the_task`,
+  `TestXP_22d_an_unreadable_table_fails_open_waits`). Mark: NEW.
+
+**XP-22e**
+- Given: `task edit` of a task inside one project.
+- Then: a wait on a superseded task whose replacement waits for the edited task is refused with the path. A circle that
+  does not contain the edited task refuses nothing.
+- Source: owner task fanin-1359. Test: `internal/intake/edit_test.go`
+  (`TestEdit/XP-22e_an_edit_checks_the_graph_of_open_waits`). Mark: NEW.
