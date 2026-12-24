@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	taskHostMigration = "0122_task_host.sql"
+	taskHostMigration = "0121_task_host.sql"
 	hostA             = "host-a"
 	hostB             = "host-b"
 	hostTree          = "/srv/alpha-t1-x"

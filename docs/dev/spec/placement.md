@@ -19,7 +19,7 @@ that host is every task's host.
 - The host is released, set to empty, in the transaction that releases the task's last open `worktree` and
   `local_branch` row. The reaper removes the local branch after the worktree, on the same host, so releasing at
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
-- Migration 0122 fills the column of a live task, and of one with a worktree left, from its newest run. An empty
+- Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. An empty
   `runs.host` stays empty and the project's host applies.
 
 ## Who reads it
