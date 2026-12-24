@@ -26,7 +26,8 @@ func pileUps(tasks []model.Task, holds []model.Hold, open map[string][]model.Ope
 	for _, p := range info {
 		limits[p.Name] = model.Limits{Active: cmp.Or(p.MaxActivePRs, model.DefaultMaxActivePRs),
 			Parked: cmp.Or(p.MaxParkedPRs, model.DefaultMaxParkedPRs), Serial: p.Serial,
-			Disjoint: p.Serial && p.SerialParallel == wire.SerialParallelDisjoint, Slots: p.MaxParallel,
+			Disjoint:   p.Serial && p.SerialParallel == wire.SerialParallelDisjoint,
+			Optimistic: p.Serial && p.SerialParallel == wire.SerialParallelOptimistic, Slots: p.MaxParallel,
 			Overlap: scope.PathsOverlapExcept(p.SharedPaths)}
 		if p.Serial && p.SerialParallel == wire.SerialParallelLanes {
 			l := limits[p.Name]
