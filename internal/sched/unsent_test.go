@@ -50,6 +50,8 @@ func TestUnsentInputSubmitted(t *testing.T) {
 		h.send(run.Worker.Agent, idle())
 		h.nudged(run.Worker.Agent, 1)
 		h.send(run.Worker.Agent, unsentIdle())
+		// The Enter goes out in the background.
+		h.noBackground()
 		h.send(run.Worker.Agent, unsentIdle())
 		h.until(h.taskIn("a1", model.TaskNeedsOwner))
 		if got := h.rt.pressed(run.Worker.Agent); len(got) != 1 {
