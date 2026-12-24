@@ -30,15 +30,8 @@ func (s *Scheduler) fillPausedLane(ctx context.Context, p config.Project) error 
 	if slot == 0 {
 		return nil
 	}
-	task, ok, err := s.fixLaneTask(ctx, p)
+	task, ok, err := s.pickInOrder(ctx, p, s.pausedLaneTask)
 	if err != nil || !ok {
-		return err
-	}
-	fixes, err := s.fixLane(ctx, p)
-	if err != nil {
-		return err
-	}
-	if others, err := s.laneHolders(ctx, p, fixes, task.ID); err != nil || len(others) > 0 {
 		return err
 	}
 	if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
@@ -48,4 +41,18 @@ func (s *Scheduler) fillPausedLane(ctx context.Context, p config.Project) error 
 		return err
 	}
 	return s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil)
+}
+
+// pausedLaneTask is fixLaneTask while no other task holds the lane.
+func (s *Scheduler) pausedLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
+	task, ok, err := s.fixLaneTask(ctx, p)
+	if err != nil || !ok {
+		return model.Task{}, false, err
+	}
+	fixes, err := s.fixLane(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	others, err := s.laneHolders(ctx, p, fixes, task.ID)
+	return task, err == nil && len(others) == 0, err
 }
