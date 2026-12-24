@@ -294,9 +294,31 @@ number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The 
 host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 The same probe reads the host's load: cores, 1-minute load, memory, swap-out, CPU ticks (Linux only) and the free and
-total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. Nothing is configured, and no start is
-held on these numbers yet. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
+total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. `fanind` reads
+the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
+
+What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No start is held yet, in any mode:
+
+| Value | Effect |
+|---|---|
+| `off` (default) | the load plays no part in a start |
+| `observe` | every start goes ahead; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
+| `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
+
+Start with `observe` and look at the events of a week before you rely on the limits.
+
+```yaml
+# fanin.yaml
+placement: {load: observe}
+local_max_workers: 4        # workers on the host fanind runs on
+# hosts.yaml
+hosts:
+  host-a: {address: host-a.example.com, max_workers: 6}
+```
+
+`max_workers` and `local_max_workers` (at least 1) count the live workers of all projects on a host; without them the limit
+is the sum of `max_parallel` of the projects that may use it. All three keys are live on `fanin reload`.
 
 ```yaml
 forges:

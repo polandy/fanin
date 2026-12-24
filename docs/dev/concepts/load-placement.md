@@ -258,8 +258,7 @@ moves a running worker; `placement.load: off` is exactly today's behaviour for a
 Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement.md` with the PR that tests each):
 
 **LD-1**
-- Given: `placement.load: off`, or no `placement` block.
-- Then: no reading gates a start and no `host_load` event is written; admission is unchanged.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-2**
 - Given: `enforce`, host A reads load 1.2 per core, a ready ordinary task of a project on host A.
@@ -267,8 +266,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   the value and the limit. After two readings at 0.6 the task starts on the next pass.
 
 **LD-3**
-- The judge's part has [moved](../scenarios/LD-load-placement.md).
-- Still to test: one `host_load` event to full and one to room, none between.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-4**
 - The arithmetic has [moved](../scenarios/LD-load-placement.md).
@@ -296,13 +294,11 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   second note follows only after the host had room in between.
 
 **LD-9**
-- Given: `observe`, host A over a soft limit.
-- Then: the task starts; one `host_load` event and the counter record that it would have been held.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-10**
-- Given: fanind restarts while host A is full and two runs there are 1 min old.
-- Then: host A is `unknown` until its first reading, both runs count as unsettled, and no ordinary task starts before.
-  Until its first probe says `up`, a remote host A takes no start of any class.
+- The keeper's part has [moved](../scenarios/LD-load-placement.md).
+- Still to test: with `enforce` no ordinary task starts on host A before that reading.
 
 **LD-11**
 - Has [moved](../scenarios/LD-load-placement.md).
