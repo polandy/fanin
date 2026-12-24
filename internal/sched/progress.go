@@ -81,6 +81,10 @@ func (s *Reconciler) reconcileAll(ctx context.Context) error {
 		}
 	}
 	s.logDeferral(ctx, now)
+	// Before reapWorkers: a salvage stops its run's worker itself before it reads the worktree.
+	if err := s.host.resumeSalvages(ctx); err != nil {
+		return err
+	}
 	if err := s.host.reapWorkers(ctx); err != nil {
 		return err
 	}
