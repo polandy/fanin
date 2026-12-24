@@ -1,112 +1,399 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mockup: New task with scope, model, lane and live intake check</title>
-<meta name="claude:search" content="A UI mockup of a web form that queues a work task. It shows the fields, a path picker with folder suggestions, and a live check panel listing warnings, in six states from desktop to phone.">
-<meta name="claude:viewport-fit-sides" content="cover">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a task · fanin (mockup)</title>
 <style>
-:root{--bg:#fafafa;--fg:#1a1a1a;--mut:#666;--card:#fff;--line:#d8d8d8;--accent:#2557d6;--warn:#b45309;--bad:#b91c1c;--ok:#15803d;--accent-bg:#f4f6fd}
-@media(prefers-color-scheme:dark){:root{--bg:#14161a;--fg:#e8e8e8;--mut:#9aa0a6;--card:#1d2026;--line:#333842;--accent:#7aa2ff;--warn:#f0a04b;--bad:#f08080;--ok:#6fcf97;--accent-bg:#1a2440}}
-*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
-h1{font-size:18px;margin:0 0 4px}h2.s{font-size:13px;margin:32px 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
-p.note{color:var(--mut);margin:0 0 8px;max-width:70ch}
-.frame{border:1px dashed var(--line);border-radius:10px;padding:12px;overflow:hidden}
-.desk{max-width:1194px}.phone{max-width:390px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
-.phone .grid{grid-template-columns:minmax(0,1fr)}
-.f{display:grid;gap:4px;margin-bottom:12px;min-width:0}.f label,.f legend{font-weight:600;font-size:13px}
-.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.phone .row{grid-template-columns:minmax(0,1fr)}
-select,input[type=text],textarea,button{min-height:44px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:0 10px;max-width:100%}
-textarea{padding:8px;width:100%;resize:vertical;font-size:15px}
-small{font-size:12px;color:var(--mut)}
-.shapes{display:flex;gap:16px;border:0;padding:0;margin:0 0 12px}.shapes label{display:flex;align-items:center;gap:6px;min-height:44px;font-weight:400}
-.chips{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:6px 0 0;padding:0}
-.chip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:0 4px 0 10px;font:13px ui-monospace,monospace;max-width:100%;overflow-wrap:anywhere}
-.chip button{min-height:32px;min-width:32px;border:0;background:none;padding:0}
-.picker{position:relative}
-.sugg{border:1px solid var(--line);border-radius:6px;background:var(--card);margin-top:2px;list-style:none;padding:4px 0;box-shadow:0 4px 12px #0002}
-.sugg li{display:flex;justify-content:space-between;gap:8px;min-height:40px;align-items:center;padding:0 10px;font:13px ui-monospace,monospace;overflow-wrap:anywhere}
-.sugg li[aria-selected=true]{background:var(--accent-bg)}.sugg .k{font:12px system-ui;color:var(--mut)}
-.check{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--card)}
-.check h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
-.check ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-.check li{display:grid;grid-template-columns:20px minmax(0,1fr);gap:6px;font-size:13px}
-.w b{color:var(--warn)}.ok b{color:var(--ok)}.bad b{color:var(--bad)}.n b{color:var(--mut)}
-code{font:12px ui-monospace,monospace}
-.acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:12px;margin-top:4px}
-.confirm{display:flex;gap:8px;align-items:center;min-height:44px;font-size:14px}
-.confirm input{width:20px;height:20px}
-.send{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:600}
-.send.w{background:var(--warn);border-color:var(--warn)}
-.send[disabled]{opacity:.45}
-.err{color:var(--bad);font-size:13px;margin:2px 0 0;font-weight:600}
-.lanehint{font-size:12px;color:var(--mut)}
-</style></head><body>
-<h1>New task (#new): scope, model, lane, live intake check</h1>
-<p class="note">Extends today's form (project, shape, text, priority, waits for). New: <b>Model</b>, <b>Allowed paths</b> with a picker over the project's repo tree, <b>Lane</b> (lanes projects only) and the <b>Intake check</b> panel. The check is fanind's own intake run as a dry run (<code>POST /api/v1/tasks/check</code>) about 400 ms after the last keystroke, so the UI never re-implements the rules. Queue is enabled when intake accepts the task; with findings the owner ticks "Queue it with these warnings" first. A strict project cannot be confirmed past a finding.</p>
+:root{color-scheme:light dark;
+--bg:#fafafa;--card:#fff;--overlay:#fff;--fg:#1a1a1a;--muted:#5f636b;--line:#d8d8d8;--line-strong:#868b94;
+--accent:#2557d6;--accent-bg:#e7eefc;--ok:#15803d;--ok-fg:#12733f;--warn:#b45309;--bad:#b91c1c;
+--you:#8a5000;--you-bg:#fff1d6;--you-line:#e0a53a;--auto:#4a5568;--auto-bg:#eceef2;--bad-bg:#fde3e3;--ok-bg:#def5e6;
+--scrim:rgba(10,12,16,.45);--shadow-2:0 10px 30px rgba(0,0,0,.25);--mark:#12141a;--brand-amber:#e8930c;
+--font:system-ui,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+--fs-meta:12px;--fs-sec:13px;--fs-body:15px;--fs-title:18px;--fs-display:24px;--lh:1.45;
+--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:24px;--sp-6:32px;--r-1:6px;--r-2:10px;--r-3:14px;--target:44px;--target-gap:8px;--target-main:52px}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#14161a;--card:#1d2026;--overlay:#272c35;--fg:#e8e8e8;--muted:#a3a9b1;--line:#333842;--line-strong:#7a8294;--accent:#8fb0ff;--accent-bg:#1c2a4a;--ok:#6fcf97;--ok-fg:#6fdc9b;--warn:#f0a04b;--bad:#ff8a8f;--you:#ffc565;--you-bg:#3a2a0c;--you-line:#c98a1c;--auto:#b4bcc9;--auto-bg:#262b34;--bad-bg:#3d1a1d;--ok-bg:#143222;--mark:#eceef2;--brand-amber:#ffb020;--shadow-2:0 10px 30px rgba(0,0,0,.55)}
+ :root:not([data-theme=light]) .btn.pri,:root:not([data-theme=light]) .badge{color:#10131a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14161a;--card:#1d2026;--overlay:#272c35;--fg:#e8e8e8;--muted:#a3a9b1;--line:#333842;--line-strong:#7a8294;--accent:#8fb0ff;--accent-bg:#1c2a4a;--ok:#6fcf97;--ok-fg:#6fdc9b;--warn:#f0a04b;--bad:#ff8a8f;--you:#ffc565;--you-bg:#3a2a0c;--you-line:#c98a1c;--auto:#b4bcc9;--auto-bg:#262b34;--bad-bg:#3d1a1d;--ok-bg:#143222;--mark:#eceef2;--brand-amber:#ffb020;--shadow-2:0 10px 30px rgba(0,0,0,.55)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark] .btn.pri,:root[data-theme=dark] .badge{color:#10131a}
+*{box-sizing:border-box}[hidden]{display:none!important}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:var(--fs-body)/var(--lh) var(--font);overflow-wrap:anywhere}
+a{color:var(--accent)}button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+h1,h2,h3,p,ol,ul{margin:0}h1{font-size:var(--fs-display);line-height:1.2}h2{font-size:var(--fs-title);line-height:1.3}h3{font-size:var(--fs-body)}
+.muted{color:var(--muted)}.sec{font-size:var(--fs-sec)}.mono{font-family:var(--mono);font-size:var(--fs-sec)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.mk{background:var(--card);border-bottom:1px dashed var(--line-strong);padding:0 12px;font-size:var(--fs-sec)}
+.mk summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;color:var(--muted)}
+.mk .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.mk .grp b{min-width:56px}
+.mk button{min-height:44px;min-width:44px;padding:4px 12px;border:1px solid var(--line-strong);border-radius:var(--r-1);background:var(--card);color:var(--fg);cursor:pointer}
+.mk [aria-pressed=true]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.top{position:sticky;top:0;z-index:30;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--sp-2);padding:6px var(--sp-3);min-height:56px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;color:var(--fg);min-height:var(--target)}
+.logo i{width:22px;height:22px;border-radius:6px;background:var(--mark);position:relative;flex:none}.logo i:after{content:"";position:absolute;right:-3px;bottom:-3px;width:9px;height:9px;border-radius:50%;background:var(--brand-amber);border:2px solid var(--card)}
+.live{font-size:var(--fs-meta);color:var(--ok-fg);display:flex;align-items:center;gap:5px;white-space:nowrap}.live:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.live.off{color:var(--bad)}
+.top nav{display:none;gap:4px;margin-left:var(--sp-4)}.grow{flex:1;min-width:0}
+.ib{min-width:var(--target);min-height:var(--target);border:1px solid var(--line);background:var(--card);border-radius:var(--r-2);display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;text-decoration:none;color:var(--fg);cursor:pointer;font-size:var(--fs-sec);white-space:nowrap}
+.ib svg{width:20px;height:20px}.ib .lbl{display:none}.ib[aria-current]{border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+main{padding:var(--sp-4) var(--sp-3) 96px;max-width:1240px;margin:0 auto;outline:0}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:35;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.tabs a,.top nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;text-decoration:none;color:var(--muted);font-size:var(--fs-sec);font-weight:600;position:relative}
+.tabs a svg{width:22px;height:22px}
+.badge{background:var(--you);color:#fff;border-radius:999px;min-width:20px;height:20px;padding:0 6px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+.tabs .badge{position:absolute;top:6px;left:calc(50% + 6px)}
+.btn{min-height:var(--target);padding:8px 16px;border-radius:var(--r-2);border:1px solid var(--line-strong);background:var(--card);cursor:pointer;font-weight:600;text-decoration:none;color:var(--fg);display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn[disabled]{background:var(--auto-bg);border-color:var(--line);color:var(--muted);cursor:not-allowed}
+.btn.sm{font-size:var(--fs-sec);padding:4px 12px}
+.row{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center}.stack{display:grid;gap:var(--sp-3)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-4);min-width:0}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:1px 9px;font-size:var(--fs-meta);font-weight:600;white-space:nowrap;background:var(--auto-bg);color:var(--auto)}
+.page{max-width:760px;margin:0 auto;display:grid;gap:var(--sp-3)}
+.cols{display:grid;gap:var(--sp-3);min-width:0}.cols>*{min-width:0}.side{display:grid;gap:var(--sp-3)}
+.from{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--accent-bg);border-radius:var(--r-2);padding:2px 4px 2px 12px;font-size:var(--fs-sec)}
+.from a{min-height:44px;display:inline-flex;align-items:center;padding:0 8px;font-weight:600}
+/* a field: label row with the help button, the control, one message slot of fixed height */
+.f{position:relative;display:grid;gap:2px;min-width:0}
+.lab{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
+.lab label,.lab .lt{font-size:var(--fs-sec);font-weight:600}
+.hb{flex:none;width:44px;height:44px;margin-right:-10px;border:0;background:none;display:inline-grid;place-items:center;border-radius:50%;color:var(--muted);cursor:pointer}
+.hb i{width:22px;height:22px;border:1.5px solid currentColor;border-radius:50%;font:700 13px/1 var(--font);display:grid;place-items:center}
+.hb[aria-expanded=true]{color:var(--accent)}.hb[aria-expanded=true] i{background:var(--accent-bg)}
+.tip{position:absolute;left:0;right:0;max-width:400px;bottom:calc(100% + 2px);z-index:25;background:var(--overlay);border:1px solid var(--line-strong);border-radius:var(--r-2);padding:10px 12px;box-shadow:var(--shadow-2);font-size:var(--fs-sec);color:var(--fg)}
+.tip.below{bottom:auto;top:calc(100% + 2px)}.tip:empty{display:none}
+.ctl{width:100%;min-height:var(--target);border:1px solid var(--line-strong);border-radius:var(--r-2);padding:8px 10px;background:var(--card)}
+.ctl[aria-invalid=true]{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+textarea.ctl{display:block;height:176px;resize:vertical;font-size:16px}input.ctl,select.ctl{font-size:16px}
+.msg{display:flex;gap:8px;align-items:flex-start;justify-content:space-between;min-height:58px;font-size:var(--fs-sec);color:var(--muted);padding-top:2px}
+.msg span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
+.msg.bad span{color:var(--bad)}.msg.warn span{color:var(--you)}.msg .btn{flex:none;margin-top:var(--target-gap)}
+.msg.short{min-height:40px}.msg.short span{-webkit-line-clamp:2}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--target-gap)}
+.seg label{position:relative;min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line-strong);border-radius:var(--r-2);padding:4px 6px;background:var(--card);font-weight:600;font-size:var(--fs-sec);cursor:pointer}
+.seg input{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);margin:0;opacity:0;cursor:pointer}
+.seg label:has(input:checked){border-color:var(--accent);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-bg)}
+.seg label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* UI-N16: 12 px from a field to the buttons under it, 8 px between neighbouring buttons and between a field and its button */
+.under{display:flex;align-items:center;gap:var(--target-gap);min-height:44px;flex-wrap:wrap;margin-top:calc(var(--sp-3) - 2px)}
+.lab .count{margin-left:auto;flex:none;width:22ch;font-size:var(--fs-sec);color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+/* fold */
+.fold-h{display:grid;grid-template-columns:minmax(0,1fr) 72px 20px;gap:8px;align-items:center;width:100%;min-height:76px;text-align:left;background:none;border:0;border-top:1px solid var(--line);padding:8px 0;cursor:pointer}
+.fold-h b{display:block}.fold-h .vals{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:38px;font-size:var(--fs-sec);color:var(--muted)}
+.fold-h .fix{font-size:var(--fs-meta);font-weight:700;color:var(--bad);text-align:right;white-space:nowrap}
+.fold-h .chev{transition:transform .15s;color:var(--muted)}.fold-h[aria-expanded=true] .chev{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.fold-h .chev{transition:none}}
+.fold-b{display:grid;gap:var(--sp-2);padding-bottom:var(--sp-2)}.fold-b[hidden]{display:none}
+.pick{position:relative;display:flex;gap:var(--target-gap)}.pick .ctl{flex:1;min-width:0;font-family:var(--mono)}
+.pop{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:15;max-height:236px;overflow:auto;margin:0;padding:4px 0;list-style:none;background:var(--overlay);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--shadow-2)}
+.pop[hidden]{display:none}
+.pop li{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:4px 12px;font-size:var(--fs-sec);cursor:pointer}
+.pop li[aria-selected=true],.pop li:hover{background:var(--accent-bg)}.pop li small{flex:none;color:var(--muted);font-size:var(--fs-meta)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--target-gap);align-items:center;list-style:none;padding:0;min-height:46px;font-size:var(--fs-sec);margin-top:calc(var(--sp-3) - 2px)}
+.chip{display:inline-flex;align-items:center;max-width:100%;border:1px solid var(--line-strong);border-radius:999px;padding-left:12px;font-family:var(--mono)}
+.chip.bad{border-color:var(--bad);color:var(--bad)}
+.chip button{flex:none;width:44px;height:44px;border:0;background:none;color:inherit;font-size:18px;cursor:pointer;border-radius:50%}
+.chips .none{color:var(--muted)}
+/* checklist */
+.ck-h{display:flex;align-items:center;gap:8px;min-height:44px;position:relative}
+.ck-h h2{font-size:var(--fs-body);flex:1}.ck-n{flex:none;width:10ch;min-height:19px;font-size:var(--fs-sec);color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ck{list-style:none;padding:0;display:grid}
+.ck li{display:grid;grid-template-columns:24px minmax(0,1fr) 86px;gap:8px;align-items:center;min-height:56px;border-top:1px solid var(--line);padding:4px 0}
+.ck .m{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:700;border:1.5px solid var(--line-strong);color:var(--muted)}
+.ck li[data-s=ok] .m{border-color:var(--ok);color:var(--ok-fg);background:var(--ok-bg)}
+.ck li[data-s=open] .m{border-color:var(--you-line);color:var(--you);background:var(--you-bg)}
+.ck .t{font-size:var(--fs-sec);font-weight:600;display:block}.ck .d{font-size:var(--fs-meta);color:var(--muted);display:block}
+.ck .btn{min-width:86px;padding:4px 6px;font-size:var(--fs-sec)}.ck .btn[data-off]{visibility:hidden}
+/* what happens */
+.st{min-height:148px;padding:var(--sp-3) var(--sp-4);display:grid;gap:8px;align-content:start}.st.has-b p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st h2{font-size:var(--fs-body)}.st p{font-size:var(--fs-sec)}
+.st[data-tone=bad]{border-color:var(--bad);background:var(--bad-bg)}.st[data-tone=bad] p{color:var(--bad)}
+.st[data-tone=you]{border-color:var(--you-line);background:var(--you-bg)}.st[data-tone=you] p{color:var(--you)}
+.st .btn{justify-self:start;margin-top:calc(var(--sp-3) - 8px)}
+.acts{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-2)}.acts .pri{min-height:var(--target-main)}.acts .btn{min-height:var(--target-main)}
+.next{padding-left:20px;display:grid;gap:6px;font-size:var(--fs-body)}
+.scrim{position:fixed;inset:0;background:var(--scrim);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--overlay);border-radius:var(--r-3) var(--r-3) 0 0;padding:var(--sp-4);width:100%;max-width:560px;max-height:92vh;overflow:auto;display:grid;gap:var(--sp-3);box-shadow:var(--shadow-2)}
+.sheet .row{justify-content:flex-end}.sheet .row .btn{flex:1 1 140px}.sheet pre{margin:0;white-space:pre-wrap;font:var(--fs-sec)/1.5 var(--mono);background:var(--auto-bg);border-radius:var(--r-2);padding:10px;max-height:46vh;overflow:auto}
+.sheet ul{padding-left:20px;font-size:var(--fs-sec);display:grid;gap:4px}
+#toast{position:fixed;left:12px;right:12px;bottom:72px;z-index:60;display:grid;justify-items:center;pointer-events:none}
+.toast{pointer-events:auto;background:var(--fg);color:var(--bg);border-radius:var(--r-2);padding:4px 6px 4px 14px;display:flex;gap:8px;align-items:center;max-width:560px;font-size:var(--fs-sec);box-shadow:var(--shadow-2)}
+.toast button{background:none;border:0;color:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px;min-width:44px}
+@media (max-width:399px){.st{min-height:168px}}
+@media (min-width:1100px){
+ .tabs{display:none}.top nav{display:flex}.top nav a{flex-direction:row;gap:6px;min-height:var(--target);padding:0 14px;border-radius:var(--r-2);font-size:var(--fs-body)}
+ .ib .lbl{display:inline}main{padding:var(--sp-5) var(--sp-5) 64px}
+ .page{max-width:1180px}.cols{grid-template-columns:minmax(0,1fr) 380px;gap:var(--sp-4);align-items:start}.side{position:sticky;top:76px}
+ .scrim{align-items:center}.sheet{border-radius:var(--r-3)}#toast{bottom:24px}
+}
+</style></head>
+<body>
+<details class="mk" id="mk"><summary>Mockup controls: states of “Add a task” (invented data; nothing is sent)</summary></details>
+<header class="top" id="top"></header>
+<main id="main" tabindex="-1"><div class="page" id="page"></div><div id="toast" role="status"></div><p id="live" class="sr" role="status" aria-live="polite"></p></main>
+<nav class="tabs" id="tabs" aria-label="Places"></nav>
+<script>'use strict';
+var Q=new URLSearchParams(location.search);
+function $(s,r){return (r||document).querySelector(s)}
+function h(tag,attrs){var n=document.createElement(tag),i,k,c;attrs=attrs||{};for(k in attrs){if(attrs[k]==null||attrs[k]===false)continue;if(k==='cls')n.className=attrs[k];else if(k==='html')n.innerHTML=attrs[k];else if(k.slice(0,2)==='on')n.addEventListener(k.slice(2),attrs[k]);else n.setAttribute(k,attrs[k]===true?'':attrs[k])}
+ for(i=2;i<arguments.length;i++){c=arguments[i];if(c==null||c===false)continue;if(Array.isArray(c))c.forEach(function(x){if(x!=null&&x!==false)n.append(x)});else n.append(c)}return n}
+var IC={plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>',
+ inbox:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 13l2.5-7h11L20 13v5H4z"/><path d="M4 13h4.5l1 2h5l1-2H20"/></svg>',
+ work:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h8"/><circle cx="18" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></svg>',
+ report:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 19v-6M12 19V6M18 19v-9"/></svg>',
+ ask:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H10l-4 4v-4H4z"/></svg>'};
 
-<h2 class="s">1. Desktop 1194 px: typing, two findings live, confirm needed</h2>
-<div class="frame desk"><div class="grid">
-<form class="card">
- <div class="row">
-  <div class="f"><label>Project</label><select><option>fanin</option></select></div>
-  <div class="f"><label>Model</label><select><option>Project default (sonnet)</option><option selected>opus</option><option>haiku</option></select></div>
-  <div class="f"><label>Priority</label><select><option>normal</option><option>high</option></select></div>
- </div>
- <fieldset class="shapes"><legend>Shape</legend><label><input type="radio" checked> PR</label><label><input type="radio"> Analyze</label><label><input type="radio"> Plan</label></fieldset>
- <div class="f"><label>Task</label><textarea rows="7">feat(ui): add a task from the web UI
+/* The word list: shown name, the hint that is always visible, the help text of the bubble. concept.md carries the same table. */
+var WORDS={
+ project:{name:'Project',hint:'The repository the work happens in.',help:'A project is one repository that fanin works on. The task, its pull request and its place in the queue belong to this project. You cannot move a task to another project later.'},
+ kind:{name:'What you want back',help:'A change ends in a pull request. An analysis ends in a written answer and changes no file. A plan ends in a list of tasks that you approve before any of them starts. When unsure, take a change.'},
+ kind_pr:{name:'A change',hint:'A pull request with the change. fanin checks it and merges it when everything is green.'},
+ kind_analyze:{name:'An analysis',hint:'A written answer to your question. No file is changed.'},
+ kind_plan:{name:'A plan',hint:'A list of tasks for a larger goal. Nothing starts until you approve the list.'},
+ text:{name:'Task',placeholder:'What should be done, and how will you know it is done?',help:'This text is everything the worker knows. Its first line becomes the title. One sentence is enough to add a task; the list “Can a worker finish it?” shows what the worker would have to guess.'},
+ checklist:{name:'Can a worker finish it?',help:'fanin checks the task while you type. Every open point is something the worker has to guess, and guessing costs extra rounds. Open points do not stop you, unless the project takes only complete tasks.'},
+ short_text:{name:'Enough detail',hint:'goal, files and behaviour',fix:'Template',fixName:'insert the missing lines'},
+ no_tests:{name:'Says how it is tested',hint:'a line with “Tests:”',fix:'Add line',fixName:'“Tests:”'},
+ no_docs:{name:'Says which docs change',hint:'a line with “Docs:”',fix:'Add line',fixName:'“Docs:”'},
+ no_recommended_model:{name:'Recommends a model',hint:'a line with “Recommended model:”',fix:'Add line',fixName:'“Recommended model:”'},
+ no_allowed_paths:{name:'Limits the files',hint:'under More settings',hintUsual:'uses the project’s usual files',fix:'Choose',fixName:'the files it may change'},
+ more:{name:'More settings'},
+ paths:{name:'Files it may change',hint:'Paths or patterns, for example src/export/ or docs/**. At most 20.',noTree:'fanin cannot list the files of this project from here. Type the paths.',help:'The worker may change only these files; for a file outside them it stops and asks you. Leave it empty when you do not know the files: then the project’s usual files apply, or any file.'},
+ after:{name:'Waits for',hint:'The task starts only when these tasks are merged.',help:'Name a task that must be merged first, for example because this one builds on its code. Leave it empty when the task stands alone: it then starts as soon as a worker is free.'},
+ model:{name:'Model',hint:'The AI model that does the work.',help:'Stronger models solve harder tasks and cost more. Leave “Project default” unless the task is unusually hard or very simple.'},
+ priority:{name:'Priority',normal:'In line with the other tasks of the project.',high:'Ahead of the normal tasks of this project. Running work is not interrupted.',help:'High moves the task ahead of the normal tasks of its project. It does not interrupt a task that is being worked on. Leave it on Normal unless other tasks should wait for this one.'},
+ lane:{name:'Work area',hint:'fanin works on one task per area at a time.',none:'This project has no work areas',help:'Some projects are split into areas, such as ui and backend. fanin works on one task per area at a time, so two tasks never change the same files. fanin picks the area from the files; choose one only when it picks wrong.'}
+};
+var CHECKS=['short_text','no_tests','no_docs','no_recommended_model','no_allowed_paths'];
+var TEMPLATE='<type>(<area>): <what changes, as the pull request title>\n\nGoal: <one sentence, the result you can observe>\nFiles: <paths the change may touch; tests and docs included>\nReference: <a file to copy the pattern from, and its test>\nDesign (fixed): <every decision already taken; names, messages>\nAcceptance:\n- <test file>: <case name>\n- failure path: <case name>\n- <the CI command> is green\nDocs: <file and section to update, or "none: <reason>">\nOut of scope: <what not to touch>\nRecommended model: <haiku | sonnet | opus>: <reason>';
+var EXAMPLE={pr:'fix(export): the CSV export keeps the header row when the result is empty\n\nGoal: an empty export downloads a file with only the header row instead of a 0-byte file.\nFiles: src/export/csv.js, src/export/csv.test.js, docs/export.md\nReference: src/export/json.js and its test, which already handle the empty result\nDesign (fixed): writeHeader() runs before the row loop; no new option, no change to the JSON export\nAcceptance:\n- src/export/csv.test.js: "an empty result has the header row"\n- failure path: "a write error leaves no partial file"\nTests: the two cases above; npm test is green\nDocs: docs/export.md, section "Empty results"\nOut of scope: the JSON export, the column order\nRecommended model: sonnet: one file, a pattern that exists',
+ analyze:'Why does the CSV export take more than 30 seconds for 10 000 rows?\n\nMeasure where the time goes (query, formatting, writing) and name the one change that would help most. Do not change any file.',
+ plan:'Goal: the export supports spreadsheets (xlsx) next to CSV and JSON.\n\nCut it into tasks of at most 8 files each. The first task must be useful alone.'};
+var PROJ={harbor:{models:['opus','sonnet','haiku'],def:'sonnet',areas:['ui','backend','docs'],min:600,usual:[],tree:true},
+ quill:{models:['sonnet'],def:'sonnet',areas:[],min:600,usual:['site/**','docs/**'],tree:true},
+ orchard:{models:['opus','sonnet'],def:'',areas:[],min:0,usual:[],tree:false}};
+var TASKS=[{id:'harbor-41',p:'harbor',t:'Export: stream large files',s:'being worked on'},{id:'harbor-42',p:'harbor',t:'Export: retry on timeout',s:'queued'},{id:'harbor-38',p:'harbor',t:'Export: date columns',s:'merged'},{id:'quill-12',p:'quill',t:'Footer: link the changelog',s:'queued'}];
+var TREE={'':[['docs/',14],['src/',212],['README.md'],['package.json']],'src/':[['src/export/',6],['src/import/',9],['src/index.js']],'src/export/':[['src/export/csv.js'],['src/export/csv.test.js'],['src/export/json.js']],'docs/':[['docs/export.md'],['docs/import.md']]};
+var CHECK_DELAY_MS=400;
+var blank=function(){return {project:'',kind:'pr',text:'',paths:[],after:[],model:'',priority:'normal',lane:''}};
+var F=blank(),U={demo:'first',fold:false,check:{state:'idle',open:[],notes:[]},pending:false,hold:false,offline:false,sending:false,strict:false,from:false,sent:null,tip:null},E={},timer=0;
 
-The form gets model, allowed paths and lane; the intake warnings show live.
-Tests: e2e add with and without warnings.</textarea><small>212 characters</small></div>
- <div class="f picker"><label>Allowed paths</label><input type="text" value="internal/api/w" aria-expanded="true">
-  <ul class="sugg" role="listbox"><li aria-selected="true">internal/api/web/ <span class="k">folder · 64 files</span></li><li>internal/api/wire/ <span class="k">folder · 40 files</span></li><li>internal/api/waiting.go <span class="k">file</span></li><li>internal/api/webhook_routes.go <span class="k">file</span></li></ul>
-  <ul class="chips"><li class="chip">docs/dev/spec/ui.md<button aria-label="Remove">×</button></li><li class="chip">scripts/render/newtask.test.js<button aria-label="Remove">×</button></li></ul>
-  <small>Type to browse the repo tree; ↑↓ and Enter pick, a folder ends in /. Globs (<code>*</code>, <code>**</code>) are allowed. At most 20.</small></div>
- <div class="row">
-  <div class="f"><label>Lane</label><select><option>From the paths (core)</option><option>core</option><option>ui</option><option>docs</option></select><span class="lanehint">Derived by fanind from the allowed paths unless you pick one.</span></div>
-  <div class="f" style="grid-column:span 2"><label>Waits for (optional)</label><input type="text" placeholder="task id"><ul class="chips"><li class="chip">fanin-1120<button aria-label="Remove">×</button></li></ul></div>
- </div>
- <div class="acts">
-  <label class="confirm"><input type="checkbox"> Queue it with these 2 warnings</label>
-  <button class="send w" disabled>Queue with 2 warnings</button>
- </div>
-</form>
-<aside class="check" aria-live="polite"><h3>Intake check</h3>
- <ul>
-  <li class="w"><b>⚠</b><span><code>short_text</code> the text has 212 characters; give the goal, the files and the behaviour, 600 or more</span></li>
-  <li class="w"><b>⚠</b><span><code>no_recommended_model</code> no 'Recommended model:' line; add one so the model fits the task</span></li>
- </ul>
- <p style="margin:10px 0 0"><small>Checked 1 s ago against fanin's intake (min 600 chars, not strict). Lane from the paths: <b>core</b>.</small></p>
-</aside>
-</div></div>
+/* demo stand-in for POST /api/v1/tasks/check: the real page asks the daemon and holds no rule */
+function check(f){var P=PROJ[f.project],t=f.text.trim(),i,id,tk,open=[],notes=[],at={};
+ if(!P||!t)return {state:'idle',open:[],notes:[],at:{}};
+ for(i=0;i<f.after.length;i++){id=f.after[i].split('@')[0];tk=TASKS.filter(function(x){return x.id===id})[0];
+  if(!tk)return {state:'refused',field:'after',value:f.after[i],msg:'after "'+f.after[i]+'" is no task; list the tasks with \'fanin task list\'',open:[],notes:[],at:{}};
+  if(tk.p!==f.project)return {state:'refused',field:'after',value:f.after[i],msg:'after "'+f.after[i]+'" belongs to project '+tk.p+', not '+f.project,open:[],notes:[],at:{}};
+  if(f.kind==='pr'&&tk.s==='merged'){open.push('after_done');at.after={value:f.after[i],msg:f.after[i]+' is already merged, so there is nothing to wait for.'}}}
+ for(i=0;i<f.paths.length;i++)if(f.paths[i].split('/').indexOf('..')>=0)return {state:'refused',field:'paths',value:f.paths[i],msg:'allowed_paths: scope: invalid allowed_paths: entry "'+f.paths[i]+'" has a .. segment; name a path inside the repo',open:[],notes:[],at:{}};
+ if(f.kind==='pr'){
+  if(!f.paths.length){if(P.usual.length)notes.push('default_allowed_paths');else open.push('no_allowed_paths')}
+  if(P.min&&t.length<P.min)open.push('short_text');
+  if(!/\b(tests?|testing|test-first)\b/i.test(t))open.push('no_tests');
+  if(!/\b(docs?|documentation|readme|spec|adr)\b/i.test(t))open.push('no_docs');
+  if(!/recommended model/i.test(t))open.push('no_recommended_model');
+  if(P.tree)f.paths.forEach(function(p){if(!/^(src|docs|site)\/|^README\.md$|^package\.json$|\*/.test(p)){open.push('path_missing');at.paths={value:p,msg:p+' matches no file of '+f.project+'.'}}})}
+ return {state:open.length?(U.strict?'strict':'warn'):'ok',open:open,notes:notes,at:at,lane:P.areas.length?(f.paths.length?(/^docs/.test(f.paths[0])?'docs':'backend'):'backend'):''}}
+function plural(n,one,many){return n+' '+(n===1?one:many)}
+function announce(m){E.live.textContent=m}
+function changed(){clearTimeout(timer);U.hold=false;if(U.offline){paint();return}
+ if(!F.project||!F.text.trim()){U.pending=false;U.check=check(F);paint();return}
+ U.pending=true;paint();timer=setTimeout(settle,CHECK_DELAY_MS)}
+function settle(){U.pending=false;U.check=check(F);paint();var c=U.check,n=c.open.length;
+ announce(c.state==='ok'?'The task can be added.':c.state==='warn'?plural(n,'point is','points are')+' open. The task can still be added.':c.state==='strict'?plural(n,'point is','points are')+' open. This project takes only complete tasks.':c.state==='refused'?'The task cannot be added yet: '+c.msg:'')}
+function ready(){return !U.pending&&!U.offline&&!U.sending&&(U.check.state==='ok'||U.check.state==='warn')}
 
-<h2 class="s">2. Desktop: intake accepts, Queue enabled, no confirm</h2>
-<div class="frame desk" style="max-width:520px"><aside class="check"><h3>Intake check</h3><ul><li class="ok"><b>✓</b><span>Intake accepts this task.</span></li></ul></aside>
-<div class="acts" style="border:0"><button class="send">Queue task</button></div></div>
+/* help bubble: explains only; one at a time; closes with Esc and a tap outside; lies over the page, never over its own field */
+function helpBtn(key,anchor){var id='tip-'+key,tip=h('div',{cls:'tip',id:id,role:'status'});
+ var b=h('button',{type:'button',cls:'hb','aria-label':'Help: '+WORDS[key].name,'aria-expanded':'false','aria-controls':id,'data-pos':'help-'+key,onclick:function(e){e.stopPropagation();if(U.tip&&U.tip.b===b)closeTip(false);else openTip(b,tip,key,anchor())}},h('i',{'aria-hidden':'true'},'?'));
+ b._tip=tip;b._anchor=anchor;return b}
+function openTip(b,tip,key,anchor){closeTip(false);tip.classList.remove('below');tip.textContent=WORDS[key].help;b.setAttribute('aria-expanded','true');U.tip={b:b,tip:tip};
+ var top=tip.getBoundingClientRect().top,head=$('.top').getBoundingClientRect().bottom;if(top<head+4)tip.classList.add('below')}
+function closeTip(focus){if(!U.tip)return;U.tip.tip.textContent='';U.tip.b.setAttribute('aria-expanded','false');if(focus)U.tip.b.focus();U.tip=null}
+document.addEventListener('pointerdown',function(e){if(U.tip&&!U.tip.tip.contains(e.target)&&!U.tip.b.contains(e.target))closeTip(false)});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&U.tip){e.stopPropagation();closeTip(true)}},true);
 
-<h2 class="s">3. Phone 390 px: same form in one column, the check sits right under the text</h2>
-<div class="frame phone"><form class="card">
- <div class="f"><label>Project</label><select><option>fanin</option></select></div>
- <div class="f"><label>Task</label><textarea rows="5">fix(gate): …</textarea></div>
- <aside class="check"><h3>Intake check</h3><ul>
-  <li class="w"><b>⚠</b><span><code>no_allowed_paths</code> no allowed_paths; name the files the task may change</span></li>
-  <li class="w"><b>⚠</b><span><code>no_docs</code> no line names the docs to update; add a 'Docs:' line</span></li></ul></aside>
- <div class="f picker" style="margin-top:12px"><label>Allowed paths</label><input type="text" value="internal/ga"><ul class="sugg"><li aria-selected="true">internal/gate/ <span class="k">folder</span></li></ul></div>
- <div class="f"><label>Model</label><select><option>Project default (sonnet)</option></select></div>
- <div class="f"><label>Priority</label><select><option>normal</option></select></div>
- <div class="acts"><label class="confirm"><input type="checkbox" checked> Queue it with these 2 warnings</label><button class="send w">Queue with 2 warnings</button></div>
-</form></div>
+function toast(msg,undo){var t=$('#toast');t.textContent='';var n=h('div',{cls:'toast'},h('span',null,msg),undo?h('button',{type:'button',onclick:function(){t.textContent='';undo()}},'Undo'):null);t.append(n);clearTimeout(toast.t);toast.t=setTimeout(function(){if(n.parentNode)t.textContent=''},6000)}
+function sheet(title,body,buttons){var back=document.activeElement,sc=h('div',{cls:'scrim'}),close=function(){sc.remove();if(back&&back.focus)back.focus()};
+ var sh=h('div',{cls:'sheet',role:'dialog','aria-modal':'true','aria-labelledby':'sheet-t'},h('h2',{id:'sheet-t',tabindex:'-1'},title),body,h('div',{cls:'row'},buttons.map(function(x){return h('button',{type:'button',cls:'btn'+(x[2]?' pri':''),onclick:function(){close();if(x[1])x[1]()}},x[0])})));
+ sc.append(sh);sc.addEventListener('pointerdown',function(e){if(e.target===sc)close()});sc.addEventListener('keydown',function(e){if(e.key==='Escape')close();if(e.key==='Tab'){var fs=sh.querySelectorAll('button'),first=fs[0],last=fs[fs.length-1];if(e.shiftKey&&(document.activeElement===first||document.activeElement===$('#sheet-t'))){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}});
+ document.body.append(sc);$('#sheet-t').focus()}
 
-<h2 class="s">4. A refused scope path: shown live at the field, Queue disabled, no confirm offered</h2>
-<div class="frame desk" style="max-width:520px"><div class="f"><label>Allowed paths</label><input type="text"><ul class="chips"><li class="chip" style="border-color:var(--bad)">../secrets/key<button aria-label="Remove">×</button></li></ul>
-<p class="err" role="alert">scope: invalid allowed_paths: entry "../secrets/key" has a .. segment; name a path inside the repo</p></div>
-<div class="acts"><button class="send" disabled>Queue task</button><small>Fix the refused field first.</small></div></div>
+function field(key,control,opts){opts=opts||{};var f=h('div',{cls:'f','data-f':key}),target=opts.input||control;target.id='c-'+key;
+ var lab=h('div',{cls:'lab','data-pos':'lab-'+key},opts.group?h('span',{cls:'lt',id:'l-'+key},WORDS[key].name):h('label',{for:'c-'+key,id:'l-'+key},WORDS[key].name),opts.extra||null,helpBtn(key,function(){return f}));
+ var msg=h('div',{cls:'msg'+(opts.short?' short':''),id:'m-'+key,'data-pos':'msg-'+key},h('span'));
+ if(!opts.group)target.setAttribute('aria-describedby','m-'+key);
+ f.append(lab,control);if(opts.after)f.append(opts.after);f.append(msg);E['f_'+key]=f;E['m_'+key]=msg;return f}
+function setMsg(key,text,tone,btn){var m=E['m_'+key];m.className='msg'+(m.classList.contains('short')?' short':'')+(tone?' '+tone:'');m.firstChild.textContent=text;while(m.childNodes.length>1)m.lastChild.remove();if(btn)m.append(btn)}
+function seg(name,opts,get,set,two){var g=h('div',{cls:'seg'+(two?' two':''),'data-gap':'0,8','data-gap-name':'options of '+name,role:'radiogroup','aria-labelledby':'l-'+name,'data-pos':'ctl-'+name});
+ opts.forEach(function(o){g.append(h('label',null,h('input',{type:'radio',name:name,value:o[0],checked:get()===o[0],onchange:function(){set(o[0]);changed()}}),o[1]))});return g}
+function chipList(key,label,remove){return h('ul',{cls:'chips',id:'chips-'+key,'aria-label':label,'data-pos':'chips-'+key})}
+function paintChips(key,items,none,badValue,remove){var ul=$('#chips-'+key);ul.textContent='';if(!items.length){ul.append(h('li',{cls:'none'},none));return}
+ items.forEach(function(v){ul.append(h('li',{cls:'chip'+(v===badValue?' bad':'')},h('span',null,v),h('button',{type:'button','aria-label':'Remove '+v,onclick:function(){remove(v);changed()}},'×')))})}
+/* a text field with a list that lies over the page: ↑↓ Enter Esc, a tap picks */
+function picker(key,placeholder,listOf,onPick,onTyped){var st={open:false,items:[],active:-1};
+ var list=h('ul',{cls:'pop',id:'pop-'+key,role:'listbox','aria-label':WORDS[key].name+': suggestions',hidden:true});
+ var input=h('input',{cls:'ctl',type:'text',role:'combobox',autocomplete:'off',autocapitalize:'off',spellcheck:'false',placeholder:placeholder,'aria-autocomplete':'list','aria-controls':'pop-'+key,'aria-expanded':'false','data-pos':'ctl-'+key});
+ function draw(){list.textContent='';st.items.forEach(function(it,i){list.append(h('li',{id:'o-'+key+'-'+i,role:'option','aria-selected':String(i===st.active),onpointerdown:function(e){e.preventDefault()},onclick:function(){choose(it)}},h('span',{cls:'mono'},it.label),h('small',null,it.kind)))});
+  list.hidden=!(st.open&&st.items.length);input.setAttribute('aria-expanded',String(!list.hidden));if(st.active>=0&&!list.hidden)input.setAttribute('aria-activedescendant','o-'+key+'-'+st.active);else input.removeAttribute('aria-activedescendant')}
+ function refresh(){st.items=listOf(input.value);st.active=-1;st.open=true;draw()}
+ function close(){st.open=false;st.active=-1;draw()}
+ function choose(it){var keep=onPick(it,input);if(keep){refresh();input.focus()}else{input.value='';close();changed()}}
+ function typed(){var v=input.value.trim().replace(/,$/,'').trim();input.value='';close();if(v){onTyped(v);changed()}}
+ input.addEventListener('focus',refresh);input.addEventListener('input',function(){if(/,$/.test(input.value))typed();else refresh()});
+ input.addEventListener('blur',function(){setTimeout(close,0)});
+ input.addEventListener('keydown',function(e){var n=st.open?st.items.length:0;
+  if((e.key==='ArrowDown'||e.key==='ArrowUp')&&n){e.preventDefault();st.active=e.key==='ArrowDown'?(st.active+1)%n:(st.active<=0?n:st.active)-1;draw()}
+  else if(e.key==='Enter'){e.preventDefault();if(n&&st.active>=0)choose(st.items[st.active]);else typed()}
+  else if(e.key==='Escape'&&st.open&&!U.tip){e.stopPropagation();close()}});
+ var add=h('button',{type:'button',cls:'btn','data-pos':'add-'+key,'aria-label':'Add to “'+WORDS[key].name+'”',onclick:typed},'Add');
+ return {row:h('div',{cls:'pick','data-gap':'0,8','data-gap-name':'field and Add of '+key},input,add,list),input:input}}
 
-<h2 class="s">5. Strict project (intake.strict: true): findings refuse, nothing to confirm</h2>
-<div class="frame desk" style="max-width:520px"><aside class="check"><h3>Intake check · strict</h3><ul><li class="bad"><b>✕</b><span><code>no_docs</code> no line names the docs to update; add a 'Docs:' line</span></li></ul>
-<p style="margin:10px 0 0"><small>This project refuses thin tasks; fix the finding to queue.</small></p></aside>
-<div class="acts" style="border:0"><button class="send" disabled>Queue task</button></div></div>
+function build(){var page=$('#page');page.textContent='';
+ E.h1=h('h1',{'data-pos':'h1',tabindex:'-1'},'Add a task');
+ page.append(h('div',null,E.h1,h('p',{cls:'muted sec'},'One task, one result. fanin checks the text before it queues it.')));
+ /* project */
+ E.project=h('select',{cls:'ctl','data-pos':'ctl-project',onchange:function(){F.project=E.project.value;var P=PROJ[F.project]||{models:[],areas:[]};if(P.models.indexOf(F.model)<0)F.model='';if(P.areas.indexOf(F.lane)<0)F.lane='';changed()}},h('option',{value:''},'Choose a project'),Object.keys(PROJ).map(function(p){return h('option',{value:p},p)}));
+ /* kind */
+ E.kind=seg('kind',[['pr',WORDS.kind_pr.name],['analyze',WORDS.kind_analyze.name],['plan',WORDS.kind_plan.name]],function(){return F.kind},function(v){F.kind=v});
+ /* task */
+ E.text=h('textarea',{cls:'ctl','data-pos':'ctl-text',placeholder:WORDS.text.placeholder,'aria-describedby':'count',oninput:function(){F.text=E.text.value;changed()},onkeydown:function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();submit()}}});
+ E.count=h('span',{cls:'count',id:'count','data-pos':'count'});
+ E.under=h('div',{cls:'under','data-pos':'under','data-gap':'12,8','data-gap-name':'buttons under Task'},h('button',{type:'button',cls:'btn sm',onclick:insertTemplate},'Insert template'),h('button',{type:'button',cls:'btn sm',onclick:showExample},'Show example'));
+ var fText=h('div',{cls:'f','data-f':'text'},h('div',{cls:'lab','data-pos':'lab-text'},h('label',{for:'c-text'},WORDS.text.name),E.count,null),E.text,E.under);E.text.id='c-text';
+ fText.firstChild.append(helpBtn('text',function(){return fText}));
+ /* more settings */
+ var pp=picker('paths','src/export/',function(v){var P=PROJ[F.project];if(!P||!P.tree)return [];var dir=v.slice(0,v.lastIndexOf('/')+1),rest=v.slice(dir.length);return (TREE[dir]||[]).filter(function(e){return e[0].slice(dir.length).indexOf(rest)===0}).map(function(e){return {label:e[0],dir:e.length>1,kind:e.length>1?'folder · '+plural(e[1],'file','files'):'file'}})},
+  function(it,input){if(it.dir){input.value=it.label;return true}if(F.paths.indexOf(it.label)<0)F.paths.push(it.label);return false},function(v){if(F.paths.indexOf(v)<0)F.paths.push(v)});
+ var pa=picker('after','task number or title',function(v){v=v.toLowerCase();return TASKS.filter(function(t){return t.p===F.project&&t.s!=='merged'&&F.after.indexOf(t.id)<0&&(t.id+' '+t.t).toLowerCase().indexOf(v)>=0}).map(function(t){return {label:t.id+' · '+t.t,id:t.id,kind:t.s}})},
+  function(it){F.after.push(it.id);return false},function(v){if(F.after.indexOf(v)<0)F.after.push(v)});
+ E.pathsIn=pp.input;E.afterIn=pa.input;
+ E.model=h('select',{cls:'ctl','data-pos':'ctl-model',onchange:function(){F.model=E.model.value;changed()}});
+ E.prio=seg('priority',[['normal','Normal'],['high','High']],function(){return F.priority},function(v){F.priority=v},true);
+ E.lane=h('select',{cls:'ctl','data-pos':'ctl-lane',onchange:function(){F.lane=E.lane.value;changed()}});
+ E.foldB=h('div',{cls:'fold-b',id:'fold-b',hidden:true},
+  field('paths',pp.row,{input:pp.input,after:chipList('paths','Files it may change')}),field('after',pa.row,{input:pa.input,after:chipList('after','Waits for')}),
+  field('model',E.model,{short:true}),field('priority',E.prio,{group:true,short:true}),field('lane',E.lane,{short:true}));
+ E.foldH=h('button',{type:'button',cls:'fold-h','aria-expanded':'false','aria-controls':'fold-b','data-pos':'fold',onclick:function(){U.fold=!U.fold;paint()}},h('span',null,h('b',null,WORDS.more.name),h('span',{cls:'vals',id:'vals'})),h('span',{cls:'fix',id:'fix'}),h('span',{cls:'chev','aria-hidden':'true'},'›'));
+ E.from=h('div',{cls:'from',hidden:true},h('span',null,'Draft from Ask: “Empty CSV export”'),h('a',{href:'#ask',onclick:demoLink},'‹ Back to the thread'));
+ var left=h('form',{cls:'card stack',id:'form',novalidate:true,onsubmit:function(e){e.preventDefault();submit()}},E.from,field('project',E.project,{short:true}),field('kind',E.kind,{group:true,short:true}),fText,h('div',null,E.foldH,E.foldB));
+ /* checklist */
+ E.ckN=h('span',{cls:'ck-n',id:'ck-n','data-pos':'ck-n'});
+ E.ckCard=h('section',{cls:'card','aria-labelledby':'ck-t','data-pos':'ck',style:'position:relative'});
+ E.ck=h('ul',{cls:'ck'},CHECKS.map(function(c){var w=WORDS[c];return h('li',{'data-c':c,'data-s':'idle','data-pos':'ck-'+c},h('span',{cls:'m','aria-hidden':'true'},'·'),h('span',null,h('span',{cls:'t'},w.name,h('span',{cls:'sr'})),h('span',{cls:'d'},w.hint)),h('button',{type:'button',cls:'btn sm','data-off':true,onclick:function(){repair(c)}},w.fix,h('span',{cls:'sr'},': '+w.fixName)))}));
+ E.ckCard.append(h('div',{cls:'ck-h'},h('h2',{id:'ck-t'},WORDS.checklist.name),E.ckN,helpBtn('checklist',function(){return E.ckCard})),E.ck);
+ /* what happens */
+ E.stP=h('p',{id:'st-p'});E.stB=h('span');
+ E.st=h('section',{cls:'card st','aria-labelledby':'st-t','data-pos':'st'},h('h2',{id:'st-t'},'What happens'),E.stP,E.stB);
+ E.discard=h('button',{type:'button',cls:'btn','data-pos':'discard',onclick:discard},'Discard');
+ E.send=h('button',{type:'submit',form:'form',cls:'btn pri','data-pos':'send','data-act':true,'aria-describedby':'st-p'},'Add to the queue');
+ E.cols=h('div',{cls:'cols'},left,h('div',{cls:'side'},E.ckCard,E.st,h('div',{cls:'acts'},E.discard,E.send)));
+ E.sent=h('section',{cls:'card stack',hidden:true,'aria-labelledby':'sent-t'});
+ E.none=h('section',{cls:'card stack',hidden:true},h('h2',null,'No project is set up yet'),h('p',null,'fanin works on the repositories that are listed in its configuration. Add a project there; it then shows up here and you can add tasks to it.'),h('div',{cls:'row'},h('a',{cls:'btn pri',href:'#system/settings',onclick:demoLink},'Open System'),h('a',{cls:'btn',href:'#work',onclick:demoLink},'See what is moving')));
+ page.append(E.cols,E.sent,E.none);document.querySelectorAll('.hb').forEach(function(b){b._anchor().append(b._tip)})}
 
-<h2 class="s">6. Remote project (no local clone): no tree to browse</h2>
-<div class="frame desk" style="max-width:520px"><div class="f"><label>Allowed paths</label><input type="text" placeholder="internal/gate/"><small>Project p runs on host nuc; the repo tree is listed for local projects only. Type the paths; fanind checks them on Queue.</small></div></div>
+function sentence(){var P=PROJ[F.project],c=U.check,n=c.open.length,s;
+ if(U.offline)return ['bad','No connection since 14:02. Your text is kept on this device. Adding is off until the connection is back.',['Try again',function(){toast('Still no connection.')}]];
+ if(U.sending)return ['','Adding…'];
+ if(!P)return ['','Choose a project and write the task. Nothing is sent until you press “Add to the queue”.'];
+ if(!F.text.trim())return ['','Write the task. Nothing is sent until you press “Add to the queue”.'];
+ if(c.state==='refused'){var inFold=(c.field==='after'||c.field==='paths'||c.field==='model'||c.field==='lane');return ['bad','Cannot be added yet: '+c.msg,inFold&&!U.fold?['Show it',function(){U.fold=true;paint();(c.field==='after'?E.afterIn:E.pathsIn).focus()}]:null]}
+ if(c.state==='strict')return ['bad',F.project+' takes only complete tasks. '+plural(n,'point is','points are')+' open; close '+(n===1?'it':'them')+' to add the task.'];
+ if(c.state==='warn')return ['you',plural(n,'point is','points are')+' open, so the worker will have to guess. Close '+(n===1?'it':'them')+', or add the task as it is: fanin asks you once more.'];
+ if(c.state!=='ok')return ['','Write the task. Nothing is sent until you press “Add to the queue”.'];
+ s='fanin adds this to '+F.project+' as '+(F.kind==='pr'?'a change':F.kind==='analyze'?'an analysis':'a plan')+(F.priority==='high'?', ahead of the normal tasks':'')+'. ';
+ s+='A worker ('+(F.model||(P.def?P.def+', the project default':'the project’s model'))+') starts it '+(F.after.length?'after '+F.after.join(' and ')+(F.after.length===1?' is':' are')+' merged':'when one is free')+'. ';
+ if(F.kind==='pr')s+='It may change '+(F.paths.length?'only '+(F.paths.length===1?F.paths[0]:plural(F.paths.length,'path','named paths')):P.usual.length?'the project’s usual files':'any file')+'. You get a pull request; fanin checks it. ';
+ else if(F.kind==='analyze')s+='It reads the code and writes an answer; no file is changed. ';
+ else s+='It writes a list of tasks; nothing starts until you approve the list. ';
+ return ['',s+'Whatever needs you shows up in your Inbox.']}
+
+function paint(){var P=PROJ[F.project],c=U.check,i,t;
+ document.body.classList.toggle('stale',U.offline);
+ var live=$('#conn');live.className='live'+(U.offline?' off':'');live.textContent=U.offline?'Offline since 14:02':'Live';
+ E.cols.hidden=!!U.sent||U.demo==='noproject';E.sent.hidden=!U.sent;E.none.hidden=U.demo!=='noproject';E.from.hidden=!U.from;
+ if(E.project.value!==F.project)E.project.value=F.project;
+ if(E.text.value!==F.text)E.text.value=F.text;
+ E.kind.querySelectorAll('input').forEach(function(r){r.checked=r.value===F.kind});
+ E.prio.querySelectorAll('input').forEach(function(r){r.checked=r.value===F.priority});
+ setMsg('project',WORDS.project.hint);
+ setMsg('kind',WORDS['kind_'+F.kind].hint);
+ t=F.text.trim().length;E.count.textContent=(F.kind==='pr'&&P&&P.min&&t<P.min)?t+' of '+P.min+' characters':plural(t,'character','characters');
+ /* fold */
+ E.foldH.setAttribute('aria-expanded',String(U.fold));E.foldB.hidden=!U.fold;
+ $('#vals').textContent=[F.paths.length?plural(F.paths.length,'path','paths'):(P&&P.usual.length?'usual files':'any file'),F.after.length?'waits for '+F.after.join(', '):'waits for nothing',F.model||'default model',F.priority+' priority'].concat(P&&P.areas.length?[F.lane?'area '+F.lane:'area by files']:[]).join(' · ');
+ var foldBad=(c.state==='refused'&&/^(after|paths|model|lane)$/.test(c.field))||c.at&&(c.at.after||c.at.paths);
+ $('#fix').textContent=foldBad?'1 to fix':'';
+ E.pathsIn.removeAttribute('aria-invalid');E.afterIn.removeAttribute('aria-invalid');
+ var bad=function(key,list){var v=null,m=null;if(c.state==='refused'&&c.field===key){v=c.value;m=[c.msg,'bad']}else if(c.at&&c.at[key]){v=c.at[key].value;m=[c.at[key].msg,'warn']}
+  if(m){setMsg(key,m[0],m[1],h('button',{type:'button',cls:'btn sm','aria-label':'Remove '+v,onclick:function(){var a=F[key];a.splice(a.indexOf(v),1);changed()}},'Remove'));if(m[1]==='bad')(key==='after'?E.afterIn:E.pathsIn).setAttribute('aria-invalid','true')}return v};
+ setMsg('paths',P&&!P.tree?WORDS.paths.noTree:WORDS.paths.hint);setMsg('after',WORDS.after.hint);
+ var bp=bad('paths'),ba=bad('after');
+ paintChips('paths',F.paths,P&&P.usual.length?'None named: the project’s usual files apply ('+P.usual.join(', ')+').':'None named: the worker may change any file.',bp,function(v){F.paths.splice(F.paths.indexOf(v),1)});
+ paintChips('after',F.after,'Nothing: it starts as soon as a worker is free.',ba,function(v){F.after.splice(F.after.indexOf(v),1)});
+ E.model.textContent='';E.model.append(h('option',{value:''},'Project default'+(P&&P.def?' ('+P.def+')':'')));(P?P.models:[]).forEach(function(m){E.model.append(h('option',{value:m},m))});E.model.value=F.model;
+ setMsg('model',WORDS.model.hint);setMsg('priority',WORDS.priority[F.priority]);
+ E.lane.textContent='';if(P&&P.areas.length){E.lane.disabled=false;E.lane.append(h('option',{value:''},'Chosen from the files'+(c.lane?' ('+c.lane+')':'')));P.areas.forEach(function(a){E.lane.append(h('option',{value:a},a))});E.lane.value=F.lane}else{E.lane.disabled=true;E.lane.append(h('option',{value:''},WORDS.lane.none))}
+ setMsg('lane',WORDS.lane.hint);
+ /* checklist */
+ var na=F.kind!=='pr',idle=c.state==='idle'||c.state==='refused',left=CHECKS.filter(function(k){return c.open.indexOf(k)>=0}).length;
+ E.ckN.textContent=U.pending?'Checking…':na?'not checked':idle?'':(5-left)+' of 5';
+ E.ck.querySelectorAll('li').forEach(function(li){var k=li.dataset.c,s=na?'na':idle?'idle':c.open.indexOf(k)>=0?'open':'ok';li.dataset.s=s;li.querySelector('.m').textContent={na:'–',idle:'·',open:'!',ok:'✓'}[s];
+  li.querySelector('.sr').textContent={na:': not needed for this kind of task',idle:': not checked yet',open:': open',ok:': done'}[s];
+  var b=li.querySelector('button');if(s==='open')b.removeAttribute('data-off');else b.setAttribute('data-off','');
+  if(k==='no_allowed_paths')li.querySelector('.d').textContent=(s==='ok'&&c.notes.indexOf('default_allowed_paths')>=0)?WORDS[k].hintUsual:WORDS[k].hint});
+ /* what happens */
+ var s=sentence();E.st.dataset.tone=s[0];E.stP.textContent=s[1];E.stB.textContent='';E.st.classList.toggle('has-b',!!s[2]);if(s[2])E.stB.append(h('button',{type:'button',cls:'btn sm',onclick:s[2][1]},s[2][0]));
+ E.send.disabled=!ready();E.send.textContent=U.sending?'Adding…':'Add to the queue';
+ if(U.sent)paintSent()}
+
+function paintSent(){var t=U.sent,w=F0.after.length?'it waits for '+F0.after.join(' and ')+'.':'it starts as soon as a worker of '+F0.project+' is free.';E.sent.textContent='';
+ E.sent.append(h('p',null,h('span',{cls:'pill',style:'background:var(--ok-bg);color:var(--ok-fg)'},'✓ Added')),h('h2',{id:'sent-t',tabindex:'-1'},t.id+' · '+t.title),
+  h('h3',null,'What happens next'),h('ol',{cls:'next'},h('li',null,'Now: it is in the queue of '+F0.project+'; '+w),h('li',null,F0.kind==='pr'?'Then: a worker opens a pull request and fanin checks it.':F0.kind==='analyze'?'Then: a worker writes the answer; you find it on the task’s page.':'Then: a worker writes the list of tasks.'),h('li',null,F0.kind==='plan'?'You: approve the list in your Inbox. Nothing starts before.':'You: nothing to do. If it needs a decision, it shows up in your Inbox and you get a push.')),
+  h('p',{cls:'muted sec'},'Not right? You can edit the task on its page until a worker starts it.'),
+  h('div',{cls:'row'},h('a',{cls:'btn pri',href:'#task/'+t.id,onclick:demoLink},'Open the task'),h('a',{cls:'btn',href:'#work/next',onclick:demoLink},'See the queue'),h('button',{type:'button',cls:'btn',onclick:function(){var p=F0.project;U.sent=null;F=blank();F.project=p;U.check=check(F);U.demo='first';paint();E.text.focus()}},'Add another task')))}
+var F0=null;
+function send(){U.sending=true;paint();setTimeout(function(){U.sending=false;F0=JSON.parse(JSON.stringify(F));U.sent={id:F.project+'-43',title:F.text.trim().split('\n')[0].slice(0,80)};paint();$('#sent-t').focus();announce('Added: '+U.sent.id)},500)}
+function submit(){if(E.pathsIn.value.trim()){F.paths.push(E.pathsIn.value.trim());E.pathsIn.value='';changed();return}
+ if(E.afterIn.value.trim()){F.after.push(E.afterIn.value.trim());E.afterIn.value='';changed();return}
+ if(!ready())return;var c=U.check,n=c.open.length;
+ if(c.state==='warn'){var names={after_done:'It waits for a task that is already merged.',path_missing:'A named path matches no file.',short_text:'The text is short: the worker has to guess goal, files or behaviour.',no_tests:'No line says how it is tested.',no_docs:'No line says which docs change.',no_recommended_model:'No model is recommended.',no_allowed_paths:'The files are not limited: the worker may change any file.'};
+  sheet('Add it with '+plural(n,'open point','open points')+'?',h('div',{cls:'stack'},h('ul',null,c.open.map(function(k){return h('li',null,names[k])})),h('p',{cls:'sec muted'},'The worker decides these by itself. You can edit the task until a worker starts it.')),[['Keep editing',null],['Add as it is',send,true]]);return}
+ send()}
+function discard(){var old=JSON.parse(JSON.stringify(F)),had=F.text.trim()||F.paths.length||F.after.length;F=blank();F.project=old.project;U.check=check(F);U.pending=false;paint();if(had)toast('Draft discarded.',function(){F=old;changed()});else toast('Nothing to discard. The real page goes back to where you came from.')}
+function insertTemplate(){var old=F.text,t=F.text.trim();if(!t)F.text=TEMPLATE;else{var add=['Goal','Files','Reference','Design (fixed)','Acceptance','Docs','Out of scope','Recommended model'].filter(function(l){return t.toLowerCase().split('\n').every(function(x){return x.indexOf(l.toLowerCase()+':')!==0})}).map(function(l){return l+': '});F.text=t+'\n\n'+add.join('\n')}
+ changed();E.text.focus();toast(t?'Missing lines added at the end.':'Template inserted.',function(){F.text=old;changed()})}
+function showExample(){var ex=EXAMPLE[F.kind];sheet('Example: '+WORDS['kind_'+F.kind].name.toLowerCase(),h('pre',{tabindex:'0',role:'region','aria-label':'Example task text'},ex),[['Close',null],[F.text.trim()?'Replace my text with it':'Use this example',function(){var old=F.text;F.text=ex;changed();toast('Example taken over.',function(){F.text=old;changed()})},true]])}
+function repair(code){if(code==='no_allowed_paths'){U.fold=true;paint();E.pathsIn.focus();return}if(code==='short_text'){insertTemplate();return}
+ var line={no_tests:'Tests: ',no_docs:'Docs: ',no_recommended_model:'Recommended model: '}[code];F.text=F.text.replace(/\s+$/,'')+'\n'+line;changed();E.text.focus();E.text.setSelectionRange(F.text.length,F.text.length)}
+function demoLink(e){e.preventDefault();toast('The mockup holds only this page: “'+e.currentTarget.textContent.trim()+'” would open '+e.currentTarget.getAttribute('href')+'.')}
+
+/* demo states */
+var SHORT='Fix the empty CSV export, it is 0 bytes';
+function setDemo(name){clearTimeout(timer);closeTip(false);U={demo:name,fold:Q.get('fold')==='open',check:null,pending:false,hold:false,offline:false,sending:false,strict:false,from:false,sent:null,tip:null};F=blank();
+ var filled=function(){F.project='harbor';F.text=EXAMPLE.pr;F.paths=['src/export/','docs/export.md'];F.after=['harbor-41']};
+ if(name==='filled')filled();
+ if(name==='checking'){F.project='harbor';F.text=SHORT;U.pending=true;U.hold=true}
+ if(name==='points'){F.project='harbor';F.text=SHORT}
+ if(name==='strict'){F.project='harbor';F.text=SHORT;U.strict=true}
+ if(name==='refusal'){filled();F.after=['harbor-41','harbor-99'];if(Q.get('fold')!=='closed')U.fold=true}
+ if(name==='offline'){filled();U.offline=true}
+ if(name==='fromask'){F.project='harbor';F.text='Fix the CSV export: an empty result downloads a 0-byte file. It should download a file with only the header row.\n\nTests: an empty result has the header row.';U.from=true}
+ U.check=name==='checking'?{state:'idle',open:[],notes:[],at:{}}:check(F);
+ if(name==='sent'){filled();F0=JSON.parse(JSON.stringify(F));U.sent={id:'harbor-43',title:F.text.split('\n')[0]}}
+ document.querySelectorAll('.mk [data-state]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.state===name))});
+ var u=new URL(location.href);u.searchParams.set('state',name);history.replaceState(null,'',u);paint()}
+function setTheme(t){if(t==='system')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);document.querySelectorAll('.mk [data-theme-set]').forEach(function(b){b.setAttribute('aria-pressed',String(b.dataset.themeSet===t))})}
+function shell(){var nav=[['inbox','Inbox'],['work','Work'],['report','Report'],['ask','Ask']];
+ var mk=function(big){return nav.map(function(x){return h('a',{href:'#'+x[0],onclick:demoLink},big?h('span',{html:IC[x[0]]}):null,h('span',null,x[1]),x[0]==='inbox'?h('span',{cls:'badge','aria-label':'2 wait for you'},'2'):null)})};
+ $('#top').append(h('a',{cls:'logo',href:'#inbox','aria-label':'fanin, to the Inbox',onclick:demoLink},h('i'),'fanin'),h('nav',{'aria-label':'Main'},mk(false)),h('span',{cls:'grow'}),h('span',{cls:'live',id:'conn',role:'status'},'Live'),
+  h('a',{cls:'ib',href:'#new','aria-label':'Add a task','aria-current':'page','data-pos':'plus',onclick:function(e){e.preventDefault()}},h('span',{html:IC.plus}),h('span',{cls:'lbl'},'Add a task')),h('a',{cls:'ib',href:'#system','aria-label':'System and settings',onclick:demoLink},h('span',{html:IC.gear})));
+ mk(true).forEach(function(a){$('#tabs').append(a)});
+ var bar=$('#mk');if(Q.get('chrome')==='0'){bar.remove();return}
+ var g=function(label,items,attr,fn){return h('div',{cls:'grp'},h('b',null,label),items.map(function(x){return h('button',(function(){var a={type:'button','aria-pressed':'false',onclick:function(){fn(x[0])}};a[attr]=x[0];return a})(),x[1])}))};
+ bar.append(g('State',[['first','First visit'],['filled','Filled'],['checking','Checking'],['points','Open points'],['strict','Complete tasks only'],['refusal','Refusal'],['sent','Sent'],['offline','Offline'],['noproject','No project'],['fromask','Draft from Ask']],'data-state',setDemo),
+  g('Look',[['system','System'],['light','Light'],['dark','Dark']],'data-theme-set',setTheme))}
+E.live=$('#live');shell();build();setTheme(Q.get('theme')||'system');setDemo(Q.get('state')||'first');
+</script>
 </body></html>

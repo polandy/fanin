@@ -62,6 +62,10 @@ Three layouts, switched by width alone. The constants are `PHONE_MAX_W` (1099) a
   45 rem, form 40 rem, data 80 rem (stats); the pipeline alone uses the full width.
 - **Grids.** Card grids are `repeat(auto-fit, minmax(…, 1fr))` with a 12 px gap; lists are one column with an 8 px gap;
   label and value pairs are `auto minmax(0, 1fr)`. Every flex or grid child that holds text can shrink (`min-width: 0`).
+  A row of buttons under a field, a chip list or a hint starts 12 px (`--sp-3`) below it; neighbouring buttons, and a
+  field and the button that belongs to it, are 8 px (`--target-gap`) apart, also when the row wraps. A removable chip
+  and an option of a segmented control count as buttons; an icon button counts by what is drawn, not by its 44 px
+  target (D48).
 - **The page never scrolls sideways.** Only a wide table and a terminal scroll inside their own box; a control row
   (segmented control, chips) wraps instead. Owner rule 2026-12-16, binding for every UI project fanin builds: no page
   scrolls sideways unless the design says so (a filmstrip, a wide table marked as such). The e2e suite proves it
@@ -184,7 +188,7 @@ active and disabled; the table names what is specific.
 
 | Component | What it is | States and rules |
 |---|---|---|
-| **Button** | default, `primary` (filled accent), `danger` (bad text), `quiet` (link-like), `icon` (44 px, with `aria-label`); `main` is the 52 px size | Hover: accent border. Active: page ground. Disabled: 50 %, with the reason in text beside it. Busy: `aria-busy`, label "Sending…", same width. One primary per surface. Labels are centred. |
+| **Button** | default, `primary` (filled accent), `danger` (bad text), `quiet` (link-like), `icon` (44 px, with `aria-label`); `main` is the 52 px size | Hover: accent border. Active: page ground. Disabled: 50 %, with the reason in text beside it. Busy: `aria-busy`, label "Sending…", same width. One primary per surface. Labels are centred. Distances: 12 px under a field, chip list or hint, 8 px to the next button and to its own field (section 2, Grids; D48). |
 | **Confirm button** | a button that sends on the second press | Armed: filled, "Confirm go · 3 s", counts down 4 s, then disarms. One armed at a time; a refresh never sends. For Go, Lift hold and Resume project only; Cancel task and every destructive answer use the confirm block (D23). *Target (D41): gone; the sheet takes its place.* |
 | **Confirm block** | the second step of a destructive choice | Takes the place of the send button inside the card: the consequence in words ("The branch and the open pull request are closed; 3 tasks that wait for it stay queued without it."), the safe button first ("Keep the task"), the acting one last in `danger` ("Yes, cancel it"). Only that one sends; the safe button and Escape close the block and return focus to the option. Never a dialog, never armed by time. |
 | **Answer options** | the answers to a question | Default, recommended (accent border and the word, preselected), picked (2 px ring), destructive picked (red outline), sending (all disabled), refused (message in place). Select, then send, on every device: the options are radios, a click, tap or digit only selects, and one send button under the options names the choice ("Send: <choice>", "Resume: start run 3 of 3"); Enter sends. A picked destructive option (`options[].destructive`) turns the button into "<action>…", unfilled, which opens the confirm block (D23). |
@@ -236,6 +240,14 @@ active and disabled; the table names what is specific.
 | **Suggestion block** | what the owner can do about a ranked Bottlenecks row ([mockup](mockups/bottlenecks/README.md)); in no other list (D37) | One to three suggestions from the daemon, the first with the outlined word "Recommended", the rest behind "2 other suggestions". Each has a title, the pairs Change (old → new), Effect (with the number it comes from, or "Unknown" and why) and Risk, and one default button that ends with "…" and sends nothing. It opens the **preview** in place of the suggestions, never a dialog: the same three pairs, what happens right after, how to undo it, the `fanin` command that does the same, then the one filled button, named after the effect ("Set to 3"), and Cancel. A task shows its full text first, a question its answer options, a go the confirmation card. States: offer, preview, busy, applied and watching (with Undo where the API has one), undone, result ("It helped", "No clear change"), left as it is, refused (the API's message in place, nothing changed), not confirmed, changed meanwhile, no suggestion (with the reason). Focus moves to the title of what a press opened. Offline: every button that acts is disabled. |
 | **Path picker** | a field that takes repo paths (ui.md "New task", UI-R60) | A text combobox with an **Add** button beside it; under it a listbox of the typed directory read from the daemon, folders first with "folder · n files", files "file", monospace paths that wrap, rows 44 px, the active row on `--accent-bg`. ↑↓ and Enter, a folder opens in the field, a file becomes a chip; Esc closes. The picked paths are removable chips under the field. No tree (a remote project): the field stays free text with the daemon's reason as its hint. |
 | **Live check panel** | the daemon's verdict on a form while it is typed (ui.md "New task", UI-R60) | A bordered panel headed in small caps ("Intake check", "· checking…" while a newer check runs): ✓ in `--ok` with one sentence when accepted, each finding as ⚠ in `--warn` (✕ in `--bad` when it refuses) with its code and message, a refusal at the field it names. It sits under the field it checks on a phone and as a sticky column beside the form from 1100 px. The submit stays disabled until the panel accepts, or the owner ticks the one confirm checkbox that names the count of warnings; the button then repeats it ("Queue with 2 warnings"). The panel is rebuilt on each paint, so the settled verdict is spoken once through a polite status region outside the view. |
+
+*Components of "Add a task" (D49, approved 2026-12-22, not built; drawn in the
+[mockup](mockups/new-task/index.html), rules in [ui.md](spec/ui.md#target-add-a-task-approved-2026-12-22-not-built)):*
+the **help bubble** (a 44 px "?" at the right of a label opens one bubble that only explains, over the page, never
+on hover; UI-N3); the **checklist** (five fixed rows with a mark, a name, one line and a repair button that keeps its
+space; UI-N4), which takes the place of the Live check panel; the **status sentence** (one sentence in a box of fixed
+minimum height that says what will happen or why not, with at most one button; UI-N7); the **message slot** of a
+field (fixed height, always holds the hint or the refusal; UI-N2). The Path picker's list lies over the page (UI-N12).
 
 *Components of the target (D38 to D47, approved 2026-12-22, not built; drawn in the
 [mockup](mockups/ui-target/index.html)):* the **Inbox item** (a card with a 4 px amber left edge, red when expired:
@@ -443,6 +455,8 @@ Today's UI answers these in more than one way; from here on there is one answer.
 | D45 | Breadcrumbs from 1100 px and an up bar below, drawn differently in five mockups. | One up link "‹ <parent>" above the title on every viewport, slash routes for every view and object, old hashes redirect; no breadcrumbs, no "⋯" menu (owner 2026-12-22). Replaces the breadcrumbs and the up bar of D24 and the Projects list of D26. | With four places the hierarchy is two levels deep; one pattern on every device is found without learning it. |
 | D46 | The link to a mockup that needs approval is plain text inside a question. | Links are data: a mockup, a result and a pull request are typed links from the daemon, drawn as buttons on the item and on the task page (owner 2026-12-22). | The owner could not open what they were asked to approve. |
 | D47 | Empty, error, stale and loading states differ per view or are missing. | The same four everywhere: skeletons on a first read, the offline banner with every action control off, the read-error card that shows nothing old, an empty state with cause and next step (owner 2026-12-22). | P6, made visible in the same way in every place. |
+| D48 | The distance between a field and the buttons under it was undefined (2 px in one mockup, 8 px in another). | 12 px (`--sp-3`) from a field, chip list or hint to the button row under it; 8 px (`--target-gap`) between neighbouring buttons and between a field and its own button. | One distance that reads as "belongs to this field" without touching it; both values are tokens that exist (owner 2026-12-22). |
+| D49 | "New task" shows every setting at once in the daemon's words, and its check pushes the form down; the UI target drew three fields and dropped the rest. | [Add a task](mockups/new-task/concept.md): three fields first, the rest in one fold that names its values, a fixed checklist of five points, one sentence that says what happens, one sheet for open points, help in bubbles, and no element that moves. | A newcomer can queue a task without knowing a fanin word, and nothing the form can do today is lost (owner 2026-12-22). |
 
 Kept as it is, on purpose: the system font stack, the colour values of every existing token, the four-step type
 scale and its rem switch, the 44/52 px targets, the two-press confirmation (for Go, Lift and Resume), the Now box, the tab bar, a detail
@@ -454,6 +468,11 @@ column, the colour of "being fixed" and `--muted`.
 
 Found in today's UI while writing this concept; not fixed in the PR that adds it. One line each, by file or screen.
 
+- Target mockup (`mockups/ui-target`): the four filter buttons of Report, Log ("All", "fanin", "Workers", "You") are
+  6 px apart, and the two buttons of the Ask composer ("Add as a task", "Ask") start 8 px under the text field. Both
+  take the distances of section 2 (Grids, D48) when they are built.
+- Reference page: does not draw the components of "Add a task" (D49); slices 04 to 07 of its
+  [build order](mockups/new-task/concept.md#13-build-order) draw them there.
 - Reference page: does not draw the target of 2026-12-22 (D38 to D47): the four places, the Inbox item card, the one
   sheet, the glance numbers, the link button, the up link and the neutral "fanin is handling it". Each build task of
   the [target](mockups/ui-target/concept.md#11-build-order) that adds a component draws it there.
