@@ -328,9 +328,9 @@ func (s *Server) projectSection(ctx context.Context, snap *wire.Snapshot, f snap
 	}
 	open := serialOpen(idx, snap.ProjectInfo)
 	s.markOwnerWaits(ctx, f, open, snap.ProjectInfo)
-	setWaiting(snap, waitFacts{tasks: f.tasks, done: f.doneIDs, hooks: f.hooks,
-		skips: pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, true), questions: f.questions,
-		laneHolders: laneHoldersOf(f.laneOccupants, f.tasks, f.holds)})
+	if err := s.setWaiting(ctx, snap, waitFactsOf(f, open, snap.ProjectInfo)); err != nil {
+		return err
+	}
 	var err error
 	snap.Board, err = buildBoard(ctx, s.Source(), *snap, f.done, f.doneIDs, idx.unparsed,
 		pileUps(f.tasks, f.holds, open, undrivenIDs(f), snap.ProjectInfo, false))
