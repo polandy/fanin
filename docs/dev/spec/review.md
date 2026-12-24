@@ -316,13 +316,18 @@ required for a Not ready verdict and for a delta review, and a wrong one is `Err
 attempt as for the findings. Both blocks are first checked against the embedded `internal/review/review.schema.json`
 (OC-49); the retry's correction note carries the schema error, and a second failure is `review_failed` with it.
 From the third posted review of a task the prompt asks for blockers only (`BlockersOnlyRound`, OC-48): a note that
-does not block is a `follow-up` blocker, queued as a task, never a gate return.
+does not block is left out, except a real defect outside the PR, a `follow-up` with its impact.
 
 - Classes: `must-fix`, `follow-up`, `owner-decision`, `critical`, `description`. A Not ready verdict needs an open
   blocker of a class other than `follow-up`; a Ready one has none. `description` marks a blocker that rests only on
   the PR title or body (OC-30).
+- **Impact.** A `follow-up` names its `impact`: `wrong-behaviour`, `data-loss` or `security`; the reviewer gives it on
+  any other blocker that has one. A nit, a wording or comment change, a refactoring wish, a nice-to-have test or a doc
+  polish is never a blocker: it stands in the prose of the verdict or is left out. A missing or unknown impact is no
+  schema error and does not change the verdict; `Tx.SaveBlockers` then keeps the follow-up in the ledger and queues no
+  task (OC-28). A ledger stored without the field stays readable.
 - A new blocker after round 1 may carry `in_fix_diff` or `rule_quote`; the late-findings rule admits a new blocker
-  only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up.
+  only if it lies in the fix diff, is critical or quotes a project rule, else it becomes a follow-up and keeps its impact.
 - **Delta review.** `Request.Ledger` (the ledger fanind stored for the PR) makes the prompt a delta review: the
   ledger, the worker's report with its per-blocker answers and `git diff <since>..<head>`; the reviewer sets each
   open blocker `done` or `open` and must name all of them, keeping ID, class, summary and acceptance but giving the
@@ -335,7 +340,8 @@ does not block is a `follow-up` blocker, queued as a task, never a gate return.
   open must-fix, critical and description blockers stand and their number did not shrink (round 1 never counts). Two counted rounds
   in a row (`ledger.MaxStalled`) or the sixth round (`ledger.MaxRounds`) with a blocker open escalate.
 - **Policy** (`sched.reviewPosted`). In the transaction that records the review, fanind stores the ledger and
-  progress per PR and queues a task for each follow-up blocker, an owner task that spawns with its own prompt and
+  progress per PR and queues a task for each follow-up blocker with an impact, unless an open task of the project has
+  the same title (both kinds of dropped follow-up are logged with their count), an owner task that spawns with its own prompt and
   never runs the todo picker (OC-45). An owner-decision blocker pauses the task (a parked
   PR, its run kept) and asks one `blocker` question with the options `Fix it in this PR` and `Accept as it is` (a
   follow-up is a free-text answer to queue by hand); the project keeps running. The answer ends the park
@@ -385,13 +391,13 @@ blocker, names an unknown one, downgrades a critical one or confirms without a t
   line `<id>: disputed: <reason>` for an open blocking blocker (at most three rulings per task for disputes).
   Without an arbiter wired, an escalation goes to `needs_owner` as before.
 - **Authority.** `arbiter: recommend` (default) changes no class: a downgrade and an owner-decision go to the owner
-  question as a recommendation. `decide` downgrades non-critical blockers itself, queues a follow-up task and logs it
+  question as a recommendation. `decide` downgrades non-critical blockers itself, queues a follow-up task for each that has an impact and logs it
   in the `arbiter_ruled` event. The owner picks `decide` before it is enabled. The arbiter never sets a blocker
   done and never sets ready; only a review does.
 - **Ladder** (`arbiter.Next`, by the task's count of `arbiter_ruled` events): 1st ruling a fresh worker with a ledger
   handover (rollover reason `arbiter`, the upgrade model where it fits, within `max_runs_per_task`); 2nd ruling a
-  split when `independent` and two or more blockers stand (all but the first become follow-up tasks), then a fresh
-  worker; otherwise the PR parks (`TaskPaused`) and the owner gets a `blocker` question with the confirmed points,
+  split when `independent` and two or more blockers stand (all but the first that have an impact become follow-up tasks; one without keeps blocking, and with none to
+  move there is no split), then a fresh worker; otherwise the PR parks (`TaskPaused`) and the owner gets a `blocker` question with the confirmed points,
   the acceptance tests and a recommendation. Each ruling resets the stall count. The owner's answer to that question
   is handled as for an owner-decision blocker (OC-50); an accepted blocker never reaches the arbiter again.
 - **Fail closed.** An arbiter that fails or answers unreadably is no verdict: the stall detail gets the error and the

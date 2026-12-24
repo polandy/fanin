@@ -101,12 +101,12 @@ func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) 
 	if err != nil {
 		return "", err
 	}
-	return s.applyVerdictEvents(ctx, t, dto, facts.verdicts[t.ID], facts.triages[t.ID]), nil
+	return s.applyVerdictEvents(ctx, t, dto, facts.verdicts[t.ID], facts.triages[t.ID], facts.goes[t.ID]), nil
 }
 
-// verdictFacts are the newest gate_verdict and triaged event of some tasks.
+// verdictFacts are the newest gate_verdict, triaged and owner_go event of some tasks.
 type verdictFacts struct {
-	verdicts, triages map[model.TaskID]model.Event
+	verdicts, triages, goes map[model.TaskID]model.Event
 }
 
 // verdictEvents reads the verdictFacts of the tasks ids, one query per event type (SCENARIOS AC-37).
@@ -117,27 +117,42 @@ func (s *Server) verdictEvents(ctx context.Context, ids []model.TaskID) (f verdi
 	if f.triages, err = s.Source().LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
 		return f, fmt.Errorf("read the triages of %d tasks: %w", len(ids), err)
 	}
+	if f.goes, err = s.Source().LatestEventsOf(ctx, model.EventOwnerGo, ids); err != nil {
+		return f, fmt.Errorf("read the owner goes of %d tasks: %w", len(ids), err)
+	}
 	return f, nil
 }
 
+// readGateEvents reads the newest gate_started and owner_go event of each open task.
+func readGateEvents(ctx context.Context, src Source, ids []model.TaskID, f *snapFacts) (err error) {
+	if f.gateStarts, err = src.LatestEventsOf(ctx, model.EventGateStarted, ids); err != nil {
+		return fmt.Errorf("read the gate starts of the open tasks: %w", err)
+	}
+	if f.goes, err = src.LatestEventsOf(ctx, model.EventOwnerGo, ids); err != nil {
+		return fmt.Errorf("read the owner goes of the open tasks: %w", err)
+	}
+	return nil
+}
+
 // applyVerdictEvents is withVerdict with the task's events at hand; a zero event is one the task has not.
-func (s *Server) applyVerdictEvents(ctx context.Context, t model.Task, dto *wire.Task, verdict, triage model.Event) (unparsed string) {
+func (s *Server) applyVerdictEvents(ctx context.Context, t model.Task, dto *wire.Task, verdict, triage, ownerGo model.Event) (unparsed string) {
 	dto.Triage = triage.Attrs[model.AttrTriageClass]
 	if verdict.Seq == 0 {
 		return ""
 	}
-	return s.applyVerdict(ctx, t, dto, verdict)
+	return s.applyVerdict(ctx, t, dto, verdict, ownerGo)
 }
 
-// applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.
-func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task, e model.Event) string {
+// applyVerdict sets the gate verdict e on dto, not ready once ownerGo is newer than it; a verdict that cannot be
+// parsed shows as unparsed and its reason is returned.
+func (s *Server) applyVerdict(ctx context.Context, t model.Task, dto *wire.Task, e, ownerGo model.Event) string {
 	v, err := model.GateVerdictOf(e)
 	if err != nil {
 		s.logUnparsed(ctx, e, err)
 		dto.GateVerdict = &wire.GateVerdict{State: wire.VerdictUnparsed, Summary: e.Detail, At: e.At}
 		return unparsedReason + err.Error()
 	}
-	dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready, PR: v.PR,
+	dto.GateVerdict = &wire.GateVerdict{Gate: v.Gate, State: string(v.State), Ready: v.Ready && ownerGo.Seq <= e.Seq, PR: v.PR,
 		Head: v.Head, Summary: v.Summary, Reason: string(v.Reason), Reviewer: v.Reviewer, At: v.At}
 	if s.cfg.PRLinks != nil {
 		dto.PRURL = s.cfg.PRLinks(t.Project, v.Repo, v.PR)

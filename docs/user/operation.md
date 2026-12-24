@@ -853,11 +853,12 @@ downgrades a critical blocker and never marks the PR ready.
 
 - `arbiter: recommend` (default): the ruling reaches you as a `blocker` question with a recommendation; nothing
   changes until you answer.
-- `arbiter: decide`: the arbiter itself downgrades non-critical blockers, which become `follow-up:` tasks and are
-  logged in the `arbiter_ruled` event. Set it only after you decided to trust it.
+- `arbiter: decide`: the arbiter itself downgrades non-critical blockers. One whose impact the review named (wrong
+  behaviour, data loss, security) becomes a `follow-up:` task; any other is dropped. The ruling is logged in the
+  `arbiter_ruled` event. Set it only after you decided to trust it.
 
 After the ruling: a fresh worker takes the task with the ledger (on `model_rules.upgrade` where set, within
-`max_runs_per_task`); a second stall with independent parts splits the task into follow-up tasks; the last step pauses
+`max_runs_per_task`); a second stall with independent parts splits the parts with a named impact into follow-up tasks; the last step pauses
 the PR with a question that names the concrete point. If the arbiter fails, the task goes to `needs_owner` with its
 error, as before.
 
