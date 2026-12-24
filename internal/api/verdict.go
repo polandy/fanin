@@ -97,27 +97,36 @@ func (s *Server) withFixOrigin(ctx context.Context, t model.Task, dto *wire.Task
 // unreadable verdict is marked unparsed and logged once; unparsed is then its waiting reason, else empty (SCENARIOS
 // UI-11).
 func (s *Server) withVerdict(ctx context.Context, t model.Task, dto *wire.Task) (unparsed string, err error) {
-	events, err := s.Source().Events(ctx, t.ID)
+	facts, err := s.verdictEvents(ctx, []model.TaskID{t.ID})
 	if err != nil {
-		return "", fmt.Errorf("read events of task %q: %w", t.ID, err)
+		return "", err
 	}
-	dto.Triage = latestTriage(events)
-	for _, e := range slices.Backward(events) {
-		if e.Type == model.EventGateVerdict {
-			return s.applyVerdict(ctx, t, dto, e), nil
-		}
-	}
-	return "", nil
+	return s.applyVerdictEvents(ctx, t, dto, facts.verdicts[t.ID], facts.triages[t.ID]), nil
 }
 
-// latestTriage is the class of the newest triaged event of events; empty without one (SCENARIOS TR-6).
-func latestTriage(events []model.Event) string {
-	for _, e := range slices.Backward(events) {
-		if e.Type == model.EventTriaged {
-			return e.Attrs[model.AttrTriageClass]
-		}
+// verdictFacts are the newest gate_verdict and triaged event of some tasks.
+type verdictFacts struct {
+	verdicts, triages map[model.TaskID]model.Event
+}
+
+// verdictEvents reads the verdictFacts of the tasks ids, one query per event type (SCENARIOS AC-37).
+func (s *Server) verdictEvents(ctx context.Context, ids []model.TaskID) (f verdictFacts, err error) {
+	if f.verdicts, err = s.Source().LatestEventsOf(ctx, model.EventGateVerdict, ids); err != nil {
+		return f, fmt.Errorf("read the gate verdicts of %d tasks: %w", len(ids), err)
 	}
-	return ""
+	if f.triages, err = s.Source().LatestEventsOf(ctx, model.EventTriaged, ids); err != nil {
+		return f, fmt.Errorf("read the triages of %d tasks: %w", len(ids), err)
+	}
+	return f, nil
+}
+
+// applyVerdictEvents is withVerdict with the task's events at hand; a zero event is one the task has not.
+func (s *Server) applyVerdictEvents(ctx context.Context, t model.Task, dto *wire.Task, verdict, triage model.Event) (unparsed string) {
+	dto.Triage = triage.Attrs[model.AttrTriageClass]
+	if verdict.Seq == 0 {
+		return ""
+	}
+	return s.applyVerdict(ctx, t, dto, verdict)
 }
 
 // applyVerdict sets the gate verdict e on dto; a verdict that cannot be parsed shows as unparsed and its reason is returned.
