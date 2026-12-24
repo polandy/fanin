@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/polandy/fanin/internal/atomicfile"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/drain"
@@ -274,7 +275,7 @@ func newHarness(t *testing.T, cfg config.Config) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, cfg: cfg, path: path, st: st, clk: clk, rt: newFakeRuntime(), wt: &fakeWorktrees{}, pk: &fakePicker{},
-		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1"}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
+		up: &fakeUnpushed{}, nt: &fakeNotifier{}, files: Files{Dir: t.TempDir(), DaemonURL: "http://127.0.0.1:1", Write: atomicfile.WriteUnsynced}, logs: &syncBuffer{}, stats: &metrics.Loop{}, timings: metrics.NewTimings(), seen: map[string]bool{}}
 	t.Cleanup(func() {
 		h.stop()
 		if err := h.st.Close(); err != nil {
