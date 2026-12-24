@@ -157,7 +157,8 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded` (`phase`, `budget_s`,
   `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with the phase's command,
   recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}` counts it. A
-  `queued_blocked` question also names the stuck end of the chain and what it waits for (`It waits on x0, which is
+  `reported` budget whose run's agent is still seen at work records and asks nothing: its timer is armed for one more
+  budget (WD-37). A `queued_blocked` question also names the stuck end of the chain and what it waits for (`It waits on x0, which is
   failed.`; `unknown` for a task the store does not know). No phase recommends a resume: none changed the task's
   input. An `owner_wait`, or a daemon without an owner channel, gets a note (`notified`) instead. A `budget_exceeded`
   of the same phase and `since` keeps the budget off, so neither a later firing nor a restart asks again; a

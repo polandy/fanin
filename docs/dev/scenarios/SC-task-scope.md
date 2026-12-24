@@ -50,8 +50,11 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 **SC-6**
 - `Widen allowed_paths` on that question applies the paths, posts `fanin/scope` again and goes on with the gate with
   no second question. `Leave as is` changes nothing: the gate runs on the head with `fanin/scope` red and nudges the
-  worker.
-- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+  worker. The answer covers only the head the question was about, kept as the question's `head`. Another head pushed
+  meanwhile gets its own hygiene and scope check, which posts `fanin/scope` on it, and the owner is asked again when
+  its files are outside; a slot wait (CH-10) can never merge it.
+- Source: owner task fanin-1646 (the moved head). Test: `internal/sched/scope_widen_test.go`,
+  `internal/sched/head_gating_test.go` (`TestLeftScopeOfAMovedHead`). Mark: CHANGES (C-LOOP).
 
 **SC-7**
 - The repost after a widening finds the PR from the newest run that reported one, so a widening after run 1's

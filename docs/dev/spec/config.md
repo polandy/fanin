@@ -87,13 +87,16 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
 | `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
+| `local_max_workers` | int >= 1 | sum of `max_parallel` of the projects on `local` | how many workers may live on this host, as `hosts.<name>.max_workers` for a remote one ([placement](placement.md#the-rule)); live |
+| `placement.load` | `off`, `observe`, `enforce` | `off` | what the load of a host does to a start there ([placement](placement.md#the-modes)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml
 
 `hosts.<name>.address` (string, required): the ssh destination. `local`, the host `fanind` runs on, is built in
 and may not be listed. `hosts.<name>.labels` (list of names, default none, live) is what the host offers
-([placement](placement.md#labels)).
+([placement](placement.md#labels)). `hosts.<name>.max_workers` (int >= 1, default the sum of `max_parallel` of the
+projects that may use the host, live) is how many workers may live there ([placement](placement.md#the-rule)).
 
 Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and
 `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
@@ -162,6 +165,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of label names | none | what every task of the project needs of a host ([placement](placement.md#needs)); live |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task that carries `label`; both keys required; live |
 | `host_check` | shell command | none | proves the project's toolchain on a host; `fanin doctor` runs it ([remote-hosts](remote-hosts.md#doctor-rh-29)); live |
+| `rank` | `top` or `normal` | `normal` | the project's place among those that wait for one host's free slot ([placement](placement.md#order-of-the-waiters)), which nothing asks for yet; any other value is a load error; live |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
@@ -344,7 +348,7 @@ for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `subscription`, `local_labels`, `hosts` (`labels` included), `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `scope_companions`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color`, `needs`, `needs_rules`, `host_check` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| live: in effect at the reload | `models`, `prices`, `subscription`, `local_labels`, `local_max_workers`, `placement`, `hosts` (`labels` and `max_workers` included), `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `scope_companions`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color`, `needs`, `needs_rules`, `host_check`, `rank` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir` (a project without `host_paths`), `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `source_paths`, `review_screenshot_hosts`, `review_screenshot_check` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
 | restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `hosts`, `host_paths`, `worktree_dir` (with `host_paths`), `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 

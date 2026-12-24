@@ -23,6 +23,8 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 			return mergeEnd{draft: true}, "", true
 		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
 			return mergeEnd{moved: true}, "", true
+		case res.Verdict.IsGreen() && j.checkedHead != "" && res.Head != j.checkedHead:
+			return mergeEnd{moved: true}, "", true
 		case res.Verdict.IsGreen():
 			return mergeEnd{}, res.Head, false
 		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "" && res.Head != j.goHead:
@@ -35,6 +37,23 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 		return mergeEnd{red: &res}, "", true
 	}
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
+}
+
+// bindHeads sets the heads merge j may bind to and whether its gate is read again under the lock.
+func (s *MergeQueue) bindHeads(ctx context.Context, j *mergeJob) (err error) {
+	id := j.run.TaskID
+	if j.checkedHead, err = s.host.checkedHead(ctx, j.run); err != nil {
+		return err
+	}
+	if j.goHead = s.goHead[id]; j.goHead != "" {
+		j.regate = true
+	}
+	if j.readyHead = s.readyHead[id]; j.readyHead == "" && !j.regate {
+		s.logFor(j.p.Name, id, j.run.ID).WarnContext(ctx, "sched: merge without a green head; it re-gates first",
+			"pr", j.ref())
+		j.regate = true
+	}
+	return nil
 }
 
 // stampNoCI is res with the head the gate read set on a NOCI verdict, so the owner's go binds to it (SCENARIOS GT-8).

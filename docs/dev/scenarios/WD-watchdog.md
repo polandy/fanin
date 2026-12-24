@@ -401,6 +401,14 @@ These scenarios cover how a hung loop is detected and killed.
 - Source: owner task fanin-1585 (2026-12-23: the owner was asked to re-run a finished, red CI). Test:
   `internal/sched/state_budget_hold_test.go` (`TestStateBudgetSlotWait`), `internal/api/why_route_test.go`. Mark: NEW.
 
+**WD-37**
+- Given: a running or gating task whose newest run counts as `reported` while the agent of that run is still seen at work (its
+  newest pane status is working, answered in the pane, or background work).
+- Then: the run drives the task (WD-30 driver `run`), so no `undriven` event comes, and a `reported` state budget (WD-28)
+  that runs out appends no `budget_exceeded` and asks nothing: its timer is armed again for one more budget. Once the
+  agent has stopped or its status cannot be read, both come as WD-28 and WD-30 say.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
+
 **WD-38**
 - Given: the state budgets of WD-28 and a queued task whose recorded wait is `predecessor`, `active_pr` or
   `parked_ceiling`.

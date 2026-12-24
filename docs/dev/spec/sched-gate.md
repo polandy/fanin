@@ -217,7 +217,28 @@ read or a gate read in flight is read by the next pass.
 - head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
   moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
   and the gate starts on that head.
-- head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
+- the same, but the working run did not push that head (GH-105): the run stays `working` with its timers, gets one
+  `nudge-head-moved`, and the gate starts on the head the same way. fanind knows it from the head origin had for the
+  branch before the run's worker started (`BranchWork.RemoteHead`, follow-up runs only), stored as `head` on the
+  `run_state` event that sets the run working. An unread one is logged, and every head then counts as the run's push. A
+  red verdict nudges the run even after a wait past the cache TTL, a green one merges and ends the run `succeeded`.
+- the way to the gate ends without a gate start (GH-104): the next pass starts it again. While a step is in flight
+  (`headStep`) or a `head_retry` timer is armed it goes on by itself. After a scope widening `gateReposted` starts the gate
+  also for a run a head move brought there, which has no `done_pr`. A worker sent back for a broken PR rule is waited for.
+  A `head_retry` that fires while the run is still at work reads the head again and keeps the outage count of PH-15.
+- a newer head comes while a step of the older one is in flight (GH-104): fanind keeps it as the task's newer head and
+  does not start the older head's gate, because a `gating` task takes a new head without a scope check. When the last step
+  ended, the PR is read again and that head goes through hygiene and scope to its own gate. Two turns never run side by
+  side. The head of fanind's own base merge replaces the turn's head and is not newer.
+- head ≠ `gated_head` on a carried gate (GH-105): the gate started while the run was at work, so the run may push heads
+  whose scope nobody checked. The old head's gate wait and reviews end, the task goes back to `running` (`PR head
+  moved`), and the head goes through hygiene and scope like any new head of a running task. The gate counts as carried
+  while the run is at work and, after its `done_pr`, as long as the task's last `gate_started` event is older than the
+  run's move to `reported`. A final gate answer for another head than the gated one is dropped and the PR read again
+  (`uncheckedHead`), and a merge of a carried gate binds only to its gated head (`checkedHead`), else it ends as a moved
+  head. While fanind catches the branch up, the head waits for a later read. A base merge fanind made keeps the run
+  `working`.
+- head ≠ `gated_head`, any other task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
   unless a gate read, a merge or a hold is in flight; the next pass retries then.
 - head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error
   level; nothing starts and no verdict is recorded.

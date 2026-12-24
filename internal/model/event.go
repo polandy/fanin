@@ -232,6 +232,10 @@ const (
 	// EventHostHeld records a handover or nudge of a live run that waits for its host, once per run and state; its
 	// attrs carry host and host_state (SCENARIOS RH-31).
 	EventHostHeld EventType = "host_held"
+	// EventHostLoad records a change of what the load judge says of a host, or, with the detail DetailWouldHold, a start
+	// that went ahead although the host is not room; the latter names its task and run. Its attrs carry host, load_was and
+	// load_state, and measure, value and limit when known (SCENARIOS LD-3, LD-9).
+	EventHostLoad EventType = "host_load"
 )
 
 // ResumeShip is the kind of a task_resumed whose next run only ships the branch as a PR (SCENARIOS AW-52).
@@ -266,7 +270,7 @@ var AllOutageSteps = []OutageStep{OutageHeld, OutageDegraded, OutageRerun, Outag
 // Daemon reports whether t is an event of fanind itself, one with no project (SCENARIOS CR-1).
 func (t EventType) Daemon() bool {
 	return t == EventConfigReloaded || t == EventCapacityChanged || t == EventDrainStarted ||
-		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState
+		t == EventDrainEnded || t == EventRateExceeded || t == EventHostState || t == EventHostLoad
 }
 
 // The details of a progress event that a worker's agent hooks sent (SCENARIOS AW-21, AW-22).
@@ -314,7 +318,7 @@ var AllEventTypes = []EventType{
 	EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded, EventSharedRedOpened, EventSharedRedLifted,
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
-	EventHostState, EventHostHeld, EventSalvageEnded, EventGoCarried, EventGoEnded,
+	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).
