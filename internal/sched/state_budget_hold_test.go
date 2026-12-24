@@ -326,3 +326,30 @@ func TestSyncDrainFaults(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS DP-25
+func TestStateBudgetDeployDrainRestart(t *testing.T) {
+	t.Run("DP-25_the_first_step_after_a_restart_in_a_deploy_drain_asks_nothing", func(t *testing.T) {
+		cfg := testConfig()
+		cfg.Projects[0].Budgets.State = testStateBudgets
+		h := newHarness(t, cfg)
+		h.withOwner()
+		h.addTask(ownerTask(budgetTask))
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if _, err := tx.RecordQueueWait(ctx, projAlpha, budgetTask, model.WaitActivePR, "waits for a PR"); err != nil {
+				return err
+			}
+			_, err := tx.StartDeployDrain(ctx, 48*time.Hour)
+			return err
+		})
+		h.clk.Advance(25 * time.Hour)
+		h.start()
+		h.quiet()
+		if n, q := len(h.eventsOf(budgetTask, model.EventBudgetExceeded)), len(h.openQuestions()); n != 0 || q != 0 {
+			t.Fatalf("budget_exceeded = %d, questions = %d in the deploy drain, want none", n, q)
+		}
+		if h.stats.StateBudgetHeld(model.BudgetHeldDrain) == 0 {
+			t.Error("held counter = 0, want the first timer pass to have looked at the task")
+		}
+	})
+}
