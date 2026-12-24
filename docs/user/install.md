@@ -276,8 +276,9 @@ A merge to the daemon's own repository leaves the running daemon behind the merg
    those and nothing else, one reason each: a task in `post_merge` (its hook would be cut off), a live project lock
    (a merge is in flight), a run in `starting` (its spawn is in flight; a restart would fail it and spawn the task
    again), a run that is not over of a task that merged since the last deploy (its fix is not deployed yet), and
-   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. After
-   `fanin drain` none of these starts anew, so the wait ends. Live workers keep running in their own terminals and
+   every review, gate read, pre-go check, picker, plan, post-merge hook and verify run in flight. While
+   verify runs are in flight, `fanin drain` refuses only new ones and everything else goes on; once they have ended,
+   none of the other work starts anew either, so the wait ends. Live workers keep running in their own terminals and
    are adopted after the restart, with their stall and nudge timers, open questions, gates and loop state; a merge
    cut off anyway is checked against the PR before anything merges again, and events recorded while fanind was down
    are applied once. A
