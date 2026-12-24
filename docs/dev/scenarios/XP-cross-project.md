@@ -100,7 +100,8 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
 - Given: a queued task that waits for a task of another project, in each state that task can have.
 - Then: the snapshot's `waiting` has the text, class and root the scheduler publishes for the same store.
 - Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
-  (`TestXP_19_the_api_sentence_equals_the_schedulers_for_each_state_of_the_other_projects_task`). Mark: NEW.
+  (`TestXP_19_the_api_sentence_equals_the_schedulers_for_each_state_of_the_other_projects_task`,
+  `TestXP_19_a_plain_waiter_keeps_the_hook_outcome_of_a_verified_one`). Mark: NEW.
 
 **XP-19a**
 - Given: the waiting task's project has all workers busy.
@@ -115,10 +116,13 @@ that builds a row adds its scenario, with an ID and its test, under "Scenarios".
   (`TestXP_19b_an_unreadable_archived_task_fails_the_request_with_the_store_error`). Mark: NEW.
 
 **XP-19c**
-- Given: a wait on a task that does not exist, next to a wait on another project's task.
-- Then: the request answers, and the other wait is explained as usual.
+- Given: a wait on a task that does not exist, next to a wait on another project's task, or a chain without an end
+  behind that other task.
+- Then: the request answers, the other wait is explained as usual, and a task with such a chain behind it reads as in
+  the queue.
 - Source: owner task fanin-1358. Test: `internal/api/waiting_cross_test.go`
-  (`TestXP_19c_a_wait_without_an_end_leaves_the_other_waits_explained`). Mark: NEW.
+  (`TestXP_19c_a_wait_without_an_end_leaves_the_other_waits_explained`,
+  `TestXP_19c_a_wait_without_an_end_behind_the_other_projects_task_does_not_fail_the_snapshot`). Mark: NEW.
 
 **XP-20**
 - Given: waits that lead from a task through tasks of three projects back to it.

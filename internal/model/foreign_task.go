@@ -19,7 +19,7 @@ type ForeignSource struct {
 }
 
 // NewForeignTask is what a wait on task t of another project says about it, without its hook outcome, which depends on
-// the level of the wait (SCENARIOS XP-10, XP-19).
+// the level of the wait (SCENARIOS XP-10, XP-19). On an error it returns what it has read so far.
 func NewForeignTask(t Task, src ForeignSource) (ForeignTask, error) {
 	f := ForeignTask{Project: t.Project, State: t.State, Backlog: t.State == TaskBacklog, Asks: src.Asked[t.ID]}
 	f.PausedUntil, f.ProjectPaused = src.Pause(t.Project)

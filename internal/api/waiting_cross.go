@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -57,8 +58,9 @@ func (w *crossWaits) add(t model.Task, dep model.TaskID, src model.ForeignSource
 	if end.Project == t.Project {
 		return nil
 	}
+	// An endless chain behind end leaves it in the queue: it must not fail every project's snapshot.
 	foreign, err := model.NewForeignTask(end, src)
-	if err != nil {
+	if err != nil && !unresolved(err) {
 		return err
 	}
 	if end.State == model.TaskDone {
@@ -70,6 +72,8 @@ func (w *crossWaits) add(t model.Task, dep model.TaskID, src model.ForeignSource
 			w.hooks[dep] = foreign.Hook
 		}
 	}
+	// Another waiter's verified level may have set the hook; a plain one must not drop it.
+	foreign.Hook = cmp.Or(foreign.Hook, w.foreign[t.Project][dep].Hook)
 	if w.foreign[t.Project] == nil {
 		w.foreign[t.Project] = map[model.TaskID]model.ForeignTask{}
 	}
