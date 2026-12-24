@@ -233,6 +233,9 @@ func (c Config) checkProjectHosts(path string, p Project) error {
 	if err := checkHostPaths(path, p); err != nil {
 		return err
 	}
+	if err := c.checkHostDirsApart(path, p); err != nil {
+		return err
+	}
 	if err := c.checkRemoteHost(path, p); err != nil {
 		return err
 	}

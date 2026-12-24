@@ -3,6 +3,7 @@ package config
 import (
 	"cmp"
 	"maps"
+	pathpkg "path"
 	"slices"
 	"strings"
 )
@@ -64,6 +65,65 @@ func checkHostPaths(path string, p Project) error {
 		}
 	}
 	return nil
+}
+
+// checkHostDirsApart refuses what host_paths makes two loop: fanin projects share on one host: a clone, a clone or
+// worktree dir inside the other's clone, or the names of their worktrees. A shared worktree dir with clones of two
+// names is fine, and a pair without host_paths is left to the rules it had.
+func (c Config) checkHostDirsApart(path string, p Project) error {
+	if p.Loop != LoopFanin {
+		return nil
+	}
+	for _, o := range c.Projects {
+		if o.Name == p.Name || o.Loop != LoopFanin || len(p.HostPaths)+len(o.HostPaths) == 0 {
+			continue
+		}
+		for _, host := range p.HostNames() {
+			if !slices.Contains(o.HostNames(), host) {
+				continue
+			}
+			mine, theirs := p.OnHost(host), o.OnHost(host)
+			what := dirsClash(mine, theirs)
+			if what == "" {
+				continue
+			}
+			ptr, key := "/path", "path"
+			if p.HostPaths[host] != (HostDirs{}) {
+				ptr, key = pointer(ptrHostPaths, host), "host_paths."+host
+			}
+			return refErr(path, ptr, mine.Path, ruleHostPathsApart, "the clone of project "+p.Name+" on host "+host+", and "+what+
+				" of project "+o.Name+" on host "+host+" ("+theirs.Path+"); fanind tells the worktrees of a host apart by path",
+				"give "+p.Name+" or "+o.Name+" another "+key+" or worktree_dir on "+host)
+		}
+	}
+	return nil
+}
+
+// dirsClash names how the dirs of a and b, both bound to one host, are in each other's way, "" when they are not.
+func dirsClash(a, b Project) string {
+	switch {
+	case a.Path == b.Path:
+		return "also the clone"
+	case within(a.Path, b.Path):
+		return "inside the clone"
+	case within(b.Path, a.Path):
+		return "around the clone"
+	case within(a.treeDir(), b.Path):
+		return "its worktree dir " + a.treeDir() + " is inside the clone"
+	case within(b.treeDir(), a.Path):
+		return "it holds the worktree dir " + b.treeDir()
+	case a.TreeRoot() == b.TreeRoot():
+		return "its worktrees " + a.TreeRoot() + "* are also those"
+	}
+	return ""
+}
+
+// treeDir is the directory the worktrees of p are in.
+func (p Project) treeDir() string { return pathpkg.Dir(p.TreeRoot()) }
+
+// within reports whether dir is root or below it.
+func within(dir, root string) bool {
+	return dir == root || strings.HasPrefix(dir, strings.TrimSuffix(root, "/")+"/")
 }
 
 // sharesDirs reports whether a clone or worktree path of a on one host is that of b on another.

@@ -279,6 +279,10 @@ sweep of `worktree_dir`) takes the entry of `local`, else the project's own; a p
 reads its bare mirror, as without `host_paths`. A change needs a restart. Before you move the clone or the worktrees
 of a host, let its tasks finish: fanind looks for them under the new paths.
 
+With `host_paths` two projects must stay apart on every host both use: not the same clone, no clone or worktree dir
+inside the other project's clone, and not the same worktree dir when their clones have the same directory name (rule
+`host-paths-apart`). The error names both projects, the host and the key to change.
+
 A project with any remote host in its list follows the remote rules for all of them: `loop: fanin` needs
 `worker_runtime: hc`, Claude kinds only and no `verify_run`.
 
