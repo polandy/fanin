@@ -76,7 +76,7 @@ func TestToReportedOfAStalledRun(t *testing.T) {
 	}
 }
 
-// see SCENARIOS WD-34
+// see SCENARIOS WD-37
 func TestWatchWorking(t *testing.T) {
 	at := func(typ runtime.RunEventType) *watch {
 		return &watch{seen: true, streaming: true, last: runtime.RunEvent{Type: typ}}
@@ -88,10 +88,10 @@ func TestWatchWorking(t *testing.T) {
 		w    *watch
 		want bool
 	}{
-		{"WD-34_no_watch", nil, false}, {"WD-34_a_lost_status", lost, false},
-		{"WD-34_an_idle_agent", at(runtime.RunEventIdle), false}, {"WD-34_a_dialog", at(runtime.RunEventDialog), false},
-		{"WD-34_a_working_agent", at(runtime.RunEventWorking), true},
-		{"WD-34_background_work", at(runtime.RunEventBackground), true},
+		{"WD-37_no_watch", nil, false}, {"WD-37_a_lost_status", lost, false},
+		{"WD-37_an_idle_agent", at(runtime.RunEventIdle), false}, {"WD-37_a_dialog", at(runtime.RunEventDialog), false},
+		{"WD-37_a_working_agent", at(runtime.RunEventWorking), true},
+		{"WD-37_background_work", at(runtime.RunEventBackground), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := c.w.working(); got != c.want {

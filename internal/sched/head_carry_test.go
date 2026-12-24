@@ -407,7 +407,7 @@ func TestHeadTurnAlwaysStarts(t *testing.T) {
 	})
 }
 
-// see SCENARIOS WD-34
+// see SCENARIOS WD-37
 func TestReportedRunWithAWorkingAgent(t *testing.T) {
 	setup := func(t *testing.T) (*mergeRig, model.Run) {
 		cfg := guardConfig()
@@ -429,7 +429,7 @@ func TestReportedRunWithAWorkingAgent(t *testing.T) {
 			r.drained()
 		}
 	}
-	t.Run("WD-34_a_working_agent_is_waited_for_and_nobody_is_asked", func(t *testing.T) {
+	t.Run("WD-37_a_working_agent_is_waited_for_and_nobody_is_asked", func(t *testing.T) {
 		r, _ := setup(t)
 		passes(r)
 		r.wantNoQuestion()
@@ -437,7 +437,7 @@ func TestReportedRunWithAWorkingAgent(t *testing.T) {
 			t.Error("no state budget armed, want the wait to look again")
 		}
 	})
-	t.Run("WD-34_the_question_comes_once_the_agent_stops", func(t *testing.T) {
+	t.Run("WD-37_the_question_comes_once_the_agent_stops", func(t *testing.T) {
 		r, run := setup(t)
 		passes(r)
 		r.send(run.Worker.Agent, runtime.RunEvent{Type: runtime.RunEventIdle})

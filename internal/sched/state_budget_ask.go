@@ -16,21 +16,31 @@ import (
 
 // fireStateBudget decides the task's phase again: not due yet arms it at the new end, past its budget records one
 // budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28). A reported run whose
-// agent still works is looked at again after another budget (SCENARIOS WD-34).
+// agent still works is looked at again after another budget (SCENARIOS WD-37).
 func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t store.Timer) error {
-	phase, since, mark, _, err := s.budgetState(ctx, t.TaskID)
+	v, err := s.budgetState(ctx, t.TaskID)
 	if err != nil {
 		return err
 	}
-	limit := stateBudget(p, phase)
-	if limit == 0 || mark.current {
+	limit := stateBudget(p, v.phase)
+	if limit == 0 || v.mark.current {
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	now := s.d.Clock.Now()
-	if due := since.Add(limit); now.Before(due) {
+	if v.hold != "" {
+		s.d.Stats.BudgetHeld(v.hold)
+		if v.hold != model.BudgetHeldDrain {
+			if s.budgets.heldAt == nil {
+				s.budgets.heldAt = map[model.TaskID]time.Time{}
+			}
+			s.budgets.heldAt[t.TaskID] = now
+		}
+		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
+	}
+	if due := v.from.Add(limit); now.Before(due) {
 		return s.rearm(ctx, t, due, nil)
 	}
-	if phase == model.PhaseReported {
+	if v.phase == model.PhaseReported {
 		run, err := s.latestRun(ctx, t.TaskID)
 		if err != nil {
 			return err
@@ -39,7 +49,7 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 			return s.rearm(ctx, t, now.Add(limit), nil)
 		}
 	}
-	return s.exceedBudget(ctx, p, t, phase, since, limit)
+	return s.exceedBudget(ctx, p, t, v.phase, v.since, limit)
 }
 
 // The texts of a budget question and reminder.

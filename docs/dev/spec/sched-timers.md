@@ -133,13 +133,40 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   (`phase`, `budget_s`, `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with
   the phase's command, recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}`
   counts it. A `reported` budget whose run's agent is still seen at work records and asks nothing: its timer is armed
-  for one more budget (WD-34). No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
+  for one more budget (WD-37). No phase recommends a resume: none changed the task's input. An `owner_wait`, or a daemon without an
   owner channel, gets a note (`notified`) instead. A `budget_exceeded` of the same phase and `since` keeps the
   budget off, so neither a later firing nor a restart asks again; a `queued_blocked` one keeps it off for the whole
   queued stay, so a new wait kind (`queue_waiting`) neither re-asks an acknowledged question nor closes an open one;
   only a new `state_since`, `task_released` or `task_edited` starts a new stay that may ask again; once the task makes progress, the open budget
   question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
   stands and the next timer pass arms it; failing there holds the project like any timer error.
+
+## Held budgets (WD-34 to WD-36, DP-25)
+
+While something other than the task keeps it from its next step, its budget does not count
+(`internal/sched/budget_hold.go`). The timer looks again every `SlotRepoll` (30 s), writes no `budget_exceeded` and
+asks nothing; `fanin_state_budget_held_total{cause}` counts each such look.
+
+| Cause | Held phases | Ends |
+|---|---|---|
+| `drain`, the process drain | `reported`, `review_start`, `ci_pending` on a red verdict, `queued_blocked`; `gate_read` in a stop only | the drain ends, or `drain_timeout` after its start |
+| `drain`, the deploy drain | `queued_blocked` | its deadline (DP-18) |
+| `verify`, a verify or push of the latest run in flight | `reported` | the call ends, or `push_verify_timeout` (45 min unset) after the report |
+| `slot`, a fix round waiting for a worker slot (CH-10) | `ci_pending` on a red verdict | the return gets a slot or the verdict is no longer red |
+
+Past its deadline a drain holds nothing and each budget counts as before, so a drain never hides a stuck task for
+longer. A process drain has no stored deadline; `drain_timeout` from its start is its deadline here.
+
+After a hold the budget starts anew. A verify or slot hold moves the start to the last look that found it. A process
+drain that ended inside its deadline, by `fanin drain --cancel` or a restart, appends `drain_ended` (`process drain
+ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). `reported`, `gate_read`,
+`review_start` and a red `ci_pending` count from that event. `queued_blocked` does not: what blocks it is not the
+drain, and restarting a 24 h budget on every deploy would hide it.
+
+While a drain holds worker starts, no `stalled` question and no `fix_blocked` is raised: no worker may start then.
+
+`fanin why` names each wait with an existing reason code, so the API's `reason_code` values stay as they are: `hold`
+for the deploy, `lease` for the verify, `no_slot` for the slot wait with the tasks that hold the slots.
 
 ## Owner dialogs (AW-9, WA-3, OA-1 to OA-3)
 

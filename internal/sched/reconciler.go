@@ -74,6 +74,7 @@ type reconcileHost interface {
 	resumeSalvages(ctx context.Context) error
 	sampleRows(ctx context.Context)
 	stopping() bool
+	waitDriver(t model.Task, runs []model.Run) model.DriverKind
 	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState, cause model.StopCause,
 		detail string) error
 	transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error

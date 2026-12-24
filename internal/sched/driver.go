@@ -26,6 +26,8 @@ type driverInput struct {
 	// mergeHeld marks a gating task whose merge a hold stops, ready a green verdict waiting for the go, afterOpen a
 	// queued task with an open after task.
 	mergeHeld, ready, afterOpen bool
+	// waits is DriverVerify or DriverDrain while fanind itself keeps the task waiting.
+	waits model.DriverKind
 }
 
 // ownerStates are the states the owner holds a task in.
@@ -40,6 +42,8 @@ func driverOf(in driverInput) model.DriverKind {
 		return model.DriverOwner
 	case in.leased:
 		return model.DriverLease
+	case in.waits != "":
+		return in.waits
 	case (liveWorker(in.run) || in.agentWorks) && !in.paneGone:
 		return model.DriverRun
 	case in.timers > 0 || in.repairing:
@@ -150,6 +154,10 @@ func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driver
 		in.run = runs[len(runs)-1]
 		in.paneGone = s.paneGone(in.run.ID)
 		in.agentWorks = s.host.watchOf(in.run.ID).working()
+	}
+	in.waits = s.host.waitDriver(t, runs)
+	if in.waits == model.DriverDrain && s.undriven.flagged[t.ID] {
+		in.waits = "" // a task already stuck stays flagged through a drain
 	}
 	stale := s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID]).stale
 	for _, tm := range pr.armed[t.ID] {
