@@ -45,4 +45,22 @@ func TestStopRunsNoStep(t *testing.T) {
 			t.Errorf("wakes armed after the stop = %d, want 0: a step ran on the cancelled ctx", n)
 		}
 	})
+
+	t.Run("RP-28_a_stop_while_the_loop_waits_ends_it_without_a_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		clk := &stopClock{Manual: h.clk}
+		h.loopClk = clk
+		h.start()
+		h.quiet()
+		h.noBackground()
+		h.quiet()
+		clk.stopped.Store(true)
+		h.cancel()
+		if err := h.loopEnded(); err != nil {
+			t.Fatalf("Run after the stop = %v, want nil", err)
+		}
+		if n := clk.after.Load(); n != 0 {
+			t.Errorf("wakes armed after the stop = %d, want 0: a step ran on the cancelled ctx", n)
+		}
+	})
 }

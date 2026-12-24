@@ -321,20 +321,17 @@ func (s *Admission) holdsLane(ctx context.Context, p config.Project, id model.Ta
 	return model.ClassOf(t.State, held, false) != model.ClassParked, nil
 }
 
-// holdFixTask returns the ready fix task of an active ci hold that no picker holds and no stop hold blocks.
+// holdFixTask returns the startable fix task of an active ci hold that no stop hold blocks.
 func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || s.host.quotaSkips(t.ID) {
-			continue
-		}
 		fix, err := s.isHoldFix(ctx, p, t.ID)
 		if err != nil {
 			return model.Task{}, false, err
@@ -345,7 +342,7 @@ func (s *Admission) holdFixTask(ctx context.Context, p config.Project) (model.Ta
 		plain := func(ctx context.Context, p config.Project, t model.Task) (model.Hold, bool, error) {
 			return s.d.Store.DispatchHold(ctx, p.Name, t.ID)
 		}
-		if ok, err := s.startable(ctx, p, t, plain); err != nil || ok {
+		if ok, err := s.canStart(ctx, p, t, plain); err != nil || ok {
 			return t, err == nil, err
 		}
 	}
@@ -357,8 +354,7 @@ func laneSlots(p config.Project) int {
 	return cmp.Or(p.FixLaneSlots, model.DefaultFixLaneSlots)
 }
 
-// fixLaneTask returns the ready fix-lane task that no picker holds, no hold blocks and no other fix-lane task keeps
-// waiting.
+// fixLaneTask returns the startable fix-lane task that no hold blocks and no other fix-lane task keeps waiting.
 func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	v, err := s.host.view(ctx, p)
 	if err != nil {
@@ -368,9 +364,9 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 	if len(fixes) == 0 {
 		return model.Task{}, false, nil
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
@@ -378,7 +374,7 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		return model.Task{}, false, err
 	}
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !fixes[t.ID] || s.host.quotaSkips(t.ID) {
+		if !fixes[t.ID] {
 			continue
 		}
 		busy, err := laneBusy(ctx, t.ID)
@@ -388,7 +384,7 @@ func (s *Admission) fixLaneTask(ctx context.Context, p config.Project) (model.Ta
 		if busy {
 			continue
 		}
-		if ok, err := s.startable(ctx, p, t, s.dispatchHold); err != nil || ok {
+		if ok, err := s.canStart(ctx, p, t, s.dispatchHold); err != nil || ok {
 			return t, err == nil, err
 		}
 	}
