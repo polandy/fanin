@@ -188,7 +188,7 @@ func registerTasks(r *Registry) {
 			for _, t := range listed {
 				dto := taskDTO(t)
 				s.resolveAfter(r.Context(), t, &dto)
-				s.applyVerdictEvents(r.Context(), t, &dto, facts.verdicts[t.ID], facts.triages[t.ID])
+				s.applyVerdictEvents(r.Context(), t, &dto, facts.verdicts[t.ID], facts.triages[t.ID], facts.goes[t.ID])
 				out.Tasks = append(out.Tasks, dto)
 			}
 			WriteJSON(w, http.StatusOK, out)
