@@ -124,6 +124,26 @@ func TestHostLoad(t *testing.T) {
 			t.Errorf("hosts (-golden +got):\n%s", diff)
 		}
 	})
+	t.Run("RH-42_the_snapshot_keeps_the_note_of_an_up_host", func(t *testing.T) {
+		const note = "other build 1.3.0"
+		up := string(model.HostUp)
+		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare, State: up, StateNote: note, StateSince: &seen},
+			{Name: hostBox, State: up, StateSince: &seen}}}, hostPlacement)
+		raw, err := json.Marshal(snapshot(t, e).Hosts)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		var got []map[string]any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if got[0]["state_note"] != note {
+			t.Errorf("host = %v, want state_note %q", got[0], note)
+		}
+		if _, ok := got[1]["state_note"]; ok {
+			t.Errorf("host = %v, want no state_note without a note", got[1])
+		}
+	})
 	t.Run("RH-30_the_snapshot_keeps_the_probed_state_and_its_cause", func(t *testing.T) {
 		down := string(model.HostTunnelDown)
 		e := newHostEnv(t, fakeFleet{hosts: []wire.Host{{Name: hostSpare, State: down, StateCause: warnSlow, StateSince: &seen},

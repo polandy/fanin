@@ -1215,7 +1215,7 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_push` (`branch`, optional `title` and `body` for the PR a first push opens): fanind pushes the run's own
   branch without force and opens or reuses its PR. Another branch, the base, `main`, `master` or a branch the forge
   protects is refused and nothing is pushed, and a failed delivery is an error, never a PR. Before delivering, fanind
-  runs the checks of a worker's `git push`: the merge check (local projects only), the scope check and the verify
+  runs the checks of a worker's `git push`: the merge check, the scope check and the verify
   steps, but not the test-first order check. The run's worktree must have the branch checked out, at the same commit
   before and after. A failed check refuses the call with 403 and the outcome, and
   nothing is pushed. The call answers only once the checks end, which can take as long as all verify steps together.
@@ -1407,8 +1407,9 @@ Each owner workaround (hold add, lift or fix, task resume, cancel with a replace
 that is not the recommended option) is logged as an `owner_intervened` event with a kind key; the metric
 `owner_interventions` counts them, and `fanin stats breakdown --by kind` (or `--by project`) shows how often each
 workaround was needed. Answers and steps by fanin itself are not counted.
-`touch_free_ratio` is the share of merged tasks the owner never touched (an answer, go, resume, retry, release,
-mark-done, scope widening, edit or workaround; events within 15 s are one touch, steering is not a touch) and
+`touch_free_ratio` is the share of merged tasks nobody but fanin touched: a touch is an answer, go, resume, retry,
+release, mark-done, scope widening, edit or workaround by anyone who is not fanin (owner key, confirmed action, queue
+key or signed-in person); events within 15 s are one touch, steering is not a touch.
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's

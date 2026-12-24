@@ -46,13 +46,16 @@ type farFeed struct{}
 
 func (farFeed) Feed(context.Context, config.Project, string, ...string) error { return nil }
 
-// moveFar puts alpha on hostFar after New, which still refuses a remote project (ErrRemoteHost).
+// moveFar gives alpha the health of hostFar and moves it there in hc, unless the config already runs it there.
 func (h *harness) moveFar() {
 	if h.far == nil {
 		return
 	}
-	h.s.projects[0].Host = hostFar
-	h.s.d.Hosts, h.s.d.BaseFeed, h.s.d.Files = h.far, farFeed{}, farFiles{h.files}
+	h.s.d.Hosts, h.s.d.Files = h.far, farFiles{h.files}
+	if p := &h.s.projects[0]; !isRemote(*p) {
+		p.Host, p.WorkerRuntime = hostFar, config.WorkerRuntimeHC
+		h.s.d.BaseFeed = farFeed{}
+	}
 }
 
 // farHarness is a harness whose project alpha runs on hostFar in state.

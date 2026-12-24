@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/storetest"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
@@ -28,6 +29,11 @@ func TestRH28EveryTunnelHostIsProbed(t *testing.T) {
 		t.Fatalf("probed hosts (-want +got):\n%s", d)
 	}
 	clk := clock.NewManual(time.Unix(0, 0))
+	hd := healthDeps(storetest.Open(t, clk), slog.New(slog.DiscardHandler), deps{clock: clk})
+	if hd.Protocol != faninmcp.Protocol || hd.MinProtocol != faninmcp.MinProtocol || hd.Version != hosthealth.BuildVersion() {
+		t.Errorf("monitor deps = protocol %d, min %d, version %q, want faninmcp's bounds and this build",
+			hd.Protocol, hd.MinProtocol, hd.Version)
+	}
 	m := newHostHealth(cfg, storetest.Open(t, clk), slog.New(slog.DiscardHandler), deps{clock: clk})
 	if h, ok := m.Health("w1"); !ok || h.State != model.HostUnreachable {
 		t.Errorf("health of w1 = %+v, %v, want unreachable before the first probe", h, ok)

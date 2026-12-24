@@ -70,8 +70,13 @@ INTEGRATION_TIMEOUT ?= 120
 test: test-sched test-rest
 
 # The plain race run, split so the CI jobs run side by side: internal/sched alone, then every other package.
+# RUN=<regex> on the command line runs those tests only, without -race.
 test-sched:
+ifeq ($(origin RUN),command line)
+	go test -count=1 -run '$(RUN)' ./internal/sched
+else
 	go test -race -count=1 $(RACE_GCFLAGS) ./internal/sched
+endif
 
 test-rest:
 	go test -race -count=1 $(RACE_GCFLAGS) $$(go list $(GO_PKGS) | grep -vxF "$$(go list ./internal/sched)")

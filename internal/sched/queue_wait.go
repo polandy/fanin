@@ -128,6 +128,7 @@ func (s *Scheduler) readAfterFacts(ctx context.Context, p config.Project, tasks,
 		return fmt.Errorf("sched: read the pauses for the waits of %s: %w", p.Name, err)
 	}
 	wi.Foreign = make(map[model.TaskID]model.ForeignTask, len(outside))
+	src := s.foreignSource(ctx, pauses, qs)
 	for _, dep := range outside {
 		if ends[dep].State == model.TaskDone {
 			wi.Done[dep] = true
@@ -135,9 +136,9 @@ func (s *Scheduler) readAfterFacts(ctx context.Context, p config.Project, tasks,
 		if ends[dep].Project == p.Name {
 			continue
 		}
-		f, err := s.foreignTask(ctx, ends[dep], pauses, qs)
+		f, err := model.NewForeignTask(ends[dep], src)
 		if err != nil {
-			return err
+			return fmt.Errorf("sched: %w", err)
 		}
 		f.Hook = wi.Hooks[dep]
 		wi.Foreign[dep] = f
@@ -173,48 +174,35 @@ func (s *Scheduler) afterEnd(ctx context.Context, id model.TaskID) (model.Task, 
 	return model.ResolveAfter(id, func(id model.TaskID) (model.Task, error) { return s.d.Store.TaskRef(ctx, id) })
 }
 
-// foreignTask is what a wait on task t of another project says about it, without its hook outcome.
-func (s *Scheduler) foreignTask(ctx context.Context, t model.Task, pauses []store.Pause,
-	qs []model.OwnerQuestion) (model.ForeignTask, error) {
-	f := model.ForeignTask{Project: t.Project, State: t.State, Backlog: t.State == model.TaskBacklog,
-		Asks: slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool { return model.TaskID(q.TaskID) == t.ID })}
-	if i := slices.IndexFunc(pauses, func(x store.Pause) bool { return x.Project == t.Project }); i >= 0 {
-		f.ProjectPaused, f.PausedUntil = true, pauses[i].ResumeAt
+// foreignSource is what model.NewForeignTask reads from the store.
+func (s *Scheduler) foreignSource(ctx context.Context, pauses []store.Pause,
+	qs []model.OwnerQuestion) model.ForeignSource {
+	asked := make(map[model.TaskID]bool, len(qs))
+	for _, q := range qs {
+		asked[model.TaskID(q.TaskID)] = true
 	}
-	var err error
-	switch t.State {
-	case model.TaskGating:
-		if _, f.MergesStopped, err = s.d.Store.MergeHold(ctx, t.Project, t.ID, t.PR); err != nil {
-			return f, fmt.Errorf("sched: read the merge holds of %s: %w", t.Project, err)
-		}
-	case model.TaskQueued:
-		on, open, err := s.firstOpenAfter(ctx, t)
-		if err != nil {
-			return f, fmt.Errorf("sched: read the waits of task %s: %w", t.ID, err)
-		}
-		if open {
-			f.WaitsFor = on.ID
-		}
-		if open && on.Project != t.Project {
-			f.WaitsForProject = on.Project
-		}
+	return model.ForeignSource{Asked: asked,
+		Pause: func(project string) (time.Time, bool) {
+			i := slices.IndexFunc(pauses, func(x store.Pause) bool { return x.Project == project })
+			if i < 0 {
+				return time.Time{}, false
+			}
+			return pauses[i].ResumeAt, true
+		},
+		MergesStopped: func(t model.Task) (bool, error) {
+			_, stopped, err := s.d.Store.MergeHold(ctx, t.Project, t.ID, t.PR)
+			if err != nil {
+				return false, fmt.Errorf("read the merge holds of %s: %w", t.Project, err)
+			}
+			return stopped, nil
+		},
+		End: func(id model.TaskID) (model.Task, error) { return s.afterEnd(ctx, id) },
+		Hook: func(id model.TaskID) (model.HookOutcome, error) {
+			out, err := s.d.Store.HookOutcomesOf(ctx, []model.TaskID{id})
+			if err != nil {
+				return "", fmt.Errorf("read the hook outcome of %s: %w", id, err)
+			}
+			return out[id], nil
+		},
 	}
-	return f, nil
-}
-
-// firstOpenAfter is the task the first unmet wait of t resolves to; false when every wait is met.
-func (s *Scheduler) firstOpenAfter(ctx context.Context, t model.Task) (model.Task, bool, error) {
-	for _, dep := range t.After {
-		one := t
-		one.After = []model.TaskID{dep}
-		free, err := s.d.Store.AfterFree(ctx, one)
-		if err != nil {
-			return model.Task{}, false, err
-		}
-		if !free {
-			on, err := s.afterEnd(ctx, dep)
-			return on, err == nil, err
-		}
-	}
-	return model.Task{}, false, nil
 }

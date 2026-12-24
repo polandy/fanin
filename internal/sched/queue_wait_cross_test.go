@@ -235,7 +235,6 @@ func TestXP_16_an_unreadable_task_of_the_other_project_fails_the_pass_and_record
 	}{
 		{"the_task", taskQuery, 0, "read task f1, which q1 waits for"},
 		{"its_own_wait", taskQuery, 3, "read the waits of task f1"},
-		{"the_project_of_its_own_wait", taskQuery, 4, "read the waits of task f1"},
 		{"the_pauses", "FROM project_pauses", 0, "read the pauses"},
 		{"the_holds", "FROM holds", 0, "read the merge holds of fanin"},
 		{"the_hooks", "FROM events", 0, "hook outcomes"},
@@ -359,4 +358,24 @@ func TestXP_18_an_archived_done_task_of_the_same_project_is_no_reason(t *testing
 	h.start()
 	h.quiet()
 	h.wantWait("q1", model.WaitStuck, "waits for h1 in harbor: it is in the backlog")
+}
+
+// see SCENARIOS SF-31
+func TestSF_31_unreadable_slots_fail_the_pass_and_record_no_wait_reason(t *testing.T) {
+	h, q := queryFaulted(t, crossConfig(t))
+	h.start()
+	p, _ := h.s.project(projQuill)
+	q1 := ownerTask("q1")
+	q1.Project, q1.State = projQuill, model.TaskQueued
+	in := model.LivenessInput{Tasks: []model.Task{q1}}
+	err := h.failedOn(q, "FROM runs r JOIN tasks t", 0, func(ctx context.Context) error {
+		return h.s.recordQueueWaits(ctx, p, in, model.Liveness{})
+	})
+	if !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), "read the live slots of the ended tasks") {
+		t.Fatalf("recordQueueWaits = %v, want the store fault of the slot read", err)
+	}
+	kinds, err := h.st.QueueWaits(t.Context(), projQuill)
+	if err != nil || len(kinds) != 0 {
+		t.Errorf("stored wait kinds = %v, %v; want none", kinds, err)
+	}
 }
