@@ -61,6 +61,30 @@ func TestLD21EachTaskWorksBelowItsHostsClone(t *testing.T) {
 	}
 }
 
+// see SCENARIOS LD-21, WI-3: fanind reads instructions_file in its own clone, also for a task on a host whose clone is
+// somewhere else.
+func TestLD21TheInstructionsFileIsReadInTheControlHostsClone(t *testing.T) {
+	const file, rules = "RULES.md", "never skip the linter"
+	clone := t.TempDir()
+	if err := os.WriteFile(filepath.Join(clone, file), []byte(rules+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := spreadHarness(t, []string{hostFar, hostNext}, bothUp(), func(p *config.Project) {
+		p.Path, p.InstructionsFile = clone, file
+		p.HostPaths = map[string]config.HostDirs{hostNext: {Path: hpClone, WorktreeDir: hpTrees}}
+	})
+	h.start()
+	h.startOwner("a1")
+	h.startOwner("a2")
+	for id, host := range map[model.TaskID]string{"a1": hostFar, "a2": hostNext} {
+		spec := h.startSpec(AgentName(id, 1))
+		if spec.Host != host || !strings.Contains(spec.Prompt, rules) {
+			t.Errorf("LD-21: run of %s on %s, want on %s with the rules of %s in its prompt:\n%s", id, spec.Host, host, file,
+				spec.Prompt)
+		}
+	}
+}
+
 // see SCENARIOS LD-21, SW-18: the sweep of this host reads the worktree dir of the entry of local.
 func TestLD21TheSweepReadsTheControlHostsWorktreeDir(t *testing.T) {
 	dir := t.TempDir()
