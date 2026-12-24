@@ -247,19 +247,7 @@ func Read(ctx context.Context, r Reader, t Target) (Result, error) {
 	if err != nil || !res.Verdict.IsGreen() || (len(t.GuardPaths) == 0 && t.OwnerPathsFile == "") || t.GuardGo {
 		return res, err
 	}
-	files, err := r.Files(ctx, t.Repo, t.Number)
-	if err != nil {
-		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
-	}
-	if t.OwnerPathsFile != "" {
-		if res, err = ownerPaths(ctx, r, t, files, res); err != nil || !res.Verdict.IsGreen() {
-			return res, err
-		}
-	}
-	if len(t.GuardPaths) == 0 {
-		return res, nil
-	}
-	return guard(ctx, r, t, files, res)
+	return ownerFindings(ctx, r, t, res)
 }
 
 func read(ctx context.Context, r Reader, t Target) (Result, string, error) {

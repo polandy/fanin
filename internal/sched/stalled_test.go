@@ -80,6 +80,23 @@ func TestStalledLoop(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-13_a_second_limit_without_an_event_asks_no_second_question", func(t *testing.T) {
+		h := stalledRig(t)
+		h.clk.Advance(stallLimit)
+		h.until(func() bool { return len(h.stallQuestions()) == 1 })
+		h.noBackground()
+		// The clock moves on the loop, so no event comes between the limit and the watch.
+		h.onLoop(func(ctx context.Context) {
+			h.clk.Advance(2 * stallLimit)
+			if err := h.s.watchStalls(ctx); err != nil {
+				t.Errorf("watchStalls = %v", err)
+			}
+		})
+		if n := len(h.stallQuestions()); n != 1 || h.stats.StallAlarms() != 1 || h.stats.Stalled() != 1 {
+			t.Errorf("questions = %d, alarms = %d, stalled = %d, want 1 each", n, h.stats.StallAlarms(), h.stats.Stalled())
+		}
+	})
+
 	t.Run("WD-13_an_event_inside_the_limit_restarts_the_count", func(t *testing.T) {
 		h := stalledRig(t)
 		h.advance(stallLimit - time.Minute)

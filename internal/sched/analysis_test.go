@@ -120,9 +120,9 @@ func (f *fakeForge) BaseAhead(context.Context, string, string, string) (forge.Ba
 	return forge.BaseDiff{Commits: f.behind}, nil
 }
 
-func (f *fakeForge) UpdateBranch(context.Context, string, int, string) error {
+func (f *fakeForge) UpdateBranch(context.Context, string, int, string) (string, error) {
 	offLoop("Forge.UpdateBranch")
-	return nil
+	return "", nil
 }
 
 // setRuns answers every later Runs read with st.
@@ -139,6 +139,8 @@ func (f *fakeForge) TokenScopes(context.Context) (forge.TokenScopeInfo, error) {
 
 func (f *fakeForge) Patches(context.Context, string, int) ([]forge.FilePatch, error) {
 	offLoop("Forge.Patches")
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return f.patches, nil
 }
 

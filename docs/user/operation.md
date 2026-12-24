@@ -657,7 +657,20 @@ lifts when main reads green. If main stays red after that merge, the hold stays 
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
 raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
 for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
-again once it is green. A gating task that is green but neither merges nor waits for you raises the same question
+again once it is green.
+
+fanind merges the base into a PR that is behind it before it asks, so the question is about an up-to-date head. When
+the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks
+only once. This holds only for fanind's own merges that change nothing else. A commit by a worker, a hand edit in the
+merge, a conflict, a force-push, an answer fanind cannot read or a restart of fanind during the catch-up ends the go, and
+you are asked again. So does a reason for asking that your go did not name, for example when a path of the PR was added
+to the owner-path list on the base meanwhile. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
+always asked again. To check its merges fanind keeps a bare copy of each such project under `purity/` in its state
+directory; it is safe to delete while fanind is stopped. If you point a project's `origin` at another repo, restart
+fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
+`go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
+
+A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
 with pending checks is gated instead.
 
