@@ -32,7 +32,7 @@ func openOf(id string, class model.BlockerClass, impact string) string {
 
 // TestBlockingRulePromptOC73 covers SCENARIOS OC-73: every reviewer reads the one rule and that it wins.
 func TestBlockingRulePromptOC73(t *testing.T) {
-	pr := forge.PR{Number: 7, HeadSHA: "0a1b2c3", HeadBranch: "fix/rule", BaseBranch: "main"}
+	pr := forge.PR{Number: 7, HeadSHA: "0a1b2c3", HeadBranch: "fix/rule", BaseBranch: baseBranch}
 	prompts := map[string]string{"claude": review.Prompt("/pr-review", pr), "opencode": review.OCPrompt(pr, "d")}
 	for name, p := range prompts {
 		t.Run("OC-73_the_"+name+"_prompt_carries_the_rule_once", func(t *testing.T) {
