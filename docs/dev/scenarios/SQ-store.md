@@ -32,7 +32,7 @@
 - Source: `docs/user/operation.md`. Test: `cmd/fanin/store_readonly_test.go`. Mark: CHANGES (new).
 
 **SQ-7**
-- Every `store.Open` call under `cmd/fanin` passes `store.ReadOnly()`; fanind is the only caller that migrates.
+- Every `store.Open` call under `cmd/fanin` and `internal/doctor` passes `store.ReadOnly()`; fanind is the only caller that migrates.
 - Source: `docs/dev/spec/store.md`. Test: `cmd/fanin/store_readonly_test.go`. Mark: CHANGES (new).
 
 **SQ-8**
@@ -272,7 +272,7 @@
   live run (a state that is not terminal) whose run directory exists into its `tail.txt`; a run without a directory
   is skipped and none is created. The tails of ended runs go with the column. A run directory that cannot be written
   fails the open with the run and the fix named, and the schema stays at the old version. The store writes no file
-  itself: `store.WithTailKeeper` (fanind and `fanin doctor` pass `runtail.Keeper`) does; an open without one fails
+  itself: `store.WithTailKeeper` (fanind passes `runtail.Keeper`) does; an open without one fails
   with `ErrNoTailKeeper` while a live run holds a tail and migrates when none does.
 - Source: owner task fanin-750 (2026-12-14). Test: `internal/store/runtail_test.go`. Mark: NEW.
 
@@ -373,4 +373,13 @@
 - Too little free space or an unreadable probe logs `store: compaction skipped`, a failed statement `store: compaction
   failed`; the store opens in mode 0. A canceled context is an error.
 - Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Database). Test: `internal/store/compact_test.go`.
+  Mark: NEW.
+
+**SQ-55**
+- Given: a store with pending migrations and `auto_vacuum` mode 0, as the new `fanin doctor` finds it before a deploy
+  restarts `fanind`.
+- Then: doctor opens it read-only and leaves the file, its schema version and its rows as they are, writes no backup and
+  compacts nothing. The `store` row is a `warn` naming both versions, `store-events` and `store-archive` are a `skip`,
+  and no row fails. A newer schema and a damaged file stay a FAIL.
+- Source: owner hotfix (2026-12-24), `docs/dev/spec/store.md` (Migrations). Test: `internal/doctor/doctor_test.go`.
   Mark: NEW.

@@ -80,6 +80,7 @@ type Option func(*openConfig)
 type openConfig struct {
 	unsynced  bool
 	readOnly  bool
+	checkFile bool // see WithQuickCheck
 	cost      func() model.CostTable
 	writeHook func(n int, op string) error
 	readHook  func(query string) error
@@ -201,7 +202,7 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	s := &Store{db: db, maint: maint, path: path, limits: cfg.limits, reader: reader, cache: cache, readerCache: readerCache, names: newEventNames(), clock: clk, readOnly: cfg.readOnly, cost: cfg.cost, writeHook: cfg.writeHook, released: make(chan struct{}), changed: make(chan struct{}), waiting: func() {}, budget: newEventBudget()}
 	s.freeSpace, s.log = cfg.backupDeps()
 	s.keepTail = cfg.keepTail
-	if err := s.init(ctx, path, migrations, cfg.readOnly); err != nil {
+	if err := s.init(ctx, path, migrations, cfg.readOnly, cfg.checkFile); err != nil {
 		return nil, errors.Join(err, s.Close())
 	}
 	if !cfg.readOnly {
@@ -218,12 +219,9 @@ func open(ctx context.Context, path string, clk clock.Clock, migrations fs.FS, o
 	return s, nil
 }
 
-func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly bool) error {
+func (s *Store) init(ctx context.Context, path string, migrations fs.FS, readOnly, checkFile bool) error {
 	if readOnly {
-		if err := checkSchema(ctx, s.db, migrations); err != nil {
-			return fmt.Errorf("store: open %s read-only: %w", path, err)
-		}
-		return nil
+		return s.initReadOnly(ctx, path, migrations, checkFile)
 	}
 	var mode string
 	if err := s.db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {

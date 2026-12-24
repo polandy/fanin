@@ -1585,7 +1585,8 @@ stay in the file. `fanind` compacts such a file once when it starts; no manual `
 compacts the file before it answers: about 20 seconds per million event rows, with free disk space of about three times
 the database file. Give `scripts/upgrade.sh` a `--timeout` above that time (its default is 60 seconds), or it rolls back
 during the first start. With the shipped `WatchdogSec=180s`, start a store above roughly 8 million event rows once with
-the watchdog raised.
+the watchdog raised. The migration and the compaction run only in `fanind`: the `fanin doctor` that `upgrade.sh` runs
+before the restart opens the store read-only and shows the pending migration as a `warn` row.
 
 ## Backup and restore
 
