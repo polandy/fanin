@@ -1,6 +1,9 @@
 package store
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // The store's sentinels.
 var (
@@ -22,6 +25,8 @@ var (
 	ErrMigration = errors.New("store: migration failed")
 	// ErrSchemaMismatch is returned by a read-only Open when the stored schema is not the build's latest.
 	ErrSchemaMismatch = errors.New("store: schema version mismatch")
+	// ErrSchemaOlder is the ErrSchemaMismatch of a schema with pending migrations, which the next start of fanind applies.
+	ErrSchemaOlder = fmt.Errorf("%w: pending migrations", ErrSchemaMismatch)
 	// ErrStatsMoved is a stats update whose watermark another update moved while it derived; nothing was written.
 	ErrStatsMoved = errors.New("store: stats watermark moved during the update")
 )
