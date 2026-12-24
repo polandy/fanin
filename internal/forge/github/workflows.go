@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/runtime"
 )
@@ -129,12 +130,17 @@ const timeoutBlockMax = 4 << 10
 // timeoutPanic marks the line of a go test timeout; its "running tests:" block names the hung test.
 const timeoutPanic = "panic: test timed out after"
 
-// cutLog keeps at most max bytes of s: the tail, and when a go test timeout block lies before the tail, that
+// cutLog keeps at most max bytes of s, a cut one led by digest.CutMark: the tail, and when a go test timeout block lies before the tail, that
 // block in front of it, so the hung test is never cut away.
 func cutLog(s string, max int) string {
 	if len(s) <= max {
 		return s
 	}
+	return digest.CutMark + cutBody(s, max-len(digest.CutMark))
+}
+
+// cutBody is cutLog without the mark, for an s longer than max.
+func cutBody(s string, max int) string {
 	i := strings.Index(s, timeoutPanic)
 	if i < 0 {
 		return tailOf(s, max)

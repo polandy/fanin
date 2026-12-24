@@ -148,10 +148,9 @@ The arbiter's `review` lease and every other kind name no result file and are on
 
 ## Limits
 
-- `loop: fanin` is refused on a project whose host is not local (`ErrRemoteHost`). Set `loop: bash` there until
-  remote hosts are scheduled. The config validator refuses it first (`config.ErrInvalid`, rule
-  `loop-fanin-local-host`, CR-16), so a validate, a start and a reload fail before the scheduler sees it;
-  `ErrRemoteHost` stays as the scheduler's own guard.
+- `loop: fanin` on a remote host needs the host's worker keys: the config validator refuses it without them
+  (`config.ErrInvalid`, rule `remote-host-keys`, CR-16) at validate, start and reload. A host wired only after the start
+  (`Deps.RemoteHosts`), such as one a reload adds, is `ErrRemoteHost`: restart `fanind`.
 - Picker reservations and the stopped state after a consumed pause are held in memory. A restart re-derives them
   from the store: a queued task picks again, and a project with an unconsumed pause consumes it again.
 - An activity that ignores its ctx past its lease keeps running until it returns; its result is dropped.

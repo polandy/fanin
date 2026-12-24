@@ -18,6 +18,8 @@ type budgetPass struct {
 	started bool
 	// owed are the tasks whose budget could not be armed; the next timer pass arms them.
 	owed map[model.TaskID]bool
+	// heldAt is when a verify or slot hold last kept a task's budget still; the budget counts anew from it.
+	heldAt map[model.TaskID]time.Time
 }
 
 // onStoreEvent applies one store event of a scheduled project, then arms its task's state budget again.
@@ -132,19 +134,20 @@ func (s *Scheduler) armAllBudgets(ctx context.Context) error {
 // armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran
 // over already, and closes a budget question the task has moved past (SCENARIOS WD-28).
 func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id model.TaskID) error {
-	phase, since, mark, armed, err := s.budgetState(ctx, p, id)
+	v, err := s.budgetState(ctx, id)
 	if err != nil {
 		return err
 	}
+	mark, armed := v.mark, v.armed
 	if mark.ok && !mark.current {
 		if err := s.closeBudget(ctx, id); err != nil {
 			return err
 		}
 	}
-	limit := stateBudget(p, phase)
+	limit := stateBudget(p, v.phase)
 	var due time.Time
 	if limit > 0 && !mark.current {
-		due = since.Add(limit)
+		due = v.from.Add(limit)
 	}
 	if armed == nil && due.IsZero() || armed != nil && armed.DueAt.Equal(due) {
 		return nil

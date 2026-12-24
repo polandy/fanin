@@ -106,13 +106,17 @@ func (s *MergeQueue) mergeDone(ctx context.Context, j mergeJob, detail string) e
 	log := s.logFor(j.p.Name, j.run.TaskID, j.run.ID)
 	log.InfoContext(ctx, "sched: "+detail)
 	s.host.unwatch(j.run.ID)
+	p, err := s.d.onHostOf(ctx, j.p, j.run.TaskID)
+	if err != nil {
+		return err
+	}
 	h := handle(j.p.Name, j.run)
 	s.host.setClosing(j.run.ID, true)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		err := s.d.Runtime.Stop(ctx, h)
 		var cleanErr error
 		if s.d.Cleaner != nil {
-			cleanErr = s.d.Cleaner.Cleanup(ctx, j.p, j.run.TaskID, j.pr)
+			cleanErr = s.d.Cleaner.Cleanup(ctx, p, j.run.TaskID, j.pr)
 		}
 		s.host.post(ctx, func(ctx context.Context) {
 			s.host.setClosing(j.run.ID, false)
@@ -141,7 +145,7 @@ func hookFailedDetail(j mergeJob, why, stopped, hold string) string {
 // state is no verdict (SCENARIOS MG-8).
 func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.Run, pr int, why string) error {
 	if s.d.CIFixes == nil {
-		return s.host.blockAnalysis(ctx, p, run, why)
+		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
@@ -155,11 +159,11 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 			}
 			switch {
 			case err != nil:
-				err = s.host.blockAnalysis(ctx, p, run, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+				err = s.host.blockAnalysis(ctx, p, run, model.StopGate, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
 			case merged:
 				err = s.mergedOutside(ctx, p, run, pr)
 			default:
-				err = s.host.blockAnalysis(ctx, p, run, why)
+				err = s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 			}
 			if err != nil {
 				s.host.fail(ctx, fmt.Errorf("sched: settle closed #%d of %s: %w", pr, run.TaskID, err))

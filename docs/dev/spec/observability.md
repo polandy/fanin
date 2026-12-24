@@ -33,6 +33,7 @@ event. A store error is a 500 with the cause; the endpoint never answers with pa
 | `fanin_stalled_projects` | gauge | | projects the loop raised as stalled (ready task, no worker, no event for `loop_stall_after`) that have not recovered (WD-13) |
 | `fanin_stall_alarms_total` | counter | | stalled project loops raised to the owner; counted in the process, so it restarts at 0 (WD-13) |
 | `fanin_phase_violations_total` | counter | | task phase changes the transition table does not list, each refused with its write (`model.ErrPhaseTransition`, the failed step's log line names it); counted in the process, so it restarts at 0 (RP-47, RP-49) |
+| `fanin_state_budget_held_total` | counter | `cause` | budget checks that did not count the budget: `drain`, `verify` or `slot` (WD-34); restarts at 0 |
 | `fanin_state_budget_exceeded_total` | counter | `phase` | tasks past a `budgets.state` limit without progress, one per phase and start; counted in the process, so it restarts at 0. The age itself is `fanin_task_state_age_seconds` (WD-28) |
 | `fanin_adapter_errors_total` | counter | `adapter` (`hook`, `notify`), `project` | `hook_failed`, `notify_failed` events |
 | `fanin_events_suppressed_total` | counter | `type` | events the store's write budget dropped, every observation type listed; counted in the process, so it restarts at 0 (SQ-22) |
@@ -84,8 +85,10 @@ review) book one row each, with the model that ran them, and a `token_usage` tel
 never an event (SQ-17). A worker's
 usage updates add to the row of the run's current phase (`implementation` until the first nudge); `nudgeWith` opens
 the next phase in the same transaction that counts the nudge: `fix-N` when it counted a fix round, else
-`nudge-<template>`. A phase left with no update books one missing reading. `headless.Usage.Missing` marks an
-answer without a usage object. A status line without a transcript path carries no cache split; its tokens are
+`nudge-<template>`. A phase left with no update books one missing reading. For every
+headless caller a zero or absent `usage` is read from the answer's `modelUsage`; `headless.Usage.Missing` marks a
+reading where neither counts a token. A failed call books nothing, except a review that started the model (SF-96). A
+status line without a transcript path carries no cache split; its tokens are
 then uncached input and output.
 
 `GET /api/v1/snapshot` lists `tokens`: totals per project, task shape, model (empty: the kind's default) and phase,
@@ -143,7 +146,8 @@ creation 1.25, cache read 0.1, output 5.
 
 ## fanin overview
 
-Prints the snapshot's board per project: done this run (count and the newest four), next, waiting for owner,
+Prints a `Gate` block of the gating tasks ([daemon](daemon.md) "Gate phase lines"), then the snapshot's board per
+project: done this run (count and the newest four), next, waiting for owner,
 holds (with the `fanin hold lift` command) and decisions, then the project's token totals, if it has any (one line
 per shape, model and phase; a missing reading is flagged) and its worker tokens per task (OB-9.4).
 `fanin overview [project...]`.
@@ -155,7 +159,7 @@ per shape, model and phase; a missing reading is flagged) and its worker tokens 
 | Check | Subject | How |
 |---|---|---|
 | `config` | | `config.Load`; an invalid config fails every dependent row |
-| `store` | | the file exists and opens with its migrations |
+| `store` | | the file exists, passes `quick_check` and opens read-only; pending migrations are a `warn` and skip `store-events` and `store-archive`, a newer schema fails (SQ-55) |
 | `store-backups` | | the `<db>.pre-N-to-M.bak` files next to the store and their total size (SQ-11) |
 | `store-archive` | | the archived task count, the files in `archive/` next to the store and their total size; fail when the directory or the tombstones cannot be read (OB-44, [store](store.md#archive)) |
 | `store-events` | | the database size (file plus WAL) and the events of the last hour per type, most frequent first (OB-26) |

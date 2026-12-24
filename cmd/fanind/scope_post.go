@@ -25,7 +25,17 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 	if p.Quality != nil {
 		guard = p.Quality.GuardPaths
 	}
-	return scope.PostFor(ctx, client, repo, pr, head, scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt,
-		Guard: guard, Shared: p.ScopeSharedPaths, Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(p.Path, path)) },
-		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(p.Path, dir)) }})
+	facts := scope.Facts{Allowed: task.AllowedPaths, Text: task.Prompt, Guard: guard, Shared: p.ScopeSharedPaths,
+		Read: func(path string) ([]byte, error) { return os.ReadFile(filepath.Join(p.Path, path)) },
+		List: func(dir string) ([]string, error) { return scope.ListDir(filepath.Join(p.Path, dir)) }}
+	if isRemote(f.home(p)) {
+		dir, err := f.originDir(p)
+		if err != nil {
+			return scope.Verdict{}, err
+		}
+		base := baseTree{runner: f.runner, dir: dir, ref: "refs/remotes/origin/" + p.Base}
+		facts.Read = func(path string) ([]byte, error) { return base.Read(ctx, path) }
+		facts.List = func(dir string) ([]string, error) { return base.List(ctx, dir) }
+	}
+	return scope.PostFor(ctx, client, repo, pr, head, facts)
 }

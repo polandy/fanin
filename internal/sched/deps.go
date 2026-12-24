@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -24,8 +25,8 @@ var (
 	ErrStatusUnknown = errors.New("sched: worker status unknown")
 	// ErrWorkerKind is a task whose worker kind cannot run a worker.
 	ErrWorkerKind = errors.New("sched: worker kind cannot run a worker")
-	// ErrRemoteHost is a loop: fanin project on a remote host; fanind runs workers on its own host only.
-	ErrRemoteHost = errors.New("sched: loop: fanin on a remote host")
+	// ErrRemoteHost is a loop: fanin project on a remote host fanind has no runner and tunnel for.
+	ErrRemoteHost = errors.New("sched: loop: fanin on a remote host that is not wired")
 	// ErrNoWorktrees is a Claude run spawned without Deps.Worktrees; it fails closed (SCENARIOS SP-12).
 	ErrNoWorktrees = errors.New("sched: no worktree maker")
 	// ErrMissingDep is a required Deps field left nil; New names each one (SCENARIOS FP-21, FP-22).
@@ -46,8 +47,10 @@ type Deps struct {
 	// Planner runs the plan run of a plan task; nil fails every plan task (SCENARIOS PL-2).
 	Planner Planner
 	Files   RunFiles
-	Clock   clock.Clock
-	Log     *slog.Logger
+	// Temp keeps each run's temp directory; nil leaves every worker fanind's TMPDIR (SCENARIOS SP-39, SW-22).
+	Temp  RunTemp
+	Clock clock.Clock
+	Log   *slog.Logger
 	// Unpushed lists a run's unpushed commits before NUDGE_SECURE (SCENARIOS AW-11, AW-12).
 	Unpushed Unpushed
 	// Busy reads the facts that show a silent worker is busy; nil reads none (SCENARIOS AW-33).
@@ -90,6 +93,8 @@ type Deps struct {
 	Triage Triager
 	// CIFixes adopts an existing fix PR when a ci hold opens and sees one merged by others; nil does neither (MG-8).
 	CIFixes CIFixes
+	// Bots switches the auto-merge of bot PRs off for a ci or release hold; nil leaves them merging (SCENARIOS MG-38).
+	Bots BotMerges
 	// Quota is the daemon-wide quota backoff status reads, nil a fresh one (GH-66); Usage reads usage windows (QD-2).
 	Quota *quota.Backoff
 	Usage UsageReader
@@ -124,7 +129,12 @@ type Deps struct {
 	Owner Questions
 	// BaseFeed pushes the mirror's base refs to a remote host's clone before each worktree prepare there; nil fails
 	// every remote spawn (RH-8, RH-10).
-	BaseFeed  BaseFeed
+	BaseFeed BaseFeed
+	// RemoteHosts are the worker hosts fanind has a runner and a tunnel for since its start; a loop: fanin project on
+	// another remote host is ErrRemoteHost.
+	RemoteHosts map[string]bool
+	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
+	Hosts     HostHealth
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
 	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
@@ -133,4 +143,13 @@ type Deps struct {
 	Milestones Milestones
 	// ReloadWait bounds how long Reconfigure waits for the loop to take a config; zero is ReloadWait (CR-11).
 	ReloadWait time.Duration
+}
+
+// checkHost refuses a project on a remote host fanind did not wire at its start.
+func (d Deps) checkHost(cfg config.Config, p config.Project) error {
+	if cfg.HostOf(p).Local || d.RemoteHosts[p.Host] {
+		return nil
+	}
+	return fmt.Errorf("%w: project %s on host %q; set the host's fanin_path, workdir and tunnel_port in hosts.yaml and "+
+		"restart fanind", ErrRemoteHost, p.Name, p.Host)
 }

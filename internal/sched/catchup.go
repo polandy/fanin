@@ -35,7 +35,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	s.catchingUp[run.TaskID] = true
 	log := s.logFor(p.Name, run.TaskID, run.ID)
@@ -43,7 +43,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		cur, err := r.PR(ctx, target.Repo, target.Number)
 		var rep hygiene.Report
 		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
+			rep, err = s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, cur)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
@@ -52,7 +52,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			}
 			switch {
 			case err != nil:
-				err = s.askOwner(ctx, p, run, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
 			case rep.Merged:
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())

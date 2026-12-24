@@ -37,11 +37,11 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 	}
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
-		rep, err := s.d.Hygiene.Tidy(ctx, p, task, head)
+		rep, err := s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, head)
 		outside := err != nil && s.mergedAfterFail(ctx, r, target)
 		next := head
 		if err == nil && rep.Changed() {
@@ -66,7 +66,7 @@ func (s *Scheduler) hygieneHead(ctx context.Context, p config.Project, run model
 			} else if retried, rerr := s.retryHygieneOutage(ctx, p, run, ref, err); retried {
 				err = rerr
 			} else {
-				err = s.askOwnerErr(ctx, p, run, rerr, HygieneFailedDetail+ref+": "+rerr.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopGate, rerr, HygieneFailedDetail+ref+": "+rerr.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: tidy the head of %s of %s: %w", ref, run.TaskID, err))

@@ -82,7 +82,7 @@ func (s *GateControl) reviewPosted(ctx context.Context, p config.Project, run mo
 	case why != "" && s.d.Arbiter != nil:
 		return s.host.arbitrate(ctx, p, run, arbiterCall{pr: pr, why: why, escalated: true})
 	case why != "":
-		return s.host.toOwner(ctx, p, run, model.TaskNeedsOwner, why)
+		return s.host.toOwner(ctx, p, run, model.TaskNeedsOwner, model.StopOther, why)
 	}
 	if ok, err := s.host.disputed(ctx, run, o.Ledger); err != nil || ok {
 		if err != nil {
@@ -103,9 +103,9 @@ func (s *GateControl) parkOnDecision(ctx context.Context, p config.Project, run 
 			b.Acceptance))
 	}
 	text := fmt.Sprintf("%s: the review of PR #%d needs your decision:\n%s", p.Name, pr, strings.Join(lines, "\n"))
-	return s.host.parkKeeping(ctx, p, run, func(ctx context.Context, tx *store.Tx) (string, error) {
+	return s.host.parkKeeping(ctx, p, run, model.StopBlocker, func(ctx context.Context, tx *store.Tx) (string, error) {
 		_, err := tx.AskQuestion(ctx, model.OwnerQuestion{TaskID: run.TaskID, RunID: run.ID, Kind: model.QuestionBlocker,
-			AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
+			Cause: model.StopBlocker, AllowText: true, Question: text, Options: blockerOptions, Recommended: 0})
 		return BlockerParkedDetail + openIDs(decisions), err
 	})
 }
@@ -122,8 +122,8 @@ func openIDs(l []model.Blocker) string {
 }
 
 // DescriptionHint ends the review nudge of a review that blocks only on the PR title or body (OC-30).
-const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, no push needed; fanin reviews again " +
-	"when it changed."
+const DescriptionHint = "Only the PR title or body blocks: fix it with `gh pr edit`, or call `" + PushToolName +
+	"` with your branch and the whole new body (and the title); no new commit is needed; fanin reviews again when it changed."
 
 // descriptionOnly reports whether the open blockers of ledger all rest on the description and there is one.
 func descriptionOnly(ledger []model.Blocker) bool {
@@ -201,5 +201,5 @@ func (s *GateControl) nudgesSpent(ctx context.Context, p config.Project, run mod
 	if b := s.host.openBlockers(ctx, p, run, pr); b != "" {
 		detail += "; open blockers: " + b
 	}
-	return s.host.toOwner(ctx, p, run, model.TaskPaused, detail)
+	return s.host.pauseReview(ctx, p, run, model.StopBudget, detail)
 }

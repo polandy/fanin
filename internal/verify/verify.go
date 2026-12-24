@@ -64,10 +64,14 @@ type Deps struct {
 	Leases *Leases
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
+	OnHost func(p config.Project, task model.Task) config.Project
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
 	Book *Book
+	// Temp makes the temp directory of the run's steps on host; nil leaves them fanind's TMPDIR (SCENARIOS SP-39).
+	Temp func(ctx context.Context, host string, run model.RunID) (string, error)
 }
 
 // Service runs verify tiers.
@@ -75,8 +79,8 @@ type Service struct{ d Deps }
 
 // New returns the service; a missing collaborator is ErrDeps.
 func New(d Deps) (*Service, error) {
-	if d.Runs == nil || d.Runner == nil || d.Clock == nil || d.Leases == nil || d.Tree == nil {
-		return nil, fmt.Errorf("%w: set Runs, Runner, Clock, Leases and Tree on verify.Deps", ErrDeps)
+	if d.Runs == nil || d.Runner == nil || d.Clock == nil || d.Leases == nil || d.Tree == nil || d.OnHost == nil {
+		return nil, fmt.Errorf("%w: set Runs, Runner, Clock, Leases, Tree and OnHost on verify.Deps", ErrDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -98,6 +102,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if !ok {
 		return faninmcp.VerifyResult{}, notConfigured
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: resolve the worktree of task %s: %w", task.ID, err)
@@ -129,6 +134,14 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	if err != nil {
 		return faninmcp.VerifyResult{}, err
 	}
+	env := []string{hook.EnvProject + "=" + p.Name}
+	if s.d.Temp != nil {
+		dir, err := s.d.Temp(ctx, p.Host, id)
+		if err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+		}
+		env = append(env, runtime.TempEnv(dir)...)
+	}
 	limit := p.VerifyTimeout.Std()
 	res := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
 	var book []StepStatus
@@ -137,7 +150,7 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 			model.Attrs{model.AttrVerifyStep: step.Name}); err != nil {
 			return faninmcp.VerifyResult{}, err
 		}
-		out, err := s.step(ctx, r, p, step, tree, limit)
+		out, err := s.step(ctx, r, p, step, tree, env, limit)
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q step %q: %w", p.Name, step.Name, err)
 		}
@@ -249,7 +262,7 @@ func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Pr
 
 // step runs one step, under the host lease when it is heavy.
 func (s *Service) step(ctx context.Context, r runtime.Runner, p config.Project, step config.VerifyStep, tree string,
-	limit time.Duration) (faninmcp.VerifyResult, error) {
+	env []string, limit time.Duration) (faninmcp.VerifyResult, error) {
 	if step.Heavy {
 		release, err := s.d.Leases.Take(ctx, s.d.Clock, p.Host, limit)
 		if errors.Is(err, ErrBusy) {
@@ -262,7 +275,7 @@ func (s *Service) step(ctx context.Context, r runtime.Runner, p config.Project, 
 		defer release()
 	}
 	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{hook.Shell, hook.ShellFlag, step.Run}, Dir: tree,
-		Env: []string{hook.EnvProject + "=" + p.Name}, Timeout: limit})
+		Env: env, Timeout: limit})
 	var exit *runtime.ExitError
 	switch {
 	case err == nil:

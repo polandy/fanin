@@ -115,11 +115,10 @@ func resumeTaskAt(ctx context.Context, tx *store.Tx, q model.OwnerQuestion, rev 
 	if task.State != model.TaskNeedsOwner && task.Revision == rev {
 		return nil
 	}
-	to := model.TaskQueued
 	if q.RunID != "" {
-		to = model.TaskRunning
+		return tx.SetTaskStateAt(ctx, q.TaskID, rev, model.TaskRunning, answeredDetail)
 	}
-	return tx.SetTaskStateAt(ctx, q.TaskID, rev, to, answeredDetail)
+	return tx.SetTaskStateAt(ctx, q.TaskID, rev, model.TaskQueued, answeredDetail)
 }
 
 // BudgetClosedAnswer closes a budget question once its task made progress or left the phase.

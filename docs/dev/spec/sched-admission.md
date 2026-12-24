@@ -54,10 +54,30 @@ overlap judge `Admit` treats every pair as overlapping (fail closed). The API sn
 `project_info.serial_parallel` (empty while off) and applies the same rule to its waiting reasons.
 
 A running holder's scope can grow (CH-62). fanind's own widening already refuses a file in another open task's
-`allowed_paths` (SC-4, SC-30); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
+`allowed_paths` (SC-4, SC-30) unless it is a companion of the holder's own change (SC-37, SC-38,
+[gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
 owner like any other refused widening (a scope question, or the worker's question left open) instead of the
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
 owner's call and widens as before; a task queued meanwhile is then judged against the widened list.
+
+#### Any task beside the holders (CH-91 to CH-94)
+
+`serial_parallel: optimistic` (read only with `serial: true`) lets a serial project run up to `max_parallel` tasks
+through their merge whatever files they touch. `limits(p)` sets `model.Limits.Optimistic` and `Slots`; the holders
+are those of `serial` (a live run or an open PR, parked or not, until merge, cancel or end), and `model.Admit` admits a
+ready task while fewer than `max_parallel` of them hold the project. `allowed_paths` play no part: a task without them
+is admitted like any other. `max_active_prs` and `max_parked_prs` stay out of it, as under `disjoint`. A refusal is the
+serial `SkipActivePR` skip with `Holders` and `Optimistic` (reason `waits (serial project: <n> tasks hold it,
+max_parallel reached)`, text `waits on <task>: serial project, <n> tasks hold it, max_parallel reached`); the next step
+after a holder's merge or cancel starts the next task. Fix lane, plan tasks and a holder's continuation pass as in
+CH-58, stack partners as in CH-79, and the pick order is unchanged: the overlap rank (CH-41) still puts a task that meets an active PR's
+changed file behind the others. An unreadable holder run fails the step and starts nothing.
+
+Two tasks that change the same file meet at the merge, not at the start: the merge lock stays serial, the later PR
+takes the base in (GD-9, MG-7) and its review must be newer than that head. The scope rule is that of `disjoint`: a
+widening into another holder's `allowed_paths` is `scope.RefusedSerialHolder`, an owner question and never a
+replacement (CH-93), and companions still widen (SC-37, SC-38). `config validate` refuses `optimistic` without
+`serial: true` and with `max_parallel` below 2 (rule `optimistic`, CH-94).
 
 #### One task per lane (CH-64 to CH-69)
 
@@ -78,16 +98,31 @@ through their merge` is the disjoint rule's and never names a lanes project's wa
 `docs/dev/openapi.yaml`) are allowed in both, and a conflict there goes through the usual base merge (GD-9, MG-7),
 never a hold. The picker tries tasks in the usual order and skips a refused one, so the highest-priority ready task
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
-(CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task and a holder's continuation pass as in
-CH-58. Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a disjoint rule.
-A lane holder that goes `needs_owner` is parked and frees its lane (CH-77): in a lanes project a holder in state
-`needs_owner` whose newest gate verdict is not green holds no lane, so the next queued task of that lane starts while
-the owner has not answered. This holds while at most `max_parked_prs` holders wait on the owner (the count is the
-parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its slot as before. A
-holder whose gate is green is about to merge and keeps its lane, and so does any other parked holder (paused, failed,
-a hold, a fix, a reserve wait). When the owner answers, the task is a holder again: it continues its PR (CH-8), so it
-starts ahead of every new start of its lane, which waits on it again. A strictly serial project (`serial: true`
-without lanes) never parks a holder this way. An unreadable verdict is an error, never "green" or "red".
+(CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task passes as in CH-58; a resumed
+holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a rule of `disjoint` and `optimistic`.
+A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
+`needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
+starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
+verdict: the `task_state` of that question carries the attr `merge_given_up` (`model.AttrMergeGivenUp`, set as the
+[merge](sched-merge.md) says), and no reader matches the detail text. A paused holder frees it only when the owner alone unparks it
+(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
+on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
+the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
+starts. Any other holder whose gate is green, such as one that waits for the owner's go, is about to merge and keeps
+its lane, and so does any other parked holder
+(failed, a hold, a fix, a reserve wait). The parked task's branch and PR are not touched.
+
+When the owner answers, the task is queued and holds its lane again, so no new task of the lane starts before it. It
+does not start beside another holder of its lane: it waits (`lane <name> busy`) and is the next one started there
+once that holder merged or left the lane. Two kinds of holder never make it wait: another queued one, so two resumed
+tasks cannot wait on each other, and one that itself waits on the owner, whatever the count, so an answer is enough
+to go on. An answer that only reads the gate of the open PR again starts no worker and does not queue.
+
+A strictly serial project (`serial: true` without lanes) never parks a holder this way. `model.AwaitsOwner` and
+`model.UnparkOf` are the one rule for the scheduler (`openPRsOf`) and the API snapshot (`markOwnerWaits`), so the
+board names a lane busy exactly when the scheduler holds it. An unreadable verdict or attribute is an error, never "green",
+"red" or "not given up": the scheduler's pass over the project fails, is logged and retried; the snapshot logs it and shows the lane
+busy.
 
 `config validate` refuses lanes that cannot run (CH-67): `lanes` without `serial_parallel: lanes` (an old list of
 lane names stays the retired key of LN-2), `serial_parallel: lanes` without `serial: true`, fewer than two lanes, a
@@ -145,11 +180,12 @@ failed read logs a warning once. A task's `after` waits bind whatever its priori
 are ranked. It skips a task that a picker holds and a task
 that a hold blocks. A ci hold lets its fix task through, and `dispatchHold` also lets an expedited fix-lane task
 (`tasks.fix_lane` and a `task_expedited` event) pass every ci hold, never a stop hold; its first pass logs and appends
-`hold_passed` once per task. Its merge stays under `MergeHold` (MG-8). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
+`hold_passed` once per task. Its merge passes a ci hold too (`merge_admitted`, MG-19); a merge or stop hold still holds it ([the rule](sched-merge.md)). A replacement of an expedited task inherits its `task_expedited` event in the supersede write, so it passes the ci hold too, through any chain of replacements (OA-103).
 
 A project has at most `max_active_prs` active and `max_parked_prs` parked fanin PRs (SCENARIOS CH-8, ADR-0004); a
 serial project admits no second task while one holds it, unless `serial_parallel: disjoint` admits one whose paths
-overlap no holder's or `serial_parallel: lanes` one of a free lane (see [Serial projects](#serial-projects-ch-58-ch-59)).
+overlap no holder's, `serial_parallel: lanes` one of a free lane or `serial_parallel: optimistic` any one while fewer
+than `max_parallel` hold it (see [Serial projects](#serial-projects-ch-58-ch-59)).
 The PR lane is separate from the slots: a gating PR holds a lane place but no slot, so `max_active_prs` must be
 greater than `max_parallel` for gating to free anything (`config validate` warns, CH-12).
 A started task that is not done, canceled or merging holds the PR its newest run reported (`done_pr`), else the `pr`
@@ -174,7 +210,20 @@ refused by `fixLaneBusy`; `fill` lets it take one physical slot past `max_parall
 `fix_lane` (waiting kind `fix_lane`), whose reason names the lane tasks that hold the slots (CH-27). An unreadable
 hold answer fails the step and starts nothing (CH-29). A lane task that fixes a running lane task (`--fix-for`, found by `fixDepth` through `FixWaiters`) is not refused by `fixLaneBusy` for a full lane, one level deep (`model.MaxFixDepth`, CH-55); a deeper one is never started and gets `fix_blocked` with the reason `depth` and one owner question (CH-56). Waiting lane tasks start in lane
 order, `tasks.fix_lane_seq` (set once when the task joins the lane, migration 0043, so a restart keeps it); `Expedite`
-never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23). `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
+never refuses for a full lane, the task queues behind the others (CH-21, CH-22) and a store error is returned (CH-23).
+The owner's `task move` changes that order (OA-55): between two lane tasks, or with `--top` or `--bottom`, `Tx.MoveTask`
+permutes the existing `fix_lane_seq` values of the project's queued and paused lane tasks in the transaction of the rank
+write and bumps the queue revision. A move across the lane's edge is refused (`store.ErrMixedLane`, 409). Lane order is
+only one key of the pick order in a regular slot: `nextTask` sorts ready tasks by priority, open PR, milestone, owner
+task, overlap with an active PR, then lane order (which ties any pair with a task outside the lane), then rank, so a
+normal task can be picked before a lane task; the lane's extra slot (`fixLaneTask`) goes by `fix_lane_seq` alone. A
+batch undo restores the lane order first and then the rank order, using the rank-only placements `rank-top` and
+`rank-after` next to lane tasks, since a plain move would refuse the edge or change the lane (OA-61).
+A pick reads the queue order first and then what is free (lane occupants, holds), and an owner's commit may land in
+between. So `pickInOrder` compares the queued tasks and their pick keys before and after each pick of `fill` and
+`fillPausedLane` and picks again when they differ: a move committed before a slot frees always decides who takes it
+(CH-90). Without a write in between, the second read is the kept view and costs no query; a write that leaves the order
+alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect test and a wait for the target, so
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)

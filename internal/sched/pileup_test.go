@@ -344,6 +344,8 @@ func TestParkedCeiling(t *testing.T) {
 		h.addTask(ownerTask("a2"))
 		h.start()
 		h.ownAsked("a1", "a3")
+		// The first reconcile pass re-asks closed questions, so it must run before they are closed.
+		h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
 		nf.ask.Store(true)
 		h.unchecked.Store(true)
 		h.sqlOnLoop(`UPDATE owner_questions SET answered_at = 1, answer = 'closed' WHERE task_id IN ('a1', 'a3')`)
@@ -670,7 +672,7 @@ func TestFixParkOnCIHold(t *testing.T) {
 func TestFixParkNeedsNoSecondQuestion(t *testing.T) {
 	ask := func(h *harness, svc *owner.Service, kind model.QuestionKind) {
 		h.t.Helper()
-		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{ID: "q-" + string(kind), TaskID: fixID,
+		_, err := svc.AskNote(h.t.Context(), model.OwnerQuestion{Cause: model.StopOther, ID: "q-" + string(kind), TaskID: fixID,
 			Project: projAlpha, Kind: kind, Question: "widen the scope?", WidenPaths: []string{"docs/dev/spec/sweep.md"},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {

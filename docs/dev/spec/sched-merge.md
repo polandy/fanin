@@ -2,12 +2,42 @@
 
 The serial merge, the CI hold, the gated question and its go, and the release hold (component `MergeQueue`). Index and shared context: [sched](sched.md).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, RP-27, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-40 to MG-42, RP-27, LN-6)
 
-The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
+The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
 runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
+- The merged PR is the task's own (`tasks.pr`, `mergePR`): each gate start stores the PR it reads there, so it is the
+  PR of the green verdict. It counts once a run reported a `done_pr` or `pushed` its branch (GT-1), or while the newest
+  run has no result, also when a later run reported something else. A `done_pr` that names another PR never replaces
+  it, neither for the merge nor for the gate timer, a restart, a recheck or a repair (MG-42). Without a `tasks.pr`
+  only the newest run's own `done_pr` counts, never an older one. When the newest result is not a `done_pr` of that
+  PR, the gate is read again under the lock before the merge (MG-40). A gating task without such a PR merges nothing:
+  `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
+  `ErrNoMergePR`.
+- A standing block never merges (MG-41, `openBlock`): the newest run with a result reported `blocked` for any reason
+  but `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. It outlives a
+  handover and ends only as listed under "How a standing block ends". The task goes to
+  `needs_owner` with `blocked <agent>: <text>`, as in BR-3, and its gate ends. The owner is asked as soon as the
+  report arrives; while a gate read, review or check is in flight, the green verdict asks instead. Each merge
+  start of a PR task checks it again, so a held merge or a go given before the owner saw the block asks too and merges
+  nothing. A merge in flight reads the runs once more right before the forge call: a block reported while it waited for
+  the lock or read the gate stops it (`sched: merge stopped, the worker reported a block`), and the owner is asked when
+  it ends, also when it ends held. A red gate sends the worker back as usual.
+- How a standing block ends (MG-41). `standingBlock` reads the newest result, `blockAnswered` the `task_state` events
+  after it; nothing else is asked, so every way is one of these:
+
+  | Way | Ends the block |
+  |---|---|
+  | A newer run reports a result of any kind, or fanind hands it the late result of a run after the block (WD-10) | yes; a new `blocked` is a new block |
+  | A late `done_pr` of the blocked run is adopted: by the reconcile pass (SC-20, SC-40, WD-10) or the owner's repair (WD-31) | yes, the worker's own later report |
+  | The owner answers the block's question, also when it names an own red (BR-18): resume (also with text, `open pr`, `close PR`, or from the parked question of that same stop, CH-8) or `retry gate` | yes, only as the move right after the question |
+  | The owner resumes or retries after any other move, so on another question | no |
+  | fanind's auto answer to the block's question (`fanin answered question`, OA-23) | no |
+  | fanind moves the task itself: restart, stall, fix merged, hold lifted, head move, handover, blocker accepted | no |
+  | Scope, blocker, mockup and `adopt` answers, a go, a lifted hold, a green gate | no; the next green gate or merge start asks |
+  | `mark done`, `cancel`, a merge on the forge by hand | the task ends; fanind merges nothing |
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
   `ERROR #<n>: merge lock of project <p> held for over <wait> by <holder>`. An expired lease of a dead holder is
@@ -32,10 +62,27 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
   ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
-  verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
-  binds the merge to that head while it still has no checks (a different go head is a moved head).
+  verdict (GT-8) records the head its gate read, so its go is for that head: it re-gates, and a Gitea re-gate that finds
+  no checks reads the PR once more and merges that head while it still has no checks (a different head is a moved head).
+  Without a go for a head, a re-gate that finds no checks is pending and never merges (MG-40): the gate reads on and ends
+  NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
+  pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count. A PR the forge
+  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
+  update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
+  scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
+  counts nothing. A go for the old head is dropped, as after any branch update. Once the head changed, `OnlyMerges`
+  from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
+  cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
+  base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
+  and the update may be sent again. An update refused as `forge.ErrHeadMoved` is judged the same way. The remembered
+  sync is in memory only: after a restart the update may be sent once more, and its answer is judged by comparing the
+  PR's head with the gated one, where a head that has not changed counts.
+  Every merge fanind gives up, whether for the moved heads, a refused or failed merge, an unreadable re-gate, the last
+  conflict run or a spent merge lease, asks the owner with the attr `merge_given_up` on the `task_state` event, which
+  frees the task's lane (CH-77). A failed pre-go check, a wait for the go and a failed post-merge hook do not carry it.
+  A PR the forge
   refuses as not mergeable (`forge.ErrNotMergeable`, no auth hint) ends its run and queues the task for a fresh run
   with a `task_resumed` event `merge conflict, new run: ...` that merges the base into the branch, runs the CI
   mirror and pushes; the gate then starts on the new head. After `merge.conflict_runs` (default 2) such runs the
@@ -155,6 +202,12 @@ head, and drops it, starting no merge, when the task's gated head is already ano
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
 
+When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
+(`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
+starts instead of a new question (MG-39). Any other head, a standing go without that head or a draft drops it and
+asks. A red that only the owner releases does not carry the draft mark, so for such a draft the re-gate under the
+lock refuses the merge and the next gate turn asks.
+
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
 check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one
@@ -244,6 +297,35 @@ release PR (`IsReleaseBranch` or the milestone release role). Its hold_set arms 
 hold whose PR is `MERGED` or `CLOSED`. A failed read is logged (`ReleaseUnreadLog`) and keeps the hold; the timer
 disarms once no release hold stands. A fanind merge lifts the hold of its PR at once (`laneMerged`,
 `releaseMerged`). Every lift goes through hold_lifted, so `retryHeld` restarts the held merges with a re-gate.
+
+### Bot PRs under a hold (MG-38)
+
+The forge's auto-merge knows no hold, so `bot_hold.go` switches it off on bot PRs while a `ci` or `release` hold stands
+and restores it afterwards. The alternative, a pending commit status fanind owns, holds a PR only where branch
+protection requires it, and then needs a post on every head of every PR: a fanind outage would block the whole repo.
+
+`holdBots` runs at the start, on `hold_set` and on `hold_lifted`. While such a hold stands or a setting is still owed
+it arms the project timer `TimerBotHold` (`BotHoldRecheck`, 2 min) and starts one `botPass` per project off the loop; a
+call while one runs makes another follow. A pass compares the bot PRs (`Deps.Bots`) with the holds as they stand at
+that moment, so every lift path, overlapping holds and a restart need no code of their own:
+
+- A bot PR into the base with auto-merge on, stopped by a hold: its setting goes into `bot_holds` (migration 0113),
+  then auto-merge is switched off. A crash in between loses no setting.
+- A stored setting whose PR no hold stops: it is set again, then its row is deleted. A PR whose auto-merge is on
+  already only loses the row. A PR missing from the list is read first; only a merged or closed one loses its row
+  without a restore.
+
+A hold spares the PR it waits for, the rule of `Hold.StopsMerge`: the release PR, or the fix task's PR. Stopping it
+would keep the hold from ever lifting. A bot PR is one whose author GitHub marks as an app (`is_bot`); a bot that runs
+under a user account is not seen, and auto-merge a person set on their own PR is left alone. On Gitea `Deps.Bots`
+answers `forge.ErrNoAutoMerges` and nothing is switched ([forge](forge.md)).
+
+A refused forge call is logged (`BotHoldFailedLog`), keeps its row and is tried again on the timer. The owner gets one
+note per project until a pass succeeds; a network failure or a rate limit is only logged. The timer disarms once no
+hold stands, no setting is owed and no pass runs. These gaps stay: a bot PR can still merge before the first pass that
+sees its auto-merge on (at most `BotHoldRecheck` for one opened or switched on during the hold); a bot that merges by
+its own API call, without the forge's auto-merge, is not stopped; and auto-merge that a person switches off during the
+hold comes back on the lift.
 
 ## Cleanup after the merge (MG-7)
 

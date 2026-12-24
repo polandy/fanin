@@ -94,6 +94,7 @@
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/beta.yaml:2",
+    "/settings/hosts": "projects/beta.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
     "/settings/learn/curate_after": "default",
@@ -195,6 +196,9 @@
       "retry": true
     },
     "host": "host-a",
+    "hosts": [
+      "host-a"
+    ],
     "intake": {
       "min_text_chars": 600,
       "strict": false

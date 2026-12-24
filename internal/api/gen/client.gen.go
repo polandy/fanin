@@ -1210,9 +1210,21 @@ type Host struct {
 	Observe   bool     `json:"observe"`
 	Projects  []string `json:"projects"`
 	Reachable bool     `json:"reachable"`
-	Used      int      `json:"used"`
-	Warning   *string  `json:"warning,omitempty"`
-	Workers   []Worker `json:"workers"`
+
+	// State The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).
+	State *string `json:"state,omitempty"`
+
+	// StateCause Why the host is not up; absent when it is.
+	StateCause *string `json:"state_cause,omitempty"`
+
+	// StateNote What an up host differs in: "other build <version>" when its build is not fanind's; absent otherwise (SCENARIOS RH-42).
+	StateNote *string `json:"state_note,omitempty"`
+
+	// StateSince When state last changed.
+	StateSince *time.Time `json:"state_since,omitempty"`
+	Used       int        `json:"used"`
+	Warning    *string    `json:"warning,omitempty"`
+	Workers    []Worker   `json:"workers"`
 }
 
 // IntakeWarning IntakeWarning is one thin-task finding: a stable code and a message that names the fix (SCENARIOS IN-14).
@@ -1476,7 +1488,7 @@ type ProjectInfo struct {
 	// Serial Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).
 	Serial *bool `json:"serial,omitempty"`
 
-	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).
+	// SerialParallel SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).
 	SerialParallel *string `json:"serial_parallel,omitempty"`
 
 	// SharedPaths SharedPaths are scope_shared_paths: no overlap of two tasks' allowed_paths (SCENARIOS SC-34).
@@ -1868,6 +1880,31 @@ type StatsCacheLoss struct {
 	Waits       int     `json:"waits"`
 }
 
+// StatsCauseRow StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+type StatsCauseRow struct {
+	Key           string   `json:"key"`
+	PreviousRate  *float32 `json:"previous_rate"`
+	PreviousTasks int      `json:"previous_tasks"`
+	Rate          *float32 `json:"rate"`
+
+	// Status Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).
+	Status string `json:"status"`
+	Tasks  int    `json:"tasks"`
+}
+
+// StatsCauses StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+type StatsCauses struct {
+	// AnswersFrom AnswersFrom is the oldest counted answer; absent while none is counted.
+	AnswersFrom   *time.Time      `json:"answers_from,omitempty"`
+	From          time.Time       `json:"from"`
+	Gated         int             `json:"gated"`
+	PreviousGated int             `json:"previous_gated"`
+	Project       string          `json:"project"`
+	Range         string          `json:"range"`
+	Rows          []StatsCauseRow `json:"rows"`
+	To            time.Time       `json:"to"`
+}
+
 // StatsCompare StatsCompare is every measure before and after a marker over two windows of equal length.
 type StatsCompare struct {
 	// After StatsCompareWindow is one side of a compare: the span (from, to].
@@ -2011,7 +2048,7 @@ type StatsCoverage struct {
 type StatsGap struct {
 	Count int `json:"count"`
 
-	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.
+	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.
 	Kind string `json:"kind"`
 }
 
@@ -2134,7 +2171,7 @@ type StatsMetric struct {
 	Regressed bool `json:"regressed"`
 	Samples   int  `json:"samples"`
 
-	// Status Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).
+	// Status Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).
 	Status    string   `json:"status"`
 	TargetMax *float32 `json:"target_max"`
 
@@ -2579,6 +2616,9 @@ type TaskMilestoneRequest struct {
 
 // TaskRequest TaskRequest is the body of POST /api/v1/tasks: an owner task, an owner question or a goal to plan.
 type TaskRequest struct {
+	// AcceptWarnings Queue the task despite its thin-task findings; intake.strict still refuses (SCENARIOS IN-26).
+	AcceptWarnings *bool `json:"accept_warnings,omitempty"`
+
 	// After Tasks to wait for, each `<id>` or `<id>@merged` (done) or `<id>@verified` (done and its post-merge hook passed); another level is a 400 (SCENARIOS CH-64).
 	After *[]string `json:"after,omitempty"`
 
@@ -2591,6 +2631,9 @@ type TaskRequest struct {
 
 	// Branch Branch and PR name a pushed branch and its open PR to continue (SCENARIOS SP-17).
 	Branch *string `json:"branch,omitempty"`
+
+	// DryRun Answer the TaskCheck of the request and queue nothing (SCENARIOS IN-27).
+	DryRun *bool `json:"dry_run,omitempty"`
 
 	// FixFor FixFor names the task, PR or hold the new task fixes; it joins the fix lane (SCENARIOS CH-8).
 	FixFor *string `json:"fix_for,omitempty"`
@@ -2809,7 +2852,7 @@ type VerifyTask struct {
 
 // Waiting Waiting is the reason one queued task waits (SCENARIOS UI-R15).
 type Waiting struct {
-	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.
+	// Kind Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.
 	Kind string `json:"kind"`
 
 	// Root Root is the task a chain member finally waits for; empty for the other kinds.
@@ -2849,6 +2892,11 @@ type WhoAmI struct {
 
 // Why Why names in one sentence what holds a task, for fanin why (SCENARIOS BR-12, ST-7).
 type Why struct {
+	// Gate Gate is what a gating task waits on, computed by the daemon only (SCENARIOS GH-84, docs/dev/spec/gate.md "Gate phase").
+	Gate *Gate `json:"gate,omitempty"`
+
+	// NextLook NextLook is when the armed gate timer of a gating task is due; absent when none is armed.
+	NextLook   *time.Time    `json:"next_look,omitempty"`
 	ReasonCode WhyReasonCode `json:"reason_code"`
 	Sentence   string        `json:"sentence"`
 
@@ -3084,10 +3132,10 @@ type GetStatsAfterWindowsParams struct {
 
 // GetStatsBreakdownParams defines parameters for GetStatsBreakdown.
 type GetStatsBreakdownParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
-	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
+	// By project for every metric but slot_utilisation and peak_workers, host for those two, model for tokens, model (worker model) or size (task size class S, M, L or unknown) for tokens_per_merge, first_review_ready_ratio and runs_per_merge (SCENARIOS SF-62), class (fresh, gate_return, fix_lane) for slot_occupancy, kind (a queue wait kind) for queued_wait, kind (an intervention kind) for owner_interventions, kind (a touch kind: answer, go, resume, retry, release, mark_done, scope_widen, edit or intervene) or cause (a touch cause) for owner_touches, kind (a red cause: lint, test, coverage, scope, commit-order, screenshots, e2e, conflict, review, verify, infra or other) for red_causes; any other is a 400.
 	By string `form:"by" json:"by"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3122,6 +3170,15 @@ type GetStatsCacheLossParams struct {
 
 	// Project A project of the set to narrow to; repeat it for several (project=a&project=b); absent is all projects, an unconfigured one is a 400 (SCENARIOS SF-53). Slot utilisation and peak workers are fleet-wide and ignore it.
 	Project *[]string `form:"project,omitempty" json:"project,omitempty"`
+}
+
+// GetStatsCausesParams defines parameters for GetStatsCauses.
+type GetStatsCausesParams struct {
+	// Range The window, e.g. 24h or 7d; empty is 7d.
+	Range *string `form:"range,omitempty" json:"range,omitempty"`
+
+	// Project Narrow to one project; empty is all projects.
+	Project *string `form:"project,omitempty" json:"project,omitempty"`
 }
 
 // GetStatsCompareParams defines parameters for GetStatsCompare.
@@ -3183,7 +3240,7 @@ type GetStatsMarkersParams struct {
 
 // GetStatsSeriesParams defines parameters for GetStatsSeries.
 type GetStatsSeriesParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3222,7 +3279,7 @@ type GetStatsSummaryParams struct {
 
 // GetStatsTasksParams defines parameters for GetStatsTasks.
 type GetStatsTasksParams struct {
-	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
+	// Metric merged, cycle_time_p50, cycle_time_p85, lead_time_p50, first_review_ready_ratio, zero_touch_ratio, touch_free_ratio, runs_per_merge, tokens_per_merge, tokens, real_questions, ci_red_ratio, slot_utilisation, return_slot_wait_p50, return_slot_wait_p85, pr_open_time_p50, pr_open_time_p85, queued_wait, conflict_nudges_per_merge, slot_occupancy, peak_workers, owner_interventions, owner_touches, arbiter_rulings, arbiter_answered, arbiter_agreed, arbiter_agreement or red_causes; any other value is a 400.
 	Metric string `form:"metric" json:"metric"`
 
 	// Range today, 1h, 12h, 24h, 2d, 7d, 30d or 90d: a rolling window (from, now]; today starts at 00:00 in tz. Default 7d; any other value, or a range together with from or to, is a 400 (SCENARIOS SF-51).
@@ -3992,7 +4049,7 @@ type ClientInterface interface {
 
 	// PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4001,7 +4058,7 @@ type ClientInterface interface {
 
 	// PostRunsIdPush Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4107,6 +4164,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 	GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetStatsCauses Recurring costs against the window before
+	//
+	// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+	//
+	// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+	GetStatsCauses(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetStatsCompare Every stats metric before and after a marker
 	//
@@ -4219,7 +4283,7 @@ type ClientInterface interface {
 
 	// PostTasksWithBody Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4228,7 +4292,7 @@ type ClientInterface interface {
 
 	// PostTasks Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5653,7 +5717,7 @@ func (c *Client) PostRunsIdProgress(ctx context.Context, id string, body PostRun
 
 // PostRunsIdPushWithBody Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5672,7 +5736,7 @@ func (c *Client) PostRunsIdPushWithBody(ctx context.Context, id string, contentT
 
 // PostRunsIdPush Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5899,6 +5963,23 @@ func (c *Client) GetStatsBreakdown(ctx context.Context, params *GetStatsBreakdow
 // Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 func (c *Client) GetStatsCacheLoss(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetStatsCacheLossRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetStatsCauses Recurring costs against the window before
+//
+// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+//
+// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+func (c *Client) GetStatsCauses(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetStatsCausesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6170,7 +6251,7 @@ func (c *Client) GetTasks(ctx context.Context, params *GetTasksParams, reqEditor
 
 // PostTasksWithBody Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes any type of body and a specified content type.
 //
@@ -6189,7 +6270,7 @@ func (c *Client) PostTasksWithBody(ctx context.Context, contentType string, body
 
 // PostTasks Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9556,6 +9637,72 @@ func NewGetStatsCacheLossRequest(server string, params *GetStatsCacheLossParams)
 	return req, nil
 }
 
+// NewGetStatsCausesRequest constructs an http.Request for the GetStatsCauses method
+func NewGetStatsCausesRequest(server string, params *GetStatsCausesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/api/v1/stats/causes"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Range != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "range", *params.Range, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Project != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "project", *params.Project, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetStatsCompareRequest constructs an http.Request for the GetStatsCompare method
 func NewGetStatsCompareRequest(server string, params *GetStatsCompareParams) (*http.Request, error) {
 	var err error
@@ -12602,7 +12749,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12611,7 +12758,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
 	//
-	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+	// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12725,6 +12872,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/stats/cache-loss (the `GetStatsCacheLoss` operationId).
 	GetStatsCacheLossWithResponse(ctx context.Context, params *GetStatsCacheLossParams, reqEditors ...RequestEditorFn) (*GetStatsCacheLossResponse, error)
+
+	// GetStatsCausesWithResponse Recurring costs against the window before
+	//
+	// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+	GetStatsCausesWithResponse(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*GetStatsCausesResponse, error)
 
 	// GetStatsCompareWithResponse Every stats metric before and after a marker
 	//
@@ -12863,7 +13019,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksWithBodyWithResponse Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12872,7 +13028,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostTasksWithResponse Add a task
 	//
-	// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+	// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16021,10 +16177,11 @@ type PostRunsIdPushResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Opened bool   `json:"opened"`
-		Pr     int    `json:"pr"`
-		Pushed string `json:"pushed"`
-		Url    string `json:"url"`
+		Opened  bool   `json:"opened"`
+		Pr      int    `json:"pr"`
+		Pushed  string `json:"pushed"`
+		Updated bool   `json:"updated"`
+		Url     string `json:"url"`
 	}
 	// JSON400 the response for an HTTP 400 `application/json` response
 	JSON400 *Error400
@@ -16046,10 +16203,11 @@ type PostRunsIdPushResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r PostRunsIdPushResponse) GetJSON200() *struct {
-	Opened bool   `json:"opened"`
-	Pr     int    `json:"pr"`
-	Pushed string `json:"pushed"`
-	Url    string `json:"url"`
+	Opened  bool   `json:"opened"`
+	Pr      int    `json:"pr"`
+	Pushed  string `json:"pushed"`
+	Updated bool   `json:"updated"`
+	Url     string `json:"url"`
 } {
 	return r.JSON200
 }
@@ -16682,6 +16840,61 @@ func (r GetStatsCacheLossResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetStatsCacheLossResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetStatsCausesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *StatsCauses
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Error500
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetStatsCausesResponse) GetJSON200() *StatsCauses {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetStatsCausesResponse) GetJSON400() *Error400 {
+	return r.JSON400
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetStatsCausesResponse) GetJSON500() *Error500 {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetStatsCausesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetStatsCausesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetStatsCausesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetStatsCausesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -17447,6 +17660,8 @@ func (r GetTasksResponse) ContentType() string {
 type PostTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TaskCheck
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Task
 	// JSON400 the response for an HTTP 400 `application/json` response
@@ -17459,6 +17674,11 @@ type PostTasksResponse struct {
 	JSON500 *Error500
 	// JSON503 the response for an HTTP 503 `application/json` response
 	JSON503 *Error503
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostTasksResponse) GetJSON200() *TaskCheck {
+	return r.JSON200
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
@@ -20409,7 +20629,7 @@ func (c *ClientWithResponses) PostRunsIdProgressWithResponse(ctx context.Context
 
 // PostRunsIdPushWithBodyWithResponse Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20424,7 +20644,7 @@ func (c *ClientWithResponses) PostRunsIdPushWithBodyWithResponse(ctx context.Con
 
 // PostRunsIdPushWithResponse Push the run's own branch without force and open or reuse its PR
 //
-// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success (SCENARIOS RH-35 to RH-37).
+// The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer. A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own, or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success. A body is also set on the run's PR that is already open, with the title if given, and answers updated true (SCENARIOS RH-35 to RH-37, RH-43).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20615,6 +20835,21 @@ func (c *ClientWithResponses) GetStatsCacheLossWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetStatsCacheLossResponse(rsp)
+}
+
+// GetStatsCausesWithResponse Recurring costs against the window before
+//
+// The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/v1/stats/causes (the `GetStatsCauses` operationId).
+func (c *ClientWithResponses) GetStatsCausesWithResponse(ctx context.Context, params *GetStatsCausesParams, reqEditors ...RequestEditorFn) (*GetStatsCausesResponse, error) {
+	rsp, err := c.GetStatsCauses(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetStatsCausesResponse(rsp)
 }
 
 // GetStatsCompareWithResponse Every stats metric before and after a marker
@@ -20844,7 +21079,7 @@ func (c *ClientWithResponses) GetTasksWithResponse(ctx context.Context, params *
 
 // PostTasksWithBodyWithResponse Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20859,7 +21094,7 @@ func (c *ClientWithResponses) PostTasksWithBodyWithResponse(ctx context.Context,
 
 // PostTasksWithResponse Add a task
 //
-// The answer lists the thin-task findings in warnings and the task is queued anyway; under the project's intake.strict any finding is a 400 that names them (SCENARIOS IN-14, IN-15).
+// A task with thin-task findings is a 400 that names them unless accept_warnings is set, which the project's intake.strict ignores. With dry_run nothing is queued and the answer is 200 with a TaskCheck (SCENARIOS IN-14, IN-15, IN-26, IN-27).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23602,10 +23837,11 @@ func ParsePostRunsIdPushResponse(rsp *http.Response) (*PostRunsIdPushResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Opened bool   `json:"opened"`
-			Pr     int    `json:"pr"`
-			Pushed string `json:"pushed"`
-			Url    string `json:"url"`
+			Opened  bool   `json:"opened"`
+			Pr      int    `json:"pr"`
+			Pushed  string `json:"pushed"`
+			Updated bool   `json:"updated"`
+			Url     string `json:"url"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -24100,6 +24336,46 @@ func ParseGetStatsCacheLossResponse(rsp *http.Response) (*GetStatsCacheLossRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest StatsCacheLoss
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Error500
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetStatsCausesResponse parses an HTTP response from a GetStatsCausesWithResponse call
+func ParseGetStatsCausesResponse(rsp *http.Response) (*GetStatsCausesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetStatsCausesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest StatsCauses
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -24684,6 +24960,13 @@ func ParsePostTasksResponse(rsp *http.Response) (*PostTasksResponse, error) {
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskCheck
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
 		var dest Task
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

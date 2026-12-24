@@ -52,7 +52,8 @@ const (
 	RemotePromptNote = "This run is on a remote host with no forge or git credential: `git push` and `gh` are denied " +
 		"and `git fetch` fails by design (fanind feeds `origin/<base>`). When your branch is ready, call the " +
 		PushToolName + " tool with your branch name (and the PR title and body on the first push); fanind pushes it " +
-		"without force and opens or reuses the PR."
+		"without force and opens or reuses the PR. To correct the PR text later, call it again with the whole new body " +
+		"(and the title); that needs no new commit."
 	loopbackHost = "http://127.0.0.1:"
 	dirModeArg   = "umask 077; mkdir -p -- \"$1\""
 	untarArg     = "mkdir -p -- \"$1\" && tar -xf - -C \"$1\""
@@ -118,7 +119,7 @@ func (f Files) target(ctx context.Context, p config.Project, run model.Run) (run
 func (f Files) put(ctx context.Context, p config.Project, remote RemoteHost, dir, name, what string, run model.RunID,
 	v any) error {
 	if !isRemote(p) {
-		return writeJSON(filepath.Join(dir, name), what, run, v)
+		return f.writeJSON(filepath.Join(dir, name), what, run, v)
 	}
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -134,7 +135,7 @@ func (f Files) put(ctx context.Context, p config.Project, remote RemoteHost, dir
 	if err := os.MkdirAll(local, dirPerm); err != nil {
 		return fmt.Errorf("sched: create the run directory of %s: %w; make %s writable", run, err, f.Dir)
 	}
-	return writeData(filepath.Join(local, name), what+" copy", run, data)
+	return f.writeData(filepath.Join(local, name), what+" copy", run, data)
 }
 
 // CopySkills copies the skills directory localDir to skills.Dir(worktree) on p's host as a tar stream through the

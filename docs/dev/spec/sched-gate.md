@@ -13,7 +13,31 @@ the picked hint; words of 4 letters or more, generic ones aside) still ends the 
 has had fewer than `PushedNudges` (1) `nudge-pushed`, the run goes back to `working` with its stall and timeout
 timers armed and gets `nudge-pushed` (open the PR, report `done_pr`); the next `pushed` goes to the owner.
 
-On `done_pr` the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
+On `done_pr` fanind first pushes what the worker left behind (GH-100): off the loop it counts the commits of the run's
+worktree that no `origin` ref has and pushes them to the run's branch, never forced and without committing uncommitted
+files. The PR is read only after that push, so the gate judges the head the worker finished. A forge that still shows
+the head from before the push is read again on the `head_retry` timer (`gate.MaxReadErrors` reads, then the owner is
+asked); the old head is never gated for it. The old head is the one gated before or, on a task never gated, the first
+other head the forge shows. Any newer head is taken, and once the forge moved past the old head no later head is
+refused, so a worker nudged before the gate (PH-10) can push and report again.
+
+A push that origin refuses because it has another head (non-fast-forward) may have raced the worker's own push, so
+fanind asks origin for the branch head. When that is the worktree's `HEAD`, the worker has pushed and the task goes on as
+after a push of fanind's own. When it differs, or origin cannot be read, no gate starts and nobody is asked yet: the
+whole step runs again on the `head_retry` timer, with the same doubling wait and the same count as the head reads above
+(`gate.MaxReadErrors` tries in all). A push that landed meanwhile leaves nothing to push; fanind then asks
+origin again and the gate starts on the head origin has now, which may be newer than the worktree's `HEAD` at the
+refusal. The head origin had at the refusal counts as the head from before the push, so it is not gated when the forge
+still shows it, unless origin is still at it once nothing is left to push: then it holds the worktree's commits. The push is never
+forced and nothing is rebased. The last refused try asks the owner as below; when origin could not be read, the question
+names that error too.
+
+Any other scan or push that fails, and the last refused try, starts no gate and never counts as nothing
+unpushed: the task goes to `needs_owner` with one question, `unpushed commits of #<n>: <git error>`, whose `retry gate`
+pushes again; the run stays `reported` and its worker open. A task that ended while git ran starts nothing. A run
+without an open worktree (opencode) has nothing to push.
+
+Then the PR is read once (the head check, GH-14). It goes to the owner as blocked, never gated, when:
 
 - it heads the base branch, or no branch: `#<n> heads the base branch <base>; push a feature branch …`;
 - the task names a `pr` or `branch` and the PR is another or heads another (GH-15): `#<n> is not the task's PR
@@ -113,6 +137,17 @@ verdict without it keeps the plain check name. The first repeat starts the diagn
 `breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
 cause nudges as usual.
 
+Before that pause the breaker looks for open fixes of the red (GH-101, `parkRedOnFix`): when each failing test of the
+failed log (reduced to its top-level name, `model.TestName`) is covered by an open fix-lane task, by the tests of its
+recorded fix cause or by the name as a whole word in its title or text, the task is parked behind those tasks with
+`parkBehindFix`, as in [blocked reasons](sched-tasks.md#blocked-reasons-br-1-to-br-8) (BR-15, BR-16), and records no
+`breaker_opened`. A test counts for the first open lane task that covers it; duplicates cover nothing, they end with their
+original. A red that may hold more than the named tests is never covered: a failed job without a test name, an
+unreadable log, or a list as long as `digest.MaxTests`. The log is that of one workflow run, so each failed check of the
+verdict (`gate.Result.Failed`) must also be a job in it (`holdsChecks`): a check without a job there, or one name that
+failed in two workflows, asks the owner. A log cut to `forge.FailLogMax` starts with `digest.CutMark`, which sets
+`Digest.Cut`, and asks too. The diagnosis run still comes first.
+
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
 `blocked` text, folded by case and whitespace. Equal non-empty leads start no run: the task is paused with the detail
@@ -191,6 +226,24 @@ read or a gate read in flight is read by the next pass.
 dropped when the task ends. This trigger is how a fix push after a nudge is gated again: the nudges ask for no
 report (GH-60). A `done_pr` that comes after a head-triggered turn starts no second turn: the task is
 already `gating` and its gate timers stay armed (GH-41).
+
+### A review pause whose save moves the head (AW-65)
+
+A pause on a review verdict (review nudges spent, a fresh review still not ready, a nudged review without news) stops
+the worker and saves its work like any pause ([handover](handover.md), AW-51), but its run stays `reported` until
+the save is recorded. fanind then asks `origin` itself for the branch head (`git ls-remote`, no tracking ref and no
+cached PR view) and compares it with `gated_head`:
+
+- another head: in the transaction of `work_saved` the task goes back to `running` with `gate_retried`, no question is
+  asked, and the gate starts on the saved head the `done_pr` way, with no live worker (as after OC-69). The run and its
+  `review_nudges` are kept, so a not-ready verdict on that head pauses again, now with the question. The worker is
+  closed by then and nothing is saved twice, so each saved head is gated at most once.
+- the same head, an unreadable head (named in `work_saved`) or a worker that cannot be stopped: the run ends
+  `canceled` and the stuck question is asked as before.
+
+While the forge still shows the reviewed head, the missing worker is no gap the reconcile pass repairs. A task or run
+that moved on during the save is left alone. Pauses for another cause (wall time, budgets, environment) never gate
+again. A restart during the save leaves the task paused with its reported run and asks the question.
 
 ## Review run (OC-3, concept D5)
 

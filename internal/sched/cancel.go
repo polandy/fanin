@@ -64,7 +64,7 @@ func (s *Scheduler) drop(ctx context.Context, p config.Project, id model.TaskID,
 	delete(s.readyHead, id)
 	delete(s.goHead, id)
 	delete(s.policyRefused, id)
-	delete(s.movedRounds, id)
+	s.forgetMoves(id)
 	delete(s.scopeChecked, id)
 	delete(s.mergeErr, id)
 	delete(s.reviewed, id)
@@ -155,7 +155,8 @@ func (s *Scheduler) gone(ctx context.Context, id model.TaskID) bool {
 }
 
 // askLive asks the owner about run unless its task already ended; an unreadable task is an error.
-func (s *Scheduler) askLive(ctx context.Context, p config.Project, run model.Run, detail string) error {
+func (s *Scheduler) askLive(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	detail string) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
@@ -163,7 +164,7 @@ func (s *Scheduler) askLive(ctx context.Context, p config.Project, run model.Run
 	if task.State.Terminal() {
 		return nil
 	}
-	return s.askOwner(ctx, p, run, detail)
+	return s.askOwner(ctx, p, run, cause, detail)
 }
 
 // mergeDropped stops a merge whose task left gating, as by a cancel, before the merge took the lock.

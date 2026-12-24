@@ -44,11 +44,13 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   (5 min), for as long as the status is unknown; any runtime event ends the unknown stretch. A status unknown for
   `unknown_status_limit` asks the owner once per stretch (a `tool` question on the run naming the task, the agent
   and the slot, the task `needs_owner`). No run ends on an unreadable status.
+  A run whose remote host is not `up` is unknown without retries, and its run timers are only armed again, until the
+  host is `up` ([remote hosts](remote-hosts.md#health-rh-28-to-rh-31), RH-31).
 - **Stalled loop (WD-13)**: after each dispatch pass, a project that has a ready task, no
   busy slot (runs, pickers and planners count) and no event for that long is raised once: `ready task skipped` is
   logged per task with the dispatcher's reason (`model.Admit`'s `Admission.Reason`, a dispatch hold, else
   "no cause found"), and a `stalled` question (`AskNote`, no task moves) names the cause and a recommendation
-  on the oldest ready task. The loop wakes at the due time. A paused or error-held project is skipped. The open
+  on the oldest ready task. The loop wakes at the due time. A paused or error-held project, or one whose host is not `up` (RH-31), is skipped. The open
   question dedupes; it closes when a worker runs or nothing is ready. When every skipped task waits behind a holder
   PR whose task has an open owner question (`needs_owner`, stuck, paused), no `stalled` question is asked: the
   loop logs `stall waits on an open owner question` with that question's id, and the project's status line
@@ -94,7 +96,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   | `ci_backlog` | gating, the stored reading's CI runs and is a runner backlog: open check runs wait for a runner and none runs | `state_since`, the reading's `queued_since` | `ci_backlog`, 8h |
   | `ci_pending` | gating, a `gate_wait`, `gate_poll` or `gate_settle` timer armed, the gate turn keeps a pending wait while it reads again, or the stored reading's CI runs | `state_since`, `gate_retried`, the current verdict, the stored reading's change | `ci_pending`, 2h |
   | `queued_blocked` | queued, recorded wait `predecessor` (its first open `after` task not live), `active_pr` (the PR holder not live, the oldest waiter behind it) or `parked_ceiling` | `state_since`, `queue_waiting`, `task_released`, `task_edited`, the `state_since` of that `after` task or holder and of the holder's fix task | `queued_blocked`, 24h |
-  | `owner_wait` | `needs_owner` or `paused`, newest `task_state` not retryable | `state_since`, `question_answered` | `owner_reminder`, 24h |
+  | `owner_wait` | `needs_owner` or `paused`, cause of the newest `task_state` not `transient` | `state_since`, `question_answered` | `owner_reminder`, 24h |
 
   The stored reading is the task's `task_gate` record (GH-84) when its `read_at` is not before the task's
   `state_since`; an older one belongs to an earlier gating stay and is left out, as is an unreadable one. Its
@@ -154,6 +156,33 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   only a new `state_since`, `task_released` or `task_edited` starts a new stay that may ask again; once the task makes progress, the open budget
   question closes (`the task moved on`). An arm that cannot read the store is logged and owed: the applied event
   stands and the next timer pass arms it; failing there holds the project like any timer error.
+
+## Held budgets (WD-34 to WD-36, DP-25)
+
+While something other than the task keeps it from its next step, its budget does not count
+(`internal/sched/budget_hold.go`). The timer looks again every `SlotRepoll` (30 s), writes no `budget_exceeded` and
+asks nothing; `fanin_state_budget_held_total{cause}` counts each such look.
+
+| Cause | Held phases | Ends |
+|---|---|---|
+| `drain`, the process drain | `reported`, `review_start`, `ci_pending` on a red verdict, `queued_blocked`; `gate_read` in a stop only | the drain ends, or `drain_timeout` after its start |
+| `drain`, the deploy drain | `queued_blocked` | its deadline (DP-18) |
+| `verify`, a verify or push of the latest run in flight | `reported` | the call ends, or `push_verify_timeout` (45 min unset) after the report |
+| `slot`, a fix round waiting for a worker slot (CH-10) | `ci_pending` on a red verdict | the return gets a slot or the verdict is no longer red |
+
+Past its deadline a drain holds nothing and each budget counts as before, so a drain never hides a stuck task for
+longer. A process drain has no stored deadline; `drain_timeout` from its start is its deadline here.
+
+After a hold the budget starts anew. A verify or slot hold moves the start to the last look that found it. A process
+drain that ended inside its deadline, by `fanin drain --cancel` or a restart, appends `drain_ended` (`process drain
+ended`; past the deadline `process drain ended past drain_timeout`, which moves nothing). `reported`, `gate_read`,
+`review_start` and a red `ci_pending` count from that event. `queued_blocked` does not: what blocks it is not the
+drain, and restarting a 24 h budget on every deploy would hide it.
+
+While a drain holds worker starts, no `stalled` question and no `fix_blocked` is raised: no worker may start then.
+
+`fanin why` names each wait with an existing reason code, so the API's `reason_code` values stay as they are: `hold`
+for the deploy, `lease` for the verify, `no_slot` for the slot wait with the tasks that hold the slots.
 
 ## Owner dialogs (AW-9, WA-3, OA-1 to OA-3)
 

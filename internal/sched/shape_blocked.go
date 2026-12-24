@@ -48,7 +48,7 @@ const (
 )
 
 // blocked applies the policy of the result's reason class; refused widen paths go to widenOrAsk, a red scope to
-// scopeBlocked, else no reason asks the owner (SCENARIOS BR-2 to BR-5, SC-8, SC-9).
+// scopeBlocked, else no reason asks the owner; an own red is taken first (BR-2 to BR-5, BR-18, SC-8, SC-9).
 func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
 	if res.Reason == model.ReasonVerifyRedOutsideDiff || res.Reason == model.ReasonNeedsDecision {
@@ -69,7 +69,7 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if again {
 			lead = RepeatedEnvDetail
 		}
-		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
+		_, err = s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopEnv, model.Attrs{model.AttrCause: normalizeCause(res.Text)},
 			fixedDetail(PausedDetail+run.Worker.Agent+": "+lead+res.Text))
 		return err
 	case model.ReasonVerifyRedOutsideDiff:
@@ -88,16 +88,36 @@ func (s *Scheduler) blocked(ctx context.Context, p config.Project, task model.Ta
 		if len(res.WidenPaths) > 0 && len(task.AllowedPaths) > 0 {
 			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(res.WidenPaths, ", "))
 		}
+		if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+			return err
+		}
 		if took, err := s.scopeBlocked(ctx, p, task, run, res); took || err != nil {
 			return err
 		}
-		return s.blockAnalysis(ctx, p, run, res.Text)
+		return s.blockAnalysis(ctx, p, run, blockedCause(res.Reason), res.Text)
 	}
 }
 
-// verifyRed records the suspect test and nudges a PR worker on, else pauses the task (SCENARIOS BR-2, BR-5).
+// blockedCause is the stop cause of a blocked result with reason.
+func blockedCause(reason model.BlockedReason) model.StopCause {
+	switch reason {
+	case model.ReasonNeedsDecision:
+		return model.StopUndecided
+	case model.ReasonNeedsSecret:
+		return model.StopSecret
+	case model.ReasonEnvBroken:
+		return model.StopEnv
+	}
+	return model.StopOther
+}
+
+// verifyRed records the suspect test and nudges a PR worker on, else parks the task behind the test's open fix task
+// or pauses it, unless the red is the PR's own (SCENARIOS BR-2, BR-5, BR-15, BR-18).
 func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.Task, run model.Run,
 	res model.Result) error {
+	if took, err := s.ownRedInScope(ctx, p, task, run, res); took || err != nil {
+		return err
+	}
 	key := model.SuspectKey(res.Test)
 	n, err := s.nudgesOf(ctx, task.ID, prompt.NudgeVerifyRed)
 	if err != nil {
@@ -112,6 +132,7 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return s.faninFileRed(ctx, p, run, key, res.Text, nudge)
 	}
 	var fix model.TaskID
+	var live []model.TaskID
 	now := s.d.Clock.Now()
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if fix, err = queueSuspectFix(ctx, tx, p, run, key, "", ""); err != nil {
@@ -122,7 +143,8 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 			return err
 		}
 		if !nudge {
-			return nil
+			live, err = liveSuspectFix(ctx, tx, p.Name, key)
+			return err
 		}
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {
 			return err
@@ -133,8 +155,11 @@ func (s *Scheduler) verifyRed(ctx context.Context, p config.Project, task model.
 		return fmt.Errorf("sched: record suspect test %s of %s: %w", key, run.TaskID, err)
 	}
 	if !nudge {
+		if parked, err := s.parkBehindFix(ctx, p, task, run, live, key); parked || err != nil {
+			return err
+		}
 		detail := PausedDetail + run.Worker.Agent + ": " + verifyRedDetail + key + ": " + res.Text
-		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
+		_, err := s.toOwnerWith(ctx, p, run, model.TaskPaused, model.StopOther, nil, func(ctx context.Context, tx *store.Tx) (string, error) {
 			return detail, tx.AddSuspectWait(ctx, p.Name, key, run.TaskID)
 		})
 		return err
@@ -170,7 +195,7 @@ func (s *Scheduler) faninFileRed(ctx context.Context, p config.Project, run mode
 		"path", path)
 	if !nudge {
 		detail := PausedDetail + run.Worker.Agent + ": " + faninFileDetail + path + ": " + text
-		return s.toOwner(ctx, p, run, model.TaskPaused, detail)
+		return s.toOwner(ctx, p, run, model.TaskPaused, model.StopOther, detail)
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, string(prompt.NudgeVerifyRed)); err != nil {
@@ -319,14 +344,17 @@ func (s *Scheduler) parkOnPredecessor(ctx context.Context, p config.Project, tas
 }
 
 // parkAfter queues task again with the waits after, ends run and records task_resumed with detail, in one
-// transaction, then closes the run's pane; a gating task passes through running.
+// transaction with also, then closes the run's pane; a gating task passes through running.
 func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.Task, run model.Run,
-	after []model.TaskID, detail string) error {
+	after []model.TaskID, detail string, also ...txWrite) error {
 	timers, err := s.taskTimers(ctx, task.ID)
 	if err != nil {
 		return err
 	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		if err := writeAll(ctx, tx, also); err != nil {
+			return err
+		}
 		if err := tx.SetTaskAfter(ctx, task.ID, after); err != nil {
 			return err
 		}
@@ -353,6 +381,19 @@ func (s *Scheduler) parkAfter(ctx context.Context, p config.Project, task model.
 	s.logFor(p.Name, task.ID, run.ID).InfoContext(ctx, "sched: "+detail, "agent", run.Worker.Agent)
 	if run.Worker.Pane != "" {
 		s.closePane(ctx, p, run)
+	}
+	return nil
+}
+
+// txWrite is a write that joins another's transaction.
+type txWrite func(ctx context.Context, tx *store.Tx) error
+
+// writeAll runs writes in order and stops at the first error.
+func writeAll(ctx context.Context, tx *store.Tx, writes []txWrite) error {
+	for _, write := range writes {
+		if err := write(ctx, tx); err != nil {
+			return err
+		}
 	}
 	return nil
 }

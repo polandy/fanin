@@ -24,24 +24,29 @@ const (
 // file, lands it in ready for go and asks the owner once (SCENARIOS MG-15, QL-6).
 func (s *GateControl) needsGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result) error {
-	return s.awaitGo(ctx, p, run, v, res, res.String())
+	return s.awaitGo(ctx, p, run, v, res, model.StopGuard, res.String())
 }
 
-// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once.
+// awaitGo lands the green PR of v in ready for go with why as the verdict summary and asks the owner once; a go
+// standing for that head of a non-draft PR merges instead (MG-39).
 func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
-	res gate.Result, why string) error {
+	res gate.Result, cause model.StopCause, why string) error {
 	delete(s.host.slotWaiting(), run.TaskID)
-	delete(s.host.goAgains(), run.TaskID)
+	stands := !res.Draft && s.host.standingGo(run.TaskID, res.Head)
+	if !stands {
+		delete(s.host.goAgains(), run.TaskID)
+	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
 	s.host.bindReady(run.TaskID, res.Head)
-	if err := s.host.ready(ctx, p, run, v); err != nil {
+	if err := s.host.ready(ctx, p, run, v); err != nil || stands {
 		return err
 	}
-	return s.askGated(ctx, p, run.TaskID, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
+	return s.askGated(ctx, p, run.TaskID, cause, res.Head, fmt.Sprintf("PR #%d is green and waits for your go: %s", v.PR, why))
 }
 
 // askGated asks the owner about task once while no gated question of it is open; its Go binds to PR head (MG-34).
-func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.TaskID, head, text string) error {
+func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.TaskID, cause model.StopCause,
+	head, text string) error {
 	if s.d.Owner == nil {
 		return nil
 	}
@@ -54,7 +59,7 @@ func (s *GateControl) askGated(ctx context.Context, p config.Project, id model.T
 			return nil
 		}
 	}
-	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Question: text,
+	q := model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: p.Name, Kind: model.QuestionGated, Cause: cause, Question: text,
 		Head: head, Options: []model.Option{{Label: model.GatedGo, Description: gatedGoHint},
 			{Label: gatedLeave, Description: gatedLeaveH}},
 		Recommended: 0}
@@ -79,15 +84,15 @@ func (s *GateControl) closeGated(ctx context.Context, id model.TaskID) error {
 // lease or owner item to wait on, for loop_stall_after: such a task would sit forever (SCENARIOS MG-16).
 func (s *GateControl) watchGated(ctx context.Context, p config.Project) error {
 	grace := p.LoopStallAfter.Std()
-	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	view, err := s.host.view(ctx, p)
 	if err != nil {
-		return fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
+		return err
 	}
 	armed, err := s.armedTasks(ctx)
 	if err != nil {
 		return err
 	}
-	for _, t := range tasks {
+	for _, t := range view.tasks {
 		if t.State != model.TaskGating || s.waitsOnSomething(ctx, t.ID, armed) {
 			continue
 		}
@@ -127,11 +132,15 @@ func (s *GateControl) recheckGreen(ctx context.Context, p config.Project, id mod
 	if s.d.Gates == nil {
 		return s.askStuckGreen(ctx, p, id, v, v.Head)
 	}
+	task, err := s.d.Store.Task(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read task %s: %w", id, err)
+	}
 	runs, err := s.d.Store.Runs(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", id, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok {
 		return nil
 	}
@@ -201,7 +210,7 @@ func (s *GateControl) askStuckGreen(ctx context.Context, p config.Project, id mo
 		text = fmt.Sprintf("Task %s: PR #%d is green at head %s but neither merges nor waits for your go: no merge "+
 			"runs and nothing is held. Read fanind's log, or answer Go to merge that head.", id, v.PR, head)
 	}
-	return s.askGated(ctx, p, id, head, text)
+	return s.askGated(ctx, p, id, model.StopOther, head, text)
 }
 
 // armedTasks are the tasks with an armed timer.
@@ -224,7 +233,7 @@ func (s *GateControl) regateUnparsed(ctx context.Context, p config.Project, t mo
 	if err != nil {
 		return fmt.Errorf("sched: read the runs of %s: %w", t.ID, err)
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(t, runs)
 	if !ok {
 		return nil
 	}

@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,18 +73,14 @@ func TestAutoAnswer(t *testing.T) {
 			t.Errorf("open questions = %d, want the stuck question", got)
 		}
 	})
-	t.Run("OA-25_a_high_priority_task_waits_for_the_owner", func(t *testing.T) {
+	t.Run("OA-25_a_high_priority_task_is_answered_like_any_other", func(t *testing.T) {
 		h := autoHarness(t, true)
 		task := ownerTask("a1")
 		task.Priority = model.PriorityHigh
 		h.retryableQuestion(task)
-		h.advance(10 * autoGrace)
-		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
-			t.Errorf("auto_answered events = %v, want none", got)
-		}
-		if got := h.questionsOf("a1"); got != 1 {
-			t.Errorf("open questions = %d, want the stuck question", got)
-		}
+		h.advance(autoGrace)
+		h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+		h.quiet()
 	})
 	t.Run("OA-50_a_task_waiting_on_a_hold_or_fix_is_not_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
@@ -108,7 +105,17 @@ func TestAutoAnswer(t *testing.T) {
 		h.retryableQuestion(ownerTask("a1"))
 		h.sqlOnLoop(`ALTER TABLE suspect_waits RENAME TO suspect_waits_gone`)
 		h.clk.Advance(autoGrace)
-		h.until(h.logged(stepFailed))
+		// The next-wake read logs the same failure before the due step runs, so each read is called here.
+		var due, wake error
+		h.onLoop(func(ctx context.Context) {
+			due = h.s.autoAnswerDue(ctx)
+			_, wake = h.s.nextAutoAnswer(ctx)
+		})
+		for name, err := range map[string]error{"due answer": due, "next wake": wake} {
+			if err == nil || !strings.Contains(err.Error(), "read the suspect waits of a1") {
+				t.Errorf("%s error = %v, want the unreadable suspect waits of a1", name, err)
+			}
+		}
 		if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 {
 			t.Errorf("auto_answered events of a1 = %v, want none while the waits are unreadable", got)
 		}
@@ -120,8 +127,8 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 	h.t.Helper()
 	h.addTask(task)
 	h.until(h.runIn(RunID(task.ID, 1), model.RunWorking))
-	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, func(ctx context.Context, tx *store.Tx) error {
-		return tx.SetTaskStateRetryable(ctx, task.ID, model.TaskNeedsOwner, "gate: forge read failed", true)
+	_, err := h.questions.AskStuckWith(h.t.Context(), task.ID, model.StopOther, func(ctx context.Context, tx *store.Tx) error {
+		return tx.SetTaskStateCause(ctx, task.ID, model.TaskNeedsOwner, model.StopTransient, "gate: forge read failed")
 	})
 	if err != nil {
 		h.t.Fatal(err)
@@ -144,13 +151,13 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 		h.rt.mu.Unlock()
 		routine := h.retryableQuestion(ownerTask("a3"))
 		for _, q := range []model.OwnerQuestion{budget, spawn} {
-			if q.Retryable || q.Options[q.Recommended].Label != owner.StuckCancel {
-				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, q.Retryable,
+			if (q.Cause == model.StopTransient) || q.Options[q.Recommended].Label != owner.StuckCancel {
+				t.Errorf("question of %s: retryable %v, recommends %q, want false and %q", q.TaskID, (q.Cause == model.StopTransient),
 					q.Options[q.Recommended].Label, owner.StuckCancel)
 			}
 		}
-		if !routine.Retryable || routine.Options[routine.Recommended].Label != owner.StuckResume {
-			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", routine.Retryable,
+		if routine.Cause != model.StopTransient || routine.Options[routine.Recommended].Label != owner.StuckResume {
+			t.Errorf("routine question: retryable %v, recommends %q, want true and resume", (routine.Cause == model.StopTransient),
 				routine.Options[routine.Recommended].Label)
 		}
 		h.advance(autoGrace)
@@ -167,5 +174,22 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 				t.Errorf("open questions of %s = %d, want the stuck question", id, got)
 			}
 		}
+	})
+}
+
+func TestAutoRefusalUnreadableTask(t *testing.T) {
+	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
+		h := autoHarness(t, true)
+		h.pausedWithQuestion(ownerTask("a1"))
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title TO title_gone`)
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			clear(h.s.autoRefused)
+			err = h.s.autoAnswerDue(ctx)
+		})
+		if err == nil || !strings.Contains(err.Error(), "record auto_refused for question") {
+			t.Errorf("autoAnswerDue = %v, want the unreadable task", err)
+		}
+		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
 	})
 }

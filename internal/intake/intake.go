@@ -75,6 +75,10 @@ type TaskRequest struct {
 	Size      model.Size
 	// Check runs the thin-task checks of the project's intake block; the owner sources set it (SCENARIOS IN-14).
 	Check bool
+	// AcceptWarnings queues a checked task despite its findings; intake.strict still refuses (SCENARIOS IN-26).
+	AcceptWarnings bool
+	// tree is the project's tracked files as Service read them for the path check.
+	tree *repoTree
 }
 
 // Service queues requests in the store, checked against the config.
@@ -185,7 +189,7 @@ func (r TaskRequest) Validate(cfg config.Config) (config.Project, error) {
 // Enqueue validates r and queues it as a task in one transaction; nothing is queued on an error.
 func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error) {
 	var id model.TaskID
-	if err := s.checkBrackets(ctx, r); err != nil {
+	if err := s.readTree(ctx, &r); err != nil {
 		return model.Task{}, err
 	}
 	err := s.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
@@ -199,25 +203,6 @@ func (s *Service) Enqueue(ctx context.Context, r TaskRequest) (model.Task, error
 	return s.st.Task(ctx, id)
 }
 
-// checkBrackets refuses an allowed_paths entry whose unescaped bracket matches no tracked file of the project.
-func (s *Service) checkBrackets(ctx context.Context, r TaskRequest) error {
-	if s.tracked == nil || !slices.ContainsFunc(r.AllowedPaths, func(p string) bool { return strings.ContainsAny(p, "[]") }) {
-		return nil
-	}
-	p, ok := s.cfg.Current().Project(r.Project)
-	if !ok || p.Host != config.HostLocal {
-		return nil
-	}
-	files, err := s.tracked(ctx, p)
-	if err != nil {
-		return fmt.Errorf("intake: list the tracked files of %s to check allowed_paths: %w", r.Project, err)
-	}
-	if err := scope.CheckBrackets(r.AllowedPaths, files); err != nil {
-		return fmt.Errorf("%w: allowed_paths: %w", ErrInvalid, err)
-	}
-	return nil
-}
-
 // Queue validates r against cfg and creates its task inside tx, so a caller can queue several tasks in one
 // transition (SCENARIOS PL-4); it returns the task's ID.
 func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) (model.TaskID, error) {
@@ -225,15 +210,28 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	if err != nil {
 		return "", err
 	}
-	for _, dep := range r.After {
-		d, err := tx.Task(ctx, dep)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return "", invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
-		case err != nil:
+	// Before any finding, so a re-import skips a queued line however thin it is.
+	if r.ID != "" {
+		if _, err := tx.Task(ctx, r.ID); err == nil {
+			return "", fmt.Errorf("%w: %q", ErrExists, r.ID)
+		} else if !errors.Is(err, store.ErrNotFound) {
 			return "", err
-		case d.Project != r.Project:
-			return "", invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
+		}
+	}
+	var ended []model.IntakeWarning
+	for _, dep := range r.After {
+		d, archived, err := waitTarget(ctx, tx, dep)
+		if err != nil {
+			return "", err
+		}
+		if err := checkEnd(ctx, tx, dep); err != nil {
+			return "", err
+		}
+		if err := checkReach(cfg, d, archived, r.levelOf(dep)); err != nil {
+			return "", err
+		}
+		if w, ok := afterFinding(r.ID, d); ok {
+			ended = append(ended, w)
 		}
 	}
 	var notice []model.IntakeWarning
@@ -247,14 +245,19 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	if task.Lane, err = laneOf(p, r); err != nil {
 		return "", err
 	}
-	if r.Check {
-		found := r.findings(p.Intake)
-		if p.Intake.Strict && len(found) > 0 {
-			return "", refuseThin(found, task.Lane)
+	if r.Check && strings.TrimSpace(r.Task) != "" {
+		found := append(r.findings(p.Intake), ended...)
+		// readTree left no tree for a default scope: that is the project's config, not this task's mistake.
+		found = append(found, r.tree.pathFindings(r.AllowedPaths)...)
+		if err := refuseThin(found, task.Lane, p.Intake.Strict, r.AcceptWarnings); err != nil {
+			return "", err
 		}
 		task.Warnings = append(task.Warnings, found...)
 	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
+		return "", err
+	}
+	if err := refuseNamedForeign(ctx, tx, cfg, r, task.Prompt); err != nil {
 		return "", err
 	}
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
@@ -272,10 +275,6 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 			return "", err
 		}
 		task.ID = id
-	} else if _, err := tx.Task(ctx, task.ID); err == nil {
-		return "", fmt.Errorf("%w: %q", ErrExists, task.ID)
-	} else if !errors.Is(err, store.ErrNotFound) {
-		return "", err
 	}
 	task.FixLane = false
 	if err := tx.CreateTask(ctx, task); err != nil {
@@ -303,6 +302,19 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		}
 	}
 	return task.ID, nil
+}
+
+// waitTarget reads the task dep waits on, of any project; archived reports that only its tombstone is left.
+func waitTarget(ctx context.Context, tx *store.Tx, dep model.TaskID) (d model.Task, archived bool, err error) {
+	d, err = tx.Task(ctx, dep)
+	if errors.Is(err, store.ErrNotFound) {
+		d, err = tx.TaskRef(ctx, dep)
+		archived = true
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return d, false, invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
+	}
+	return d, archived, err
 }
 
 // laneOf is the owner's lane of r, checked against p's lanes, else the lane its allowed_paths derive (SCENARIOS CH-65).

@@ -29,9 +29,10 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// salvaging: cancelled work pushed (SP-36).
-	salvaging map[model.TaskID]bool
-	budgets   budgetPass
+	// salvaging: running salvage jobs by cancelled task (SP-36). salvageTries: resumed salvages that failed to start (SP-42).
+	salvaging    map[model.TaskID]bool
+	salvageTries map[model.TaskID]int
+	budgets      budgetPass
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
 	// stopped are the projects a consumed pause holds until they are resumed.
@@ -66,6 +67,7 @@ type Scheduler struct {
 	catchingUp map[model.TaskID]bool
 	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).
 	deployDrainUntil time.Time
+	drains           drainClock
 	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails
@@ -76,6 +78,9 @@ type Scheduler struct {
 	saved map[model.TaskID]store.LoopState
 	// releaseReading marks a project whose release PR read runs off the loop (MG-31).
 	releaseReading map[string]bool
+	bots           botHoldState // the auto-merges of bot PRs held by a ci or release hold (MG-38)
+	// ownRed is each run whose reported red is being compared with its merge base (BR-18).
+	ownRed map[model.RunID]ownRedReport
 	// outageReading marks a task whose forge outage status poll runs off the loop (SCENARIOS GH-56).
 	outageReading map[model.TaskID]bool
 	// baseReading marks a project whose base watch reads off the loop, baseUnread one whose last watch read failed.
@@ -86,6 +91,7 @@ type Scheduler struct {
 	done        chan func(context.Context)
 	reapScans   int // SW-7
 	sweepErr    map[string]string
+	temp        tempState // the run temp directories still to remove (SCENARIOS SW-22, SW-23)
 	// wipBusy marks projects with a wip pass in flight, wipErr the last delete error and wipUnknown the logged
 	// branches of no task (SW-21).
 	wipBusy    map[string]bool
@@ -107,20 +113,25 @@ type Scheduler struct {
 	drainStop  <-chan struct{}
 	// drainUntil is when a stop cuts what is still in flight; zero until a stop (SCENARIOS RP-17, RP-18).
 	drainUntil time.Time
-	quota      quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
+	// views and starts are the task reads kept while the store commits no write (SCENARIOS SQ-52).
+	views  map[string]viewAt
+	starts startsAt
+	// hostOwes are the handovers and nudges that wait for their host, by run (RH-31).
+	hostOwes map[model.RunID]hostOwed
+	quota    quotaHolds // the runs the model's usage limit holds (SCENARIOS GH-65 to GH-67)
 }
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, salvageTries: map[model.TaskID]int{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
 		heads: newHeadState(), scopeChecked: map[model.TaskID]bool{}, stuckReads: map[model.TaskID]bool{},
 		verified: map[model.TaskID]string{}, verifyFails: map[model.TaskID]verifyFails{}, verifyOut: map[model.TaskID]VerifyOutcome{}, verifyWaits: map[model.TaskID]string{},
 		descReview: map[model.TaskID]string{}, accepting: map[model.TaskID]string{}, catchingUp: map[model.TaskID]bool{}, saved: map[model.TaskID]store.LoopState{},
-		releaseReading: map[string]bool{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
-		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}}
+		releaseReading: map[string]bool{}, ownRed: map[model.RunID]ownRedReport{}, outageReading: map[model.TaskID]bool{}, baseReading: map[string]bool{}, baseUnread: map[string]bool{}, autoRefused: map[string]bool{},
+		cursors: map[string]int64{}, savedCursors: map[string]int64{}, errHold: map[string]time.Time{}, hostOwes: map[model.RunID]hostOwed{}}
 	s.quota, s.d.Quota = newQuotaHolds(), orBackoff(d.Quota)
 	s.MergeQueue, s.GateControl, s.Timers = newMergeQueue(&s.d, s), newGateControl(&s.d, s), newTimers(&s.d, s)
 	s.Reconciler, s.Admission = newReconciler(&s.d, s), newAdmission(&s.d, s)
@@ -132,9 +143,8 @@ func New(d Deps) (*Scheduler, error) {
 		if p.Loop != config.LoopFanin {
 			continue
 		}
-		if !d.Config.HostOf(p).Local {
-			return nil, fmt.Errorf("%w: project %s runs on host %q; set loop: %s there until remote hosts are "+
-				"scheduled", ErrRemoteHost, p.Name, p.Host, config.LoopBash)
+		if err := d.checkHost(d.Config, p); err != nil {
+			return nil, err
 		}
 		s.projects = append(s.projects, p)
 	}

@@ -32,6 +32,11 @@ func (s *source) LaneOccupantsByProject(context.Context, string) (map[string][]m
 	return map[string][]model.TaskID{}, nil
 }
 
+// TaskRef is Task: the fixture archives nothing.
+func (s *source) TaskRef(ctx context.Context, id model.TaskID) (model.Task, error) {
+	return s.Task(ctx, id)
+}
+
 // Task finds an open or a done task of the fixture.
 func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {
@@ -69,6 +74,11 @@ func (s *source) DoneIDsOf(_ context.Context, ids []model.TaskID) (map[model.Tas
 
 func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID]model.Event, error) {
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
+}
+
+// SuspectWaitsOf is empty: no fixture task waits on a fix.
+func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
+	return map[model.TaskID][]string{}, nil
 }
 
 func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model.TaskID]model.GateRecord, error) {

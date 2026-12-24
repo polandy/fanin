@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -30,6 +31,8 @@ type budgetRig struct {
 	h      *harness
 	s      *Scheduler
 	cursor int64
+	// sw is the running daemon's drain switch; a restart gets a fresh one.
+	sw *drain.State
 }
 
 func newBudgetRig(t *testing.T) *budgetRig {
@@ -46,16 +49,29 @@ func newBudgetRig(t *testing.T) *budgetRig {
 // restart builds a fresh scheduler on the same store and runs the budget's start pass, as Run does.
 func (r *budgetRig) restart() {
 	r.h.t.Helper()
-	s, err := New(withRequired(r.h.t, Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
+	r.sw = drain.New()
+	s, err := New(withRequired(r.h.t, Deps{Drain: r.sw, Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
 		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		r.h.t.Fatal(err)
 	}
 	r.s = s
+	r.syncDrains()
 	if err := s.armAllBudgets(r.h.t.Context()); err != nil {
 		r.h.t.Fatal(err)
 	}
 	r.sync()
+}
+
+// syncDrains runs the step's two drain reads, as the loop does before it fires timers.
+func (r *budgetRig) syncDrains() {
+	r.h.t.Helper()
+	if err := r.s.syncDeployDrain(r.h.t.Context()); err != nil {
+		r.h.t.Fatal(err)
+	}
+	if err := r.s.syncDrain(r.h.t.Context()); err != nil {
+		r.h.t.Fatal(err)
+	}
 }
 
 // sync hands every store event since the last sync to the budget, in append order.
@@ -80,6 +96,7 @@ func (r *budgetRig) at(d time.Duration) {
 	if now := r.h.clk.Now(); epoch.Add(d).After(now) {
 		r.h.clk.Advance(epoch.Add(d).Sub(now))
 	}
+	r.syncDrains()
 	if err := r.s.fireTimers(r.h.t.Context()); err != nil {
 		r.h.t.Fatal(err)
 	}
@@ -386,7 +403,7 @@ func TestStateBudget(t *testing.T) {
 		r.sync()
 		r.state(model.TaskRunning)
 		r.do(func(ctx context.Context, tx *store.Tx) error {
-			return tx.SetTaskStateRetryable(ctx, budgetTask, model.TaskNeedsOwner, "rate limited", true)
+			return tx.SetTaskStateCause(ctx, budgetTask, model.TaskNeedsOwner, model.StopTransient, "rate limited")
 		})
 		if !r.due().IsZero() {
 			t.Errorf("state_budget armed at %v for a retryable stop", r.due())

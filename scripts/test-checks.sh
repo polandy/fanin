@@ -5,15 +5,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-failures=0
-
-expect() { # expect <pass|fail> <name> <command...>
-  local want=$1 name=$2
-  shift 2
-  "$@" >/dev/null 2>&1
-  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
-  if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: wanted $want, got $got" >&2; failures=$((failures + 1)); fi
-}
+# shellcheck source=scripts/expect.sh
+. scripts/expect.sh
 
 # check-no-sleeps
 expect fail "no-sleeps rejects time.Sleep in a test" scripts/check-no-sleeps.sh scripts/testdata/sleeps
@@ -234,64 +227,9 @@ expect fail "skills intake rejects a vendored original under a short sha" tpchec
 expect pass "AC-11 gen-check passes on the repo tree" scripts/check-gen.sh
 sed 's|^  /api/v1/health:|  /api/v1/gen-probe:\n    get:\n      operationId: getGenProbe\n      x-fanin-auth: public\n      responses:\n        "200": {description: ok}\n&|' docs/dev/openapi.yaml > "$tmp/spec-edited.yaml"
 expect fail "AC-11 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
-# check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
+# check-api-breaking: its cases are their own script, so the integration test runs them alone (AC-3).
 root=$PWD
-api="$tmp/api"
-spec_with() { # spec_with <extra path block> <response property>
-  printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/a:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                in: {type: string}\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                type: object\n                properties:\n                  %s: {type: string}\n%b' "$2" "$1"
-}
-mkdir -p "$api"
-git -C "$api" init -q
-spec_with "" out > "$api/openapi.yaml"
-git -C "$api" add openapi.yaml
-git -C "$api" -c user.name=t -c user.email=t@t commit -qm base
-api_check() { (cd "$api" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "api-breaking accepts an unchanged spec" api_check HEAD openapi.yaml
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$api/openapi.yaml"
-expect pass "api-breaking accepts an added route" api_check HEAD openapi.yaml
-spec_with "" renamed > "$api/openapi.yaml"
-expect fail "api-breaking rejects a renamed response property" api_check HEAD openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed route" api_check HEAD openapi.yaml
-sed 's/in: {type: string}/renamed: {type: string}/' < <(spec_with "" out) > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed request property" api_check HEAD openapi.yaml
-expect error "api-breaking rejects a missing base ref" api_check no-such-ref openapi.yaml
-rm "$api/openapi.yaml"
-expect fail "api-breaking rejects a missing spec" api_check HEAD openapi.yaml
-spec_with "" out > "$api/openapi.yaml"
-mkdir -p "$tmp/api2"
-git -C "$tmp/api2" init -q
-git -C "$tmp/api2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
-cp "$api/openapi.yaml" "$tmp/api2/openapi.yaml"
-expect pass "api-breaking passes when the base has no spec yet" bash -c "cd '$tmp/api2' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-expect error "api-breaking fails without oasdiff" env OASDIFF=no-such-oasdiff bash -c "cd '$api' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-# check-api-breaking default base: the merge base with origin/main, not its moving tip (AC-3).
-mb="$tmp/mb"
-mkdir -p "$mb"
-git -C "$mb" init -q -b main
-gitmb() { git -C "$mb" -c user.name=t -c user.email=t@t "$@"; }
-spec_with "" out > "$mb/openapi.yaml"
-gitmb add openapi.yaml
-gitmb commit -qm base
-gitmb checkout -q -b feature
-gitmb checkout -q main
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$mb/openapi.yaml"
-gitmb commit -qam "main adds a path"
-gitmb update-ref refs/remotes/origin/main main
-gitmb checkout -q feature
-mb_check() { (cd "$mb" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "AC-3 api-breaking ignores a path main gained after the branch point" mb_check "" openapi.yaml
-expect fail "AC-3 api-breaking against the tip of main flags the path the branch lacks" mb_check origin/main openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$mb/openapi.yaml"
-expect fail "AC-3 api-breaking rejects a path the branch removed from the merge base" mb_check "" openapi.yaml
-git clone -q --depth 1 --no-single-branch "file://$mb" "$tmp/mb-shallow"
-git -C "$tmp/mb-shallow" fetch -q --depth 1 origin main
-git -C "$tmp/mb-shallow" update-ref refs/remotes/origin/main FETCH_HEAD
-cp "$mb/openapi.yaml" "$tmp/mb-shallow/openapi.yaml"
-shallow_check() { (cd "$tmp/mb-shallow" && "$root/scripts/check-api-breaking.sh" "" openapi.yaml); }
-expect error "AC-3 api-breaking exits 2 when the merge base is missing in a shallow clone" shallow_check
-shallow_msg() { [[ $(shallow_check 2>&1) == *"fetch more history"* ]]; }
-expect pass "AC-3 api-breaking names the fix for a shallow clone" shallow_msg
+scripts/test-api-breaking.sh || failures=$((failures + 1))
 
 # check-private-data --staged: only the lines a commit would add
 pd="$tmp/pd"
@@ -384,7 +322,19 @@ expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.
 
 # cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
 expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
-expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "for pkg in ./cmd/fanin"'
+expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "test-shards.sh regex ./cmd/fanin"'
+# internal/store reached the 120s limit on a CI runner and internal/api 95s of it (fanin-1234)
+for pkg in internal/store internal/api; do
+  expect pass "shuffle shards $pkg" bash -c "make -pn test-shuffle-rest 2>/dev/null | grep -E '^SHARDED_PKGS ' | grep -qF './$pkg'"
+  expect pass "ci-test-shuffle-rest runs the $pkg shards" bash -c "make -n ci-test-shuffle-rest 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+  expect pass "test-shuffle runs the $pkg shards" bash -c "make -n test-shuffle 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+done
+
+# make test-sched: RUN narrows the run only when given on the command line; CI's run stays the race run
+sched_recipe='make -s --no-print-directory -n test-sched'
+expect pass "QL-46 test-sched RUN runs one test without race" bash -c "o=\$($sched_recipe RUN=TestX) && grep -qF -- \"-run 'TestX'\" <<<\"\$o\" && ! grep -qF -- -race <<<\"\$o\""
+expect pass "QL-46 test-sched without RUN keeps the race run" bash -c "o=\$($sched_recipe) && grep -qF -- -race <<<\"\$o\" && ! grep -qF -- '-run ' <<<\"\$o\""
+expect pass "QL-46 test-sched ignores RUN from the environment" bash -c "o=\$(RUN=TestX $sched_recipe) && grep -qF -- -race <<<\"\$o\""
 
 # test-shards
 sh=./scripts/testdata/shards
@@ -401,6 +351,183 @@ if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\n
 FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
+# check-source-rules
+sr=./scripts/testdata/source-rules
+srl() { local f="$tmp/$1"; shift; printf '%s\n' "$@" > "$f"; echo "$f"; } # srl <name> <line...>
+expect pass "QL-45 source-rules accepts a passing test" scripts/check-source-rules.sh "$(srl sr-pass "$sr TestPass")"
+expect fail "QL-45 source-rules rejects a failing test" scripts/check-source-rules.sh "$(srl sr-fail "$sr TestFail")"
+expect fail "QL-45 source-rules rejects a listed test that does not exist" scripts/check-source-rules.sh "$(srl sr-gone "$sr TestGone")"
+expect fail "QL-45 source-rules rejects a skipped test" scripts/check-source-rules.sh "$(srl sr-skip "$sr TestSkip")"
+expect pass "QL-45 source-rules runs a tagged test" scripts/check-source-rules.sh "$(srl sr-tag "$sr TestTagged integration")"
+expect fail "QL-45 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
+scripts/check-source-rules.sh "$(srl sr-stop "$sr TestFail" "./scripts/testdata/shards TestA")" > "$tmp/sr-stop.out" 2>&1
+expect pass "QL-45 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
+scripts/check-source-rules.sh "$(srl sr-on "$sr TestPass" "./scripts/testdata/shards TestGone" "$sr TestTagged integration")" > "$tmp/sr-on.out" 2>&1
+expect pass "QL-45 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
+scripts/check-source-rules.sh "$(srl sr-main "$sr/mainfail TestPass")" > "$tmp/sr-main.out" 2>&1
+expect pass "QL-45 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
+expect error "QL-45 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
+expect error "QL-45 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
+expect error "QL-45 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
+expect pass "QL-45 ci-checks runs the source rules" bash -c 'make -n ci-checks 2>/dev/null | grep -q "scripts/check-source-rules.sh"'
+
+# run-parallel: FIFOs prove what overlaps; every wait is bounded only so that a broken helper fails instead of hanging
+rp=scripts/run-parallel.sh
+d="$tmp/rp"
+mkdir -p "$d"
+mkfifo "$d/r1" "$d/r2" "$d/r3"
+printf '%s\t%s\n' a "echo x >$d/r1; cat $d/r3" b "cat $d/r1; echo x >$d/r2" c "cat $d/r2; echo x >$d/r3" > "$d/ring"
+expect pass "run-parallel runs three jobs side by side" bash -c "timeout 30 $rp 3 < '$d/ring'"
+rp_pool() { # four gated jobs in two slots: the third starts only after the first ended, while the second still runs
+  local e i got="" gates=()
+  mkfifo "$d/events" "$d/g1" "$d/g2" "$d/g3" "$d/g4"
+  exec {ev}<>"$d/events"
+  for i in 1 2 3 4; do
+    exec {gate}<>"$d/g$i"
+    gates[i]=$gate
+    printf 'job %s\techo start %s >%s; read -r _ <%s; echo end %s >%s\n' "$i" "$i" "$d/events" "$d/g$i" "$i" "$d/events"
+  done > "$d/pool"
+  timeout 30 $rp 2 < "$d/pool" &
+  local pid=$!
+  next() { read -r -t 30 -u "$ev" e && got+="$e|"; }
+  next && next || return 1
+  [ "$got" = "start 1|start 2|" ] || [ "$got" = "start 2|start 1|" ] || return 1
+  got=""
+  for i in 1 2 3; do
+    echo go >&"${gates[i]}"
+    next || return 1
+    [ "$i" -eq 3 ] || next || return 1
+  done
+  echo go >&"${gates[4]}"
+  next || return 1
+  wait "$pid" && [ "$got" = "end 1|start 3|end 2|start 4|end 3|end 4|" ]
+}
+expect pass "run-parallel never runs more than N jobs at once and refills a free slot" rp_pool
+
+# the first job ends last, so only buffering prints it first
+mkfifo "$d/o1"
+printf '%s\t%s\n' one "echo 1a; cat $d/o1; echo 1b >&2" two "echo 2a; echo 2b; exit 3" three "echo 3a; echo mid >$d/o1" > "$d/order"
+timeout 30 $rp 3 < "$d/order" > "$d/order.out" 2>/dev/null
+expect pass "run-parallel exits 1 when a job fails" test $? -eq 1
+printf '%s\n' one 1a mid 1b two 2a 2b three 3a > "$d/order.want"
+expect pass "run-parallel prints each job whole, label first, in input order, and runs on after a failure" cmp "$d/order.out" "$d/order.want"
+expect pass "run-parallel names the failed job at the end" bash -c "printf 'a\ttrue\nb\texit 3\n' | $rp 1 2>&1 | tail -n 1 | grep -qx 'run-parallel: failed: b (exit 3)'"
+expect pass "run-parallel passes when every job passes" bash -c "printf 'a\ttrue\nb\ttrue\n' | $rp 2"
+expect error "run-parallel errors on no jobs at all" bash -c "$rp 2 < /dev/null"
+expect error "run-parallel errors on a line without a label" bash -c "echo true | $rp 2"
+expect error "run-parallel errors on zero slots" bash -c "printf 'a\ttrue\n' | $rp 0"
+
+# held <command...>: starts it, waits for $held_jobs start events, sends $held_sig to it alone, and passes when it fails
+# and no process it started is left: each inherits the write end of the fifo `alive`, which reads EOF once all are gone.
+held() {
+  local h ev alive hold pid i
+  h=$(mktemp -d -p "$tmp") && mkfifo "$h/events" "$h/hold" "$h/alive" || return 2
+  exec {ev}<>"$h/events" {hold}<>"$h/hold" {alive}<>"$h/alive"
+  HELD_DIR=$h setsid "$@" {ev}>&- {hold}>&- 8>"$h/alive" {alive}>&- &
+  pid=$!
+  exec 9<"$h/alive" {alive}>&-
+  for ((i = 0; i < held_jobs; i++)); do read -r -t 30 -u "$ev" _ || return 2; done
+  kill "-$held_sig" "$pid"
+  timeout 30 cat <&9 || return 2
+  exec 9<&-
+  ! wait "$pid"
+}
+# shellcheck disable=SC2016 # the jobs expand HELD_DIR themselves
+{
+  printf 'a\t(echo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :) | cat\n'
+  printf 'b\techo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :\n'
+} > "$d/hold"
+# shellcheck disable=SC2016
+printf 'a\ttrap "" TERM; echo start >$HELD_DIR/events; read -r _ <$HELD_DIR/hold; :\n' > "$d/stubborn"
+held_jobs=2 held_sig=TERM
+expect pass "run-parallel ends its jobs and their children on TERM" held bash -c "exec $rp 2 < '$d/hold'"
+held_sig=INT
+expect pass "run-parallel ends its jobs and their children on INT" held env --default-signal=INT bash -c "exec $rp 2 < '$d/hold'"
+held_jobs=1 held_sig=TERM
+expect pass "run-parallel kills a job that ignores TERM" held bash -c "exec $rp 2 < '$d/stubborn'"
+
+# The sharded make targets, with a fake go: test k of eight is alone in shard k.
+mkdir -p "$d/bin"
+cat > "$d/bin/go" <<'FAKE'
+#!/usr/bin/env bash
+all="$*" run="" profile=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    -list) printf 'Test%s\n' A B C D E F G H; exit 0 ;;
+    -run) run=$2; shift ;;
+    -coverprofile=*) profile=${1#*=} ;;
+    -sched.part=*) run=part${1#*=} ;;
+  esac
+  shift
+done
+echo "$all" >> "$FAKE_LOG"
+if [ "$run" = '^$' ]; then
+  [ -z "${FAKE_NO_COMPILE:-}" ] || { echo "a_test.go:1: syntax error"; exit 1; }
+  echo "ok  	ex/pkg	0.01s [no tests to run]"; exit 0
+fi
+if [ -n "${HELD_DIR:-}" ]; then echo start > "$HELD_DIR/events"; read -r _ < "$HELD_DIR/hold"; fi
+[ -z "$profile" ] || printf 'mode: set\nex/a.go:1.1,2.2 1 1\nex/%s.go:1.1,2.2 1 1\n' "${run//[^A-Za-z]/}" > "$profile"
+echo "ran $run"
+case $run in
+  *"${FAKE_FAIL:-none}"*) echo "--- FAIL: $run"; echo "FAIL	ex/pkg	1.0s"; exit 1 ;;
+  *"${FAKE_HANG:-none}"*) echo "panic: test timed out after 2m0s"; echo "FAIL	ex/pkg	120.0s"; exit 1 ;;
+  *"${FAKE_SLOW:-none}"*) echo "ok  	ex/pkg	91.0s"; exit 0 ;;
+esac
+echo "ok  	ex/pkg	1.0s"
+FAKE
+chmod +x "$d/bin/go"
+export FAKE_LOG="$d/go.log"
+fake_make() { env -u CI -u SHARD_JOBS -u MAKEFLAGS -u MFLAGS -u GITHUB_STEP_SUMMARY PATH="$d/bin:$PATH" "$@"; }
+labels() { grep -E '^(coverage )?(shard|crash replay part) ' "$1"; }
+shard_labels() { for i in 1 2 3 4 5 6 7 8; do echo "shard $i/8 of $1"; done; }
+
+expect pass "shards run one at a time outside CI" bash -c "env -u CI -u SHARD_JOBS -u MAKEFLAGS make -n test-shuffle-owner | grep -q 'run-parallel.sh 1 '"
+expect pass "shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-shuffle-owner | grep -q 'run-parallel.sh 3 '"
+expect pass "crash replay parts run one at a time in CI too" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n test-crash | grep -q 'run-parallel.sh 1 '"
+expect pass "coverage shards run three at a time in CI" bash -c "env -u SHARD_JOBS -u MAKEFLAGS CI=true make -n coverage | grep -q 'cover-sharded.sh 300 75 4 3 '"
+
+: > "$FAKE_LOG"
+fake_make make test-shuffle-owner SHARD_JOBS=3 > "$d/ok.out" 2>&1
+expect pass "a sharded target passes when every shard passes" test $? -eq 0
+expect pass "a sharded target labels every shard in order" cmp <(labels "$d/ok.out") <(shard_labels ./internal/owner)
+expect pass "a sharded target compiles once, first" bash -c "head -n 1 '$FAKE_LOG' | grep -qF -- \"-run ^\$ ./internal/owner\" && [ \$(grep -cF -- '-run ^\$ ' '$FAKE_LOG') -eq 1 ]"
+expect pass "every shard keeps its race, shuffle, count and timeout flags" test "$(grep -c -- '^test -race -count=1 .*-shuffle=on -timeout=120s -run ^(Test[A-H])\$ ./internal/owner$' "$FAKE_LOG")" -eq 8
+fake_make env FAKE_FAIL=TestB make test-shuffle-owner SHARD_JOBS=3 > "$d/fail.out" 2>&1
+expect fail "a sharded target fails when one shard fails" test $? -eq 0
+expect pass "a failing shard's output follows its label" bash -c "grep -A 2 -x 'shard 2/8 of ./internal/owner' '$d/fail.out' | grep -q -- '--- FAIL: ^(TestB)'"
+expect pass "the other shards still run and print" test "$(grep -c '^ok .*1.0s$' "$d/fail.out")" -eq 7
+fake_make env FAKE_HANG=TestC make test-shuffle-owner SHARD_JOBS=3 > "$d/hang.out" 2>&1
+expect fail "a sharded target fails when one shard times out" test $? -eq 0
+expect pass "a timeout is reported under its shard" bash -c "grep -A 2 -x 'shard 3/8 of ./internal/owner' '$d/hang.out' | grep -q 'test timed out'"
+fake_make env FAKE_SLOW=TestD make test-shuffle-owner SHARD_JOBS=3 > "$d/slow.out" 2>&1
+expect pass "a slow shard passes" test $? -eq 0
+expect pass "a slow shard still warns" test "$(grep -c '^::warning title=test time::ex/pkg took 91.0s' "$d/slow.out")" -eq 1
+: > "$FAKE_LOG"
+fake_make env FAKE_NO_COMPILE=1 make test-shuffle-owner > /dev/null 2>&1
+expect fail "a compile error fails the sharded target" test $? -eq 0
+expect pass "a compile error ends the target before any shard" test "$(wc -l < "$FAKE_LOG")" -eq 1
+fake_make env FAKE_FAIL=part1/4 make test-crash SHARD_JOBS=3 > "$d/crash.out" 2>&1
+expect fail "test-crash fails when one part fails" test $? -eq 0
+expect pass "test-crash labels every part in order" cmp <(labels "$d/crash.out") <(for i in 1 2 3 4; do echo "crash replay part $i/4"; done)
+held_jobs=3 held_sig=TERM
+expect pass "TERM to a sharded make target leaves no process" held env -u MAKEFLAGS PATH="$d/bin:$PATH" make test-shuffle-owner SHARD_JOBS=3
+
+# cover-sharded
+cover() { fake_make "$@" -shuffle=on; }
+cover scripts/cover-sharded.sh 300 75 4 1 "$d/seq.out" internal/sched > "$d/seq.log" 2>&1
+cover scripts/cover-sharded.sh 300 75 4 3 "$d/par.out" internal/sched > "$d/par.log" 2>&1
+{
+  echo 'mode: set'
+  printf 'ex/%s.go:1.1,2.2 1 %s\n' TestATestE 1 TestBTestF 1 TestCTestG 1 TestDTestH 1 a 4 | sort
+} > "$d/want.out"
+expect pass "cover-sharded merges every shard's profile" cmp "$d/seq.out" "$d/want.out"
+expect pass "cover-sharded writes the same bytes side by side" cmp "$d/par.out" "$d/want.out"
+expect pass "cover-sharded labels every shard in order" cmp <(labels "$d/par.log") <(for i in 1 2 3 4; do echo "coverage shard $i/4 of internal/sched"; done)
+expect fail "cover-sharded fails when one shard fails" cover env FAKE_FAIL=TestB scripts/cover-sharded.sh 300 75 4 3 "$d/red.out" internal/sched
+expect pass "cover-sharded writes no profile after a failure" test ! -e "$d/red.out"
+expect pass "TERM to cover-sharded leaves no process" held env PATH="$d/bin:$PATH" scripts/cover-sharded.sh 300 75 4 3 "$d/held.out" internal/sched
+unset FAKE_LOG
 
 # merge check: fixture repos with a clean merge, a merge committed with markers and a merge dropping a branch file
 mc=internal/mergecheck/check.sh
@@ -450,8 +577,13 @@ expect_out "start-ready: a server that exits at start fails fast with its exit s
   "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
 expect_out "start-ready: a server that exits at start shows its log" "bind: address already in use" \
   "$sr" 50 "listening on" "$tmp/crash.log" sh -c 'echo "listen tcp 127.0.0.1:7421: bind: address already in use"; exit 3'
-expect_out "start-ready: a server that never listens times out with its log" "still starting" \
-  "$sr" 1 "listening on" "$tmp/hang.log" sh -c 'echo still starting; exec tail -f /dev/null'
+# The first look at the log waits for the server's line: the 1 s deadline can pass at once, SECONDS counts whole seconds.
+mkdir -p "$tmp/sr-bin" && mkfifo "$tmp/sr-printed"
+printf '#!/bin/sh\n[ -e "%s/sr-seen" ] || { read -r _ < "%s/sr-printed"; : > "%s/sr-seen"; }\nexec "%s" "$@"\n' \
+  "$tmp" "$tmp" "$tmp" "$(type -P grep)" > "$tmp/sr-bin/grep"
+chmod +x "$tmp/sr-bin/grep"
+expect_out "start-ready: a server that never listens times out with its log" "still starting" env PATH="$tmp/sr-bin:$PATH" \
+  "$sr" 1 "listening on" "$tmp/hang.log" sh -c "echo still starting; echo > '$tmp/sr-printed'; exec tail -f /dev/null"
 if pid=$("$sr" 50 "listening on" "$tmp/up.log" sh -c 'echo "listening on http://127.0.0.1:1/ui/"; exec tail -f /dev/null') && kill -0 "$pid" 2>/dev/null; then
   echo "ok   start-ready: a listening server is ready and keeps running"
   kill "$pid"
@@ -567,5 +699,60 @@ expect pass "test-first ignores merge commits and main's commits" tf_run merge
 tf_repo nomain && git -C "$tmp/tf/nomain" update-ref -d refs/remotes/origin/main
 expect fail "test-first fails closed without origin/main" bash -c "cd '$tmp/tf/nomain' && '$PWD/scripts/check-test-first.sh'; [ \$? -eq 2 ] && exit 1"
 expect pass "test-first passes on the repo tree" scripts/check-test-first.sh
+
+# ci-reuse: a fake gh serves the recorded answers; a case directory overrides single files of green/
+mkdir -p "$tmp/fakegh"
+cat > "$tmp/fakegh/gh" <<'FAKE'
+#!/usr/bin/env bash
+[ "$1" = api ] || exit 97
+shift
+[ "$1" = --paginate ] && shift
+[ $# -eq 1 ] || exit 97
+case $1 in
+  repos/polandy/fanin/commits/8a2225f79c79ae4620bd63ecf70135446b0e2334/pulls) f=pulls ;;
+  repos/polandy/fanin/git/commits/*) sha=${1##*/}; f=commit-${sha:0:7} ;;
+  "repos/polandy/fanin/commits/5e3d6799a7ecde51cd6549f353a633d857e5ed21/check-runs?per_page=100&filter=all") f=check-runs ;;
+  *) exit 97 ;;
+esac
+if [ -f "$FAKE_GH_CASE/$f.error" ]; then cat "$FAKE_GH_CASE/$f.error" >&2; exit 1; fi
+if [ -f "$FAKE_GH_CASE/$f.json" ]; then cat "$FAKE_GH_CASE/$f.json"; else cat "$FAKE_GH_GREEN/$f.json"; fi
+FAKE
+chmod +x "$tmp/fakegh/gh"
+cr=scripts/testdata/ci-reuse
+reuse_case() { # reuse_case <pass|fail> <case dir> <reason> <name>: exit status and the one line it says
+  local want=$1 dir=$2 reason=$3 name=$4 out got
+  out=$(PATH="$tmp/fakegh:$PATH" FAKE_GH_CASE="$dir" FAKE_GH_GREEN="$cr/green" \
+    scripts/ci-reuse.sh polandy/fanin 8a2225f79c79ae4620bd63ecf70135446b0e2334 2>/dev/null)
+  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
+  if [ "$got" = "$want" ] && [[ "$out" == *"$reason"* && "$out" != *$'\n'* ]]; then echo "ok   $name"
+  else echo "FAIL $name: wanted $want with '$reason', got $got: $out" >&2; failures=$((failures + 1)); fi
+}
+reuse_case pass "$cr/green" "reuse: pull request head" "ci-reuse same tree and green"
+reuse_case fail "$cr/red-check" "integration failure" "ci-reuse same tree and one red check"
+reuse_case fail "$cr/pending-check" "coverage in_progress" "ci-reuse same tree and a pending check"
+reuse_case fail "$cr/different-tree" "differs from the tree" "ci-reuse different tree"
+reuse_case fail "$cr/no-pr" "0 merged pull requests" "ci-reuse no pull request"
+reuse_case fail "$cr/two-prs" "2 merged pull requests" "ci-reuse two pull requests"
+reuse_case fail "$cr/api-error" "cannot read the check runs" "ci-reuse API error"
+reuse_case fail "$cr/malformed-json" "unexpected check runs" "ci-reuse malformed JSON"
+reuse_edit() { # reuse_edit <pass|fail> <file> <jq filter> <reason> <name>: green with one answer changed
+  local d="$tmp/reuse-edit"
+  rm -rf "$d"; mkdir -p "$d"
+  jq "$3" "$cr/green/$2.json" > "$d/$2.json"
+  reuse_case "$1" "$d" "$4" "$5"
+}
+newer='.check_runs += [.check_runs[] | select(.name == "lint") | .id += 1 | .conclusion = "failure"]'
+reuse_edit fail check-runs "$newer" "lint failure" "ci-reuse a newer red run beats an older green one"
+older='.check_runs += [.check_runs[] | select(.name == "lint") | .id -= 1 | .conclusion = "failure"]'
+reuse_edit pass check-runs "$older" "reuse: pull request head" "ci-reuse a newer green run beats an older red one"
+reuse_edit fail check-runs 'del(.check_runs[] | select(.name == "render"))' "render missing" "ci-reuse a missing check"
+reuse_edit fail check-runs '(.check_runs[] | select(.name == "flake")).conclusion = "skipped"' "flake skipped" "ci-reuse a skipped check"
+reuse_edit fail check-runs '.check_runs[].app.slug = "other-app"' "lint missing" "ci-reuse checks of another app do not count"
+reuse_edit fail check-runs '{message: "Not Found"}' "unexpected check runs" "ci-reuse check runs of an unexpected shape"
+reuse_edit fail pulls '.[0].merged_at = null' "0 merged pull requests" "ci-reuse an unmerged pull request"
+reuse_edit fail pulls '.[0].base.ref = "other"' "0 merged pull requests" "ci-reuse a pull request into another branch"
+reuse_edit fail pulls '.[0].merge_commit_sha = .[0].head.sha' "0 merged pull requests" "ci-reuse another merge commit"
+reuse_edit fail pulls '{message: "Not Found"}' "unexpected pull requests" "ci-reuse pull requests of an unexpected shape"
+reuse_edit fail commit-5e3d679 'del(.tree)' "cannot read the tree" "ci-reuse a head commit without a tree"
 
 [ "$failures" -eq 0 ]

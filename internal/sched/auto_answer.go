@@ -25,7 +25,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 	now := s.d.Clock.Now()
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if ok && s.autoPolicy(p, q) && !q.Retryable {
+		if ok && s.autoPolicy(p, q) && q.Cause != model.StopTransient {
 			if err := s.refuseAuto(ctx, p, q); err != nil {
 				return err
 			}
@@ -59,7 +59,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 
 // autoCandidate reports whether fanin may consider answering q of project p after its grace period.
 func (s *Scheduler) autoCandidate(p config.Project, q model.OwnerQuestion) bool {
-	return s.autoPolicy(p, q) && q.Retryable
+	return s.autoPolicy(p, q) && q.Cause == model.StopTransient
 }
 
 // autoPolicy reports whether the auto answer is on for q, a stuck question not yet refused.
@@ -70,10 +70,16 @@ func (s *Scheduler) autoPolicy(p config.Project, q model.OwnerQuestion) bool {
 // refuseAuto leaves the stuck question q, whose cause no retry can clear, to the owner and records auto_refused
 // once (SCENARIOS OA-25).
 func (s *Scheduler) refuseAuto(ctx context.Context, p config.Project, q model.OwnerQuestion) error {
-	detail := fmt.Sprintf("auto-refused %s: question %s has a cause a retry cannot clear", q.TaskID, q.ID)
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	task, err := s.d.Store.Task(ctx, q.TaskID)
+	if err != nil {
+		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
+	}
+	// A stuck question names no paths, so no guard path can change its class.
+	class := owner.Classify(q, task, owner.ClassProject{}).Class
+	detail := fmt.Sprintf(owner.AutoRefusedDetail, q.TaskID, q.ID, "has a cause a retry cannot clear")
+	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoRefused, Project: p.Name, TaskID: q.TaskID,
-			RunID: q.RunID, Detail: detail})
+			RunID: q.RunID, Detail: detail, Attrs: model.Attrs{model.AttrClass: string(class)}})
 		return err
 	})
 	if err != nil {

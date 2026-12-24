@@ -52,6 +52,9 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 	if l := deployLine(snap.Deploy); l != "" {
 		out.Println(l)
 	}
+	for _, l := range hostLines(snap.Hosts) {
+		out.Println(l)
+	}
 	projects := snap.Projects
 	if len(args) > 0 {
 		for _, p := range args {
@@ -68,10 +71,43 @@ func runStatus(ctx context.Context, g Globals, out cli.Output, args []string) er
 			return err
 		}
 		out.Println(line)
+		out.Printf("%s", renderGate(snap.Tasks, []string{p}, cliGateClock.Now(), columns(g.Getenv)))
 		out.Printf("%s", renderLanes(snap, p))
 		out.Printf("%s", renderMilestones(snap.Milestones, p))
 	}
 	return nil
+}
+
+// hostLines names each probed remote worker host with its state, its note when it has one and, when it is not up, the
+// cause and the live runs whose status is unknown for it (SCENARIOS RH-30, RH-31, RH-42).
+func hostLines(hosts []wire.Host) []string {
+	var out []string
+	for _, h := range hosts {
+		if h.State == "" {
+			continue
+		}
+		line := "host " + h.Name + fieldSpacer + h.State
+		if h.StateSince != nil {
+			line += " since " + h.StateSince.UTC().Format(time.RFC3339)
+		}
+		if h.StateNote != "" {
+			line += " (" + oneLine(h.StateNote) + ")"
+		}
+		if h.StateCause != "" {
+			line += ": " + oneLine(h.StateCause)
+		}
+		var lost []string
+		for _, w := range h.Workers {
+			if w.Status == wire.WorkerUnknown {
+				lost = append(lost, w.Agent+" ("+w.TaskID+")")
+			}
+		}
+		if len(lost) > 0 {
+			line += fieldSpacer + "status unknown: " + strings.Join(lost, ", ")
+		}
+		out = append(out, line)
+	}
+	return out
 }
 
 // statusLine renders one project; an unknown state in the snapshot is an error, never a guess.

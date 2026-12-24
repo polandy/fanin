@@ -121,6 +121,9 @@ func (h *harness) sparedTimer(ctx context.Context, t store.Timer, logged string)
 	case t.Kind == TimerCIHold:
 		// The timer starts a base read whose end is the progress.
 		return h.s.d.BaseCI == nil || len(h.s.ciReading) > 0
+	case t.Kind == TimerBotHold:
+		// The timer only looks at the bot PRs again (SCENARIOS MG-38).
+		return true
 	case t.Kind == TimerForgeOutage:
 		// The timer starts a status read whose end is the progress (SCENARIOS GH-56).
 		return h.s.d.Outages == nil || len(h.s.outageReading) > 0
@@ -191,7 +194,7 @@ func (h *harness) progressSince(ctx context.Context, prev *timerSnap, now timerS
 		if ev.Seq > now.seq {
 			break
 		}
-		if ev.Type != model.EventReconciled && (ev.Type != model.EventNotified || ev.Detail != "marker") {
+		if ev.Type != model.EventReconciled && (ev.Type != model.EventNotified || ev.Detail != markerDetail) {
 			return true, nil
 		}
 	}

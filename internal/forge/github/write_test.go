@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -220,16 +221,30 @@ func TestSquashMerge(t *testing.T) {
 			t.Errorf("err = %v, want ErrHeadMoved", err)
 		}
 	})
-	t.Run("MG-6_a_422_for_an_expected_head_sha_mismatch_is_a_moved_head", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		r.Expect(mergeArgv, testutil.Reply{ExitCode: 1,
-			Stderr: "gh: Expected head sha didn't match current head ref. (HTTP 422)"})
-		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
-		if err := c.SquashMerge(context.Background(), squash); !errors.Is(err, forge.ErrHeadMoved) {
-			t.Errorf("err = %v, want ErrHeadMoved", err)
-		}
-	})
+	for _, tc := range []struct {
+		name, stderr string
+		moved        bool
+	}{
+		{"MG-6_a_422_for_an_expected_head_sha_mismatch_is_a_moved_head",
+			"gh: Expected head sha didn't match current head ref. (HTTP 422)", true},
+		{"MG-6_a_422_with_a_typographic_apostrophe_is_a_moved_head",
+			"gh: expected head sha didn\u2019t match current head ref. (HTTP 422)", true},
+		{"MG-6_another_422_is_a_plain_error", "gh: Validation Failed (HTTP 422)", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+			r.Expect(mergeArgv, testutil.Reply{ExitCode: 1, Stderr: tc.stderr})
+			r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
+			err := c.SquashMerge(context.Background(), squash)
+			if err == nil || !strings.Contains(err.Error(), tc.stderr) {
+				t.Fatalf("err = %v, want it to keep %q", err, tc.stderr)
+			}
+			if got := errors.Is(err, forge.ErrHeadMoved); got != tc.moved {
+				t.Errorf("errors.Is(%v, ErrHeadMoved) = %t, want %t", err, got, tc.moved)
+			}
+		})
+	}
 	t.Run("MG-6_non_network_failure_is_not_retried", func(t *testing.T) {
 		c, r := newClient(t)
 		r.Expect(viewArgv, testutil.Reply{Stdout: marshal(t, prDoc())})
@@ -406,6 +421,43 @@ func TestSetTitle(t *testing.T) {
 	t.Run("PH-1_an_empty_title_is_rejected_before_gh", func(t *testing.T) {
 		c, _ := newClient(t)
 		if err := c.SetTitle(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+// see SCENARIOS RH-43
+func TestSetTextRH43(t *testing.T) {
+	const text = "why\n\nCloses: #7"
+	edit := []string{"gh", "pr", "edit", "42", flagRepo, repo, "--body-file", "-"}
+	for name, tc := range map[string]struct {
+		title string
+		argv  []string
+	}{
+		"RH-43_body_and_title_in_one_call": {title, append(slices.Clone(edit), flagTitle, title)},
+		"RH-43_no_title_keeps_the_title":   {"", edit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(tc.argv, testutil.Reply{})
+			if err := c.SetText(t.Context(), repo, number, tc.title, text); err != nil {
+				t.Fatalf("SetText = %v", err)
+			}
+			if got := string(r.Calls()[0].Stdin); got != text {
+				t.Errorf("stdin = %q, want %q", got, text)
+			}
+		})
+	}
+	t.Run("RH-43_a_refused_edit_is_an_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(edit, testutil.Reply{ExitCode: 1, Stderr: "HTTP 404: Not Found"})
+		if err := c.SetText(t.Context(), repo, number, "", text); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("RH-43_an_empty_body_is_rejected_before_gh", func(t *testing.T) {
+		c, _ := newClient(t)
+		if err := c.SetText(t.Context(), repo, number, title, " "); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
 		}
 	})

@@ -41,6 +41,9 @@ func (s *Scheduler) continuation(ctx context.Context, p config.Project, task mod
 	if err != nil {
 		return continued{}, fmt.Errorf("sched: read the events of %s: %w", task.ID, err)
 	}
+	if startsFresh(runs, evs) {
+		return continued{}, nil
+	}
 	reason, ship := ResumedReason, false
 	note := clashNoteOf(evs)
 	for _, ev := range evs {

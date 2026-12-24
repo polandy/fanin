@@ -208,7 +208,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   Mark: CHANGES.
 
 **OA-22**
-- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Given: the owner cancels a task that queued tasks of any project wait on (`after`).
 - Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
   queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
   `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
@@ -216,7 +216,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   rewrite would close a cycle, is refused with 409 naming the cycle; nothing changes and nothing is logged.
 - Without a replacement the same transaction drops the wait of each queued dependent on the canceled task, as the
   answer `release` would: `task_released`, one open decision (`fanin decision list --open`: chosen `release`, why
-  `predecessor canceled without replacement`) and no owner question, no note. A `stuck` question of that kind
+  `predecessor canceled without replacement`) and no owner question, no note. That decision is taken by fanind
+  (`decided_by` `fanind`), so the review does not count it as a worker decision (OC-68). A `stuck` question of that kind
   already open (an earlier version) is closed and released the same way at start-up, once. A dependent that
   still waits on a failed task is asked as in OA-14. No LLM is asked.
 - With `--cascade` (`CancelRequest.cascade`, `fanin_cancel` `cascade`) the same transaction cancels the queued
@@ -244,13 +245,13 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-25**
 - Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
-  `keep ci hold`); a stuck question of a `failed` task; a task with `priority: high` or a label `release`,
-  `high-impact`, `secrets`, `deletion` or `deploy`; a task fanind already answered twice; or a question no retry
-  can help (`Question.Retryable` false: a spent run budget, a spawn failure, a branch identity block, a worktree in
-  use, a history rewrite, a blocked worker; only a transient forge read error is retryable).
+  `keep ci hold`); a stuck question of a `failed` task whose cause is neither `worker` nor `transient`; a task with
+  a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task fanind already answered twice; or a question no retry
+  can help (its cause is not `transient`: a spent run budget, a spawn failure, a branch identity block, a worktree in
+  use, a history rewrite, a blocked worker; only a failed read a retry can clear is `transient`).
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
-  scheduler does not offer it again; the refusal is logged, and for a non-retryable question `auto_refused` is
-  recorded once. The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
+  scheduler does not offer it again; the refusal is logged and `auto_refused` is
+  recorded once with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
   task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
@@ -486,7 +487,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/owner/answer_multi_test.go` (`TestOA53...`), `internal/api/owner_routes_test.go`. Mark: CHANGES.
 
 **OA-54**
-- Given: a `stuck` question whose cause no retry helps (`Retryable` false), for a task that open tasks wait on
+- Given: a `stuck` question whose cause no retry helps (its cause is not `transient`), for a task that open tasks wait on
   (`after`, also through another waiter), or for a task whose newest answered question is a `blocker` question the
   owner answered `Accept as it is`.
 - Then: the question recommends `resume` (or `retry gate` where OA-13 offers it), never `cancel`: canceling would
@@ -505,9 +506,20 @@ These scenarios cover how owner answers reach workers and what the owner session
   ranks are renumbered `RankGap` apart in one store transaction; a write error mid-renumber leaves the old order
   intact. An unknown task or reference is 404, a task or reference that is not queued or paused and a move across
   projects are 409, a missing or unknown placement and a move relative to itself are 400, a missing token is 401.
-  Dependencies (`--after`) are not touched.
-- Source: owner task fanin-402 (2026-12-07). Test: `internal/owner/move_test.go`, `internal/store/rank_test.go`,
-  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES (new).
+  Dependencies (`--after`) are not touched. A fix-lane task (`fix_lane_seq` not 0) moved against another one, or with
+  `--top` or `--bottom`, also takes that place in the lane: the existing `fix_lane_seq` values of the project's queued
+  and paused lane tasks are handed out again in the new order, in the same transaction, and the queue revision is
+  bumped. No value is added, no other project's value changes and no `lane_slots` row is taken or freed. A move between
+  a lane task and a task outside the lane is 409; the message names both tasks and says that the fix lane keeps its own
+  order, and nothing is changed or logged. The lane order is not the whole pick order: ready tasks are picked by
+  priority, open PR, milestone, owner task, overlap with an active PR, then lane order (between two lane tasks only),
+  then rank, so a task outside the lane can be picked before a lane task; only the lane's extra slot goes by lane order
+  alone. A batch takes `rank-top` and `rank-after:<t>` besides the four placements: they set the rank only, never the
+  lane, also next to a task on the other side of its edge (OA-61); `task move` refuses them with 400.
+  A move committed before a slot frees decides the next start, also when both commit during a scheduler step (CH-90).
+- Source: owner task fanin-402 (2026-12-07), fanin-1137, fanin-1621. Test: `internal/owner/move_test.go`,
+  `internal/store/rank_test.go`, `internal/store/move_lane_test.go`, `internal/sched/lane_slots_test.go`,
+  `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES.
 
 **OA-56**
 - Given: a request to `POST /api/v1/decisions/{id}/confirm` or `POST /api/v1/decisions/confirm`, or `fanin decision confirm`.
@@ -531,7 +543,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: owner task fanin-802 (2026-12-10). Test: `internal/owner/blocker_text_test.go`. Mark: CHANGES (new).
 
 **OA-59**
-- Given: a `stuck` question for a fix-lane task (`fix_lane`) whose cause no retry helps (`Retryable` false), with no
+- Given: a `stuck` question for a fix-lane task (`fix_lane`) whose cause no retry helps (its cause is not `transient`), with no
   waiters and no accepted blocker.
 - Then: the question recommends `retry gate` where OA-13 offers it (a PR exists and only the gate is pending), else
   `resume`, never `cancel`: the fix lane is stuck until the owner unparks it, which is what the parked question's
@@ -540,7 +552,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `cancel`). Test: `internal/owner/stuck_test.go` (`TestStuckFixLaneRecommendation`). Mark: CHANGES (new).
 
 **OA-60**
-- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (`Retryable` false)
+- Given: a `stuck` question for a failed, paused or needs_owner task whose cause no retry helps (its cause is not `transient`)
   and that has an open PR (the task's `pr` or the last run's reported PR) or dependents.
 - Then: the question recommends `resume`, never `cancel`. A task with neither still recommends `cancel` (OA-54).
 - Source: owner task fanin-921. Test: `internal/owner/stuck_test.go` (`TestStuckOpenPRRecommendation`). Mark: NEW.
@@ -552,7 +564,10 @@ These scenarios cover how owner answers reach workers and what the owner session
   priority change, a move, or both, priority first) in one store transaction: all or none, one `task_prioritized` or
   `task_moved` per op. A chain moves as one block (head first, each kid `after` the one before). The answer carries the
   project's queue revision and the undo: the inverse batch (old priorities, then each moved task `after` its old
-  predecessor or `top`, in the old order) guarded by that revision. The queue revision is bumped by store triggers on
+  predecessor or `top`, in the old order; with fix-lane tasks, first the lane order (`after` or `top` among lane
+  tasks), then the rank order, with `rank-after` or `rank-top` wherever the task or its predecessor is a lane task,
+  OA-55) guarded by that revision. A chain's kid on the other side of the fix lane's edge from its head is left out of
+  the block. The queue revision is bumped by store triggers on
   every insert, delete or change of state, rank, priority, fix lane, waits or project of a queued or paused task,
   whatever code wrote it; a change to a running task or another project leaves it. A batch whose revision is no
   longer the queue's is 409 `stale` ("the queue changed ... read it again") and changes nothing. No ops or more than
@@ -739,7 +754,7 @@ These scenarios cover how owner answers reach workers and what the owner session
 **OA-86**
 - Given: a fake daemon behind the queue-tier tool.
 - Then: `fanin_task_add` sends one `POST /api/v1/tasks` with `Authorization: Bearer <queue token>` and the body of
-  its arguments (`project`, `task`, `priority`, `after`, `model`, or `analyze` / `plan` as the shape), and answers the
+  its arguments (`project`, `task`, `priority`, `after`, `model`, `allowed_paths`, or `analyze` / `plan` as the shape), and answers the
   queued task.
 - Source: owner task fanin-428. Test: `internal/queuemcp/queuemcp_test.go`. Mark: CHANGES (new).
 
@@ -831,7 +846,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   `note`).
 - Then: the note is trimmed and stored as an `owner_note` event on the task in the resume's transaction, and the task's
   next run's prompt carries it once under "Note from the owner:", the runs after it do not; an empty or blank note is
-  refused with a bad request before anything changes; without `--note` no event is stored.
+  refused with a bad request before anything changes; without `--note` no event is stored, unless the latest run
+  reported `blocked` (OA-104).
 - Source: owner request 2026-12-17 (fanin-1049). Test: `internal/owner/hand_note_test.go`,
   `internal/sched/hand_note_test.go`, `internal/api/owner_routes_test.go`, `cmd/fanin/cmd_owner_test.go`.
   Mark: CHANGES (new).
@@ -862,3 +878,14 @@ These scenarios cover how owner answers reach workers and what the owner session
   inherits nothing, and a store error rolls back the whole supersede.
 - Source: owner task fanin-1128. Test: `internal/sched/hold_expedite_test.go`, `internal/owner/inherit_test.go`,
   `internal/model/stats_touch_test.go`. Mark: CHANGES (new).
+
+**OA-104**
+- Given: a task whose latest run reported `blocked`, and the owner answers its stuck question `resume` without a note
+  or typed text, or runs `fanin task resume` without `--note`.
+- Then: `owner.ResumeWithoutNote` is stored as an `owner_note` event in the resume's transaction and reaches the next
+  run's prompt as in OA-100: once, kept when a spawn fails, rolled back with the resume. A note or typed text replaces
+  the sentence. fanind's own answers and resumes, a plan task, a task without a run, a run that did not report
+  `blocked` and every other option store none. The `resume` option of a plan task's stuck question does not say that a
+  note reaches the run.
+- Source: owner task fanin-1298. Test: `internal/owner/hand_note_test.go`, `internal/sched/hand_note_test.go`,
+  `cmd/fanin/cmd_owner_test.go`. Mark: CHANGES (new).

@@ -129,6 +129,32 @@ func taskSuspectWaits(ctx context.Context, q interface {
 	})
 }
 
+// SuspectWaitsOf is TaskSuspectWaits for all the tasks in one read; a task without a wait is absent.
+func (s *Store) SuspectWaitsOf(ctx context.Context, ids []model.TaskID) (map[model.TaskID][]string, error) {
+	out := map[model.TaskID][]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	marks, args := taskMarks(ids)
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, test FROM suspect_waits WHERE task_id IN (`+marks+`)
+		ORDER BY waited_at, rowid`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: read the suspect waits of %d tasks: %w", len(ids), err)
+	}
+	waits, err := scanAll(rows, func(row scanner) ([2]string, error) {
+		var w [2]string
+		err := row.Scan(&w[0], &w[1])
+		return w, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: read the suspect waits of %d tasks: %w", len(ids), err)
+	}
+	for _, w := range waits {
+		out[model.TaskID(w[0])] = append(out[model.TaskID(w[0])], w[1])
+	}
+	return out, nil
+}
+
 // FixWaiters reads the tasks that wait on a test that task is the fix task of, oldest first.
 func (s *Store) FixWaiters(ctx context.Context, task model.TaskID) ([]model.TaskID, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT w.task_id FROM suspect_waits w WHERE w.test IN

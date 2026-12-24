@@ -28,6 +28,12 @@ type fakeGateHost struct {
 	rearmed  int
 	inflight map[string]leased
 	outages  map[model.TaskID]netOutage
+	// reportErr fails headReport.
+	reportErr error
+}
+
+func (f *fakeGateHost) headReport(_ context.Context, _ config.Project, run model.Run) (model.Run, error) {
+	return run, f.reportErr
 }
 
 func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
@@ -38,7 +44,7 @@ func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run
 	return false, nil
 }
 
-func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ error, detail string) error {
+func (f *fakeGateHost) askOwnerErr(_ context.Context, _ config.Project, _ model.Run, _ model.StopCause, _ error, detail string) error {
 	f.asked = append(f.asked, detail)
 	return nil
 }

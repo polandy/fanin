@@ -85,7 +85,7 @@ func (s *Store) FindingCounts(ctx context.Context) ([]FindingCount, error) {
 // NudgeCounts returns the worker_nudged events of each run of task, counted by nudge template (SCENARIOS OB-5).
 func (s *Store) NudgeCounts(ctx context.Context, task model.TaskID) (map[model.RunID]map[string]int, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+runIDExpr+`, e.detail, COUNT(*) FROM events e
-		WHERE e.task_id = ? AND +e.type_id = `+typeID+` GROUP BY 1, 2`, string(task), string(model.EventWorkerNudged))
+		WHERE e.task_id = ? AND e.type_id = `+typeID+` GROUP BY 1, 2`, string(task), string(model.EventWorkerNudged))
 	if err != nil {
 		return nil, fmt.Errorf("store: count the nudges of task %q: %w", task, err)
 	}

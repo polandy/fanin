@@ -68,9 +68,9 @@ func (s *Scheduler) waitEndOf(ctx context.Context, p config.Project, t model.Tas
 	return waitEnd{}, nil
 }
 
-// afterEnd reads the task after id stands for: the end of its superseded_by chain (SCENARIOS CH-17). ok is false for
+// budgetAfterEnd reads the task after id stands for: the end of its superseded_by chain (SCENARIOS CH-17). ok is false for
 // an unknown task.
-func (s *Scheduler) afterEnd(ctx context.Context, id model.TaskID) (model.Task, bool, error) {
+func (s *Scheduler) budgetAfterEnd(ctx context.Context, id model.TaskID) (model.Task, bool, error) {
 	end, err := s.d.Store.ResolveAfter(ctx, id)
 	if err == nil {
 		var t model.Task
@@ -88,7 +88,7 @@ func (s *Scheduler) afterEnd(ctx context.Context, id model.TaskID) (model.Task, 
 // unknown.
 func (s *Scheduler) firstOpenAfter(ctx context.Context, t model.Task) (id model.TaskID, pred model.Task, ok bool, err error) {
 	for _, dep := range t.After {
-		pred, ok, err := s.afterEnd(ctx, dep)
+		pred, ok, err := s.budgetAfterEnd(ctx, dep)
 		switch {
 		case err != nil:
 			return "", model.Task{}, false, err

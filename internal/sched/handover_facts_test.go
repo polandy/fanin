@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -43,8 +45,48 @@ type fakeBranchWork struct {
 	pushed     bool
 	salvageErr error
 	salvages   []savedWork
-	// hold, when set, keeps Salvage from answering until it is closed.
-	hold chan struct{}
+	// begin, when set, keeps Salvage from recording its call until it is closed; hold keeps it from answering.
+	begin, hold chan struct{}
+	// atSalvage, when set, runs inside Salvage once its call is recorded.
+	atSalvage func(ctx context.Context, branch string)
+	// tip is the head PushUnpushed answers as pushed, once; onPush runs inside it, pushErr fails it and keeps tip.
+	tip      string
+	onPush   func()
+	pushErr  error
+	unpushed []savedWork
+	// remote and remoteErr answer RemoteHead.
+	remote    string
+	remoteErr error
+}
+
+func (f *fakeBranchWork) PushUnpushed(_ context.Context, tree, branch string) (string, bool, error) {
+	offLoop("BranchWork.PushUnpushed")
+	if f.onPush != nil {
+		f.onPush()
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.unpushed = append(f.unpushed, savedWork{tree: tree, branch: branch})
+	if f.pushErr != nil {
+		return f.tip, false, f.pushErr
+	}
+	head := f.tip
+	f.tip = ""
+	return head, head != "", nil
+}
+
+func (f *fakeBranchWork) RemoteHead(context.Context, string, string) (string, error) {
+	offLoop("BranchWork.RemoteHead")
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.remote, f.remoteErr
+}
+
+// pushScans lists the PushUnpushed calls so far.
+func (f *fakeBranchWork) pushScans() []savedWork {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.unpushed)
 }
 
 func (f *fakeBranchWork) Changed(context.Context, config.Project, string) ([]string, error) {
@@ -54,19 +96,41 @@ func (f *fakeBranchWork) Changed(context.Context, config.Project, string) ([]str
 	return slices.Clone(f.changed), f.changedErr
 }
 
-func (f *fakeBranchWork) Salvage(_ context.Context, _ config.Project, tree, branch, message string) (bool, error) {
+func (f *fakeBranchWork) Salvage(ctx context.Context, _ config.Project, tree, branch, message string) (bool, error) {
 	offLoop("BranchWork.Salvage")
 	stopped := f.rt.stops()
 	f.mu.Lock()
-	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
-	hold := f.hold
+	begin := f.begin
 	f.mu.Unlock()
+	if begin != nil {
+		<-begin
+	}
+	f.mu.Lock()
+	f.salvages = append(f.salvages, savedWork{tree: tree, branch: branch, message: message, stopped: stopped})
+	hold, at := f.hold, f.atSalvage
+	f.mu.Unlock()
+	if at != nil {
+		at(ctx, branch)
+	}
 	if hold != nil {
-		<-hold
+		select {
+		case <-hold:
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.pushed, f.salvageErr
+}
+
+// holdSalvage holds Salvage before it records its call until begin, then before it answers until release.
+func (f *fakeBranchWork) holdSalvage() (begin, release func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pushed, f.begin, f.hold = true, make(chan struct{}), make(chan struct{})
+	first, hold := f.begin, f.hold
+	return sync.OnceFunc(func() { close(first) }), func() { close(hold) }
 }
 
 // salvaged lists the Salvage calls so far.
@@ -364,6 +428,36 @@ func TestBillableBudget(t *testing.T) {
 		h.quiet()
 		if got := len(h.runs("a1")); got != 1 {
 			t.Errorf("runs = %d, want no handover below the billable limit", got)
+		}
+	})
+}
+
+// see SCENARIOS SP-43
+func TestHandoverLaunchRead(t *testing.T) {
+	t.Run("SP-43_an_unreadable_runs_read_delays_the_launch_and_fails_nothing", func(t *testing.T) {
+		parallel(t)
+		h := newHarness(t, wallConfig())
+		var failed atomic.Bool
+		h.storeOpts = append(h.storeOpts, store.WithReadHook(func(string) error {
+			if strings.Contains(string(debug.Stack()), ").launchHandedOver(") && failed.CompareAndSwap(false, true) {
+				return errStoreFault
+			}
+			return nil
+		}))
+		h.reopen()
+		h.start()
+		run := h.startOwner("a1")
+		h.send(run.Worker.Agent, idle())
+		h.clk.Advance(wallMax)
+		h.until(failed.Load)
+		h.onLoop(func(context.Context) {}) // the failed step ended, so its retry is armed
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Fatalf("task = %s after the failed read, want running", got)
+		}
+		h.advance(RetryAfter)
+		h.until(h.runIn(RunID("a1", 2), model.RunWorking))
+		if got := h.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want running", got)
 		}
 	})
 }

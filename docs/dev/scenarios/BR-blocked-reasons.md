@@ -6,7 +6,8 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Given: a `blocked` report through `fanin_report`, `fanin report`, the report route or `result.json`.
 - Then: it needs `reason`, one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken`; an
   unknown or missing reason is refused (400, a tool error, a CLI error). `test` is required for
-  `verify_red_outside_diff` and refused on any other reason; `reason` and `test` are refused on other kinds.
+  `verify_red_outside_diff`, optional for `needs_decision` (BR-18) and refused on any other reason; `reason` and `test`
+  are refused on other kinds.
 - Source: owner addition 2026-11-30. Test: `internal/model/result_test.go`, `cmd/fanin/cmd_report_test.go`,
   `internal/api/report_routes_test.go`. Mark: CHANGES (new).
 
@@ -34,9 +35,10 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
 **BR-5**
-- Given: a task that already got `nudge-verify-red` reports `verify_red_outside_diff` again.
-- Then: the task is paused with the test in the detail, the fix task is queued (the second naming), no second
-  nudge is sent and only the OA-13 stuck question is open.
+- Given: a task that already got `nudge-verify-red` reports `verify_red_outside_diff` again and no open fix task
+  covers the test (BR-15), or BR-15 and BR-16 rule the wait out.
+- Then: the task is paused with the test in the detail, no second nudge is sent and only the OA-13 stuck question is
+  open.
 - Source: owner addition 2026-11-30. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
 
 **BR-7**
@@ -97,7 +99,8 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
   the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
   tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a
-  code. The answer is one sentence with the time the reason holds since.
+  code. A verify of the reported run in flight answers `lease` (WD-35), a next step that waits for the deploy
+  answers `hold` (WD-34); the sentence names which. The answer is one sentence with the time the reason holds since.
 - Source: arch review E26, owner task fanin-483. Test: `internal/api/why_test.go`. Mark: CHANGES (new).
 
 **BR-13**
@@ -113,3 +116,45 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   the worker environment first (...), then resume: <text>`, so the OA-13 stuck question explains the loop instead of
   offering a bare resume. A different cause pauses as BR-4 says.
 - Source: owner task fanin-814. Test: `internal/sched/blocked_test.go`. Mark: CHANGES (new).
+
+**BR-15**
+- Given: a task reports `verify_red_outside_diff` with no nudge left (BR-5; an analysis task has none) and the test
+  has an open fix task: the one this report queues, the open task that names the test (BR-11), or the newest unfinished
+  `fix_task` recorded for the test.
+- Then: the run ends canceled and the task is queued again with an `after` wait on the fix task, with one
+  `task_resumed`: `fix wait: <test> is red outside the diff; waits for fix task <id> to merge, then merge
+  origin/<base>, run verify and push`. No owner question opens. Once the fix task is done the task starts a new run whose
+  handover carries that text. A fix task that ends canceled or failed is handled as any `after` wait on such a task.
+- The task waits at most once for one fix task, read from its `task_resumed` events. The same test red again after a fix
+  the task waited for merged asks the owner as BR-5 says, also when a new fix task is open.
+- A store error while parking is returned; the task keeps its state and no wait is written.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-16**
+- Given: the open fix task of BR-15 or GH-101 is the reporting task itself or waits on it, directly or through a chain:
+  an `after` wait (through `superseded_by`), a duplicate, a ci hold the task lifts that keeps the fix task queued, or a
+  pause on a suspect test the task fixes.
+- Then: the task is not parked; it stops with the question of BR-5 or GH-33.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-17**
+- Given: a task about to wait on a fix task (BR-15, GH-101) that is outside the fix lane and has not started, while the
+  waiting task's open PR fills `max_active_prs` or holds a serial project.
+- Then: the fix task and every unfinished task it waits after join the fix lane, predecessors first, in the transaction
+  that writes the wait. They start whatever the PR limits say, and the merge of the fix resumes the waiting task. A
+  duplicate stays behind the lane task it duplicates. A failed lane write writes no wait either.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`. Mark: CHANGES (new).
+
+**BR-18**
+- Given: a PR task with a PR reports `verify_red_outside_diff`, or `needs_decision` with a `test`, without
+  `widen_paths`; a check is `failure` on the PR head; every such check that exists on the merge base of the run's
+  worktree and `origin/<base>` is `success` there, at least one exists there; the test's file is inside
+  `allowed_paths`.
+- Then: the run goes back to `working` with one `nudge-own-red` naming the file; no suspect test, no fix task, no
+  question. The next such report of the task asks the owner with stop cause `own_red` and the `resume` attribute, with
+  no second nudge.
+- Otherwise the report is handled as BR-2 to BR-5 and BR-3 say: a check red or pending on the merge base, a pending
+  check on the head, a file outside `allowed_paths`, no PR, or an unreadable PR, merge base or check list (logged). A
+  required status nobody posted is not pending.
+- Source: owner task fanin-1304. Test: `internal/sched/own_red_test.go`, `cmd/fanind/merge_base_integration_test.go`,
+  `cmd/fanind/forge_base_checks_test.go`, `internal/prompt/own_red_test.go`. Mark: CHANGES (new).

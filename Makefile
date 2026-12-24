@@ -7,7 +7,7 @@ COVERAGE_PKGS := $(shell awk '$$1 !~ /^#/ && NF { print $$1 }' $(COVERAGE_FLOORS
 COVERAGE_STABLE_PKGS := internal/sched
 COVERAGE_EXISTING := $(sort $(patsubst %/,%,$(dir $(wildcard $(addsuffix /*.go,$(COVERAGE_PKGS))))))
 
-.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin ci-coverage ci-lint ci-checks check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
+.PHONY: ci fast ci-static ci-test ci-test-sched ci-test-rest ci-test-shuffle-sched ci-test-shuffle-rest test-sched test-rest test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api ci-coverage ci-lint ci-checks check-source-rules check-ratchet build vet test test-shuffle test-crash check-test-shards coverage coverage-stable integration fmt-check shell-check script-test union-lists-check merge-markers-check check-no-sleeps check-go-statements check-docker-user check-test-first \
 	check-file-size docs-check skills-check claude-shared-check private-check private-check-history scenario-check vendor-check lint vuln schema-check workflow-lint api-breaking gen gen-check \
 	ui-unit ci-ui
 
@@ -22,11 +22,14 @@ ci-test: build test test-shuffle test-crash
 ci-test-sched: test-sched
 ci-test-rest: build test-rest
 ci-test-shuffle-sched: test-shuffle-sched test-crash
-ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin
+ci-test-shuffle-rest: test-shuffle-rest test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api
 ci-coverage: coverage
-ci-checks: shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
+ci-checks: check-source-rules shell-check workflow-lint script-test union-lists-check merge-markers-check ui-unit check-no-sleeps check-go-statements check-docker-user check-test-first check-test-shards check-file-size docs-check skills-check claude-shared-check vendor-check \
 	check-ratchet vuln schema-check private-check private-check-history scenario-check api-breaking gen-check
 ci: fast ci-checks ci-test ci-coverage
+
+check-source-rules:
+	scripts/check-source-rules.sh
 
 vendor-check:
 	go mod tidy
@@ -67,70 +70,99 @@ INTEGRATION_TIMEOUT ?= 120
 test: test-sched test-rest
 
 # The plain race run, split so the CI jobs run side by side: internal/sched alone, then every other package.
+# RUN=<regex> on the command line runs those tests only, without -race.
 test-sched:
+ifeq ($(origin RUN),command line)
+	go test -count=1 -run '$(RUN)' ./internal/sched
+else
 	go test -race -count=1 $(RACE_GCFLAGS) ./internal/sched
+endif
 
 test-rest:
 	go test -race -count=1 $(RACE_GCFLAGS) $$(go list $(GO_PKGS) | grep -vxF "$$(go list ./internal/sched)")
 
 # The shuffle run shards the packages in SHARDED_PKGS by test name, each shard under its own SHUFFLE_TIMEOUT.
-SHARDED_PKGS := ./internal/sched ./internal/owner ./cmd/fanin
+SHARDED_PKGS := ./internal/sched ./internal/owner ./cmd/fanin ./internal/store ./internal/api
 SHUFFLE_SHARDS ?= 8
 SHUFFLE_PKGS = $(shell go list $(GO_PKGS) | grep -vxF "$$(go list $(SHARDED_PKGS))")
 
+# Shards of one package run side by side: three on a four-core CI runner, one on a host shared with other workers.
+SHARD_JOBS ?= $(if $(CI),3,1)
+# bash for the here-string: `exec` then leaves run-parallel.sh as make's own child, which gets make's signals.
+test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api test-crash: SHELL := bash
+
 # The shuffle run in parts the CI jobs run side by side: the unsharded packages, then each sharded package.
-test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin
+test-shuffle: test-shuffle-rest test-shuffle-sched test-shuffle-owner test-shuffle-fanin test-shuffle-store test-shuffle-api
 
 test-shuffle-rest:
 	scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s $(SHUFFLE_PKGS)
 
 test-shuffle-sched:
-	@$(call shuffle-shards,./internal/sched)
+	$(call shuffle-shards,./internal/sched)
 
 test-shuffle-owner:
-	@$(call shuffle-shards,./internal/owner)
+	$(call shuffle-shards,./internal/owner)
 
 test-shuffle-fanin:
-	@$(call shuffle-shards,./cmd/fanin)
+	$(call shuffle-shards,./cmd/fanin)
 
+test-shuffle-store:
+	$(call shuffle-shards,./internal/store)
+
+test-shuffle-api:
+	$(call shuffle-shards,./internal/api)
+
+# One compile up front, then every shard of the package, SHARD_JOBS at once; a red shard does not stop the others.
 define shuffle-shards
-for pkg in $(1); do for i in $$(seq 0 $$(($(SHUFFLE_SHARDS) - 1))); do \
-  echo "shard $$((i + 1))/$(SHUFFLE_SHARDS) of $$pkg"; \
-  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s \
-    -run "$$(scripts/test-shards.sh regex $$pkg $(SHUFFLE_SHARDS) $$i)" $$pkg || exit 1; \
-done; done
+@go test -race -count=1 $(RACE_GCFLAGS) -run '^$$' $(1)
+@cmds=$$(for i in $$(seq 0 $$(($(SHUFFLE_SHARDS) - 1))); do \
+    regex=$$(scripts/test-shards.sh regex $(1) $(SHUFFLE_SHARDS) $$i) || exit 1; \
+    printf '%s\t%s\n' "shard $$((i + 1))/$(SHUFFLE_SHARDS) of $(1)" \
+      "scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -race -count=1 $(RACE_GCFLAGS) -shuffle=on -timeout=$(SHUFFLE_TIMEOUT)s -run '$$regex' $(1)"; \
+  done) && exec scripts/run-parallel.sh $(SHARD_JOBS) <<< "$$cmds"
 endef
 
 # RP-12 at full size: TestCrashOrder replays every write index without -race or cover, part k of CRASH_PARTS per go test.
 CRASH_PARTS ?= 4
+# One part fills all cores by itself: three at once took 114s each instead of 38 to 48s and saved nothing.
+CRASH_JOBS ?= 1
 test-crash:
-	@for k in $$(seq 0 $$(($(CRASH_PARTS) - 1))); do \
-	  echo "crash replay part $$((k + 1))/$(CRASH_PARTS)"; \
-	  scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(SHUFFLE_TIMEOUT)s \
-	    -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/$(CRASH_PARTS) || exit 1; \
-	done
+	@go test -count=1 -run '^$$' ./internal/sched
+	@cmds=$$(for k in $$(seq 0 $$(($(CRASH_PARTS) - 1))); do \
+	    printf '%s\t%s\n' "crash replay part $$((k + 1))/$(CRASH_PARTS)" \
+	      "scripts/check-test-time.sh $(SHUFFLE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(SHUFFLE_TIMEOUT)s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/$(CRASH_PARTS)"; \
+	  done) && exec scripts/run-parallel.sh $(CRASH_JOBS) <<< "$$cmds"
 
 # Every test of each sharded package runs in exactly one shard.
 check-test-shards:
 	@for pkg in $(SHARDED_PKGS); do scripts/test-shards.sh check $$pkg $(SHUFFLE_SHARDS) || exit 1; done
 
+# Each cover-sharded.sh run is its own recipe line: a direct child of make, so make's signals reach it.
+define cover-package
+@scripts/cover-sharded.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) $(COVERAGE_SHARDS) $(SHARD_JOBS) cover-$(notdir $(1)).out $(1)
+
+endef
+define cover-stable-package
+@scripts/cover-sharded.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) $(COVERAGE_SHARDS) $(SHARD_JOBS) cover-stable-$(notdir $(1)).out $(1) -shuffle=on
+@scripts/check-coverage-stable.sh cover.out cover-stable-$(notdir $(1)).out $(1)
+
+endef
+
 # Profiles only the gated packages: cover mode fails on packages without tests (no covdata tool).
 coverage:
-	@if [ -z "$(COVERAGE_EXISTING)" ]; then echo "coverage: no gated package exists yet, skipped"; exit 0; fi; \
-	scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_UNSHARDED)) && \
-	for pkg in $(COVERAGE_SHARDED); do \
-	  scripts/cover-sharded.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) $(COVERAGE_SHARDS) "cover-$$(basename $$pkg).out" "$$pkg" || exit 1; \
-	done && \
-	scripts/merge-coverage.sh cover.out cover.out $(foreach p,$(COVERAGE_SHARDED),cover-$(notdir $(p)).out) && \
-	scripts/check-coverage.sh cover.out $(COVERAGE_FLOORS) && \
-	$(MAKE) --no-print-directory coverage-stable
+ifeq ($(COVERAGE_EXISTING),)
+	@echo "coverage: no gated package exists yet, skipped"
+else
+	@scripts/check-test-time.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) go test -count=1 -timeout=$(COVERAGE_TIMEOUT)s -coverprofile=cover.out $(patsubst %,./%/...,$(COVERAGE_UNSHARDED))
+	$(foreach p,$(COVERAGE_SHARDED),$(call cover-package,$(p)))
+	@scripts/merge-coverage.sh cover.out cover.out $(foreach p,$(COVERAGE_SHARDED),cover-$(notdir $(p)).out)
+	@scripts/check-coverage.sh cover.out $(COVERAGE_FLOORS)
+	@$(MAKE) --no-print-directory coverage-stable
+endif
 
 # Profiles each package of COVERAGE_STABLE_PKGS once more, shuffled, and fails when it covers other statements than cover.out.
 coverage-stable:
-	@out=$$(mktemp) && trap 'rm -f "$$out"' EXIT && for pkg in $(COVERAGE_STABLE_PKGS); do \
-	  scripts/cover-sharded.sh $(COVERAGE_TIMEOUT) $(TEST_TIME_WARN) $(COVERAGE_SHARDS) "$$out" "$$pkg" -shuffle=on && \
-	  scripts/check-coverage-stable.sh cover.out "$$out" "$$pkg" || exit 1; \
-	done
+	$(foreach p,$(COVERAGE_STABLE_PKGS),$(call cover-stable-package,$(p)))
 
 # Real-process tests against fake herdr, gh, claude and git on PATH, in the packages that have them.
 INTEGRATION_PKGS = $(sort $(patsubst %/,./%,$(dir $(shell grep -rl --include='*_test.go' '^//go:build integration' $(GO_DIRS)))))

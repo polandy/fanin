@@ -15,9 +15,13 @@ with `net/http` (see Gitea below).
 | `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
 | `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
 | `AddedFiles(repo, n)` | the same list with `select(.status == "added")`: the paths a PR adds (CH-30) |
-| `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable) |
+| `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable); `isCrossRepository` is `PR.Fork` (RH-45) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
+| `SetText(repo, n, title, body)` | `gh pr edit n --repo R --body-file - [--title T]`, body on stdin. Interface `forge.PRText`, for `fanin_push` (RH-43) |
 | `EnableAutoMerge(req)` | `gh pr merge n --repo R --squash --auto --subject S --body B --match-head-commit SHA` |
+| `BotPRs(repo)` | `gh pr list --repo R --state open --limit 1000 --json number,author,baseRefName,autoMergeRequest`, the entries with `author.is_bot`. GitHub only, with the next two: optional interface `forge.AutoMerges`, for the bot hold (MG-38) |
+| `DisableAutoMerge(repo, n)` | `gh pr merge n --repo R --disable-auto` |
+| `RestoreAutoMerge(repo, n, am)` | `gh pr merge n --repo R --squash\|--merge\|--rebase --auto [--subject S] [--body B]`; no head is bound, as in the setting it restores, and gh merges at once when the requirements are met |
 | `Comments(repo, n)` | `gh api --paginate repos/R/issues/n/comments --jq '.[] \| {id, body, html_url} \| @json'`, one JSON object per line; GitHub only, for the review |
 | `PostStatus(st)` | `gh api --method POST repos/R/statuses/SHA -f state= -f context= -f description= [-f target_url=]` |
 | `SquashMerge(req)` | view, then `gh pr merge n --repo R --squash --subject S --body B --match-head-commit SHA` |
@@ -60,18 +64,30 @@ wrapping `forge.ErrRateLimited` (GH-34); anything else is a plain error
 that points at `gh auth status`. A request fanin must not send (a merge without head SHA, a PR without a head) is
 `forge.ErrInvalidRequest` before `gh` runs. A shutdown returns the context error.
 
-## Rate limits (SCENARIOS GH-34 to GH-37)
+## Rate limits (SCENARIOS GH-34 to GH-37, GH-103)
 
-A rate limit is never an auth failure and never a question for the owner. The error carries the reset:
-`retry-after`, else `x-ratelimit-reset`, else `forge.RateLimitDefaultWait` (1 min), cut to `forge.RateLimitMaxWait`
-(15 min). The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client
-returns the rate limit without starting `gh`. The scheduler defers a gate step that fails this way (head read, PR
-hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
+A rate limit is never an auth failure and never a question for the owner. The error carries the reset and whether
+it is known (`Known`, the reset of a primary limit as the forge names it).
+
+- A known reset: a primary limit takes `x-ratelimit-reset` from gh's answer when it lies after now. gh prints none for
+  most primary limits, so the client then runs the free `gh api rate_limit` once and takes the latest reset after now
+  of the used-up (`remaining` 0) resources `core` and `graphql`. A known reset is cut to `forge.PrimaryResetMaxWait`
+  (1 h 5 s), so a wrong clock on the forge side holds no call longer.
+- A guessed wait: `retry-after`, else (for a secondary limit) `x-ratelimit-reset`, else
+  `forge.RateLimitDefaultWait` (1 min), cut to `forge.RateLimitMaxWait` (15 min). A secondary limit is never known,
+  and neither is a primary one with `retry-after`. A failed or unreadable `rate_limit` read, one without a used-up
+  resource or with a reset not after now logs `forge: rate limit reset not read, waiting the default`.
+
+The GitHub client keeps one `forge.Backoff` per account: while it runs, every `gh` call of the client returns the
+rate limit, with the same `Known`, without starting `gh`. The scheduler defers a gate step that fails this way (head
+read, PR hygiene, changed-files read): the task keeps its state, a `forge_rate_limited` event names the reset, and the head
 is read again at the reset plus `gate.RateLimitMargin` on the injected clock, counting no try.
 
 A gate read that fails this way (PR statuses, the files read of `verify_run.required_for` or a guard) is handled by the
 gate watcher (SCENARIOS GH-94): the task stays `gating`, a `gate_retry` timer comes at the reset plus the margin, and
-the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A limit that
+the gate reading says `forge: rate limited until HH:MM UTC`. The wait counts no read error and no wait. A wait for a
+known reset is not counted either, but known limits that last `gate.KnownRateLimitMax` (6 h) without a good read end
+the gate `gate unreachable` with one owner question; a guessed limit that
 persists past `gate.rate_limit_resets` consecutive resets (default 3) ends the gate `gate unreachable` with the count,
 and the owner is asked once. The first limit also starts one hold per forge account (the project's `forge` name) in the scheduler (GH-95): until the reset
 plus the margin no task of a project on that account reads the forge in its gate or head read, each arms its retry at the end of the hold. A
@@ -140,8 +156,9 @@ credentials, query or fragment and an empty token are refused.
 | `PR(repo, n)` | `GET repos/R/pulls/n`, then `GET repos/R/commits/SHA/status` (paged) |
 | `Files(repo, n)` | `GET repos/R/pulls/n/files` (paged) |
 | `AddedFiles(repo, n)` | the same list, files whose `status` is `added` (CH-30) |
-| `ListOpen(repo)` | `GET repos/R/pulls?state=open` (paged) |
+| `ListOpen(repo)` | `GET repos/R/pulls?state=open` (paged); `PR.Fork` is a `head.repo_id` other than `base.repo_id` (RH-45) |
 | `Open(req)` | `POST repos/R/pulls {head, base, title, body}` |
+| `SetText(repo, n, title, body)` | `PATCH repos/R/pulls/n {body[, title]}` (RH-43) |
 | `EnableAutoMerge(req)` | `POST repos/R/pulls/n/merge {do: squash, …, head_commit_id, merge_when_checks_succeed: true, delete_branch_after_merge: true}` |
 | `PostStatus(st)` | `POST repos/R/statuses/SHA {state, context, description[, target_url]}` |
 | `SquashMerge(req)` | `GET repos/R/pulls/n`, then the merge call without `merge_when_checks_succeed`; after a refusal `GET repos/R/pulls/n` again |
@@ -158,6 +175,11 @@ credentials, query or fragment and an empty token are refused.
 - HTTP 404 wraps `ErrNotFound`; transport failures and HTTP 429, 502, 503 and 504 wrap `ErrNetwork`; 401 and
   403 point at the token. Gitea merges are not retried (MG-6 retries on GitHub only); the merge always sets
   `delete_branch_after_merge`.
+
+The Gitea client does not implement `forge.AutoMerges` (MG-38): the API can cancel a scheduled merge but does not show
+its style or message, so it could not be restored exactly. fanind answers `forge.ErrNoAutoMerges` for such a project.
+Bot PRs on Gitea are therefore not held: one with a scheduled merge still merges during a `ci` or `release` hold. The
+deps module of [ADR-0011](../adr/0011-input-modules.md), which is to gate bot PRs, is designed but not built.
 
 `OpenBranch(repo, base, branch)` handles a `PUSHED <branch>` (SCENARIOS GT-1): a branch outside
 `[A-Za-z0-9._/-]`, with `..`, a leading `-` or `/`, a trailing `/`, or the base itself is refused before any call.
@@ -199,7 +221,7 @@ PR belongs to a task when its number is the task's `pr`, or its head branch is t
 its runs. It is closed when every task that owns it is cancelled, done or superseded and none is live; a failed task
 without replacement may be retried and keeps its PR. A replacement (the end of the `superseded_by` chain) that owns
 the same PR or branch is live, so the PR stays open. The comment reads `Closed by fanin: task <id> ended as <state>
-(<reason>). Replaced by task <id>. The branch <branch> is kept.`
+without a merge (<reason>). Replaced by task <id>. The branch <branch> is kept.`
 
 The owner service runs the sweep for the task's project right after a cancel; fanind also sweeps every
 `loop: fanin` project at start and every 10 minutes, which closes the PRs of tasks that ended before, or that fanind

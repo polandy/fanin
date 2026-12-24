@@ -375,6 +375,9 @@
   Needs you column, never in the queued fold, with the pill "asks you" and its question as the sub line; a PR that
   waits for the go keeps its gating stage. The column head's title names the items that are not tasks of that column
   (UI-R13 tests: `attention_test.go`, `scripts/render/pipeline.test.js`, `needs.test.js`).
+- The attention `go` ends with the recorded go, not with the merge: once an `owner_go` is newer than the verdict,
+  `gate_verdict.ready` is false in the snapshot, the task list and the task read, and the PR leaves `board.ready`, until a newer ready verdict asks again
+  (UI-R13 tests: `gate_head_test.go`, `board_stages_test.go`).
 - A red gate names its real cause. `gateRedKind` (`internal/api/attention.go`) sorts a gating task's red verdict into
   `review_open` (summary has "review: not ready" or "no review for head", "review has no verdict"; reason "Review not ready yet: the reviewer
   or the worker continues"), `conflict` ("CONFLICTING"; "Merge conflict: the worker rebases") `ci_red` (summary has
@@ -1074,3 +1077,33 @@
   typing and a settled check keep the same task textarea node with its scroll and a hand-resized height.
 - Source: owner task fanin-1139. Test: `scripts/render/newtask.test.js`, `scripts/render/a11y.test.js`,
   `scripts/render/shoot.js`, `cmd/fanind/projectinfo_test.go`. Mark: CHANGES (new).
+
+**UI-R61**
+- Given: an open page, with a dialog holding a half-written answer or not, at 1280x800, 360x800, 390x844 and 1194x834.
+- When: the build read (UI-R64) reports another build than at load.
+- Then: the banner "A new version is available" (lead word "Update") shows with **Reload**, which loads the page again; the page never
+  reloads by itself, the dialog stays open with its text and caret, the footer keeps the page's build, and nothing
+  scrolls sideways; the same build shows no banner.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R62**
+- Given: the update banner.
+- When: the owner presses **Dismiss**.
+- Then: it stays hidden for that build and shows again for a third one; a rollback to the page's build shows none. Focus on a button of a
+  banner that hides moves to `main`.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R63**
+- Given: a build read that fails (HTTP error, dropped connection) or names no commit or `unknown`; reconnects in a
+  row; a hidden tab.
+- Then: no banner and no error, and a later readable build still counts; the build is read at most once a minute, a
+  reconnect after it reads again, and a hidden tab reads nothing.
+- Source: owner task fanin-1087. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).
+
+**UI-R64**
+- Given: an open page; a fanind whose public `GET /api/v1/health` names the commit, or one whose public answer is
+  trimmed and whose owner route `GET /api/v1/health/detail` names it.
+- When: the page reads the build.
+- Then: the footer shows the version and commit; a public answer with a commit causes no owner read; without a commit
+  anywhere the footer shows the version alone; a failed read keeps the footer's text and shows no error.
+- Source: owner task fanin-1153. Test: `scripts/render/update.test.js`. Mark: CHANGES (new).

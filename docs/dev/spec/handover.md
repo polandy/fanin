@@ -57,7 +57,8 @@ A paused run with a worktree keeps its work like a handover (AW-51): after the s
 saves the work (step 1 below) and reads the branch's commits past `origin/<base>`, then appends `work_saved`
 (detail: what was saved and pushed, or the save error, and the commit count; `commits` attr, absent when the
 branch is unreadable) and asks the stuck question in the same transaction. Until then no stuck question is asked
-for the task. For a pause at the run limit, the question offers `open pr` (open a PR with the current state)
+for the task. A pause on a review verdict whose save moved the PR head is gated again instead of asked about (AW-65,
+see [sched-gate](sched-gate.md#a-review-pause-whose-save-moves-the-head-aw-65)). For a pause at the run limit, the question offers `open pr` (open a PR with the current state)
 before `resume` and `cancel` (AW-52) and recommends from `work_saved`: commits past the base → `open pr`, none →
 `cancel`, an unreadable branch → `resume`. `open pr` resumes the task (`task_resumed` with the `kind` attr `ship`)
 into one more run whose handover says under Open that its only job is to merge `origin/<base>`, run the CI mirror,
@@ -183,7 +184,8 @@ After the stop and before the fresh run starts, in the background (`safego.Go`),
    If anything is uncommitted, it runs `git add -A`, `git commit --no-verify -m "chore(wip): save the work of run
    <n> at its handover"` and `git push --no-verify origin HEAD:refs/heads/<branch>`. Open then says `fanind
    committed the uncommitted work as <hash> and pushed <branch>.` A clean tree commits nothing, but local commits
-   not on any `origin` ref (`git rev-list --count HEAD --not --remotes=origin`) are pushed the same way (AW-51). A failed save is
+   not on any `origin` ref (`git rev-list --count HEAD --not --remotes=origin`) are pushed as
+   `git push --no-verify origin <head>:refs/heads/<branch>` (AW-51). A failed save is
    logged and noted under Open (`fanind could not save the work: <err>; it stays uncommitted in the worktree.`);
    it never holds the handover. The commit skips hooks on purpose: it saves work, and the next run makes it green.
 2. **Read the facts** (AW-35). `BranchWork.Log` reads the branch's commits past `origin/<base>` (at most
@@ -193,7 +195,8 @@ After the stop and before the fresh run starts, in the background (`safego.Go`),
    or left out.
 
 The fresh run starts once the facts are in, unless the task moved on meanwhile (a newer run, or the run is no
-longer `starting`, e.g. the owner canceled it).
+longer `starting`, e.g. the owner canceled it). When the task's runs cannot be read at that point, the step fails
+and nothing is decided: the run stays `starting` and fanind tries the launch again after `RetryAfter` (SP-43).
 
 ## Open questions
 

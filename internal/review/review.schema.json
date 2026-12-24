@@ -31,6 +31,10 @@
           "evidence": {"type": "string", "pattern": "\\S"},
           "acceptance": {"type": "string", "pattern": "\\S"},
           "status": {"enum": ["open", "done"]},
+          "impact": {
+            "description": "Required on a follow-up. Not enforced: any other value is read as no impact and queues no task.",
+            "examples": ["wrong-behaviour", "data-loss", "security"]
+          },
           "in_fix_diff": {"type": "boolean"},
           "rule_quote": {"type": "string"}
         }

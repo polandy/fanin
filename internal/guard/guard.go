@@ -1,5 +1,5 @@
 // Package guard enforces the worker rules that Claude Code's hooks can check before a command runs and when a
-// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-8).
+// session starts (docs/dev/spec/worker-contract.md, SCENARIOS GD-1 to GD-15).
 package guard
 
 import (
@@ -60,6 +60,8 @@ type Deps struct {
 	Runner runtime.Runner
 	// Tree returns the worktree path of a run of task with hint, false when the run has none.
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
+	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
+	OnHost func(p config.Project, task model.Task) config.Project
 	// PRs lets a run stop behind its base when the PR does not overlap it; nil means every behind branch refuses.
 	PRs PRs
 	// Log defaults to slog.Default.
@@ -78,8 +80,8 @@ type Service struct {
 
 // New returns the service; a missing collaborator is ErrDeps.
 func New(d Deps) (*Service, error) {
-	if d.Runs == nil || d.Verify == nil || d.Runner == nil || d.Tree == nil {
-		return nil, fmt.Errorf("%w: set Runs, Verify, Runner and Tree on guard.Deps", ErrDeps)
+	if d.Runs == nil || d.Verify == nil || d.Runner == nil || d.Tree == nil || d.OnHost == nil {
+		return nil, fmt.Errorf("%w: set Runs, Verify, Runner, Tree and OnHost on guard.Deps", ErrDeps)
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -90,7 +92,7 @@ func New(d Deps) (*Service, error) {
 // Command answers a Bash command the run is about to start: a git push runs the verify tier first and is denied
 // when it is not green, a git commit on the base branch, with a subject that is no Conventional Commit title or
 // with private data in its added lines is denied, so is a symbolic link of a dependency dir to a path outside the
-// worktree (GD-11); anything else passes.
+// worktree (GD-11), and so is a push of a broken test-first order (GD-13); anything else passes.
 func (s *Service) Command(ctx context.Context, id model.RunID, token, command string) (faninmcp.HookAnswer, error) {
 	run, task, err := s.d.Runs.Current(ctx, id, token)
 	if err != nil {
@@ -116,6 +118,7 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	if !ok {
 		return denyAnswer(fmt.Sprintf("fanin: project %q of this run is not configured; ask the owner", task.Project)), nil
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return faninmcp.HookAnswer{}, fmt.Errorf("guard: resolve the worktree of task %s: %w", task.ID, err)
@@ -140,6 +143,9 @@ func (s *Service) Command(ctx context.Context, id model.RunID, token, command st
 	}
 	if push {
 		if ans, deny := s.checkForce(ctx, p, task, tree, pushes, log); deny {
+			return ans, nil
+		}
+		if ans, deny := s.checkOrder(ctx, p, task, run.ID, tree, pushes, log); deny {
 			return ans, nil
 		}
 		return s.checkPush(ctx, id, token, p, tree, log)
@@ -245,15 +251,11 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 	if !plain && len(leases) == 0 {
 		return faninmcp.HookAnswer{}, false
 	}
-	own := task.Branch
-	if own == "" {
-		out, err := s.git(ctx, tree, "branch", "--show-current")
-		if err != nil {
-			log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
-			return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and push again",
-				err)), true
-		}
-		own = strings.TrimSpace(out)
+	own, err := s.ownBranch(ctx, task, tree)
+	if err != nil {
+		log.WarnContext(ctx, "guard: cannot read the branch", "err", err)
+		return denyAnswer(fmt.Sprintf("fanin: cannot read the current branch (%v); fix the worktree and push again",
+			err)), true
 	}
 	lease := leaseCommand(own)
 	if plain {
@@ -285,6 +287,15 @@ func (s *Service) checkForce(ctx context.Context, p config.Project, task model.T
 // leaseCommand is the force push the guard lets through for the branch own.
 func leaseCommand(own string) string {
 	return fmt.Sprintf("git push %s origin %s", flagLease, own)
+}
+
+// ownBranch is the task's branch, the current branch of the worktree before the task has one.
+func (s *Service) ownBranch(ctx context.Context, task model.Task, tree string) (string, error) {
+	if task.Branch != "" {
+		return task.Branch, nil
+	}
+	out, err := s.git(ctx, tree, "branch", "--show-current")
+	return strings.TrimSpace(out), err
 }
 
 // checkPush runs the verify tier unless this very head and tree already passed it.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
@@ -153,6 +154,9 @@ func (s *Timers) silentStop(ctx context.Context, p config.Project, w *watch, ev 
 	if err != nil {
 		return err
 	}
+	if p, err = s.d.onHostOf(ctx, p, run.TaskID); err != nil {
+		return err
+	}
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		sc := scan{err: ErrNoScan}
 		if s.d.Unpushed != nil {
@@ -239,27 +243,29 @@ func (s *Timers) nudgeWith(ctx context.Context, p config.Project, run model.Run,
 // closes its pane, so the slot is free (AW-16), and saves its work (AW-51), else the worker's pane stays open. A
 // move to needs_owner asks the owner's stuck question in the same transaction (OA-16).
 func (s *Timers) toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-	detail string) error {
-	_, err := s.toOwnerWith(ctx, p, run, state, nil, fixedDetail(detail))
+	cause model.StopCause, detail string) error {
+	_, err := s.toOwnerWith(ctx, p, run, state, cause, nil, fixedDetail(detail))
 	return err
 }
 
 // toOwnerWith is toOwner whose detail build writes first in the move's transaction; it returns that detail.
 func (s *Timers) toOwnerWith(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-	attrs model.Attrs, build detailTx) (string, error) {
-	return s.moveToOwner(ctx, p, run, state, attrs, build, false)
+	cause model.StopCause, attrs model.Attrs, build detailTx) (string, error) {
+	return s.moveToOwner(ctx, p, run, state, cause, attrs, build, false)
 }
 
 // parkKeeping pauses the run's task like toOwnerWith but keeps the reported run and its pane, so an answer gates
 // the same PR again (SCENARIOS OC-29, OC-50); a paused task holds no slot.
-func (s *Timers) parkKeeping(ctx context.Context, p config.Project, run model.Run, build detailTx) error {
-	_, err := s.moveToOwner(ctx, p, run, model.TaskPaused, nil, build, true)
+func (s *Timers) parkKeeping(ctx context.Context, p config.Project, run model.Run, cause model.StopCause,
+	build detailTx) error {
+	_, err := s.moveToOwner(ctx, p, run, model.TaskPaused, cause, nil, build, true)
 	return err
 }
 
 // moveToOwner is toOwnerWith; keep leaves a paused task's run and pane alone.
 func (s *Timers) moveToOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState,
-	attrs model.Attrs, build detailTx, keep bool) (string, error) {
+	cause model.StopCause, attrs model.Attrs, build detailTx, keep bool) (string, error) {
+	attrs = withCause(attrs, cause)
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return "", err
@@ -273,7 +279,7 @@ func (s *Timers) moveToOwner(ctx context.Context, p config.Project, run model.Ru
 		return moveTask(ctx, tx, run, ownerMove{state: state, attrs: attrs, detail: detail, keep: keep}, timers)
 	}
 	if state == model.TaskNeedsOwner && s.d.Owner != nil {
-		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, move)
+		_, err = s.d.Owner.AskStuckWith(ctx, run.TaskID, cause, move)
 	} else {
 		err = s.d.Store.Transition(ctx, move)
 	}
@@ -285,6 +291,13 @@ func (s *Timers) moveToOwner(ctx context.Context, p config.Project, run model.Ru
 		s.host.closeSaving(ctx, p, run)
 	}
 	return detail, nil
+}
+
+// withCause returns a copy of attrs that records cause.
+func withCause(attrs model.Attrs, cause model.StopCause) model.Attrs {
+	out := model.Attrs{model.AttrStopCause: string(cause)}
+	maps.Copy(out, attrs)
+	return out
 }
 
 // detailTx writes in tx what a move to the owner needs and returns the task's detail.

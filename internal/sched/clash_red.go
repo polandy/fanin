@@ -28,7 +28,7 @@ func (s *Scheduler) clashRed(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	if n >= ClashNudges {
-		return s.askOwner(ctx, p, run, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, ClashUnresolved, note))
+		return s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s#%d %s%s", GateErrorDetail, pr, ClashUnresolved, note))
 	}
 	return s.nudgeRed(ctx, p, run, prompt.NudgeClash, prompt.Vars{Hint: note}, nil, nil)
 }

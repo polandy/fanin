@@ -275,7 +275,7 @@ func readGate(ctx context.Context, src Source, t wire.Task, run wire.Run) (gateR
 		case v.Ready || v.State == model.VerdictGreen:
 			g.gate.Stage = wire.GateStageMerging
 		}
-		if v.Ready && t.State == string(model.TaskGating) && t.GateVerdict != nil {
+		if v.Ready && !wentGo && t.State == string(model.TaskGating) && t.GateVerdict != nil {
 			g.readyPR, g.ready = wire.BoardReady{ID: t.ID, Title: t.Title, PR: v.PR, Verdict: v.Summary,
 				UpdatedAt: v.At, GateVerdict: *t.GateVerdict, PRURL: t.PRURL}, true
 		}
@@ -354,5 +354,5 @@ func firstGateStart(started, e model.Event) model.Event {
 
 // hasIntakeFinding reports whether ws holds a thin-task finding; the default-scope notice is none (IN-22).
 func hasIntakeFinding(ws []wire.IntakeWarning) bool {
-	return slices.ContainsFunc(ws, func(w wire.IntakeWarning) bool { return w.Code != intake.WarnDefaultScope })
+	return slices.ContainsFunc(ws, func(w wire.IntakeWarning) bool { return !intake.IsNotice(w.Code) })
 }

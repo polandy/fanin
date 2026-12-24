@@ -3,7 +3,6 @@ package owner
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +14,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 const (
@@ -67,15 +67,7 @@ func newEnv(t *testing.T) *env {
 	}
 	ctx := context.Background()
 	clk := clock.NewManual(time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC))
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "fanin.db"), clk)
-	if err != nil {
-		t.Fatalf("store.Open: %v", err)
-	}
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("Close: %v", err)
-		}
-	})
+	st := storetest.Open(t, clk)
 	if err := st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if err := tx.CreateTask(ctx, model.Task{ID: taskID, Project: proj, Title: "build", Shape: model.ShapePR}); err != nil {
 			return err
@@ -93,7 +85,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) ask(t *testing.T, kind model.QuestionKind, text bool) string {
 	t.Helper()
-	id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID, Kind: kind,
+	id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID, Kind: kind,
 		AllowText: text, Question: "alpha: ship the cache now?",
 		Options: []model.Option{{Label: optShip}, {Label: optWait}}})
 	if err != nil {
@@ -212,7 +204,7 @@ func TestAnswer(t *testing.T) {
 	})
 	t.Run("answer_without_a_run_requeues", func(t *testing.T) {
 		e := newEnv(t)
-		if _, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: taskID, Kind: model.QuestionTranscript,
+		if _, err := e.svc.Ask(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Kind: model.QuestionTranscript,
 			Question: "q?", Options: []model.Option{{Label: optShip}, {Label: optWait}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -365,7 +357,7 @@ func TestAnsweredInPane(t *testing.T) {
 	})
 	t.Run("SC-17_a_blocked_run_keeps_its_scope_question_open", func(t *testing.T) {
 		e := newEnv(t)
-		id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{TaskID: taskID, RunID: runID,
+		id, err := e.svc.Ask(context.Background(), model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID,
 			Kind: model.QuestionScope, Question: "alpha: may I touch the docs?", WidenPaths: []string{docsDir},
 			Options: []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}})
 		if err != nil {
@@ -515,7 +507,7 @@ func TestOA10AnswerLosesToAWriterDuringDelivery(t *testing.T) {
 }
 
 func TestAskWith(t *testing.T) {
-	planQ := model.OwnerQuestion{TaskID: taskID, Kind: model.QuestionPlan, AllowText: true, Question: "approve?",
+	planQ := model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, Kind: model.QuestionPlan, AllowText: true, Question: "approve?",
 		Options: []model.Option{{Label: optShip}, {Label: optWait}}}
 
 	t.Run("PL-3_a_failing_before_asks_nothing", func(t *testing.T) {
@@ -548,4 +540,12 @@ func TestAskWith(t *testing.T) {
 			t.Errorf("plan = %+v %v, question %q; want revision 1 and a question", p, err, id)
 		}
 	})
+}
+
+// stopCause is the cause of a stop a retry can or cannot clear.
+func stopCause(retryable bool) model.StopCause {
+	if retryable {
+		return model.StopTransient
+	}
+	return model.StopOther
 }

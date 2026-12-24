@@ -55,6 +55,7 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 - A branch is `<type>/<slug>` in its own worktree. Check `git branch --show-current` before every commit and push.
 - The local CI mirror is green before every push.
 - The review of a PR is done by a fresh agent, never by its author: fanind reviews each green head. The author may run `/pr-review local diff, no PR yet` before the first push; the skill runs forked.
+- A nit is fixed in the same PR or dropped. Only a real defect outside the PR gets its own task: wrong behaviour for users, loss of data or a security hole (SCENARIOS OC-23, OC-28).
 
 ### Docs
 
@@ -259,7 +260,9 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
 - Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
 - `make ci` (inside `nix develop`) is green before every push. A PR that touches `internal/api/web` also needs `make ci-ui` (browser tests, Docker) green. The review is fanind's (a fresh forked agent); `/pr-review local diff, no PR yet` is optional before the first push.
-- Merge only on the owner's explicit go for that PR: squash, hand-written Conventional Commit subject
+- Merge only on the owner's explicit go for that PR. Exception: fanind merges PRs of learn and curate tasks (label
+  `learn`) on a green gate; one that loosens a guard or touches CI or secrets waits for the go (ADR-0014).
+  Squash, hand-written Conventional Commit subject
   (feat|fix|docs|chore|refactor|test|ci|build|perf|style|revert), no attribution lines.
 - Specs and ADRs ship with their code. ADRs only for a real tradeoff: `docs/dev/adr/NNNN-slug.md`
   (check the next free number on origin/main).
@@ -304,6 +307,22 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
+A `pull_request` or `merge_group` run runs every job. A push to `main` first runs the `reuse` job
+(`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge usually yields the tree the pull request head
+already passed. The other jobs are skipped, and the run is green, only when all of this holds:
+
+- exactly one merged pull request into `main` has the pushed commit as its merge commit;
+- that pull request's head commit has the same tree hash as the pushed commit;
+- on that head, the newest GitHub Actions check run of each of `lint`, `checks`, `test`, `coverage`, `integration`,
+  `flake` and `render` is completed with success.
+
+Anything else is a full run: no pull request (a direct push), another tree, a red, pending, skipped or missing check,
+an API error or an unexpected answer. The script never waits or retries. The other jobs run under `!cancelled()`
+(`test` under `always()`), so a `reuse` job that is skipped or fails also means a full run. A reused run does not run
+the identical tree a second time: what changes outside the tree (the tools the Nix cache serves, time, the network)
+is next exercised by the next pull request run. A new CI job needs the same `needs` and `if`, and a new required
+check joins the list in the script.
+
 CodeQL is not a general PR check: `.github/workflows/codeql.yml` runs on push to `main`, weekly (Monday 04:17 UTC) and on
 manual dispatch. It runs on `pull_request` only when the PR changes that workflow file (`paths` filter), so a change to
 it is tested before merge and the PR queue stays free otherwise. It needs GitHub's default code-scanning setup switched
@@ -313,8 +332,9 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-source-rules (first in ci-checks) check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
+check-source-rules: ; scripts/check-source-rules.sh   # the rules of scripts/source-rules.txt
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
 check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go' cmd internal pkg
@@ -322,7 +342,7 @@ check-file-size: ; scripts/check-file-size.sh 400 scripts/file-size-exceptions.t
 vendor-check:    ; go mod tidy && go mod vendor && git diff --exit-code -- go.mod go.sum vendor
 test:            ; go test -race -coverprofile=cover.out $(GO_PKGS)
 test-shuffle:    ; scripts/check-test-time.sh 120 75 go test -race -count=1 -shuffle=on -timeout=120s $(SHUFFLE_PKGS)   # then SHARDED_PKGS in shards
-test-crash:      ; for k in 0 1 2 3; do go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4; done
+test-crash:      ; go test -count=1 -timeout=120s -run '^TestCrashOrder$$' ./internal/sched -sched.part=$$k/4   # k = 0..3, through scripts/run-parallel.sh
 check-test-shards: ; for p in $(SHARDED_PKGS); do scripts/test-shards.sh check $$p $(SHUFFLE_SHARDS); done
 coverage:        ; scripts/check-coverage.sh cover.out quality/coverage.txt
 lint:            ; golangci-lint config verify && golangci-lint run
@@ -335,6 +355,10 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
+  that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
+  break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-45).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
@@ -363,8 +387,9 @@ Notes on the targets:
   reopens the store file on each restart on purpose: a restart is what the crash tests model.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
-  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
+  slow one, and four shards timed out on the shared host (task fanin-901).
+  `store` reached the 120s on a CI runner and `api` 95s of it (task fanin-1234). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`, `owner`, `cmd/fanin`, `store`,
+  `api`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
@@ -376,6 +401,24 @@ Notes on the targets:
   (`internal/sched`) through `scripts/cover-sharded.sh` in `COVERAGE_SHARDS` (4) `go test -run` shards, each under its
   own `COVERAGE_TIMEOUT`, and `scripts/merge-coverage.sh` merges the profiles (a block is covered when any shard
   covered it), so the floor and the stable-coverage check still see the whole package.
+- **Shards side by side.** The tests of `owner` and `cmd/fanin` are serial, so one `go test` uses about one core and a
+  four-core CI runner idled while the shards ran in a row; the tests of `sched` overlap within a shard, so it gains
+  less. The shards of `test-shuffle-*`, the parts of `test-crash` and the shards of `cover-sharded.sh` run through
+  `scripts/run-parallel.sh <jobs>`, `SHARD_JOBS` at once: three when `CI` is set (the fourth core stays free for the
+  Go tool chain and the race runtime), one everywhere else, because a local host is shared with other workers and
+  shards timed out there under load. `SHARD_JOBS=3 make ...` turns it on by hand. `test-crash` keeps one part at a
+  time (`CRASH_JOBS`): a part fills all four cores by itself, and with three at once each took 113 to 115s, past the
+  time warning, with no gain in total. Packages still run one after the other; flags, regex and timeout per shard are
+  unchanged. One `go test -run '^$'` compiles the package before the fan-out, and a compile error ends the target
+  there.
+  - Output: each shard's output is buffered and printed whole, in shard order, under its `shard i/N of pkg` line. A
+    red shard does not stop the others; the target fails at the end and names the failed shards.
+  - Interrupt: INT, TERM or HUP ends every running shard with its children (TERM, then KILL after 2s). The helper
+    finds them by parent pid and keeps them in the caller's process group, because fanind ends a verify run with a
+    KILL to that group, which shards in groups of their own would survive. The recipes `exec` the helper, and each
+    `cover-sharded.sh` run is a recipe line of its own, so a signal to `make` reaches it.
+  - When a shard passes the time warning only because it shares the runner, give its target its own lower number of
+    shards at once; never raise the timeout.
 - **Test-time warning.** `test-shuffle`, `coverage` and `integration` run through `scripts/check-test-time.sh`,
   which prints a GitHub `::warning` (and a job-summary line) for each package past 75% of the run's timeout
   (`SHUFFLE_TIMEOUT` 120s, `COVERAGE_TIMEOUT` 300s, `INTEGRATION_TIMEOUT` 120s). It never fails the job: a
@@ -396,8 +439,9 @@ Notes on the targets:
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
   GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a
-  wall clock, and the `scripts/test-checks.sh` lint runs of `internal/api` starve under the CPU of parallel packages
-  (2026-12-17: `internal/api` took 120s beside a 97s `cmd/fanind` and timed out; alone it takes about 60s).
+  wall clock, and a package starves under the CPU of parallel ones. An integration test runs only the script cases
+  it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
+  `scripts/test-api-breaking.sh` alone (AC-3).
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was

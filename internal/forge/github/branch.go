@@ -21,7 +21,7 @@ var rollupFields = fmt.Sprintf(`statusCheckRollup {
     pageInfo { hasNextPage }
     nodes {
       __typename
-      ... on CheckRun { name checkSuite { workflowRun { workflow { name } } } status conclusion startedAt completedAt }
+      ... on CheckRun { name checkSuite { workflowRun { workflow { name } } } status conclusion startedAt completedAt detailsUrl }
       ... on StatusContext { context state createdAt description }
     }
   }

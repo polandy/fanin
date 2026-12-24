@@ -89,16 +89,8 @@ func (s *Scheduler) reap(ctx context.Context) {
 		tasks := map[model.TaskID]reapTask{}
 		for _, r := range open {
 			s.reapScans++
-			if r.Kind == model.ResourcePane && s.closing[r.RunID] {
-				continue
-			}
-			rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
-			if err != nil {
-				s.reapFailed(ctx, p, r, err)
-				continue
-			}
-			if s.reapDue(r, rt) {
-				due = append(due, reapItem{p: p, r: r, rt: rt})
+			if it, ok := s.reapItemOf(ctx, p, r, tasks); ok {
+				due = append(due, it)
 			}
 		}
 	}
@@ -118,6 +110,49 @@ func (s *Scheduler) reap(ctx context.Context) {
 	}
 	s.sweepTrees(ctx)
 	s.sweepWip(ctx)
+	s.cleanTemp(ctx)
+}
+
+// reapItemOf is open resource r of p with its task when it is due; one whose task cannot be read is kept, as are the
+// worktree and branch of a task whose work is not saved yet (SCENARIOS SP-42).
+func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Resource,
+	tasks map[model.TaskID]reapTask) (reapItem, bool) {
+	if r.Kind == model.ResourcePane && s.closing[r.RunID] {
+		return reapItem{}, false
+	}
+	rt, err := s.reapTaskOf(ctx, tasks, r.TaskID)
+	if errors.Is(err, store.ErrNotFound) {
+		s.reapFailed(ctx, p, r, err)
+		return reapItem{}, false
+	}
+	if err != nil {
+		// No last_error: it would say the reaper tried r, and so end a salvage its task still owes.
+		s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: read the task", "err", err)
+		return reapItem{}, false
+	}
+	if !s.reapDue(r, rt) {
+		return reapItem{}, false
+	}
+	if r.Kind == model.ResourceWorktree || r.Kind == model.ResourceLocalBranch {
+		held, err := s.salvageHeld(ctx, p, rt.task)
+		if err != nil {
+			s.logFor(p.Name, r.TaskID, r.RunID).ErrorContext(ctx, "sched: reaper: read the salvage", "err", err)
+		}
+		if err != nil || held {
+			return reapItem{}, false
+		}
+	}
+	return reapItem{p: OnTaskHost(p, rt.task), r: r, rt: rt}, true
+}
+
+// salvageHeld reports whether the work of task is being saved or still has to be; the store decides, the mark of a
+// running salvage only saves its reads (SCENARIOS SP-42).
+func (s *Scheduler) salvageHeld(ctx context.Context, p config.Project, task model.Task) (bool, error) {
+	if s.salvaging[task.ID] {
+		return true, nil
+	}
+	_, owed, err := s.salvageOwed(ctx, p, task)
+	return owed, err
 }
 
 // reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,
@@ -172,9 +207,6 @@ func (s *Scheduler) reapTaskOf(ctx context.Context, tasks map[model.TaskID]reapT
 // worktree, branch and logs, since a requeue may need them.
 func (s *Scheduler) reapDue(r model.Resource, rt reapTask) bool {
 	runScoped := r.Kind == model.ResourcePane || r.Kind == model.ResourceReviewWorktree
-	if s.salvaging[r.TaskID] && (r.Kind == model.ResourceWorktree || r.Kind == model.ResourceLocalBranch) {
-		return false
-	}
 	switch rt.task.State {
 	case model.TaskDone, model.TaskCanceled:
 		return r.Kind != model.ResourceRunDir || !s.d.Clock.Now().Before(rt.task.UpdatedAt.Add(RunDirRetain))

@@ -187,7 +187,7 @@ func askAcceptTx(ctx context.Context, tx *store.Tx, m model.Milestone, report st
 		rec = 1
 	}
 	pending, err := owner.AskTx(ctx, tx, model.OwnerQuestion{ID: rand.Text(), TaskID: id, Project: m.Project,
-		Kind: model.QuestionMilestone, Question: text, Recommended: rec, Options: []model.Option{
+		Kind: model.QuestionMilestone, Cause: model.StopRelease, Question: text, Recommended: rec, Options: []model.Option{
 			{Label: AnswerApprove, Description: "accept the report and release the milestone"},
 			{Label: AnswerChanges, Description: "queue the change you type as a fix task of the milestone",
 				FreeText: true},

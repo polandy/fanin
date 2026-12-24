@@ -22,7 +22,7 @@ func (s *Scheduler) flagViolation(p config.Project, run model.Run, res model.Res
 func (s *Scheduler) finishFile(ctx context.Context, p config.Project, run model.Run, res model.Result) error {
 	f, err := s.d.Store.TaskFile(ctx, run.TaskID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && f.RunID != run.ID) {
-		return s.askOwner(ctx, p, run, AnalysisNoFileDetail)
+		return s.askOwner(ctx, p, run, model.StopOther, AnalysisNoFileDetail)
 	}
 	if err != nil {
 		return fmt.Errorf("sched: read the result file of %s: %w", run.TaskID, err)

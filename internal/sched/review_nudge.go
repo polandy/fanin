@@ -74,7 +74,7 @@ func (s *GateControl) repoll(ctx context.Context, p config.Project, run model.Ru
 	n.skips++
 	s.nudgedReview[run.ID] = n
 	if n.skips > ReviewRepolls {
-		return s.host.toOwner(ctx, p, run, model.TaskPaused, detail)
+		return s.host.pauseReview(ctx, p, run, model.StopOther, detail)
 	}
 	s.host.gateStates()[run.TaskID] = gate.State{}
 	_, err := storeTimers{s.d.Store}.ArmTimer(ctx, store.Timer{Project: p.Name, TaskID: run.TaskID, Kind: gate.TimerPoll,

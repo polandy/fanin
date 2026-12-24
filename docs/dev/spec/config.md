@@ -86,24 +86,28 @@ secret-name rule is not repeated, since it may be a pasted token.
 | `oidc.redirect_url` | URL | required with `oidc` | `https://<host>/auth/callback`; its scheme decides the cookies' `Secure`; the path must be `/auth/callback` |
 | `oidc.allowed_subjects` | list of strings | none | `sub` values that may sign in |
 | `oidc.allowed_emails` | list of strings | none | verified `email` values that may sign in; at least one of the two lists is required (rule `oidc`) |
+| `local_labels` | list of label names | none | what this host offers, as `hosts.<name>.labels` does for a remote one ([placement](placement.md#labels)); live |
 | `defaults` | settings | `{}` | any key of the project settings below, except the project-only ones |
 
 ## hosts.yaml
 
 `hosts.<name>.address` (string, required): the ssh destination. `local`, the host `fanind` runs on, is built in
-and may not be listed.
+and may not be listed. `hosts.<name>.labels` (list of names, default none, live) is what the host offers
+([placement](placement.md#labels)).
 
-Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6; prepared, not yet
-scheduled): `fanin_path` and `workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to
-the state dir, default `mirrors/<host>`). Rules beyond the schema:
+Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6), RH-5, RH-6): `fanin_path` and
+`workdir` (absolute paths), `tunnel_port` (1024 to 65535) and `mirror_dir` (relative to the state dir, default `mirrors/<host>`), plus `control_master` (bool, default false; RH-3). Rules beyond the schema:
 
-- A host with some but not all of `fanin_path`, `workdir` and `tunnel_port`, named by a `loop: fanin` project, is
-  refused (`remote-host-keys`); a host with none keeps the `loop-fanin-local-host` refusal.
-- On such a project `worker_runtime` must be `hc` (`remote-host-runtime`); an `opencode` kind or fallback
-  (`remote-host-kind`) and a `verify_run` (`remote-host-verify-run`) are refused.
+- A host without `fanin_path`, `workdir` or `tunnel_port`, listed by a `loop: fanin` project, is refused
+  (`remote-host-keys`).
+- Two `loop: fanin` projects with the same clone or worktree path are refused (`remote-host-path`), unless both list
+  only one and the same host.
+- Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
+- On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
+  (`remote-no-opencode`) and a `verify_run` (`remote-no-verify-run`) are refused.
 - `tunnel_port` is unique across hosts (`tunnel-port-unique`); an absolute `mirror_dir` or one with `..` is refused
   (`mirror-dir`).
-- The four keys are restart-only; `address` and `observe` stay live.
+- These five keys are restart-only; `address` and `observe` stay live.
 
 ## forges.yaml
 
@@ -148,7 +152,11 @@ Project-only keys (not allowed under `defaults`):
 | Key | Type | Default | Notes |
 |---|---|---|---|
 | `path` | absolute path | required | the clone on its host |
-| `host` | name | required | `local` or a host of `hosts.yaml` |
+| `hosts` | list of names | required, or `host` | the hosts the project may use, `local` or names of `hosts.yaml`, at least one, no duplicates; the first is the home, where a task's first start goes ([kept host](kept-host.md)); restart-only |
+| `host` | name | required, or `hosts` | `host: a` means `hosts: [a]`; both keys together are refused (`host-or-hosts`); restart-only |
+| `needs` | list of label names | none | what every task of the project needs of a host ([placement](placement.md#needs)); live |
+| `needs_rules` | list of `{label, needs}` | none | needs added for a task that carries `label`; both keys required; live |
+| `host_check` | shell command | none | proves the project's toolchain on a host; `fanin doctor` runs it ([remote-hosts](remote-hosts.md#doctor-rh-29)); live |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |
@@ -161,7 +169,7 @@ Project-only keys (not allowed under `defaults`):
 | `formal_verify` | map | `{timeout: 20m}` | the formal verification run: `timeout` (`20m`, positive); a project key only, never under `defaults`, an unknown key is an error ([formal spec](formal.md), FV-1, FV-2) |
 | `verify_run` | map | none | opt-in fresh verify agent per PR head: `skill` (required), `required_for` (globs, `["**"]`), `host` (`local` only), `timeout` (`30m`), `model`, `maintain` (`schedule` weekly `M H * * D` or `off`, default `0 3 * * 1`; `on_mapped_merge`, default `true`; the `verify-maintain` loop reads it on its next pass, VF-29; `setup`, a shell command fanind runs in a maintain run's worktree before its worker starts, and `setup_timeout`, default `10m`, VF-59) ([verify spec](verify.md), VF-1 to VF-4); not the `verify` step list |
 | `explore` | map | none | opt-in scheduled exploration run: `tool` (`bombadil`), `launch` and `cleanup` (required; a list or a string split on whitespace), `specs` (`[]`), `schedule` (daily `M H * * *`, `0 2 * * *`), `time_limit` (`20m`, at most `max_time_limit`, which is `2h` and at most 24h), `launch_timeout`, `deny_urls`, `confirm`, `keep_days`, `keep_bytes` ([explore spec](explore.md), EX-1); never under `defaults` |
-| `quality` | map | none | quality ladder: `mirror` (required), `preset`, `report`, `api_paths`, `guard_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`), `lesson_decay_weeks` (`8`), `lesson_budget_bytes` (`2048`) ([quality spec](quality.md), QL-1 to QL-3) |
+| `quality` | map | none | quality ladder: `mirror`, `guard_paths` (a block needs `mirror`, a non-empty `guard_paths` or both), `preset`, `report`, `api_paths`, `promote_after` (`2`), `nightly`, `auto_task_limit` (`3`), `lesson_decay_weeks` (`8`), `lesson_budget_bytes` (`2048`) ([quality spec](quality.md), QL-1 to QL-3) |
 | `pr_title_pattern` | regexp | none | the PR title must match it; fanind checks the title on each reported head and nudges the worker with the correction before the gate, no fix round counted (PH-9, PH-10) |
 | `commit_trailers` | list of keys | none | trailer keys (`Spec`, ...) that at least one commit of the PR must each carry; checked like `pr_title_pattern`. Both rules are named in the worker prompt; after 3 nudges on one task the head is gated anyway (PH-12, PH-13) |
 | `todo_file` | relative path | `TODO.md` | the checklist the picker reads: `- [ ] <ID> <title>` per open item, `- [x]` when done (PK-9) |
@@ -190,9 +198,9 @@ Settings, in a project file or under `defaults`:
 | `review_timeout` | duration | `30m` | longest review run (OC-3) |
 | `verify_timeout` | duration | `15m` | longest `verify` step, and longest wait of a heavy step for its host (AW-18, AW-19) |
 | `push_verify_timeout` | duration | `45m` | longest push guard hook: the verify tier it runs before a worker's `git push` (GD-1) |
-| `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question (PM-1, [spec](permission.md)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
+| `permissions.allow` | list of strings | `Read`, `Glob`, `Grep`, `Bash(git status*)`, `Bash(git diff*)`, `Bash(git log*)`, `Bash(git show*)`, `Bash(ls*)`, `mcp__fanin` | Claude permission rules fanind writes into a run's settings as `permissions.allow`; a prompt none of them covers becomes an owner question, except one for `AskUserQuestion` (PM-1, PM-9, [spec](permission.md)). A project's list replaces the default, so list every entry you want. A blanket rule for `Bash`, `Edit`, `Write`, `MultiEdit` or `NotebookEdit` is refused at load |
 | `review_kind` | `claude` \| `opencode` | `claude` | who reviews an opencode PR: the headless review once CI is green, or the sandbox (OC-11) |
-| `arbiter` | `recommend` \| `decide` | `recommend` | how far the arbiter of a stuck review reaches: `recommend` sends its ruling to the owner question, `decide` lets it downgrade non-critical blockers to follow-up tasks (OC-31) |
+| `arbiter` | `recommend` \| `decide` | `recommend` | how far the arbiter of a stuck review reaches: `recommend` sends its ruling to the owner question, `decide` lets it downgrade non-critical blockers to follow-ups, a task each when it has an impact (OC-28, OC-31) |
 | `arbiter_model` | string | `opus` | model of the arbiter agent |
 | `roles.picker.model` | string | the picker model of `worker-kinds.yaml` | picker model for this project; one of the picker kind's `models` |
 | `roles.worker.model` | string | `model`, else the kind default | worker model; wins over `model`; one of the worker kind's `models` |
@@ -213,15 +221,16 @@ Settings, in a project file or under `defaults`:
 | `shared_red_min_prs` | int ≥ 0 | `2` | open PRs red on one cause key that open a branches ci hold with one fix; 0 is off (FX-3) |
 | `intake.min_text_chars` | int ≥ 0 | `600` | a task text shorter than this draws an intake warning; `0` turns the length check off ([intake](intake.md#thin-task-check-scenarios-in-14-to-in-18), IN-14) |
 | `default_allowed_paths` | list of scope paths | none | `allowed_paths` of an owner task queued without `allowed_paths`; validated as `--allow` is (`pathglob.Validate`); live, later tasks only ([intake](intake.md#default-scope-scenarios-in-22-to-in-23), IN-22, IN-23) |
-| `intake.strict` | bool | `false` | any thin-task finding refuses the task with the list instead of queueing it with warnings (IN-15) |
+| `intake.strict` | bool | `false` | a thin-task finding refuses the task even with `accept_warnings` (IN-15, IN-26) |
 | `fix_lane_slots` | int ≥ 1 | `2` | most running fix-lane tasks; a parked one holds no slot; a further one, expedites included, waits in lane order (CH-19 to CH-22) |
 | `return_slots` | int ≥ 0 | `0` | slots past `max_parallel` only gate returns use; new work never takes them; sized from `return_slot_wait_p50`/`p85` (CH-54) |
 | `serial` | bool | `false` | one task at a time through its merge: a task with an open PR or a live run (asking, parked, gating, in a fix round) holds the project until it merges, is canceled or ends; only its continuation, a plan task and the fix lane start beside it, a `high` task too waits ([sched](sched-admission.md#serial-projects-ch-58-ch-59), CH-58) |
-| `serial_parallel` | `off` \| `disjoint` \| `lanes` | `off` | with `serial: true`, `disjoint` lets a task whose `allowed_paths` share no path with any holder's (live run or open PR) take a further slot, up to `max_parallel` holders; a task without `allowed_paths` never counts as disjoint; a widening into another holder's paths goes to the owner, never to a replacement ([sched](sched-admission.md#disjoint-tasks-beside-the-holder-ch-60-to-ch-62), CH-60); `lanes` lets one task per lane of `lanes` hold the project, whatever the other lanes hold ([sched](sched-admission.md#one-task-per-lane-ch-64-to-ch-69), CH-64) |
+| `serial_parallel` | `off` \| `disjoint` \| `lanes` \| `optimistic` | `off` | with `serial: true`, `disjoint` lets a task whose `allowed_paths` share no path with any holder's (live run or open PR) take a further slot, up to `max_parallel` holders; a task without `allowed_paths` never counts as disjoint; a widening into another holder's paths goes to the owner, never to a replacement, unless the files are companions, which fanind adds itself ([gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38), SC-37, SC-38) ([sched](sched-admission.md#disjoint-tasks-beside-the-holder-ch-60-to-ch-62), CH-60); `lanes` lets one task per lane of `lanes` hold the project, whatever the other lanes hold ([sched](sched-admission.md#one-task-per-lane-ch-64-to-ch-69), CH-64); `optimistic` lets any task, whatever its `allowed_paths`, start while fewer than `max_parallel` tasks hold the project, with the widening rule of `disjoint` ([sched](sched-admission.md#any-task-beside-the-holders-ch-91-to-ch-94), CH-91); `config validate` refuses it without `serial: true` and with `max_parallel` below 2 (rule `optimistic`, CH-94) |
 | `lanes` | list of `{name, paths}` | none | with `serial_parallel: lanes`, the lanes: one task per lane holds the project; a task belongs to the first lane whose `paths` cover its `allowed_paths` outside `docs/**`, `cmd/**/testdata/**` and `quality/**`, else to the one lane without `paths`, the default lane (CH-65). `config validate` refuses lanes without `serial_parallel: lanes`, that mode without `serial: true`, fewer than two lanes, a name twice, not exactly one lane without `paths`, an invalid path, `max_parallel` other than the lane count and `max_active_prs` below it (rule `lanes`, CH-67) |
 | `max_parked_prs` | int ≥ 0 | `2` | most parked PRs; at the ceiling no ordinary task starts; the owner is asked only about a parked PR without its own question (CH-8) |
 | `loop_stall_after` | duration | `30m` | a project with a ready task, no worker and no event this long opens a stalled-loop owner question (WD-13) |
 | `scope_shared_paths` | list of exact files | none | files any task may change without owning them, only to tighten them; no glob, directory, workflow, CI guard or secret file (`config.ErrSharedPath`) ([gate](gate.md#shared-paths-scenarios-sc-34-to-sc-36), SC-34 to SC-36) |
+| `scope_companions` | list of `{when, allow}` globs | none | a file matching `allow` that another started task holds is widened into when the task owns a file matching `when`; an `allow` that can reach a workflow, CI guard, protected, `quality.guard_paths` or owner-path-list path is an error (`config.ErrCompanion`) ([gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38), SC-37) |
 | `scope_auto_widen` | bool | `true` | fanind adds exact files outside a task's `allowed_paths` itself when `scope.CheckWiden` passes; off, every widening is a scope question ([gate](gate.md#fanind-widens-on-its-own-scenarios-sc-4-to-sc-8), SC-4, SC-5) |
 | `auto_answer` | bool | `true` | fanind answers a routine `stuck` question (`resume`, `retry gate`) with its recommendation after `auto_answer_grace` (OA-23, OA-25) |
 | `auto_answer_grace` | duration | `5m` | how long such a question waits for the owner first (OA-23) |
@@ -276,7 +285,7 @@ Settings, in a project file or under `defaults`:
 | `gate.gitea.noci_after_polls` | integer ≥ 1 | `5` | polls without a status before `NOCI` |
 | `gate.gitea.max_polls` | integer ≥ 1 | `40` | polls of running checks before RED |
 | `gate.network_outage` | duration | `2h` | longest forge network outage (refused, DNS, timeout, 5xx) the gate waits out with backoff capped at 10 min, using up no wait; then one retryable owner question with `retry gate` recommended (GH-57). Also bounds a worktree-preparation `git fetch` network outage before a spawn (SP-32) |
-| `gate.rate_limit_resets` | integer ≥ 1 | `3` | forge rate-limit resets in a row the gate waits out (task stays gating, reads again at the reset plus 5 s); a limit past them ends the gate `gate unreachable` with the count and asks once (GH-94) |
+| `gate.rate_limit_resets` | integer ≥ 1 | `3` | guessed forge rate-limit resets in a row the gate waits out (task stays gating, reads again at the reset plus 5 s; a reset the forge named is not counted, GH-103, but such limits end the gate the same way after 6 h without a good read); a limit past them ends the gate `gate unreachable` with the count and asks once (GH-94) |
 | `gate.required_checks` | list of names | none | checks a PR head must post; a missing one is pending, then RED `unposted` (GH-22) |
 | `gate.review_parallel` | bool | `true` | GitHub: the review of a head starts with its gate turn, in parallel with CI; green needs both on the same head; `false` reviews only after green CI (GH-44 to GH-48) |
 
@@ -330,9 +339,9 @@ for the top-level keys and fails on a class that names no key, CR-12):
 
 | Class | Keys | Why |
 |---|---|---|
-| live: in effect at the reload | `models`, `prices`, `subscription`, `hosts`, `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
+| live: in effect at the reload | `models`, `prices`, `subscription`, `local_labels`, `hosts` (`labels` included), `worker_kinds`; a project added or removed; per project `max_parallel`, `max_active_prs`, `max_parked_prs`, `shared_red_min_prs`, `fix_lane_slots`, `return_slots`, `serial`, `serial_parallel`, `lanes`, `fix_lint_lines`, `budgets`, `clash_series`, `clash_gapless`, `reserve_numbers`, `merge`, `intake`, `default_allowed_paths`, `loop_stall_after`, `scope_auto_widen`, `scope_shared_paths`, `scope_companions`, `auto_answer`, `auto_answer_grace`, `lessons`, `learn`, `gate`, `quality`, `permissions`, `color`, `needs`, `needs_rules`, `host_check` | read from the current config on every scheduler step, API call or hook call; nothing is copied at start. A lowered limit stops no worker (CR-6), a raised one starts queued tasks on the next step (CR-7) |
 | next run: in effect for runs started after the reload | per project `worker_kind`, `worker_runtime`, `fallback`, `model`, the `review_*` keys, `stall_after`, `worker_timeout`, `worker_max_wall`, `unknown_status_limit`, `oc_merge`, `post_merge_*`, `pre_go_check`, `pre_go_check_host`, `pre_go_check_timeout`, `verify`, `verify_timeout`, `push_verify_timeout`, `verify_run`, `explore`, `formal_verify`, `todo_file`, `worktree_dir`, `roles`, `model_rules`, `instructions`, `instructions_file`, `review_checks`, `review_skip_paths`, `source_paths`, `review_screenshot_hosts`, `review_screenshot_check` | copied into the run (its prompt, worker, timers, worktree) when it starts; a live run keeps what it started with |
-| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
+| restart only: kept at the old value, named in the answer | `listen`, `store`, `log`, `owner_token_env`, `queue_token_env`, `owner_confirm_token_env`, `notify`, `redaction`, `trusted_proxy`, `self_deploy`, `forges` (a `token_file` is the exception: its content is re-read at each reload), `picker`, `triggers`; per project `path`, `host`, `hosts`, `forge`, `base`, `loop` | they shape what is built once at start: the listener, the store, the logger, the forge clients and their tokens, the trusted proxy, the self-deploy trigger, the picker, the webhook and cron loops, each project's checkout and the scheduler's project set |
 
 A project enters or leaves the scheduler only while it has no task past `queued` (CR-5, CR-8); the forge of a new
 `loop: fanin` project must already have a client, so a new forge needs a restart. A project on a remote host

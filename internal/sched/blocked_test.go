@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -86,6 +87,16 @@ func (h *harness) restartDrain() {
 
 func TestBlockedEnvBrokenDaemonRestart(t *testing.T) {
 	envBroken := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonEnvBroken, Text: "fanind refuses connections"}
+	t.Run("BR-7_an_unreadable_event_log_is_an_error_not_no_restart", func(t *testing.T) {
+		r := prRig(t, mergeConfig())
+		r.start()
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		restarted, err := r.s.restartedSince(ctx, time.Time{})
+		if !errors.Is(err, context.Canceled) || restarted {
+			t.Fatalf("restartedSince = %t, %v, want false and context.Canceled", restarted, err)
+		}
+	})
 	t.Run("BR-7_env_broken_in_a_restart_window_is_resumed_once_then_pauses", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
@@ -243,7 +254,7 @@ func TestBlockedVerifyRed(t *testing.T) {
 		}
 	})
 
-	t.Run("BR-5_a_second_verify_red_report_of_the_task_pauses_it_with_only_the_stuck_question", func(t *testing.T) {
+	t.Run("BR-5_a_second_verify_red_report_without_an_open_fix_pauses_the_task_with_only_the_stuck_question", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
@@ -251,14 +262,16 @@ func TestBlockedVerifyRed(t *testing.T) {
 		r.report(run, verifyRed("12"))
 		r.nudgedWith(run, 1)
 		r.until(r.runIn(run.ID, model.RunWorking))
+		r.addTask(model.Task{ID: "f1", Title: SuspectFixTitle + suspectPath, State: model.TaskCanceled})
+		r.suspect("f1", suspectPath, "f1")
 		r.report(run, verifyRed("12"))
 		r.until(r.taskIn("a1", model.TaskPaused))
 		if got := r.lastDetail("a1"); !strings.HasPrefix(got, PausedDetail+run.Worker.Agent+": ") ||
 			!strings.Contains(got, suspectPath) {
 			t.Errorf("task detail = %q, want paused on %s", got, suspectPath)
 		}
-		if got := r.fixTasks(); len(got) != 1 || strings.Count(got[0].Prompt, "a1") != 1 {
-			t.Errorf("fix tasks = %v, want one naming a1 once: the task named the test twice", got)
+		if got := r.fixTasks(); len(got) != 1 {
+			t.Errorf("fix tasks = %v, want only the canceled one", got)
 		}
 		r.checkStuck(r.stuckQuestion("a1"), []string{owner.StuckResume, owner.StuckCancel}, suspectPath)
 		if got := r.rt.sent(run.Worker.Agent); len(got) != 1 {
@@ -358,17 +371,14 @@ func TestBlockedVerifyRed(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
 		r.start()
-		var runs []model.Run
+		r.report(r.startAnalysis("a1"), verifyRed("12"))
+		r.until(r.taskIn("a1", model.TaskPaused))
+		r.addTask(model.Task{ID: "a2", Title: "paused before", OwnerTask: true, State: model.TaskPaused})
+		r.tx(func(ctx context.Context, tx *store.Tx) error {
+			return tx.AddSuspectWait(ctx, projAlpha, suspectPath, "a2")
+		})
+		r.nudgedOnce("a3")
 		for _, id := range []model.TaskID{"a1", "a2"} {
-			run := r.startPR(id, "")
-			r.report(run, verifyRed("12"))
-			r.nudgedWith(run, 1)
-			runs = append(runs, run)
-		}
-		for i, id := range []model.TaskID{"a1", "a2"} {
-			r.until(r.runIn(runs[i].ID, model.RunWorking))
-			r.report(runs[i], verifyRed("12"))
-			r.until(r.taskIn(id, model.TaskPaused))
 			if got := r.events(id, model.EventSuspectWait); !slices.Equal(got, []string{suspectPath}) {
 				t.Errorf("suspect_wait events of %s = %q, want the test", id, got)
 			}

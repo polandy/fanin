@@ -92,7 +92,7 @@
         "shared_red_min_prs": {"description": "this many open PRs red on the same red cause (checks, kind and failing tests) while the base is green open one branches-scoped ci hold and one fix task; the PRs park on it; 0 turns it off (FX-3)", "type": "integer", "minimum": 0, "default": 2},
         "fix_lane_slots": {"description": "a project runs at most this many fix-lane tasks at once, past max_parallel; a parked one frees its slot and an expedite beyond it waits in lane order (CH-19)", "type": "integer", "minimum": 1, "default": 2},
         "serial": {"description": "one task at a time through its merge: a task with an open PR or a live run (asking, parked, gating, in a fix round) holds the project until it merges, is canceled or released; only its own continuation, a plan task and the fix lane start beside it (CH-58)", "type": "boolean", "default": false},
-        "serial_parallel": {"description": "with serial true, disjoint lets a task whose allowed_paths share no path with any task holding the project (live run or open PR) take a further slot, up to max_parallel holders; a task without allowed_paths never counts as disjoint; lanes lets one task per lane of lanes hold the project (CH-64); off keeps one task at a time (CH-60)", "enum": ["off", "disjoint", "lanes"], "default": "off"},
+        "serial_parallel": {"description": "with serial true, disjoint lets a task whose allowed_paths share no path with any task holding the project (live run or open PR) take a further slot, up to max_parallel holders; a task without allowed_paths never counts as disjoint; lanes lets one task per lane of lanes hold the project (CH-64); optimistic lets any task take a further slot, whatever its allowed_paths, up to max_parallel holders, and needs max_parallel 2 or more (CH-91, CH-94); off keeps one task at a time (CH-60)", "enum": ["off", "disjoint", "lanes", "optimistic"], "default": "off"},
         "lanes": {
           "description": "with serial_parallel lanes, the lanes of the project: one task per lane holds it at a time; a task belongs to the first lane whose paths cover its allowed_paths outside docs/**, cmd/**/testdata/** and quality/**, else to the one lane without paths, the default lane; max_parallel equals the lane count (CH-64, CH-65, CH-67)",
           "type": "array",
@@ -108,9 +108,20 @@
         },
         "return_slots": {"description": "slots past max_parallel that only a gate return (a fix, review, conflict or regate nudge of a gating task) may use; new work never takes them; size it from return_slot_wait_p50/p85 (CH-54)", "type": "integer", "minimum": 0, "default": 0},
         "loop_stall_after": {"description": "a project with ready tasks, no worker and no event for this long logs why each task was skipped and opens one owner question (WD-13)", "$ref": "#/$defs/duration", "default": "30m"},
-        "default_allowed_paths": {"description": "allowed_paths of an owner task added without --allow; an explicit --allow replaces it, never merges; without it the task only draws the no_allowed_paths warning (IN-22, IN-23)", "type": "array", "uniqueItems": true, "maxItems": 50, "items": {"type": "string", "minLength": 1}},
+        "default_allowed_paths": {"description": "allowed_paths of an owner task added without --allow; an explicit --allow replaces it, never merges; without it the task has the no_allowed_paths finding (IN-22, IN-23)", "type": "array", "uniqueItems": true, "maxItems": 50, "items": {"type": "string", "minLength": 1}},
         "scope_shared_paths": {"description": "exact repo files (ratchet files such as an open-scenario list or a quality baseline) any task may change without owning them, only in the tightening direction; a loosening stays outside the task's scope and goes to the owner (SC-34, SC-35)", "type": "array", "uniqueItems": true, "maxItems": 20, "items": {"type": "string", "minLength": 1}},
-        "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds or past 10 such files per task (SC-4, SC-5)", "type": "boolean", "default": true},
+        "scope_companions": {
+          "description": "exact files matching allow that fanind adds to a task whose allowed_paths hold a file matching when, also while another started task holds them; an allow that can reach a workflow, CI guard, protected, quality.guard_paths or gate.owner_paths_file path is an error (SC-37)",
+          "type": "array", "uniqueItems": true, "maxItems": 20,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["when", "allow"],
+            "properties": {
+              "when": {"description": "glob of the task's own files, in allowed_paths syntax", "type": "string", "minLength": 1},
+              "allow": {"description": "glob of the companion files, in allowed_paths syntax", "type": "string", "minLength": 1}
+            }
+          }
+        },
+        "scope_auto_widen": {"description": "fanind adds exact files outside a task's allowed_paths on its own, logs a decision and asks the owner only for a glob, a guard path, a workflow file, a file another open task holds that is no companion or past 10 such files per fix round (SC-4, SC-5, SC-37, SC-39)", "type": "boolean", "default": true},
         "auto_answer": {"description": "fanind answers a routine stuck question (resume, retry gate) with its own recommendation once auto_answer_grace has passed; never a cancel, release, mark done, high-priority or high-impact task (OA-23, OA-25)", "type": "boolean", "default": true},
         "auto_answer_grace": {"description": "how long a routine stuck question waits for the owner before fanind answers it (OA-23)", "$ref": "#/$defs/duration", "default": "5m"},
         "stop_requires_base": {"description": "a run with an open PR may not stop behind the base: always refuses every behind branch, overlap only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (GD-9)", "enum": ["always", "overlap"], "default": "overlap"},
@@ -199,7 +210,7 @@
           "additionalProperties": false,
           "properties": {
             "min_text_chars": {"description": "a task text shorter than this draws a warning; 0 turns the length check off", "type": "integer", "minimum": 0, "default": 600},
-            "strict": {"description": "any finding refuses the task with the list instead of queueing it with warnings", "type": "boolean", "default": false}
+            "strict": {"description": "a task with findings is refused even when the caller accepts warnings", "type": "boolean", "default": false}
           }
         },
         "budgets": {

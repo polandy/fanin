@@ -15,7 +15,7 @@ The start splash is [web-splash](web-splash.md) (UI-R25); the terminal client is
 
 ## Views
 
-The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts (Hosts only when the snapshot has hosts), and "Needs you (n)" replaces the inbox. The phone starts on `#now` with up to four tabs (Now with the one owner counter, Projects, Queue, Hosts; Hosts only when the snapshot has hosts), each with an icon and 13 px text, at least 44 px high and 64 px wide, label on one line. There is no Decisions nav link, tab or badge anywhere (UI-R19): the decisions log is the item "Decisions log" of the header "⋯" menu (a link beside "New task" on the desktop, an item of the menu on a phone). `#inbox` and `#board` are removed: they redirect to the start page of the device, as do `#now` on the desktop and `#pipeline` on a phone (`#projects`). The views are chosen by the URL hash; the task page is the link target for a task. *Target ([D27](#navigation-links-and-owner-decisions-of-2026-12-20-approved-not-built)): tabs Now, Projects, Queue, Stats; Decisions, Hosts, Learning and Settings in the header "⋯" menu; Decisions without a count badge (D31).*
+The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts (Hosts only when the snapshot has hosts), and "Needs you (n)" replaces the inbox. The phone starts on `#now` with up to four tabs (Now with the one owner counter, Projects, Queue, Hosts; Hosts only when the snapshot has hosts), each with an icon and 13 px text, at least 44 px high and 64 px wide, label on one line. There is no Decisions nav link, tab or badge anywhere (UI-R19): the decisions log is the item "Decisions log" of the header "⋯" menu (a link beside "New task" on the desktop, an item of the menu on a phone). `#inbox` and `#board` are removed: they redirect to the start page of the device, as do `#now` on the desktop and `#pipeline` on a phone (`#projects`). The views are chosen by the URL hash; the task page is the link target for a task. *Target ([D38](#target-inbox-work-report-ask-approved-2026-12-22-not-built)): the start page is `#inbox` on every device; the tabs and the header nav are Inbox, Work, Report, Ask; the gear opens System; there is no "⋯" menu.*
 
 **One owner view (UI-R13).** `needsItems(snapshot)` (`pipeline-review.js`) is the one function for what needs the owner: it feeds the counter, the card order of Now and the review pass. The daemon decides per task (`task.stage`, `task.attention` with kind, reason and owner) and per project (`slots_used`, `slots_note`); rules live in `internal/api/attention.go` and the browser only draws. `actions.js` has one function per owner action (request, confirmation, message), used by every view. The drawer's stage bar (U7) derives the stage from the last run and shows pause or failure as its own warning marker.
 
@@ -25,34 +25,34 @@ The desktop starts on `#pipeline`; its nav has Pipeline, Queue, Stats and Hosts 
 
 **Compact verify text view (VF-54, VF-55).** The repo has no TUI, so `fanin verify status [project]` and `fanin verify show <task>` print the verify views as text, from `GET /api/v1/projects/{p}/verify`, its per-feature `history?limit=6` and `GET /api/v1/tasks/{id}/verify` through `internal/api/client`. `internal/render` (`VerifyStatus`, `VerifyShow`, `Strip`, `Age`) formats them from the wire types alone, so the TUI will reuse this data and these functions. `--json` prints the wire types (`status` adds a `history` map keyed by feature).
 
-**Insight strip (UI-R19).** Above the desktop pipeline (from 1100 px; not on the phone or tablet) a one-row strip summarises the day: "n need you" (opens the review), "n being fixed" and "n running" (each selects the first such task, opening its fold first), "n merged today" (the last five titles as its title) and "PR limit: <project> a/m" for each project at its `max_active_prs` (at most three, then "+N more"; scrolls to the lane). `insight.js` counts with `nowGroups` of `now.js`, the function behind the phone's Now tiles, so both show the same numbers. Tones are the state tokens (owner, running, done, warn) with a text label; a zero item stays, muted. *Target (D30): "PR limit" in the warn tone; no Learning item.* On a narrow desktop the labels of zero items go first, then the PR limit items fold into "PR limit: n projects". The strip sits outside the canvas, is in the tab order before the nodes, and keeps keyboard focus across a live re-render.
+**Insight strip (UI-R19).** Above the desktop pipeline (from 1100 px; not on the phone or tablet) a one-row strip summarises the day: "n need you" (opens the review), "n being fixed" and "n running" (each selects the first such task, opening its fold first), "n merged today" (the last five titles as its title) and "PR limit: <project> a/m" for each project at its `max_active_prs` (at most three, then "+N more"; scrolls to the lane). `insight.js` counts with `nowGroups` of `now.js`, the function behind the phone's Now tiles, so both show the same numbers. Tones are the state tokens (owner, running, done, warn) with a text label; a zero item stays, muted. *Target (D38): the strip goes with the pipeline; the Inbox shows four glance numbers.* On a narrow desktop the labels of zero items go first, then the PR limit items fold into "PR limit: n projects". The strip sits outside the canvas, is in the tab order before the nodes, and keeps keyboard focus across a live re-render.
 
 | Hash | View |
 |---|---|
-| `#needs` | The review pass (UI-R13b), a page like Hosts: the shared header with the nav link "Needs you" (count badge) active, the "n of m" counter with prev/next, a progress bar and one `.card` per item, in the main container width. Desktop actions follow the card; on the phone (tab "Now" stays active) a sticky action bar sits above the tab bar. Esc or leaving by any link ends the pass. Empty: one muted line. |
-| `#now` (phone and tablet default) | The phone start page, ordered by state, not by project (UI-R13): tiles at the top that jump to their section, then **Needs you** (the review queue: questions, ready for go, pending go and cancel confirmations ([UI-R42](#pending-confirmations-scenarios-ui-r42)), failed runs, dead waits, holds, projects with an automatic pause or a passed `resume_at` (an owner pause shows as paused only); each a row that opens the detail, a "Review all" link opens the review pass), **Running** (stage running; project, state, duration), **Gate & merge** (stages gating and merging without an attention; the pill word of the gate phase, duration), **Being fixed** (hold, paused, failed, waiting without progress: every task whose `attention` is not the owner's), **Today** (UI-R20, above Projects: the merged-today count of `nowGroups` with the label "merged today", the median cycle time and the tokens with their USD equivalent from `GET /api/v1/stats/summary?range=today`, and the link "All stats" to `#stats`), **Queued** (the counter of UI-R41: the next task to start, the oldest queued one without a wait, as a row with "n more queued", then the link "Open the Queue (n)" to `#queue`), **Done** (`snapshot.merged_today`, folded to the newest `NOW_MERGED_SHOWN` = 5 by `merged_at`; more than five add a `now-more` button "Show all N" / "Show newest 5" with `aria-expanded`, 44 px high and full width in the phone layout (1099 px and below); the choice lives in a module variable for the page session, so a live re-render keeps it; the tile keeps the full count) and **Projects** (a link to `#projects`). The tiles count Needs you, Running, Gate & merge, Being fixed, Queued and Done, three per row. An empty section shows one line ("Nothing needs you"). State is colour plus word: amber waits for you, blue running, violet gate, amber being fixed (a worker or the daemon handles it), green done, grey waiting; the project colour is a narrow bar beside the name (derived colours are distinct while the palette suffices: configured ones first, then projects in name order take their hashed colour or the next free one, so adding a project may recolour projects that sort after it). From 700 to 1099 px (`SPLIT_MIN_W` to `PHONE_MAX_W`, UI-R18) Now is the left column at 360 px and the task page the right one: the selected task, else the first Needs-you item with a task, else the line "Nothing needs you. Pick a task on the left."; a Needs-you row with a task selects it there instead of opening the review, and the tab bar stays with Now active (Projects and Hosts fill both columns). From 1100 px the pipeline is the default. |
-| `#projects` | The phone project cards of `#pipeline`, an [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R51): every card starts closed; an open card shows its banners, actions and the rows that need the owner or are being fixed, then the lists Running, In gate, Waiting and Done as level-2 sections. `#projects?open=<project>&section=<running|gate|waiting|done>` opens that card and list. The approved redesign is specified, not built: [Projects view redesign](#projects-view-redesign-specified-not-built). |
-| `#decisions` | The read-only **Decisions log** (UI-R17, [Worker decisions](#worker-decisions-get-apiv1decisions-and-the-task-read)): the title "Decisions log" without a count, the line "What workers decided, as written into the specs. Read-only: to overturn one, open its task.", the filter groups Project (All and each project) and State (All, confirmed, pending, void, overturned) as wrapping `aria-pressed` buttons, a Search field (question, choice, task id), a `role="status"` line "n of N decisions · newest first", then one row per decision and "Show more". `#decisions?project=<name>` opens it filtered to a project. |
-| `#pipeline` | A flow board (UI-R41): the columns Queued rail (184 px, `QUEUED_RAIL_W`), Running and Gate & merge (one fraction each of the rest) and Done rail (152 px, `DONE_RAIL_W`), the column head sticky under the page header with each column's count; one lane per project (UI-12, UI-13) with its head, a Needs-you band (amber, "Needs you n", the owner-stage cards side by side) when a task waits for the owner, then one row of the four columns; the Queued rail card holds the count, the next task (a link that selects it), the `queuedWhy` reason line, the backlog count and "Open in Queue →" to the project's Queue view (UI-R23); the Done rail card the count, the newest done title, the last merge time and "Merged →" to `#stats/merged?range=24h&project=<p>`; a centre column without a task in a lane says "Nothing running." or "Nothing at the gate."; cards stack in chain order (upstream first) and wrap their title to three lines (rail titles four), never cut. The page scrolls; nothing scrolls sideways. Lane head: slot use (`slots_used` of `max_parallel`, minus the running fix-lane tasks, which follow as "· n fix" (UI-28); over capacity it is drawn in the warning colour with the `slots_note` as tooltip, D9), the PR capacity chip `PRs <active_prs>/<max_active_prs>` (plus `· N parked`; warn border and text with the title "PR limit reached: queued tasks wait until a PR merges" when full; absent when `max_active_prs` is 0; UI-R15), host, worker kind, merge lock, holds and pause as chips; a card per running, gating, merging or owner-stage task that shows it in the inspector (UI-14); a gating card's pill is the daemon's gate phase word and its sub line the short reason (`gateBrief`), a gating task without a gate object reads "gate state unknown" (design concept D21); cards carry no action button (UI-R22), the owner answers a question in the inspector's Now box with the confirmation flow (UI-R07, TV-10/11); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks (red ring and count badge only for a task in the owner stage; a task whose attention is not the owner's, such as a red gate in a fix round, is a watch item: warn border, no ring, "blocks n" in the sub line, and on a phone the counter and chain marker read "n being fixed" / "being fixed" in the warn colour); finished tasks counted in the Done rail. From 1100 px the inspector is a permanent column of the page grid beside the board (360 px, 400 px from 1200 px; `html.inspector` makes `.workspace`, which holds `main` and the dialog, a grid `minmax(0, 1fr) var(--insp-w)`, and the dialog sticks under the header with its own scroll). Without a selection it lists Needs you (a row selects the task, or opens the review item without one), Moving now (running, gating and merging tasks) and Merged today (links to the task page); selecting swaps its content only, so the board keeps its column widths; selecting scrolls an off-screen card into view, closing (button or Esc) empties it and restores the page scroll. Its Now box explains the state and sends the owner actions: answer (with `question_id` and `revision`), go, hold lift and cancel (each through the one confirmation; go and cancel answer the pending card of UI-R42) and task resume. "Needs you (n)" in the header nav opens the review mode (UI-15, UI-R13b): a routed page (`#needs`) that walks the triage queue (questions, ready for go, pending confirmations, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, progress as text and dots (no buttons), an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch, not from the screen edge). The header is sticky and the drawer sits below it. The age in the state (UI-R27): a relative time (`3h`) with the absolute time as `title`, after ` · ` in a node's sub line in the detail of a Running, Gate & merge and Being fixed row on Now, and as `In this state since` in the Now box; past `project_info[].state_budgets[state]` it reads `over 3h` in the warn colour and the node gets no red and no ring. Chain, runs, task facts and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. The column of a task is the daemon's `task.stage`; the browser applies no state rule. Rule: `attention.owner` (except `go`) decides the owner stage, whatever the task's state, so a queued task with an open question sits in Needs you with the pill "asks you" and its question as the sub line, and a PR waiting for the go stays in Gate & merge (*target, D28: it joins the lane's Needs-you band*). A gating task with a red verdict names its cause (UI-R13): the daemon sorts the verdict summary into `attention.kind` `review_open` ("review: not ready", "no review for head", "review has no verdict"; pill "review open", gating colour), `conflict` ("CONFLICTING"; pill "conflict", warn colour) `ci_red` (summary has "failed: "; pill "CI red", failed colour) or `gate_red` (any other red; pill "gate red", failed colour), all stuck without an owner action; the pill states are `reviewing`, `conflict`, `fixing` and `gatered`, the one label table is `Pipeline.RED_KINDS`, and the pill never carries a commit hash. The drawer's and task page's Now sentence is `attention.reason`. On a phone a queued task with an owner attention is listed above the lists of its open card. At 1099 px and below (UI-16) the graph is replaced by one collapsible card per project (most urgent first, all closed at first, UI-R51) with summary counts, rows grouped as chain rails and singles (a row is no button; its one button on the right opens the detail), the task page (`#task/<id>`, UI-R10) in place of the drawer, and a fixed tab bar (Now, Projects, Queue, Decisions, Hosts) in place of the header nav; touch targets are at least 44 px; an open card lists the owner-bound and being-fixed tasks and the lists Running, In gate, Waiting (queued and backlog: each chain as one row, the first five single tasks, then "n more · Open in Queue →") and Done, one list open at a time. Task links work as `#task/<id>` and `#/task/<id>` (UI-17). Density (UI-R12): the queued tasks of a lane are the Queued rail's count; its reason line (`fold-why`, `queuedWhy` in `pipeline.js`, also the phone's fold line) counts the hidden tasks by `waiting.kind` (`active_pr` "wait on PR limit", `predecessor` "in chains", other kinds with spaces, no waiting "ready"), largest first, at most three groups with the smallest summed as "other", then, when a wait has a `waiting.wait_kind` (BR-9), the two counts after a bar: "| 3 planned · 2 stuck" (UI-27: `planned` ends by itself, `stuck` has nothing that drives it; `waitCounts`); the phone card and the Now page project row show the same "PRs n/m" after the slots label; a lane of a project without open work collapses into one compact row (name, last merge, show); a project with nothing at all (no open task, no done count, no merge) has no lane: `layout()` returns its name in `idle` (snapshot order) and the desktop graph draws one row `.idle-projects` (`COMPACT_H` = 32 px, 12 px, muted) after the last lane, "Idle:" and a chip per project with its colour dot and the title "0 of N slots" when `max_parallel` is set, the Projects tab on a phone one 13 px line "Idle: a, b, c" after the cards; no row when every project has a lane, and a project that gets work leaves the row on that render (`scripts/render/idle.test.js`); the expanded compact lanes are remembered in `localStorage`. The board is not zoomed (UI-R14b) and fits the page width, and node text is 12 px. On a phone a chain folds into one row "Chain · n tasks · next: <title>" (a tap lists its members, remembered per project), the summary counts running and in gate apart, slots read "n of m slots" or "slots full" (running fix-lane tasks are counted apart: "1 of 1 slots · 1 fix", UI-28), and a row shows the waiting reason (UI-R15). |
-| `#stats`, `#stats/<measure>` | The Stats view (UI-R20) and the drill-down of one measure (UI-R21), see "Stats" below. A top-level nav entry on the desktop; on the phone and tablet there is no tab: the Today section of Now links to it and the page carries a "← Now" back link. *Target (D27): a tab on phone and tablet, no back link.* |
+| `#needs` | The review pass (UI-R13b), a page like Hosts: the shared header with the nav link "Needs you" (count badge) active, the "n of m" counter with prev/next, a progress bar and one `.card` per item, in the main container width. Desktop actions follow the card; on the phone (tab "Now" stays active) a sticky action bar sits above the tab bar. Esc or leaving by any link ends the pass. Empty: one muted line. *Target (D38): gone; `#needs` redirects to `#inbox`.* |
+| `#now` (phone and tablet default) | The phone start page, ordered by state, not by project (UI-R13): tiles at the top that jump to their section, then **Needs you** (the review queue: questions, ready for go, pending go and cancel confirmations ([UI-R42](#pending-confirmations-scenarios-ui-r42)), failed runs, dead waits, holds, projects with an automatic pause or a passed `resume_at` (an owner pause shows as paused only); each a row that opens the detail, a "Review all" link opens the review pass), **Running** (stage running; project, state, duration), **Gate & merge** (stages gating and merging without an attention; the pill word of the gate phase, duration), **Being fixed** (hold, paused, failed, waiting without progress: every task whose `attention` is not the owner's), **Today** (UI-R20, above Projects: the merged-today count of `nowGroups` with the label "merged today", the median cycle time and the tokens with their USD equivalent from `GET /api/v1/stats/summary?range=today`, and the link "All stats" to `#stats`), **Queued** (the counter of UI-R41: the next task to start, the oldest queued one without a wait, as a row with "n more queued", then the link "Open the Queue (n)" to `#queue`), **Done** (`snapshot.merged_today`, folded to the newest `NOW_MERGED_SHOWN` = 5 by `merged_at`; more than five add a `now-more` button "Show all N" / "Show newest 5" with `aria-expanded`, 44 px high and full width in the phone layout (1099 px and below); the choice lives in a module variable for the page session, so a live re-render keeps it; the tile keeps the full count) and **Projects** (a link to `#projects`). The tiles count Needs you, Running, Gate & merge, Being fixed, Queued and Done, three per row. An empty section shows one line ("Nothing needs you"). State is colour plus word: amber waits for you, blue running, violet gate, amber being fixed (a worker or the daemon handles it), green done, grey waiting; the project colour is a narrow bar beside the name (derived colours are distinct while the palette suffices: configured ones first, then projects in name order take their hashed colour or the next free one, so adding a project may recolour projects that sort after it). From 700 to 1099 px (`SPLIT_MIN_W` to `PHONE_MAX_W`, UI-R18) Now is the left column at 360 px and the task page the right one: the selected task, else the first Needs-you item with a task, else the line "Nothing needs you. Pick a task on the left."; a Needs-you row with a task selects it there instead of opening the review, and the tab bar stays with Now active (Projects and Hosts fill both columns). From 1100 px the pipeline is the default. *Target (D38): gone; the Inbox is the start page on every device and the split layout is not built.* |
+| `#projects` | The phone project cards of `#pipeline`, an [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R51): every card starts closed; an open card shows its banners, actions and the rows that need the owner or are being fixed, then the lists Running, In gate, Waiting and Done as level-2 sections. `#projects?open=<project>&section=<running|gate|waiting|done>` opens that card and list. *Target (D38): gone; `#projects` redirects to `#work`.* |
+| `#decisions` | The read-only **Decisions log** (UI-R17, [Worker decisions](#worker-decisions-get-apiv1decisions-and-the-task-read)): the title "Decisions log" without a count, the line "What workers decided, as written into the specs. Read-only: to overturn one, open its task.", the filter groups Project (All and each project) and State (All, confirmed, pending, void, overturned) as wrapping `aria-pressed` buttons, a Search field (question, choice, task id), a `role="status"` line "n of N decisions · newest first", then one row per decision and "Show more". `#decisions?project=<name>` opens it filtered to a project. *Target (D38): the log is `#report/log`.* |
+| `#pipeline` | A flow board (UI-R41): the columns Queued rail (184 px, `QUEUED_RAIL_W`), Running and Gate & merge (one fraction each of the rest) and Done rail (152 px, `DONE_RAIL_W`), the column head sticky under the page header with each column's count; one lane per project (UI-12, UI-13) with its head, a Needs-you band (amber, "Needs you n", the owner-stage cards side by side) when a task waits for the owner, then one row of the four columns; the Queued rail card holds the count, the next task (a link that selects it), the `queuedWhy` reason line, the backlog count and "Open in Queue →" to the project's Queue view (UI-R23); the Done rail card the count, the newest done title, the last merge time and "Merged →" to `#stats/merged?range=24h&project=<p>`; a centre column without a task in a lane says "Nothing running." or "Nothing at the gate."; cards stack in chain order (upstream first) and wrap their title to three lines (rail titles four), never cut. The page scrolls; nothing scrolls sideways. Lane head: slot use (`slots_used` of `max_parallel`, minus the running fix-lane tasks, which follow as "· n fix" (UI-28); over capacity it is drawn in the warning colour with the `slots_note` as tooltip, D9), the PR capacity chip `PRs <active_prs>/<max_active_prs>` (plus `· N parked`; warn border and text with the title "PR limit reached: queued tasks wait until a PR merges" when full; absent when `max_active_prs` is 0; UI-R15), host, worker kind, merge lock, holds and pause as chips; a card per running, gating, merging or owner-stage task that shows it in the inspector (UI-14); a gating card's pill is the daemon's gate phase word and its sub line the short reason (`gateBrief`), a gating task without a gate object reads "gate state unknown" (design concept D21); cards carry no action button (UI-R22), the owner answers a question in the inspector's Now box with the confirmation flow (UI-R07, TV-10/11); chains ordered by stage with `after` edges drawn from the waiting task to its dependency (red: the dependency is stuck, dashed: it failed or was canceled) and a count of the open tasks a stuck task blocks (red ring and count badge only for a task in the owner stage; a task whose attention is not the owner's, such as a red gate in a fix round, is a watch item: warn border, no ring, "blocks n" in the sub line, and on a phone the counter and chain marker read "n being fixed" / "being fixed" in the warn colour); finished tasks counted in the Done rail. From 1100 px the inspector is a permanent column of the page grid beside the board (360 px, 400 px from 1200 px; `html.inspector` makes `.workspace`, which holds `main` and the dialog, a grid `minmax(0, 1fr) var(--insp-w)`, and the dialog sticks under the header with its own scroll). Without a selection it lists Needs you (a row selects the task, or opens the review item without one), Moving now (running, gating and merging tasks) and Merged today (links to the task page); selecting swaps its content only, so the board keeps its column widths; selecting scrolls an off-screen card into view, closing (button or Esc) empties it and restores the page scroll. Its Now box explains the state and sends the owner actions: answer (with `question_id` and `revision`), go, hold lift and cancel (each through the one confirmation; go and cancel answer the pending card of UI-R42) and task resume. "Needs you (n)" in the header nav opens the review mode (UI-15, UI-R13b): a routed page (`#needs`) that walks the triage queue (questions, ready for go, pending confirmations, failed runs, dead waits, holds, paused projects) one item at a time with the drawer's Now box, auto-advance after an action, Later, progress as text and dots (no buttons), an end state and the keys `j` `k` `1`-`9` `g` `l` `o` `Esc` (swipe on touch, not from the screen edge). The header is sticky and the drawer sits below it. The age in the state (UI-R27): a relative time (`3h`) with the absolute time as `title`, after ` · ` in a node's sub line in the detail of a Running, Gate & merge and Being fixed row on Now, and as `In this state since` in the Now box; past `project_info[].state_budgets[state]` it reads `over 3h` in the warn colour and the node gets no red and no ring. Chain, runs, task facts and focus follow the [mockup](../mockups/pipeline/concept.md). Done tasks come from `board.done.newest`, so they carry no edges. The column of a task is the daemon's `task.stage`; the browser applies no state rule. Rule: `attention.owner` (except `go`) decides the owner stage, whatever the task's state, so a queued task with an open question sits in Needs you with the pill "asks you" and its question as the sub line, and a PR waiting for the go stays in Gate & merge (*target, D28: it joins the lane's Needs-you band*). A gating task with a red verdict names its cause (UI-R13): the daemon sorts the verdict summary into `attention.kind` `review_open` ("review: not ready", "no review for head", "review has no verdict"; pill "review open", gating colour), `conflict` ("CONFLICTING"; pill "conflict", warn colour) `ci_red` (summary has "failed: "; pill "CI red", failed colour) or `gate_red` (any other red; pill "gate red", failed colour), all stuck without an owner action; the pill states are `reviewing`, `conflict`, `fixing` and `gatered`, the one label table is `Pipeline.RED_KINDS`, and the pill never carries a commit hash. The drawer's and task page's Now sentence is `attention.reason`. On a phone a queued task with an owner attention is listed above the lists of its open card. At 1099 px and below (UI-16) the graph is replaced by one collapsible card per project (most urgent first, all closed at first, UI-R51) with summary counts, rows grouped as chain rails and singles (a row is no button; its one button on the right opens the detail), the task page (`#task/<id>`, UI-R10) in place of the drawer, and a fixed tab bar (Now, Projects, Queue, Decisions, Hosts) in place of the header nav; touch targets are at least 44 px; an open card lists the owner-bound and being-fixed tasks and the lists Running, In gate, Waiting (queued and backlog: each chain as one row, the first five single tasks, then "n more · Open in Queue →") and Done, one list open at a time. Task links work as `#task/<id>` and `#/task/<id>` (UI-17). Density (UI-R12): the queued tasks of a lane are the Queued rail's count; its reason line (`fold-why`, `queuedWhy` in `pipeline.js`, also the phone's fold line) counts the hidden tasks by `waiting.kind` (`active_pr` "wait on PR limit", `predecessor` "in chains", other kinds with spaces, no waiting "ready"), largest first, at most three groups with the smallest summed as "other", then, when a wait has a `waiting.wait_kind` (BR-9), the two counts after a bar: "| 3 planned · 2 stuck" (UI-27: `planned` ends by itself, `stuck` has nothing that drives it; `waitCounts`); the phone card and the Now page project row show the same "PRs n/m" after the slots label; a lane of a project without open work collapses into one compact row (name, last merge, show); a project with nothing at all (no open task, no done count, no merge) has no lane: `layout()` returns its name in `idle` (snapshot order) and the desktop graph draws one row `.idle-projects` (`COMPACT_H` = 32 px, 12 px, muted) after the last lane, "Idle:" and a chip per project with its colour dot and the title "0 of N slots" when `max_parallel` is set, the Projects tab on a phone one 13 px line "Idle: a, b, c" after the cards; no row when every project has a lane, and a project that gets work leaves the row on that render (`scripts/render/idle.test.js`); the expanded compact lanes are remembered in `localStorage`. The board is not zoomed (UI-R14b) and fits the page width, and node text is 12 px. On a phone a chain folds into one row "Chain · n tasks · next: <title>" (a tap lists its members, remembered per project), the summary counts running and in gate apart, slots read "n of m slots" or "slots full" (running fix-lane tasks are counted apart: "1 of 1 slots · 1 fix", UI-28), and a row shows the waiting reason (UI-R15). *Target (D38): gone; the board of `#work` takes its place, without drawn dependency edges and without the inspector.* |
+| `#stats`, `#stats/<measure>` | The Stats view (UI-R20) and the drill-down of one measure (UI-R21), see "Stats" below. A top-level nav entry on the desktop; on the phone and tablet there is no tab: the Today section of Now links to it and the page carries a "← Now" back link. *Target (D38): a detail page of Report (`#report/numbers` links to it), with the up link "‹ Report" and no nav entry.* |
 | `#verify/<project>` | The verify view of a project (VU-23, VU-24): KPIs, the feature tree from `GET /api/v1/projects/{p}/verify` (folds remembered per page session), the coverage gaps and a skill_broken banner; an unconfigured project shows its empty state, an unknown one the API's message. Read-only: no command buttons. Reached from the verify chip on the board's project lane (VU-22, `snap.board[].verify`). It reads again when `snapshot.last_seq` changes (VU-29). |
 | `#verify/<project>/<feature>` | The history of one feature (VU-27, VU-28): a strip of runs (oldest left, regression outlined) and a run table, newest first, linking to `#task/<id>`. |
 | `#formal/<project>` | The Formal panel of a project (FV-14): one card per property from `GET /api/v1/projects/{p}/formal` with its statement, harm, tool and version, bounds, covered files and functions, sync commit, the latest outcome as a pill linking to its run, and a badge `stale` (the model no longer matches the code) or `current`; a property no run has checked says "never checked". Reached from the `formal` chip on the desktop lane head. Read-only. |
 | `#formal-run/<run>` | One run's formal results from `GET /api/v1/runs/{id}/formal` (FV-15, FV-16): per area the outcome, tool, bounds, sync and head, the counterexample as a numbered step list and, when a state graph is stored, a state chart as inline SVG (`formalgraph.js` lays it out in columns by distance from the first state, no library). A graph above `FORMAL_NODE_CAP` = 40 states is cut to the first 40 and the edges between them, with the note "Truncated: showing the first 40 of N states". Every text is set as text. `formal.js`, `formalgraph.js` and `formal.css` hold it; `scripts/render/formal.test.js` checks it in a browser. |
-| `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. |
-| `#hosts` | One card per host (ST-3), see below. |
-| `#deploy` | The read-only [Deploy status](#deploy-status-scenario-ui-r59) view; a link "Deploy status" in the ⋯ menu, no nav entry and no tab. |
+| `#queue`, `#queue?project=&state=&priority=` | The Queue view (UI-R30), see "Queue view" below: per project what runs and what fanind picks next, in its order. A nav entry after Pipeline on the desktop, a tab on the phone and tablet. *Target (D38): the view is `#work/next`.* |
+| `#hosts` | One card per host (ST-3), see below. *Target (D38): `#system/hosts`.* |
+| `#deploy` | The read-only [Deploy status](#deploy-status-scenario-ui-r59) view; a link "Deploy status" in the ⋯ menu, no nav entry and no tab. *Target (D38): `#system/deploy`.* |
 | `#task/<id>` | Target layout: [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) (TV-1 to TV-18). Today: one task, read through `GET /api/v1/tasks/{id}` (UI-R10), so a done task shows its PR, runs and history and an unknown id says "unknown task id". Head (state pill, project, id, PR chip and PR state, whole title, shape, model, branch, PR link, head SHA; a fix task of a red base adds `fixes red main after #<n>`, UI-30), stage bar, Now box (run time, context, tokens, last sign of life, "Waiting behind this", the actions, an open question answered in place), then the sections as one [anchored accordion](#anchored-accordion-scenarios-ui-r51-to-ui-r53) (UI-R52), all closed at first and one open at a time, each head with its summary line: **Activity** (last five events, 24 h clock, relative time with the absolute as tooltip; reports folded into one line), **Checks and evidence** (verify block and evidence panel), **Task text** (the prompt and "Edits (n)"), **Details** (id, revision, shape, model, branch, runs; "Decisions: none" without decisions); with decisions the section **Decisions (n)** comes first (UI-R54). `#task/<id>?section=<decisions|activity|checks|text|details>` opens that section; an unknown one opens nothing. Forge links (UI-29, `forgelinks.js`): with the task read's `forge_links` the branch, the PR and `head <short sha>` of the latest verdict are links in a new tab, as are a SHA of `known_shas` (short or full) and the task's own `PR #n` inside an event detail; the text stays as it is, other hex-like words stay plain, and without `forge_links` everything stays plain text. It reads the task once, then follows `GET /api/v1/events?task=<id>&after=<last seq>`: events are appended, and a run, question or state event reads the task again (UI-R08). On a phone a row opens it and back returns to the list at its scroll position. From 700 to 1099 px it is the right column beside Now (UI-R18): selecting a row there updates the column and the route, focus moves to its heading, back returns to the previous selection. |
 
 The agents list (`#agents`) and the agent page (`#agent/<run>`) with screen, prompt box, dialogs and takeover are
 specified, not built: [agent-ui](agent-ui.md).
 
-The Settings view (`#settings`), the Digest view (`#digest`), the policy chip and the reason chips of Needs you are
-specified, not built: [autopilot](autopilot.md), views in its [concept](../mockups/autopilot/concept.md).
-
-The operator-run views (the Settings card, the run list `#operator`, the run detail `#operator/<id>` and the digest
-group) are specified, not built (approved by the owner 2026-12-21): [operator-run](operator-run.md), views in its
-[concept](../mockups/operator-run/concept.md#what-the-owner-sees).
+Specified, not built, and placed by the [target](#target-inbox-work-report-ask-approved-2026-12-22-not-built): the Settings view is `#system/settings` and the reason of a
+waiting item is the Inbox line "Why it is yours" ([autopilot](autopilot.md), views in its
+[concept](../mockups/autopilot/concept.md)); the daily digest is the block "What happened without you" of `#report`;
+a rescue (operator run) is an entry of `#report/log` and of its task, its settings a card of `#system/settings`
+([operator-run](operator-run.md), approved 2026-12-21); the bottleneck ranking is "What would make it faster" on
+`#report` and `#report/causes` ([mockup and rules](../mockups/bottlenecks/README.md), approved 2026-12-22).
 
 ### Worker decisions (`GET /api/v1/decisions` and the task read)
 
@@ -151,8 +151,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   without a header row.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
-  `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
+  `stale_facts`, `legacy_facts`, `no_capacity`, each with its count; `no_prices` and `busy_unknown` as a sentence
+  without one, SF-72) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+  A figure without a target reads "not judged", with no status dot and no coloured top border (SF-72).
 - **Cost section (UI-R48).** After the cards, from the view's `cost` ([stats](stats.md) "Cost"): three tiles, Paid
   (solid, the green tag "real spend", "$200 / month, prorated", for a set "their share of …"), API equivalent (dashed
   outline over the hatch, tag "hypothetical", "at list prices, not charged") and Value ("×4.0", "$450 not paid"); they
@@ -183,7 +185,7 @@ The stats view (`stats.js`), built on [stats](stats.md).
   1100 px the drill-down is a drawer (`role="dialog"`, labelled by its title "Cycle time p50: 40 min") over the view,
   with a scrim; the title takes focus, Escape, the scrim and the close button leave it, and focus returns to the link
   that opened it. Leaving goes back in history when a link of the page opened it, else replaces the URL with
-  `#stats?…`. At 1099 px and below it is a page of its own with "← Stats" and the same content (*target D24: the up bar "‹ Stats"*). States: loading
+  `#stats?…`. At 1099 px and below it is a page of its own with "← Stats" and the same content (*target D45: the up link "‹ Stats"*). States: loading
   (`aria-busy`), "No task contributed to this number in the range", the read error with Retry. An unknown measure
   (`#stats/bogus`) is replaced by `#stats?…`.
 - **States.** While the first read runs: skeleton cards (`.stats-loading`, `aria-busy="true"`, no shimmer with reduced
@@ -312,180 +314,14 @@ and Stats groups follow, one task each.
   open, heads and bar named), the render shots `projects-*` and `task-*` of `shoot.js` at 390x844, 360x780 and
   1194x834 in light and dark, and `projects-large-waiting` within the phone height budget.
 
-## Projects view redesign (specified, not built)
+## Projects view redesign (replaced by the target)
 
-The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. This section is the
-rule set the build is tested against; until its tasks merge, `#projects` stays as the `#pipeline` row above describes
-it. The build order is [tasks.md](../mockups/projects-view/tasks.md). No scenario ID exists yet: each build task adds
-its scenario to `docs/dev/scenarios/UI-web-ui-render.md` together with the test that cites it. Each task that replaces a rule of
-UI-16, UI-R15, UI-27 or UI-28 on the phone card changes that scenario and its test in the same PR.
-
-### The collapsed card
-
-One card per project with open work, most urgent first; every card starts collapsed. A collapsed card answers three
-questions, always in this order and at the same place:
-
-1. **What needs me?** One amber block: the label "Needs you · <kind>" (Question, Paused, and the other kinds of
-   `needsItems`; a pause the owner set on purpose is none, see "Inside the open card"), the title, and one filled button (Answer, Resume, …) that runs the action of `actions.js`. A project
-   with several owner items shows the most urgent one and "and n more", which opens the review pass. No owner item:
-   no block. Below it, one line when tasks are in a fix round: "n being fixed, no action needed: <causes>."
-2. **What runs?** Four count cells in one strip with dividers: Running, In gate, Waiting, Done. A zero stays, in a
-   lighter weight and colour, so the columns never move. Each cell is a button at least 44 px high.
-3. **Why does the rest wait?** The bottleneck: one headline and one sentence (rules below).
-
-The card head has the project colour bar, the name, a "Paused" mark, the "⋯" menu button and a down chevron. A
-project with no open task but earlier work is a short card: "No open tasks", the bottleneck, and a "New task" button
-that opens `#new` with the project preselected; it does not open. Projects that never had work stay in one line after
-the cards: "Idle, never had work: a, b".
-
-### Opening and closing
-
-- **One project is open at a time.** Opening a second one closes the first. The view keeps the open project and its
-  list for the page session, so a live re-render changes neither, nor the scroll position or the focus.
-- A tap on the project name opens the card on the first list with entries (Running, else In gate, else Waiting). A
-  tap on a count cell opens it on that list; on the open card it switches the list.
-- When a card opens or closes with its head outside the top 40 % of the viewport, the view scrolls the head to the
-  top.
-- The open card is unmistakable: its own lighter surface, an accent frame with a shadow, more distance to its
-  neighbours, and a head band in a darker tone that stays at the top while the card scrolls (`position: sticky`). The
-  app header does not stick in this view, so one bar is pinned. On the phone the band is the name row; from 900 px
-  it is the whole summary row (name, counts, bottleneck).
-- A labelled "Collapse" button with an up chevron replaces the down chevron in the head. The card ends with a footer:
-  one muted line ("Workers: 2 of 3 busy, plus the urgent-fix worker · Host: <host>") and a second button
-  "Collapse <project>". Both chevrons are the same element and render the same at every width (the mockup's footer
-  chevron is broken at desktop width).
-- The "⋯" button opens the project menu: a bottom sheet on the phone, a menu anchored under the button from 900 px.
-  Items, each with one line that says what it does: Pause project or Resume project (with its effect, "4 tasks start
-  right away"), New task, "Verification · <word of `board[].verify`>", Stats. Esc, Close and a tap outside close it
-  and return the focus to the button. Verification and Stats are reachable only here.
-
-*Replaced by the project page (D26, [owner 2026-12-20](#navigation-links-and-owner-decisions-of-2026-12-20-approved-not-built)):
-a card no longer opens in place; the name or a count cell opens `#project/<name>`, which carries the content of
-"Inside the open card" with the page header in place of the head band and Collapse buttons, and links to Queue,
-Verification and Stats beside the menu.*
-
-### Inside the open card
-
-Summary first, then one list at a time.
-
-- The count cells are the switch: `role="tablist"` with four `role="tab"` cells and one `role="tabpanel"`. The
-  selected cell has the band tone and an accent underline. The panel heading names the list and explains the term
-  once: "Running · workers on a task right now", "In gate · CI and review before the merge", "Waiting · grouped by
-  what they wait for", "Done · merged in this batch, newest first". An empty list is one muted line ("No PR is in the
-  gate.", "Nothing runs while the project is paused.").
-- **Needs you is shown once.** The collapsed block grows in place: the same block adds the full question and one
-  meta line ("fanin-749 · asked 25 min ago · 6 tasks wait on your answer"). No second "Needs you" section, and no
-  task id appears twice in an open card.
-- **Being fixed** follows the same rule: the collapsed line becomes its rows at the same place, under "Being fixed ·
-  n · workers handle it, no action needed".
-- **One row anatomy** for every row: a title, one meta line, one action. A right chevron opens the task page; a down
-  chevron unfolds in place (`aria-expanded`). The whole row is the button, at least 58 px high on the phone and 44 px
-  from 900 px. The meta line starts with the status in plain words ("Running 14 min", "CI running · 9 min in gate",
-  "Review open") and ends with the task id. No pills, no badges, no tags. Text wraps (`overflow-wrap: anywhere`);
-  nothing is cut and no reason gets an ellipsis.
-- **Waiting** has one row per cause, with the count in front: "90 · Wait for a free PR place · Next in line: <title>",
-  "64 · Wait in 3 chains · Each task starts when the one before it merges", "1 · Waits for the urgent-fix worker",
-  "6 · Wait for the project to resume". A cause unfolds in place into its tasks ("Place n in line" for the PR queue,
-  in the order of `board[].queue[].position`), five at first, then "Show all n", which lists 20 more per tap.
-  A chain row reads "<name> · n tasks" and "n wait behind “<head title>”, which <head state>" (is running, is in the
-  gate, is being fixed, asks you); it unfolds into numbered steps and "Show all n steps". The chain name is the
-  milestone title all members share, else "Starts with <head id>". Unfolded rows are indented with one rule on the
-  left; there are no boxes inside the card.
-- **Done** lists the newest four and "All n in Stats" (`#stats?project=<p>`).
-- A paused project says each thing once. `needsItems` decides the tone: an automatic pause or a passed `resume_at`
-  is a needs-you item, so the amber block says why and since when and offers Resume. A pause the owner set on purpose
-  (`pause_source` `owner`) needs nobody: the same place holds a neutral block (card surface, no owner colour, the
-  label "Paused") that says "You paused this project at 14:05, 2 hours ago." with a default Resume button; the
-  mockup draws this case amber. In both cases the bottleneck says what resuming starts.
-
-### Colour, type and targets
-
-- Every colour and size is a token of [design-concept](../design-concept.md) section 3; the view has no literal
-  colour and no literal font size. The mockup's hex and px values are not the source.
-- Neutral greys for surfaces, lines and text: `--bg`, `--card`, `--overlay`, `--line`, `--fg`, `--muted`. **One
-  accent**, `--accent` (the selected count, links, the open card's frame, focus). **Amber only for "needs you"**:
-  `--s-owner` on `--s-owner-bg`. Red, `--s-failed` as text, only for the words "CI red" and "Conflict". The project
-  colour bar stays as identity. Count numbers are not coloured.
-- **Three text sizes** inside a card, the mockup's 13, 15 and 19 px mapped to the nearest step: `--fs-sec` (meta
-  lines, labels; 13 px on the desktop, 14 on the phone), `--fs-body` (titles, sentences, buttons; 15 and 16) and
-  `--fs-title` (project name, counts; 18 and 20). `--fs-meta` and `--fs-display` are not used in a card. Hierarchy
-  comes from size and weight (400, 600, 700). A test counts the distinct `font-size` tokens in use, so it holds on
-  the phone's rem sizes too.
-- **Changes to the design concept**, made in the concept and its reference page by the task that builds each one
-  (section 4 asks for that in the same PR):
-  - New components: the **needs-you block** (owner ground, label, title, one primary button; grows in place), the
-    **count cells** (a strip of four that is a `tablist` on the open card) and the **open project card** (accent
-    frame, lighter surface, sticky head band, Collapse buttons). The two new surface tones (open card, head band)
-    become tokens with a light and a dark value.
-  - Row: on this view the state is a plain word at the start of the meta line, not a coloured word, and the whole
-    row is the button.
-  - State colour: on this view "Conflict" is `--s-failed` text, not the `paused` tone, and "being fixed" is `--warn`
-    text with "no action needed" (D32, owner 2026-12-20; the mockup and an earlier version of this rule drew it neutral).
-- One box per card, plus the needs-you block and the cell strip. Rows are divided by hairlines; all text starts on
-  the same 16 px line.
-- Every target is at least 44 px; no sideways scroll at 320 px and above.
-
-### Desktop
-
-`#projects` also renders from 1100 px and the desktop nav gets a "Projects" link after Pipeline; the pipeline stays
-the desktop start page. From 900 px of view width (a container query) the summary is one row (name, count cells,
-bottleneck, menu) and that row is the sticky head of the open card; the grown needs-you block starts the body. A row
-puts title and meta side by side in two aligned columns, so a list reads like a table. The open card shows **one
-list**, as on the phone, never two side by side.
-
-### Bottleneck sentence
-
-`project_info[].bottleneck` is built by the daemon (`internal/api/attention.go`), because the browser only draws
-(UI-R13); `fanin overview` and the TUI print the same text.
-
-| Field | Meaning |
-|---|---|
-| `kind` | `error`, `paused`, `hold`, `merge_lock`, `pr_limit`, `workers`, `other`, `empty` or `none` |
-| `head` | The headline, two to five words |
-| `text` | One or two sentences |
-| `held` | The number of open tasks this cause holds back |
-| `used`, `limit` | Only for `pr_limit` and `workers`: the numbers of "n of m" |
-
-Rules:
-
-1. **One cause per project**: the first in this order that holds at least one task: `error` (the project config is
-   unreadable), `paused`, `hold` (a project hold), `merge_lock`, `pr_limit`, `workers` (every worker is busy), `other`
-   (the `why_nothing` line). With no open task the kind is `empty`; with open tasks and nothing held it is `none`.
-2. **The sentence names three things**: the cause with its numbers, how many tasks it holds back, and what ends the
-   wait. "5 of 5 PRs are open, so 90 tasks wait for a free place. The next one starts when a PR merges."
-3. **Plain words.** "workers", never "slots"; "urgent-fix worker", never "fix lane"; "5 of 5 PRs are open", never
-   "PRs 5/5"; "wait", never "queued". No task id, no state name of the daemon, no relative time (the text would age
-   between snapshots).
-4. **Red PRs change the PR sentence.** When PRs of the limit are in a fix round or in conflict, it says so and drops
-   the promise of a merge: "4 of 4 PRs are open and 2 of them are red, so nothing merges yet. 11 tasks wait for a free
-   place."
-5. **Paused**: "Nothing starts while paused" and "6 tasks wait. Resuming starts 4 of them right away; 2 follow in a
-   chain."
-6. **Empty**: "Nothing queued" and "Queue work with “New task” or fanin task add." The card puts "Last merge <relative
-   time>." in front of it, from `project_info[].last_merged_at`; without a merge it leaves that out.
-7. **None**: "Nothing waits" and one sentence that counts what runs and what is in the gate.
-8. **Numbers agree.** `held` equals the count of the matching cause row in Waiting. Singular and plural are correct
-   ("1 task waits").
-9. **Marks.** After the headline of `pr_limit` and `workers` the card draws `limit` small squares, `used` of them
-   filled, in the neutral colour and `aria-hidden` (the sentence carries the numbers); none above a limit of 10.
-10. **Fail closed.** A cause the daemon cannot read is `error` with the cause as text, never `none` or `empty`.
-11. The sentence wraps and is never cut.
-
-### API needs
-
-| Need | Source |
-|---|---|
-| Bottleneck per project | New: `project_info[].bottleneck`, above |
-| State of a chain's head in words | New: `waiting.root_state` (`running`, `in_gate`, `being_fixed`, `asks_owner`, `paused`, `waiting`) beside `waiting.root`, so the UI writes "which asks you" without parsing `waiting.text` |
-| Last merge of a project | New: `project_info[].last_merged_at`; absent when the project never merged |
-| Clean titles | Intake fix: a stored title is the first line of the task without a "Title:" prefix; the UI repairs nothing |
-| Counts, waiting causes, "start by themselves" against stuck | Exists: `phoneBucket`, `queuedWhy`, `waitCounts`, `waiting.wait_kind` |
-| Chains and their head | Exists: `chainsOf`, `after`, `openDownstream` |
-| Chain name | Exists: the shared `milestone` of the members; no new field |
-| Place in the PR queue | Exists: `board[].queue[].position`; the waiting task checks that it matches the order in which `active_pr` waits end |
-| Resume effect ("4 tasks start") | Exists: the count behind the Resume confirmation in `actions.js` |
-| What a gating task waits on | New: `tasks[].gate`, [above](#gate-object-tasksgate) |
-| Workers, pause, host, Done fold, Verification word, question text, age | Exists: `slots_used`, `max_parallel`, `fix_lane`, `paused_since`, `resume_at`, `host`, `board[].done`, `board[].verify`, `snapshot.questions`, `state_since` |
+The owner approved the mockup [projects-view](../mockups/projects-view/README.md) on 2026-12-13. It was not built,
+and the [target of 2026-12-22](#target-inbox-work-report-ask-approved-2026-12-22-not-built) replaces it: the collapsed cards are the project cards of [Work](#work), the
+open card is the [project page](#work), and the bottleneck sentence is the [blocker sentence](#blocker-sentence).
+Three of its API needs stay and are added by the build task that first draws them: `waiting.root_state` (`running`,
+`in_gate`, `being_fixed`, `asks_owner`, `paused`, `waiting`) beside `waiting.root`, `project_info[].last_merged_at`, and
+a stored title without a "Title:" prefix.
 
 ## Queue view (SCENARIOS UI-R30, UI-R31, UI-R32, UI-R33, UI-R34, UI-R35, UI-R36)
 
@@ -508,7 +344,7 @@ empty list.
   kept per page session. With a filter or a search on, a row shows when it matches or when a waiting row under it
   matches; such a context row is dimmed (`.ctx`) and its fold opens on the matching rows. `/` focuses the search.
 - Projects without a row are left out; the project head shows `slots of max_parallel slots` and `paused`.
-- Phone and tablet (1099 px and below): a "← Now" link (*target D24/D27: none, Queue is a tab*), search full width, the filters behind a "Filters" disclosure,
+- Phone and tablet (1099 px and below): a "← Now" link (*target D38: none, the view is Work, Next*), search full width, the filters behind a "Filters" disclosure,
   Open all and Fold all side by side; rows wrap to two lines (place, title, marks; reason, fold) and every target is at
   least 44 px; no sideways scroll.
 - Entry points: the Pipeline's open queue block ends with "Open in Queue →" (top right of the block, last in Tab
@@ -559,7 +395,9 @@ along (see "Chains travel along" below), as further ops of the same batch.
 The toolbar has a checkbox **Chains travel along** (`#qv-travel`, on by default, kept for the page session). While it is
 on, every move of a ready task (Top, Up, Down, Move before, `Alt+↑/↓`, `t`, a drop) takes the waiting tasks folded under
 it along: the batch holds the task's op, then one op per chained task, `after` the previous one in fold order, so the
-chain stays right behind its head by rank. A drop into another lane gives the chained tasks the new priority too; the
+chain stays right behind its head by rank. A chained task on the other side of the fix lane's edge from its head is left
+out and keeps its place; no move crosses that edge, so Up, Down, Move before, the Queue… confirm's task list and a drop
+inside a chain offer only tasks on the same side. A drop into another lane gives the chained tasks the new priority too; the
 priority toggle (High/Normal, `p`) changes the task alone. The effect line ends "with its n chained task(s)"; Undo
 sends back the inverse batch the API answered, which puts every moved task back. Off, a move sends the task's op alone.
 
@@ -655,7 +493,8 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   field, one sentence naming what changes and **Apply** and Cancel. Priority: a select of high, normal and low, "Set q1
   from normal to low? It is picked after every high and normal task of p."; Move: Place (Top, Bottom, Before…, After…) and,
   for the last two, the other ready tasks of the project from `GET /api/v1/queue` as "id · #pick", "Move q1 after q3 of its
-  priority lane in p? It never passes the fix lane or a higher priority."; Lane: a select of the project's lanes, "Move q3
+  priority lane in p? It never passes a higher priority." (for a fix-lane task: "Move f2 before f1 of the fix
+  lane in p? Tasks outside the fix lane keep their place."); Lane: a select of the project's lanes, "Move q3
   to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
   current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
 - **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While
@@ -713,6 +552,22 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   padding); `/favicon.ico` redirects to `/ui/favicon.ico`. `viewport-fit=cover` and `env(safe-area-inset-*)` paddings on the header, main and tab bar.
   No service worker: the UI needs the daemon, so offline has nothing to show (decision E-M6).
 
+## Update banner (SCENARIOS UI-R61 to UI-R64)
+
+An open tab or installed app keeps the old script after a deploy; with no service worker (E-M6), `update.js` notices it.
+
+- **Build.** The `version` and `commit` of `GET /api/v1/health`. When that public answer has no `commit`, they come from
+  the owner route `GET /api/v1/health/detail`, read with the page's session; where there is no such route (404), the
+  public `version` stands alone. The first readable one is the page's,
+  and the footer shows it, the version alone when it has no `commit`. A build with a missing or empty `commit` or
+  `unknown` is not a build to compare; a `dev` version with a real commit is.
+- **When.** At load, then at most once a minute while the tab is visible, asked on each reconnect of the event stream
+  and on the page's one-second tick (no own timer). A hidden tab reads nothing.
+- **Banner.** A build that differs from the page's shows "**Update** A new version is available" in the notice
+  line, with **Reload** (`location.reload()`) and **Dismiss** (44 px; design concept, Update notice). Dismiss holds for
+  that build in this page; another build shows the banner again. Focus on a button of the hidden banner moves to `main`. The page never reloads by itself, so an open dialog or a half-written answer stays.
+- **Failures.** A failed or unreadable read shows nothing; the next one tries again. The footer keeps the page's build.
+
 ## Focus, dialogs and names (SCENARIOS UI-R14a)
 
 - **Drawer.** The task drawer is a `<dialog>` labelled by its title. On the desktop it is the permanent inspector of
@@ -760,6 +615,9 @@ menu's Cancel by two options in the owner card (TV-12); the menu stays for runni
 
 `confirm.js` holds the one confirmation and the one answer pattern; every view uses them.
 
+*Target ([D41](#target-inbox-work-report-ask-approved-2026-12-22-not-built)): no button sends on a second press. A merge and a cancel use the one sheet; hold Lift, Repair
+and project Pause open a sheet with their consequence; project Resume acts at once with Undo. `confirmButton` goes.*
+
 - **Confirmation.** `confirmButton(key, label, armedLabel, send)` is a button that sends on the second click only. The
   first click arms it (class `armed`, text "Confirm go · 4s", counting down each second); after `CONFIRM_MS` (4 s) it
   disarms. One button is armed at a time: arming another, opening a task, leaving review or a re-render by a refresh
@@ -782,51 +640,510 @@ menu's Cancel by two options in the owner card (TV-12); the menu stays for runni
   in the header beside "3 of 8"; the dots under it are not buttons. A swipe that starts within 30 px of the screen edge
   pages nothing.
 
+## Target: Inbox, Work, Report, Ask (approved 2026-12-22, not built)
+
+The owner approved one target for the whole web UI on 2026-12-22, with six decisions:
+[concept](../mockups/ui-target/concept.md), mockup [`index.html`](../mockups/ui-target/index.html). It replaces the
+navigation of 2026-12-20 below where the two differ and changes rules of [design-concept](../design-concept.md)
+(D38 to D47). Until a build task ships a part, the text it replaces describes the running code; each build task
+updates the replaced text to the code as built. The build order is in the
+[concept](../mockups/ui-target/concept.md#11-build-order).
+
+Requirement IDs: `UT-<n>` is a daemon requirement and moves into `docs/dev/scenarios/UT-ui-target.md` (area `UT`, one
+line in [scenarios.md](../scenarios.md)) with the PR that builds it and the Go test that cites it. `UI-T<n>` is a
+render requirement and moves into `docs/dev/scenarios/UI-web-ui-render.md` under the heading "Target" with its
+`scripts/render` test; like `UI-R<n>` it is not read by `make scenario-check`. Both lists are at the
+[end of this section](#requirements-of-the-target).
+
+### Places and routes (D38, D45)
+
+| Place | Routes | Answers | Replaces |
+|---|---|---|---|
+| **Inbox**, the start page on every device | `#inbox`, `#inbox/<item>` (the target of a push) | what waits for me, by when, at what cost | Now, Needs you, the review pass, the pending-confirmation cards in lists, the insight strip, the lane band |
+| **Work** | `#work` (Now), `#work/stuck`, `#work/next`, `#project/<name>`, `#task/<id>` | what is moving, what is not and who acts, what comes next | Pipeline, Projects, Queue |
+| **Report** | `#report`, `#report/causes`, `#report/numbers`, `#report/log` | what happened without me, what would make it faster, did the changes help, the numbers | Digest, Decisions, the operator-run list, Learning, Bottlenecks, Stats as a nav entry |
+| **Ask** | `#ask` (the threads), `#ask/<thread id>` (one thread), `#ask/about/<id>` (a new thread with that object as its context) | anything else, in the owner's words; a proposal is acted on in its thread ([below](#proposals-of-the-assistant-in-the-inbox)) | the "Ask" tab of the [assistant](assistant.md), as the fourth tab (D42); its `#assistant` routes are not built |
+| **System**, behind the gear | `#system`, `#system/settings`, `#system/hosts`, `#system/deploy`, `#system/jobs` | settings, hosts, deploy, scheduled jobs, the build | the "⋯" menu, Settings, Hosts, Deploy and Jobs as entries of their own |
+
+- Phone and tablet: four tabs, Inbox (with the badge), Work, Report, Ask. From 1100 px the same four are the header
+  nav. The header also holds the connection word, the "Away" pill, "+" (`#new`, "Add a task") and the gear. There is no
+  "⋯" menu. Until the assistant is built the bar has three tabs.
+- One up link on every viewport, "‹ <parent>", above the title: a task's parent is its project, a project's is Work,
+  `#report/*` is Report, `#system/*` is System. No breadcrumbs. A top-level place has none.
+- Old hashes redirect and replace the history entry: `#now` and `#needs` to `#inbox`; `#pipeline` and `#projects` to
+  `#work`; `#queue` to `#work/next` (query kept); `#decisions` to `#report/log` (query kept); `#hosts` and `#deploy` to
+  `#system/hosts` and `#system/deploy`. `#stats` and `#stats/<measure>` stay as the detail pages of Report (up link
+  "‹ Report", no nav entry). `#verify/…`, `#formal/…` and `#formal-run/…` stay, with the project as parent.
+- The desktop has no inspector, drawer or split layout: a task link opens `#task/<id>`.
+- The document title is "(n) fanin" with the Inbox count, "fanin" at zero.
+
+### Rules of the target
+
+1. **One actor per waiting thing** (D39): you, fanin, a worker, or nobody. "Nobody" is a defect and is shown as
+   yours. Only what is yours is an Inbox item, and it is listed nowhere else. The badge counts the items that wait;
+   an expired approval and a thread with open proposals are shown and not counted.
+2. **Every Inbox item says four things**: what, why it is yours (one sentence from the daemon), what it costs (tasks
+   it blocks, time waiting, money where known), and until when.
+3. **An approval names its object** (D40): action, task id and title, effect, who asked and when, and a countdown
+   that ticks. An expired one stays readable for 24 hours with "Ask again".
+4. **One confirmation per irreversible act** (D41), as one sheet that lists the consequences. A reversible act
+   happens at once with Undo. No press-again button.
+5. **Links are data** (D46): a mockup, a result and a pull request are typed links with a button, on the item and on
+   the task page.
+6. **Plain words** (D43), the table below.
+7. **Fail closed, visibly** (D47). Offline: the last state under a banner, every action button off. Read error:
+   nothing rather than something old. Assistant off: the views answer the same questions.
+8. **A problem states its cost and the way out**, or says that nothing needs doing.
+
+Safety is unchanged: a merge and a cancel need the approval tier ([owner](owner.md#confirmation-of-go-and-cancel),
+ADR-0023, ADR-0024); no agent can approve; mockups and plans are never approved automatically.
+
+### Inbox data: `snapshot.inbox`
+
+Built by the daemon (`internal/api/inbox.go`) from the attention rules; the page only draws (P2).
+
+| Field | Content |
+|---|---|
+| `count` | the number of `items` whose kind is neither `expired` nor `proposals`: the badge |
+| `items[]` | `{id, kind, actor, project?, task?, title, detail?, why, blocks, since, usd?, expires_at?, confirmation?, question?, hold?, thread?, links[]}`; `project` is empty only for `proposals` |
+| `handled[]` | what does not move and is not the owner's: `{id, actor, project, task?, text, blocks, since}`, `actor` `fanin` or `worker` |
+| `pulse` | `{moving, handled, next, merged_today}`: tasks in the stages running, gating or merging without an attention; `len(handled)`; queued tasks; `snapshot.merged_today` |
+
+`actor` is `you` or `nobody` for an item. `blocks` counts the open tasks that wait for the item, through `after` and
+transitively; for a project item the project's queued tasks. `since` is the moment the wait began. The page writes
+the cost line from the numbers ("blocks 2 tasks · waits 25 min", "3 tasks wait · 21 h", "38 USD so far").
+
+| `kind` | `id` | From | `title` | `why` |
+|---|---|---|---|---|
+| `approval` | `cf-<n>` | a pending confirmation | the confirmation's `title` | cancel: "A cancel always needs your approval. No assistant and no worker can give it." go: "A merge needs your approval. No assistant and no worker can give it." |
+| `expired` | `cf-<n>` | a confirmation shown after its expiry | "Expired: <title without the question mark> was not approved in time" | "Nothing happened. Ask again if you still want it." |
+| `mockup` | `q-<question id>` | an open question of kind `mockup` | the question | "A mockup is never approved automatically." |
+| `question` | `q-<question id>` | every other open question | the question | by question kind, below |
+| `go` | `go-<task>` | attention `go` | `Merge "<task title>"?` | "This project is set to ask you before every merge." |
+| `failed` | `task-<task>` | attention `failed` without an armed automatic resume | "<task title> failed" | "It failed and fanin has no further try left." |
+| `stuck` | `task-<task>` | attention `undriven` or `asks` | "<task title>: nothing moves it" | "No worker, no check and no timer is on it. That is a defect, so it is yours." |
+| `dead_wait` | `task-<task>` | attention `dead_wait` with a cancelled dependency | "<task title> waits for a cancelled task" | "It waits for <dependency>, which was cancelled. Only you can release it." |
+| `paused_task` | `task-<task>` | attention `paused` | "<task title> is paused" | "It is paused and nothing resumes it by itself." |
+| `hold` | `hold-<id>` | a hold whose `fix_task` is empty or not open | "<project>: merges are stopped" | "Merges are stopped and no fix is running." |
+| `paused` | `pause-<project>` | a paused project without a `resume_at` in the future | "<project> is paused. <n> tasks wait." ("1 task waits.") | "You paused it, so only you resume it." |
+| `longrun` | `q-<question id>` | an open question of kind `long` ([long runs](#long-runs)) | the question | "fanin used up its own tries, so the next call is yours." |
+| `rescue` | `q-<question id>` | the open question of a rescue that handed over, failed or relapsed ([operator-run](operator-run.md), added by its build) | "<project>: <what stands still>" | the run's reason for handing over; its proposals are buttons "Do it…" (the one sheet), then "None of these" and "What fanin tried" |
+| `result` | `q-<question id>` | an open question of kind `analysis_result` ([assistant](assistant.md), added by its build) | the question | "An analysis you asked for is finished; its result waits for your decisions." It opens the result page |
+| `proposals` | `thread-<thread id>` | a thread with open proposals ([below](#proposals-of-the-assistant-in-the-inbox), added by the assistant's build) | "<n> proposals in “<thread title>”" ("1 proposal in …") | "The assistant proposed this. Nothing happens until you tap it." It opens `#ask/<thread id>` |
+
+`why` of a `question` by its kind: `plan` "A plan is never approved automatically."; `gated` "This pull request
+touches a guarded path, so the merge is yours."; `scope` "The task wants to change files outside its allowed
+paths."; `permission` "A worker wants a permission it does not have."; `milestone` "A milestone ends only with your
+word."; `budget` "The task used up a limit, so the next call is yours."; `learn` "A change to how fanin works waits
+for your word."; every other and every unknown kind "A worker asked, and fanin does not answer this kind of
+question." When the stop cause and class of the [autopilot](autopilot.md#classes) exist, their sentence replaces
+this table.
+
+Three attention kinds are named here because they give no item of their own, and never the kind `stuck`:
+
+- `confirm`: the pending confirmation is the `approval` item.
+- `question`: the open question is the item, by its own kind.
+- `held`: a hold, a pause or the limit of open pull requests keeps the task; the task waits as planned. The `hold` or
+  `paused` item of the project covers it when the owner has to act, else nothing does.
+
+An attention kind or question kind that neither the table nor this list knows is an item of kind `stuck` or `question` with the generic
+sentence: never dropped (fail closed). An unreadable store fails the snapshot; it never yields an empty inbox.
+
+`handled[]` holds: a task whose attention is `conflict`, `review_open`, `ci_red` or `gate_red` (`text` is
+`gate.sentence`, else `attention.reason`; actor `fanin`); a failed task with an armed automatic resume (the timer of AW-50: "The worker could not be
+reached. fanin tries again at <time>."); a hold with an open `fix_task` ("Merges of <project> are stopped: <reason>. A fix is
+working; merges continue after it."); a project paused until a time ("<project> is paused until <time> and resumes
+by itself."); a dead wait on a failed dependency ("Waits for <dependency>, which failed.").
+
+Order of `items`: approvals by `expires_at` ascending; then expired ones, newest first; then every other item by
+`blocks` descending, then `since` ascending, then `id`; `proposals` last, newest first.
+
+`GET /api/v1/owner/acts?limit=&before=` (owner tier) lists what the owner decided, newest first:
+`{acts: [{at, text, task?, project?}], next_before}`, `limit` 1 to 100 (default 20). An act is an event of an
+owner actor (not empty, not the queue token, not fanin itself) of one of these types, with this sentence:
+
+| Owner acts: event | Sentence |
+|---|---|
+| `owner_go` | "You approved the merge of <project> #<n>." (no pull request: "… of <task>.") |
+| `task_cancelled` | "You cancelled <task>." |
+| `confirmation_closed`, denied | "You denied the merge of <task>." or "You denied the cancel of <task>." |
+| `question_answered`, answered by the owner | "You answered "<first 60 characters>" for <task>." |
+| `project_paused`, `project_resumed` | "You paused <project>.", "You resumed <project>." |
+| `hold_lifted` | "You lifted the merge stop of <project>." |
+| `task_resumed`, `task_released` | "You resumed <task>.", "You released <task>." |
+| `driven` by a repair | "You repaired <task>." |
+| `task_moved`, `task_prioritized`, `task_expedited` | "You changed the order: <task>." |
+| `owner_stopped`, `owner_note_sent` ([long runs](#long-runs), with their build) | "You stopped <task>." or "You stopped <task> and restarted it.", "You sent <task> a note." |
+
+A cancel the owner approved gives one act, the `task_cancelled` event; the approval itself gives none. The list feeds "Decided recently" and the "You" filter of
+`#report/log`.
+
+### Proposals of the assistant in the Inbox
+
+This is the one place for the rule; the other documents refer to it.
+
+- A proposal is acted on **in its thread, on its card**, exactly as [assistant](assistant.md#proposals) says. The
+  Inbox never draws a proposal's buttons.
+- The Inbox shows **one item per thread** that has open proposals (kind `proposals`), whatever their number; it opens
+  that thread. Open means a proposal of source `assistant_turn` in the state `open`, `stale` or `partly_applied`. The
+  item goes when none is left or the thread closes.
+- **Only go and cancel create an approval request**, because only they have one. The tap on such a card opens the
+  [one sheet](#approvals-d40-d41) (`origin: "web"`, `approves_now: true`); its verb approves. While the request is
+  pending the proposal is `pending` and the `approval` item stands for it, so the thread's item does not count it.
+- Decision (2026-12-22, with the review of this target): the thread's item is **shown and not counted**. It has
+  `blocks` 0, no push and the last place, and "Nothing waits for you" stays the headline when it is alone. Reason: a
+  proposal is a draft that nothing waits for, and a badge that counts drafts is not trusted (D39).
+- The proposals of an analysis are part of its `result` item, those of a rescue of its `rescue` item; neither gives a
+  thread item.
+
+### Inbox view
+
+- Headline: "<n> things wait for you", "1 thing waits for you" or "Nothing waits for you". Under it one line: with
+  a pending approval "One approval expires in <m:ss>. The rest can wait." (the earliest one, ticking); with other
+  items "Most costly first. Everything else is handled without you."; with none "Everything else is moving by
+  itself." Then the four glance numbers of `pulse` in one row down to 320 px: "moving" (`#work`), "fanin fixes"
+  (`#work/stuck`), "next" (`#work/next`), "merged" (`#report`).
+- One list of cards. A closed card: the kind pill ("Approval", "Expired", "Mockup to approve", "Question", "Ready to
+  merge", "Failed", "Stuck", "Waits for a cancelled task", "Paused task", "Merges stopped", "Paused by you", "Taking
+  too long", "Result", "Proposals"), for an approval "expires in <m:ss>" (red below 2 minutes), the project, the cost line, the title and,
+  for an approval, "<task id> · <task title> · <effect>". The first card is open; `#inbox/<item>` opens that one; a
+  card that is acted on closes and the next opens. An unknown or settled item id opens the list with the notice
+  "This item is no longer waiting. It was decided or it expired."
+- An open card: `detail`, the line "Why it is yours: <why>", the kind's facts and actions, then "Open the task" and,
+  with the assistant, "Ask about this". Questions and mockups: select, then "Send: <choice>", and "Later" (moves the
+  card to the end of the list for this page session). Ready to merge: the facts of the gate, "Merge…" (the one
+  sheet), "Later", "See the changes". Approval: the four rows, "Approve…" (the one sheet) and "Deny". Expired: "Ask
+  again and approve…" and "Dismiss". Paused by you: "Resume <project>" at once with Undo, also on the closed card.
+- Empty: a card "When a worker has a question, a pull request waits for your go, or an approval is asked for, it
+  shows up here and you get a push." with "See what is moving" and "Add a task".
+- Side column from 1100 px, below the list otherwise: "fanin is handling it (<n>)", closed, with "not counted above"
+  (rows of `handled`; empty "Nothing is being repaired right now."), and "Decided recently" (five acts) with
+  "Everything decided" to `#report/log`.
+
+### Approvals (D40, D41)
+
+- `confirmations[]` gains `requested_at`, `requested_by` (`web`, `cli`, `mcp`, `api`), `status` (`pending`,
+  `expired`), `project`, `task_title`, `pr`, `title`, `effects[]`, `dependents[]` (`{id, title}`), `verb` and
+  `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
+  (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
+  action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
+- The requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer carries
+  `created`: `true` when this request stored the row, `false` when an identical pending one was returned. "Asked by" reads "you, in the
+  web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
+- **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
+  <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
+  "Replaced by: no task"; "Cancelled and replaced" with the replacement and "Nothing waits for it, so no other task
+  is cancelled" or "<n> tasks wait for <replacement> instead"; "Cancelled alone. The <n> tasks that wait for it stay
+  in the queue."; "Cancelled. Nothing waits for it." Effect of a merge: "Pull request <project> #<n> merges" and "No
+  task is cancelled or replaced". The page words these itself until the daemon serves `effects` (UT-16); from then on
+  it draws `effects`, the first as the sentence and the others as a list. The countdown is "expires in <m:ss>", repainted every second from `expires_at` on
+  the page clock, and never below 0:00.
+- **Push.** A request without `approves_now` sends one high-priority note at once, and every request sends a reminder
+  five minutes before it expires (`model.ConfirmReminderLead`) while it is still pending. The texts are in
+  [notify](notify.md#target-approvals-and-inbox-links-approved-2026-12-22-not-built) and nowhere else. The link is
+  `<ui_url>/#inbox/cf-<n>`. Decision (2026-12-22): both are sent while the owner is away too, because an approval
+  expires after 15 minutes and is lost if it waits for the daily summary.
+- **One sheet.** "Merge…" and "Cancel…" from the web ask and approve in sequence: the page asks (`origin: "web"`,
+  `approves_now: true`), shows the sheet with the confirmation's `title` and `effects`, "This is the one
+  confirmation. It cannot be undone here.", "Keep as it is" and the `verb` (red when `danger`); the verb approves.
+  Closing the sheet ("Keep as it is", Escape, the scrim) denies **only a request this very sheet created**: one its
+  own ask answered with `created: true`. On someone else's request, and on one that already existed, closing sends
+  nothing: the request stays pending with its countdown, and the page says "Nothing was changed. The approval still
+  waits in the Inbox." Only the button "Deny" on the card denies such a request. Without the 8-hour approval cookie
+  (`GET /api/v1/confirmations/session` says `unlocked: false`) "Unlock approvals" comes first: "Merging and
+  cancelling need your approval code. It is checked by the server, never stored in this browser and never shown to
+  an assistant or worker.", the field "Approval code", "Stays unlocked on this device for 8 hours.", "Not now" and
+  "Unlock for 8 hours". A request that is refused shows the API's message and no sheet; an approve that fails leaves
+  the approval in the Inbox with its countdown and says "Not approved: <message>". An approval asked by anyone else
+  is an Inbox item; "Approve…" there opens the same sheet, and closing it leaves the request pending.
+- Every other armed button goes: hold "Lift…", "Repair…" and "Pause…" open a sheet with their consequence; project
+  Resume acts at once with Undo.
+
+### Typed links (D46)
+
+`questions[].links` (snapshot and task read) and `task.links` (task read) are lists of `{kind, label, url}` with
+`kind` `pull_request` ("Pull request #<n>", the forge URL), `result` ("Result"), `mockup` ("Mockup: <file name>")
+or `file` ("File: <file name>"). A `mockup` question carries one `mockup` link per attachment of its task and the
+task's pull request; an attachment is `mockup` on the task while such a question is open, `file` otherwise. The page
+draws each as a button "<label> ↗" that opens a new tab, with "(opens in a new tab)" in its accessible name. On a
+mockup item the button is primary until it was pressed once ("Look at it first."), then "opened" stands beside it.
+
+### Work
+
+- **Now** (`#work`): the title "Work", the switch Now, Stuck, Next with counts, then one card per project with open
+  work: name (link to the project page), "<n> of <m> workers busy", the blocker sentence
+  ([below](#blocker-sentence)), and the cells **Working**, **Checking and merging**, **Next** (two titles, then "and
+  <n> more" or "Change the order", to `#work/next`) and **Merged today** (two titles). A row is the task title (link),
+  its time in the state and one flag: "waits for you" (amber), "fanin handles it" (neutral) or "longer than usual"
+  (red). From 1100 px the card is a board row (200 px head and four equal columns); below, the cells stack and an
+  empty cell and Merged today are not drawn. Empty cells say "Nothing is being worked on.", "Nothing is in checks.",
+  "Nothing is waiting.", "Nothing yet." Projects without open work are one line: "No open work: a, b".
+- **Stuck** (`#work/stuck`): "What is not moving, why, and who acts. fanin handles these; nothing here needs you.",
+  a pointer card "<n> more wait for you. They are in the Inbox." when the Inbox is not empty, then the rows of
+  `inbox.handled`. Empty: "Nothing is stuck. Every task has a worker or a place in the order."
+- **Next** (`#work/next`): the [Queue view](#queue-view-scenarios-ui-r30-ui-r31-ui-r32-ui-r33-ui-r34-ui-r35-ui-r36)
+  under the Work title and switch, with its filters folded behind "Filters" and the target words. Its commands,
+  drag, keys and Undo are unchanged. The stop line sits here.
+- **Project page** (`#project/<name>`): "‹ Work", the name, "Pause…" or "Resume", "Add a task", the line "<n> of <m>
+  workers busy" with the policy sentence when the daemon sends one, the blocker sentence, the lists Working,
+  Checking and merging, Next and Merged today with counts, and the links "Change the order" and "Numbers for
+  <project>". A project with exploration runs ([explore](explore.md)) has the section "Exploration": the last run
+  with its state and time, the findings with severity and state, their files as link buttons, and "Confirm" and
+  "Ignore" on a new finding. A finding is no Inbox item: nothing waits for it.
+- **Task page**: the [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) with these changes: the steps
+  read Queued, Working, Checks, Merge, Done; an Inbox item of the task is drawn as the open card under "Your
+  decision"; the link buttons follow; a working task has "Send the worker a note…", "Watch it work" and "Stop…".
+
+### Blocker sentence
+
+`project_info[].bottleneck` is built by the daemon (`internal/api/attention.go`), because the browser only draws;
+`fanin overview` and the TUI print the same text.
+
+| Field | Meaning |
+|---|---|
+| `kind` | `error`, `paused`, `hold`, `merge_lock`, `pr_limit`, `workers`, `other`, `empty` or `none` |
+| `head` | The headline, two to five words |
+| `text` | One or two sentences |
+| `held` | The number of open tasks this cause holds back |
+| `used`, `limit` | Only for `pr_limit` and `workers`: the numbers of "n of m" |
+
+Rules:
+
+1. **One cause per project**: the first in this order that holds at least one task: `error` (the project config is
+   unreadable), `paused`, `hold` (a project hold), `merge_lock`, `pr_limit`, `workers` (every worker is busy), `other`
+   (the `why_nothing` line). With no open task the kind is `empty`; with open tasks and nothing held it is `none`.
+2. **The sentence names three things**: the cause with its numbers, how many tasks it holds back, and what ends the
+   wait. "5 of 5 pull requests are open, so 90 tasks wait for a free place. The next one starts when one merges."
+3. **Plain words**, as in the word table. No task id, no state name of the daemon, no relative time (the text would
+   age between snapshots).
+4. **Red pull requests change the sentence.** "4 of 4 pull requests are open and 2 of them are red, so nothing
+   merges yet. 11 tasks wait for a free place."
+5. **Paused**: "Nothing starts while paused" and "6 tasks wait. Resuming starts 4 of them right away; 2 follow."
+6. **Empty**: "Nothing queued" and "Add a task with “+” or fanin task add."
+7. **None**: "Nothing waits" and one sentence that counts what is worked on and what is in checks.
+8. **Numbers agree.** `held` equals the count of the tasks whose waiting reason is that cause. Singular and plural
+   are correct ("1 task waits").
+9. **Fail closed.** A cause the daemon cannot read is `error` with the cause as text, never `none` or `empty`.
+
+The Work card and the project page print `text` for every kind but `none` and `empty`; for `paused` they add
+"Resume in Inbox" (`#inbox/pause-<project>`).
+
+### Long runs
+
+- **Usual time.** `usual_seconds` of a task is the median working time (the wall time of its runs, summed) of the
+  last 30 merged tasks with the same project, shape and size; with fewer than 5 of those, the same project and
+  shape; with fewer than 5 of those, no usual time and no rule.
+- **Flag.** A running task is long when its working time passes the larger of three times the usual time and the
+  usual time plus 30 minutes. The snapshot carries `tasks[].long = {working_seconds, usual_seconds, since}`; Work
+  and the task page say "longer than usual", and the task page "Working for <time>. Tasks like this usually take
+  <time>."
+- **Question.** When a long task starts the last run its limits allow (`budgets.max_runs_per_task`), or its working
+  time passes six times the usual time, fanind asks once, kind `long`: "<task id> has been working for <time>. How
+  should it end?", detail "Usual for a task like this: <time>." (the Inbox item's `detail`), options "Stop and restart with a note" (free text;
+  recommended), "Let it run one more hour" and "Stop it and keep the branch". The worker keeps working while the
+  question is open. Answers: the first hands the task over to a fresh run with the note; the second closes the
+  question and asks again after 60 minutes if the task still runs; the third ends the run and pauses the task.
+- **Commands.** `POST /api/v1/tasks/{id}/stop` (owner tier, body `{restart, note}`) does the first or third answer
+  for any running task; `POST /api/v1/tasks/{id}/note` (owner tier, body `{text}`, 1 to 500 characters) hands a
+  sentence to the running worker at its next step. Both are refused (409) for a task that is not running. The
+  work is saved to the branch before anything ends; when that fails, nothing is stopped. A restart the owner asks for
+  works also when `budgets.max_runs_per_task` is used up: it gives one more run, as a resume does.
+
+### Report
+
+- `#report`: the title, the range Today, 7 days, 30 days (the stats ranges `today`, `7d`, `30d`), "<range in words> ·
+  all projects" (`#report?date=<yyyy-mm-dd>`, the link of the daily summary, shows that day's window instead), then **What happened without you** (four numbers Merged, Decided for you, fanin was stuck, Cost,
+  and "<n> worth a look" with the most important decision; from the daily digest of the
+  [autopilot](autopilot.md#digest)), **What would make it faster** (the two top suggestions of the ranking, each
+  with its preview sheet, "Not now" and the applied state with Undo; "All <n> causes" to `#report/causes`; rules in
+  the [bottlenecks mockup](../mockups/bottlenecks/README.md)), **Changes, and whether they helped** (one list for
+  the owner's changes and fanin's: the change, who and when, "helped", "measuring" with its progress or "taken
+  back", and the sentence of the result), **Numbers** (six: Merged, Usual time to merge, Merged without you, Review
+  passed first try, Cost per merge, Workers busy; each with "on target" or "target <t> · missed"; "All numbers") and
+  the link "Everything fanin and the workers decided". From 1100 px two columns.
+- `#report/causes` "Where the time went": the ranking, one row per cause with its project, who acts ("you can
+  change it", "you paused it", "waits for you", "fanin handles it"), a bar and the time.
+- `#report/numbers` "Numbers": one list from `GET /api/v1/stats/summary` in this order, a row only for a measure the
+  answer holds: `merged` "Merged pull requests", `cycle_time_p50` "Usual time from start to merge", `cycle_time_p85`
+  "Slowest 15 % took longer than", `zero_touch_ratio` "Merged without you", `first_review_ready_ratio` "Review passed
+  at the first try", `tokens_per_merge` "Cost per merged pull request" (its `usd_eq`, in USD), `slot_utilisation`
+  "Workers busy", `auto_answers` "Questions fanin answered for you", `operator_runs` "Times fanin had to rescue
+  itself". A row with a target says "target: <t>" and "on target" or "missed". Last: "Detailed statistics" to
+  `#stats`.
+- `#report/log` "Everything decided": "By fanin, by workers and by you. Nothing here waits for you.", the filter
+  All, fanin, Workers, You, then the [decisions log](#worker-decisions-get-apiv1decisions-and-the-task-read) and the
+  owner's acts in one list by time. A decision of fanin or a worker has "Change this…": a sheet with one field
+  ("Say what should apply instead. If the work is already merged, fanin queues a follow-up task.") that sends the
+  overturn. A rescue is an entry of this log and of its task's activity; the entry opens `#report/log/<run id>`, the
+  page of that rescue (up link "‹ Everything decided"); there is no run list of its own.
+
+### System
+
+`#system` is a list of rows, each with one line of state: Settings ("Autopilot, away, rescue, daily summary,
+look"), Hosts ("<n> of <m> reachable"), Deploy ("main is green · <n> merges not running yet"), Scheduled jobs
+("next <time> · <n> failed last night"); a row is drawn when its data exists. The last line is the build. Each row
+opens its page with "‹ System": the [Settings view](autopilot.md#settings) with the cards "Are you here?", "How
+much fanin does by itself", "What always waits for you", "When fanin is stuck", "Daily summary" and "Look"; the
+Hosts cards; the Deploy status; the [scheduled jobs](../concepts/recurring-jobs.md). Until the Settings view
+exists, System holds the row "Look" with System, Light and Dark.
+
+### States (D47)
+
+- **Connection word** in the header: "Live", "Loading…", "Offline since <HH:MM>", "Not readable".
+- **Offline or stale**: a red banner under the header, "No connection since <HH:MM>. You see the last known state.
+  Buttons are off until it is back, so nothing is sent twice or on old facts." with "Try again"; every action
+  control (`data-act`) is disabled and says so to assistive technology.
+- **Read error**: the place shows one card, "This page could not be read", "The server answered with an error
+  (<status>). fanin shows nothing rather than something old or wrong. Your tasks keep running." and "Try again".
+- **Loading**: skeleton blocks with `aria-busy`; no spinner, no layout jump when the data arrives.
+- **Unknown route**: "This page does not exist", "The link may be old, or the task was removed.", "Go to the Inbox".
+- **Assistant off**: Ask says until when and why and links to the Inbox; no other place changes.
+
+### Words (D43)
+
+| Today | Target |
+|---|---|
+| slots, "1 of 2 slots", slot full | workers, "1 of 2 workers busy" |
+| lane (the project row), lane chip | project |
+| fix lane, expedite | "Start now as an urgent fix" |
+| gate, gating, Gate & merge | checks, "Checking and merging" |
+| hold, merge hold | "merges are stopped: <reason>" |
+| lock #91 | "merging #91 now" |
+| chain, "2 in chains" | "waits for <task>", "<n> tasks wait for this one" |
+| dead wait, nothing drives this, undriven | "stuck: nothing moves it" |
+| needs_owner, asks you, Asks you, Needs you | "waits for you"; the policy is "Ask me first" |
+| being fixed | "fanin is handling it" |
+| confirmation, Confirm | approval |
+| ready for go, go | "Ready to merge", merge |
+| operator run, intervention | rescue; "fanin was stuck" |
+| overturn | "Change this…" |
+| zero-touch merges | "Merged without you" |
+| cycle time p50 / p85 | "Usual time from start to merge" / "Slowest 15 % took longer than" |
+| PR, PR limit a/m, parked | pull request, "open pull requests at once", "waits for a free place" |
+| revision, question id, head | Details only |
+
+The words of the serial-parallel lanes of one project ("Lane", "lane frontend") stay: they name a setting, not the
+project row.
+
+### Tokens (D44)
+
+Amber is `--s-owner` with its ground and means only "waits for you". "fanin is handling it" is neutral:
+`--auto` `#4a5568` on `--auto-bg` `#eceef2` (dark `#b4bcc9` on `#262b34`); it has no warn colour. Red stays for
+failed, expired, offline and "longer than usual". `--muted` is `#5f636b` (dark `#a3a9b1`). A green pill uses the text
+colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. A page title uses `--fs-display`; its size is defined once, in the
+[type scale](../design-concept.md#type).
+
+### Requirements of the target
+
+| ID | Requirement | Slice |
+|---|---|---|
+| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged and says that it created none | N2a |
+| UT-2 | The shown set: pending rows, and for 24 h after expiry each expired row that is not dismissed and has no newer row of the same action and task | N2a |
+| UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api`; the answer carries `created` | N2b |
+| UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
+| UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
+| UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |
+| UT-7 | A request without `approves_now` sends one high note at once; a failed send is `notify_failed` and the row stays; away does not hold it | N2e |
+| UT-8 | One reminder five minutes before expiry while the row is pending; none for an answered row; none twice after a restart; a request with less than five minutes left sends none | N2e |
+| UT-9 | `questions[].links` and `task.links` with the four kinds; no attachment gives no mockup link; an unreadable attachment list is an error | N3a |
+| UT-10 | `inbox.items`: one table row per attention kind and question kind; an unknown kind is yours with the generic sentence; `confirm`, `question` and `held` give no item of kind `stuck`; `blocks` counts transitively | N4a |
+| UT-11 | The order of `items`, and `count` without expired ones | N4a |
+| UT-12 | Project and hold items, `handled` and `pulse`; a hold with an open fix task is handled, without one it is yours | N4b |
+| UT-13 | An unreadable store fails the snapshot; it never serves an empty inbox | N4a |
+| UT-14 | `GET /api/v1/owner/acts`: one act per owner event, newest first, paged; the queue token is 401 | N5c |
+| UT-15 | A note can carry a path; approval notes link to `#inbox/cf-<n>`, question notes to `#inbox/q-<id>`; the router accepts both | N5h |
+| UT-16 | `confirmations[]` carries `title`, `effects`, `dependents`, `verb`, `danger`, `project`, `task_title`, `pr`; a line only for an effect the command applies | N6a |
+| UT-17 | `GET /api/v1/confirmations/session`: `unlocked` and `until` from the cookie; an invalid cookie is `unlocked: false`, never an error that looks unlocked | N6a |
+| UT-18 | The daemon's gate words and waiting sentences use the target words | N7c |
+| UT-19 | Push texts use the target words | N7d |
+| UT-20 | `project_info[].bottleneck` by the nine rules; an unreadable cause is `error` | N8a |
+| UT-21 | The usual time by project, shape and size with its two fallbacks; fewer than 5 samples give none | N9a |
+| UT-22 | `tasks[].long` at, below and above the threshold; no usual time, no flag | N9b |
+| UT-23 | The `long` question once per task and trigger; its three answers; asking again after 60 minutes; a failed handover leaves the question open | N9c |
+| UT-24 | `POST /tasks/{id}/stop` with and without `restart`; 409 when not running | N9d |
+| UT-25 | `POST /tasks/{id}/note`; an empty or too long text is 400; 409 when not running; a failed delivery is an error and records nothing | N9e |
+
+| ID | Requirement | Slice |
+|---|---|---|
+| UI-T1 | Approval card: the four rows, the closed line, the countdown that ticks and turns red below 2 minutes | N1 |
+| UI-T2 | An expired approval stays with "Ask again and approve…" and "Dismiss" | N2f |
+| UI-T3 | Link buttons on the question card and the task page | N3b |
+| UI-T4 | Inbox: headline, list, open card, empty state, "fanin is handling it" | N5a |
+| UI-T5 | Inbox: the actions of every kind, "Later", the next card opens | N5b |
+| UI-T6 | "Decided recently" | N5d |
+| UI-T7 | The Inbox is the start page on every device; tab, nav, badge and title | N5e |
+| UI-T8 | Now and the review pass are gone; their hashes redirect | N5f, N5g |
+| UI-T9 | The one sheet for a merge, with the unlock first; closing it denies only a request it created | N6b |
+| UI-T10 | The one sheet for a cancel and for "Approve…"; closing it on someone else's or an existing request leaves it pending | N6c |
+| UI-T11 | No armed button is left | N6d |
+| UI-T12 | The target words in the task page, the queue, the detail statistics, hosts and deploy | N7a, N7b |
+| UI-T13 | Work, Now | N8b |
+| UI-T14 | Work, Stuck | N8c |
+| UI-T15 | Work, Next | N8d |
+| UI-T16 | Project page | N8e |
+| UI-T17 | Work is in the nav; Pipeline, Projects and Queue redirect; no inspector | N8f |
+| UI-T18 | The four glance numbers on the Inbox | N8g |
+| UI-T19 | "longer than usual" and the Inbox item of a long run | N9f |
+| UI-T20 | Task page: note, watch, stop | N9g |
+| UI-T21 | Report with its range and the six numbers | N10a |
+| UI-T22 | `#report/numbers` | N10b |
+| UI-T23 | `#report/log` with "Change this…" | N10c |
+| UI-T24 | "Changes, and whether they helped" | N10d |
+| UI-T25 | Report is in the nav; Stats and Decisions leave it | N10e |
+| UI-T26 | System and the gear; no "⋯" menu | N11 |
+| UI-T27 | Scheduled jobs under System | with the build of the [scheduled jobs](../concepts/recurring-jobs.md) |
+| UI-T28 | Ask as the fourth tab, `#ask/<thread id>`, `#ask/about/<id>`, "Ask about this"; one uncounted Inbox item per thread with open proposals | the assistant's UI slices 13 and 14 |
+| UI-T29 | Offline banner, action controls off, the connection word | N13a |
+| UI-T30 | Read error card, skeletons, the unknown-route page | N13b |
+| UI-T31 | Every target route is in the overflow, axe and shot lists | N13c |
+| UI-T32 | The task page's step bar on the phone | N14 |
+| UI-T33 | "What happened without you" | changed task |
+| UI-T34 | "What would make it faster" and `#report/causes` | changed task |
+| UI-T35 | Settings under System, the Away pill, the policy sentence | changed task |
+| UI-T36 | "Why it is yours" from the class, the limit item, fanin's decisions in the log | changed task |
+| UI-T37 | The stop line in Work, Next | changed task |
+| UI-T38 | The agent in a task's Details and in a Work row | changed task |
+| UI-T39 | "Time in checks, by step" on `#report/causes` | changed task |
+| UI-T40 | Explore findings on the project page | changed task |
+
 ## Navigation, links and owner decisions of 2026-12-20 (approved, not built)
 
-The owner approved these ten changes on 2026-12-20 after a UX review of the whole web UI against a clickable target
-picture. They change rules of this spec, of [design-concept](../design-concept.md) (D23 to D32) and of the
-[pipeline concept](../mockups/pipeline/concept.md); until a build task ships one, the text it replaces describes the
-running code. Each build task updates the replaced text to the code as built and adds its scenario IDs to
-`docs/dev/scenarios/UI-web-ui-render.md`.
+The owner approved ten changes on 2026-12-20 after a UX review of the whole web UI against a clickable target
+picture (D23 to D32 of [design-concept](../design-concept.md)). The [target of 2026-12-22](#target-inbox-work-report-ask-approved-2026-12-22-not-built) replaced D27,
+D28, D30 and D32 and parts of D24 and D26; this section says what holds. Until a build task ships a change, the
+text it replaces describes the running code. Each build task updates the replaced text to the code as built and
+adds its scenario IDs to `docs/dev/scenarios/UI-web-ui-render.md`.
 
 - **Task view (D23).** The [Task view](#task-view-task-page-and-drawer-approved-2026-12-13) below is the target, and
-  TV-7, TV-10 and TV-11 win over the older design-concept rules: five steps, select then send on every device, the
-  confirm block for Cancel task and every destructive answer; Go, Lift and project Resume keep the armed button.
+  TV-7 and TV-10 win over the older design-concept rules: five steps, select then send on every device. The armed
+  button goes everywhere and the confirm block of TV-11 is the one sheet (D41).
 - **Page header (D24).** Every view starts with the same page header: title, state pill, actions at the right, one
-  meta line. From 1100 px breadcrumbs sit above it by structure: `Projects / <project> / <task id>` on a task,
-  `Projects / <project>` on a project page, `Projects / <project> / Verification`, `Queue / <project>`,
-  `Stats / <measure>`; a top-level view has none. At 1099 px and below a sticky up bar under the app header replaces
-  them: "‹ <parent>", the title on one line, the state pill; on the task page the opened sections scroll under it.
-  Every "← Now" and "← Stats" link goes; browser back returns to the previous page, the up bar to the parent.
-- **Deep links (D24).** Every view and object has a URL: `#task/<id>`, `#project/<name>`, `#queue?project=<p>`,
-  `#verify/<p>`, `#stats/<measure>`. A route change pushes a history entry; only the normalisation of an old or
-  partial hash replaces it.
-- **Links inside and out (D25).** A project name (task page, Queue, Pipeline lane head and cards, Now, Needs you,
-  Decisions, Stats rows) opens `#project/<name>`; a task id opens `#task/<id>`; "#n" of a PR opens the task that owns
-  it. Out of fanin: "Repository ↗" on the project page and "↗" on the lane and Queue heads (`project_info[].repo_url`),
-  "↗" beside a PR number (`pr_url`) and the branch on the task page (UI-29 `forge_links`), each in a new tab with
-  "(GitHub, new tab)" in its accessible name. Without the URL the "↗" is not drawn. `repo_url` is not in
-  `project_info` yet and is added with the first build task that draws it.
-- **Project page (D26).** `#projects` lists one collapsed card per project as in the
-  [Projects view](#projects-view-redesign-specified-not-built); a tap on the name or a count cell opens
-  `#project/<name>` (on that cell's list) instead of opening the card in place. The page holds what the open card
-  held, in the same order and with the same rules: the needs-you block, the being-fixed line, the count cells as the
-  list switch, one list, the footer line; plus "Repository ↗" and the links Queue, Verification and Stats of the
-  project, and "Project actions" (the "⋯" menu) in the page header. The sticky head band and the Collapse buttons go:
-  the page header and the up bar take their place.
-- **Tabs (D27).** Phone and tablet tabs: Now, Projects, Queue, Stats. Decisions, Hosts, Learning and Settings are items
-  of the header "⋯" menu (Hosts only when the snapshot has hosts). The desktop nav lists every view.
-- **Ready for go in the band (D28).** A PR that waits for the go is an owner card in its lane's Needs-you band with the
-  amber pill "Waits for your go", not a card in Gate & merge.
-- **Wrapping controls (D29).** The Stats range and project switches and every other segmented control wrap to a
-  further row; nothing scrolls sideways.
-- **Insight strip (D30).** "PR limit: <project> a/m" uses the warn tone, never the owner amber; the strip has no
-  Learning item.
+  meta line. The breadcrumbs and the sticky up bar are replaced by the one up link of D45. Every "← Now" and
+  "← Stats" link goes; browser back returns to the previous page, the up link to the parent.
+- **Deep links (D24).** Every view and object has a URL, as listed under
+  [Places and routes](#places-and-routes-d38-d45). A route change pushes a history entry; only the normalisation of
+  an old or partial hash replaces it.
+- **Links inside and out (D25).** A project name opens `#project/<name>` wherever it is drawn; a task id opens
+  `#task/<id>`; "#n" of a pull request opens the task that owns it. Out of fanin: "Repository ↗" on the project page
+  (`project_info[].repo_url`), "↗" beside a pull request number (`pr_url`) and the branch on the task page (UI-29
+  `forge_links`), each in a new tab with "(GitHub, new tab)" in its accessible name. Without the URL the "↗" is not
+  drawn. `repo_url` is not in `project_info` yet and is added with the first build task that draws it.
+- **Project page (D26).** `#project/<name>` is the page of one project, as described under [Work](#work). The
+  `#projects` list of collapsed cards is not built: Work, Now takes its place (D38).
+- **Tabs (D27).** Replaced by D38: Inbox, Work, Report, Ask; the gear opens System. The fifth tab for the
+  [assistant](assistant.md) that the owner had first chosen on 2026-12-22 is this fourth tab, `#ask`. It comes with the
+  assistant's view (AS-52), whose slice adds it; until then the bar has three tabs. A tab is at least 64 px wide and
+  its label never wraps.
+- **Ready for go (D28).** Replaced by D39: a pull request that waits for the owner is an Inbox item; in Work its
+  row carries "waits for you".
+- **Wrapping controls (D29).** Every segmented control wraps to a further row; nothing scrolls sideways.
+- **Insight strip (D30).** The strip goes with the pipeline (D38); the four glance numbers of the Inbox take its
+  place.
 - **Decisions (D31, fanin-1063, built by fanin-1064).** `#decisions` is the read-only log and the task page holds the
   Decisions section; see [Worker decisions](#worker-decisions-get-apiv1decisions-and-the-task-read). The Overturn form
-  moved from the log row to the task, as a two-step form and confirm card.
-- **Being fixed (D32).** "Being fixed" is `--warn` text or border in every view, the Projects view included.
+  moved from the log row to the task, as a two-step form and confirm card. *Target (D38,
+  D43): the log is `#report/log` "Everything decided", and a row offers "Change this…".*
+- **Being fixed (D32).** Replaced by D44: "fanin is handling it" is neutral, without a warn colour.
 
 ## Task view (task page and drawer, approved 2026-12-13)
 
@@ -834,6 +1151,11 @@ Target design of `#task/<id>` and the pipeline drawer, approved by the owner on 
 ([mockup and notes](../mockups/task-view/README.md)). It is built by the tasks TV-1 to TV-18 below; until a task ships,
 the text above for that part (the `#task/<id>` row, UI-R07, UI-R22, UI-R14a) describes the running code. Each task
 updates this section to the code as built and adds its scenario IDs (`docs/dev/scenarios/UI-web-ui-render.md`).
+
+*Changed by the [target of 2026-12-22](#target-inbox-work-report-ask-approved-2026-12-22-not-built): the page is reached from Work and the Inbox and has the up link
+"‹ <project>" (D45); the five steps read Queued, Working, Checks, Merge, Done (D43); the owner card is the Inbox
+item of the task, under "Your decision"; the confirm block of TV-11 and every armed button are replaced by the one
+sheet (D41); the desktop has no drawer, so "Drawer" below and TV-17 are not built.*
 
 **Order of the page.** Top to bottom, the same on the phone, the desktop page and the drawer:
 
@@ -985,6 +1307,10 @@ in `snapshot.confirmations` with the task's attention `confirm` (UI-37). `confir
   queued, running, gating, needs_owner, paused, failed) while no confirmation of it is pending; the review card keeps
   it for a failed task only, so the other items keep one row of actions. Both keep the arm and
   confirm click of UI-R07; their answer is the pending card.
+- *Target ([D40, D41](#target-inbox-work-report-ask-approved-2026-12-22-not-built)): the card names action, task, effect and who asked, with a countdown that ticks; an
+  expired confirmation stays for 24 hours with "Ask again and approve…"; Go and Cancel task ask and approve through
+  the one sheet instead of the arm and confirm click; the list item is an Inbox item of kind `approval` and the
+  heading reads "Approval".*
 
 ## Sign-in and commands (SCENARIOS UI-R06)
 
@@ -1025,7 +1351,7 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   message (`warn`); under `intake.strict` the findings as refusals and "refuses thin tasks" (`strict`); a 400 or 404
   at the field it names (`fieldOf`: 404 the project, an intake message by its first word: `after`, `no task text`,
   `priority`, `allowed_paths`, `model`, `lane`; else in the panel) (`refused`); a 5xx, a 401 or no answer as "The
-  intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` notice is a note
+  intake check failed" (`failed`); a 2xx that is no JSON counts as failed. A `default_allowed_paths` or `paths_unchecked` notice is a note
   under the panel, never a finding. A newer check drops an older answer; without a project or a text no check is sent
   (`idle`). Each change paints the pending state at once (`data-pending`, "· checking…" in the head, Queue disabled);
   the settled answer is spoken once through the polite status region `#nt-live` outside the repainted view ("Intake
@@ -1033,8 +1359,8 @@ route takes. Mockup: [new-task](../mockups/new-task/index.html) (approved by the
   answer is heard too. A project change stops a pending tree read.
 - **Queue.** The button is enabled only when the check of the current input answered `ok`, or `warn` and the owner
   ticked "Queue it with these N warnings" (it then reads "Queue with N warnings"). Pending, `strict`, `refused` and
-  `failed` keep it disabled. The confirm is the form's step: `POST /api/v1/tasks` is unchanged and a non-strict
-  intake queues a task with findings and stores them (IN-14) whoever sends it. Any change that alters the list of
+  `failed` keep it disabled. A confirmed add sends
+  `accept_warnings`, without which intake refuses a task with findings (IN-26). Any change that alters the list of
   finding codes clears the tick. A path typed in the paths field but not added is not dropped: Queue chips it and
   checks again, and the next press queues. A success shows "Task <id> queued" and opens `#task/<id>`; a refusal of the add keeps
   every input and shows the API's message at its field, any other above the button.

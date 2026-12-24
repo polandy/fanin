@@ -18,7 +18,7 @@ const (
 	MeasureLeadP50     Measure = "lead_time_p50"
 	MeasureFirstReview Measure = "first_review_ready_ratio"
 	MeasureZeroTouch   Measure = "zero_touch_ratio"
-	// MeasureTouchFree is the share of merged tasks without any owner touch (SCENARIOS SF-59).
+	// MeasureTouchFree is the share of merged tasks without a touch by anyone who is not fanin (SCENARIOS SF-59).
 	MeasureTouchFree       Measure = "touch_free_ratio"
 	MeasureRunsPerMerge    Measure = "runs_per_merge"
 	MeasureTokensPerMerge  Measure = "tokens_per_merge"
@@ -36,7 +36,7 @@ const (
 	MeasurePeakWorkers     Measure = "peak_workers"
 	// MeasureOwnerInterventions counts the owner workarounds logged as owner_intervened (SCENARIOS OA-52).
 	MeasureOwnerInterventions Measure = "owner_interventions"
-	// MeasureOwnerTouches counts the owner touches of the tasks finished in the scope (SCENARIOS SF-59).
+	// MeasureOwnerTouches counts the touches by anyone who is not fanin on the tasks finished in the scope (SCENARIOS SF-59).
 	MeasureOwnerTouches Measure = "owner_touches"
 	// MeasureArbiterRulings counts the questions raised from an arbiter ruling (SCENARIOS OC-43).
 	MeasureArbiterRulings Measure = "arbiter_rulings"

@@ -24,6 +24,12 @@ var WorkflowDirs = []string{".github/workflows/", ".gitea/workflows/", ".forgejo
 // quality.guard_paths.
 var CIGuardPaths = []string{"scripts/check-*"}
 
+// ProtectedPaths are the forge, agent, build, secret and lint config paths fanind never adds to a scope on its own.
+var ProtectedPaths = []string{".github/", ".gitea/", ".forgejo/", ".claude/", "Makefile", "secrets/", ".golangci*"}
+
+// VerifyScripts are the verify and CI mirror scripts no automatic widening takes.
+var VerifyScripts = []string{"scripts/verify*", "scripts/ci*", "scripts/check-*"}
+
 // ErrInvalid is an allowed_paths entry that breaks a rule of Validate.
 var ErrInvalid = errors.New("scope: invalid allowed_paths")
 

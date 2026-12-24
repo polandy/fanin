@@ -64,6 +64,7 @@ func (s *Timers) fire(ctx context.Context, p config.Project, t store.Timer) erro
 	if err != nil {
 		return err
 	}
+	p = OnTaskHost(p, task)
 	runs, err := s.d.Store.Runs(ctx, t.TaskID)
 	if err != nil {
 		return err
@@ -75,6 +76,9 @@ func (s *Timers) fire(ctx context.Context, p config.Project, t store.Timer) erro
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	run := runs[len(runs)-1]
+	if held, err := s.hostHolds(ctx, p, t, run); err != nil || held {
+		return err
+	}
 	if held, err := s.quotaHolds(ctx, p, t, run); err != nil || held {
 		return err
 	}

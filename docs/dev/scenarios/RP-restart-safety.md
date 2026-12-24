@@ -128,7 +128,7 @@ again, no second worker is started, no second run exists.
 - Given: fanind in drain.
 - Then: `POST /api/v1/drain` (owner) switches drain on and answers ok, again too. Reads keep serving and the snapshot
   says draining and lists the verify runs in flight. Commands that start work (go, resume, promote, project resume,
-  task add, verify init, a run's verify) answer 503 `draining`; a verify already running finishes.
+  task add, verify init, a run's verify and push) answer 503 `draining`; a verify or push already running finishes.
 - Source: —. Test: `internal/api/drain_route_test.go`. Mark: CHANGES (new).
 
 **RP-21**
@@ -194,7 +194,7 @@ again, no second worker is started, no second run exists.
 - Source: arch review E04. Test: `internal/sched/merge_retry_test.go`. Mark: NEW.
 
 **RP-28**
-- Given: fanind stops (ctx cancelled) while the loop runs a posted answer, a drain or a step.
+- Given: fanind stops (ctx cancelled) while the loop runs a posted answer, a drain or a step, or while it waits.
 - Then: `Run` returns nil before its next step; no step, flush or wake runs on the cancelled ctx, so a stop never
   turns into failed store calls.
 - Source: fanin-758 (coverage that moved between runs). Test: `internal/sched/stop_test.go`. Mark: NEW.

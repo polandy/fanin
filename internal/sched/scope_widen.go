@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
@@ -63,51 +62,60 @@ func scopeOptions() []model.Option {
 	}
 }
 
-// autoWiden runs owner.AutoWidenTx for files of run's task with the project's settings; q is the scope question
-// the widening answers, if any. A refusal for another open task's scope starts the replacement off the loop and
-// reports it pending: refused, it runs fallback (SCENARIOS SC-14, SC-27); never in a disjoint project (CH-62).
-func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, files []string, why string,
-	q *model.OwnerQuestion, fallback func(context.Context) error) (scope.Refusal, bool, error) {
-	w := owner.AutoWiden{Task: run.TaskID, RunID: run.ID, Paths: files, Enabled: p.ScopeAutoWiden, Why: why,
-		Question: q, Shared: p.ScopeSharedPaths}
-	if p.Quality != nil {
-		w.GuardPaths = p.Quality.GuardPaths
-	}
-	var refusal scope.Refusal
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		var err error
-		refusal, err = owner.AutoWidenTx(ctx, tx, w)
-		return err
-	})
+// widening is one request fanind weighs: the files, what asked for them, the scope question it answers, if any, and
+// done, which gets the failed rule or "" once it is weighed. A replacement of the task calls no done.
+type widening struct {
+	files    []string
+	why      string
+	question *model.OwnerQuestion
+	done     func(context.Context, scope.Refusal) error
+}
+
+// autoWiden runs owner.AutoWidenTx for w of run's task with the project's settings. A refusal for another open
+// task's scope is weighed again with the companion facts, read off the loop, before anything else follows
+// (SCENARIOS SC-37); without a base reader it is final.
+func (s *Scheduler) autoWiden(ctx context.Context, p config.Project, run model.Run, w widening) error {
+	refusal, err := s.widenTx(ctx, p, run, w, nil)
 	if err != nil {
-		return "", false, fmt.Errorf("sched: widen the scope of %s by %v: %w", run.TaskID, files, err)
+		return err
 	}
-	if refusal != scope.RefusedOtherTask || disjoint(p) {
-		return holderRefusal(p, refusal), false, nil
+	if refusal == scope.RefusedOtherTask && s.d.Clashes != nil {
+		s.startCompanions(ctx, p, run, w)
+		return nil
 	}
-	pending, err := s.startReplace(ctx, p, run, files, q, fallback)
-	return refusal, pending, err
+	return s.widenRefused(ctx, p, run, w, refusal)
+}
+
+// widenRefused goes on with the weighed refusal, "" for a pass: another open task's scope starts the replacement off
+// the loop, which calls done when it is refused (SCENARIOS SC-14, SC-27); never in a sideBySide project (CH-62, CH-93).
+func (s *Scheduler) widenRefused(ctx context.Context, p config.Project, run model.Run, w widening,
+	refusal scope.Refusal) error {
+	if refusal == scope.RefusedOtherTask && !sideBySide(p) {
+		pending, err := s.startReplace(ctx, p, run, w.files, w.question,
+			func(ctx context.Context) error { return w.done(ctx, refusal) })
+		if err != nil || pending {
+			return err
+		}
+	}
+	return w.done(ctx, holderRefusal(p, refusal))
 }
 
 // widenOrAsk widens the scope of run's task by files when the rule lets fanind, else raises one scope question
 // with the files and the failed rule (SCENARIOS SC-4, SC-5, SC-8).
 func (s *Scheduler) widenOrAsk(ctx context.Context, p config.Project, run model.Run, files []string, why string,
 	entry widenEntry) error {
-	var refusal scope.Refusal
-	ask := func(ctx context.Context) error { return s.askWiden(ctx, p, run, files, refusal) }
-	refusal, pending, err := s.autoWiden(ctx, p, run, files, why, nil, ask)
-	if err != nil || pending {
-		return err
-	}
-	log := s.logFor(p.Name, run.TaskID, run.ID)
-	if refusal == "" {
-		log.InfoContext(ctx, "sched: fanind widened the scope", "paths", files, "why", why)
-		if entry == entryBlocked {
-			return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(files, ", "))
-		}
-		return nil
-	}
-	return ask(ctx)
+	return s.autoWiden(ctx, p, run, widening{files: files, why: why,
+		done: func(ctx context.Context, refusal scope.Refusal) error {
+			if refusal != "" {
+				return s.askWiden(ctx, p, run, files, refusal)
+			}
+			s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: fanind widened the scope", "paths", files,
+				"why", why)
+			if entry == entryBlocked {
+				return s.nudgeOn(ctx, p, run, prompt.NudgeScopeWidened, strings.Join(files, ", "))
+			}
+			return nil
+		}})
 }
 
 // askWiden raises the scope question on files of run that refusal kept fanind from adding (SCENARIOS SC-5, SC-11).
@@ -119,17 +127,17 @@ func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Ru
 		return err
 	} else if !fits {
 		text = fmt.Sprintf(ScopeOverflowText, p.Name, run.TaskID, strings.Join(files, ", "), scope.RefusedEntryCap)
-		return s.askOwner(ctx, p, run, text)
+		return s.askOwner(ctx, p, run, model.StopScope, text)
 	}
 	if s.d.Owner == nil {
-		return s.askOwner(ctx, p, run, text)
+		return s.askOwner(ctx, p, run, model.StopScope, text)
 	}
 	timers, err := s.taskTimers(ctx, run.TaskID)
 	if err != nil {
 		return err
 	}
 	q := model.OwnerQuestion{ID: rand.Text(), TaskID: run.TaskID, RunID: run.ID, Project: p.Name,
-		Kind: model.QuestionScope, Question: text, Options: scopeOptions(), WidenPaths: files}
+		Kind: model.QuestionScope, Cause: model.StopScope, Question: text, Options: scopeOptions(), WidenPaths: files}
 	_, err = s.d.Owner.AskWith(ctx, q, func(ctx context.Context, tx *store.Tx) error {
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {
@@ -138,7 +146,7 @@ func (s *Scheduler) askWiden(ctx context.Context, p config.Project, run model.Ru
 		if err := task.State.CanTransition(model.TaskNeedsOwner); err != nil {
 			return err
 		}
-		if err := tx.SetTaskState(ctx, run.TaskID, model.TaskNeedsOwner, widenAskDetail+string(refusal)); err != nil {
+		if err := tx.SetTaskStateCause(ctx, run.TaskID, model.TaskNeedsOwner, model.StopScope, widenAskDetail+string(refusal)); err != nil {
 			return err
 		}
 		return disarm(ctx, tx, timers)
@@ -207,18 +215,15 @@ func (s *Scheduler) scopeAsked(ctx context.Context, p config.Project, ev model.E
 	if q.Recommended < 0 || q.Recommended >= len(q.Options) || q.Options[q.Recommended].Label != model.ScopeWiden {
 		return nil
 	}
-	refusal, pending, err := s.autoWiden(ctx, p, run, q.WidenPaths, fmt.Sprintf(widenWhyAsk, run.ID, q.Question), &q, nil)
-	if err != nil {
-		return err
-	}
-	if refusal == scope.RefusedProtected {
-		if err := s.nameProtected(ctx, p, q); err != nil {
-			return err
-		}
-	}
-	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
-		"paths", q.WidenPaths, "rule", refusal, "replacement_pending", pending)
-	return nil
+	return s.autoWiden(ctx, p, run, widening{files: q.WidenPaths, why: fmt.Sprintf(widenWhyAsk, run.ID, q.Question),
+		question: &q, done: func(ctx context.Context, refusal scope.Refusal) error {
+			s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, "sched: scope question weighed by fanind",
+				"paths", q.WidenPaths, "rule", refusal)
+			if refusal == scope.RefusedProtected {
+				return s.nameProtected(ctx, p, q)
+			}
+			return nil
+		}})
 }
 
 // nameProtected appends the protected paths of q to its text, once, so the owner sees why fanind left it open.
@@ -279,7 +284,7 @@ func (s *Scheduler) scopeAnswered(ctx context.Context, p config.Project, ev mode
 	case run.Result.Kind == model.ResultBlocked && widen:
 		return s.resumeWidened(ctx, p, run, q)
 	case run.Result.Kind == model.ResultBlocked:
-		return s.blockAnalysis(ctx, p, run, run.Result.Text)
+		return s.blockAnalysis(ctx, p, run, blockedCause(run.Result.Reason), run.Result.Text)
 	case run.Result.Kind == model.ResultDonePR && !widen:
 		return s.gateScopeRed(ctx, p, run, run.Result.PR)
 	}
@@ -295,7 +300,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -307,7 +312,7 @@ func (s *Scheduler) gateScopeRed(ctx context.Context, p config.Project, run mode
 			if err == nil {
 				err = s.startGate(ctx, p, run, pr, withScope(head, forge.StatusFailure, s.d.Clock.Now()))
 			} else {
-				err = s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: gate %s of %s with the scope left as is: %w", ref, run.TaskID, err))
@@ -332,7 +337,7 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return true, s.askOwnerErr(ctx, p, run, err, GateErrorDetail+ref+": "+err.Error())
+		return true, s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
@@ -343,11 +348,11 @@ func (s *Scheduler) scopeBlocked(ctx context.Context, p config.Project, task mod
 			}
 			switch {
 			case err != nil:
-				err = s.askOwnerErr(ctx, p, run, err, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
+				err = s.askOwnerErr(ctx, p, run, model.StopOther, err, fmt.Sprintf(scopeFilesDetail, ref)+err.Error())
 			case len(outside) > 0:
 				err = s.widenOrAsk(ctx, p, run, outside, fmt.Sprintf(widenWhyBlocked, pr), entryBlocked)
 			default:
-				err = s.blockAnalysis(ctx, p, run, res.Text)
+				err = s.blockAnalysis(ctx, p, run, blockedCause(res.Reason), res.Text)
 			}
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: weigh the blocked report of %s against %s: %w", run.TaskID, ref, err))

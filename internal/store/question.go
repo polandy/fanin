@@ -13,7 +13,7 @@ import (
 )
 
 const questionColumns = `id, task_id, run_id, project, kind, allow_text, question, options, recommended, answer,
-	asked_at, answered_at, task_revision, answered_by, widen_paths, retryable, head`
+	asked_at, answered_at, task_revision, answered_by, widen_paths, cause, head`
 
 // RunEndedAnswer starts the answer that closes a tool question whose run ended (see SCENARIOS AW-27).
 const RunEndedAnswer = "worker ended: "
@@ -45,7 +45,7 @@ func (t *Tx) AskQuestion(ctx context.Context, q model.OwnerQuestion) (string, er
 	if _, err := t.tx.ExecContext(ctx, `INSERT INTO owner_questions (`+questionColumns+`)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, 0, ?, '', ?, ?, ?)`, q.ID, string(q.TaskID), string(q.RunID), task.Project,
 		string(q.Kind), boolToDB(q.AllowText), q.Question, string(opts), q.Recommended, toDB(t.now),
-		task.Revision, string(widen), boolToDB(q.Retryable), q.Head); err != nil {
+		task.Revision, string(widen), string(q.Cause), q.Head); err != nil {
 		return "", fmt.Errorf("store: ask question %q of task %q: %w", q.ID, q.TaskID, err)
 	}
 	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrQuestion: q.ID,
@@ -97,6 +97,9 @@ func (t *Tx) AnswerQuestion(ctx context.Context, id, answer string, by model.Ans
 	agrees := answersRecommendation(q, answer)
 	attrs := model.Attrs{model.AttrKind: string(q.Kind.Class()), model.AttrAnsweredBy: string(by.Answerer()),
 		model.AttrCause: string(q.Kind)}
+	if a, ok := answerAttr(q, answer, by); ok {
+		attrs[model.AttrAnswer] = a
+	}
 	if by == model.AnsweredByOwner {
 		arbiter, err := t.AskedFromArbiter(ctx, id)
 		if err != nil {
@@ -131,13 +134,28 @@ func (t *Tx) AskedFromArbiter(ctx context.Context, id string) (bool, error) {
 	return n > 0, nil
 }
 
+// answerAttr is the answer attr of answer to q: the chosen option's slug, or text for the owner's free text; a
+// close that names no option has none (SCENARIOS EA-16).
+func answerAttr(q model.OwnerQuestion, answer string, by model.AnsweredBy) (string, bool) {
+	for _, o := range q.Options {
+		if picks(answer, o.Label) {
+			return model.AnswerSlug(o.Label), true
+		}
+	}
+	return model.AnswerText, by == model.AnsweredByOwner
+}
+
+// picks reports whether answer is label, with or without typed text.
+func picks(answer, label string) bool {
+	return answer == label || strings.HasPrefix(answer, label+": ")
+}
+
 // answersRecommendation reports whether answer is the recommended option's label, with or without typed text.
 func answersRecommendation(q model.OwnerQuestion, answer string) bool {
 	if q.Recommended < 0 || q.Recommended >= len(q.Options) {
 		return false
 	}
-	label := q.Options[q.Recommended].Label
-	return answer == label || strings.HasPrefix(answer, label+": ")
+	return picks(answer, q.Options[q.Recommended].Label)
 }
 
 // CloseTaskQuestions answers every open question of a task of kind with answer, oldest first, as fanin's own
@@ -168,17 +186,21 @@ func scanQuestion(sc scanner) (model.OwnerQuestion, error) {
 	var (
 		q                               model.OwnerQuestion
 		task, run, opt, kind, by, widen string
-		text, asked, ans, retry         int64
+		text, asked, ans                int64
+		cause                           string
 	)
 	if err := sc.Scan(&q.ID, &task, &run, &q.Project, &kind, &text, &q.Question, &opt, &q.Recommended, &q.Answer,
-		&asked, &ans, &q.TaskRevision, &by, &widen, &retry, &q.Head); err != nil {
+		&asked, &ans, &q.TaskRevision, &by, &widen, &cause, &q.Head); err != nil {
 		return model.OwnerQuestion{}, err
 	}
 	var err error
 	if q.Kind, err = model.ParseQuestionKind(kind); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}
-	q.AllowText, q.Retryable, q.AnsweredBy = text != 0, retry != 0, model.AnsweredBy(by)
+	q.AllowText, q.AnsweredBy = text != 0, model.AnsweredBy(by)
+	if q.Cause, err = model.ParseStopCause(cause); err != nil {
+		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
+	}
 	if err := json.Unmarshal([]byte(opt), &q.Options); err != nil {
 		return model.OwnerQuestion{}, corrupt("question", q.ID, err)
 	}

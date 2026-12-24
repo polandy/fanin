@@ -1,7 +1,7 @@
 ## Remote hosts
 
 `loop: fanin` workers on remote hosts over ssh ([`spec/remote-hosts.md`](../spec/remote-hosts.md),
-[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
+[ADR-0027](../adr/0027-remote-hosts-over-ssh.md)). RH-1, RH-2, RH-4 and the write helper of RH-11 are tested in `internal/runtime/sshexec`, the run files of RH-11, RH-12 and RH-21 in `internal/sched` and `internal/resultwatch`, the mirror feed of RH-8 and RH-10 in `internal/mirror`, `internal/sched` and `cmd/fanind`, the tunnel of RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, the guard tier of RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, the delivery of RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, the health of RH-28, RH-30, RH-31 and RH-42 in `internal/hosthealth`, `internal/sched`, `internal/fleet`, `internal/api`, `cmd/fanin` and `cmd/fanind`, the protocol range of RH-41 in `pkg/faninmcp` and `internal/hosthealth`, the fanin_push route of RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`; the RH-3 and RH-24 tests are in `internal/runtime/sshexec`, `internal/config`, `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`; the rest is open until the code PRs add their tests; fake `ssh`, `hc`
 and `git` on PATH in the integration tests.
 
 **RH-1**
@@ -17,7 +17,7 @@ and `git` on PATH in the integration tests.
 **RH-3**
 - With `control_master: true` the argv carries `ControlMaster=auto`, `ControlPath=<state>/ssh/<host>.sock` and
   `ControlPersist=10m`; without it none of the three.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/runtime/sshexec` `TestRH3ControlMaster`; `internal/config` `TestControlMasterKeyRH3`; `internal/hosttunnel` `TestRH3ProbeSharesTheControlConnection`; `internal/hosthealth` `TestRH3HealthProbeSharesTheControlConnection`; `cmd/fanind` `TestControlPathFollowsTheHostKeyRH3`. Mark: CHANGES (new).
 
 **RH-4**
 - `Cmd.Dir` and `Cmd.Env` reach the remote command as `cd <dir> &&` and `env K=V`, and `Cmd.Stdin` is passed
@@ -50,13 +50,15 @@ and `git` on PATH in the integration tests.
 **RH-9**
 - The remote clone has no fetchable `origin` and no credential is written to the host: no forge token, git
   credential or `remote.origin.url` appears in any argv or file sent to the host.
-- Source: —. Test: —. Mark: CHANGES (new).
+- One task runs there from its start to the merged PR: the base is fed, the worktree prepared on the host, `fanin_push`
+  delivered by `fanind`, the worktree removed after the merge.
+- Source: —. Test: `cmd/fanind` `TestRH9RemoteTaskFromStartToMergedPR` (integration), `TestRH9RemoteHostsAreWiredWithAWarning`. Mark: CHANGES (new).
 
 **RH-10**
-- A feed push that fails with `ErrHostUnreachable` ends the run failed and queues the task behind `spawn_retry`
-  without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
+- A spawn step (the feed, the worktree, the run files) that fails with `ErrHostUnreachable` ends the run failed and
+  queues the task behind `spawn_retry` without spending stuck budget; any other feed failure is `ErrGit`. A failed feed fails the start with an error
   naming the host and the fix, and no worktree is prepared.
-- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`. Mark: CHANGES (new).
+- Source: —. Test: `internal/mirror` `TestFeedFailuresBlockTheStartRH10`, `TestFeedPushOverADroppedSSHIsUnreachableRH10`; `internal/sched` `TestPrepareTreeFailedFeedPreparesNothingRH10`, `TestPrepareTreeRemoteWithoutFeedFailsClosedRH10`, `TestSpawnUnreachableHostRetriesRH10`. Mark: CHANGES (new).
 
 **RH-11**
 - A remote run's `mcp.json` and `settings.json` are written under `<workdir>/runs/<run>/` by one remote `sh -c`
@@ -87,7 +89,7 @@ and `git` on PATH in the integration tests.
 - A tunnel exit ends no run and frees no slot; the host is `tunnel_down` until it answers again. The tunnel's own
   state is `down` until a probe of the health route through it answers, then `up`; a failed probe or an exit sets
   it `down` with the cause.
-- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosttunnel` `TestRH15StateTransitions`, `TestRH15ProbeHitsHealthOverTheHostLoopback`, `TestRH15SupervisorCannotTouchRuns`. Mark: CHANGES (new).
 
 **RH-16**
 - A remote run starts with `hc run ... --on <host> --cwd <remote worktree>` and its launch line names the remote
@@ -101,7 +103,7 @@ and `git` on PATH in the integration tests.
 **RH-17**
 - A remote run never starts in herdr or headless: the scheduler refuses a remote spec of another runtime with
   `ErrWorkerKind` before any ssh call.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestRH17RemoteRunStartsInHCOnly`. Mark: CHANGES (new).
 
 **RH-18**
 - `fanin_verify` on a remote run runs each step as `sh -c <run>` in the remote worktree over the host runner, and the
@@ -123,19 +125,22 @@ and `git` on PATH in the integration tests.
 
 **RH-22**
 - `fanin_push` runs the push guard's tier first; anything but `pass` answers that outcome and fetches and pushes
-  nothing. A local run may call `fanin_push` too.
-- Source: —. Test: —. Mark: CHANGES (new).
+  nothing. A local run may call `fanin_push` too. The run's worktree has the run's branch checked out at one commit
+  before and after the tier, else the push is refused. The push counts as a verify run in the drain (RP-20).
+- Source: —. Test: `internal/sched` `TestRH22PushRunsTheGuardTierFirst`, `TestRH22PushChecksTheCommitItDelivers`, `cmd/fanind` `TestRH22PushGuard`,
+  `internal/api` `TestRH22PushTierIsCountedInTheDrain`,
+  `internal/api` `TestRH35PushRoute` (`RH-22_refusing_guard_is_403_with_the_outcome`). Mark: CHANGES (new).
 
 **RH-23**
 - `fanin_push` fetches the run's branch from the remote worktree into `refs/fanin/remote/<branch>` of the mirror and
   pushes it to `origin` without `+` or `--force`; a non-fast-forward refusal is `ErrPushRejected`, pushed once and
-  opens no PR. Nothing runs on or is written to the host; the fetch carries only the host runner's ssh options.
+  opens no PR. Nothing but the refs of RH-39 is written to the host; the fetch carries only the host runner's ssh options.
 - Source: —. Test: `internal/sched` `TestRH23RemoteDeliveryFetchesIntoTheMirrorAndPushesFastForwardOnly`,
   `TestRH23NonFastForwardIsRejectedWithoutRetryOrPR`, `cmd/fanind` `TestRH23PushHostsAreTheSSHHostsOfHostsYAML`. Mark: CHANGES (new).
 
 **RH-24**
 - `fanin_push` refuses, before any push, a run branch that is the base, `main`, `master` or protected on the forge.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestRH24ProtectedBranchIsRefusedBeforeAnyPush`, `TestRH24PusherKeepsTheDelivererRefusal`, `TestRH36PushRefusesEveryBranchButTheRunsOwn`; `internal/forge/github`, `internal/forge/gitea` `TestBranchProtectedRH24`. Mark: CHANGES (new).
 
 **RH-25**
 - A first `fanin_push` opens the PR through the forge client and answers `opened: true`; a later one reuses the open
@@ -156,38 +161,40 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: —. Mark: CHANGES (new).
 
 **RH-28**
-- The probe sets a host `unreachable` on ssh failure or an unreadable answer, else `version_mismatch` on a version
-  other than fanind's, else `tunnel_down` without a tunnel answer, else `up`; each change appends one `host_state`
+- The probe sets a host `unreachable` on ssh failure or an unreadable answer, else `version_mismatch` on a protocol
+  number outside the served range or on none, else `tunnel_down` without a tunnel answer, else `up`; each change appends one `host_state`
   event and a host is `unreachable` until its first probe.
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/hosthealth` `TestRH28ProbeStates`, `TestRH28UnreachableUntilTheFirstProbe`, `TestRH28EachChangeIsRecordedOnce`, `TestRH28AFailedRecordIsTriedAgain`, `TestRH28BuildVersion`; `cmd/fanin` `TestRH28HostProbe`; `cmd/fanind` `TestRH28EveryTunnelHostIsProbed`, `TestRH28ChangeAppendsOneHostStateEvent`. Mark: CHANGES (new).
 
 **RH-29**
-- `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, version, `fanin_path`, `workdir`,
-  `hc machine ls` or the tunnel, each with its fix.
-- Source: —. Test: —. Mark: CHANGES (new).
+- `fanin doctor` prints one `remote-host` row per worker host, failing on ssh, the protocol number, `fanin_path`, `workdir`,
+  `hc machine ls`, the tunnel, a missing worker login or a missing mirror of a project that lists the host, each with
+  its fix. `fanind` keeps a tunnel to every listed host.
+- Source: —. Test: `internal/doctor` `TestRH29RemoteHostRow`; `cmd/fanind` `TestRH29TunnelHostsCoverEveryListedHost`. Mark: CHANGES (new).
 
 **RH-30**
-- `GET /api/v1/fleet` and `fanin status` show each host's state and, when it is not `up`, the cause.
-- Source: —. Test: —. Mark: CHANGES (new).
+- `GET /api/v1/snapshot` `hosts` and `fanin status` show each host's state and, when it is not `up`, the cause.
+- Source: —. Test: `internal/fleet` `TestRH30HostsCarryTheProbedState`; `internal/api` `TestHostLoad`; `cmd/fanin` `TestRH30StatusHostLines`. Mark: CHANGES (new).
 
 **RH-31**
 - A host that is not `up` gets no spawn, handover or fix run, with the admission reason `host <name> <state>`, and its
-  live runs show status `unknown`: no run ends, stalls or idles on it.
-- Source: —. Test: —. Mark: CHANGES (new).
+  live runs show status `unknown`: no run ends, stalls or idles on it. A nudge or handover due meanwhile runs once
+  the host is `up`, and a run is observed again with a fresh stall window.
+- Source: —. Test: `internal/sched` `TestHostGateHoldsStarts`, `TestHostGateLiveRuns`, `TestHostGateHoldsSteps`, `TestHostGateSparesLocalRuns`. Mark: CHANGES (new).
 
 **RH-32**
 - A project on a remote worker host with `worker_runtime: herdr` or no `worker_runtime` is refused at load
   (rule `remote-runtime-hc`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-33**
 - A project on a remote worker host with an opencode `worker_kind` or `fallback` is refused at load
   (rule `remote-no-opencode`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-34**
 - A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
-- Source: —. Test: —. Mark: CHANGES (new).
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-35**
 - `POST /api/v1/runs/{id}/push` (`fanin_push`) checks the run token first: a missing or wrong token is 401 and a run
@@ -198,10 +205,68 @@ and `git` on PATH in the integration tests.
 - `fanin_push` delivers only the run's registered branch: another branch, a refspec, a forced or full ref, and the
   run's own branch when it is the base, `main` or `master`, are 403 naming the branch and the fix; a `force`
   argument is invalid; none reaches the `sched.Deliverer`.
-- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
+- A local run has no registered branch before its result. Its push registers the named branch and delivers it only
+  when the run's own worktree has it checked out and it is not the base, `main` or `master`. A detached head, an
+  unreadable or missing worktree, or another checked-out branch is 403 naming the branch and telling the worker to
+  `git push` and report `done_pr`; nothing is stored. A remote run has the branch of its prepared worktree registered
+  from its start; one without a branch is refused.
+- Source: —. Test: `internal/sched` `TestRH36PushRefusesEveryBranchButTheRunsOwn`, `TestRH36PushRegistersTheWorktreeBranchOfALocalRun`, `TestRH36PushNeverRegistersABranchOnTheWorkersWordAlone`, `TestRH36RemoteRunRegistersItsPreparedBranch`, `internal/api` `TestRH35PushRoute`, `pkg/faninmcp` `TestRH37PushTool`. Mark: CHANGES (new).
 
 **RH-37**
 - `fanin_push` takes `branch` and optional `title` and `body`, hands them to the `sched.Deliverer` and answers its
-  PR; a Deliverer error, or an answer without a PR number or URL, is an error (502 `delivery_failed`, a tool error),
-  never a success.
-- Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
+  PR. A Deliverer's `faninmcp.ErrPushRefused` (a protected branch, RH-24) stays a 403 refusal; any other Deliverer
+  error, or an answer without a PR number or URL, is 502 `delivery_failed`. Both are tool errors, never a success.
+- Source: —. Test: `internal/sched` `TestRH37DelivererErrorIsNeverSuccess`, `TestRH24PusherKeepsTheDelivererRefusal`, `pkg/faninmcp` `TestRH37PushTool`, `TestRH37PushToolSchema`. Mark: CHANGES (new).
+
+**RH-38**
+- What `fanind` reads of a remote project outside a run's worktree (review, clash and intake file lists, scope files,
+  pre-go check) it reads in the project's mirror; without one each is an error, and the host's path is never opened on
+  the control host.
+- The picker, plan, triage and arbiter runs read files, so each gets its own detached checkout of `origin/<base>`,
+  fetched right before and removed after the run; the plan's scope paths are checked against `origin/<base>`. A failed
+  fetch or checkout is an error before the run. The first run after a start removes checkouts a stopped `fanind` left.
+- Source: —. Test: `cmd/fanind` `TestRH38ControlSideOfARemoteProjectIsTheMirror`, `TestRH38HeadlessKindsReadABaseCheckout`, `TestRH38HeadlessKindsFailWithoutABaseCheckout`, `TestRH38HeadlessRunsSeeOriginsCurrentBase` (integration), `TestRH38ScopeReadsTheMirrorsBase`, `TestRH38TrackedFilesOfARemoteProjectComeFromTheMirror`. Mark: CHANGES (new).
+
+**RH-39**
+- `fanind`'s own git work in a remote worktree runs on the host; its push and fetch of `origin` go through the mirror,
+  a push never forced. After each push, also a rejected one of `fanin_push`, `origin/<base>` and `origin/<branch>` are
+  fed back to the host; a failed feed is an error.
+- Source: —. Test: `internal/sched` `TestRH39DeliveryFeedsTheBranchBack`, `TestRH39PushTreePushesThroughTheMirror`; `cmd/fanind` `TestRH39HostGitRunsWhereTheWorktreeIs`, `TestRH39HostGitReachesOriginThroughTheMirror`, `TestRH39MirrorFeedSetsTheFetchRefspecOnce`, `TestRH39GitWorkInARemoteWorktree` (integration). Mark: CHANGES (new).
+
+**RH-40**
+- The Stop hook judges a remote run's unpushed commits against `origin/<branch>`, which `fanind` feeds back after each
+  `fanin_push`, as the host's clone has no upstream. A delivered run may stop; an undelivered commit, a branch never
+  delivered, a detached head or an unreadable answer refuses the stop once, with `fanin_push` as the fix, never `git push`.
+- Source: —. Test: `internal/guard` `TestStopRemoteRunRH40`. Mark: CHANGES (new).
+
+**RH-41**
+- A host's protocol number decides `version_mismatch`: none, below `MinProtocol` and above `Protocol` are refused with a
+  cause that names the fix; in range the host is judged by its tunnel alone, a dev build like any other.
+- Source: —. Test: `pkg/faninmcp` `TestRH41ProtocolBounds`; `internal/hosthealth` `TestRH41ProbeProtocol`. Mark: CHANGES (new).
+
+**RH-42**
+- An `up` host whose build is not fanind's shows the note `other build <version>` in `snapshot.hosts` (`state_note`) and
+  `fanin status`; a change of the note alone appends no `host_state` event.
+- Source: —. Test: `internal/hosthealth` `TestRH42NoteChangeAppendsNoEvent`; `internal/fleet` `TestRH42HostsCarryTheNote`; `internal/api` `TestHostLoad`; `cmd/fanin` `TestRH42StatusHostLines`. Mark: CHANGES (new).
+
+**RH-43**
+- A `fanin_push` with a body on a branch whose PR is open sets that body, and the title if given, on the PR through the
+  forge client (GitHub and Gitea), also when the head did not move, and answers `updated: true`. Without a body, or with
+  a title alone, the PR stays as it is. An unreadable PR or a refused update is an error naming the PR, never a success.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH43PushSetsTheTextOfTheReusedPR`, `TestRH43FailedTextUpdateIsAnError`; `internal/forge/github`, `internal/forge/gitea` `TestSetTextRH43`; `pkg/faninmcp` `TestRH37PushTool`, `TestLD5RH43RaisedTheProtocolOnly`. Mark: CHANGES (new).
+
+**RH-44**
+- The text update keeps every line fanind itself wrote into the live body: those the new body lacks lead it, each once.
+  All other text is replaced, and the trailers at the end of the new body stay its last paragraph.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH44TextUpdateKeepsFanindsLines`. Mark: CHANGES (new).
+
+**RH-45**
+- `fanin_push` reuses and changes only the PR whose head is the run's branch in the project's repository; a fork's PR
+  with the same branch name and every other PR stay untouched.
+- Source: owner task fanin-1658. Test: `internal/sched` `TestRH45OnlyTheRunsOwnPRIsTouched`; `internal/forge/github`, `internal/forge/gitea` `TestListOpen`. Mark: CHANGES (new).
+
+**RH-46**
+- The tool description, the remote prompt note, the fix step of the worker prompt, the fix, review and hygiene nudges,
+  the description hint and the `done_pr` refusal of AW-66 tell the worker to correct the PR text with `gh pr edit` or a
+  `fanin_push` with the whole new body.
+- Source: owner task fanin-1658. Test: `internal/prompt` `TestRH46PromptsNameTheWayToCorrectThePRText`; `internal/sched` `TestRH46WorkersAreToldHowToCorrectThePRText`; `pkg/faninmcp` `TestRH37PushToolSchema`; `internal/report` `TestReportDescriptionAW66`. Mark: CHANGES (new).

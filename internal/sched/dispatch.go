@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -29,8 +30,21 @@ func (s *Admission) dispatch(ctx context.Context) error {
 	return s.host.checkLiveness(ctx)
 }
 
-// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot.
+// fillChecked fills p, checks its invariants and fills it again once the check freed a stale lane slot; a project whose
+// queued tasks all wait for their host gets the check alone (RH-31).
 func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return err
+	}
+	held, err := s.d.hostsHold(ctx, p, v.tasks)
+	if err != nil {
+		return err
+	}
+	if held {
+		_, err := s.host.checkInvariants(ctx, p)
+		return err
+	}
 	if err := s.host.fillGapped(ctx, p); err != nil {
 		return err
 	}
@@ -43,6 +57,7 @@ func (s *Admission) fillChecked(ctx context.Context, p config.Project) error {
 
 // fill starts the project's start now tasks, then its ready tasks, owner tasks first, until no slot or no task is left.
 func (s *Admission) fill(ctx context.Context, p config.Project) error {
+	defer clear(s.passed)
 	if err := s.host.fillFirst(ctx, p); err != nil {
 		return err
 	}
@@ -58,11 +73,15 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 		if slot == 0 {
 			return nil
 		}
-		task, ok, err := next(ctx, p)
+		task, ok, err := s.pickInOrder(ctx, p, next)
 		if err != nil || !ok {
 			return err
 		}
-		if err := s.startPicked(ctx, p, task, slot, load.taken); err != nil {
+		note := ""
+		if task.FixLane {
+			note = laneStartNote
+		}
+		if _, err := s.startPicked(ctx, p, task, slot, load.taken, note); err != nil {
 			return err
 		}
 	}
@@ -71,7 +90,7 @@ func (s *Admission) fill(ctx context.Context, p config.Project) error {
 
 // slotFor is the free slot of the next start and the pick that fills it: a ready task within max_parallel, else a
 // fix-lane task in a lane slot, else the fix task of an active ci hold; slot 0 when none is free.
-func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Context, config.Project) (model.Task, bool, error)) {
+func (s *Admission) slotFor(load load, p config.Project) (int, pickFunc) {
 	if slot := load.free(p.MaxParallel); slot != 0 {
 		return slot, s.nextTask
 	}
@@ -81,36 +100,49 @@ func (s *Admission) slotFor(load load, p config.Project) (int, func(context.Cont
 	return load.free(p.MaxParallel + laneSlots(p) + holdFixExtraSlots), s.holdFixTask
 }
 
-// startPicked begins task in slot unless the quota gate holds it, and records a fix-lane start.
-func (s *Admission) startPicked(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
-	if start, err := s.host.quotaGate(ctx, p, task); err != nil || !start {
-		return err
+// pickFunc chooses the next task of a project to start; ok is false when none may.
+type pickFunc func(ctx context.Context, p config.Project) (task model.Task, ok bool, err error)
+
+// pickInOrder is next, asked again while the queue order changed during the pick: next reads the order first and then
+// what is free, so a move committed before a slot freed always decides who takes it (SCENARIOS CH-90).
+func (s *Admission) pickInOrder(ctx context.Context, p config.Project, next pickFunc) (model.Task, bool, error) {
+	before, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
 	}
-	if err := s.begin(ctx, p, task, slot, taken); err != nil {
-		return err
+	for {
+		task, ok, err := next(ctx, p)
+		if err != nil || !ok {
+			return model.Task{}, false, err
+		}
+		after, err := s.host.view(ctx, p)
+		if err != nil {
+			return model.Task{}, false, err
+		}
+		if sameOrder(before.tasks, after.tasks) {
+			return task, true, nil
+		}
+		before = after
 	}
-	if task.FixLane {
-		return s.host.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, "fix lane task started", nil)
-	}
-	return nil
 }
 
 // nextTask returns the first unblocked ready task: high, normal, then low, then open PR, then milestone work (MS-4),
 // then owner, then one that overlaps no active PR, then the owner's rank, then task ID (CH-6, CH-7, CH-25, CH-42). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	ready, err := s.d.Store.Ready(ctx, p.Name)
-	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
-	}
-	open, err := s.openPRs(ctx, p)
+	v, err := s.host.view(ctx, p)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	fixes, err := s.fixLane(ctx, p)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
 		return model.Task{}, false, err
 	}
+	open, err := s.openPRsOf(ctx, p, v)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	fixes := fixLaneOf(v.tasks)
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
 	if err != nil {
 		return model.Task{}, false, err
@@ -123,7 +155,7 @@ func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task,
 	sortPickOrder(ready, overlap)
 	var ceiling model.TaskID
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || backoff[t.ID] || s.host.quotaSkips(t.ID) || s.host.freshHeld(t.ID) {
+		if backoff[t.ID] {
 			continue
 		}
 		if adm := model.Admit(t, open, limits(p), fixes[t.ID]); !adm.Admit {
@@ -156,21 +188,25 @@ func (s *Admission) tryReady(ctx context.Context, p config.Project, t model.Task
 }
 
 // begin runs a plan task's planner (PL-3), spawns an owner task at once, and runs the picker first for any other
-// task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9).
-func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task, slot int, taken []string) error {
+// task (SCENARIOS PK-6) under a lease; a pick that outlives it spawns with no hint (SCENARIOS WD-9). started says
+// whether a worker, a picker or a planner runs for the task now (SCENARIOS OC-72).
+func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task, slot int,
+	taken []string) (started bool, err error) {
 	if task.Shape == model.ShapePlan {
-		return s.host.beginPlan(ctx, p, task, slot)
+		err := s.host.beginPlan(ctx, p, task, slot)
+		_, started := s.picking[task.ID]
+		return started, err
 	}
 	cont, err := s.host.continueFresh(ctx, p, task)
 	if err != nil || cont.held {
-		return err
+		return false, err
 	}
 	if cont.ok {
 		if lead, ok, err := s.host.runaway(ctx, task.ID); err != nil || ok {
 			if err != nil {
-				return err
+				return false, err
 			}
-			return s.host.parkRunaway(ctx, p, cont.last, lead)
+			return false, s.host.parkRunaway(ctx, p, cont.last, lead)
 		}
 		return s.spawnRun(ctx, p, task, slot, cont.last.Hint, "", cont.last.Branch, cont.handover)
 	}
@@ -182,11 +218,11 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		return nil
 	})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if paused, err := s.consumePause(ctx, p, task); err != nil || paused {
 		s.host.endLease(ctx, l)
-		return err
+		return false, err
 	}
 	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
@@ -201,8 +237,12 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 			s.picked(ctx, p, task.ID, slot, res, err)
 		})
 	})
-	return nil
+	return true, nil
 }
+
+// PickedWaitsLog is logged when a picked task stays queued for a branch or for the work of a task it replaces
+// (SCENARIOS SP-42).
+const PickedWaitsLog = "sched: the picked task waits for its branch or for the work of a task it replaces"
 
 // picked spawns the picked task, ends the task idle on NOTHING (PK-3), and spawns with no hint on a failed
 // pick, so the worker chooses its own task (PK-4).
@@ -219,6 +259,13 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 		return
 	}
 	if task.State != model.TaskQueued {
+		return
+	}
+	if why, err := s.d.startHold(ctx, p, task); err != nil {
+		s.host.fail(ctx, err)
+		return
+	} else if why != "" {
+		log.InfoContext(ctx, "sched: the picked task waits for the host", "reason", why)
 		return
 	}
 	if h, held, err := s.dispatchHold(ctx, p, task); err != nil {
@@ -256,7 +303,14 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 	default:
 		hint, mdl = res.Task, res.Model
 	}
-	if err := s.spawn(ctx, p, task, slot, hint, mdl); err != nil {
+	if wait, err := s.host.branchWait(ctx, p, task); err != nil {
+		s.host.fail(ctx, fmt.Errorf("sched: read what %s waits for before a spawn: %w", id, err))
+		return
+	} else if wait {
+		log.InfoContext(ctx, PickedWaitsLog)
+		return
+	}
+	if _, err := s.spawn(ctx, p, task, slot, hint, mdl); err != nil {
 		s.host.fail(ctx, err)
 	}
 }
@@ -264,24 +318,33 @@ func (s *Admission) picked(ctx context.Context, p config.Project, id model.TaskI
 // IdleDetail leads the detail of a task the picker found nothing for.
 const IdleDetail = "idle: "
 
-// spawn writes the run row, then starts the worker in the background; a failed spawn is a failed run (SP-8).
-func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked string) error {
+// spawn writes the run row, then starts the worker in the background; a failed spawn is a failed run (SP-8). It says
+// whether it wrote a run.
+func (s *Admission) spawn(ctx context.Context, p config.Project, task model.Task, slot int, hint,
+	picked string) (bool, error) {
 	return s.spawnRun(ctx, p, task, slot, hint, picked, "", prompt.Handover{})
 }
 
 // spawnRun is spawn for a run on branch whose prompt ends with ho, if it has a reason.
 func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.Task, slot int, hint, picked,
-	branch string, ho prompt.Handover) error {
+	branch string, ho prompt.Handover) (bool, error) {
 	log := s.logFor(p.Name, task.ID, "")
+	p, err := s.d.startOn(ctx, p, task)
+	if err != nil {
+		return false, err
+	}
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
-		return err
+		return false, err
 	}
 	spec, choice, err := s.spec(ctx, p, task, hint, picked, doc)
 	if err != nil {
 		log.ErrorContext(ctx, "sched: task refused", "err", err)
 		s.host.end(ctx, task, err.Error(), true)
-		return nil //nolint:nilerr // a refused task is ended failed, not a failed step
+		return false, nil //nolint:nilerr // a refused task is ended failed, not a failed step
+	}
+	if isRemote(p) {
+		branch = cmp.Or(spec.Branch, branch) // the only branch fanin_push takes from the host (RH-36)
 	}
 	s.host.dropFallback(task.ID)
 	s.host.beforeSpawn(task.ID)
@@ -298,23 +361,23 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		if superseded, err = endLiveRuns(ctx, tx, task.ID); err != nil {
 			return err
 		}
-		run, err = writeRun(ctx, tx, task, slot, hint, branch, choice)
+		run, err = writeRun(ctx, tx, task, hostName(p), slot, hint, branch, choice)
 		return err
 	})
 	if editedSinceRead(ctx, log, err) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return fmt.Errorf("sched: spawn task %s: %w", task.ID, err)
+		return false, fmt.Errorf("sched: spawn task %s: %w", task.ID, err)
 	}
 	if paused {
 		s.host.stoppedProjects()[p.Name] = true
 		log.InfoContext(ctx, "sched: paused before the next worker")
-		return nil
+		return false, nil
 	}
 	s.host.closeSuperseded(ctx, p, superseded)
 	s.host.launch(ctx, p, task, run, spec)
-	return nil
+	return true, nil
 }
 
 // RunID is the ID of the task's run number n.

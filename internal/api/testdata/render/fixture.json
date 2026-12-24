@@ -543,6 +543,7 @@
    "RunID": "",
    "Project": "Stella",
    "Kind": "dialog",
+   "Cause": "pane",
    "AllowText": false,
    "Question": "Stella: images are 40 % of the page weight. Which path should the site take for images?",
    "Options": [
@@ -569,6 +570,7 @@
    "RunID": "jitpack-loader-3-r1",
    "Project": "JIT-Pack",
    "Kind": "transcript",
+   "Cause": "pane",
    "AllowText": true,
    "Question": "JIT-Pack: the loader hits a 3.2 s cold start on the Pi. Ship the lazy index now (1.1 s) and measure in the field, or block this PR on the full mmap rewrite (about 0.4 s, two more runs)?",
    "Options": [

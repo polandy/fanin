@@ -132,9 +132,12 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 		opts = append(opts, model.Option{Label: o.Label, Description: o.Description})
 	}
 	q := model.OwnerQuestion{TaskID: task.ID, RunID: run, Kind: model.QuestionTool, Question: in.Question,
-		Options: opts, Recommended: in.Recommended - 1, AllowText: in.AllowText}
+		Options: opts, Recommended: in.Recommended - 1, AllowText: in.AllowText, Cause: model.StopScope}
 	if len(in.WidenPaths) > 0 {
 		q.Kind, q.WidenPaths = model.QuestionScope, in.WidenPaths
+	}
+	if in.Class != "" {
+		q.Cause = model.StopCause(in.Class)
 	}
 	if err := q.Validate(); err != nil {
 		return model.OwnerQuestion{}, err

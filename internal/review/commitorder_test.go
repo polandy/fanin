@@ -30,14 +30,18 @@ func logOf(commits ...[]string) testutil.Reply {
 	return testutil.Reply{Stdout: b.String()}
 }
 
-// orderPrompt runs a review whose git log answers log and returns the first claude prompt.
-func orderPrompt(t *testing.T, log testutil.Reply) string {
+// orderPrompt runs a review whose git log answers log and returns the first claude prompt; each of queries answers
+// pkgX, which as a diff changes no line.
+func orderPrompt(t *testing.T, log testutil.Reply, queries ...[]string) string {
 	t.Helper()
 	rr := testutil.NewRecordingRunner(t)
 	rr.Expect(fetchArgv, testutil.Reply{})
 	rr.Expect(parentsArgv, ownCommit)
 	rr.Expect(addArgv, testutil.Reply{})
 	rr.Expect(logArgv, log)
+	for _, argv := range queries {
+		rr.Expect(argv, pkgX)
+	}
 	rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 	rr.Expect(removeArgv, testutil.Reply{})
 	f := newForge(nil, []forge.Comment{comment(9, readyBody)})
@@ -55,26 +59,33 @@ func TestReviewTestFirstOrderOC60(t *testing.T) {
 		log     testutil.Reply
 		want    []string
 		notWant []string
+		greps   [][]string
 	}{
 		{"test_then_source_is_test_first", logOf([]string{testFile}, []string{srcFile, specFile}),
 			[]string{review.CommitOrderHeader, "oldest first", wantOK, testFile},
-			[]string{isBroken}},
+			[]string{isBroken}, nil},
 		{"source_then_test_is_broken", logOf([]string{srcFile}, []string{testFile}),
-			[]string{wantBroken, "source first changes in " + strings.Repeat("1", 12), isBroken}, nil},
+			[]string{wantBroken, "source first changes in " + strings.Repeat("1", 12), isBroken}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/"),
+				showArgv(strings.Repeat("1", 16), srcFile)}},
 		{"one_commit_with_both_is_broken", logOf([]string{srcFile, testFile}),
-			[]string{wantBroken, "no commit of its own"}, nil},
+			[]string{wantBroken, "no commit of its own"}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/"),
+				showArgv(strings.Repeat("1", 16), srcFile)}},
 		{"source_without_any_test_is_broken", logOf([]string{srcFile}),
-			[]string{wantBroken, "no commit changes test files"}, nil},
+			[]string{wantBroken, "no commit changes test files"}, nil,
+			[][]string{packagesArgv(strings.Repeat("1", 16), "internal/x/"),
+				showArgv(strings.Repeat("1", 16), srcFile)}},
 		{"docs_only_is_not_applicable", logOf([]string{specFile, readmeFile}),
-			[]string{"Test-first order: not applicable"}, []string{isBroken}},
+			[]string{"Test-first order: not applicable"}, []string{isBroken}, nil},
 		{"a_merge_from_main_in_between_lists_no_files", logOf([]string{testFile}, nil, []string{srcFile}),
-			[]string{wantOK, "2. " + strings.Repeat("2", 16) + ": \n"}, []string{isBroken}},
+			[]string{wantOK, "2. " + strings.Repeat("2", 16) + ": \n"}, []string{isBroken}, nil},
 		{"docs_before_test_before_source_is_test_first", logOf([]string{specFile}, []string{"testdata/a.golden"},
-			[]string{"cmd/x/main.go"}), []string{wantOK}, nil},
+			[]string{"cmd/x/main.go"}), []string{wantOK}, nil, nil},
 	}
 	for _, tt := range tests {
 		t.Run("OC-60_"+tt.name, func(t *testing.T) {
-			p := orderPrompt(t, tt.log)
+			p := orderPrompt(t, tt.log, tt.greps...)
 			for _, w := range tt.want {
 				if !strings.Contains(p, w) {
 					t.Errorf("prompt lacks %q:\n%s", w, p)
@@ -142,22 +153,23 @@ func TestReviewTestFirstRepoTestFilesOC61(t *testing.T) {
 		log     testutil.Reply
 		want    []string
 		notWant []string
+		diffOf  string
 	}{
 		{"shell_test_script_and_fixture_first_is_test_first",
 			logOf([]string{"scripts/test-release-fixture-pr.sh", cases}, []string{script, ".github/workflows/ci.yml"},
-				[]string{"docs/dev/releasing.md"}), []string{wantOK, "tests first change in " + oldSHA[:12]}, []string{isBroken}},
+				[]string{"docs/dev/releasing.md"}), []string{wantOK, "tests first change in " + oldSHA[:12]}, []string{isBroken}, ""},
 		{"underscore_and_suffix_test_scripts_count", logOf([]string{"bin/test_cli.sh", "tools/lint-test.sh"},
-			[]string{"bin/cli.sh"}), []string{wantOK}, []string{isBroken}},
+			[]string{"bin/cli.sh"}), []string{wantOK}, []string{isBroken}, ""},
 		{"bats_and_fixture_dirs_count", logOf([]string{"spec/cli.bats", "fixtures/a.json"}, []string{"bin/cli.sh"}),
-			[]string{wantOK}, []string{isBroken}},
+			[]string{wantOK}, []string{isBroken}, ""},
 		{"a_branch_with_no_test_commit_stays_broken", logOf([]string{script}, []string{"docs/dev/releasing.md"}),
-			[]string{wantBroken, "no commit changes test files"}, nil},
+			[]string{wantBroken, "no commit changes test files"}, nil, script},
 		{"a_script_named_like_a_tester_is_still_source", logOf([]string{"scripts/attest.sh"}),
-			[]string{wantBroken}, nil},
+			[]string{wantBroken}, nil, "scripts/attest.sh"},
 	}
 	for _, tt := range tests {
 		t.Run("OC-61_"+tt.name, func(t *testing.T) {
-			p := orderPrompt(t, tt.log)
+			p := orderPrompt(t, tt.log, diffQueries(oldSHA, tt.diffOf)...)
 			for _, w := range tt.want {
 				if !strings.Contains(p, w) {
 					t.Errorf("prompt lacks %q:\n%s", w, p)
@@ -171,7 +183,8 @@ func TestReviewTestFirstRepoTestFilesOC61(t *testing.T) {
 		})
 	}
 	t.Run("OC-61_a_rewrite_that_puts_the_test_first_turns_the_verdict_ok", func(t *testing.T) {
-		before := orderPrompt(t, logOf([]string{script, "scripts/mirror.sh"}))
+		before := orderPrompt(t, logOf([]string{script, "scripts/mirror.sh"}),
+			showArgv(oldSHA, script))
 		if !strings.Contains(before, wantBroken) || !strings.Contains(before, oldSHA[:12]) {
 			t.Fatalf("before the rewrite want broken naming %s:\n%s", oldSHA[:12], before)
 		}

@@ -24,7 +24,7 @@ func whyOfTask(state model.TaskState) model.Task {
 // TestWhyOf covers each reason code of fanin why and its precedence (SCENARIOS BR-12).
 func TestWhyOf(t *testing.T) {
 	later := whyT0.Add(time.Hour)
-	q := &model.OwnerQuestion{ID: "q1", TaskID: "t1", AskedAt: later}
+	q := &model.OwnerQuestion{Cause: model.StopOther, ID: "q1", TaskID: "t1", AskedAt: later}
 	ciHold := model.Hold{ID: "h1", Project: projAlpha, Kind: model.HoldCI, Reason: whyHoldReason, CreatedAt: later}
 	mergeHold := model.Hold{ID: "h2", Project: projAlpha, Kind: model.HoldMerge, CreatedAt: later}
 	working := model.Run{ID: "r1", TaskID: "t1", State: model.RunWorking, StartedAt: later}
@@ -85,6 +85,14 @@ func TestWhyOf(t *testing.T) {
 			Undriven: &UndrivenFlag{Since: later, Repair: model.RepairTakeReport},
 			Timers:   []ArmedTimer{{Kind: whyTimerKind, DueAt: later.Add(time.Hour), CreatedAt: later}}}, WhyUndriven, later,
 			[]string{"no driver", "fanin task repair t1", "take the report"}},
+		{"DP-25_a_queued_task_waits_for_the_deploy", WhyInput{Task: whyOfTask(model.TaskQueued), Draining: true},
+			WhyHold, whyT0, []string{"deploy", "t1"}},
+		{"WD-34_a_reported_run_waits_for_the_deploy", WhyInput{Task: whyOfTask(model.TaskRunning), Draining: true,
+			Runs: []model.Run{{ID: "r1", State: model.RunReported}}}, WhyHold, whyT0, []string{"deploy", "r1"}},
+		{"WD-35_a_verify_in_flight_is_named", WhyInput{Task: whyOfTask(model.TaskRunning), Verifying: true,
+			Runs: []model.Run{{ID: "r1", State: model.RunReported}}}, WhyLease, whyT0, []string{"verify", "r1"}},
+		{"WD-36_a_slot_wait_names_the_holders", WhyInput{Task: whyOfTask(model.TaskGating),
+			SlotHolders: []model.TaskID{"a1", "a2"}, SlotWait: true}, WhyNoSlot, whyT0, []string{"slot", "a1, a2"}},
 		{"BR-12_no_driver", WhyInput{Task: whyOfTask(model.TaskRunning)}, WhyNoDriver, whyT0,
 			[]string{"no driver", string(model.TaskRunning), "bug"}},
 	}

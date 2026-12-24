@@ -23,17 +23,23 @@ var (
 // blockersInstruction tells a run the blocker block's shape and the owner's rule on late findings (OC-23, OC-25).
 var blockersInstruction = fmt.Sprintf("Before the verdict line, add one fenced block labelled `%s` with a JSON array "+
 	"of every blocker, each `{\"id\": <stable id such as B1, kept in later rounds>, \"class\": one of %v, "+
-	"\"summary\": <one line>, \"evidence\": <file:line, a quoted project rule or a concrete failure>, "+
+	"\"impact\": one of %v, \"summary\": <one line>, \"evidence\": <file:line, a quoted project rule or a concrete failure>, "+
 	"\"acceptance\": <what makes it done>, \"status\": one of %v}`; `[]` when there are none. "+
-	"Classes: must-fix is a defect the worker fixes; follow-up is real but outside this PR and does not block; "+
+	"Classes: must-fix is a defect the worker fixes; follow-up is a real defect outside this PR, which does not block; "+
 	"owner-decision needs the owner; critical is security, data loss or access control. "+
+	"`impact` is required on a follow-up: wrong-behaviour is wrong behaviour for users, data-loss is loss of data, "+
+	"security is a security hole. fanin queues a task for a follow-up with an impact and none without one. Give any "+
+	"other blocker its impact too when it has one, and leave the field out when none fits. "+
+	"A nit, a wording or comment change, a refactoring wish, a missing nice-to-have test or a doc polish is never a "+
+	"blocker of any class: name it in the prose of the verdict or leave it out. A small thing the worker can still do "+
+	"in this PR goes there as well, without blocking. "+
 	"The verdict is Not ready exactly when a must-fix, critical, owner-decision or description blocker is open.\n",
-	BlockersFence, model.AllBlockerClasses, model.AllBlockerStatuses)
+	BlockersFence, model.AllBlockerClasses, model.AllBlockerImpacts, model.AllBlockerStatuses)
 
 // lateInstruction is the owner's rule for a blocker a delta review raises.
 const lateInstruction = "A new blocker is allowed only if it lies in the fix diff (set `\"in_fix_diff\": true`), " +
-	"is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); anything else is class " +
-	"follow-up.\n"
+	"is critical, or quotes a written project rule (set `\"rule_quote\"` to the quote); any other real defect is " +
+	"class follow-up with its impact, and anything less is left out.\n"
 
 // BlockersOnlyRound is the first review round whose prompt asks for blockers only (OC-48).
 const BlockersOnlyRound = 3
@@ -41,16 +47,17 @@ const BlockersOnlyRound = 3
 // BlockersOnlyNote opens the prompt addition of a review from BlockersOnlyRound on.
 const BlockersOnlyNote = "Blockers only:"
 
-// blockersOnly asks a review from BlockersOnlyRound on for blockers alone; a note that does not block goes into the
-// blocker block as class follow-up, which fanin queues as a follow-up task and which never fails the gate.
+// blockersOnly asks a review from BlockersOnlyRound on for blockers alone: a note that does not block is left out,
+// except a real defect outside the PR, a follow-up with its impact.
 func blockersOnly(round int) string {
 	if round < BlockersOnlyRound {
 		return ""
 	}
 	return fmt.Sprintf("\n%s this is review round %d of the PR. Report only what blocks the merge: a must-fix, "+
-		"critical, owner-decision or description blocker. Put every note that does not block into the `%s` block "+
-		"as class follow-up instead of the verdict; it does not make the review Not ready.\n",
-		BlockersOnlyNote, round, BlockersFence)
+		"critical, owner-decision or description blocker. Leave out every note that does not block. The one "+
+		"exception is a real defect outside this PR: put it into the `%s` block as class follow-up with its impact (one "+
+		"of %v); it does not make the review Not ready.\n",
+		BlockersOnlyNote, round, BlockersFence, model.AllBlockerImpacts)
 }
 
 // ParseBlockers returns the blockers of a review comment's one BlockersFence block; `[]` is no blockers. A missing
