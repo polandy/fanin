@@ -164,6 +164,10 @@ func (f *fakeRuntime) Observe(ctx context.Context, h runtime.RunHandle) (<-chan 
 				if !ok {
 					return
 				}
+				if ctx.Err() != nil { // the select may take ev after a stop; it belongs to the next observer
+					go func() { in <- ev }()
+					return
+				}
 				select {
 				case out <- ev:
 				case <-ctx.Done():
