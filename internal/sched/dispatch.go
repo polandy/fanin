@@ -105,18 +105,19 @@ func (s *Admission) startPicked(ctx context.Context, p config.Project, task mode
 // then owner, then one that overlaps no active PR, then the owner's rank, then task ID (CH-6, CH-7, CH-25, CH-42). A task
 // the PR limits refuse waits; the fix lane and a continued PR pass them (CH-8).
 func (s *Admission) nextTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
-	ready, err := s.d.Store.Ready(ctx, p.Name)
+	v, err := s.host.view(ctx, p)
+	if err != nil {
+		return model.Task{}, false, err
+	}
+	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
 	if err != nil {
 		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
 	}
-	open, err := s.openPRs(ctx, p)
+	open, err := s.openPRsOf(ctx, p, v)
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	fixes, err := s.fixLane(ctx, p)
-	if err != nil {
-		return model.Task{}, false, err
-	}
+	fixes := fixLaneOf(v.tasks)
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
 	if err != nil {
 		return model.Task{}, false, err

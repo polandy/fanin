@@ -88,9 +88,9 @@ metrics:                            # optional
 ```
 
 `stats` sets the targets and the regression rule the stats summary judges each figure by; the values shown are the
-defaults and the key is live. A figure is `missed` outside its target, `regressed` when it got more than `relative`
-worse than the window before, and `too_little_data` below `min_sample` samples. A bad value, an unknown measure or a
-`min` above its `max` is an error.
+defaults and the key is live. A figure without a target is `not_judged`. One with a target is `too_little_data` below
+`min_sample` samples, `missed` outside its target and `regressed` when it got more than `relative` worse than the
+window before. A bad value, an unknown measure or a `min` above its `max` is an error.
 
 `sonnet_candidate.max_diff_lines` is the largest diff, in changed lines, of a merged PR that the token cost report and
 the Stats view flag as "likely solvable by sonnet": the PR ran mostly on an opus model, needed no fix round and its
