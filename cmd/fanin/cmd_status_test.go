@@ -396,3 +396,21 @@ func TestRH30StatusHostLines(t *testing.T) {
 		t.Errorf("host lines (-want +got):\n%s", d)
 	}
 }
+
+// see SCENARIOS RH-42: status names the other build of an up host after its state.
+func TestRH42StatusHostLines(t *testing.T) {
+	since := time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
+	hosts := []wire.Host{
+		{Name: "w1", State: string(model.HostUp), StateSince: &since, StateNote: "other build 1.3.0\nx"},
+		{Name: "w2", State: string(model.HostUp), StateSince: &since},
+		{Name: "w3", State: string(model.HostVersionMismatch), StateSince: &since, StateCause: "protocol 2"},
+	}
+	want := []string{
+		"host w1" + fieldSpacer + "up since 2026-12-23T09:00:00Z (other build 1.3.0 x)",
+		"host w2" + fieldSpacer + "up since 2026-12-23T09:00:00Z",
+		"host w3" + fieldSpacer + "version_mismatch since 2026-12-23T09:00:00Z: protocol 2",
+	}
+	if d := cmp.Diff(want, hostLines(hosts)); d != "" {
+		t.Errorf("host lines (-want +got):\n%s", d)
+	}
+}

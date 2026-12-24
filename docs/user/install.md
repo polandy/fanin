@@ -136,8 +136,8 @@ host, holds all credentials and does the pushing. Set up each worker host once:
 
 1. **ssh key.** The user `fanind` runs as logs in to the host with a key and no prompt, and knows its host key:
    `ssh -o BatchMode=yes <address> true` succeeds.
-2. **Programs.** `git`, `curl`, `claude` (logged in) and hc are on the host, and the `fanin` binary of the same version as
-   `fanind` at `fanin_path`. No forge token and no git credential belong there.
+2. **Programs.** `git`, `curl`, `claude` (logged in) and hc are on the host, and at `fanin_path` a `fanin` binary whose
+   protocol number `fanind` serves (any build in that range; `fanind`'s own always is). No forge token and no git credential belong there.
 3. **hc.** On the control host run `hc machine add --name <name> <address>` with the name used in hosts.yaml; `hc machine ls`
    lists it.
 4. **hosts.yaml.** Set `address`, `fanin_path`, `workdir` and a free `tunnel_port`
