@@ -133,6 +133,47 @@ func TestGitBranchWork(t *testing.T) {
 		}
 	})
 
+	t.Run("MG-43_the_first_parent_of_a_pure_base_merge_is_answered_and_anything_else_is_an_error", func(t *testing.T) {
+		const tree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+		fetch, parents := git("fetch", "origin"), git("rev-list", "--parents", "-n", "1", "new")
+		broken := testutil.Reply{ExitCode: 128, Stderr: "fatal: offline"}
+		for name, tc := range map[string]struct {
+			script func(r *testutil.RecordingRunner)
+			want   string
+			pure   bool // the error is errNotPure
+		}{
+			"pure": {want: goH0, script: func(r *testutil.RecordingRunner) {
+				r.Expect(fetch, testutil.Reply{})
+				r.Expect(parents, testutil.Reply{Stdout: "new h0 base\n"})
+				r.Expect(git(askMergeBase, "--is-ancestor", "base", "origin/"+p.Base), testutil.Reply{})
+				r.Expect(git(askMergeTree, "--write-tree", goH0, "base"), testutil.Reply{Stdout: tree + "\n"})
+				r.Expect(git("rev-parse", "new^{tree}"), testutil.Reply{Stdout: tree + "\n"})
+			}},
+			"no_fetch": {script: func(r *testutil.RecordingRunner) { r.Expect(fetch, broken) }},
+			"no_parents": {script: func(r *testutil.RecordingRunner) {
+				r.Expect(fetch, testutil.Reply{})
+				r.Expect(parents, broken)
+			}},
+			"a_worker_commit": {pure: true, script: func(r *testutil.RecordingRunner) {
+				r.Expect(fetch, testutil.Reply{})
+				r.Expect(parents, testutil.Reply{Stdout: "new h0\n"})
+			}},
+			"off_the_base": {pure: true, script: func(r *testutil.RecordingRunner) {
+				r.Expect(fetch, testutil.Reply{})
+				r.Expect(parents, testutil.Reply{Stdout: "new h0 base\n"})
+				r.Expect(git(askMergeBase, "--is-ancestor", "base", "origin/"+p.Base), testutil.Reply{ExitCode: 1})
+			}},
+		} {
+			r := testutil.NewRecordingRunner(t)
+			tc.script(r)
+			got, err := GitBranchWork{Runner: r}.PureMerge(t.Context(), p, treeA1, "new")
+			if got != tc.want || (err == nil) != (tc.want != "") || errors.Is(err, errNotPure) != tc.pure {
+				t.Errorf("%s: PureMerge = %q, %v; want %q, not pure %v", name, got, err, tc.want, tc.pure)
+			}
+			r.Done()
+		}
+	})
+
 	t.Run("MG-33_only_merge_commits_past_the_approved_head_keep_the_go", func(t *testing.T) {
 		for _, tc := range []struct {
 			behind, own string
