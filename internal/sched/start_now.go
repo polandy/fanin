@@ -3,7 +3,6 @@ package sched
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/polandy/fanin/internal/config"
@@ -33,20 +32,13 @@ func (s *Scheduler) fillStartNow(ctx context.Context, p config.Project) error {
 		if err != nil {
 			return err
 		}
-		if start, err := s.quotaGate(ctx, p, task); err != nil || !start {
-			return err
-		}
-		if err := s.begin(ctx, p, task, load.anySlot(), load.taken); err != nil {
-			return err
-		}
-		if err := s.appendFixEvent(ctx, p, task.ID, model.EventFixAdmitted, startNowNote, nil); err != nil {
+		if _, err := s.startPicked(ctx, p, task, load.anySlot(), load.taken, startNowNote); err != nil {
 			return err
 		}
 	}
 }
 
-// startNowTask returns the first ready start now task, in lane order, that no picker, backoff, quota wait or hold
-// keeps back.
+// startNowTask returns the first startable start now task, in lane order, that no backoff or hold keeps back.
 func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.Task, bool, error) {
 	now, err := s.startNows(ctx)
 	if err != nil || len(now) == 0 {
@@ -56,9 +48,9 @@ func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.T
 	if err != nil {
 		return model.Task{}, false, err
 	}
-	ready, err := s.d.Store.ReadyOf(ctx, v.tasks)
+	ready, err := s.startable(ctx, p, v)
 	if err != nil {
-		return model.Task{}, false, fmt.Errorf("sched: read the ready tasks of %s: %w", p.Name, err)
+		return model.Task{}, false, err
 	}
 	backoff, err := s.backingOff(ctx, p.Name)
 	if err != nil {
@@ -66,10 +58,10 @@ func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.T
 	}
 	slices.SortStableFunc(ready, func(a, b model.Task) int { return cmp.Compare(a.FixLaneSeq, b.FixLaneSeq) })
 	for _, t := range ready {
-		if _, ok := s.picking[t.ID]; ok || !now[t.ID] || backoff[t.ID] || s.quotaSkips(t.ID) || s.fresh.hold[t.ID] {
+		if !now[t.ID] || backoff[t.ID] {
 			continue
 		}
-		if ok, err := s.startable(ctx, p, t, s.dispatchHold); err != nil || ok {
+		if ok, err := s.startableTask(ctx, p, t, s.dispatchHold); err != nil || ok {
 			return t, err == nil, err
 		}
 	}

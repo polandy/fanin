@@ -362,7 +362,7 @@ func TestCIFixedNudgeUnreadableTasks(t *testing.T) {
 			w1 := r.startOwner("w1")
 			h := r.queuedFixHold()
 			err := r.failedOn(q, openTasksQuery, tc.skip, func(ctx context.Context) error { return tc.step(r, ctx, h) })
-			if want := "read the open tasks"; !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
+			if want := readOpenTasks; !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("err = %v, want the store fault with %q", err, want)
 			}
 			if got := r.events(w1.TaskID, model.EventWorkerNudged); len(got) != 0 {

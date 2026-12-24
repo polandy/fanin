@@ -128,8 +128,8 @@ func (s *Admission) placeable(ctx context.Context, p config.Project, t model.Tas
 	return err == nil && at.Host != "", err
 }
 
-// startable reports whether neither a hold nor the lack of a host keeps ready task t from its start.
-func (s *Admission) startable(ctx context.Context, p config.Project, t model.Task,
+// startableTask reports whether neither a hold nor the lack of a host keeps ready task t from its start.
+func (s *Admission) startableTask(ctx context.Context, p config.Project, t model.Task,
 	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
 	held, err := s.heldBack(ctx, p, t, hold)
 	if err != nil || held {
