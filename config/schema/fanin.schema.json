@@ -113,6 +113,7 @@
         }
       }
     },
+    "local_labels": {"description": "labels of this host, as hosts.<name>.labels of hosts.yaml", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "redaction": {
       "description": "added to the built-in filter of PR texts, comments and review texts posted to a forge: absolute paths, ~/ paths, file:// URLs and private IPv4 addresses are always replaced",
       "type": "object",

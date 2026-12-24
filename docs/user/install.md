@@ -131,7 +131,7 @@ to see what is in flight.
 
 ## Remote worker hosts
 
-A project with `loop: fanin` and `host: <name>` runs its Claude workers on that host over ssh. `fanind` stays on the control
+A project with `loop: fanin` and `host: <name>` (or `hosts: [<name>, ...]`) runs its Claude workers on that host over ssh. `fanind` stays on the control
 host, holds all credentials and does the pushing. Set up each worker host once:
 
 1. **ssh key.** The user `fanind` runs as logs in to the host with a key and no prompt, and knows its host key:
@@ -158,6 +158,9 @@ host, holds all credentials and does the pushing. Set up each worker host once:
 
 Security: the tunnel's port on the host's loopback is open to every local user there, and only the run token guards
 the API behind it. Use hosts whose users you trust with the workers' work.
+
+`fanin doctor` prints a `remote-host` row per worker host and, with a `host_check`, a `host-toolchain` row per
+project and host; each failure names its fix.
 
 `fanin status` shows each worker host's state; workers start there once it is `up`
 ([hosts.yaml](configuration.md)).

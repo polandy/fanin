@@ -240,6 +240,7 @@ type faninFile struct {
 	OwnerConfirmTokenEnv string            `yaml:"owner_confirm_token_env"`
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
+	LocalLabels          []string          `yaml:"local_labels"`
 	Models               Models            `yaml:"models"`
 	Prices               []Price           `yaml:"prices"`
 	Subscription         []SubscriptionFee `yaml:"subscription"`
@@ -288,8 +289,9 @@ func (t tree) build() (Config, error) {
 		API: API{MaxStreams: cmp.Or(f.API.MaxStreams, DefaultAPIMaxStreams),
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
-		ForgeCalls: f.ForgeCalls.withDefaults(),
-		Hosts:      map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		ForgeCalls:  f.ForgeCalls.withDefaults(),
+		LocalLabels: f.LocalLabels,
+		Hosts:       map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 		cfg.Prices[i].Checked = strings.TrimSuffix(cfg.Prices[i].Checked, yamlMidnight)
@@ -338,10 +340,7 @@ func (t tree) build() (Config, error) {
 			}
 		}
 	}
-	for name, h := range hosts.Hosts {
-		cfg.Hosts[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
-			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name), ControlMaster: h.ControlMaster}
-	}
+	hosts.addTo(cfg.Hosts)
 	maps.Copy(cfg.Forges, forges.Forges)
 	for name, k := range kinds.Kinds {
 		if u := k.Usage; u != nil {
@@ -375,6 +374,9 @@ func (t tree) build() (Config, error) {
 		merged := merge(merge(merge(map[string]any{}, base), daemonDefaults), m)
 		var p Project
 		if err := decodeStrict(d.path, merged, &p); err != nil {
+			return Config{}, err
+		}
+		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {

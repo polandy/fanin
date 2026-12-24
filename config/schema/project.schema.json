@@ -5,10 +5,26 @@
   "type": "object",
   "$ref": "settings.schema.json#/$defs/settings",
   "unevaluatedProperties": false,
-  "required": ["path", "host", "forge", "max_parallel"],
+  "required": ["path", "forge", "max_parallel"],
   "properties": {
     "path": {"description": "absolute path of the clone on its host", "type": "string", "pattern": "^/"},
     "host": {"description": "local or a host of hosts.yaml", "$ref": "settings.schema.json#/$defs/name"},
+    "hosts": {"description": "the hosts the project may use, the first is its home; instead of host, which means a list of one", "type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "settings.schema.json#/$defs/name"}},
+    "needs": {"description": "labels every task of the project needs of a host", "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "needs_rules": {
+      "description": "needs added for a task that carries a label",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "needs"],
+        "properties": {
+          "label": {"type": "string", "minLength": 1},
+          "needs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+        }
+      }
+    },
+    "host_check": {"description": "shell command that proves the project's toolchain on a host; fanin doctor runs it with a 60s limit", "type": "string", "minLength": 1},
     "forge": {"description": "a forge of forges.yaml", "$ref": "settings.schema.json#/$defs/name"},
     "fallback": {"description": "worker kind used when worker_kind is unavailable", "$ref": "settings.schema.json#/$defs/name"},
     "quota_fallback": {
