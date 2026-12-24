@@ -79,7 +79,7 @@ func TestRH28ChangeAppendsOneHostStateEvent(t *testing.T) {
 func TestLD5EveryListedHostIsAskedForItsProjectsDisks(t *testing.T) {
 	cfg := config.Config{
 		Hosts: map[string]config.Host{
-			"a": {Name: "a", Address: "a.example.org", Workdir: "/srv/work-a", TunnelPort: 7421},
+			"a": {Name: "a", Address: loadAddress, Workdir: "/srv/work-a", TunnelPort: 7421},
 			"b": {Name: "b", Address: "b.example.org", Workdir: "/srv/work-b", TunnelPort: 7422},
 		},
 		Projects: []config.Project{

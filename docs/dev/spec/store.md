@@ -155,6 +155,7 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 | `host_state` | `host`, `host_was` and `host_state` (each a `model.HostState`, RH-28); a daemon event |
 | `host_held` | `host`, `host_state` (a `model.HostState`, RH-31) |
+| `host_load` | `host`, `load_was` and `load_state` (each a `model.HostLoadState`), `measure` (a `model.HostMeasure`), `value` and `limit` when something was measured; the detail `would_hold` marks a start that would be held (LD-9); a daemon event |
 | `stack_changed` | `kind` (a `model.StackStep`), `head` (the synced head), `note` (CH-78) |
 | `gate_phase` | `gate_phase` (a `model.GatePhase`), `head` when the reading names one; appended only when the phase of a gating task changes (GH-86) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |

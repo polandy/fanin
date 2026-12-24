@@ -1,28 +1,31 @@
 ## Load-aware placement
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
-The judge is a pure function that nothing calls yet: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler
-asks a placement for the host of every start (LD-1), which reads no load yet and spreads a project's tasks over its
-hosts by their live workers (LD-12, LD-13, LD-17). The rest (events, waits, `fanin why`) stays
-in the [concept](../concepts/load-placement.md) until it is built.
+The judge is a pure function: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler asks a placement for
+the host of every start (LD-1), which spreads a project's tasks over its hosts by their live workers and reads no load
+(LD-12, LD-13, LD-17); `fanind` records what the judge says of the chosen host (LD-9). The rest (waits, `fanin why`)
+stays in the [concept](../concepts/load-placement.md) until it is built.
 
 **LD-1**
-- Given: no placement is wired, a project with one host.
-- Then: every start is asked for its host and answered with the task's kept host, else the project's; admission is
-  unchanged.
+- Given: `placement.load: off`, or no `placement` block.
+- Then: no reading gates a start, no `host_load` event is written and nothing is counted; `os` and `arch` of each host are
+  kept. A reload to `observe` is in force at the next reading and start. Another value is a load error.
+- Every start is asked for its host. For a project with one host the answer is the task's kept host, else the
+  project's; admission is unchanged.
 - The scheduler asks before the pick and again right before the run is written; the second answer binds and its start
   is booked in the same step. A task without a host in the answer gets no picker and no run, and the ready task behind
   it starts in the same pass: in `fill`, the fix lane, start now and the lane of a paused project. An answer that cannot
   be given and names no host fails the step, naming the task and the project; beside a host it is logged and the start
   proceeds.
-- Source: —. Test: `internal/sched` `TestLD1OffAnswersTheProjectsHost`, `TestPlacementIsAskedBeforeAndAfterThePick`, `TestATaskWithoutAHostLetsTheNextOneStart`, `TestPlacementClass`, `TestPlacementErrors`, `TestTheRunStartsOnTheAnswersHost`. Mark: CHANGES (new).
+- Source: —. Test: `internal/sched` `TestLD1OffAnswersTheProjectsHost`, `TestPlacementIsAskedBeforeAndAfterThePick`, `TestATaskWithoutAHostLetsTheNextOneStart`, `TestPlacementClass`, `TestPlacementErrors`, `TestTheRunStartsOnTheAnswersHost`; `internal/config` `TestLD1PlacementLoadKey`; `cmd/fanind` `TestLD1OffWatchesNothing`. Mark: CHANGES (new).
 
 **LD-3**
 - Given: host A is full at load 1.2 per core, then reads 0.9, 0.6, 0.9, 0.6, 0.6.
-- Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room. Memory,
+- Then: it stays full until the last (fifth) of these readings; exactly one change to full and one to room, each with one
+  `host_load` event and none between. Memory,
   disk and swap have their own two limits. A reading given twice, a gap of more than 90 s or a missing field breaks
   the row.
-- Source: —. Test: `internal/hostload` `TestLD3OneChangeToFullAndOneToRoom`, `TestLD3ReadingsOutOfRowDoNotCount`, `TestLD3EachMeasureHasItsTwoLimits`, `TestLD3SwapNeedsTwoReadingsEachWay`. Mark: CHANGES (new).
+- Source: —. Test: `internal/hostload` `TestLD3OneChangeToFullAndOneToRoom`, `TestLD3ReadingsOutOfRowDoNotCount`, `TestLD3EachMeasureHasItsTwoLimits`, `TestLD3SwapNeedsTwoReadingsEachWay`; `cmd/fanind` `TestLD3OneEventPerChange`. Mark: CHANGES (new).
 
 **LD-4**
 - Given: an idle 16-core host with enough memory and 10 ordinary starts asked for in one pass.
@@ -46,6 +49,22 @@ in the [concept](../concepts/load-placement.md) until it is built.
   disk limit, below 5 % memory or at critical pressure neither starts; start now passes `max_workers` only.
   A hard limit that one disk path, the memory or the macOS pressure reaches holds also when another of them is missing.
 - Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`. Mark: CHANGES (new).
+
+**LD-9**
+- Given: `observe` or `enforce`, host A over a soft limit.
+- Then: the task starts; one `host_load` event with the detail `would_hold` and `fanin_host_would_hold_total` record that
+  it would have been held, however often it was asked for before. `enforce` holds nothing yet and says so.
+- A host that sends no load is `unknown` with the reason `no load reading`; one that stops answering becomes `unknown`
+  after 90 s. An event that cannot be written is tried again after the next reading. When the live workers cannot be
+  read the start proceeds and the error names the host. `max_workers` and `local_max_workers` are at least 1, default to
+  the sum of `max_parallel` of the host's projects and are live. `local` is read in process.
+- Source: —. Test: `cmd/fanind` `TestLD9ObserveRecordsTheWouldHold`, `TestLD9RoomAndUnknown`, `TestLD9AFailedEventIsTriedAgain`, `TestLD9ProbeWithoutALoad`, `TestLD9ASilentHostGoesStale`, `TestLD9KeeperWithoutAnAnswer`, `TestLD9StartsAreCharged`, `TestLD9PriorityPassIsNoWouldHold`, `TestLD9WorkersCountByTheHostOfTheRun`, `TestLD9LocalIsReadInProcess`, `TestLD9AnUnusedHostWritesNoEvent`, `TestLD9TheMonitorFeedsTheKeeper`; `internal/config` `TestLD9EnforceWarnsThatItOnlyObserves`, `TestLD9MaxWorkersOfAHost`, `TestLD9PlacementKeysAreLive`, `TestLD9MaxWorkersIsAtLeastOne`; `internal/hosthealth` `TestLD9EveryProbeTellsItsLoad`; `internal/metrics` `TestLD9HostMetrics`; `internal/model` `TestLD9HostLoadAttrs`; `internal/sched` `TestLD9TheLoadKeeperWatchesTheChosenHost`, `TestLD9TheLoadKeeperWatchesTheSpread`. Mark: CHANGES (new).
+
+**LD-10**
+- Given: `fanind` restarts while host A is full and two runs there are 1 min old.
+- Then: host A is `unknown` until its first reading, and that reading is judged with both runs as unsettled starts. A
+  remote host takes no start of any class until its first probe says `up` (RH-31).
+- Source: —. Test: `cmd/fanind` `TestLD10Restart`; `internal/store` `TestLD10HostRuns`. Mark: CHANGES (new).
 
 **LD-11**
 - Linux and macOS fixtures of the reader's sources parse to the same fields; a missing or unreadable source leaves its
@@ -140,8 +159,11 @@ The order in which projects that wait for one host are served ([`spec/placement.
 **LD-18**
 - Given: waiting for host A: a `low` task of project P (rank `top`, 1 min), a `high` task of Q (rank `normal`, 10 min)
   and a task of R (rank `normal`, 5 min); then a fix-lane task of R as well.
-- Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q.
-- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`. Mark: CHANGES (new).
+- Then: the order is P, Q, R; with the fix-lane task R's fix, P, Q. A project without `rank` is `normal`. Any other
+  value than `top` or `normal` fails the config load, naming the project's file, the value and the allowed ones. A
+  changed `rank` is live on reload.
+- Source: —. Test: `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
+  `TestLD18RankIsLive`. Mark: CHANGES (new).
 
 **LD-19**
 - Given: two projects P1 and P2 of rank `top` and a project Q of rank `normal`; P1 picks a `high` task waiting 1 min

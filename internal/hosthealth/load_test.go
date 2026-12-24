@@ -1,12 +1,16 @@
 package hosthealth
 
 import (
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/go-cmp/cmp"
+
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/model"
 )
 
@@ -24,11 +28,23 @@ func newLoadRig(t *testing.T) *rig {
 	h := w1
 	h.Disks = []string{diskWork, diskTrees}
 	r.m = New([]Host{h}, Deps{Runner: r.ssh, Clock: r.clk, Version: build, Protocol: 2, MinProtocol: 1,
-		Record: r.record, Log: r.log()})
+		Record: r.record, Loaded: r.loaded, Log: r.log()})
 	r.m.onArm = func(_ string, d time.Duration) { r.arms <- d }
 	r.m.Start(t.Context(), fakeTunnel{})
 	t.Cleanup(r.m.Stop)
 	return r
+}
+
+// told is one call of Deps.Loaded.
+type told struct {
+	Host           string
+	Load, Answered bool
+}
+
+func (r *rig) loaded(_ context.Context, host string, load *hostload.Reading, answered bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.told = append(r.told, told{host, load != nil, answered})
 }
 
 // disksAsked reports whether the newest probe carried the --disk flags.
@@ -128,5 +144,25 @@ func TestLD5NoLoadOfAHostThatIsNotProbed(t *testing.T) {
 		if _, ok := mon.Load("other"); ok {
 			t.Error("a load for a host nobody probes")
 		}
+	}
+}
+
+// see SCENARIOS LD-9: whoever keeps the readings learns of every probe, also of one without a load or an answer.
+func TestLD9EveryProbeTellsItsLoad(t *testing.T) {
+	r := newLoadRig(t)
+	r.probe()
+	r.ssh.set(newAnswer, nil)
+	r.probe()
+	r.ssh.set("", errProbe)
+	r.probe()
+	r.ssh.set(`{"version":"1.4.0","protocol":2,"tunnel":"ok","load":{"cores":"four"}}`, nil)
+	r.probe()
+	r.ssh.set(`{"version":"9.0.0","protocol":9,"tunnel":"ok","load":{"cores":4}}`, nil)
+	r.probe()
+	want := []told{{hostW1, false, true}, {hostW1, true, true}, {hostW1, false, false}, {hostW1, false, true}, {hostW1, false, true}}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if d := cmp.Diff(want, r.told); d != "" {
+		t.Errorf("told (-want +got):\n%s", d)
 	}
 }
