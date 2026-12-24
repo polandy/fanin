@@ -56,7 +56,8 @@ func (s *Scheduler) prepareTree(ctx context.Context, p config.Project, spec *run
 	if err := s.feedBase(ctx, p, *spec); err != nil {
 		return err
 	}
-	tree := worktree.Tree{Path: spec.Worktree, Branch: spec.Branch, Adopt: spec.Adopt}
+	tree := worktree.Tree{Path: spec.Worktree, Branch: spec.Branch, Adopt: spec.Adopt,
+		From: spec.From, FromBranch: spec.FromBranch}
 	err := s.d.Worktrees.Prepare(ctx, p, tree)
 	var held *worktree.HeldError
 	if errors.As(err, &held) {

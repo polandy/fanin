@@ -2045,7 +2045,7 @@ type StatsCoverage struct {
 type StatsGap struct {
 	Count int `json:"count"`
 
-	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.
+	// Kind Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.
 	Kind string `json:"kind"`
 }
 
@@ -2168,7 +2168,7 @@ type StatsMetric struct {
 	Regressed bool `json:"regressed"`
 	Samples   int  `json:"samples"`
 
-	// Status Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).
+	// Status Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).
 	Status    string   `json:"status"`
 	TargetMax *float32 `json:"target_max"`
 

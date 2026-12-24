@@ -208,7 +208,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   Mark: CHANGES.
 
 **OA-22**
-- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Given: the owner cancels a task that queued tasks of any project wait on (`after`).
 - Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
   queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
   `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
