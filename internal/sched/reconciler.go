@@ -71,8 +71,10 @@ type reconcileHost interface {
 	refuseInDrain(ctx context.Context, p config.Project, id model.TaskID, what, subject string) error
 	restoreLoop(id model.TaskID, l store.LoopState) error
 	resumeBlocked(ctx context.Context, p config.Project, t model.Task) error
+	resumeSalvages(ctx context.Context) error
 	sampleRows(ctx context.Context)
 	stopping() bool
+	waitDriver(t model.Task, runs []model.Run) model.DriverKind
 	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState, cause model.StopCause,
 		detail string) error
 	transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error

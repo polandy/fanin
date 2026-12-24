@@ -211,7 +211,8 @@ type harness struct {
 	// rawMu keeps checkPhases out while a raw statement and the phase re-derivation after it run (RP-48).
 	rawMu      sync.RWMutex
 	phasesSeen map[model.TaskPhase]int
-	// onViolation, when set, takes each violation instead of failing the test; onStuck takes until's give-up.
+	// onViolation, when set, takes each violation instead of failing the test; onStuck takes the message of
+	// giveUp: until gave up or a marker was dropped.
 	onViolation func(string)
 	onStuck     func(string)
 	// beforeCheck, when set, runs on the loop goroutine as a progress check begins.
@@ -527,13 +528,9 @@ func (h *harness) untilRead(cond func() bool, read bool) {
 			if held {
 				why = " held by a failed step; move the clock past its retry first"
 			}
-			msg := fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
-				h.t.Name(), steps, why, h.s.background.Load(), last)
-			if h.onStuck != nil {
-				h.onStuck(msg)
-				return
-			}
-			h.t.Fatal(msg)
+			h.giveUp(fmt.Sprintf("%s: until gave up after %d steps%s; background=%d; loop at its latest wait: %s",
+				h.t.Name(), steps, why, h.s.background.Load(), last))
+			return
 		}
 		h.settle()
 	}
@@ -592,10 +589,11 @@ func (h *harness) quiet() {
 	h.untilRead(func() bool { return h.cursor.Load() >= seq }, true)
 }
 
-// marker appends a marker event and returns its seq.
 // markerDetail marks an event a test appends only to wake the loop.
 const markerDetail = "marker"
 
+// marker appends a marker event and returns its seq. It fails the test when the event budget dropped the marker: that
+// write wakes nobody, and a wait for its seq 0 would hold at once (SCENARIOS SQ-22).
 func (h *harness) marker() int64 {
 	h.t.Helper()
 	var seq int64
@@ -604,7 +602,20 @@ func (h *harness) marker() int64 {
 		seq, err = tx.AppendEvent(ctx, model.Event{Type: model.EventNotified, Project: projAlpha, Detail: markerDetail})
 		return err
 	})
+	if seq == 0 {
+		h.giveUp(fmt.Sprintf("%s: marker dropped, over the budget of %d events per %s; move the clock or wake the loop with onLoop",
+			h.t.Name(), model.ObservationEventLimit, model.EventBudgetWindow))
+	}
 	return seq
+}
+
+// giveUp fails the test with msg, or hands msg to onStuck when set.
+func (h *harness) giveUp(msg string) {
+	h.t.Helper()
+	if h.onStuck == nil {
+		h.t.Fatal(msg)
+	}
+	h.onStuck(msg)
 }
 
 func (h *harness) tx(fn func(ctx context.Context, tx *store.Tx) error) {

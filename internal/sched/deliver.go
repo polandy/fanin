@@ -122,6 +122,7 @@ func (p *Pusher) Push(ctx context.Context, id model.RunID, token string, in fani
 		return faninmcp.PushAnswer{}, fmt.Errorf("%w: project %q of task %q is not configured; report blocked "+
 			"env_broken", faninmcp.ErrPushRefused, task.Project, task.ID)
 	}
+	proj = OnTaskHost(proj, task)
 	if run.Branch == "" && !isRemote(proj) {
 		if run.Branch, err = p.register(ctx, proj, task, run, in.Branch); err != nil {
 			return faninmcp.PushAnswer{}, err

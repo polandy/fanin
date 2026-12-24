@@ -82,6 +82,46 @@ func TestSnapshotSerialDisjointWaiting(t *testing.T) {
 	}
 }
 
+// see SCENARIOS CH-91, CH-92: with serial_parallel optimistic the snapshot lets an overlapping task through below
+// max_parallel holders and names their count at it.
+func TestSnapshotSerialOptimisticWaiting(t *testing.T) {
+	src := []string{"src/**"}
+	for _, tc := range []struct {
+		name  string
+		slots int
+		want  string
+	}{
+		{"CH-91_an_overlapping_task_does_not_wait_below_max_parallel", 3, ""},
+		{"CH-92_a_task_at_max_parallel_names_the_holders", 2,
+			"waits on a1: serial project, 2 tasks hold it, max_parallel reached"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnvConfig(t, func(c *Config) {
+				c.ProjectInfo = func(project string) (wire.ProjectInfo, error) {
+					info, err := serialInfo(true)(project)
+					if project == projAlpha {
+						info.SerialParallel, info.MaxParallel = wire.SerialParallelOptimistic, tc.slots
+					}
+					return info, err
+				}
+			})
+			seedWait(t, e, model.Task{ID: "a1", State: model.TaskRunning, AllowedPaths: src},
+				model.Task{ID: "a2", State: model.TaskRunning, AllowedPaths: src}, model.Task{ID: "a3", AllowedPaths: src})
+			snap := snapshot(t, e)
+			if got := projectInfoOf(t, snap, projAlpha).SerialParallel; got != "optimistic" {
+				t.Errorf("project_info.serial_parallel = %q, want optimistic", got)
+			}
+			got := ""
+			if w := waitingOf(t, snap, "a3"); w != nil {
+				got = w.Text
+			}
+			if got != tc.want {
+				t.Errorf("a3 waiting = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // see SCENARIOS CH-64, CH-68: with serial_parallel lanes the snapshot carries each task's lane, lets a task of a free
 // lane through and names the busy lane.
 func TestSnapshotSerialLanesWaiting(t *testing.T) {

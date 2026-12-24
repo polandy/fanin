@@ -38,7 +38,7 @@ func (s *Reconciler) resume(ctx context.Context) error {
 		}
 		log := s.logFor(p.Name, t.ID, run.ID)
 		if run.Worker.Agent == "" || run.Worker.Pane == "" {
-			w := &watch{project: p.Name, run: run}
+			w := &watch{project: p.Name, run: run, host: runHost(OnTaskHost(p, t), run)}
 			s.host.watchedRuns()[run.ID] = w
 			s.host.lose(w)
 			log.ErrorContext(ctx, "sched: status of "+run.Worker.Agent+" unknown, no second worker started",

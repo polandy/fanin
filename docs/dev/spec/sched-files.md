@@ -88,6 +88,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `attrs.go` | Reason and cause attributes of nudges and red gate verdicts | `attrs_test.go` |
+| `budget_hold.go` | Says when a state budget stands still: a drain, a verify, a slot wait | `state_budget_hold_test.go` |
 | `deploy_drain.go` | Reads the deploy drain and ends it at its deadline | `deploy_drain_test.go` |
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
@@ -161,7 +162,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `handover_facts.go` | Saves uncommitted work and reads branch facts for the handover | `handover_facts_test.go` |
 | `handover_opts.go` | Options of a handover: upgrade model, open items and counters | - |
 | `keep_work.go` | Marks a stuck question to resume when there is work to keep | `keep_work_test.go` |
-| `salvage.go` | Pushes the work of a cancelled task's worktree to wip | - |
+| `salvage.go` | Pushes the work of a cancelled task's worktree to wip and holds its replacement until then | `replace_keep_test.go` |
 
 ## Results
 
@@ -313,6 +314,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |
 | `sweep_trees.go` | Removes worktree directories of done or canceled tasks | `sweep_trees_test.go` |
+| `task_host.go` | Answers which host a task and a worktree are on | `task_host_test.go` |
 | `sweep_wip.go` | Deletes the wip branches of ended tasks | `sweep_wip_test.go` |
 
 ## Learning

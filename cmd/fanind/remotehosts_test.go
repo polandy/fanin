@@ -55,6 +55,11 @@ func hgConfig() config.Config {
 	}
 }
 
+// hgOwner knows the one run worktree hgTree, of a task on hgHost.
+func hgOwner(_ context.Context, dir string) (config.Project, bool, error) {
+	return hgConfig().Projects[0], dir == hgTree, nil
+}
+
 // hgFeed records the branches it is asked to feed.
 type hgFeed struct {
 	fed []string
@@ -75,7 +80,7 @@ type hgRig struct {
 func newHGRig(t *testing.T) hgRig {
 	t.Helper()
 	r := hgRig{control: testutil.NewRecordingRunner(t), host: testutil.NewRecordingRunner(t), feed: &hgFeed{}}
-	r.hostGit = hostGit{local: r.control, live: hgConfig(),
+	r.hostGit = hostGit{local: r.control, live: hgConfig(), owner: hgOwner,
 		hosts: func(name string) (runtime.Runner, error) {
 			if name != hgHost {
 				return nil, errHG
@@ -104,7 +109,6 @@ func TestRH39HostGitRunsWhereTheWorktreeIs(t *testing.T) {
 		onHost bool
 	}{
 		{"worktree", gitIn(hgTree, "status"), true},
-		{"clone", gitIn(hgClone, "worktree", "list"), true},
 		{"by_dir", runtime.Cmd{Argv: []string{gitProgram, "status"}, Dir: hgTree}, true},
 		{"merge_check", runtime.Cmd{Argv: []string{"bash", "-c", "true", "check-merge", "all", hgTree, "HEAD"}}, true},
 		{"local_project", gitIn("/work/trees/local1-3-y", "status"), false},
@@ -124,6 +128,36 @@ func TestRH39HostGitRunsWhereTheWorktreeIs(t *testing.T) {
 			}
 		})
 	}
+	t.Run("the_caller_names_the_host_of_a_call_in_the_clone", func(t *testing.T) {
+		for name, onHost := range map[string]bool{hgHost: true, config.HostLocal: false} {
+			r := newHGRig(t)
+			want := r.control
+			if onHost {
+				want = r.host
+			}
+			cmd := gitIn(hgClone, "worktree", "list")
+			want.Expect(cmd.Argv, testutil.Reply{Stdout: "ok"})
+			p := hgConfig().Projects[0]
+			p.Host = name
+			if res, err := r.On(p).Run(t.Context(), cmd); err != nil || string(res.Stdout) != "ok" {
+				t.Errorf("Run on %s = %q, %v; want the scripted answer", name, res.Stdout, err)
+			}
+		}
+	})
+	t.Run("a_path_of_a_remote_project_without_a_host_runs_nowhere", func(t *testing.T) {
+		for _, dir := range []string{hgClone, hgClone + "/docs", hgClone + "-9-gone"} {
+			if _, err := newHGRig(t).Run(t.Context(), gitIn(dir, "status")); !errors.Is(err, sched.ErrTreeHost) {
+				t.Errorf("git in %s = %v, want ErrTreeHost", dir, err)
+			}
+		}
+	})
+	t.Run("an_unreadable_owner_runs_nowhere", func(t *testing.T) {
+		r := newHGRig(t)
+		r.owner = func(context.Context, string) (config.Project, bool, error) { return config.Project{}, false, errHG }
+		if _, err := r.Run(t.Context(), gitIn(hgTree, "status")); !errors.Is(err, errHG) {
+			t.Errorf("git = %v, want the owner's error", err)
+		}
+	})
 	t.Run("unknown_host_is_an_error", func(t *testing.T) {
 		r := newHGRig(t)
 		r.hosts = func(string) (runtime.Runner, error) { return nil, errHG }
@@ -524,7 +558,7 @@ func TestRH39MirrorFeedSetsTheFetchRefspecOnce(t *testing.T) {
 func TestRH11SkillsOfARemoteWorktreeAreCopiedToTheHost(t *testing.T) {
 	r := testutil.NewRecordingRunner(t)
 	fsys := &skillHost{}
-	s := hostSkills{skillProvisioner: skillProvisioner{runner: r}, live: hgConfig(),
+	s := hostSkills{skillProvisioner: skillProvisioner{runner: r}, live: hgConfig(), owner: hgOwner,
 		files: sched.Files{Dir: t.TempDir(), Remotes: map[string]sched.RemoteHost{hgHost: {FS: fsys}}}}
 	dir, err := s.Provision(t.Context(), hgTree, hgSkill)
 	if err != nil || !strings.HasPrefix(dir, hgTree) {
@@ -541,6 +575,12 @@ func TestRH11SkillsOfARemoteWorktreeAreCopiedToTheHost(t *testing.T) {
 	}
 	if _, err := s.Provision(t.Context(), hgTree, "no-such-skill"); err == nil {
 		t.Error("Provision of an unknown skill = nil, want an error")
+	}
+	if _, err := s.Provision(t.Context(), hgClone+"-9-gone", hgSkill); !errors.Is(err, sched.ErrTreeHost) {
+		t.Errorf("Provision in a tree of no task = %v, want ErrTreeHost", err)
+	}
+	if err := s.RemoveLegacy(t.Context(), slog.New(slog.DiscardHandler), hgClone+"-9-gone"); !errors.Is(err, sched.ErrTreeHost) {
+		t.Errorf("RemoveLegacy in a tree of no task = %v, want ErrTreeHost", err)
 	}
 	local := filepath.Join(t.TempDir(), "tree")
 	if dir, err := s.Provision(t.Context(), local, hgSkill); err != nil || len(fsys.cmds) != 1 {

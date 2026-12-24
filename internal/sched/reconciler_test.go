@@ -47,6 +47,9 @@ func (f *fakeReconcileHost) project(name string) (config.Project, bool) {
 
 func (f *fakeReconcileHost) projectList() []config.Project { return f.projects }
 func (f *fakeReconcileHost) stopping() bool                { return false }
+func (f *fakeReconcileHost) waitDriver(model.Task, []model.Run) model.DriverKind {
+	return ""
+}
 func (f *fakeReconcileHost) fail(_ context.Context, err error) {
 	f.failed = append(f.failed, err)
 }

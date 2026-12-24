@@ -29,9 +29,10 @@ type Scheduler struct {
 	// spawning holds the cancel of each run's worker start in flight, closing the runs whose worker close is.
 	spawning map[model.RunID]context.CancelFunc
 	closing  map[model.RunID]bool
-	// salvaging: cancelled work pushed (SP-36).
-	salvaging map[model.TaskID]bool
-	budgets   budgetPass
+	// salvaging: running salvage jobs by cancelled task (SP-36). salvageTries: resumed salvages that failed to start (SP-42).
+	salvaging    map[model.TaskID]bool
+	salvageTries map[model.TaskID]int
+	budgets      budgetPass
 	// changed caches the changed files of each active PR, read off the loop (SCENARIOS CH-25, CH-41).
 	changed map[prKey]prFiles
 	// stopped are the projects a consumed pause holds until they are resumed.
@@ -66,6 +67,7 @@ type Scheduler struct {
 	catchingUp map[model.TaskID]bool
 	// deployDrainUntil is the deadline of the deploy drain that holds now; zero when none does (DP-18).
 	deployDrainUntil time.Time
+	drains           drainClock
 	// verified is the head each task's last verify ended on, verifyFails the failed runs on it, verifyOut that run's outcome.
 	verified    map[model.TaskID]string
 	verifyFails map[model.TaskID]verifyFails
@@ -121,7 +123,7 @@ type Scheduler struct {
 
 // New returns a scheduler of the projects with loop: fanin; each must run on fanind's own host.
 func New(d Deps) (*Scheduler, error) {
-	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, changed: map[prKey]prFiles{},
+	s := &Scheduler{d: d, watched: map[model.RunID]*watch{}, spawning: map[model.RunID]context.CancelFunc{}, closing: map[model.RunID]bool{}, salvaging: map[model.TaskID]bool{}, salvageTries: map[model.TaskID]int{}, changed: map[prKey]prFiles{},
 		stopped: map[string]bool{}, done: make(chan func(context.Context)), drainStart: d.Drain.Started(), drainStop: d.Drain.Stopping(),
 		gates: map[model.TaskID]gate.State{}, netDown: map[model.TaskID]netOutage{}, hygieneDown: map[model.TaskID]netOutage{}, busy: map[model.TaskID]turnState{},
 		held: map[model.TaskID]mergeJob{}, slotWaits: map[model.TaskID]*slotWait{}, drainHeld: map[model.TaskID]*slotWait{},
