@@ -173,6 +173,10 @@ func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 			_, err := r.sd.Unpushed.Unpushed(ctx, p, hgBranch)
 			return err
 		},
+		"base_file_in_the_clone": func(ctx context.Context, p config.Project, _ model.Task) error {
+			_, err := r.sd.Branches.(sched.BaseFileReader).BaseFile(ctx, p, ".fanin/owner-paths")
+			return err
+		},
 		"hygiene_in_the_clone": func(ctx context.Context, p config.Project, _ model.Task) error {
 			_, err := sched.RunnerOn(r.fg.treeRunner(), p).Run(ctx, gitIn(p.Path, "worktree", "list"))
 			return err

@@ -33,10 +33,13 @@ type baseBranchWork struct {
 	*fakeBranchWork
 	body string
 	err  error
+	// host is the one of the last read.
+	host string
 }
 
-func (b *baseBranchWork) BaseFile(context.Context, config.Project, string) ([]byte, error) {
+func (b *baseBranchWork) BaseFile(_ context.Context, p config.Project, _ string) ([]byte, error) {
 	offLoop("BranchWork.BaseFile")
+	b.host = p.Host
 	return []byte(b.body), b.err
 }
 
@@ -280,6 +283,19 @@ func TestScopeCompanionReadsSC38(t *testing.T) {
 		r, run := companionRig(t, withList(companionConfig()), list(gateList, nil))
 		r.askScope(run, []string{companionFile})
 		r.checkCompanion("scope_companions")
+	})
+	t.Run("LD-14_the_owner_path_list_is_read_on_the_host_the_task_keeps", func(t *testing.T) {
+		var bw *baseBranchWork
+		r, run := companionRig(t, withList(companionConfig()), func(r *mergeRig, _ *fakeClashes) {
+			bw = &baseBranchWork{fakeBranchWork: r.bw, body: gateList}
+			r.branches = bw
+		})
+		r.sql(`UPDATE tasks SET host = '` + hostNext + `' WHERE id = 'a1'`)
+		r.askScope(run, []string{companionFile})
+		r.checkCompanion("scope_companions")
+		if bw.host != hostNext {
+			t.Errorf("list read on %q, want the kept host %q", bw.host, hostNext)
+		}
 	})
 
 	// reviewed stores a not-ready review of a1's PR whose blocker names companionFile.
