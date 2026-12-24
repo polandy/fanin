@@ -185,6 +185,7 @@ A host is left out for a task, each with its reason in the answer:
 | `not_up` | its health is not `up`; a host not probed yet is not up, `local` always is |
 | `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run. Without the mirror of the home, when that is a worker host, every host is left out, `local` included: `fanind` reads the project through it (forge, review, picker) wherever the task runs |
 | `worker_kind` | a worker host and a task whose next run is of the kind `opencode` (its own kind, the project's or its quota fallback), which runs on the control host only |
+| `verify_maintain` | a worker host and a `verify-maintain` task of a project with `verify_run`: fanind makes the run's evidence directory on the control host, where the verify run runs (VF-62) |
 
 Among the rest the host with the fewest live workers for its size gets the task: workers divided by the host's cores
 when the cores of every candidate are known (the probe's reading, the control host's own count), else the plain

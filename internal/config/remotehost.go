@@ -51,13 +51,13 @@ func (f hostsFile) addTo(out map[string]Host) {
 
 // Rule names of the remote worker host checks (RH-5, RH-6).
 const (
-	ruleRemoteHostKeys      = "remote-host-keys"
-	ruleRemoteHostRuntime   = "remote-runtime-hc"
-	ruleRemoteHostKind      = "remote-no-opencode"
-	ruleRemoteHostVerifyRun = "remote-no-verify-run"
-	ruleRemoteHostPath      = "remote-host-path"
-	ruleTunnelPort          = "tunnel-port-unique"
-	ruleMirrorDir           = "mirror-dir"
+	ruleRemoteHostKeys    = "remote-host-keys"
+	ruleRemoteHostRuntime = "remote-runtime-hc"
+	ruleRemoteHostKind    = "remote-no-opencode"
+	ruleVerifyRunHome     = "verify-run-home-local"
+	ruleRemoteHostPath    = "remote-host-path"
+	ruleTunnelPort        = "tunnel-port-unique"
+	ruleMirrorDir         = "mirror-dir"
 )
 
 // DefaultMirrorDirPrefix is what a host's mirror_dir defaults to, followed by the host name (RH-6).
@@ -72,7 +72,8 @@ func (p Project) RemoteHosts() []string {
 }
 
 // checkRemoteHost checks a loop: fanin project with a remote host: each host carries the worker keys, the runtime is
-// hc, the kind is Claude, there is no verify_run (RH-5) and no project on another host shares its clone path.
+// hc, the kind is Claude (RH-5), a verify_run has this host as the project's first (RH-34) and no project on another
+// host shares its clone path.
 func (c Config) checkRemoteHost(path string, p Project) error {
 	remotes := p.RemoteHosts()
 	if len(remotes) == 0 {
@@ -101,9 +102,10 @@ func (c Config) checkRemoteHost(path string, p Project) error {
 				"use a Claude kind or host "+HostLocal)
 		}
 	}
-	if p.VerifyRun != nil {
-		return refErr(path, "/verify_run", p.VerifyRun.Skill, ruleRemoteHostVerifyRun, "not run on remote host "+on+": the verify run starts on "+HostLocal,
-			"drop verify_run or use host "+HostLocal)
+	// The verify run, the maintain run and the readers of the skill use the project's clone on this host.
+	if home := p.HostNames()[0]; p.VerifyRun != nil && home != HostLocal {
+		return refErr(path, "/verify_run", p.VerifyRun.Skill, ruleVerifyRunHome, "not run for a project whose first host is "+home+
+			": the verify run uses the project's clone on "+HostLocal, "put "+HostLocal+" first in hosts, or drop verify_run")
 	}
 	for _, o := range c.Projects {
 		if o.Name != p.Name && o.Loop == LoopFanin && sharesDirs(p, o) {

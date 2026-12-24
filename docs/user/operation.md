@@ -758,7 +758,8 @@ one PR of proven corrections; with nothing to correct it ships none. A behavior 
 a fix task, not a note. Like a verify run, the worker finds `EVIDENCE_DIR` set to a fresh directory of its own run,
 and fanind first runs `verify_run.maintain.setup` (such as `npm ci`) in the worktree. When the directory cannot be
 created or the setup fails, no worker starts and the task pauses `env_broken` with the cause: fix the command or the
-dependencies, then resume it.
+dependencies, then resume it. In a project with worker hosts the maintain task runs on the control host, where the
+verify run runs.
 
 When the skill dir is not on the base branch yet, the weekly run queues nothing and records a
 `verify_maintain_skipped` event, which `fanin wait --owner` shows: run `fanin verify init <project>`, or set

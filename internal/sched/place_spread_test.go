@@ -542,9 +542,6 @@ func TestLD17ATaskNoHostTakesSpendsNoPicker(t *testing.T) {
 	}
 }
 
-// vfMaintainKind is the reason kind of a worker host for a verify-maintain task.
-const vfMaintainKind PlaceReasonKind = "verify_maintain"
-
 // TestVF62AMaintainTaskStaysOnTheControlHost pins the maintain task of a verify skill (see SCENARIOS VF-62): its
 // run writes its evidence where the verify run does, so no worker host takes it, while an ordinary task still spreads.
 func TestVF62AMaintainTaskStaysOnTheControlHost(t *testing.T) {
@@ -566,7 +563,7 @@ func TestVF62AMaintainTaskStaysOnTheControlHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Placement{Host: config.HostLocal, Candidates: []Candidate{{Host: config.HostLocal},
-		{Host: hostFar, Reason: PlaceReason{Kind: vfMaintainKind, Text: "host far: a verify-maintain task runs on the control host"}}}}
+		{Host: hostFar, Reason: PlaceReason{Kind: PlaceVerifyMaintain, Text: "host far: a verify-maintain task runs on the control host"}}}}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("placement (-want +got):\n%s", diff)
 	}

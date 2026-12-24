@@ -65,7 +65,7 @@ func (s *GateControl) fixRed(ctx context.Context, p config.Project, run, cur mod
 	}
 	if res.Cause == gate.CauseVerify {
 		name = prompt.NudgeVerify
-		why = s.host.verifyHint(run.TaskID, res, why)
+		why = s.host.verifyHint(p, run.TaskID, res, why)
 	}
 	if waits, err := s.host.awaitSlot(ctx, p, run); waits || err != nil {
 		return err
