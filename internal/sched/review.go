@@ -267,6 +267,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
 	round := f.ReviewRounds + 1
+	var followUps store.FollowUpTasks
 	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
@@ -278,7 +279,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 		if err := recordFindings(ctx, tx, p, run, findings); err != nil {
 			return err
 		}
-		if err := saveReviewRound(ctx, tx, p, run, res); err != nil {
+		if followUps, err = saveReviewRound(ctx, tx, p, run, res); err != nil {
 			return err
 		}
 		if due.IsZero() {
@@ -290,6 +291,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 	if err != nil {
 		return fmt.Errorf("sched: record the end of the review of %s: %w", run.TaskID, err)
 	}
+	logFollowUps(ctx, s.logFor(p.Name, run.TaskID, run.ID), res.pr, followUps)
 	return nil
 }
 
