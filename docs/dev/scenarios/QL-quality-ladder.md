@@ -317,3 +317,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   line runs the matching tests without `-race`; without it, or with `RUN` from the environment only, the race run
   stays.
 - Source: task fanin-1023. Test: `internal/sched/filetable_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-47**
+- Given: `docs/dev/README.md`, the page that says where code goes and what a change must touch.
+- Then: a file of `docs/dev/spec` it does not link, a first-level folder of `cmd`, `internal` or `pkg` whose
+  backticked path it lacks, or a backticked path under `cmd/`, `internal/`, `pkg/`, `scripts/`, `config/` or `docs/`
+  that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
+  runs the check through `scripts/source-rules.txt` (QL-45).
+- Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
