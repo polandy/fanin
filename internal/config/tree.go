@@ -374,6 +374,7 @@ func (t tree) build() (Config, error) {
 		if err := p.fillHosts(d.path); err != nil {
 			return Config{}, err
 		}
+		p = p.onControlHost()
 		if err := p.Learn.validate(d.path, p.Quality); err != nil {
 			return Config{}, err
 		}

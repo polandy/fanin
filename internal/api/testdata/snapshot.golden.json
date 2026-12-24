@@ -667,6 +667,8 @@
       "host_held",
       "host_load",
       "salvage_ended",
+      "go_carried",
+      "go_ended",
       "owner_note"
     ],
     "refresh_types": [
@@ -787,6 +789,8 @@
       "host_held",
       "host_load",
       "salvage_ended",
+      "go_carried",
+      "go_ended",
       "owner_note"
     ]
   },

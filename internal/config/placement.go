@@ -20,6 +20,15 @@ type Placement struct {
 // Watches reports whether the load of a host is judged for its starts; the zero value does not.
 func (p Placement) Watches() bool { return p.Load == PlacementObserve || p.Load == PlacementEnforce }
 
+// ProjectNames returns the project names in config order.
+func (c Config) ProjectNames() []string {
+	out := make([]string, 0, len(c.Projects))
+	for _, p := range c.Projects {
+		out = append(out, p.Name)
+	}
+	return out
+}
+
 // ProjectsOn are the loop: fanin projects that may use host.
 func (c Config) ProjectsOn(host string) []Project {
 	var out []Project

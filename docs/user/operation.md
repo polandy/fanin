@@ -314,9 +314,12 @@ and answer 410.
   dropped, waits on other tasks stay. `--drop-after <id>` drops only that wait; a live or unrelated task there is
   refused. A task with no such wait is refused.
 - `--after ID` starts the task once `ID` is done. `--after ID@verified` also needs `ID`'s post-merge hook to have
-  passed: a failed hook, a hook that never reported (a project without `post_merge_hook` included) or one still
-  running keeps the task queued, and `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the
-  wait to plain `ID`, to let it go.
+  passed: a failed hook, a hook that never reported or one still running keeps the task queued, and
+  `fanin why <task>` says which. Lift the hold and re-run the hook, or edit the wait to plain `ID`, to let it go.
+  `task add` refuses `@verified` where it can never be met and names the plain `ID` to write instead: a project
+  without `post_merge_hook`, a task that ends without a merge (an analysis, a plan) or an archived task.
+  `task add` also refuses a wait that ends in an archived canceled task without a replacement: it is never met.
+- `--after` takes a task of any project, see [A task that waits for another project](#a-task-that-waits-for-another-project).
 - A task's priority is `high`, `normal` (the default; `high` for a task added with `--pr`) or `low`. When a slot is
   free, fanind starts the ready tasks of the project by priority, then tasks that continue an open PR (`--pr`), then
   owner tasks, then by rank, so a taken-over PR merges before new work conflicts with it; a task with `--after` still
@@ -479,6 +482,26 @@ and answer 410.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
+## A task that waits for another project
+
+```sh
+fanin task add --project quill --after fanin-12 --task "use the new route"
+```
+
+This queues a task of quill that starts when `fanin-12` of project fanin is merged. There is no project prefix: a task
+ID names its project. `--after fanin-12@verified` also waits for fanin's post-merge check. While it waits, the status
+shows, for example, `waits for fanin-12 in fanin: in the queue`.
+
+A task text that names the ID of another project's open task after "needs", "after", "requires", "depends on",
+"blocked by" or "predecessor" is refused until you give the wait with `--after`. A title of another project's task
+is not matched. An approved plan's tasks still wait only on their own project.
+
+Not yet:
+
+- `fanin task edit` cannot add a wait on another project's task.
+- When the task waited for fails, the waiting task of the other project shows `it failed` at once, but its question to
+  you appears only after the next start of fanind.
+
 ## Milestones
 
 A project with a `milestones` block ([configuration](configuration.md#project-keys)) ships in increments. File a
@@ -634,7 +657,20 @@ lifts when main reads green. If main stays red after that merge, the hold stays 
 A green PR that needs your go (a guard loosening, a release, `merge.policy: go`) waits in `gating` as ready for go and
 raises one question naming the PR and the finding; `fanin go <task>`, or the answer `Go`, merges it. The question is
 for the PR head it was asked about: a `Go` after the head moved is refused, and fanind gates the new head and asks
-again once it is green. A gating task that is green but neither merges nor waits for you raises the same question
+again once it is green.
+
+fanind merges the base into a PR that is behind it before it asks, so the question is about an up-to-date head. When
+the base moves after your go, fanind merges it in, waits for CI and the review and then merges on the same go: it asks
+only once. This holds only for fanind's own merges that change nothing else. A commit by a worker, a hand edit in the
+merge, a conflict, a force-push, an answer fanind cannot read or a restart of fanind during the catch-up ends the go, and
+you are asked again. So does a reason for asking that your go did not name, for example when a path of the PR was added
+to the owner-path list on the base meanwhile. On Gitea, and for a PR from a fork, the forge does not name the merge it made, so there you are
+always asked again. To check its merges fanind keeps a bare copy of each such project under `purity/` in its state
+directory; it is safe to delete while fanind is stopped. If you point a project's `origin` at another repo, restart
+fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
+`go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
+
+A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
 with pending checks is gated instead.
 
@@ -854,6 +890,22 @@ question then, and `fanin why` names the wait. After a drain the short budgets
 (reported run, gate read, review start, red CI) start anew; the 24-hour queued wait is not restarted. A verify or slot
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
+
+## What makes a review not ready
+
+fanin's review answers "not ready" only for a real defect, in every project:
+
+1. wrong behaviour, or a requirement of the task that is not met;
+2. a security problem or a possible loss of data;
+3. a guard, check, CI rule or test that is weakened without your approval;
+4. changed behaviour without a test that fails without the change;
+5. user documentation that is wrong after the change.
+
+fanind itself also asks that each decision a PR names links its spec change (see
+[Worker MCP server](#worker-mcp-server)), and a question only you can answer still stops the PR. Everything else is
+minor, such as style, naming, developer docs or commit order. The review comment names it; the worker fixes it only when
+a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
+stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
 
 ## Stuck reviews and the arbiter
 
@@ -1196,7 +1248,9 @@ for each run; without them the command refuses to start and names the missing va
 - `fanin_progress` (optional `text`): the heartbeat of a long run; workers call it only during long background waits.
 - `fanin_verify` (no arguments): fanind runs the project's `verify` steps in the run's worktree and answers once with
   `pass`, or the failing step with the end of its log (`fail`, `timeout`, or `busy` when another heavy step held the
-  host's lease for `verify_timeout`). A project without `verify` steps answers with an error, and the worker runs
+  host's lease for `verify_timeout`; the run keeps its place in the host's queue for 10 minutes). A step that passed
+  on a clean commit is not run again for that commit, by `fanin_verify` or the push hook, and a running step is not
+  cut when its caller hangs up. A project without `verify` steps answers with an error, and the worker runs
   its checks itself.
 - `fanin_ask` (`question`, 2 to 4 `options` with `label` and optional `description`, `recommended` counted from 1,
   `class` (`secret`, `delete`, `release`, `deploy` or `irreversible`), optional `allow_text`): asks you a decision. It shows up like any other question (`fanin answer <task> 2`, or

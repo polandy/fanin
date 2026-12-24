@@ -70,6 +70,12 @@ const (
 	EventHoldPassed EventType = "hold_passed"
 	// EventMergeAdmitted records a fix-lane merge that passed a ci hold of its project (SCENARIOS MG-19).
 	EventMergeAdmitted EventType = "merge_admitted"
+	// EventGoCarried records an owner's go that moved from the head in the from attr to head because fanind merged only
+	// the base in between (SCENARIOS MG-43).
+	EventGoCarried EventType = "go_carried"
+	// EventGoEnded records an owner's go for the head in the from attr that head is not covered by; its detail says why
+	// (SCENARIOS MG-43).
+	EventGoEnded EventType = "go_ended"
 	// EventOwnerIntervened records an owner workaround, with its kind key in the kind attr (SCENARIOS OA-52).
 	EventOwnerIntervened EventType = "owner_intervened"
 	// EventScopeWidened records the owner adding globs to a live task's allowed_paths (SCENARIOS SC-3).
@@ -312,7 +318,7 @@ var AllEventTypes = []EventType{
 	EventSchedInvariantViolated, EventTokenOverBudget, EventBudgetExceeded, EventSharedRedOpened, EventSharedRedLifted,
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
-	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded,
+	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

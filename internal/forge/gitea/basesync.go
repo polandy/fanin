@@ -52,19 +52,19 @@ func (c *Client) BaseAhead(ctx context.Context, repo, base, head string) (forge.
 	return diff, nil
 }
 
-// UpdateBranch merges the base into the branch of PR number.
-func (c *Client) UpdateBranch(ctx context.Context, repo string, number int, head string) error {
+// UpdateBranch merges the base into the branch of PR number; Gitea names no merge commit.
+func (c *Client) UpdateBranch(ctx context.Context, repo string, number int, head string) (string, error) {
 	if head == "" {
-		return fmt.Errorf("%w: update branch of %s PR %d without a head; pass the gated head", forge.ErrInvalidRequest,
+		return "", fmt.Errorf("%w: update branch of %s PR %d without a head; pass the gated head", forge.ErrInvalidRequest,
 			repo, number)
 	}
 	pp, err := prPath(repo, number)
 	if err != nil {
-		return err
+		return "", err
 	}
 	q := url.Values{"style": {updateStyle}}
 	if err := c.do(ctx, call{method: http.MethodPost, path: pp + "/update", query: q}); err != nil {
-		return fmt.Errorf("forge: cannot update the branch of %s PR %d: %w", repo, number, err)
+		return "", fmt.Errorf("forge: cannot update the branch of %s PR %d: %w", repo, number, err)
 	}
-	return nil
+	return "", nil
 }

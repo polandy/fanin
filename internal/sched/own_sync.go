@@ -86,12 +86,10 @@ func (s *Scheduler) settleSync(ctx context.Context, p config.Project, run model.
 	return s.countMove(ctx, p, run, pr)
 }
 
-// awaitSync remembers sync and reads the gate again after syncReread, at the latest when SyncGrace ends; a go for the
-// old head is dropped, as the new head is gated again.
+// awaitSync remembers sync and reads the gate again after syncReread, at the latest when SyncGrace ends.
 func (s *Scheduler) awaitSync(ctx context.Context, p config.Project, run model.Run, sync ownSync) error {
 	id := run.TaskID
 	s.syncs[id] = sync
-	s.keepGo(id, "")
 	s.gates[id] = gate.State{}
 	due := s.d.Clock.Now().Add(syncReread)
 	if end := sync.at.Add(SyncGrace); end.Before(due) {
@@ -105,6 +103,13 @@ func (s *Scheduler) awaitSync(ctx context.Context, p config.Project, run model.R
 		return fmt.Errorf("sched: wait for the base sync of %s: %w", id, err)
 	}
 	return nil
+}
+
+// syncPending waits for the base sync a merge left; the go stands for the gate of the new head (MG-43).
+func (s *Scheduler) syncPending(ctx context.Context, j mergeJob, end mergeEnd) error {
+	s.madeMerge(j.run.TaskID, end.made)
+	s.standGo(j.run.TaskID)
+	return s.awaitSync(ctx, j.p, j.run, *end.sync)
 }
 
 // syncEnd ends a merge whose branch update the forge accepted, or refused because the head had moved: a head that

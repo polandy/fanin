@@ -61,7 +61,7 @@ func (s *Scheduler) startNowTask(ctx context.Context, p config.Project) (model.T
 		if !now[t.ID] || backoff[t.ID] {
 			continue
 		}
-		if ok, err := s.canStart(ctx, p, t, s.dispatchHold); err != nil || ok {
+		if ok, err := s.startableTask(ctx, p, t, s.dispatchHold); err != nil || ok {
 			return t, err == nil, err
 		}
 	}

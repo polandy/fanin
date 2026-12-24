@@ -315,7 +315,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventFixBlocked:             {AttrReason: valueSet(AllFixBlockReasons)},
 	EventSchedInvariantViolated: {AttrKind: valueSet(AllInvariantKinds)},
 	EventTokenOverBudget:        {AttrBudgetLevel: {values: AllBudgetLevels}, AttrBudgetMedian: {integer: true}, AttrBudgetTokens: {integer: true}},
-	EventMerged:                 {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
+	EventMerged:                 {AttrHead: {}, AttrPR: {integer: true}, AttrDiffLines: countSpec}, EventOwnerGo: {AttrHead: {}}, EventGoCarried: {AttrFrom: {}, AttrHead: {}}, EventGoEnded: {AttrFrom: {}, AttrHead: {}}, EventForgeOutage: {AttrOutageStep: valueSet(AllOutageSteps), AttrHead: {}}, EventBudgetExceeded: {AttrBudgetPhase: valueSet(AllBudgetPhases), AttrBudgetSeconds: {integer: true}, AttrBudgetSince: {}},
 	EventWorkerNudged: {AttrKind: valueSet(AllNudgeKinds), AttrEffort: {}},
 	EventRunState: {AttrReason: {values: runReasonValues}, AttrRunState: valueSet(AllRunStates),
 		AttrRunFrom: valueSet(AllRunStates)},

@@ -98,7 +98,8 @@ func (s *Admission) spec(ctx context.Context, p config.Project, task model.Task,
 	if ok {
 		spec.Worktree, spec.Branch, spec.Adopt = tree.Path, tree.Branch, tree.Adopt
 	}
-	rules, err := p.LoadInstructions()
+	// fanind reads the file itself, in its own clone, whatever host the task is on (LD-21).
+	rules, err := p.OnHost(config.HostLocal).LoadInstructions()
 	if err != nil {
 		return runtime.RunSpec{}, config.ModelChoice{}, fmt.Errorf("sched: task %s: %w", task.ID, err)
 	}

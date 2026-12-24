@@ -2,14 +2,27 @@
 
 Status: built are the config side (hosts, labels, needs), the load reading with its transport
 ([ADR-0034](../adr/0034-own-load-probe.md)), the judge ([the rule](#the-rule)), and [the keeper](#the-keeper), which
-records what the rule would do. No start is held or ordered by load yet: a task's first start goes to the first host of its project's list,
-and the task then keeps it ([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
+records what the rule would do. No start is held or ordered by load yet. The tasks of a project that lists several
+hosts are spread over them by their live workers ([the spread](#the-spread)), and a task then keeps its host
+([kept host](kept-host.md), [concept](../concepts/load-placement.md)). Scenarios:
 [`LD`](../scenarios/LD-load-placement.md).
 
 ## Hosts of a project
 
 `hosts` lists the hosts a project may use ([config](config.md#project-settings)); `host: a` means `[a]`. The first is
-the home, where a task's first start goes. `path` and `worktree_dir` are the same on every host.
+the home: what `fanind` reads for itself (review worktrees, the wip heads, the project info) stays there, and a list
+of one host starts every task there. A list of several is [spread](#the-spread).
+`path` and `worktree_dir` are the same on every host unless `host_paths` says otherwise.
+
+`host_paths.<host>` gives a listed host its own `path` or `worktree_dir`; a key or entry left out is the project's.
+`config.Project.OnHost` is the one place that resolves it, and `sched` binds a task's project with it (`onHost`). A
+loaded project carries the control host's values (the entry of `local`, else the file's own), so a reader that is not
+about a task needs no binding. `Project.Own` keeps the file's values for the next binding.
+
+Every listed host is wired at the start: its runner, tunnel, probe and run-file host, the sweep of its run temp
+directories and its host gate. A listed host without a runner fails the start, naming the project and the host.
+`max_parallel` stays the project's limit over all its hosts; the capacity of a host counts it for every project
+that lists the host, as each host may get all of them.
 
 ## Labels
 
@@ -24,8 +37,8 @@ characters) is the owner's statement: `hosts.<name>.labels` in `hosts.yaml`, `lo
 A task's needs are the union of its own needs (none until `task add` takes them), the project's `needs` and the
 needs of every `needs_rules` entry whose label the task carries (`config.Project.TaskNeeds`).
 
-Today needs are only checked when the config is loaded. No start is filtered by them: every task's first run
-starts on the home, whether or not the home states its needs. When choosing a host is built, a host is allowed for a task only when it
+Today needs are only checked when the config is loaded. No start is filtered by them: a task's first run
+starts on a listed host whether or not that host states its needs. When choosing a host is built, a host is allowed for a task only when it
 has every needed label, a hard filter that no priority, fix lane or start now passes, and a task without needs may
 start on every host of its project.
 
@@ -164,6 +177,34 @@ starts before a `high` task of a normal one.
 `hostload.Choose` picks among the hosts an ordinary start may go to: the lowest charged load per core; among the hosts
 within 0.1 of that lowest the fewest live workers; then the order of the list given.
 
+## The spread
+
+A project that lists several hosts starts each new task on one of them (`internal/sched/place_spread.go`, the
+`Placer` when `fanind` wires no other). No load is read.
+
+A host is left out for a task, each with its reason in the answer:
+
+| Reason | When |
+|---|---|
+| `not_up` | its health is not `up`; a host not probed yet is not up, `local` always is |
+| `no_mirror` | a worker host without the project's mirror on the control host, or one that cannot be read; the text names the `git clone --bare` to run. Without the mirror of the home, when that is a worker host, every host is left out, `local` included: `fanind` reads the project through it (forge, review, picker) wherever the task runs |
+| `worker_kind` | a worker host and a task whose next run is of the kind `opencode` (its own kind, the project's or its quota fallback), which runs on the control host only |
+
+Among the rest the host with the fewest live workers for its size gets the task: workers divided by the host's cores
+when the cores of every candidate are known (the probe's reading, the control host's own count), else the plain
+count; on a tie the order of the list. A live worker is a task whose newest run has not ended, counted on its run's
+host, and a start that waits for its picker, counted on the host chosen for it, so two starts of one pass do not land
+on the same host. The workers of every project count.
+
+- A task with a [kept host](kept-host.md) is answered with that host and never moves; the other hosts carry the
+  reason `kept_elsewhere`.
+- No host left: the task stays queued, no picker call and no run row are spent, and `fanin why` shows the reasons of
+  all hosts, joined by `; `. The task behind it starts in the same pass.
+- The project is held (RH-5) only when none of its hosts is up. One host down holds the tasks kept there and nothing
+  else.
+- A count that cannot be read fails the step; it is never taken as zero.
+- A list of one host is not spread: its answer is the one of `off` below.
+
 ## The seam
 
 The scheduler asks for the host of a start through `sched.Placer` (`Deps.Placer`, `internal/sched/place.go`) and
@@ -189,9 +230,10 @@ knows no reading, limit or mode itself.
 - An error without a host fails the step, naming the task and the project. An error beside a host is logged with
   `task_id` and `project`, and the start proceeds.
 
-Without a `Placer` placement is off: the answer is the kept host, else the project's, whatever its load.
+Without a `Placer` the scheduler uses [the spread](#the-spread), which for a project with one host gives the kept host,
+else the project's, whatever its load. `fanind` wires none yet.
 
-`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, sets `WouldHold` and
+`Deps.Loads` (`sched.LoadWatch`) sees each answer that names a host, whichever `Placer` gave it, the spread included, sets `WouldHold` and
 the reason of that host, and is told of each start. `fanind` wires the keeper there.
 
 ## The keeper

@@ -201,6 +201,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	s.busy[run.TaskID] = turnRunning
+	delete(s.asides, run.TaskID)
 	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	scopes := !s.scopeChecked[run.TaskID]
@@ -317,7 +318,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	s.bindReady(run.TaskID, step.Result.Head)
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
-	return s.ready(ctx, p, run, v)
+	return s.askCurrent(ctx, p, run, pr, step.Result.Head, func(ctx context.Context) error { return s.ready(ctx, p, run, v) })
 }
 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
@@ -333,7 +334,7 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 // recordVerdict appends the gate_verdict event of v with its attrs and logs the verdict.
 func (s *Scheduler) recordVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	detail string, attrs model.Attrs) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.verdictTx(v)(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail, Attrs: attrs})
 		return err

@@ -13,6 +13,9 @@ import (
 // conflictRun answers a merge the forge refused as not mergeable (MG-23): below merge.conflict_runs the task is queued
 // for a fresh run that merges the base in and pushes; after them the owner is asked with ownerDetail.
 func (s *Scheduler) conflictRun(ctx context.Context, j mergeJob, ownerDetail string) error {
+	if err := s.endGo(ctx, j.p, j.run, "", "the base conflicts with the branch"); err != nil {
+		return err
+	}
 	evs, err := s.d.Store.Events(ctx, j.run.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read the events of %s: %w", j.run.TaskID, err)

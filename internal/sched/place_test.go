@@ -18,6 +18,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// titlePicked is the title of a task the picker chooses.
+const titlePicked = "picked"
+
 // errUnitPlace is the failure of a placer.
 var errUnitPlace = errors.New("reading lost")
 
@@ -134,9 +137,6 @@ func TestLD1OffAnswersTheProjectsHost(t *testing.T) {
 	}
 	s.d.Placer.Started(config.HostLocal, "a1-run-1", epoch)
 }
-
-// titlePicked is the title of a task whose model the picker chooses.
-const titlePicked = "picked"
 
 // see SCENARIOS LD-1
 func TestPlacementIsAskedBeforeAndAfterThePick(t *testing.T) {

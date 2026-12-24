@@ -135,9 +135,16 @@ type Deps struct {
 	RemoteHosts map[string]bool
 	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
 	Hosts HostHealth
-	// Placer chooses the host of every start; nil is placement off, the task's kept host or the project's (LD-1).
+	// Placer chooses the host of every start; nil is the spread: the task's kept host, else the project's one host, else
+	// of several the one with the fewest live workers for its size (LD-1, LD-13).
 	Placer Placer
-	// Loads judges the load of the host Placer chose and books the starts; nil reads no load (LD-9).
+	// HostCores is the number of cores of a host, false when nobody measured it; the spread weighs the live workers
+	// of a host by it. Nil counts the workers plainly (LD-13).
+	HostCores func(host string) (int, bool)
+	// HostMirror is nil when the control host has the mirror of p that feeds host, else what is missing and how to make
+	// it; the spread starts no new task on a host without one. Nil skips the check (LD-17).
+	HostMirror func(p config.Project, host string) error
+	// Loads judges the load of the host Placer chose, the spread included, and books the starts; nil reads no load (LD-9).
 	Loads     LoadWatch
 	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
 	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
@@ -151,9 +158,16 @@ type Deps struct {
 
 // checkHost refuses a project on a remote host fanind did not wire at its start.
 func (d Deps) checkHost(cfg config.Config, p config.Project) error {
-	if cfg.HostOf(p).Local || d.RemoteHosts[p.Host] {
-		return nil
+	names := p.HostNames()
+	if len(names) == 0 {
+		names = []string{p.Host}
 	}
-	return fmt.Errorf("%w: project %s on host %q; set the host's fanin_path, workdir and tunnel_port in hosts.yaml and "+
-		"restart fanind", ErrRemoteHost, p.Name, p.Host)
+	for _, host := range names {
+		if cfg.HostOf(config.Project{Host: host}).Local || d.RemoteHosts[host] {
+			continue
+		}
+		return fmt.Errorf("%w: project %s on host %q; set the host's fanin_path, workdir and tunnel_port in hosts.yaml and "+
+			"restart fanind", ErrRemoteHost, p.Name, host)
+	}
+	return nil
 }

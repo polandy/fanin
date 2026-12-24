@@ -31,7 +31,7 @@ func hostDisks(cfg config.Config, host string) []string {
 		disks = append(disks, dir)
 	}
 	for _, p := range cfg.ProjectsOn(host) {
-		disks = append(disks, path.Dir(p.TreeRoot()))
+		disks = append(disks, path.Dir(p.OnHost(host).TreeRoot()))
 	}
 	slices.Sort(disks)
 	return slices.Compact(disks)

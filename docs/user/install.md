@@ -154,7 +154,8 @@ host, holds all credentials and does the pushing. Set up each worker host once:
    ```
 
 6. **Project.** Set `host: <name>`, `loop: fanin` and `worker_runtime: hc`; `path` is the clone's path on the host, which
-   `fanind` creates when missing. Then restart `fanind`.
+   `fanind` creates when missing; `host_paths` gives one host of a list another
+   ([Paths per host](configuration.md#paths-per-host)). Then restart `fanind`.
 
 Security: the tunnel's port on the host's loopback is open to every local user there, and only the run token guards
 the API behind it. Use hosts whose users you trust with the workers' work.

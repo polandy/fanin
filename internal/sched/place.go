@@ -16,7 +16,7 @@ import (
 var ErrPlacedElsewhere = errors.New("sched: the placement answer moves a task off its kept host")
 
 // Placer chooses the host of a task's next run and counts the starts (docs/dev/spec/placement.md, The seam). The loop
-// calls it, so it answers from memory and the store and never asks a host. Without one placement is off.
+// calls it, so it answers from memory and the store and never asks a host. Without one the spread answers.
 type Placer interface {
 	// Place answers for a start of task now. task.Host is the host the task must stay on, empty when it is free to go to
 	// any host of p. It changes nothing: it is asked before the model pick and again right before the run is written.
@@ -156,8 +156,8 @@ func (s *Admission) placeable(ctx context.Context, p config.Project, t model.Tas
 	return err == nil && at.Host != "", err
 }
 
-// canStart reports whether neither a hold nor the lack of a host keeps ready task t from its start.
-func (s *Admission) canStart(ctx context.Context, p config.Project, t model.Task,
+// startableTask reports whether neither a hold nor the lack of a host keeps ready task t from its start.
+func (s *Admission) startableTask(ctx context.Context, p config.Project, t model.Task,
 	hold func(context.Context, config.Project, model.Task) (model.Hold, bool, error)) (bool, error) {
 	held, err := s.heldBack(ctx, p, t, hold)
 	if err != nil || held {
