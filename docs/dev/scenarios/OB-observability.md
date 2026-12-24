@@ -35,9 +35,10 @@ Metrics, `fanin doctor` and structured logs ([spec](spec/observability.md)).
   other nudge (`nudge-<template>`); a nudge opens its phase, so the reading before it closes the phase before.
   The snapshot's `tokens` and `fanin overview` give totals per project, task shape, model and phase, with the
   billing-weighted figure (cache creation 1.25, cache read 0.1, output 5, against uncached input 1).
-- A headless answer without a usage object, or a worker phase left without any usage update, is booked as a
-  missing reading and shown as `MISSING`; it is never counted as zero tokens. A failed call books nothing, except a
-  review, which books its row on every outcome (SF-96).
+- For every headless caller a zero or absent `usage` is read from the answer's `modelUsage`. An answer where neither
+  counts a token, or a worker phase left without any usage update, is booked as a missing reading and shown as
+  `MISSING`; it is never counted as zero tokens. A failed call books nothing, except a review that started the model
+  (SF-96).
 - Source: —. Test: `internal/model/tokens_test.go`, `internal/store/usage_test.go`,
   `internal/runtime/headless/headless_test.go`, `internal/sched/tokens_test.go`, `internal/api/api_test.go`,
   `cmd/fanin/cmd_overview_test.go`. Mark: CHANGES (C-BUDGET).

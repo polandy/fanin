@@ -3,6 +3,7 @@ package headless_test
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"slices"
 	"strings"
@@ -287,6 +288,10 @@ func TestRunUsageReading(t *testing.T) {
 		{"SF-96_an_answer_that_is_no_JSON_is_missing", testutil.Reply{Stdout: "hello"}, headless.Usage{Missing: true}, true},
 		{"SF-96_a_program_that_never_started_has_no_usage",
 			testutil.Reply{Err: runtime.ErrProgramMissing}, headless.Usage{}, true},
+		{"SF-96_a_missing_working_directory_has_no_usage",
+			testutil.Reply{Err: runtime.ErrDirMissing}, headless.Usage{}, true},
+		{"SF-96_a_program_that_cannot_be_executed_has_no_usage",
+			testutil.Reply{Err: &fs.PathError{Op: "fork/exec", Path: "claude", Err: fs.ErrPermission}}, headless.Usage{}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
