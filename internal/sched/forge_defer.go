@@ -111,7 +111,10 @@ func (s *GateControl) weighDeferred(ctx context.Context, p config.Project, task 
 
 // oweResume keeps a resumed merge whose PR a rate limit kept from being read: the PR may be merged already, which
 // no gate read turns green.
-func (s *MergeQueue) oweResume(j mergeJob) {
+func (s *MergeQueue) oweResume(j mergeJob, end mergeEnd) {
+	if !end.resume {
+		return
+	}
 	j.lease = store.Lease{}
 	s.resumeOwed[j.run.TaskID] = j
 }

@@ -431,8 +431,10 @@ func TestForgeDeferKeepsTheMerge(t *testing.T) {
 		r.gates = gates
 		r.start()
 		r.ready("a1", prNumber)
+		r.noBackground()
+		r.stop()
 		r.dropReadyHead("a1") // the merge then re-gates
-		r.restart()
+		r.restartWith(func(*fakeRuntime) {})
 		r.noBackground()
 		gates.err = limited(resetIn)
 		r.goMerge("a1")
