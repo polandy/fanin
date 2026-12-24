@@ -22,11 +22,13 @@ there when the list has one host, and on the host the spread chooses when it has
   the worktree alone would send that removal to another host. A failed removal keeps both the row and the host.
 - Nothing else releases it: a task without such a row (no branch of its own, or filled by the migration after its
   worktree was gone) keeps its host for good.
-- Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. A local run has
-  an empty `runs.host`, so 0121 left such a task without a host. Migration 0123 gives it `local` while an open
-  `worktree` or `local_branch` row of it exists: in a project with several hosts its next run, and a task that
-  continues its branch, stay on the control host with the work that is there. A task without a run, or whose rows
-  are all released, stays free.
+- Migration 0121 fills the column of a live task, and of one with a worktree left, from its newest run. That run's
+  `runs.host` is empty when it ran on the control host and also when it never launched, so 0121 left such a task
+  without a host. Migration 0123 fills it while an open `worktree` or `local_branch` row of the task exists, from the
+  newest run that launched, the one with a `pane` (`Tx.SetRunWorker` writes pane and host once the start succeeded):
+  that run's host, and `local` where it has none. In a project with several hosts the next run, and a task that
+  continues the branch, stay with the work that is there. A task without a launched run, or whose rows are all
+  released, stays free and the project's host applies.
 
 ## Who reads it
 
