@@ -27,6 +27,12 @@ const hostNext = "next"
 // nextDown is the wait of a task that has not started on alpha's new host.
 const nextDown = "host " + hostNext + " unreachable"
 
+// thisClone is alpha's clone, at the same path on every host; hostLost is in no config.
+const (
+	thisClone = "/srv/clones/alpha"
+	hostLost  = "host-lost"
+)
+
 // moveConfig restarts fanind with alpha on hostNext in its config; hostFar stays a configured, healthy host.
 func (h *harness) moveConfig() {
 	h.t.Helper()
@@ -135,15 +141,15 @@ func TestKeptHost(t *testing.T) {
 	t.Run("LD-14_a_kept_host_no_longer_configured_holds_the_task", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(ownerTask("a1"))
-		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.PlaceTask(ctx, "a1", "gone") })
+		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.PlaceTask(ctx, "a1", hostLost) })
 		h.withOwner()
 		h.start()
 		h.startOwner("a2")
 		h.quiet()
-		if diff := cmp.Diff([]string{"host gone is not configured"}, h.hostWaits("a1")); diff != "" {
+		if diff := cmp.Diff([]string{"host " + hostLost + " is not configured"}, h.hostWaits("a1")); diff != "" {
 			t.Errorf("waits of a1 (-want +got):\n%s", diff)
 		}
-		if got := h.task("a1"); got.Host != "gone" || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
+		if got := h.task("a1"); got.Host != hostLost || got.State != model.TaskQueued || len(h.runs("a1")) != 0 {
 			t.Errorf("a1 = %s on %q with %d runs, want queued on gone without one", got.State, got.Host, len(h.runs("a1")))
 		}
 	})
@@ -262,7 +268,7 @@ func TestSweepByTaskHost(t *testing.T) {
 // TestTreeOwnerHost covers SCENARIOS LD-14: the task that owns a worktree says on which host it is.
 func TestTreeOwnerHost(t *testing.T) {
 	st := storetest.Open(t, clock.NewManual(epoch))
-	cfg := config.Config{Projects: []config.Project{{Name: projAlpha, Path: "/srv/alpha", Host: hostNext}}}
+	cfg := config.Config{Projects: []config.Project{{Name: projAlpha, Path: thisClone, Host: hostNext}}}
 	err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 		for id, project := range map[model.TaskID]string{"a1": projAlpha, "a2": projAlpha, "x1": "dropped"} {
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: project, Title: "t", Prompt: "p", Shape: model.ShapePR}); err != nil {
@@ -274,11 +280,11 @@ func TestTreeOwnerHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id, tree := range map[model.TaskID]string{"a1": "/srv/alpha-1", "a2": "/srv/alpha-2", "x1": "/srv/dropped-1"} {
+	for id, tree := range map[model.TaskID]string{"a1": thisClone + "-1", "a2": thisClone + "-2", "x1": "/srv/dropped-1"} {
 		registerRes(t, st, model.ResourceWorktree, tree, id)
 	}
 	owner := TreeOwnerOf(cfg, st)
-	for tree, want := range map[string]string{"/srv/alpha-1": hostFar, "/srv/alpha-2/sub": hostNext, "/srv/alpha": ""} {
+	for tree, want := range map[string]string{thisClone + "-1": hostFar, thisClone + "-2/sub": hostNext, thisClone: ""} {
 		p, ok, err := owner(t.Context(), tree)
 		if err != nil || ok != (want != "") || p.Host != want {
 			t.Errorf("LD-14: owner of %s = host %q %t %v, want %q", tree, p.Host, ok, err, want)
@@ -306,7 +312,7 @@ func (r hostRunner) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
 func TestCloneCallsNameTheirHost(t *testing.T) {
 	t.Run("LD-14_the_unpushed_scan_runs_on_the_tasks_host", func(t *testing.T) {
 		var ran []string
-		p := config.Project{Name: projAlpha, Path: "/srv/alpha", Host: hostFar}
+		p := config.Project{Name: projAlpha, Path: thisClone, Host: hostFar}
 		if _, err := (GitUnpushed{Runner: hostRunner{ran: &ran}}).Unpushed(t.Context(), p, "feat/x"); err != nil {
 			t.Fatal(err)
 		}

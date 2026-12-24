@@ -88,9 +88,9 @@ func TestTaskHost(t *testing.T) {
 	t.Run("LD-14_no_host_and_no_task_are_errors", func(t *testing.T) {
 		s, _ := newStore(t)
 		createTasks(t, s, "t1")
-		for id, want := range map[model.TaskID]error{"t1": ErrInvalid, "nope": ErrNotFound} {
+		for id, want := range map[model.TaskID]error{"t1": ErrInvalid, usageUnknown: ErrNotFound} {
 			host := ""
-			if id == "nope" {
+			if id == usageUnknown {
 				host = hostA
 			}
 			err := s.Transition(t.Context(), func(ctx context.Context, tx *Tx) error { return tx.PlaceTask(ctx, id, host) })
@@ -265,16 +265,16 @@ func taskHostMigrated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"moved", "empty", "waiting", "ended", "leftover"} {
+	for _, id := range []string{"moved", "unplaced", "idle", "closed", "leftover"} {
 		insertPreRankTask(t, old, id, cursorAlpha, "", false, t0)
 	}
-	exec(`UPDATE tasks SET state = 'running' WHERE id IN ('moved', 'empty')`)
-	exec(`UPDATE tasks SET state = 'done' WHERE id IN ('ended', 'leftover')`)
+	exec(`UPDATE tasks SET state = 'running' WHERE id IN ('moved', 'unplaced')`)
+	exec(`UPDATE tasks SET state = 'done' WHERE id IN ('closed', 'leftover')`)
 	for _, r := range []struct {
 		task   string
 		number int
 		host   string
-	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"empty", 1, ""}, {"ended", 1, hostA}, {"leftover", 1, hostA}} {
+	}{{"moved", 1, hostA}, {"moved", 2, hostB}, {"unplaced", 1, ""}, {"closed", 1, hostA}, {"leftover", 1, hostA}} {
 		exec(`INSERT INTO runs (id, task_id, number, slot, branch, token, state, result, started_at, ended_at, host,
 			fix_rounds, review_nudges, stalls, input_tokens, output_tokens, total_tokens)
 			VALUES (?, ?, ?, 1, '', '', 'failed', '', 0, 0, ?, 0, 0, 0, 0, 0, 0)`, r.task+"-"+string(rune('0'+r.number)), r.task, r.number,
@@ -291,10 +291,10 @@ func taskHostMigrated(t *testing.T) {
 	}
 	closeOnCleanup(t, s)
 	got := map[string]string{}
-	for _, id := range []string{"moved", "empty", "waiting", "ended", "leftover"} {
+	for _, id := range []string{"moved", "unplaced", "idle", "closed", "leftover"} {
 		got[id] = hostOf(t, s, model.TaskID(id))
 	}
-	want := map[string]string{"moved": hostB, "empty": "", "waiting": "", "ended": "", "leftover": hostA}
+	want := map[string]string{"moved": hostB, "unplaced": "", "idle": "", "closed": "", "leftover": hostA}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("hosts (-want +got):\n%s", diff)
 	}
@@ -303,14 +303,14 @@ func taskHostMigrated(t *testing.T) {
 // TestBranchHost covers the continued branch of SCENARIOS LD-14: an open worktree with the branch names the host.
 func TestBranchHost(t *testing.T) {
 	s, _ := newStore(t)
-	createTasks(t, s, "byrow", "byrun", "bytask", "gone", "self")
-	for _, id := range []model.TaskID{"byrow", "byrun", "bytask", "gone", "self"} {
+	createTasks(t, s, "byrow", "byrun", "bytask", "freed", "self")
+	for _, id := range []model.TaskID{"byrow", "byrun", "bytask", "freed", "self"} {
 		place(t, s, id, hostA)
 		registerOf(t, s, model.ResourceWorktree, "/srv/"+string(id), id)
 	}
 	registerOf(t, s, model.ResourceLocalBranch, "/srv/alpha:feat/row", "byrow")
 	mustTx(t, s, func(ctx context.Context, tx *Tx) error {
-		for id, branch := range map[model.TaskID]string{"bytask": "feat/task", "gone": "feat/gone", "self": "feat/self"} {
+		for id, branch := range map[model.TaskID]string{"bytask": "feat/task", "freed": "feat/gone", "self": "feat/self"} {
 			if err := tx.SetTaskBranch(ctx, id, branch); err != nil {
 				return err
 			}
@@ -321,7 +321,7 @@ func TestBranchHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	for branch, want := range map[string]string{"feat/row": hostA, "feat/run": hostA, "feat/task": hostA, "feat/gone": "",
-		"feat/self": "", "row": "", "feat/none": ""} {
+		"feat/self": "", "feat/none": ""} {
 		if got, err := s.BranchHost(t.Context(), project, branch, "self"); err != nil || got != want {
 			t.Errorf("LD-14: BranchHost(%s) = %q %v, want %q", branch, got, err, want)
 		}

@@ -25,6 +25,7 @@ const (
 	testToken   = "secret"
 	testTree    = "/work/a1"
 	testBase    = "main"
+	testHost    = "box"
 	testProject = "alpha"
 )
 
@@ -151,8 +152,8 @@ func onHost(p config.Project, task model.Task) config.Project {
 func TestStopAsksTheTasksHost(t *testing.T) {
 	const keyOrigin = "rev-list --count origin/feat/x..HEAD"
 	for _, tc := range []struct{ name, project, task, asked, advice string }{
-		{"LD-14_a_remote_task_of_a_local_project", config.HostLocal, "box", keyOrigin, "call " + faninmcp.ToolPush},
-		{"LD-14_a_local_task_of_a_remote_project", "box", config.HostLocal, keyUnpushed, "push them"},
+		{"LD-14_a_remote_task_of_a_local_project", config.HostLocal, testHost, keyOrigin, "call " + faninmcp.ToolPush},
+		{"LD-14_a_local_task_of_a_remote_project", testHost, config.HostLocal, keyUnpushed, "push them"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newRig(t)
@@ -700,7 +701,7 @@ func TestStopRemoteRunRH40(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newRig(t)
-			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: "box"}}}
+			r.svc.d.Config = config.Config{Projects: []config.Project{{Name: testProject, Base: testBase, Host: testHost}}}
 			r.runs.run.Result = &model.Result{Kind: model.ResultDonePR, PR: 7}
 			r.git.errs[keyUnpushed] = errors.New("no upstream")
 			r.git.out[key] = "0\n"

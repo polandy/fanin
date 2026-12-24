@@ -30,6 +30,10 @@ const (
 	thHostB   = "host-b"
 	thTrees   = "/srv/trees"
 	thHere    = "here"
+	// The tasks on host A, host B and here.
+	thTask1 = "gamma-1"
+	thTask2 = "gamma-2"
+	thTask3 = "gamma-3"
 )
 
 // thSpy is fanind's own runner; it records each command with the worker host whose address it names.
@@ -97,14 +101,14 @@ func newTHRig(t *testing.T) thRig {
 			// Another project wires host B.
 			{Name: "delta", Path: "/srv/src/delta", Base: baseBranch, Host: thHostB, Forge: "gh", Loop: config.LoopFanin}}}
 	for _, h := range []string{thHostA, thHostB} {
-		cfg.Hosts[h] = config.Host{Name: h, Address: thAddress(h), FaninPath: "/opt/fanin", Workdir: "/srv/fanin", TunnelPort: 7421}
+		cfg.Hosts[h] = config.Host{Name: h, Address: thAddress(h), FaninPath: "/opt/bin/fanin", Workdir: "/srv/work", TunnelPort: 7421}
 		if err := os.MkdirAll(filepath.Join(filepath.Dir(cfg.Store), StateDir, config.DefaultMirrorDirPrefix+h, thProject+".git"), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	r := thRig{st: storetest.Open(t, clock.NewManual(t0)), p: cfg.Projects[0], spy: &thSpy{head: hgBranch},
 		tasks: map[model.TaskID]model.Task{}}
-	for id, host := range map[model.TaskID]string{"gamma-1": thHostA, "gamma-2": thHostB, "gamma-3": config.HostLocal} {
+	for id, host := range map[model.TaskID]string{thTask1: thHostA, thTask2: thHostB, thTask3: config.HostLocal} {
 		if err := r.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.CreateTask(ctx, model.Task{ID: id, Project: thProject, Title: "x", Prompt: "p", Shape: model.ShapePR}); err != nil {
 				return err
@@ -158,7 +162,7 @@ func (thForge) DeleteBranch(context.Context, config.Project, string) error { ret
 // worktree_dir on different hosts never touch each other's host, nor this one's files.
 func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 	r := newTHRig(t)
-	places := map[model.TaskID]string{"gamma-1": thHostA, "gamma-2": thHostB, "gamma-3": thHere}
+	places := map[model.TaskID]string{thTask1: thHostA, thTask2: thHostB, thTask3: thHere}
 	for name, call := range map[string]func(ctx context.Context, p config.Project, task model.Task) error{
 		"git_in_the_worktree": func(ctx context.Context, _ config.Project, task model.Task) error {
 			_, err := r.sd.Branches.(sched.TreeHeads).Head(ctx, thTree(task.ID))
@@ -207,7 +211,7 @@ func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 			})
 		}
 	}
-	for id, want := range map[model.TaskID]string{"gamma-1": thHostA, "gamma-2": thHostB} {
+	for id, want := range map[model.TaskID]string{thTask1: thHostA, thTask2: thHostB} {
 		t.Run("LD-14_push_fetches_from_"+want, func(t *testing.T) {
 			r.spy.took()
 			if _, err := r.fg.treeRunner().Run(t.Context(), gitIn(thTree(id), gitPush, mirrorRemote, "HEAD:refs/heads/"+hgBranch)); err != nil {
@@ -248,8 +252,8 @@ func TestStopCheckOfTwoTasks(t *testing.T) {
 		task                   model.TaskID
 		place, asked, says, no string
 	}{
-		{"gamma-2", thHostB, "origin/" + hgBranch + "..HEAD", "call " + faninmcp.ToolPush, "git push"},
-		{"gamma-3", thHere, "@{u}..HEAD", "git push -u", faninmcp.ToolPush},
+		{thTask2, thHostB, "origin/" + hgBranch + "..HEAD", "call " + faninmcp.ToolPush, "git push"},
+		{thTask3, thHere, "@{u}..HEAD", "git push -u", faninmcp.ToolPush},
 	} {
 		t.Run("LD-14_the_task_on_"+tc.place, func(t *testing.T) {
 			r.spy.took()
@@ -305,7 +309,7 @@ func TestHomeStaysTheProjectsHost(t *testing.T) {
 			t.Errorf("LD-14: origin of %s = %q, %v; want %q", id, got, err, want.Path)
 		}
 	}
-	if got := r.fg.mirrorDir(sched.OnTaskHost(r.p, r.tasks["gamma-2"])); !strings.Contains(got, thHostB) {
+	if got := r.fg.mirrorDir(sched.OnTaskHost(r.p, r.tasks[thTask2])); !strings.Contains(got, thHostB) {
 		t.Errorf("LD-14: mirror of the task on %s = %q", thHostB, got)
 	}
 }
