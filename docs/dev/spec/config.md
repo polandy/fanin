@@ -104,7 +104,7 @@ Keys of a remote worker host ([remote-hosts](remote-hosts.md#hostsyaml-rh-5-rh-6
   only one and the same host.
 - Where one of two `loop: fanin` projects has `host_paths`, on a host both list they may not have the same clone, a
   clone or worktree dir inside the other's clone, or the same worktree names (`<worktree dir>/<clone name>-`)
-  (`host-paths-apart`). A shared worktree dir with clones of two names loads, and a pair without `host_paths` is
+  (`host-paths-apart`); the paths are compared cleaned (`..`, a slash at the end). A shared worktree dir with clones of two names loads, and a pair without `host_paths` is
   checked as before.
 - Two hosts of one project with the same `mirror_dir` are refused (`mirror-dir`).
 - On such a project `worker_runtime` must be `hc` (`remote-runtime-hc`); an `opencode` kind or fallback
