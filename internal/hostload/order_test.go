@@ -29,31 +29,29 @@ func TestLD18LD19OrderOfOffers(t *testing.T) {
 	normalOfP1 := waiting("p1", "p1-normal", model.RankTop, 9)
 	ofP2 := waiting("p2", "p2-1", model.RankTop, 5)
 	ofQ := waiting("q", "q-1", model.RankNormal, 30)
+	fixOfQ := fixLane(ofQ)
+	ofA, ofB := waiting("a", "a-1", "", 5), waiting("b", "b-1", "", 5)
 	cases := []struct {
 		name    string
 		waiters []Waiter
-		want    []string
+		want    []Waiter
 	}{
 		{"LD-18_a_low_task_of_a_top_project_before_a_high_one_of_a_normal", []Waiter{ofR, highOfNormal, lowOfTop},
-			[]string{"p-low", "q-high", "r-1"}},
+			[]Waiter{lowOfTop, highOfNormal, ofR}},
 		{"LD-18_the_fix_lane_before_the_top_project", []Waiter{ofR, fixOfR, highOfNormal, lowOfTop},
-			[]string{"r-fix", "p-low", "q-high"}},
-		{"LD-18_the_fix_lane_task_a_project_puts_first", []Waiter{fixOfR, ofR, lowOfTop}, []string{"r-fix", "p-low"}},
-		{"LD-18_two_fix_lane_tasks_by_waiting", []Waiter{fixOfR, fixLane(ofQ), lowOfTop}, []string{"q-1", "r-fix", "p-low"}},
+			[]Waiter{fixOfR, lowOfTop, highOfNormal}},
+		{"LD-18_the_fix_lane_task_a_project_puts_first", []Waiter{fixOfR, ofR, lowOfTop}, []Waiter{fixOfR, lowOfTop}},
+		{"LD-18_two_fix_lane_tasks_by_waiting", []Waiter{fixOfR, fixOfQ, lowOfTop}, []Waiter{fixOfQ, fixOfR, lowOfTop}},
 		{"LD-19_the_offer_is_the_projects_first_pick", []Waiter{ofQ, highOfP1, normalOfP1, ofP2},
-			[]string{"p2-1", "p1-high", "q-1"}},
-		{"LD-19_no_top_project_has_an_offer", []Waiter{ofQ}, []string{"q-1"}},
-		{"LD-19_equal_waiting_by_project_name", []Waiter{waiting("b", "b-1", "", 5), waiting("a", "a-1", "", 5)},
-			[]string{"a-1", "b-1"}},
+			[]Waiter{ofP2, highOfP1, ofQ}},
+		{"LD-19_no_top_project_has_an_offer", []Waiter{ofQ}, []Waiter{ofQ}},
+		{"LD-19_equal_waiting_by_project_name", []Waiter{ofB, ofA},
+			[]Waiter{ofA, ofB}},
 		{"LD-19_nobody_waits", nil, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			var got []string
-			for _, w := range Offers(c.waiters) {
-				got = append(got, w.Task)
-			}
-			if d := cmp.Diff(c.want, got); d != "" {
+			if d := cmp.Diff(c.want, Offers(c.waiters)); d != "" {
 				t.Errorf("offers (-want +got):\n%s", d)
 			}
 		})
