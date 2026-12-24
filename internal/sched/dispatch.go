@@ -210,6 +210,10 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 	if task.OwnerTask {
 		return s.spawn(ctx, p, task, slot, task.Prompt, "")
 	}
+	host, ok, err := s.pickHost(ctx, p, task)
+	if err != nil || !ok {
+		return false, err
+	}
 	l, actx, err := s.host.takeLease(ctx, p, task.ID, model.LeasePick, "", func(ctx context.Context) error {
 		s.picked(ctx, p, task.ID, slot, pick.Result{}, ErrLeaseExpired)
 		return nil
@@ -221,7 +225,7 @@ func (s *Admission) begin(ctx context.Context, p config.Project, task model.Task
 		s.host.endLease(ctx, l)
 		return false, err
 	}
-	s.picking[task.ID] = reservation{project: p.Name, slot: slot}
+	s.picking[task.ID] = reservation{project: p.Name, slot: slot, host: host}
 	req := pick.Request{Project: p.Name, Forge: pick.Forge(s.d.Config.Forges[p.Forge].Kind), Dir: p.Path,
 		BaseBranch: p.Base, Model: p.Roles.Picker.Model, TodoFile: p.TodoFile, InProgress: taken}
 	log := s.logFor(p.Name, task.ID, "")
@@ -335,7 +339,10 @@ func (s *Admission) spawnRun(ctx context.Context, p config.Project, task model.T
 		log.InfoContext(ctx, "sched: the task waits, no host takes its start now")
 		return false, nil
 	}
-	p.Host = at.Host
+	if len(at.Candidates) > 1 {
+		log.InfoContext(ctx, "sched: the task starts on one of the project's hosts", "host", at.Host, "others", placeWhy(at))
+	}
+	p = onHost(p, at.Host)
 	doc, err := s.handoverDoc(ctx, p, task, hint, ho)
 	if err != nil {
 		return false, err
