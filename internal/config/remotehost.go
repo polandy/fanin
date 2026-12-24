@@ -24,6 +24,8 @@ type Host struct {
 	ControlMaster bool `yaml:"control_master,omitempty"`
 	// Labels are the owner's statement of what the host offers.
 	Labels []string `yaml:"labels,omitempty"`
+	// MaxWorkers is the host's worker limit, 0 when unset; Config.MaxWorkersOn has the default.
+	MaxWorkers int `yaml:"max_workers,omitempty"`
 }
 
 type hostsFile struct {
@@ -37,6 +39,7 @@ type hostsFile struct {
 		// ControlMaster is the control_master key.
 		ControlMaster bool     `yaml:"control_master"`
 		Labels        []string `yaml:"labels"`
+		MaxWorkers    int      `yaml:"max_workers"`
 	} `yaml:"hosts"`
 }
 
@@ -45,7 +48,7 @@ func (f hostsFile) addTo(out map[string]Host) {
 	for name, h := range f.Hosts {
 		out[name] = Host{Name: name, Address: h.Address, Observe: h.Observe, FaninPath: h.FaninPath, Workdir: h.Workdir,
 			TunnelPort: h.TunnelPort, MirrorDir: cmp.Or(h.MirrorDir, DefaultMirrorDirPrefix+name), ControlMaster: h.ControlMaster,
-			Labels: h.Labels}
+			Labels: h.Labels, MaxWorkers: h.MaxWorkers}
 	}
 }
 

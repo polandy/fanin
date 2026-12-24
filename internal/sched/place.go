@@ -16,7 +16,7 @@ import (
 var ErrPlacedElsewhere = errors.New("sched: the placement answer moves a task off its kept host")
 
 // Placer chooses the host of a task's next run and counts the starts (docs/dev/spec/placement.md, The seam). The loop
-// calls it, so it answers from memory. Without one placement is off.
+// calls it, so it answers from memory and the store and never asks a host. Without one placement is off.
 type Placer interface {
 	// Place answers for a start of task now. task.Host is the host the task must stay on, empty when it is free to go to
 	// any host of p. It changes nothing: it is asked before the model pick and again right before the run is written.
@@ -78,6 +78,34 @@ func (placeOff) Place(_ context.Context, task model.Task, p config.Project, _ ho
 }
 
 func (placeOff) Started(string, model.RunID, time.Time) {}
+
+// LoadWatch judges the host a Placer chose by its load. Like the Placer it answers from memory and the store.
+type LoadWatch interface {
+	// Watch is at, the answer for a start of task now, with WouldHold and the candidate's reason set when the load of
+	// at.Host speaks against it. An error leaves at as it was.
+	Watch(ctx context.Context, task model.Task, p config.Project, class hostload.Class, at Placement) (Placement, error)
+	// Started is Placer.Started.
+	Started(host string, run model.RunID, at time.Time)
+}
+
+// watched is a Placer whose answers loads judges.
+type watched struct {
+	Placer
+	loads LoadWatch
+}
+
+func (w watched) Place(ctx context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
+	at, err := w.Placer.Place(ctx, task, p, class)
+	if err != nil || at.Host == "" {
+		return at, err
+	}
+	return w.loads.Watch(ctx, task, p, class, at)
+}
+
+func (w watched) Started(host string, run model.RunID, at time.Time) {
+	w.Placer.Started(host, run, at)
+	w.loads.Started(host, run, at)
+}
 
 // place asks for the host of task's next run.
 func (s *Admission) place(ctx context.Context, p config.Project, task model.Task) (Placement, error) {

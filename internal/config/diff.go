@@ -56,6 +56,8 @@ var topLevel = []struct {
 	{"archive_after", ClassLive, func(c Config) any { return c.ArchiveAfter }},
 	{"hosts", ClassLive, func(c Config) any { return liveHosts(c.Hosts) }},
 	{"local_labels", ClassLive, func(c Config) any { return c.LocalLabels }},
+	{"local_max_workers", ClassLive, func(c Config) any { return c.LocalMaxWorkers }},
+	{"placement", ClassLive, func(c Config) any { return c.Placement }},
 	{"forges", ClassRestart, func(c Config) any { return c.Forges }},
 	{"worker_kinds", ClassLive, func(c Config) any { return c.WorkerKinds }},
 	{"picker", ClassRestart, func(c Config) any { return c.Picker }},

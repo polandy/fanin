@@ -241,6 +241,8 @@ type faninFile struct {
 	Notify               Notify            `yaml:"notify"`
 	Redaction            Redaction         `yaml:"redaction"`
 	LocalLabels          []string          `yaml:"local_labels"`
+	LocalMaxWorkers      int               `yaml:"local_max_workers"`
+	Placement            Placement         `yaml:"placement"`
 	Models               Models            `yaml:"models"`
 	Prices               []Price           `yaml:"prices"`
 	Subscription         []SubscriptionFee `yaml:"subscription"`
@@ -290,8 +292,9 @@ func (t tree) build() (Config, error) {
 			StreamWriteTimeout: cmp.Or(f.API.StreamWriteTimeout, Duration(DefaultAPIStreamWriteTimeout)),
 			LiveViewers:        cmp.Or(f.API.LiveViewers, DefaultAPILiveViewers)},
 		ForgeCalls:  f.ForgeCalls.withDefaults(),
-		LocalLabels: f.LocalLabels,
-		Hosts:       map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
+		LocalLabels: f.LocalLabels, LocalMaxWorkers: f.LocalMaxWorkers,
+		Placement: Placement{Load: cmp.Or(f.Placement.Load, PlacementOff)},
+		Hosts:     map[string]Host{}, Forges: map[string]Forge{}, WorkerKinds: map[string]WorkerKind{}}
 	for i := range cfg.Prices {
 		cfg.Prices[i].From = strings.TrimSuffix(cfg.Prices[i].From, yamlMidnight)
 		cfg.Prices[i].Checked = strings.TrimSuffix(cfg.Prices[i].Checked, yamlMidnight)

@@ -117,6 +117,7 @@
     "stack_changed",
     "host_state",
     "host_held",
+    "host_load",
     "salvage_ended",
     "owner_note"
   ],
@@ -238,6 +239,7 @@
     "stack_changed",
     "host_state",
     "host_held",
+    "host_load",
     "salvage_ended",
     "owner_note"
   ]

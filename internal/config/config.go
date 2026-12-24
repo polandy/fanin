@@ -127,6 +127,10 @@ type Config struct {
 	Hosts map[string]Host
 	// LocalLabels are the stated labels of this host.
 	LocalLabels []string
+	// LocalMaxWorkers is the worker limit of this host, 0 when unset; MaxWorkersOn has the default.
+	LocalMaxWorkers int
+	// Placement says what the load of a host does to a start.
+	Placement Placement
 	// Forges are the forges of forges.yaml by name.
 	Forges map[string]Forge
 	// WorkerKinds are the kinds of worker-kinds.yaml by name.
