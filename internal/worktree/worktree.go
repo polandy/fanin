@@ -113,10 +113,8 @@ func (m *Maker) runner(p config.Project) (runtime.Runner, error) {
 // new worktree checks out origin/<t.Branch> instead; a branch origin lacks is ErrBranchMissing (SP-17).
 // Else t.From, when set, is the new branch's start after a fetch of t.FromBranch; a remote project refuses it.
 func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
-	stacked := t.From != "" && !t.Adopt
-	if stacked && isRemote(p) {
-		return fmt.Errorf("%w: project %s: a branch from %s needs a local project; the mirror feeds only the base",
-			ErrGit, p.Name, t.FromBranch)
+	if err := refuseRemoteFrom(p, t); err != nil {
+		return err
 	}
 	lock := m.lock(p)
 	lock.Lock()
@@ -155,7 +153,22 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	case !errors.As(err, &exit) || exit.Code != showRefMissing:
 		return err
 	}
+	return m.addBranch(ctx, p, t)
+}
+
+// refuseRemoteFrom refuses a start commit on a remote project: the mirror feeds only the base.
+func refuseRemoteFrom(p config.Project, t Tree) error {
+	if t.From == "" || t.Adopt || !isRemote(p) {
+		return nil
+	}
+	return fmt.Errorf("%w: project %s: a branch from %s needs a local project; the mirror feeds only the base",
+		ErrGit, p.Name, t.FromBranch)
+}
+
+// addBranch creates t.Branch with its worktree, at the start that Prepare describes.
+func (m *Maker) addBranch(ctx context.Context, p config.Project, t Tree) error {
 	from := p.Base
+	stacked := t.From != "" && !t.Adopt
 	if stacked {
 		from = t.FromBranch
 	}
@@ -176,7 +189,7 @@ func (m *Maker) Prepare(ctx context.Context, p config.Project, t Tree) error {
 	if stacked {
 		start = t.From
 	}
-	_, err = m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, start)
+	_, err := m.git(ctx, p, "worktree", "add", "-b", t.Branch, t.Path, start)
 	return err
 }
 
