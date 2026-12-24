@@ -48,9 +48,11 @@ type Skip struct {
 	Wait OpenPR
 	// Serial is true when Wait holds a serial project, whatever its class (SCENARIOS CH-58).
 	Serial bool
-	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60).
+	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60);
+	// Optimistic marks Holders as the optimistic one (SCENARIOS CH-92).
 	Overlap, Unscoped bool
 	Holders           int
+	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal (SCENARIOS CH-64).
 	Lane string
 }
@@ -170,7 +172,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
 			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
-			Holders: adm.Holders, Lane: adm.Lane,
+			Holders: adm.Holders, Optimistic: adm.Optimistic, Lane: adm.Lane,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {

@@ -184,6 +184,13 @@ func TestScopeCompanionSC37(t *testing.T) {
 		r.askScope(run, []string{companionFile})
 		r.checkLeftOpen(scope.RefusedSerialHolder)
 	})
+	t.Run("SC-37_an_optimistic_serial_project_takes_the_companion_too", func(t *testing.T) {
+		cfg := disjointConfig(companionConfig())
+		cfg.Projects[0].SerialParallel = config.SerialParallelOptimistic
+		r, run := companionRig(t, cfg, nil)
+		r.askScope(run, []string{companionFile})
+		r.checkCompanion(rule)
+	})
 	t.Run("SC-37_a_reload_applies_new_rules", func(t *testing.T) {
 		r, run := companionRig(t, widenConfig(), nil)
 		if err := r.reconfigure(companionConfig()); err != nil {
