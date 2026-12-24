@@ -308,8 +308,8 @@ These scenarios cover starting a worker and handing it its prompt.
 - Then: off the loop the scheduler stops the run's live worker, commits what is uncommitted (hooks skipped) and,
   when `HEAD` holds commits past `origin/<base>`, pushes it to `wip/<task>`, or to the replacement's branch when the
   replacement continues the run's branch. A queued replacement without a branch and without a run then continues
-  the pushed branch. The replacement is not dispatched while the scheduler has not yet read the
-  cancellation, and then, like the reaper leaving the worktree and branch, waits until the push answered. A failed
+  the pushed branch. The replacement is not dispatched, and the reaper leaves the worktree and branch, from the
+  cancel on until the end of the push is recorded (SP-42). A failed
   push is logged, the worktree stays (SW-9) and the replacement starts fresh.
 - Source: owner task fanin-971 (2026-12-14: two finished commits stayed in a kept worktree).
   Test: `internal/sched/replace_keep_test.go`, `internal/sched/branchwork_test.go`. Mark: CHANGES (C-LOOP).
@@ -321,6 +321,29 @@ These scenarios cover starting a worker and handing it its prompt.
   task is cancelled and its work pushed (SP-36), it starts and SP-19 releases the old worktree.
 - Source: owner task fanin-971 (2026-12-14: a replacement on a running task's branch failed at once).
   Test: `internal/sched/replace_keep_test.go`. Mark: CHANGES (C-LOOP).
+
+**SP-42**
+- Given: a queued task replaces one or more cancelled tasks, directly or through a task that was replaced itself, and the
+  work of one of them (SP-36) is not saved yet.
+- Then: the replacement does not start, whatever the order of cancel, dispatch and restart. The wait comes from the store:
+  a cancelled task with a run and an open worktree owes a salvage until a `salvage_ended` event follows its cancel.
+  - A stop or a crash during the salvage: the new daemon keeps the wait, its reaper leaves the worktree alone, and it starts the
+    salvage again, also for a task cancelled without a replacement.
+  - A cancel that lands while the picker runs: the wait is read again right before the start and the task stays queued.
+  - One replacement for two tasks waits for both salvages and continues the branch of the one that ended first.
+  - `task supersede` during the salvage of a plain cancel holds the replacement too. When the replacement continues the
+    branch of the cancelled run, the work is pushed again to that branch before the end is recorded.
+  - A cancel the loop has not read yet holds the replacement, with or without a branch.
+  - A salvage that failed, a quarantined cancel event (FP-11) and a salvage that could not be started
+    `EventAttempts` times after a restart are ends too: the replacement starts fresh. An end the store cannot record is no
+    end: the salvage runs again.
+  - The quarantine of a cancel whose salvage ended already, or that owed none, records no end.
+  - A replaced task without a run or an open worktree holds nothing: the replacement starts in the first step.
+  - A cancel or a supersede that commits after the replacement started, or after the salvage ended, changes nothing.
+  - An unreadable store is an error, never a free start, also in the reaper: a task or runs it cannot read leave the
+    worktree unmarked and the salvage owed.
+- Source: owner task fanin-1466 (delta check of PR #881, 2026-12-23). Test: `internal/sched/replace_keep_test.go`,
+  `internal/store/replaced_test.go`. Mark: NEW.
 
 **SP-38**
 - Given: a worker reports its result (any kind) after its runtime started it and before fanind recorded that start, so
