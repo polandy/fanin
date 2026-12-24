@@ -131,7 +131,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `stall_resume.go` | Reads a stalled run's worktree before an automatic resume | `stall_resume_test.go` |
 | `state_budget.go` | Decides the budget phase of a task in its state | `state_budget_test.go` |
 | `state_budget_ask.go` | Records an exceeded state budget and asks the owner once | `state_budget_test.go` |
-| `state_budget_chain.go` | Resolves what a blocked queued task waits on, for its state budget | `state_budget_chain_test.go` |
+| `state_budget_chain.go` | Resolves what a blocked queued task waits on and whom its change concerns, for its state budget | `state_budget_chain_test.go` |
 | `state_budget_pass.go` | Arms state budgets again as progress events arrive | `blocker_accept_test.go` |
 | `unsent.go` | Presses Enter on fanin text left in a worker's input box | `unsent_test.go` |
 | `wall_stop.go` | Saves a paused run's work before asking the stuck question | `wall_stop_test.go` |

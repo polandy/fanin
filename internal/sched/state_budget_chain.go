@@ -14,9 +14,10 @@ import (
 )
 
 // liveHolderStates are the states of a PR holder that moves or, queued, carries its own budget (SCENARIOS WD-38).
-var liveHolderStates = []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating, model.TaskPostMerge}
+var liveHolderStates = []model.TaskState{model.TaskQueued, model.TaskRunning, model.TaskGating}
 
-// waitEnd is what a blocked queued task waits on: the zero value is nothing, an empty state an unknown task.
+// waitEnd is what a blocked queued task waits on: without a task it is nothing, left since since; an empty state is
+// an unknown task.
 type waitEnd struct {
 	task  model.TaskID
 	state model.TaskState
@@ -31,6 +32,7 @@ func endOf(t model.Task, live bool) waitEnd {
 
 // livePredecessor is the first after task of t that is not done, superseded ones resolved; an unknown one is not live.
 func (s *Scheduler) livePredecessor(ctx context.Context, t model.Task) (waitEnd, error) {
+	var left time.Time
 	for _, id := range t.After {
 		pred, err := s.afterEnd(ctx, id)
 		switch {
@@ -41,22 +43,24 @@ func (s *Scheduler) livePredecessor(ctx context.Context, t model.Task) (waitEnd,
 		case pred.State != model.TaskDone:
 			return endOf(pred, slices.Contains(livePredStates, pred.State)), nil
 		}
+		left = later(left, stateSince(pred))
 	}
-	return waitEnd{}, nil
+	return waitEnd{since: left}, nil
 }
 
-// activeHolder is a live PR holder of p beside t, else the first stuck one by task id; zero when none holds a PR.
+// activeHolder is a live PR holder that blocks t, else the first stuck one by task id; without one, when the last left.
 func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.Task) (waitEnd, error) {
 	open, err := s.openPRs(ctx, p)
 	if err != nil {
 		return waitEnd{}, err
 	}
+	open = model.Blocking(t, open, limits(p))
+	if len(open) == 0 {
+		return s.holderLeft(ctx, p, t)
+	}
 	slices.SortFunc(open, func(a, b model.OpenPR) int { return cmp.Compare(a.Task, b.Task) })
 	var stuck waitEnd
 	for _, o := range open {
-		if o.Task == t.ID {
-			continue
-		}
 		holder, err := s.d.Store.Task(ctx, o.Task)
 		if err != nil {
 			return waitEnd{}, fmt.Errorf("sched: read PR holder %s of %s for its state budget: %w", o.Task, t.ID, err)
@@ -72,9 +76,35 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 	return stuck, nil
 }
 
-// queuedAfter lists the queued tasks of project whose budget a change of id can start or stop: those that wait after id
-// or the task it stands for, and those behind the active PR, whose holder is not recorded.
-func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.TaskID) ([]model.TaskID, error) {
+// holderLeft is the end of an active_pr wait nothing blocks: since is when the last task that would block t ended or
+// merged, zero when none did.
+func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task) (waitEnd, error) {
+	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
+	if err != nil {
+		return waitEnd{}, fmt.Errorf("sched: read what %s waited on for its state budget: %w", t.ID, err)
+	}
+	since := map[model.TaskID]time.Time{}
+	var left []model.OpenPR
+	for _, o := range tasks {
+		if o.ID != t.ID && (o.State.Terminal() || o.State == model.TaskPostMerge) {
+			since[o.ID] = stateSince(o)
+			left = append(left, model.OpenPR{Task: o.ID, Class: model.ClassActive, Lane: o.Lane, Paths: o.AllowedPaths,
+				FixLane: o.FixLane})
+		}
+	}
+	l := limits(p)
+	l.Slots = len(left) + 1 // ended tasks fill no slot
+	var end waitEnd
+	for _, o := range model.Blocking(t, left, l) {
+		end.since = later(end.since, since[o.Task])
+	}
+	return end, nil
+}
+
+// queuedAfter lists the queued tasks whose budget a change of id in project can start or stop: those that wait after
+// id or the task it stands for, in any project, and those behind the active PR of project, whose holder is not
+// recorded. An empty id names no task.
+func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.TaskID) ([]model.Task, error) {
 	end, err := s.resolvedID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -87,13 +117,13 @@ func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.Ta
 	if err != nil {
 		return nil, fmt.Errorf("sched: %w", err)
 	}
-	var out []model.TaskID
+	var out []model.Task
 	for _, t := range tasks {
-		if t.Project != project || t.State != model.TaskQueued || t.ID == id {
+		if t.State != model.TaskQueued || t.ID == id {
 			continue
 		}
-		waits := kinds[t.ID] == model.WaitActivePR || slices.Contains(t.After, id)
-		for i := 0; !waits && i < len(t.After); i++ {
+		waits := t.Project == project && kinds[t.ID] == model.WaitActivePR || slices.Contains(t.After, id)
+		for i := 0; id != "" && !waits && i < len(t.After); i++ {
 			got, err := s.resolvedID(ctx, t.After[i])
 			if err != nil {
 				return nil, err
@@ -101,14 +131,22 @@ func (s *Scheduler) queuedAfter(ctx context.Context, project string, id model.Ta
 			waits = got == end
 		}
 		if waits {
-			out = append(out, t.ID)
+			out = append(out, t)
 		}
 	}
 	return out, nil
 }
 
+// brokenChain reports an error of a damaged superseded_by chain, which only concerns the tasks behind it.
+func brokenChain(err error) bool {
+	return errors.Is(err, model.ErrSupersedeCycle) || errors.Is(err, model.ErrSupersedeTooLong)
+}
+
 // resolvedID is the end of the superseded_by chain from id; an unknown id stands for itself.
 func (s *Scheduler) resolvedID(ctx context.Context, id model.TaskID) (model.TaskID, error) {
+	if id == "" {
+		return "", nil
+	}
 	t, err := s.afterEnd(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return id, nil

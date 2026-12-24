@@ -30,25 +30,35 @@ func (s *Scheduler) onStoreEvent(ctx context.Context, ev model.Event) error {
 	return s.budgetOnEvent(ctx, ev)
 }
 
-// budgetOnEvent arms the budget of the task of ev again when ev is a progress event of a scheduled project with
-// budgets. A failed arm never fails the applied event: the task is owed and the next timer pass arms it.
+// budgetOnEvent arms the budget of the task of ev and of its waiters again when ev is a progress event of a
+// scheduled project. A failed arm never fails the applied event: the task is owed and the next timer pass arms it.
 func (s *Scheduler) budgetOnEvent(ctx context.Context, ev model.Event) error {
 	p, ok := s.project(ev.Project)
-	if !ok || ev.TaskID == "" || !hasBudgets(p) || !slices.Contains(budgetEvents, ev.Type) {
+	if !ok || !slices.Contains(budgetEvents, ev.Type) || !slices.ContainsFunc(s.projects, hasBudgets) {
 		return nil
 	}
-	ids := []model.TaskID{ev.TaskID}
-	if ev.Type == model.EventTaskState || ev.Type == model.EventTaskSuperseded {
-		waiters, err := s.queuedAfter(ctx, ev.Project, ev.TaskID)
-		if err != nil {
+	var waiters []model.Task
+	if slices.Contains(waiterEvents, ev.Type) {
+		var err error
+		if waiters, err = s.queuedAfter(ctx, ev.Project, ev.TaskID); err != nil {
 			s.budgets.started = false // unknown waiters: the next timer pass arms every open task
-			return s.oweBudget(ctx, p, ev.TaskID, err)
+			if ev.TaskID != "" {
+				return s.oweBudget(ctx, p, ev.TaskID, err)
+			}
+			s.logFor(p.Name, "", "").ErrorContext(ctx, budgetOwedLog, "err", err)
+			return ctx.Err()
 		}
-		ids = append(ids, waiters...)
 	}
-	for _, id := range ids {
-		if err := s.armStateBudget(ctx, p, id); err != nil {
-			if err := s.oweBudget(ctx, p, id, err); err != nil {
+	if ev.TaskID != "" {
+		waiters = append([]model.Task{{ID: ev.TaskID, Project: ev.Project}}, waiters...)
+	}
+	for _, t := range waiters {
+		wp, ok := s.project(t.Project)
+		if !ok || !hasBudgets(wp) {
+			continue
+		}
+		if err := s.armStateBudget(ctx, wp, t.ID); err != nil {
+			if err := s.oweBudget(ctx, wp, t.ID, err); err != nil {
 				return err
 			}
 		}
@@ -75,22 +85,31 @@ func (s *Scheduler) oweBudget(ctx context.Context, p config.Project, id model.Ta
 		return err
 	}
 	s.logFor(p.Name, id, "").ErrorContext(ctx, budgetOwedLog, "err", err)
+	s.owe(id)
+	return nil
+}
+
+// owe marks id's budget to be armed by the next timer pass.
+func (s *Scheduler) owe(id model.TaskID) {
 	if s.budgets.owed == nil {
 		s.budgets.owed = map[model.TaskID]bool{}
 	}
 	s.budgets.owed[id] = true
-	return nil
 }
 
 // budgetOwedLog is logged when a task's state budget could not be armed; the next timer pass arms it.
 const budgetOwedLog = "sched: cannot arm the state budget; the next timer pass arms it"
 
 // payBudgets arms every open task's budget until one pass did, then the owed ones; a task that fails again stays
-// owed and fails the pass.
+// owed and fails the pass. A broken chain fails it only after every other task is armed.
 func (s *Scheduler) payBudgets(ctx context.Context) error {
+	var broken []error
 	if !s.budgets.started {
 		if err := s.armAllBudgets(ctx); err != nil {
-			return err
+			if !brokenChain(err) {
+				return err
+			}
+			broken = append(broken, err)
 		}
 		s.budgets.started = true
 	}
@@ -101,12 +120,16 @@ func (s *Scheduler) payBudgets(ctx context.Context) error {
 		}
 		if p, ok := s.project(task.Project); ok {
 			if err := s.armStateBudget(ctx, p, id); err != nil {
-				return err
+				if !brokenChain(err) {
+					return err
+				}
+				broken = append(broken, err)
+				continue
 			}
 		}
 		delete(s.budgets.owed, id)
 	}
-	return nil
+	return errors.Join(broken...)
 }
 
 // hasBudgets reports whether p sets any state budget.
@@ -121,14 +144,19 @@ func (s *Scheduler) armAllBudgets(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("sched: read the open tasks for their state budgets: %w", err)
 	}
+	var broken []error
 	for _, t := range tasks {
 		if p, ok := s.project(t.Project); ok && hasBudgets(p) {
 			if err := s.armStateBudget(ctx, p, t.ID); err != nil {
-				return err
+				if !brokenChain(err) {
+					return err
+				}
+				s.owe(t.ID)
+				broken = append(broken, err)
 			}
 		}
 	}
-	return nil
+	return errors.Join(broken...)
 }
 
 // armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran

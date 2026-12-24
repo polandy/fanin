@@ -34,8 +34,9 @@ const TimerFiredLog = "sched: timer fired"
 
 // fireTimers handles every due timer of a scheduled project.
 func (s *Timers) fireTimers(ctx context.Context) error {
-	if err := s.host.payBudgets(ctx); err != nil {
-		return err
+	unpaid := s.host.payBudgets(ctx)
+	if unpaid != nil && !brokenChain(unpaid) {
+		return unpaid
 	}
 	timers, err := s.d.Store.DueTimers(ctx)
 	if err != nil {
@@ -55,7 +56,7 @@ func (s *Timers) fireTimers(ctx context.Context) error {
 				fmt.Errorf("sched: %s timer of task %s: %w", t.Kind, t.TaskID, err))
 		}
 	}
-	return nil
+	return unpaid
 }
 
 // fire handles one due timer; a timer of an ended or reported run is only disarmed, except the gate's.

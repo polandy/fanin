@@ -493,6 +493,10 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 
 	for _, to := range []model.TaskState{model.TaskPostMerge, model.TaskDone} {
 		t.Run("WD-38_the_only_holder_moving_to_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+			holder := model.TaskRunning
+			if to == model.TaskPostMerge {
+				holder = model.TaskGating // only a gating task may move to post_merge
+			}
 			r := serialRig(t, holder)
 			r.queuedAfter("c1", "", model.WaitActivePR)
 			leaves(t, r, "h0", to)

@@ -22,7 +22,11 @@ var budgetEvents = []model.EventType{model.EventTaskCreated, model.EventTaskStat
 	model.EventGateVerdict, model.EventGateRetried, model.EventReviewPosted, model.EventReviewResult,
 	model.EventReviewFailed, model.EventReviewTimedOut, model.EventQueueWaiting, model.EventTaskReleased,
 	model.EventTaskEdited, model.EventQuestionAnswered, model.EventOwnerGo, model.EventTaskResumed, model.EventRunState,
-	model.EventTaskSuperseded}
+	model.EventTaskSuperseded, model.EventHoldSet, model.EventHoldLifted}
+
+// waiterEvents are the budget events that also move the wait of other tasks.
+var waiterEvents = []model.EventType{model.EventTaskState, model.EventTaskSuperseded, model.EventHoldSet,
+	model.EventHoldLifted}
 
 // ciWaitTimers are the gate timers of a wait on pending checks.
 var ciWaitTimers = []string{gate.TimerWait, gate.TimerPoll, gate.TimerSettle}

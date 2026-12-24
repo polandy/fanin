@@ -261,7 +261,7 @@ Settings, in a project file or under `defaults`:
 | `budgets.state.review_start` | duration | `10m` | a head that misses only the review, with no review run (WD-28) |
 | `budgets.state.ci_pending` | duration | `2h` | pending checks that run without a new verdict or a changed reading (WD-28, WD-33) |
 | `budgets.state.ci_backlog` | duration | `8h` | a head whose pending check runs all wait for a runner, none running: one question that recommends waiting (WD-33) |
-| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task or PR holder (not one that is live) or the parked ceiling (WD-28) |
+| `budgets.state.queued_blocked` | duration | `24h` | a queued task behind a stuck `after` task, a stuck PR that blocks it or the parked ceiling (WD-28, WD-38) |
 | `budgets.state.owner_reminder` | duration | `24h` | a non-retryable `needs_owner` or `paused` task: a reminder note (WD-28) |
 | `stop_requires_base` | `always` \| `overlap` | `overlap` | a run with an open PR that is behind the base may stop: `overlap` refuses only when the forge reports the PR conflicting or the base's new commits touch a file the PR changes (an unreadable answer refuses); `always` refuses every behind branch (GD-9) |
 | `post_merge_fail` | `hold_merges` \| `stop_all` | `hold_merges` | what a failed `post_merge_hook` holds: merges, or merges and new workers (MG-9) |

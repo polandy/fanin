@@ -406,12 +406,16 @@ These scenarios cover how a hung loop is detected and killed.
   `parked_ceiling`.
 - Then: the `queued_blocked` budget runs only when nothing the task waits on moves. An `after` task stands for the end
   of its `superseded_by` chain: a failed one with a running replacement asks nothing, and `task_superseded` arms the
-  waiter again. An `active_pr` wait has no budget while one holder of an open PR is live (not parked, and queued,
-  running, gating or `post_merge`), also beside a paused one; without a live holder, or without any, the clock runs,
-  and a holder's state change arms the waiter again. `parked_ceiling` always runs the clock. The question ends the
-  text with `It waits on <id>, which is <state>.` (`unknown` for a task the store does not know). A chain where
-  nothing moves asks exactly once, for its head. A reopened store keeps the deadline. A cycle of `superseded_by`
-  links, or an unreadable chain, is an error of the pass and asks nothing; the arm is owed to the next pass.
+  waiter again, also one of another project. An `active_pr` wait has no budget while one PR that blocks this waiter
+  (its lane, overlapping paths, the slots or the PR limit) is live: not parked, and queued, running or gating, also
+  beside a paused one. Without a live blocker the clock runs; the question names the first stuck blocker, never a PR
+  the waiter does not wait on. Without any blocker, or once every `after` task is done, the clock counts from when
+  the blocker ended or merged, so a waiter silent for over a day is not asked about at that moment and is asked a
+  full budget later if it still waits. A holder's state change, `hold_set` and `hold_lifted` arm the waiter again.
+  `parked_ceiling` always runs the clock. The question ends the text with `It waits on <id>, which is <state>.`
+  (`unknown` for a task the store does not know). A chain where nothing moves asks exactly once, for its head. A
+  reopened store keeps the deadline. A cycle of `superseded_by` links, or an unreadable chain, is an error of the
+  pass and asks nothing; the arm is owed to the next pass, and a cycle keeps no other budget or timer from firing.
 - Source: owner task fanin-1186 (a waiter was asked about after 24h although its failed predecessor had been
   replaced by a running task). Test: `internal/sched/state_budget_chain_test.go`,
   `internal/sched/state_budget_test.go`. Mark: NEW.
