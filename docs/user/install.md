@@ -159,8 +159,11 @@ host, holds all credentials and does the pushing. Set up each worker host once:
 Security: the tunnel's port on the host's loopback is open to every local user there, and only the run token guards
 the API behind it. Use hosts whose users you trust with the workers' work.
 
-For now `fanind` warns at start that it does not yet check a worker host's health before it starts a worker there, and
-that the run directories of finished runs (`<workdir>/runs/`) stay on the host; delete old ones by hand.
+`fanin status` shows each worker host's state; workers start there once it is `up`
+([hosts.yaml](configuration.md)).
+
+For now `fanind` warns at start that the run directories of finished runs (`<workdir>/runs/`) stay on the host; delete old
+ones by hand.
 
 ## Opencode sandbox
 

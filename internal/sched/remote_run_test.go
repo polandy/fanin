@@ -120,6 +120,7 @@ func remoteHarness(t *testing.T, worker string) (*harness, *fakeFeed) {
 	h.files = Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Remotes: map[string]RemoteHost{
 		hostFar: {FS: &fakeHost{}, FaninPath: testFanin, Workdir: testWorkdir, TunnelPort: testTunnel}}}
 	h.remoteHosts, h.baseFeed = map[string]bool{hostFar: true}, feed
+	h.far = &fakeHosts{state: model.HostUp}
 	return h, feed
 }
 

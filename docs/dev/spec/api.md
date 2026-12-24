@@ -221,9 +221,13 @@ and their workers; the daemon adds the load from the config and the store, so no
 | `projects` | the names of those projects, in config order | an empty list, never null |
 | `reachable` | the fleet read the host (`warning` is empty) | false while the host does not answer |
 | `last_seen` | the later of the fleet's own `last_seen` and the daemon's last snapshot that read the host | the host was never read since the daemon started |
+| `state` | the health probe of a remote worker host: `up`, `tunnel_down`, `unreachable` or `version_mismatch` ([remote hosts](remote-hosts.md#health-rh-28-to-rh-31), RH-30) | the daemon does not probe the host |
+| `state_cause` | why the probe finds the host not `up` | the host is `up` or not probed |
+| `state_since` | when `state` last changed | the host is not probed |
 
 - An unreachable host keeps `capacity`, `used` and `projects`: they come from the config and the store, not from
   the host. Only `workers` is empty.
+- A probed host whose `state` is not `up` lists its live runs in `workers` with status `unknown` (RH-31).
 - `used` counts where a run lives, not where its project lives now: a project moved to another host frees its old
   host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
   never divides by a `capacity` of 0.
@@ -264,7 +268,7 @@ reads, so its detail is the same as before; a damaged archive is a 500 `internal
 
 `wire.Task.waiting` (omitted when nothing holds the task back) is `{kind, short, text, root?}` for a queued task.
 `kind` is `predecessor`, `owner_question`, `project_paused`, `active_pr`, `parked_ceiling`, `hold`, `fix_lane`, `duplicate` (CH-39) or
-`slots_busy`, checked in that order. `short` is the line of a row, `text` the full sentence, `root` the task a chain
+`slots_busy`, checked in that order; also `model_quota` and `host` (the project's worker host is not `up`, RH-31). `short` is the line of a row, `text` the full sentence, `root` the task a chain
 member finally waits for (its `text` names the root's own reason). `wire.ProjectInfo.why_nothing` is one line when the
 project has ready tasks, none of them startable and no worker; it is empty otherwise. Both are derived in
 `model.WaitingOf` and `model.WhyNothingStarts` from the same rules the scheduler applies (`Admit`, `Evaluate`, the

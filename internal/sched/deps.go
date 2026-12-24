@@ -133,10 +133,12 @@ type Deps struct {
 	// RemoteHosts are the worker hosts fanind has a runner and a tunnel for since its start; a loop: fanin project on
 	// another remote host is ErrRemoteHost.
 	RemoteHosts map[string]bool
-	Worktrees   Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
-	Skills      Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
-	Legacy      LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
-	Installer   Installer    // runs verify_run.maintain.setup before a maintain run; nil with a setup pauses it (VF-59)
+	// Hosts is the health of the remote worker hosts; nil holds every start on one (RH-31).
+	Hosts     HostHealth
+	Worktrees Worktrees    // prepares each Claude run's worktree before its start; nil fails every such spawn (SP-12)
+	Skills    Provisioner  // provisions the skill of a verify-init run; nil fails such a spawn (VF-24)
+	Legacy    LegacySkills // removes old in-worktree skill copies before each start; nil is off (VF-58)
+	Installer Installer    // runs verify_run.maintain.setup before a maintain run; nil with a setup pauses it (VF-59)
 	// Milestones moves the open milestones on before each dispatch; nil runs none (SCENARIOS MS-5 to MS-8).
 	Milestones Milestones
 	// ReloadWait bounds how long Reconfigure waits for the loop to take a config; zero is ReloadWait (CR-11).

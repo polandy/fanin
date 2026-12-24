@@ -469,7 +469,7 @@ func TestRH9RemoteHostsAreWiredWithAWarning(t *testing.T) {
 	if diff := cmp.Diff(map[string]bool{hgHost: true}, got); diff != "" {
 		t.Errorf("wired (-want +got):\n%s", diff)
 	}
-	for _, want := range []string{"level=WARN", "without health gate", "run directories", "host=" + hgHost} {
+	for _, want := range []string{"level=WARN", "run directories", "host=" + hgHost} {
 		if !strings.Contains(logs.String(), want) {
 			t.Errorf("log %q lacks %q", logs, want)
 		}

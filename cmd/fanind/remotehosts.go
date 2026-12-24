@@ -33,9 +33,8 @@ const (
 // skillStage is the prefix of the temp directory a remote run's skills are built in.
 const skillStage = "fanin-skills-"
 
-// remoteWarning is logged at start per worker host until host health and remote reaping are built.
-const remoteWarning = "fanind: remote worker host in use without health gate: starts are not held while it is down, " +
-	"and the run directories of finished runs stay on it"
+// remoteWarning is logged at start per worker host until remote reaping is built.
+const remoteWarning = "fanind: remote worker host in use: the run directories of finished runs stay on it"
 
 // errHostGit is a git push in a remote worktree that is not the plain branch push fanind makes.
 var errHostGit = errors.New("fanind: git push not supported in a remote worktree")

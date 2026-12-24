@@ -21,11 +21,13 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/polandy/fanin/internal/api/client"
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/hosthealth"
 	"github.com/polandy/fanin/internal/mirror"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/pick"
@@ -35,6 +37,7 @@ import (
 	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/safego"
 	"github.com/polandy/fanin/internal/sched"
+	"github.com/polandy/fanin/internal/version"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
@@ -47,6 +50,7 @@ const (
 	rhForgeAuth   = "forge-7d1f"
 	rhTerminal    = "box/t7"
 	rhPR          = 7
+	rhBuild       = "v0.0.0-rh"
 	rhStatusAt    = "2026-03-04T05:00:00Z"
 )
 
@@ -154,6 +158,12 @@ func newRHBox(t *testing.T, forgeURL, origin string, tunnelPort int) rhBox {
 	dirs := strings.NewReplacer("$RH_LOG", b.log, "$RH_HOME", filepath.Join(b.host, "home"))
 	b.write(filepath.Join(bin, "ssh"), dirs.Replace(rhFakeSSH), 0o700)
 	b.write(filepath.Join(bin, hc.Program), dirs.Replace(rhFakeHC), 0o700)
+	// The host's fanin only answers the health probe; a version stamp makes both sides one build.
+	built := version.Version
+	version.Version = rhBuild
+	t.Cleanup(func() { version.Version = built })
+	faninPath := filepath.Join(b.host, "bin", "fanin")
+	b.write(faninPath, "#!/bin/sh\necho '{\"version\":\""+hosthealth.BuildVersion()+"\",\"tunnel\":\"ok\"}'\n", 0o700)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 
@@ -169,8 +179,8 @@ func newRHBox(t *testing.T, forgeURL, origin string, tunnelPort int) rhBox {
 		"fanin.yaml":        "listen: 127.0.0.1:0\nstore: fanin.db\nlog:\n  format: text\nowner_token_env: " + tokenEnv + "\n",
 		"forges.yaml":       "forges:\n  tea:\n    kind: gitea\n    url: " + forgeURL + "\n    token_env: " + rhForgeEnv + "\n",
 		"worker-kinds.yaml": "kinds:\n  claude:\n    runtime: herdr\n",
-		"hosts.yaml": fmt.Sprintf("hosts:\n  %s:\n    address: %s\n    fanin_path: /usr/local/bin/fanin\n    workdir: %s\n    tunnel_port: %d\n",
-			rhHostName, rhSSHAddress, filepath.Join(b.host, "fanin"), tunnelPort),
+		"hosts.yaml": fmt.Sprintf("hosts:\n  %s:\n    address: %s\n    fanin_path: %s\n    workdir: %s\n    tunnel_port: %d\n",
+			rhHostName, rhSSHAddress, faninPath, filepath.Join(b.host, "fanin"), tunnelPort),
 		"projects/" + rhProjectName + ".yaml": "path: " + b.clone() + "\nhost: " + rhHostName +
 			"\nforge: tea\nmax_parallel: 1\nloop: fanin\nworker_runtime: hc\n",
 	}
@@ -296,6 +306,23 @@ func (l *localCalls) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 	return res, err
 }
 
+// probeClock tells armed of each wait for a first probe, so the test steps the clock once both are set.
+type probeClock struct {
+	*clock.Manual
+	armed chan struct{}
+}
+
+func (c *probeClock) After(d time.Duration) <-chan time.Time {
+	ch := c.Manual.After(d)
+	if d == hosthealth.ProbeFirst {
+		select {
+		case c.armed <- struct{}{}:
+		default:
+		}
+	}
+	return ch
+}
+
 // TestRH9RemoteTaskFromStartToMergedPR drives one task on a worker host behind a fake ssh and hc: the base is fed, the
 // worktree prepared there, fanin_push delivered by fanind, the PR merged and the worktree reaped (RH-9, RH-39).
 // see SCENARIOS RH-9
@@ -319,8 +346,9 @@ func TestRH9RemoteTaskFromStartToMergedPR(t *testing.T) {
 	rt := signalRuntime{observed: make(chan runtime.RunHandle, 1), stopped: make(chan runtime.RunHandle, 1)}
 	ready, done := make(chan string, 1), make(chan error, 1)
 	logs, local := &lockedBuffer{}, &localCalls{pruned: make(chan struct{})}
+	clk := &probeClock{Manual: clock.NewManual(t0), armed: make(chan struct{}, 8)}
 	d := deps{getenv: func(k string) string { return map[string]string{tokenEnv: token, rhForgeEnv: rhForgeAuth}[k] },
-		logOut: logs, clock: clock.NewManual(t0), probe: freeLocks{}, ready: func(addr string) { ready <- addr }, runner: local,
+		logOut: logs, clock: clk, probe: freeLocks{}, ready: func(addr string) { ready <- addr }, runner: local,
 		workers: func(_ config.Config, log *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
 			rt.WorkerRuntime = hc.New(exec.Runner{}, exec.Streamer{}, clock.NewManual(t0), log, hc.DefaultConfig())
 			return rt, idleWorkers{}
@@ -349,6 +377,14 @@ func TestRH9RemoteTaskFromStartToMergedPR(t *testing.T) {
 	}
 	bound, stop := awaitBound(t, ctx)
 	defer stop()
+	for range 2 { // the tunnel's and the health monitor's first probe
+		select {
+		case <-clk.armed:
+		case <-bound.Done():
+			t.Fatalf("no first probe armed\n%s", logs)
+		}
+	}
+	clk.Advance(hosthealth.ProbeFirst)
 	state := func() string {
 		return "fanind log:\n" + logs.String() + fg.state() + "ssh:\n" + strings.Join(b.records("ssh", false), "\n") +
 			"hc:\n" + strings.Join(b.records("hc", false), "\n")
@@ -447,7 +483,7 @@ func (b rhBox) checkHost(local *localCalls, state func() string) {
 		t.Errorf("the host clone has remotes %q, want none", remotes)
 	}
 	calls := b.records("ssh", false)
-	for _, want := range []string{"git-receive-pack", "'worktree' 'add'", "'worktree' 'remove'", "git-upload-pack"} {
+	for _, want := range []string{"git-receive-pack", "'worktree' 'add'", "'worktree' 'remove'", "git-upload-pack", "'host-probe'"} {
 		if !slices.ContainsFunc(calls, func(c string) bool { return strings.Contains(c, want) }) {
 			t.Errorf("ssh calls %q lack %s", calls, want)
 		}

@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"github.com/polandy/fanin/internal/api/wire"
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/hc"
 	"github.com/polandy/fanin/internal/safego"
@@ -45,7 +47,9 @@ type Deps struct {
 	Runner runtime.Runner
 	Clock  clock.Clock
 	// Managed lists the agents of the unfinished runs; an error leaves every terminal an owner session.
-	Managed  func(ctx context.Context) ([]Managed, error)
+	Managed func(ctx context.Context) ([]Managed, error)
+	// Health is the probed health of a remote worker host; ok is false for one nobody probes, nil probes none (RH-30).
+	Health   func(host string) (h model.HostHealth, ok bool)
 	Hostname func() (string, error)
 	Log      *slog.Logger
 }
@@ -118,9 +122,36 @@ func (f *Fleet) Hosts(ctx context.Context) ([]wire.Host, error) {
 		} else {
 			h.Workers = workers(reads[i].terminals, name, managed)
 		}
+		if !h.Local {
+			f.addHealth(&h, managed)
+		}
 		out[i] = h
 	}
 	return out, nil
+}
+
+// addHealth sets h's probed state, kept apart from Warning: hc and the probe reach the host on their own. A host that
+// is not up lists its live runs with status unknown, whatever hc answered (RH-31).
+func (f *Fleet) addHealth(h *wire.Host, managed map[[2]string]Managed) {
+	if f.deps.Health == nil {
+		return
+	}
+	health, ok := f.deps.Health(h.Name)
+	if !ok {
+		return
+	}
+	h.State, h.StateCause, h.StateSince = string(health.State), health.Cause, &health.Since
+	if health.Up() {
+		return
+	}
+	h.Workers = []wire.Worker{}
+	for _, m := range managed {
+		if m.Host == h.Name {
+			h.Workers = append(h.Workers, wire.Worker{Agent: m.Agent, Project: m.Project, TaskID: m.TaskID,
+				Status: wire.WorkerUnknown, Kind: wire.WorkerManaged})
+		}
+	}
+	slices.SortFunc(h.Workers, func(a, b wire.Worker) int { return cmp.Compare(a.Agent, b.Agent) })
 }
 
 // managed indexes the unfinished runs' agents by host and name.
