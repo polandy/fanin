@@ -214,7 +214,7 @@ func expectAtHead(r *testutil.RecordingRunner, dir, path string, present bool) {
 	if present {
 		out = path + "\x00"
 	}
-	r.Expect([]string{gitBin, "-C", dir, gitLsTree, "-z", "--name-only", headSHA, "--", path},
+	r.Expect([]string{gitBin, "-C", dir, gitLsTree, "-z", nameOnlyFlag, headSHA, "--", path},
 		testutil.Reply{Stdout: out})
 }
 
@@ -225,9 +225,9 @@ func TestRenumberFactsAtHeadCH97(t *testing.T) {
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
 	hasCommit := []string{gitBin, "-C", p.Path, gitCatFile, "-e", headSHA + "^{commit}"}
-	fetch := []string{gitBin, "-C", p.Path, gitFetch, "--quiet", "--no-tags", "--no-write-fetch-head", mirrorRemote,
+	fetch := []string{gitBin, "-C", p.Path, gitFetch, hgQuiet, "--no-tags", "--no-write-fetch-head", mirrorRemote,
 		headSHA}
-	lsTree := []string{gitBin, "-C", p.Path, gitLsTree, "-z", "--name-only", headSHA, "--", adrOld}
+	lsTree := []string{gitBin, "-C", p.Path, gitLsTree, "-z", nameOnlyFlag, headSHA, "--", adrOld}
 	inTree := testutil.Reply{Stdout: adrOld + "\x00"}
 	missing := testutil.Reply{ExitCode: 1, Stderr: "fatal: Not a valid object name"}
 	type call struct {

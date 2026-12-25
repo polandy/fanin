@@ -697,7 +697,7 @@ var (
 	// renameDiff is the git call that lists the branch's changes with git's renames at its default similarity.
 	renameDiff = []string{"git", "diff", "-M", "--name-status", "-z", "origin/main...HEAD"}
 	// headLookup is the git call that looks the old file up in the tree of the judged head.
-	headLookup = []string{"git", "ls-tree", "-z", "--name-only", "HEAD", "--", adrOld}
+	headLookup = []string{"git", "ls-tree", "-z", "--name-only", gitHead, "--", adrOld}
 	addedADR   = "diff --git a/" + adrNew + " b/" + adrNew + "\nnew file mode 100644\nindex 0..1\n--- /dev/null\n+++ b/" +
 		adrNew + "\n@@ -0,0 +1 @@\n+# 0028\n"
 	errClosed = errors.New("store closed")
