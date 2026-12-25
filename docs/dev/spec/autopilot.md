@@ -136,7 +136,7 @@ No limit is ever answered with a retry. A limit that is hit ends in exactly one 
 
 ### Per task
 
-| Limit | Key (`autonomy.limits`) | Default | Counts |
+| Limit | Key (owner setting) | Default | Counts |
 |---|---|---|---|
 | answers | `answers_per_task` | 4 | every `auto_answered` and `auto_resumed` event of the task |
 | resumes | `resumes_per_task` | 2 | those of them that started a new run (`resume`, `auto_resumed`) |
@@ -151,7 +151,7 @@ its own (`same_cause`): a resume that led to the same stop is not tried again (A
 
 ### Per unattended run
 
-| Limit | Key (`autonomy.limits`) | Default | Counts, per project, since the newest owner event |
+| Limit | Key (owner setting) | Default | Counts, per project, since the newest owner event |
 |---|---|---|---|
 | new tasks | `new_tasks_per_run` | 10 | `task_created` events with the actor `fanind`: ci-hold fix tasks, red-test fix tasks, quality and learn tasks. Tasks of a plan the owner approved, of an input module or with the actor `owner` or `queue` do not count |
 | merges | `merges_per_run` | 30 | `merged` events |
@@ -211,27 +211,15 @@ a date it serves the window that is open now ("since the last digest").
 ### Config
 
 ```yaml
-defaults:
-  autonomy:
-    policy: autopilot        # autopilot | ask
-    limits:
-      answers_per_task: 4
-      resumes_per_task: 2
-      new_tasks_per_run: 10
-      merges_per_run: 30
-projects:
-  stella:
-    autonomy: {policy: ask}  # any key overrides the default
 digest:
   at: "07:00"
   when_empty: false
 ```
 
-- `autonomy` is allowed under `defaults` and per project; a missing key takes the default, a missing default the
-  built-in value above. Every limit is an integer of at least 1: there is no "unlimited" (AU-21).
-- `auto_answer` stays readable for one release: `false` means `policy: ask`, `true` nothing; `config validate` warns
-  and names `autonomy.policy`. Both keys with contradicting values are an error. `auto_answer_grace` stays (AU-22).
-- `autonomy` is live at a reload ([config](config.md)); `digest` applies from the next digest.
+- The policy and the limits have no config key: they live in the store ([Owner settings](#owner-settings)).
+- `auto_answer` stays readable until the task that takes it over, which defines how it maps to the stored policy.
+  `auto_answer_grace` stays.
+- `digest` applies from the next digest.
 
 ### Owner settings
 
@@ -248,11 +236,11 @@ A project's value is, key by key:
    `merges_per_run` 30.
 
 A limit is an integer of at least 1: there is no "unlimited". An unreadable setting (a row the store cannot read, a
-value that does not parse) is an error that names scope and key, and fanin answers nothing until it reads again: the
-read gives no values and `AutoAnswer` leaves the question open (fail closed, AU-25); the scheduler holds that
-project for the retry delay and tries again. Until the task that takes
-`auto_answer` over, the scheduler decides by `auto_answer`: the stored policy and limits are recorded and shown, and
-not yet enforced.
+value that does not parse) is an error that names scope and key: the read gives no values and `AutoAnswer` leaves the
+question open until it reads again (fail closed, AU-25); the scheduler holds that project for the retry delay and tries
+again. Scope widening (`scope_auto_widen`) does not read the settings and goes on. No project may be named `global`,
+the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`:
+the stored policy and limits are recorded and shown, and not yet enforced.
 
 | Command | Effect |
 |---|---|
@@ -298,8 +286,8 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-18 | The digest note has the four counts and exactly one link; no task text |
 | AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
 | AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
-| AU-21 | Config: unknown policy, a limit below 1 and an unknown key are errors naming key, value and fix |
-| AU-22 | `auto_answer: false` reads as `ask` with a warning; a contradiction with `autonomy.policy` is an error |
+| AU-21 | Config: an `autonomy` key is an unknown key, an error naming key, value and fix |
+| AU-22 | `auto_answer: false` is taken over as policy `ask`, with a warning |
 | AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
 | AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
 | AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |

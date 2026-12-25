@@ -554,8 +554,9 @@ global one, else the built-in one, key by key. `set` changes only what you name,
 The settings live in fanin's database, not in a config file.
 
 **Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
-project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and fanin answers no
-question of the affected project until you set the value again.
+project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+answers no question of the affected project until you set the value again. Widening a worker's scope
+(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
 
 ## A task that waits for another project
 

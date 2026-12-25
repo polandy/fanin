@@ -8,3 +8,6 @@ func init() {
 	AllEventTypes = append(AllEventTypes, EventAutonomySet)
 	EventClasses[EventAutonomySet] = EventClassState
 }
+
+// OwnerScopeGlobal is the owner setting scope of every project; no project may carry the name.
+const OwnerScopeGlobal = "global"

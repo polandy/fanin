@@ -25,8 +25,11 @@ The requirements of the [autopilot spec](../spec/autopilot.md) that are implemen
 - A project's policy and limits are, key by key, its own row, else the global row, else the built-in value
   (`autopilot`, 4, 2, 10, 30); `GET /settings` gives them per project with `own`. `SetAutonomy` stores the named keys
   and logs `autonomy_set`; an unknown policy, a limit below 1 and a call that names nothing are
-  `ErrInvalidSetting` and change nothing, and a project the config does not name is a 404. `ClearProjectAutonomy` makes the project follow the global value again.
-- Source: —. Test: `internal/owner/settings_test.go`, `internal/api/settings_test.go`, `cmd/fanin/autonomy_test.go`. Mark: CHANGES (new).
+  `ErrInvalidSetting` and change nothing, and a project the config does not name is a 404.
+  `ClearProjectAutonomy` makes the project follow the global value again. A project named `global` is a config
+  error.
+- Source: —. Test: `internal/owner/settings_test.go`, `internal/api/settings_test.go`, `cmd/fanin/autonomy_test.go`,
+  `internal/config/reserved_name_test.go`. Mark: CHANGES (new).
 
 **AU-24**
 - The queue token is refused (401) on every change of the autonomy settings, and a worker's `fanin autonomy` and
