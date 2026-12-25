@@ -103,3 +103,27 @@ func TestScopeCompanionsSC37(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS QL-48
+func TestScopeCompanionsQL48(t *testing.T) {
+	load := func(t *testing.T, list, allow string) error {
+		t.Helper()
+		alpha := strings.Replace(alphaYAML, "/path/to/alpha", checkoutWith(t, list), 1) + ownerListKey +
+			"scope_companions:\n  - {when: internal/**, allow: \"" + allow + "\"}\n"
+		_, err := Load(writeTree(t, with(map[string]string{fileAlpha: alpha})))
+		return err
+	}
+	const list = "internal/gate/\n[checkable]\ndocs/\n"
+	t.Run("QL-48_a_companion_rule_may_not_reach_a_checkable_path_either", func(t *testing.T) {
+		err := load(t, list, "docs/**")
+		if !errors.Is(err, ErrCompanion) || !strings.Contains(err.Error(), `"docs/"`) {
+			t.Errorf("Load = %v, want ErrCompanion naming docs/", err)
+		}
+	})
+	t.Run("QL-48_the_section_line_is_no_guarded_path", func(t *testing.T) {
+		// Read as a glob, [checkable] would match the file "a".
+		if err := load(t, list, "a"); err != nil {
+			t.Errorf("Load = %v, want nil", err)
+		}
+	})
+}
