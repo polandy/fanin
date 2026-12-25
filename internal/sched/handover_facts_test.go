@@ -346,7 +346,7 @@ func TestHandoverFacts(t *testing.T) {
 		run := h.startOwner("a1")
 		h.spend(run.ID, model.Budget{BillableTokens: 3_000_000})
 		h.until(func() bool { return len(bw.calls()) == 1 })
-		h.quiet()
+		h.noBackground()
 		if cancelErr != nil {
 			t.Fatalf("cancel during the save: %v", cancelErr)
 		}

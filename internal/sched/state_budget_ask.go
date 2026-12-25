@@ -15,7 +15,8 @@ import (
 )
 
 // fireStateBudget decides the task's phase again: not due yet arms it at the new end, past its budget records one
-// budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28).
+// budget_exceeded and asks the owner once, or reminds them of an owner wait (SCENARIOS WD-28). A reported run whose
+// agent still works is looked at again after another budget (SCENARIOS WD-37).
 func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t store.Timer) error {
 	v, err := s.budgetState(ctx, t.TaskID)
 	if err != nil {
@@ -38,6 +39,15 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 	}
 	if due := v.from.Add(limit); now.Before(due) {
 		return s.rearm(ctx, t, due, nil)
+	}
+	if v.phase == model.PhaseReported {
+		run, err := s.latestRun(ctx, t.TaskID)
+		if err != nil {
+			return err
+		}
+		if s.watchOf(run.ID).working() {
+			return s.rearm(ctx, t, now.Add(limit), nil)
+		}
 	}
 	return s.exceedBudget(ctx, p, t, v.phase, v.since, limit)
 }

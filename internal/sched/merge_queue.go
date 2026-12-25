@@ -102,6 +102,7 @@ type mergeHost interface {
 	waiting(id model.TaskID, kind model.LeaseKind) bool
 	withDiffLines(ctx context.Context, j mergeJob) mergeJob
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
+	checkedHead(ctx context.Context, run model.Run) (string, error)
 	gatedHead(id model.TaskID) string
 	heldMerges() map[model.TaskID]mergeJob
 	setClosing(id model.RunID, on bool)

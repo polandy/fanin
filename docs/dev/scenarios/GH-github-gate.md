@@ -410,6 +410,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
   the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing. A gate start
   that fails on the store, before or after the run went to `reported`, starts nothing; the next pass gates the head.
+  A head the run did not push is GH-105, a turn that ends before its gate GH-104.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/sched/head_faults_test.go`. Mark: CHANGES.
 
@@ -426,7 +427,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-41**
 - Given: the gate was started on a head without a report, and the worker then reports `done_pr`.
-- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running.
+- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running. The same holds
+  for the `done_pr` of a fresh run that worked on while its task was gated on an earlier run's head (GH-105).
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
 
 **GH-42**
@@ -926,3 +928,34 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   and secondary limits stay guessed and cut to `forge.RateLimitMaxWait`.
 - Source: owner task fanin-1308. Test: `internal/forge/github/ratelimit_test.go`, `internal/forge/ratelimit_test.go`.
   Mark: NEW.
+
+**GH-104**
+- Given: a head trigger started the way to the gate (hygiene, scope, a scope widening) and the gate has not started.
+- Then: after a widening the gate starts on that head once, also when the run has no `done_pr` of its own. While a step is
+  in flight, or a `head_retry` timer is armed, no second turn starts on the head. A turn that ended without a gate start is
+  started again by the next reconcile pass, without the owner. Only a head whose worker was sent back for a broken PR rule
+  (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
+  works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
+  head with `fanin/scope` red (SC-6) and is not asked again.
+- A newer head seen while a step of an older one is in flight: the older head's gate never starts. Once its last step
+  ended fanind reads the PR again and the newer head goes the whole way (hygiene, scope, gate), so files outside the
+  scope still ask the owner and never merge. The head fanind's own base merge pushes in a step is no newer head.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`, `internal/sched/head_newer_test.go`. Mark: NEW.
+
+**GH-105**
+- Given: a run pushed a head and was then handed over (e.g. a cold gate red, AW-64), so the fresh run starts on a
+  branch whose head nobody gated yet. The head trigger (GH-39, GH-40) sees that head while the fresh run works.
+- Then: fanind reads the head origin has for the branch before the worker of a follow-up run starts and keeps it as `head`
+  on the `run_state` event that sets the run working, so it survives a restart. A head equal to it is not the fresh
+  run's push: the gate turn starts on it (hygiene and scope first, a widening included), the task goes to `gating`, and the
+  run stays `working` with its timers and gets one `nudge-head-moved` naming the PR and the head. A merge of the base
+  that fanind's hygiene pushes on the way counts as the same head.
+- A red verdict on it nudges the run at work (working or stalled), never replacing it as a cold session; a green one merges as usual and ends
+  the run `succeeded`. Any other head on a running task is the run's own push and reports it as in GH-39.
+- A head the fresh run pushes while the task gates on the carried one, before or after its `done_pr`, gets its own hygiene
+  and scope check: the task goes back to `running` (`PR head moved`) and the head takes the way of GH-39. A gate read or
+  the re-read under the merge lock that meets such a head first gives no verdict and merges nothing. So files outside the
+  scope ask the owner. A base merge fanind made goes the same way, and the run stays `working`.
+- When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
+- Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
+  `internal/sched/head_carry_test.go`, `internal/sched/head_gating_test.go`. Mark: NEW.

@@ -80,7 +80,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `parked.go` | Watches parked PRs and asks or closes the park questions | `branch_faults_test.go` |
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
-| `place.go` | Asks the placement for the host of a start, before its pick and before its run | `place_test.go` |
+| `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
 | `place_spread.go` | Spreads the new tasks of a project over its hosts by their live workers | `place_spread_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
@@ -199,7 +199,9 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `cold_wait.go` | Hands a run over on a gate red when its cache is cold | `cold_wait_test.go` |
 | `gate_phase.go` | Records what each gate read saw and the phase it gives | `gate_phase_test.go` |
 | `gate_refuse.go` | Asks the owner when a gating task has no stored PR | - |
+| `head_carry.go` | Keeps a fresh run at work on a head it did not push and tracks the steps of a head's turn | `head_carry_test.go` |
 | `head_gate.go` | Tracks PR heads and gates again when a push moves one | `head_gate_test.go` |
+| `head_gating.go` | Sends a head pushed on a carried gate through hygiene and scope before any gate or merge | `head_gating_test.go` |
 | `hygiene.go` | Repairs title and behind-base state of a reported PR head | `hygiene_test.go` |
 | `hygiene_outage.go` | Keeps a task gating when PR hygiene meets a forge network failure | - |
 | `outage.go` | Holds merges on a forge CI outage and polls its status | `outage_test.go` |
@@ -284,7 +286,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | File | Purpose | Main test |
 | --- | --- | --- |
 | `scope.go` | Posts fanin/scope on a head and records implied files | `scope_test.go` |
-| `scope_companion.go` | Widens companion files of a scope without the owner | `scope_companion_test.go` |
+| `scope_companion.go` | Reads companion facts and a branch's changed files, then weighs a widening again | `scope_companion_test.go` |
+| `scope_holder.go` | Reads what the branches of the other started tasks changed, once their PRs are proven on them | `scope_holder_test.go` |
 | `scope_replace.go` | Replaces a task for requested files its run already changed | `scope_replace_test.go` |
 | `scope_resume.go` | Adopts late results of a reported run, resuming its task | `scope_resume_test.go` |
 | `scope_shared.go` | Leaves tightened shared paths out of the files outside scope | `scope_shared_test.go` |

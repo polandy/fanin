@@ -296,7 +296,7 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
+directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none is held by another started task (SC-29, SC-41) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
 of the current fix round stay at most `scope.MaxSelfWidened` (10, SC-39) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
 `docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
@@ -312,7 +312,8 @@ branch and no PR, and is not in the widening task's `after`. On a pass each such
 widened task, keeps its own `allowed_paths`, and the decision's reason names it (`<holders>, never started, now wait
 on <task>`). The running task keeps its run and its work; the holder starts once the task is done and takes its
 changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
-`scope.RefusedOtherTask`, and the replacement below applies.
+`scope.RefusedOtherTask` when it [holds the file](#what-a-started-task-holds-scenarios-sc-41-to-sc-45), and the
+replacement below applies.
 
 On a worker's scope question a holder is a task whose `allowed_paths` overlap a requested path (`scope.Overlaps`),
 the same relation the question rule refuses on, so a never-started task with a broad glob (`cmd/**/testdata/**`,
@@ -321,6 +322,78 @@ overlaps a glob only when the glob matches it; only two globs or directories are
 so `cmd/fanin/*.go` holds no `cmd/fanin/testdata/` file and neither refuses nor waits. Because the never-started
 holders are left out before the rule runs, a widening they alone held passes, and the replacement (which refuses a
 high-priority task, a task with a branch or a PR) is never tried for it.
+
+#### What a started task holds (SCENARIOS SC-41 to SC-45)
+
+For a request of exact files only, a started task (it has a run, a branch or a PR) holds a file when an entry of its
+`allowed_paths` names that file (`scope.NamedBy`) or the commits of its branch past `origin/<base>` changed it, a
+renamed file under both names. A glob or directory entry alone holds nothing (SC-41,
+[ADR-0033](../adr/0033-a-glob-holds-no-file.md)). Edits the holder has not committed are not part of its diff.
+
+`sched.startCompanions` reads the diffs off the loop with the companion facts, through the optional
+`sched.HolderDiffReader` of `Deps.Branches` (`GitBranchWork.BranchFiles` in the holder's worktree), for each started task
+that covers a requested file only by a glob. `owner.AutoWidenTx` gets them as `AutoWiden.Diffs`. A holder whose diff is
+missing (git failed, no worktree, no reader, started during the read, not at rest on its branch) refuses its files with
+`scope.RefusedUnreadable`; that wins over `scope.RefusedOtherTask`, so no replacement is tried (SC-44). A
+companion passes whatever the diff says, so it needs none.
+
+The diff is that of the holder's branch by name, never of `HEAD`: a rebase that stopped on a conflict or a detached
+`HEAD` shows only part of the work, or none. It joins the files changed on the local branch and on the branch head of
+origin, each against its merge base with the current base head of origin, so a file only origin has counts and a pure
+merge of the base there adds nothing (SC-48). `BranchFiles` asks origin for both heads and fetches them without moving a ref of
+the worktree, since the holder's lease push relies on them. A branch that was never pushed is read locally alone; an
+origin that cannot be read refuses as unreadable. The worktree must also be at rest on that branch.
+
+On a worker host the clone has no origin, and a [feed](remote-hosts.md#faninds-git-work-in-a-remote-worktree-rh-39) would
+move its `refs/remotes/origin/*`. So `BranchFiles` asks the runner for the stand-in of origin (`sched.OriginRunner`,
+`hostGit.OriginOf`): it fetches both heads into the project's mirror on the control host, moving no ref there either, and
+diffs the pushed head in the mirror. The local branch is diffed on the host against its `refs/remotes/origin/<base>`, the
+base of the last feed: the worktree can only have merged a base that was fed, so the merge base is the same. A missing
+mirror or a missing `refs/remotes/origin/<base>` refuses as unreadable (SC-49).
+
+`BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
+git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47). The same holds when
+the holder's run recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
+branch changed, so none is read (SC-50).
+
+The diff stands for a holder's work only while nothing says the work went elsewhere, so `cleanReports` looks at the state
+of its reports first (SC-54). A holder is weighed by its diff only when both hold:
+
+- it has exactly one run, which is live or succeeded, not timed out, handed over, failed or canceled;
+- that run reported nothing, or exactly one result was accepted, a `done_pr`, and no other report came.
+
+In every other state it holds every file its globs name, as without this rule, and the request is refused with
+`scope.RefusedOtherTask`: after a result without a PR, a second result, any `late_result`, or a report that was not stored.
+The last kind leaves a `progress` event: with the attr `description_refused` for a `done_pr` refused for its description,
+also when the next one was accepted, and with `report_dropped` for the others
+([worker contract](worker-contract.md)). An `event_suppressed` for `progress` counts too, since the write budget may have
+dropped such a note. None of this expires: the task holds its globs until it ends. A second late result of a kind that
+the store does not keep (WD-20) needs no note, since the first one already decides.
+
+For a holder with a clean state the branch of its run and of its result must be the worktree's (SC-50, SC-53). For the PR
+of the result and of the task the forge must name that branch as the head, not a fork's, at the commit origin's branch had
+when it was diffed; a head that cannot be read refuses as unreadable (SC-51). GitHub's PR view does not say whether a PR is a
+fork's, but a fork's head commit is another one. A push between the two reads refuses too. On the loop the holder is
+read once more: one whose worktree, PRs or report state changed during the read counts as unreadable.
+
+An entry with an escape, such as `app/x\].ts`, is no exact file (`scope.ExactFile`): git names the file without the
+backslash, so it would never be found in a diff. It is weighed as a glob is, and a started task's glob holds it (SC-52).
+
+The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
+only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
+holds all it covers when the request holds a glob or directory, when the holder never started but does not wait
+either (paused without a run, or in the task's `after`), and in a serial project with
+`serial_parallel: disjoint` or `optimistic`, which keeps its own refusal (`scope.RefusedSerialHolder`, CH-62, CH-93).
+
+On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision's reason names the files a glob
+covered. When both tasks come to edit the file, the later PR gets the merge conflict nudge.
+
+#### A refused scope question is recorded (SCENARIOS SC-46)
+
+Each time fanind weighs a worker's scope question and refuses it, `owner.RefuseWidenTx` appends `auto_refused` for the
+task and run with the attrs `rule` (the text of the `scope.Refusal`) and `question` (its ID), also when the replacement
+of SC-14 follows. `Tx.AnswerQuestion` puts the `rule` of the question's newest such event on its `question_answered`
+event, whoever answers. A scope question fanind raises itself has the rule in its text and writes no `auto_refused`.
 
 #### Companions another started task holds (SCENARIOS SC-37, SC-38)
 
@@ -391,6 +464,9 @@ A refusal raises one scope question (`sched.ScopeAskText`) with the files as `wi
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
+`Leave as is` covers only the head the question was about (`owner_questions.head`). When the PR has another head by then,
+that head goes through hygiene and the scope check first (`headTurn`), so `fanin/scope` is posted on it and the owner is
+asked again when its files are outside (SC-6).
 
 The owner's note for the next run (OA-100..OA-102): `fanin answer --note` and `fanin task resume --note` append an
 `owner_note` event (detail: the trimmed note) in the transaction that queues the task, and refuse where the task is
