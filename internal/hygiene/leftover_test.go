@@ -59,7 +59,8 @@ func TestLeftovers(t *testing.T) {
 		})
 	}
 	t.Run("SC-63_a_file_the_base_tracks_and_a_source_file_are_none", func(t *testing.T) {
-		got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{shot, source, "docs/screenshots/a.png", "shots.go"},
+		got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{shot, source, "docs/screenshots/a.png", "shots.go",
+			"internal/merge/testdata/a.go.orig", "testdata/a.go.rej"},
 			base: map[string]bool{shot: true}})
 		if err != nil || got != "" {
 			t.Errorf("violations = %q, %v; want none", got, err)

@@ -189,6 +189,22 @@ func TestScopeHintBlocked(t *testing.T) {
 			t.Errorf("question = %+v, %v, want one that is no scope question", q, err)
 		}
 	})
+	t.Run("SC-59_a_missing_secret_goes_to_the_owner_at_once_whatever_files_it_names", func(t *testing.T) {
+		r, _ := hintRig(t, hintConfig(), nil)
+		r.start()
+		run := r.startScoped("a1", widenBase)
+		res := blockedOn(plainFiles)
+		res.Reason, res.Text = model.ReasonNeedsSecret, "the registry token is missing"
+		r.report(run, res)
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
+		q, err := r.st.OpenTaskQuestion(t.Context(), "a1")
+		if err != nil || q.Kind == model.QuestionScope || q.Cause != model.StopSecret {
+			t.Errorf("question = %+v, %v, want one on the secret", q, err)
+		}
+		if n := r.nudgesNamed(run, prompt.NudgeScopeHint); n != 0 {
+			t.Errorf("%d nudges, want none", n)
+		}
+	})
 	t.Run("SC-59_a_scope_question_that_slips_in_is_closed_at_once", func(t *testing.T) {
 		r, _ := hintRig(t, hintConfig(), nil)
 		r.start()
