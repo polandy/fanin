@@ -1,7 +1,6 @@
 package review_test
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -11,143 +10,143 @@ func edited(file, hunks string) string {
 		hunks
 }
 
-// TestOrderExemptMoveUnitsOC75 covers SCENARIOS OC-75: a pure move moves whole Go declarations within one package
-// and build, and outside Go only renames files; reordered statements, moved directives and changed imports fail.
-func TestOrderExemptMoveUnitsOC75(t *testing.T) {
-	pureMove := trailerOf("Test-First: none (pure move)")
-	notUnchanged := ", which is not added unchanged in the same package and build"
-	for _, tt := range []struct {
-		name, diff, want string
-		files            []string
-		before           []read
-		blobs            []read
-	}{
-		{
-			name:  "a_statement_moved_above_a_check",
-			diff:  edited(srcFile, "@@ -5 +4,0 @@\n-\tdel()\n@@ -3,0 +4 @@\n+\tdel()\n"),
-			want:  `internal/x/x.go changes part of "func A() {"`,
-			blobs: []read{blob(mergeBase, srcFile, "package x\n\nfunc A() {\n\tcheck()\n\tdel()\n}\n")},
-		},
-		{
-			name:   "an_exit_moved_above_a_check_in_a_script",
-			diff:   edited("scripts/a.sh", "@@ -3 +2,0 @@\n-exit 0\n@@ -1,0 +2 @@\n+exit 0\n"),
-			want:   "scripts/a.sh changes lines, and outside Go a pure move is a rename without a content change",
-			files:  []string{"scripts/a.sh"},
-			before: []read{{showArgv(moveSHA, "scripts/a.sh"), diffOf("+x")}},
-		},
-		{
-			name:   "a_re-indented_yaml_line",
-			diff:   edited("deploy/a.yml", "@@ -2 +2 @@\n-  a: 1\n+a: 1\n"),
-			want:   "deploy/a.yml changes lines, and outside Go a pure move is a rename without a content change",
-			files:  []string{"deploy/a.yml"},
-			before: []read{{showArgv(moveSHA, "deploy/a.yml"), diffOf("+x")}},
-		},
-		{
-			name: "a_build_line_moved_to_another_file",
-			diff: edited(srcFile, "@@ -1,2 +0,0 @@\n-//go:build linux\n-\n") +
-				fileDiff(yFile, yFile, nil, []string{"//go:build linux", "", pkgLine}),
-			want:  `internal/x/x.go changes "//go:build linux" above its package clause, which sets its build and directives`,
-			blobs: []read{blob(mergeBase, srcFile, "//go:build linux\n\npackage x\n\nfunc A() {}\n")},
-		},
-		{
-			name:  "a_declaration_moved_to_another_package",
-			diff:  modified(srcFile, movedA) + fileDiff("internal/y/y.go", "internal/y/y.go", nil, yInY),
-			want:  `internal/x/x.go removes "func A() int {"` + notUnchanged,
-			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, "internal/y/y.go", lines(yInY))},
-		},
-		{
-			name:  "a_declaration_moved_to_a_file_of_another_build",
-			diff:  modified(srcFile, movedA) + fileDiff("internal/x/y_linux.go", "internal/x/y_linux.go", nil, yAfter),
-			want:  `internal/x/x.go removes "func A() int {"` + notUnchanged,
-			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, "internal/x/y_linux.go", lines(yAfter))},
-		},
-		{
-			name: "a_moved_init_function",
-			diff: edited(srcFile, "@@ -3 +2,0 @@\n-func init() {}\n") + fileDiff(yFile, yFile, nil,
-				[]string{pkgLine, "", "func init() {}"}),
-			want:  `internal/x/x.go moves "func init() {}", whose initialisation order is behaviour`,
-			blobs: []read{blob(mergeBase, srcFile, "package x\n\nfunc init() {}\n")},
-		},
-		{
-			name: "import_aliases_swapped_in_one_file",
-			diff: edited(srcFile, "@@ -4,2 +4,2 @@\n-\ta \"example.com/p\"\n-\tb \"example.com/q\"\n"+
-				"+\ta \"example.com/q\"\n+\tb \"example.com/p\"\n"),
-			want: `internal/x/x.go imports "example.com/q" in place of "example.com/p"`,
-			blobs: []read{blob(mergeBase, srcFile, "package x\n\nimport (\n\ta \"example.com/p\"\n\tb \"example.com/q\"\n)\n"),
-				blob(headSHA, srcFile, "package x\n\nimport (\n\ta \"example.com/q\"\n\tb \"example.com/p\"\n)\n")},
-		},
-		{
-			name: "import_paths_swapped_between_two_files",
-			diff: edited(srcFile, "@@ -3 +3 @@\n-import \"crypto/rand\"\n+import \"math/rand\"\n") +
-				edited(yFile, "@@ -3 +3 @@\n-import \"math/rand\"\n+import \"crypto/rand\"\n"),
-			want: `internal/x/x.go imports "math/rand" in place of "crypto/rand"`,
+// moveCase is a PR diff with the Test-First: none trailer that fanind must refuse.
+type moveCase struct {
+	name, diff, want string
+	files            []string
+	before, blobs    []read
+}
+
+// moveA moves func A, three lines from line at of x.go, to the new file to.
+func moveA(to string, at int) string {
+	return edited(srcFile, "@@ -"+itoa(at)+",3 +"+itoa(at-1)+",0 @@\n-func A() int {\n-\treturn 1\n-}\n") +
+		fileDiff(to, to, nil, []string{pkgLine, "", funcA, returnOne, "}"})
+}
+
+// TestOrderExemptMoveOC75 covers SCENARIOS OC-75: a pure move is proved only for whole func, method, type and const
+// declarations moved byte for byte in one directory and package; everything else is refused.
+func TestOrderExemptMoveOC75(t *testing.T) {
+	noGo := ", and a pure move changes Go files only"
+	notAdded := ", which is not added byte for byte in a file of the same build"
+	xAt := func(x string) []read { return []read{blob(mergeBase, srcFile, x)} }
+	for _, tt := range []moveCase{
+		{name: "swapped_detached_go_embed_comments",
+			diff: edited(srcFile, "@@ -3 +3 @@\n-//go:embed a.txt\n+//go:embed b.txt\n@@ -5 +5 @@\n-//go:embed b.txt\n"+
+				"+//go:embed a.txt\n"),
+			want:  `internal/x/x.go holds the directive "//go:embed a.txt"`,
+			blobs: xAt("package x\n\n//go:embed a.txt\n\n//go:embed b.txt\n\nvar b string\n")},
+		{name: "package_main_changed_to_package_t", diff: edited(srcFile, "@@ -1 +1 @@\n-package main\n+package t\n"),
+			want: "internal/x/x.go changes its package clause", blobs: xAt("package main\n\nfunc A() {}\n")},
+		{name: "a_whole-file_rename_with_a_blank_import_into_another_package",
+			diff: pureRename(wFile, "internal/y/w.go"), want: wFile + " is renamed to internal/y/w.go, another directory"},
+		{name: "a_whole-file_rename_with_a_method_into_another_package",
+			diff: pureRename("internal/x/t.go", "internal/y/t.go"),
+			want: "internal/x/t.go is renamed to internal/y/t.go, another directory"},
+		{name: "a_rename_whose_old_path_git_quotes",
+			diff: "diff --git \"a/internal/x/\\tw.go\" b/internal/x/v.go\nsimilarity index 100%\n" +
+				"rename from \"internal/x/\\tw.go\"\nrename to internal/x/v.go\n",
+			want: "a file with a path git quotes changes"},
+		{name: "package_json_scripts", diff: fileDiff(pkgJSON, pkgJSON, []string{`"t": "a"`}, []string{`"t": "b"`}),
+			want: pkgJSON + " changes" + noGo, files: []string{pkgJSON}, before: []read{}},
+		{name: "run_steps_of_an_action",
+			diff: fileDiff(".github/actions/a/action.yml", ".github/actions/a/action.yml", []string{"run: a"},
+				[]string{"run: b"}),
+			want: ".github/actions/a/action.yml changes" + noGo, files: []string{".github/actions/a/action.yml"},
+			before: []read{{showArgv(moveSHA, ".github/actions/a/action.yml"), diffOf("+x")}}},
+		{name: "a_line_directive", diff: edited(srcFile, "@@ -5 +5 @@\n-\tcheck()\n+\tdel()\n"),
+			want:  `internal/x/x.go holds the directive "//line a.go:1"`,
+			blobs: xAt("package x\n\n//line a.go:1\nfunc A() {\n\tcheck()\n}\n")},
+		{name: "an_export_directive", diff: moveA(yFile, 4), want: `internal/x/x.go holds the directive "//export B"`,
+			blobs: xAt("package x\n\n//export B\nfunc A() int {\n\treturn 1\n}\n")},
+		{name: "a_plus_build_line", diff: moveA(yFile, 5), want: `internal/x/x.go holds the directive "// +build linux"`,
+			blobs: xAt("// +build linux\n\npackage x\n\nfunc A() int {\n\treturn 1\n}\n")},
+		{name: "a_cgo_preamble", diff: moveA(yFile, 6), want: `internal/x/x.go imports "C", whose preamble is code`,
+			blobs: xAt("package x\n\n// #define N 1\nimport \"C\"\n\nfunc A() int {\n\treturn 1\n}\n")},
+		{name: "a_file_with_func_init", diff: moveA(yFile, 5), want: "internal/x/x.go holds func init",
+			blobs: xAt("package x\n\nfunc init() {}\n\nfunc A() int {\n\treturn 1\n}\n")},
+		{name: "a_removed_package_var", diff: edited(srcFile, "@@ -3 +2,0 @@\n-var v = 1\n"),
+			want:  `internal/x/x.go adds, removes, moves or changes the package var "var v = 1"`,
+			blobs: xAt("package x\n\nvar v = 1\n")},
+		{name: "an_added_package_var", diff: edited(srcFile, "@@ -2,0 +3 @@\n+var v = 1\n"),
+			want:  `internal/x/x.go adds, removes, moves or changes the package var "var v = 1"`,
+			blobs: []read{blob(headSHA, srcFile, "package x\n\nvar v = 1\n")}},
+		{name: "a_renamed_file_with_a_package_var", diff: pureRename(wFile, "internal/x/v.go"),
+			want:  `internal/x/v.go is renamed and holds the package var "var v = 1"`,
+			blobs: []read{blob(headSHA, "internal/x/v.go", "package x\n\nvar v = 1\n")}},
+		{name: "a_renamed_file_with_a_blank_import", diff: pureRename(wFile, "internal/x/v.go"),
+			want:  `internal/x/v.go is renamed and holds the blank or dot import "embed"`,
+			blobs: []read{blob(headSHA, "internal/x/v.go", "package x\n\nimport _ \"embed\"\n")}},
+		{name: "an_added_blank_import", diff: edited(srcFile, "@@ -2,0 +3 @@\n+import _ \"embed\"\n"),
+			want:  `internal/x/x.go adds, removes or moves the blank or dot import "embed"`,
+			blobs: []read{blob(headSHA, srcFile, "package x\n\nimport _ \"embed\"\n")}},
+		{name: "an_added_dot_import", diff: edited(srcFile, "@@ -2,0 +3 @@\n+import . \"strings\"\n"),
+			want:  `internal/x/x.go adds, removes or moves the blank or dot import "strings"`,
+			blobs: []read{blob(headSHA, srcFile, "package x\n\nimport . \"strings\"\n")}},
+		{name: "a_file_that_does_not_parse", diff: moveA(yFile, 3), want: "internal/x/x.go does not parse",
+			blobs: xAt("package x\n\nfunc A() int {\n\treturn 1\n")},
+		{name: "a_declaration_moved_to_another_directory", diff: moveA("internal/y/y.go", 3),
+			want: "the move spans more than one directory: internal/x, internal/y"},
+		{name: "a_changed_comment_outside_the_declarations", diff: edited(srcFile, "@@ -3 +3 @@\n-// a\n+// b\n"),
+			want:  `internal/x/x.go changes the comment "// a" outside the declarations that move`,
+			blobs: xAt("package x\n\n// a\n\nfunc A() {}\n")},
+		{name: "an_edited_test_file", diff: edited(testFile, "@@ -3 +3 @@\n-\tA()\n+\tB()\n"),
+			want: "test file " + testFile + " changes"},
+		{name: "a_renamed_test_file", diff: pureRename(testFile, movedTest),
+			want: "test file " + testFile + " -> " + movedTest + " changes"},
+		{name: "a_rename_to_an_os_suffix", diff: pureRename(wFile, "internal/x/w_linux.go"),
+			want: wFile + " is renamed to internal/x/w_linux.go, which changes its build"},
+		{name: "a_rename_to_a_test", diff: pureRename(wFile, "internal/x/w_test.go"),
+			want: "test file " + wFile + " -> internal/x/w_test.go changes"},
+		{name: "a_mode_change", diff: "diff --git a/internal/x/w.go b/internal/x/w.go\nold mode 100644\nnew mode 100755\n",
+			want: wFile + " changes its mode or is binary"},
+		{name: "a_changed_line", diff: moveA(yFile, 5), want: xRemoves + `"func A() int {"` + notAdded,
+			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)),
+				blob(headSHA, yFile, "package x\n\nfunc A() int {\n\treturn 2\n}\n")}},
+		{name: "a_blank_line_added_in_a_raw_string", diff: edited(srcFile, "@@ -3,0 +4 @@\n+\n"),
+			want:  "internal/x/x.go changes part of \"const s = `a\"",
+			blobs: []read{blob(headSHA, srcFile, "package x\n\nconst s = `a\n\nb`\n")}},
+		{name: "an_import_replaced_by_a_package_of_another_path",
+			diff: edited(srcFile, "@@ -3 +3 @@\n-import \"crypto/rand\"\n+import \"example.com/m/weak\"\n"),
+			want: `internal/x/x.go replaces the import "crypto/rand" by "example.com/m/weak"`,
 			blobs: []read{blob(mergeBase, srcFile, "package x\n\nimport \"crypto/rand\"\n"),
-				blob(headSHA, srcFile, "package x\n\nimport \"math/rand\"\n")},
-		},
-		{
-			name: "code_on_the_line_of_an_import",
-			diff: edited(srcFile, "@@ -3 +3 @@\n-import \"fmt\"\n+import \"fmt\"; var v = fmt.Sprint()\n"),
+				blob(headSHA, srcFile, "package x\n\nimport \"example.com/m/weak\"\n")}},
+		{name: "a_declaration_moved_into_a_file_with_an_import_the_source_lacks",
+			diff: modified(srcFile, movedA) + edited(yFile, "@@ -4,0 +5,3 @@\n+func A() int {\n+\treturn 1\n+}\n"),
+			want: `internal/x/y.go imports "os", which no file its code moves from imports`,
+			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile,
+				"package x\n\nimport \"os\"\n\nfunc A() int {\n\treturn 1\n}\n\nfunc C() { _ = os.Args }\n")}},
+		{name: "an_added_declaration", diff: moveA(yFile, 5) + edited(wFile, "@@ -2,0 +3 @@\n+func C() {}\n"),
+			want: `internal/x/w.go adds "func C() {}", which was not removed byte for byte from a file of the same build`,
+			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)),
+				blob(headSHA, wFile, "package x\n\nfunc C() {}\n")}},
+		{name: "a_file_of_another_package_in_the_directory", diff: moveA(yFile, 5),
+			want: "internal/x/y.go declares package y, not x",
+			blobs: []read{blob(mergeBase, srcFile, lines(xBefore)),
+				blob(headSHA, yFile, "package y\n\nfunc A() int {\n\treturn 1\n}\n")}},
+		{name: "a_rename_to_an_ignored_name", diff: pureRename(wFile, "internal/x/_w.go"),
+			want: wFile + " is renamed to internal/x/_w.go, which changes its build"},
+		{name: "declarations_of_two_files_moved_into_one",
+			diff: fileDiff(srcFile, srcFile, []string{pkgLine, "", emptyA}, nil) +
+				fileDiff(wFile, wFile, []string{pkgLine, "", "func B() {}"}, nil) +
+				fileDiff(yFile, yFile, nil, []string{pkgLine, "", emptyA, "", "func B() {}"}),
+			want: "internal/x moves declarations out of more than one file: internal/x/x.go, internal/x/w.go",
+			blobs: []read{blob(mergeBase, srcFile, "package x\n\nfunc A() {}\n"),
+				blob(mergeBase, wFile, "package x\n\nfunc B() {}\n"),
+				blob(headSHA, yFile, "package x\n\nfunc A() {}\n\nfunc B() {}\n")}},
+		{name: "code_on_the_line_of_an_import",
+			diff: edited(srcFile, "@@ -3 +3 @@\n-import \"fmt\"\n+import \"fmt\"; const c = 1\n"),
 			want: "internal/x/x.go line 3 holds more than one declaration",
 			blobs: []read{blob(mergeBase, srcFile, "package x\n\nimport \"fmt\"\n"),
-				blob(headSHA, srcFile, "package x\n\nimport \"fmt\"; var v = fmt.Sprint()\n")},
-		},
+				blob(headSHA, srcFile, "package x\n\nimport \"fmt\"; const c = 1\n")}},
 	} {
 		t.Run("OC-75_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
 			files, before := tt.files, tt.before
 			if files == nil {
 				files, before = []string{srcFile, yFile}, goReads(srcFile)
 			}
-			facts, err := exemptFacts(t, newForge(nil), files, before, pureMove,
+			facts, err := exemptFacts(t, newForge(nil), files, before, trailerOf("Test-First: none (pure move)"),
 				diffReads(tt.diff, tt.blobs...)...)
 			wantBrokenFact(t, facts, err, "says pure move, but "+tt.want)
 		})
 	}
-	for _, tt := range []struct{ name, from, to string }{
-		{"a_workflow_out_of_its_directory", ".github/workflows/ci.yml", ".github/ci.yml"},
-		{"a_renumbered_migration", "internal/store/migrations/0003_a.sql", "internal/store/migrations/0004_a.sql"},
-		{"a_guard_file", ".golangci.yml", "config/.golangci.yml"},
-	} {
-		t.Run("OC-75_a_rename_of_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
-			diff := moveDiff(movedA, yAfter) + pureRename(tt.from, tt.to)
-			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
-				diffReads(diff)...)
-			wantBrokenFact(t, facts, err, "says pure move, but "+tt.from+" is renamed to "+tt.to+
-				", which renames a workflow, a guard or a numbered file")
-		})
-	}
-	t.Run("OC-74_a_declaration_reordered_in_its_file_is_a_pure_move", func(t *testing.T) {
-		before := "// Package x is x.\npackage x\n\n// A is one.\nfunc A() int {\n\treturn 1\n}\n\nfunc B() {}\n"
-		after := "// Package x is x.\npackage x\n\nfunc B() {}\n\n// A is one.\nfunc A() int {\n\treturn 1\n}\n"
-		diff := edited(srcFile, "@@ -4,5 +3,0 @@\n-// A is one.\n-func A() int {\n-\treturn 1\n-}\n-\n"+
-			"@@ -9,0 +5,5 @@\n+\n+// A is one.\n+func A() int {\n+\treturn 1\n+}\n")
-		facts, err := exemptFacts(t, newForge(nil), []string{srcFile}, goReads(srcFile), pureMove,
-			diffReads(diff, blob(mergeBase, srcFile, before), blob(headSHA, srcFile, after))...)
-		wantExempt(t, facts, err, "pure move")
-	})
-}
-
-var yInY = []string{"package y", "", funcA, returnOne, "}"}
-
-// TestOrderExemptGuardsOC75 covers SCENARIOS OC-75: guard files are no config, and an indented trailer is no trailer.
-func TestOrderExemptGuardsOC75(t *testing.T) {
-	for _, file := range []string{".golangci.yml", "quality/baseline.json", ".fanin/project.yml"} {
-		t.Run("OC-75_the_guard_file_"+file+"_is_not_config_only", func(t *testing.T) {
-			diff := fileDiff(file, file, []string{"a: 1"}, []string{"a: 2"})
-			var before []read
-			if !strings.HasSuffix(file, ".json") {
-				before = []read{{showArgv(moveSHA, file), diffOf("+x")}}
-			}
-			facts, err := exemptFacts(t, newForge(nil), []string{file}, before,
-				trailerOf("Test-First: none (config only)"), diffReads(diff)...)
-			wantBrokenFact(t, facts, err, "says config only, but "+file+" is a guard file")
-		})
-	}
-	t.Run("OC-75_an_indented_trailer_is_no_trailer", func(t *testing.T) {
-		facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil,
-			trailerOf("  Test-First: none (config only)"))
-		wantBrokenFact(t, facts, err, "no commit changes test files")
-		if len(facts) == 1 && containsAny(facts[0].Reason, "exempt", "Test-First") {
-			t.Errorf("reason %q reads the indented trailer", facts[0].Reason)
-		}
-	})
 }

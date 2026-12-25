@@ -747,10 +747,10 @@ expect pass "test-first exempts a chore(deps) commit" tf_run deps
 tf_repo trailer && tf_commit trailer internal/x/x.go "refactor: move" -m "Test-First: none (pure move)"
 expect pass "OC-74 test-first accepts the Test-First: none (pure move) trailer" tf_run trailer
 tf_repo cfgonly && tf_commit cfgonly internal/x/x.go "chore: config" -m "Test-First: none (config only)"
-expect pass "OC-74 test-first accepts the Test-First: none (config only) trailer" tf_run cfgonly
+expect fail "OC-75 test-first refuses the reason config only" tf_run cfgonly
 tf_repo refactor && tf_commit refactor internal/x/x.go "refactor: move" -m "Test-First: none (pure refactor)"
 expect fail "OC-75 test-first refuses the reason pure refactor" tf_run refactor
-expect pass "OC-75 test-first names the accepted reasons" bash -c "cd '$tmp/tf/refactor' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q 'use pure move or config only'"
+expect pass "OC-75 test-first names the accepted reasons" bash -c "cd '$tmp/tf/refactor' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q 'use pure move, or commit the failing test first'"
 tf_repo upper && tf_commit upper internal/x/x.go "refactor: move" -m "Test-First: none (Pure Move)"
 expect fail "OC-75 test-first refuses an upper-case reason" tf_run upper
 tf_repo empty && tf_commit empty internal/x/x.go "refactor: move" -m "Test-First: none ()"
