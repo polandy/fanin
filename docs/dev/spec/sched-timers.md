@@ -124,9 +124,9 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   counts from it and `ci_pending` does not run out meanwhile. The gate view then reads `CI on <head> waits for
   runners since HH:MM UTC: <checks> queued, <green> of <total> green.`; status, overview and the web UI show that
   sentence, and the API's `gate.ci` object gains no field for it. A reading change appends no event of its own,
-  so `noteReading` arms the task's budget again after each write. The `ci_backlog` question words the phase as a
-  runner backlog and recommends `Wait` (the run is queued, not stuck; a re-run only adds to the queue) with `Act`
-  (add runners or cancel other queued runs) second; every other phase keeps `Act` then `Acknowledged`.
+  so `noteReading` arms the task's budget again after each write. The `ci_backlog` note words the phase as a
+  runner backlog and recommends waiting (the run is queued, not stuck; a re-run only adds to the queue), else adding
+  runners or cancelling other queued runs.
 
   A gating task whose current verdict is green and ready (the go wait) or that holds a merge, pre-go, verify or
   review lease has no budget: its age is `fanin_task_state_age_seconds` (fanin-536) only. Every other state has
@@ -156,10 +156,10 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   with or without a PR (a task that never ran does not count), or the creation of an active hold. It does not ask which
   of them blocked, so the rule holds under every `serial_parallel` mode and the active limit. For a `predecessor` wait
   whose `after` tasks are all done it is the newest `state_since` of those. So a waiter that was silent for long is not
-  asked about the moment its blocker merges or parks, and it is asked a full budget later when it still waits.
+  noted the moment its blocker merges or parks, and it is noted a full budget later when it still waits.
 
   A chain that cannot be read, and a cycle or an over-long chain of `superseded_by` links, is an error of the pass,
-  never "live" and never a question. A cycle or over-long chain fails the pass only after every other task's budget
+  never "live" and never a note. A cycle or over-long chain fails the pass only after every other task's budget
   is armed and the other due timers fired; a failed store read fails it at once.
 
   A `task_state`, `task_superseded`, `hold_set` or `hold_lifted` event therefore also arms the budget of every queued

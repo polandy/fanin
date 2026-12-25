@@ -15,19 +15,8 @@ const MovedOnAnswer = "the project moved on"
 // AskNote stores q and notifies the owner without moving its task: the task keeps its state, so a queued task
 // stays ready (see SCENARIOS WD-13).
 func (s *Service) AskNote(ctx context.Context, q model.OwnerQuestion) (string, error) {
-	return s.AskNoteWith(ctx, q, nil)
-}
-
-// AskNoteWith is AskNote that first runs before, if set, in the same transaction (see SCENARIOS WD-28).
-func (s *Service) AskNoteWith(ctx context.Context, q model.OwnerQuestion,
-	before func(ctx context.Context, tx *store.Tx) error) (string, error) {
 	var id string
 	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if before != nil {
-			if err := before(ctx, tx); err != nil {
-				return err
-			}
-		}
 		var err error
 		id, err = tx.AskQuestion(ctx, q)
 		return err
