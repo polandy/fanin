@@ -565,6 +565,19 @@ func TestRH26RemovesOnTheRunsHost(t *testing.T) {
 			t.Errorf("worker = %+v, want no pane and host %s", got, hostFar)
 		}
 	})
+	t.Run("RH-26_a_follow_up_run_whose_worker_never_started_names_its_host", func(t *testing.T) {
+		h, _ := remoteHarness(t, config.WorkerRuntimeHC)
+		h.start()
+		first, next := h.startOwner("a1"), RunID("a1", 2)
+		h.rt.mu.Lock()
+		h.rt.startErr = errPaneGone
+		h.rt.mu.Unlock()
+		h.spend(first.ID, model.Budget{BillableTokens: 3_000_000})
+		h.until(func() bool { return len(h.runs("a1")) == 2 && h.run(next).State == model.RunFailed })
+		if got := h.run(next).Worker; got.Host != hostFar || got.Pane != "" {
+			t.Errorf("worker of run 2 = %+v, want no pane and host %s", got, hostFar)
+		}
+	})
 }
 
 // TestRH27TheRunEndReaperWaitsForTheHost covers SCENARIOS RH-27: a live worker of an ended task is closed once its host is up.

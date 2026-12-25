@@ -55,9 +55,9 @@ type Mirror struct {
 func New(r runtime.Runner, f Forge, rel Releaser) *Cleaner { return &Cleaner{r: r, f: f, rel: rel} }
 
 // Cleanup deletes the head branch of merged PR pr on the forge, releases the resources of its task through the
-// reaper's removal, prunes the remote refs and deletes the mirror's copy of the branch. A remote branch the forge no longer has is done; every other failed
-// step is reported in the joined error and the remaining steps still run. A dirty worktree stays, and with it its
-// branch, for the next reaper pass.
+// reaper's removal, prunes the remote refs and deletes the mirror's copy of the branch. A remote branch the forge no
+// longer has is done; every other failed step is reported in the joined error and the remaining steps still run. A
+// dirty worktree stays, and with it its branch, for the next reaper pass.
 func (c *Cleaner) Cleanup(ctx context.Context, p config.Project, task model.TaskID, pr int) error {
 	branch, err := c.f.HeadBranch(ctx, p, pr)
 	if err != nil {
