@@ -210,7 +210,7 @@ func (e *env) assertRefused(t *testing.T, id string, class model.StopClass) {
 		t.Fatal(err)
 	}
 	state := e.task(t, before.TaskID).State
-	if err := e.svc.AutoAnswer(context.Background(), id); !errors.Is(err, ErrAutoRefused) {
+	if err := e.svc.AutoAnswer(context.Background(), id, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 		t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
 	}
 	q, err := e.st.Question(context.Background(), id)
@@ -296,7 +296,7 @@ func TestAutoAnswerUnrecordedRefusal(t *testing.T) {
 			BEGIN SELECT RAISE(ABORT, 'injected fault'); END`); err != nil {
 			t.Fatal(err)
 		}
-		err = e.svc.AutoAnswer(ctx, id)
+		err = e.svc.AutoAnswer(ctx, id, BuiltinAutonomy().Limits)
 		if err == nil || errors.Is(err, ErrAutoRefused) || !strings.Contains(err.Error(), "injected fault") {
 			t.Errorf("AutoAnswer = %v, want the store's error", err)
 		}
