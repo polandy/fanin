@@ -269,6 +269,36 @@ func TestForgeOutageGH112(t *testing.T) {
 		})
 	}
 
+	// The window is open, then the step behind it stops being due without a review or verify of its own.
+	noLongerDue := map[string]func(*testing.T, *siteRig) error{
+		"a_green_gate_read": func(t *testing.T, r *siteRig) error {
+			step := gate.Step{Final: true, Result: gate.Result{Verdict: gate.Green, Head: "h1"}}
+			return r.s.gated(t.Context(), r.p, r.run, r.task, gate.Target{Number: heldPR}, step, nil, nil)
+		},
+		"a_merged_catch_up": func(t *testing.T, r *siteRig) error {
+			r.hy.rep = hygiene.Report{Merged: true, Commit: "m1"}
+			return r.catchUp(t, greenPR().HeadSHA)
+		},
+		"a_catch_up_on_a_moved_head": func(t *testing.T, r *siteRig) error {
+			return r.catchUp(t, "h1")
+		},
+	}
+	for name, settles := range noLongerDue {
+		t.Run("GH-112_a_step_no_longer_due_ends_the_outage/"+name, func(t *testing.T) {
+			r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
+			r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
+			if err := r.s.reviewFailed(t.Context(), r.p, r.run, heldPR, "h1", errOutage); err != nil {
+				t.Fatal(err)
+			}
+			if err := settles(t, r); err != nil {
+				t.Fatal(err)
+			}
+			if _, down := r.s.agentDown[deferredTask]; down {
+				t.Error("the outage is still open, want it ended")
+			}
+		})
+	}
+
 	t.Run("GH-112_a_new_head_starts_a_new_outage", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
 		r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
@@ -310,6 +340,17 @@ func TestForgeOutageGH112(t *testing.T) {
 			t.Error("forgeOutage(network failure) = false, want true")
 		}
 	})
+}
+
+// catchUp runs one catch-up before a review of head, which starts nothing here.
+func (r *siteRig) catchUp(t *testing.T, head string) error {
+	t.Helper()
+	noRun := func(context.Context, config.Project, model.Run, int, string) error { return nil }
+	err := r.s.catchUpThen(t.Context(), r.p, r.run, r.task, heldPR, head, model.LeaseReview, noRun)
+	if err == nil {
+		r.step(t)
+	}
+	return err
 }
 
 // see SCENARIOS GH-113
