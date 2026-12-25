@@ -161,7 +161,7 @@ func (f *fakeForge) PR(_ context.Context, _ string, n int) (forge.PR, error) {
 	offLoop("Forge.PR")
 	pr, err := f.nextPR(n)
 	f.mu.Lock()
-	pr.Body += strings.Repeat("edited\n", f.edits)
+	pr.Body += editedBody(f.edits)
 	match := f.holdOn != nil && f.holdOn(pr)
 	held, hold := f.held, f.hold
 	if match {
@@ -212,6 +212,9 @@ func (f *fakeForge) answer(prs ...forge.PR) {
 	defer f.mu.Unlock()
 	f.prs, f.errs, f.reads = prs, nil, 0
 }
+
+// editedBody is what n edits add to the body of an answer.
+func editedBody(n int) string { return strings.Repeat("edited\n", n) }
 
 // editBody changes the body of every later answer, so a report on the same head goes to the gate (SCENARIOS GH-111).
 func (f *fakeForge) editBody() {

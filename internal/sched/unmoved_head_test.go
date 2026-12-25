@@ -3,18 +3,21 @@ package sched
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/polandy/fanin/internal/clock"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/scope"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -41,8 +44,8 @@ func notReadyOnce(t *testing.T, before ...func(*mergeRig)) (*mergeRig, model.Run
 	t.Helper()
 	m1 := []model.Blocker{openBlocker("M1", model.BlockerMustFix)}
 	r, rv := blockerRig(t, m1, m1)
-	rv.desc = review.Fingerprint(forge.PR{Title: titleBefore})
-	r.prs = &livePR{title: titleBefore}
+	rv.desc = review.Fingerprint(forge.PR{Title: prTitle, Body: editedBody(1)})
+	r.prs = forgeText{r.f}
 	for _, f := range before {
 		f(r)
 	}
@@ -50,6 +53,50 @@ func notReadyOnce(t *testing.T, before ...func(*mergeRig)) (*mergeRig, model.Run
 	run := r.startPR("a1", "")
 	r.blockerRound(run, 1)
 	return r, run
+}
+
+// forgeText is the live PR text of f, the one its answers carry.
+type forgeText struct{ f *fakeForge }
+
+func (v forgeText) PRView(context.Context, config.Project, int) (forge.PR, error) {
+	v.f.mu.Lock()
+	defer v.f.mu.Unlock()
+	return forge.PR{Title: prTitle, Body: editedBody(v.f.edits)}, nil
+}
+
+// heldFailLog holds the first failed log read after it was armed until its hold is released.
+type heldFailLog struct {
+	armed atomic.Bool
+	hold  *stepHold
+}
+
+func (l *heldFailLog) FailedLog(context.Context, config.Project, int) (string, error) {
+	if l.armed.Load() {
+		l.hold.first()
+	}
+	return "", nil
+}
+
+// reached reports whether a call entered h.
+func (h *stepHold) reached() bool {
+	select {
+	case <-h.entered:
+		return true
+	default:
+		return false
+	}
+}
+
+// sendOff is send while one background step is held: it waits until the loop is done with ev and only that step is left.
+func (r *mergeRig) sendOff(agent string, ev runtime.RunEvent) {
+	r.t.Helper()
+	n := r.s.applied.Load()
+	r.rt.mu.Lock()
+	feed := r.rt.feed(agent)
+	r.rt.mu.Unlock()
+	go func() { feed <- ev }()
+	r.untilOff(func() bool { return r.s.applied.Load() > n && r.s.background.Load() == 1 })
+	r.onLoop(func(context.Context) {})
 }
 
 // asksOwner wires the owner service, so a stop asks its stuck question.
@@ -106,6 +153,23 @@ func TestUnmovedHeadIsAnswered(t *testing.T) {
 		if diff := cmp.Diff([]string{string(prompt.NudgeFix), noPushNudge}, r.events("a1", model.EventWorkerNudged)); diff != "" {
 			t.Errorf("nudges (-want +got):\n%s", diff)
 		}
+	})
+
+	t.Run("GH-109_a_stop_before_the_answer_is_sent_is_no_second_report", func(t *testing.T) {
+		log := &heldFailLog{hold: newStepHold()}
+		r, run := redOnce(t, asksOwner, func(r *mergeRig) { r.failLog = log })
+		r.quiet()
+		log.armed.Store(true)
+		r.report(run, donePR)
+		r.untilOff(log.hold.reached)
+		r.sendOff(run.Worker.Agent, idle())
+		if got := r.task("a1").State; got != model.TaskRunning {
+			t.Errorf("task = %s, want %s: the worker has not seen the answer", got, model.TaskRunning)
+		}
+		close(log.hold.release)
+		r.nudgedWith(run, 2)
+		r.send(run.Worker.Agent, idle())
+		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 	})
 
 	t.Run("GH-109_the_answer_uses_up_no_fix_round", func(t *testing.T) {
@@ -244,7 +308,27 @@ func TestUnmovedHeadStillGated(t *testing.T) {
 
 	t.Run("GH-111_an_edited_PR_body_after_a_not_ready_review_is_reviewed_again", func(t *testing.T) {
 		r, run := notReadyOnce(t)
-		r.prs.(*livePR).set(titleAfter)
+		r.reportEdited(run)
+		r.gateStarts(2)
+		r.neverAnswered()
+	})
+
+	t.Run("GH-111_an_edited_PR_body_is_seen_in_the_PR_read_of_the_report", func(t *testing.T) {
+		r, run := notReadyOnce(t, func(r *mergeRig) { r.prs = errView{} })
+		r.reportEdited(run)
+		r.quiet()
+		if r.neverAnswered(); !t.Failed() {
+			r.gateStarts(2)
+		}
+	})
+
+	t.Run("GH-111_a_red_only_on_the_scope_status_is_gated", func(t *testing.T) {
+		pr := buildRedPR("h1")
+		pr.Checks[0].Name = scope.Context
+		r := prRig(t, mergeConfig(), pr)
+		r.start()
+		run := r.startPR("a1", "")
+		r.redRound(run, 1)
 		r.report(run, donePR)
 		r.gateStarts(2)
 		r.neverAnswered()
