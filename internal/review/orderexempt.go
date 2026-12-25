@@ -215,7 +215,10 @@ func hunkStarts(l string) (oldStart, newStart int) {
 		return 0, 0
 	}
 	num := func(s string) int {
-		n, _ := strconv.Atoi(strings.SplitN(s[1:], ",", 2)[0]) // a malformed number only drops no line
+		n, err := strconv.Atoi(strings.SplitN(s[1:], ",", 2)[0])
+		if err != nil {
+			return 0 // no line 0, so a malformed number drops no line
+		}
 		return n
 	}
 	return num(fs[1]), num(fs[2])
@@ -257,16 +260,8 @@ func notConfig(paths []string) string {
 // moveFailure says why the files are no pure move, empty when they are: no test file changes but by a rename, and
 // the removed source lines equal the added ones as a multiset.
 func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, files []fileChange) (string, error) {
-	for _, f := range files {
-		ps := f.paths()
-		switch {
-		case f.kind() == kindTest && (f.meta || len(f.removed)+len(f.added) > 0 || f.oldPath == f.newPath):
-			return "test file " + strings.Join(ps, " -> ") + " changes", nil
-		case f.kind() == kindSource && len(ps) == 0:
-			return "a file with a quoted path changes", nil
-		case f.kind() == kindSource && f.meta:
-			return ps[len(ps)-1] + " changes its mode or is binary", nil
-		}
+	if why := changeFailure(files); why != "" {
+		return why, nil
 	}
 	count := map[string]int{}
 	kept := make([][2][]string, len(files))
@@ -290,19 +285,41 @@ func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, file
 		}
 		kept[i] = [2][]string{removed, added}
 	}
+	return lineFailure(files, kept, count), nil
+}
+
+// changeFailure names a change no pure move makes: a test file changed but by a rename, a quoted path, a mode or a
+// binary source file.
+func changeFailure(files []fileChange) string {
+	for _, f := range files {
+		ps := f.paths()
+		switch {
+		case f.kind() == kindTest && (f.meta || len(f.removed)+len(f.added) > 0 || f.oldPath == f.newPath):
+			return "test file " + strings.Join(ps, " -> ") + " changes"
+		case f.kind() == kindSource && len(ps) == 0:
+			return "a file with a quoted path changes"
+		case f.kind() == kindSource && f.meta:
+			return ps[len(ps)-1] + " changes its mode or is binary"
+		}
+	}
+	return ""
+}
+
+// lineFailure names the first file, in diff order, with a removed line not added or an added line not removed.
+func lineFailure(files []fileChange, kept [][2][]string, count map[string]int) string {
 	for i, f := range files {
 		for _, l := range kept[i][0] {
 			if count[l] < 0 {
-				return fmt.Sprintf("%s removes a line that was not added: %q", f.oldPath, l), nil
+				return fmt.Sprintf("%s removes a line that was not added: %q", f.oldPath, l)
 			}
 		}
 		for _, l := range kept[i][1] {
 			if count[l] > 0 {
-				return fmt.Sprintf("%s adds a line that was not removed: %q", f.newPath, l), nil
+				return fmt.Sprintf("%s adds a line that was not removed: %q", f.newPath, l)
 			}
 		}
 	}
-	return "", nil
+	return ""
 }
 
 // movedLines are the lines trimmed, without blank lines and, in a Go file read at rev, without the package clause and

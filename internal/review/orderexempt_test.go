@@ -19,6 +19,12 @@ const (
 	movedTest    = "internal/x/y_test.go"
 	reasonMove   = "pure move"
 	reasonConfig = "config only"
+	faninJSON    = "deploy/fanin.json"
+	returnOne    = "\treturn 1"
+	funcA        = "func A() int {"
+	pkgLine      = "package x"
+	funcB        = "func B() { fmt.Println() }"
+	xRemoves     = "internal/x/x.go removes a line that was not added"
 )
 
 var (
@@ -113,10 +119,9 @@ func blob(rev, file, content string) read {
 }
 
 var (
-	xBefore = []string{"package x", "", `import "fmt"`, "", "func A() int {", "\treturn 1", "}", "",
-		"func B() { fmt.Println() }"}
-	xAfter = []string{"package x", "", `import "fmt"`, "", "func B() { fmt.Println() }"}
-	yAfter = []string{"package x", "", "func A() int {", "\treturn 1", "}"}
+	xBefore = []string{pkgLine, "", `import "fmt"`, "", funcA, returnOne, "}", "",
+		funcB}
+	yAfter = []string{pkgLine, "", funcA, returnOne, "}"}
 )
 
 func lines(ls []string) string { return strings.Join(ls, "\n") + "\n" }
@@ -137,7 +142,7 @@ func modified(file string, removed []string) string {
 	return b.String()
 }
 
-var movedA = []string{"func A() int {", "\treturn 1", "}", ""}
+var movedA = []string{funcA, returnOne, "}", ""}
 
 // TestOrderExemptOC74 covers SCENARIOS OC-74: a proved Test-First trailer makes the order exempt.
 func TestOrderExemptOC74(t *testing.T) {
@@ -149,7 +154,7 @@ func TestOrderExemptOC74(t *testing.T) {
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_a_config-only_PR_with_the_trailer_is_exempt", func(t *testing.T) {
-		files := []string{"deploy/fanin.json", "deploy/quill.ini", specFile}
+		files := []string{faninJSON, "deploy/quill.ini", specFile}
 		diff := fileDiff(files[0], files[0], []string{`"a": 1`}, []string{`"a": 2`}) +
 			fileDiff(files[1], files[1], nil, []string{"[quill]"}) + fileDiff(specFile, specFile, nil, []string{"x"})
 		facts, err := exemptFacts(t, newForge(nil), files, nil, trailerOf("Test-First: none (config only)"),
@@ -157,7 +162,7 @@ func TestOrderExemptOC74(t *testing.T) {
 		wantExempt(t, facts, err, "config only")
 	})
 	t.Run("OC-74_a_file_split_in_two_is_a_pure_move", func(t *testing.T) {
-		zAfter := []string{"package x", "", "import (", "\t\"fmt\"", ")", "", "func B() { fmt.Println() }"}
+		zAfter := []string{pkgLine, "", "import (", "\t\"fmt\"", ")", "", funcB}
 		diff := fileDiff(srcFile, srcFile, xBefore, nil) + fileDiff(yFile, yFile, nil, yAfter) +
 			fileDiff(zFile, zFile, nil, zAfter)
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile, zFile}, goReads(srcFile),
@@ -167,7 +172,7 @@ func TestOrderExemptOC74(t *testing.T) {
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_the_prompt_states_exempt_as_a_fact", func(t *testing.T) {
-		files := []string{"deploy/fanin.json"}
+		files := []string{faninJSON}
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(parentsArgv, ownCommit)
@@ -229,11 +234,11 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 	}{
 		{"adds", movedA, append(slicesClone(yAfter), "\tlog()"), "internal/x/y.go adds a line that was not removed"},
 		{"drops", append(slicesClone(movedA), "func C() {}"), yAfter,
-			"internal/x/x.go removes a line that was not added"},
-		{"changes", movedA, []string{"package x", "func A() int {", "\treturn 2", "}"},
-			"internal/x/x.go removes a line that was not added"},
-		{"renames_an_identifier", movedA, []string{"package x", "func AA() int {", "\treturn 1", "}"},
-			"internal/x/x.go removes a line that was not added"},
+			xRemoves},
+		{"changes", movedA, []string{pkgLine, funcA, "\treturn 2", "}"},
+			xRemoves},
+		{"renames_an_identifier", movedA, []string{pkgLine, "func AA() int {", returnOne, "}"},
+			xRemoves},
 	} {
 		t.Run("OC-75_a_pure_move_that_"+tt.name+"_one_line_is_broken_and_names_the_file", func(t *testing.T) {
 			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
@@ -257,7 +262,7 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		"--- \"a/internal/x/\\tx.go\"\n+++ \"b/internal/x/\\tx.go\"\n@@ -1 +1 @@\n-a\n+b\n"
 	for _, tt := range []struct{ name, reason string }{{"pure_move", reasonMove}, {"config_only", reasonConfig}} {
 		t.Run("OC-75_a_quoted_path_is_no_"+tt.name, func(t *testing.T) {
-			facts, err := exemptFacts(t, newForge(nil), []string{"deploy/fanin.json"}, nil,
+			facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil,
 				trailerOf("Test-First: none ("+tt.reason+")"), diffReads(quoted)...)
 			wantBrokenFact(t, facts, err, "says "+tt.reason+", but a file with a quoted path changes")
 		})
@@ -268,9 +273,9 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		wantBrokenFact(t, facts, err, `internal/x/y.go adds a line that was not removed: "package x"`)
 	})
 	t.Run("OC-75_a_config_only_PR_with_a_test_file_is_not_exempt", func(t *testing.T) {
-		diff := fileDiff("deploy/fanin.json", "deploy/fanin.json", nil, []string{"{}"}) +
-			fileDiff(testFile, testFile, nil, []string{"package x"})
-		facts, err := exemptFacts(t, newForge(nil), []string{"deploy/fanin.json"}, nil,
+		diff := fileDiff(faninJSON, faninJSON, nil, []string{"{}"}) +
+			fileDiff(testFile, testFile, nil, []string{pkgLine})
+		facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil,
 			trailerOf("Test-First: none (config only)"), diffReads(diff)...)
 		wantBrokenFact(t, facts, err, "says config only, but test file internal/x/x_test.go changes")
 	})
@@ -298,7 +303,7 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		{"an_upper_case_reason", "Test-First: none (Pure Move)", "Pure Move"},
 	} {
 		t.Run("OC-75_"+tt.name+"_is_broken", func(t *testing.T) {
-			facts, err := exemptFacts(t, newForge(nil), []string{"deploy/fanin.json"}, nil, trailerOf(tt.line))
+			facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil, trailerOf(tt.line))
 			wantBrokenFact(t, facts, err, `reason "`+tt.text+`" is not accepted; use pure move or config only, `+
 				"or commit the failing test first")
 		})
@@ -306,7 +311,7 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 	t.Run("OC-75_a_trailer_in_the_PR_body_only_is_broken", func(t *testing.T) {
 		f := newForge(nil)
 		f.pr.Body = "Test-First: none (config only)"
-		facts, err := exemptFacts(t, f, []string{"deploy/fanin.json"}, nil, trailerOf("no trailer here"))
+		facts, err := exemptFacts(t, f, []string{faninJSON}, nil, trailerOf("no trailer here"))
 		wantBrokenFact(t, facts, err, "no commit changes test files")
 		if strings.Contains(facts[0].Reason, "exempt") {
 			t.Errorf("reason %q claims an exemption", facts[0].Reason)
