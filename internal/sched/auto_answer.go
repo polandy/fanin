@@ -56,7 +56,7 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 			continue
 		}
 		log := s.logFor(p.Name, q.TaskID, q.RunID)
-		switch err := s.d.Owner.AutoAnswer(ctx, q.ID); {
+		switch err := s.answerWithinLimits(ctx, p.Name, q.ID); {
 		case errors.Is(err, owner.ErrAutoRefused):
 			s.autoRefused[q.ID] = true
 			log.InfoContext(ctx, "sched: question left to the owner", "question", q.ID, "err", err)
@@ -69,6 +69,15 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// answerWithinLimits offers question to the auto answer with the limits in effect for project.
+func (s *Scheduler) answerWithinLimits(ctx context.Context, project, question string) error {
+	a, _, err := s.d.Owner.Autonomy(ctx, project)
+	if err != nil {
+		return err
+	}
+	return s.d.Owner.AutoAnswer(ctx, question, a.Limits)
 }
 
 // autoPolicy reports whether fanin may answer q, a stuck question not yet refused, of project p; policies keeps what
@@ -105,18 +114,27 @@ func (s *Scheduler) holdUnreadable(ctx context.Context, project string, log *slo
 }
 
 // refuseAuto leaves the stuck question q, whose cause no retry can clear, to the owner and records auto_refused
-// once (SCENARIOS OA-25).
+// once, also across restarts (SCENARIOS OA-25).
 func (s *Scheduler) refuseAuto(ctx context.Context, p config.Project, q model.OwnerQuestion) error {
 	task, err := s.d.Store.Task(ctx, q.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
+	}
+	done, err := owner.Refused(ctx, s.d.Store, q.TaskID, q.ID)
+	if err != nil {
+		return fmt.Errorf("sched: record auto_refused for question %s: %w", q.ID, err)
+	}
+	if done {
+		s.autoRefused[q.ID] = true
+		return nil
 	}
 	// A stuck question names no paths, so no guard path can change its class.
 	class := owner.Classify(q, task, owner.ClassProject{}).Class
 	detail := fmt.Sprintf(owner.AutoRefusedDetail, q.TaskID, q.ID, "has a cause a retry cannot clear")
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventAutoRefused, Project: p.Name, TaskID: q.TaskID,
-			RunID: q.RunID, Detail: detail, Attrs: model.Attrs{model.AttrClass: string(class)}})
+			RunID: q.RunID, Detail: detail,
+			Attrs: model.Attrs{model.AttrClass: string(class), model.AttrQuestion: q.ID}})
 		return err
 	})
 	if err != nil {

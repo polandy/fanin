@@ -246,16 +246,17 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Given: an open question the auto answer must not take: a `transcript`, `dialog`, `tool` or `plan` question; a
   `stuck` question whose recommendation is not `resume` or `retry gate` (`release`, `cancel`, `mark done`,
   `keep ci hold`); a stuck question of a `failed` task whose cause is neither `worker` nor `transient`; a task with
-  a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task fanind already answered twice; or a question no retry
+  a label `release`, `high-impact`, `secrets`, `deletion` or `deploy` (a high priority alone refuses nothing); a task whose [limits on self-help](../spec/autopilot.md#per-task) are
+  reached (AU-8 to AU-10); or a question no retry
   can help (its cause is not `transient`: a spent run budget, a spawn failure, a branch identity block, a worktree in
   use, a history rewrite, a blocked worker; only a failed read a retry can clear is `transient`).
 - Then: the question stays open for the owner, no answer and no `auto_answered` event is recorded, and the
   scheduler does not offer it again; the refusal is logged and `auto_refused` is
-  recorded once with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
+  recorded once per question, also across a restart, with the autopilot class of the question (AU-2). The recommendation of a non-retryable question is `cancel`, never `resume` or `retry gate`, so a
   task is never run again with the same input; OA-54 names the two exceptions, which recommend `resume`. A routine retryable question in the same pass is still answered.
   Every `askOwner` site sets the flag (a table test over the sites asserts it).
 - Source: owner addition 2026-12-02, extended by the owner 2026-12-06. Test: `internal/owner/auto_test.go`,
-  `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
+  `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`, `internal/owner/limits_test.go`. Mark: CHANGES.
 
 **OA-26**
 - Given: a project whose stored policy is `ask`.
@@ -784,15 +785,16 @@ These scenarios cover how owner answers reach workers and what the owner session
 - Source: arch review E14, owner task fanin-853. Test: `internal/store/oafacts_test.go`. Mark: CHANGES (new).
 
 **OA-91**
-- Given: a task auto-answered `AutoAnswerLimit` times.
-- Then: `AutoAnswer` reads the count from the task's facts, not its events, and refuses the next question; an unreadable
-  facts row is an error, never a zero count.
+- Given: a task auto-answered before.
+- Then: `AutoAnswer` counts the limits from the task's `auto_answered` and `auto_resumed` events, so no counter can
+  drift (AU-7); the facts row keeps counting the auto answers.
 - Source: arch review E14, owner task fanin-853. Test: `internal/owner/autofacts_test.go`. Mark: CHANGES (new).
 
 **OA-93**
 - Given: the non-test files of `internal/sched`, `internal/owner` and `internal/arbiter`.
 - Then: none outside the shrinking `eventsReaders` list calls `Store.Events`; a file on the list that no longer calls
-  it fails too, so the list only shrinks. The API read routes may keep the call.
+  it fails too, so the list only shrinks. The API read routes may keep the call. The limits on self-help read three
+  event types by query (`Store.TaskEventsOfType`), since they are counted from events by design (AU-7).
 - Source: arch review E14, owner task fanin-853. Test: `internal/sched/eventsguard_test.go`. Mark: CHANGES (new).
 
 **OA-94**
