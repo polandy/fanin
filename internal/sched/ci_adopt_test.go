@@ -20,6 +20,8 @@ type fakeCIFixes struct {
 	fixes  map[int]bool
 	merged map[int]bool
 	err    error
+	// started gets a value as a Merged read begins and release, when set, holds that read until it is closed.
+	started, release chan struct{}
 }
 
 func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, _ []string) (bool, error) {
@@ -31,6 +33,12 @@ func (f *fakeCIFixes) FixesRed(_ context.Context, _ config.Project, pr int, _ []
 
 func (f *fakeCIFixes) Merged(_ context.Context, _ config.Project, pr int) (bool, error) {
 	offLoop("CIFixes.Merged")
+	if f.started != nil {
+		f.started <- struct{}{}
+	}
+	if f.release != nil {
+		<-f.release
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.merged[pr], f.err

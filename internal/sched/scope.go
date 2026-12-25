@@ -143,7 +143,7 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 	ref := "#" + strconv.Itoa(pr)
 	r, target, err := s.d.Gates.For(ctx, p, pr)
 	if err != nil {
-		return s.askOwnerErr(ctx, p, run, model.StopGate, err, GateErrorDetail+ref+": "+err.Error())
+		return s.repostFailed(ctx, p, run, ref, err, GateErrorDetail+ref+": "+err.Error())
 	}
 	log := s.logFor(p.Name, id, run.ID)
 	s.headStep(ctx, log, p, id, func(ctx context.Context) {
@@ -160,8 +160,12 @@ func (s *Scheduler) repostScope(ctx context.Context, p config.Project, id model.
 			if err == nil {
 				log.InfoContext(ctx, "sched: fanin scope posted again", "pr", pr, "head", head.HeadSHA, "state", state)
 				err = s.gateReposted(ctx, p, id, pr, withScope(head, state, s.d.Clock.Now()))
+				if err == nil && s.scopeOwed[id] {
+					delete(s.scopeOwed, id)
+					err = s.armRegate(ctx, p, id, s.d.Clock.Now())
+				}
 			} else {
-				err = s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s%s: %s not posted after the widening: %v",
+				err = s.repostFailed(ctx, p, run, ref, err, fmt.Sprintf("%s%s: %s not posted after the widening: %v",
 					GateErrorDetail, ref, scope.Context, err))
 			}
 			if err != nil {
