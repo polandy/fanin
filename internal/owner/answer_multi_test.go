@@ -90,3 +90,69 @@ func TestOA53SingleOpenQuestionNeedsNoID(t *testing.T) {
 		t.Errorf("task state %s, want running", got)
 	}
 }
+
+// askedAgain ends the run of the open question kind and asks a stuck question in its place; it returns the new ID.
+func (e *env) askedAgain(t *testing.T, kind model.QuestionKind) string {
+	t.Helper()
+	e.ask(t, kind, false)
+	var id string
+	if err := e.st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
+		if err := tx.SetRunState(ctx, runID, model.RunWorking, ""); err != nil {
+			return err
+		}
+		if err := tx.SetRunState(ctx, runID, model.RunTimedOut, "worker timeout"); err != nil {
+			return err
+		}
+		var err error
+		id, err = tx.AskQuestion(ctx, model.OwnerQuestion{Cause: model.StopOther, TaskID: taskID, RunID: runID,
+			Kind: model.QuestionStuck, AllowText: true, Question: "ship the cache now? (asked again)", Options: RunawayOptions()})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// An answer meant for a question that a timeout replaced runs no command (see SCENARIOS WD-40, OA-53).
+func TestWD40AnswerToAReplacedQuestion(t *testing.T) {
+	ctx := context.Background()
+	for _, raw := range []string{"1", "2", StuckCancel} {
+		t.Run("WD-40_unbound_"+raw+"_is_refused", func(t *testing.T) {
+			e := newEnv(t)
+			id := e.askedAgain(t, model.QuestionTool)
+			_, err := e.svc.Answer(ctx, taskID, raw, Ref{Revision: e.task(t, taskID).Revision})
+			if !errors.Is(err, ErrStaleAnswer) {
+				t.Fatalf("Answer = %v, want ErrStaleAnswer", err)
+			}
+			for _, want := range []string{"--question " + id, "--text", StuckCancel, StuckRedirect} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not say %q", err, want)
+				}
+			}
+			if q, err := e.st.Question(ctx, id); err != nil || !q.AnsweredAt.IsZero() || e.state(t) != model.TaskNeedsOwner {
+				t.Errorf("question = %+v %v, task %s; want both waiting", q, err, e.state(t))
+			}
+		})
+	}
+	t.Run("WD-40_a_named_number_runs_its_command", func(t *testing.T) {
+		e := newEnv(t)
+		id := e.askedAgain(t, model.QuestionTool)
+		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{QuestionID: id}); err != nil || e.state(t) != model.TaskCanceled {
+			t.Errorf("Answer = %v, task %s; want it canceled", err, e.state(t))
+		}
+	})
+	t.Run("WD-40_an_unbound_text_redirects", func(t *testing.T) {
+		e := newEnv(t)
+		e.askedAgain(t, model.QuestionTool)
+		if _, err := e.svc.AnswerText(ctx, taskID, "", "ship it", Ref{}); err != nil || e.state(t) != model.TaskQueued {
+			t.Errorf("AnswerText = %v, task %s; want it queued", err, e.state(t))
+		}
+	})
+	t.Run("WD-40_a_stuck_question_that_replaced_none_takes_a_bare_number", func(t *testing.T) {
+		e := newEnv(t)
+		e.parkRunaway(t)
+		if _, err := e.svc.Answer(ctx, taskID, "1", Ref{}); err != nil || e.state(t) != model.TaskCanceled {
+			t.Errorf("Answer = %v, task %s; want it canceled", err, e.state(t))
+		}
+	})
+}
