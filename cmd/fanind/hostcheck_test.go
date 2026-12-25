@@ -17,6 +17,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/sshexec"
+	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/sched"
 )
 
@@ -279,4 +280,73 @@ func TestLD12EveryListedHostIsWired(t *testing.T) {
 	if d := cmp.Diff(map[string][]string{"tunnel": both, "probe": both, "run files": both, "scheduler": both}, got); d != "" {
 		t.Errorf("hosts per part (-want +got):\n%s", d)
 	}
+}
+
+// see SCENARIOS LD-15 and LD-16: the running daemon hands probes to both keepers, runs their loops and gives the
+// scheduler what they know.
+func TestLD16TheDaemonWiresTheHostChecks(t *testing.T) {
+	cfg, err := config.Load(faninConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, r, l := slog.New(slog.DiscardHandler), newCheckRig(), newLoadRig(t, config.PlacementOff)
+	d := deps{getenv: func(string) string { return "" }, clock: r.clk, runner: testutil.NewRecordingRunner(t),
+		workers: func(config.Config, *slog.Logger) (runtime.WorkerRuntime, sched.Picker) {
+			return idleWorkers{}, idleWorkers{}
+		},
+		loops: newLoops(func(error) {}, log), loads: l.k, checks: r.c}
+	sd, err := schedDeps(cfg, nil, nil, log, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sd.HostPlatform == nil || sd.HostCheck == nil || sd.HostChanged == nil {
+		t.Fatalf("HostPlatform, HostCheck, HostChanged set = %v, %v, %v; want all", sd.HostPlatform != nil,
+			sd.HostCheck != nil, sd.HostChanged != nil)
+	}
+	r.set(model.HostUp)
+	healthDeps(l.st, log, d).Loaded(t.Context(), loadHost, reading(idle), true)
+	if os, arch := sd.HostPlatform(loadHost); os != "darwin" || arch != "arm64" {
+		t.Errorf("platform of %s = %q/%q, want that of the probe", loadHost, os, arch)
+	}
+	select {
+	case <-sd.HostChanged:
+	default:
+		t.Error("the first platform does not wake the scheduler")
+	}
+	if len(r.c.wakes[loadHost]) != 1 {
+		t.Error("the probe asks for no check")
+	}
+	far, _ := r.live.Current().Project(loadRemote)
+	if got := sd.HostCheck(far, loadHost); got.State != sched.HostCheckUnknown {
+		t.Errorf("check before the loops run = %+v, want unknown", got)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	checked, read := make(chan string), make(chan struct{})
+	r.c.stepped = func(host string) {
+		select {
+		case checked <- host:
+		case <-ctx.Done():
+		}
+	}
+	l.k.stepped = func() {
+		select {
+		case read <- struct{}{}:
+		case <-ctx.Done():
+		}
+	}
+	stop := startHostLoops(ctx, d)
+	<-read
+	for seen := map[string]bool{}; !seen[loadHost] || !seen[config.HostLocal]; {
+		seen[<-checked] = true
+	}
+	if got := sd.HostCheck(far, loadHost); got.State != sched.HostCheckPassed {
+		t.Errorf("check of %s = %+v, want passed", loadHost, got)
+	}
+	select {
+	case <-sd.HostChanged:
+	default:
+		t.Error("a new result does not wake the scheduler")
+	}
+	cancel()
+	stop()
 }

@@ -447,7 +447,7 @@ func TestLD17NoHostAllowedKeepsTheTaskQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := model.HostWait{Short: "host far: " + errNoMirror.Error() + "; host next: " + errNoMirror.Error(),
-		Text: "waits: host far: " + errNoMirror.Error() + ", host next: " + errNoMirror.Error() + "."}
+		Text: "waits: host far: " + errNoMirror.Error() + ", host next: " + errNoMirror.Error()}
 	if down["a1"] != want {
 		t.Errorf("why a1 waits = %+v, want %+v", down["a1"], want)
 	}

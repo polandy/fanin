@@ -292,7 +292,7 @@ func TestLD14AStartedTaskWaitsForItsHost(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	want := "waits: its worktree is on host next, which is unreachable. A started task never moves."
+	want := "waits: its worktree is on host next, which is unreachable. A started task never moves"
 	if w.Text != want || !w.NotUp {
 		t.Errorf("wait = %+v, want %q", w, want)
 	}
@@ -316,6 +316,34 @@ func TestLD14AHostThatCannotBeStoredGetsNoWorktree(t *testing.T) {
 	}
 }
 
+// TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons covers SCENARIOS LD-17: the hosts a kept task may not move to
+// are no reason.
+func TestLD17TheShortReasonOfAKeptTaskNamesOnlyRealReasons(t *testing.T) {
+	checks := &checkTable{of: map[string]HostCheck{hostFar: {State: HostCheckFailed, Detail: errCheckLine},
+		hostNext: {State: HostCheckPassed}}}
+	for _, c := range []struct {
+		name, want string
+		change     func(*config.Project)
+	}{
+		{"LD-17_a_label", "host far lacks docker", needsDocker},
+		{"LD-17_a_host_check", "host far fails the host_check: " + errCheckLine,
+			func(p *config.Project) { p.HostCheck = fitCheck }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := spreadHarness(t, []string{hostFar, hostNext}, bothUp(), c.change)
+			h.label(hostNext, needDocker)
+			h.hostCheck = checks.get
+			h.start()
+			h.onLoop(func(ctx context.Context) {
+				w, ok, err := h.s.hostWait(ctx, h.alpha(), model.Task{ID: "n1", Host: hostFar, Labels: []string{labelDocker}})
+				if err != nil || !ok || w.NotUp || w.Short != c.want {
+					t.Errorf("wait = %+v, %v, %v; want the short reason %q", w, ok, err, c.want)
+				}
+			})
+		})
+	}
+}
+
 func TestLD17HostWaitText(t *testing.T) {
 	full := func(host, words string) Candidate {
 		return Candidate{Host: host, Reason: PlaceReason{Kind: PlaceFull, Text: "host " + host + " is full (" + words + ")"}}
@@ -326,17 +354,17 @@ func TestLD17HostWaitText(t *testing.T) {
 		name, kept, want string
 		of               []Candidate
 	}{
-		{"LD-17_each_host_with_its_reason", "", "waits: host A is full (2 GiB memory left, limit 4 GiB), host B is unreachable.",
+		{"LD-17_each_host_with_its_reason", "", "waits: host A is full (2 GiB memory left, limit 4 GiB), host B is unreachable",
 			[]Candidate{full("A", "2 GiB memory left, limit 4 GiB"), down("B", model.HostUnreachable)}},
-		{"LD-17_a_kept_host", "A", "waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves.",
+		{"LD-17_a_kept_host", "A", "waits: its worktree is on host A, which is full (load 1.4 per core, limit 1.0). A started task never moves",
 			[]Candidate{full("A", "load 1.4 per core, limit 1.0"), {Host: "B", Reason: PlaceReason{Kind: PlaceKept, Text: "A"}}}},
-		{"LD-17_the_one_host_with_the_label", "", "waits: it needs docker, only host B has it, and host B is full (6 of 6 workers).",
+		{"LD-17_the_one_host_with_the_label", "", "waits: it needs docker, only host B has it, and host B is full (6 of 6 workers)",
 			[]Candidate{lacks, full("B", "6 of 6 workers")}},
-		{"LD-17_no_host_has_the_label", "", "waits: host A lacks docker.", []Candidate{lacks}},
+		{"LD-17_no_host_has_the_label", "", "waits: host A lacks docker", []Candidate{lacks}},
 		{"LD-17_a_down_tunnel_and_another_protocol", "",
-			"waits: host A has no working tunnel, host B runs a fanin build of another protocol.",
+			"waits: host A has no working tunnel, host B runs a fanin build of another protocol",
 			[]Candidate{down("A", model.HostTunnelDown), down("B", model.HostVersionMismatch)}},
-		{"LD-17_a_reason_without_a_text", "", "waits: host A " + string(PlaceNotBest) + ".",
+		{"LD-17_a_reason_without_a_text", "", "waits: host A " + string(PlaceNotBest),
 			[]Candidate{{Host: "A", Reason: PlaceReason{Kind: PlaceNotBest}}}},
 	} {
 		t.Run(c.name, func(t *testing.T) {

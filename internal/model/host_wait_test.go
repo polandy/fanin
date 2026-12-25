@@ -8,7 +8,7 @@ import (
 
 // see SCENARIOS LD-17: the kind says whether a host that is not up is a cause.
 func TestLD17HostSkip(t *testing.T) {
-	const text = "waits: host A is full (6 of 6 workers)."
+	const text = "waits: host A is full (6 of 6 workers)"
 	for want, w := range map[WaitKind]HostWait{
 		WaitHostFull: {Short: "host A is full", Text: text},
 		WaitHost:     {NotUp: true, Short: "host B unreachable", Text: text},
