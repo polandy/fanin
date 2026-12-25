@@ -193,9 +193,9 @@ func TestGH85GateFacts(t *testing.T) {
 }
 
 // see SCENARIOS MG-48
-// TestMG47SnapshotMergeLine: the stored line decides the places: the task with the turn is next through its catch-up
-// CI, the waiting ones follow by position whatever their phase start, a parked one has no place.
-func TestMG47SnapshotMergeLine(t *testing.T) {
+// TestMG48SnapshotMergeLine: the stored line decides the places: the task with the turn is next through its catch-up
+// CI, the waiting ones follow by position whatever their phase start, a parked one has no place, a green one neither.
+func TestMG48SnapshotMergeLine(t *testing.T) {
 	e := newEnv(t)
 	catchUp := greenRecord("c1", t0)
 	catchUp.Phase, catchUp.Reading.CI = model.GatePhaseCI, model.GateCIRunning
@@ -205,14 +205,17 @@ func TestMG47SnapshotMergeLine(t *testing.T) {
 	parked := greenRecord("c4", t0)
 	parked.Phase, parked.Reading.CI = model.GatePhaseCI, model.GateCIRunning
 	gatingTask(t, e, "g4", 14, parked)
+	gatingTask(t, e, "g5", 15, greenRecord("c5", t0.Add(-2*time.Minute)))
 	e.tx(t, func(ctx context.Context, tx *store.Tx) error {
-		for _, id := range []model.TaskID{"g4", "g1", "g2", "g3"} {
+		for _, id := range []model.TaskID{"g4", "g5", "g1", "g2", "g3"} {
 			if err := tx.EnterMergeLine(ctx, projAlpha, id); err != nil {
 				return err
 			}
 		}
-		if err := tx.ParkMergeTurn(ctx, "g4"); err != nil {
-			return err
+		for _, id := range []model.TaskID{"g4", "g5"} {
+			if err := tx.ParkMergeTurn(ctx, id); err != nil {
+				return err
+			}
 		}
 		return tx.TakeMergeTurn(ctx, "g1")
 	})
@@ -222,6 +225,7 @@ func TestMG47SnapshotMergeLine(t *testing.T) {
 		"g2": {State: string(model.GateTurnQueued), Position: 2, Ahead: "g1"},
 		"g3": {State: string(model.GateTurnQueued), Position: 3, Ahead: "g2"},
 		"g4": {State: string(model.GateTurnNone)},
+		"g5": {State: string(model.GateTurnNone)},
 	}
 	for id, w := range want {
 		if diff := cmp.Diff(w, gates[id].Turn); diff != "" {
@@ -246,8 +250,8 @@ var errTurns = errors.New("merge lines unreadable")
 func (failingTurns) MergeTurns(context.Context) ([]model.MergeTurn, error) { return nil, errTurns }
 
 // see SCENARIOS MG-48
-// TestMG47SnapshotMergeLineUnreadable: an unreadable merge line fails the snapshot, never a guessed place.
-func TestMG47SnapshotMergeLineUnreadable(t *testing.T) {
+// TestMG48SnapshotMergeLineUnreadable: an unreadable merge line fails the snapshot, never a guessed place.
+func TestMG48SnapshotMergeLineUnreadable(t *testing.T) {
 	e := newEnvConfig(t, func(c *Config) { c.Source = failingTurns{c.Source.(*store.Store)} })
 	if resp := e.do(t, http.MethodGet, "/api/v1/snapshot", ownerToken, nil); resp.StatusCode == http.StatusOK {
 		t.Errorf("MG-48: snapshot with an unreadable merge line = %d, want an error", resp.StatusCode)

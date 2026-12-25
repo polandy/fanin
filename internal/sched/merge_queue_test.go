@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -613,6 +614,27 @@ func TestMergeTurnFreed(t *testing.T) {
 		r.quiet()
 		r.wantUpdates(b, "#42@h42", "#43@h43")
 	})
+	t.Run("MG-46_a_hold_on_the_first_two_gives_the_third_the_turn_at_once", func(t *testing.T) {
+		r, b, runs := lineRig(t, 3, 1)
+		r.green(runs...)
+		r.wantUpdates(b, "#42@h42")
+		var hold string
+		r.tx(func(ctx context.Context, tx *store.Tx) (err error) {
+			hold, err = tx.SetHold(ctx, model.Hold{Project: projAlpha, Kind: model.HoldRelease, PR: 44, Reason: lineHold})
+			return err
+		})
+		r.quiet()
+		r.wantUpdates(b, "#42@h42", "#44@h44")
+		if got := r.events("a2", model.EventMergeHeld); len(got) != 0 {
+			t.Errorf("merge_held of a2 = %q, want none: its merge must not start before a3 gets the turn", got)
+		}
+		r.lift(hold)
+		r.wantUpdates(b, "#42@h42", "#44@h44")
+		r.ci("a3", 44, forge.CheckSuccess)
+		r.until(r.taskIn("a3", model.TaskDone))
+		r.wantUpdates(b, "#42@h42", "#44@h44", "#43@h43")
+		r.wantMerges(merged44)
+	})
 	t.Run("MG-46_a_hold_on_every_PR_keeps_the_turn_and_the_lift_starts_the_line_in_order", func(t *testing.T) {
 		r, b, runs := lineRig(t, 3, 0)
 		var hold string
@@ -774,6 +796,76 @@ func TestMergeLineDrain(t *testing.T) {
 	q.turnWake = epoch
 	if err := q.advanceTurns(t.Context()); err != nil || !q.turnWake.IsZero() {
 		t.Errorf("advanceTurns in a drain = %v, wake %v; want nil and no wake", err, q.turnWake)
+	}
+}
+
+// failLineRead makes the store fail the at-th read of the merge lines after arm; the rig restarts to take the hook.
+func (r *mergeRig) failLineRead(at int64) (arm func(), fired func() bool) {
+	r.t.Helper()
+	var left atomic.Int64
+	r.storeOpts = append(r.storeOpts, store.WithReadHook(func(query string) error {
+		if strings.Contains(query, "FROM merge_turns ORDER BY") && left.Add(-1) == 0 {
+			return errStoreFault
+		}
+		return nil
+	}))
+	r.restart()
+	return func() { left.Store(at) }, func() bool { return left.Load() <= 0 }
+}
+
+// see SCENARIOS MG-46: a merge that fails around taking the turn starts again without a restart or a lifted hold.
+func TestMergeTurnFailedStart(t *testing.T) {
+	// passes gives the turn of a1 up and advances the line in one loop step, which must fail.
+	passes := func(r *mergeRig, before, after func(context.Context) error) {
+		r.t.Helper()
+		var err, setup error
+		r.onLoop(func(ctx context.Context) {
+			setup = errors.Join(r.s.parkTurn(ctx, "a1"), before(ctx))
+			err = r.s.advanceTurns(ctx)
+			setup = errors.Join(setup, after(ctx))
+		})
+		if setup != nil {
+			r.t.Fatal(setup)
+		}
+		if err == nil {
+			r.t.Fatal("advanceTurns = nil, want the injected fault")
+		}
+	}
+	merges := func(r *mergeRig, b *lineBase) {
+		r.t.Helper()
+		r.settled()
+		r.wantUpdates(b, "#42@h42", "#43@h43")
+		r.ci("a2", 43, forge.CheckSuccess)
+		r.until(r.taskIn("a2", model.TaskDone))
+		r.wantMerges(merged43)
+	}
+	none := func(context.Context) error { return nil }
+	for _, n := range []int{2, 3} {
+		// The reads are the advance, the entry and the config of the merge.
+		for at := int64(1); at <= 3; at++ {
+			t.Run(fmt.Sprintf("MG-46_line_read_%d_fails_with_%d_PRs", at, n), func(t *testing.T) {
+				r, b, runs := lineRig(t, n, 1)
+				r.green(runs...)
+				r.wantUpdates(b, "#42@h42")
+				arm, fired := r.failLineRead(at)
+				r.noBackground()
+				passes(r, func(context.Context) error { arm(); return nil }, none)
+				if !fired() {
+					t.Fatal("the fault did not fire")
+				}
+				merges(r, b)
+			})
+		}
+		t.Run(fmt.Sprintf("MG-46_the_lease_write_fails_with_%d_PRs", n), func(t *testing.T) {
+			r, b, runs := lineRig(t, n, 1)
+			r.green(runs...)
+			r.wantUpdates(b, "#42@h42")
+			passes(r, func(ctx context.Context) error {
+				return r.exec(ctx, `CREATE TRIGGER fault_lease BEFORE INSERT ON leases WHEN NEW.kind = 'merge'
+					BEGIN SELECT RAISE(ABORT, 'injected fault'); END`)
+			}, func(ctx context.Context) error { return r.exec(ctx, `DROP TRIGGER fault_lease`) })
+			merges(r, b)
+		})
 	}
 }
 
