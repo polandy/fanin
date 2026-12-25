@@ -25,8 +25,8 @@ const (
 
 var (
 	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + headRef}
-	tfBranchArg = []string{gitProgram, "-C", testTree, "rev-parse", "--abbrev-ref", headRef}
-	tfPushedArg = []string{gitProgram, "-C", testTree, "rev-parse", "--verify", "--quiet", "origin/" + tfBranch}
+	tfBranchArg = []string{gitProgram, "-C", testTree, gitRevParse, "--abbrev-ref", headRef}
+	tfPushedArg = []string{gitProgram, "-C", testTree, gitRevParse, "--verify", "--quiet", "origin/" + tfBranch}
 )
 
 func tfCommits(commits ...[]string) testutil.Reply {
