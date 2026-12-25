@@ -288,23 +288,28 @@ func (r *Reviewer) moveFailure(ctx context.Context, dir, base, head string, file
 		return why, nil
 	}
 	p := newMoveProof()
-	for _, f := range files {
-		if f.kind() != kindSource {
+	for i, f := range files {
+		kept := f.oldPath != "" && f.newPath != ""
+		renamed := kept && f.oldPath != f.newPath && path.Ext(f.newPath) == goExt
+		if f.kind() == kindOther || f.kind() == kindTest && !renamed {
 			continue
 		}
 		for _, s := range []struct {
-			rev, file string
-			lines     []diffLine
-			added     bool
-		}{{base, f.oldPath, f.removed, false}, {head, f.newPath, f.added, true}} {
-			if len(s.lines) == 0 {
+			rev   string
+			side  sideOf
+			lines []diffLine
+		}{
+			{base, sideOf{file: f.oldPath, id: i, kept: kept}, f.removed},
+			{head, sideOf{file: f.newPath, from: f.oldPath, id: i, added: true, kept: kept, renamed: renamed}, f.added},
+		} {
+			if len(s.lines) == 0 && !s.side.renamed {
 				continue
 			}
-			src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.file)
+			src, err := r.gitOut(ctx, dir, "cat-file", "blob", s.rev+":"+s.side.file)
 			if err != nil {
-				return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.file, short(s.rev), err)
+				return "", fmt.Errorf("review: %s at %s for the pure move: %w", s.side.file, short(s.rev), err)
 			}
-			if why := p.side(s.file, src, s.lines, s.added, f.oldPath != "" && f.newPath != ""); why != "" {
+			if why := p.side(s.side, src, s.lines); why != "" {
 				return why, nil
 			}
 		}

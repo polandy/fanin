@@ -220,7 +220,10 @@ The prompt keeps what fanind read itself apart from what the worker says:
     - Outside Go a source file may only be renamed: any changed line fails with `<file> changes lines, and outside
       Go a pure move is a rename without a content change` (a reordered script line or a re-indented YAML line is
       behaviour).
-    - A changed `.go` file is parsed at the merge base and at the head (`go/parser`; one that does not parse fails).
+    - The proof holds only when all rules below hold; what the parser cannot decide is refused. A changed or renamed
+      `.go` file is parsed at the merge base and at the head (`go/parser`; one that does not parse fails); line
+      numbers are physical (`PositionFor(pos, false)`), and a file with a `//line` or `/*line` directive fails
+      (`<file> has a //line directive`).
       Its units are the package clause, the import declarations, every other top-level declaration with its doc
       comment, and every comment outside those declarations (a cgo preamble above `import "C"` or inside an import
       group, a `//go:build` or `//go:debug` line): comments are code. Each changed line, blank or not, belongs to a
@@ -229,13 +232,22 @@ The prompt keeps what fanind read itself apart from what the worker says:
       that exists on both sides no line above the package clause may change (`<file> changes "<line>" above its
       package clause, which sets its build and directives`); a whole file that moves keeps them. A declaration or
       comment unit that is changed at all must be changed whole, blank lines included, else `<file> changes part of
-      "<first line>"` (a statement moved inside a function, a blank line added inside a raw string). `func init` may
-      not move (its run order is behaviour). The removed declarations and comment units must equal the added ones as
+      "<first line>"` (a statement moved inside a function, a blank line added inside a raw string). Initialisation
+      order is behaviour: `func init` and a package `var` whose initialiser is no constant expression (literals,
+      parentheses and operators only; a call, a name or a composite literal is not) may change neither its file, its
+      file name nor its order: changing one fails with `<file> moves "<first line>", whose initialisation order is
+      behaviour`, and a renamed `.go` file, also a 100% rename and a test file, is read at the head and fails with
+      `<old> is renamed to <new> and holds "<first line>", ...` when it holds one. The removed declarations and comment units must equal the added ones as
       a multiset of exact texts (every line as it is, white space included, so a raw string keeps its bytes) within
       one group: the directory, the `_GOOS`/`_GOARCH` name suffix and the `//go:build` lines of the file; a unit
       moved to another package or build, or changed in place (a changed preamble), fails with `<file> removes
       "<first line>", which is not added unchanged in the same package and build` (or `adds ..., which was not
       removed ...`). An identifier rename, a changed signature or one extra line fails it.
+    - An import moves only with the code that uses it. A kept file that removes an import and adds another fails
+      (`<file> replaces the import "crypto/rand" by "example.com/m/weak"`), whatever the package names. The
+      declarations a package gains come out of one file only (`<dir> moves declarations out of more than one
+      file: ...`), and every file that adds a unit or an import holds at the head only imports, alias and path, that
+      this source file imported at the merge base (`<file> imports "os", which no file its code moves from imports`).
     - Imports: a dot import in a changed file fails. A blank import on a changed line counts per group and must be
       removed as often as added (`<dir> adds or removes the blank import "<path>"`). Every named import of every
       changed side must give its name one path across the PR (`<file> imports "math/rand" in place of

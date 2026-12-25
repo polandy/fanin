@@ -619,7 +619,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-74**
 - Given: a PR whose test-first order is broken and one of whose non-merge commits carries the line
   `Test-First: none (pure move)` or `Test-First: none (config only)` in its message: a function moved to another file
-  whole, with its tests unchanged or only renamed, a file split in two, a whole file with its cgo preamble and
+  whole, with its tests unchanged or only renamed, a file split in two, a package var with a constant initialiser
+  moved to another file, a whole file with its cgo preamble and
   `//go:build` and `//go:debug` lines moved to another file of its package and build, a declaration reordered in its file, a blank
   import moved into an import group, a file renamed to another directory or name with the same build, or a change
   of config files only (also one with a space in its path).
@@ -636,7 +637,10 @@ These scenarios cover sandboxed opencode workers and the PR review.
   one line or renames an identifier, moves a statement inside a function, a `//go:build` line, a declaration to
   another package or build or `func init`, changes a cgo preamble (above `import "C"` or in an import group), adds,
   removes or changes a `//go:debug` or `//go:build` line above the package clause, adds a blank line or trailing white
-  space inside a raw string, changes a line of a non-Go source file (a script line moved above a check, a
+  space inside a raw string, swaps package vars with initialisers, renames a file that holds `func init` or such a
+  var, replaces an import by a package of another path, changes a file with a `//line` directive, moves a
+  declaration into a file with an import its source lacks or out of two files into one, changes a line of a non-Go
+  source file (a script line moved above a check, a
   re-indented YAML line), puts code on the line of an import, swaps import aliases in a file or import paths between
   files, renames a workflow out of its directory, a guard file or a numbered migration, edits a test file, changes a
   file's mode, renames a source or test file to
