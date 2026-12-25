@@ -889,7 +889,8 @@ Each project's `budgets.state` bounds how long an open task may sit in one phase
 answer (2 minutes), a PR whose review does not start (10 minutes), started CI checks without progress (2 hours), CI
 runs that all wait for a runner (8 hours), a queued task behind a stuck `after` task, a stuck open PR or the parked
 ceiling (24 hours; a wait whose blocker moves never counts, a wait that nothing blocks any more counts from when a
-task last ended, merged or parked, and the question names the stuck task). Past the budget fanind writes one
+task last ended, merged or parked, or a started one was queued again or put back to backlog, and the question names
+the stuck task). Past the budget fanind writes one
 `budget_exceeded` event, counts `fanin_state_budget_exceeded_total{phase}` and asks you once: a `budget` question
 whose recommended option names what to check or run. It never recommends a resume, since nothing about the task
 changed; answering only acknowledges it. A task that waits on you and is not retryable gets one reminder note after 24

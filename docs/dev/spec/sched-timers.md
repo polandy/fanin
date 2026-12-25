@@ -138,10 +138,11 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   Without a blocker the clock runs, from the newest moment another task of the project may have stopped blocking: the
   `state_since` of one that is `post_merge`, `failed`, `done`, `canceled`, `needs_owner` or `paused` (with or without an
   open PR: a serial holder without one is dropped once its run ended) or whose PR is otherwise parked (held, or queued
-  on its reserved numbers, CH-76), or the creation of an active hold. It does not ask which of them blocked, so the rule
-  holds under every `serial_parallel` mode and the active limit. For a `predecessor` wait whose `after` tasks are all
-  done it is the newest `state_since` of those. So a waiter that was silent for long is not asked about the moment its
-  blocker merges or parks, and it is asked a full budget later when it still waits.
+  on its reserved numbers, CH-76), of a started task (one with a run) that is `queued` again or put back to `backlog`,
+  with or without a PR (a task that never ran does not count), or the creation of an active hold. It does not ask which
+  of them blocked, so the rule holds under every `serial_parallel` mode and the active limit. For a `predecessor` wait
+  whose `after` tasks are all done it is the newest `state_since` of those. So a waiter that was silent for long is not
+  asked about the moment its blocker merges or parks, and it is asked a full budget later when it still waits.
 
   A chain that cannot be read, and a cycle or an over-long chain of `superseded_by` links, is an error of the pass,
   never "live" and never a question. A cycle or over-long chain fails the pass only after every other task's budget

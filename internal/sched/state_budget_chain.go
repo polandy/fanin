@@ -80,8 +80,11 @@ func (s *Scheduler) activeHolder(ctx context.Context, p config.Project, t model.
 var releasingStates = []model.TaskState{model.TaskPostMerge, model.TaskFailed, model.TaskDone, model.TaskCanceled,
 	model.TaskPaused, model.TaskNeedsOwner}
 
+// idleStates are the states a started task may wait in without holding a PR; one that never ran blocked nothing.
+var idleStates = []model.TaskState{model.TaskQueued, model.TaskBacklog}
+
 // holderLeft is the end of an active_pr wait nothing blocks: since is when another task last ended, merged or parked,
-// or an active hold was set.
+// a started one was queued again or put back, or an active hold was set.
 func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Task,
 	held []model.OpenPR) (waitEnd, error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
@@ -93,18 +96,45 @@ func (s *Scheduler) holderLeft(ctx context.Context, p config.Project, t model.Ta
 		return waitEnd{}, fmt.Errorf("sched: read the holds for the state budget of %s: %w", t.ID, err)
 	}
 	var end waitEnd
+	var idle []model.Task
 	for _, o := range tasks {
 		parked := slices.ContainsFunc(held, func(h model.OpenPR) bool {
 			return h.Task == o.ID && h.Class == model.ClassParked
 		})
-		if o.ID != t.ID && (parked || slices.Contains(releasingStates, o.State)) {
+		switch {
+		case o.ID == t.ID:
+		case parked || slices.Contains(releasingStates, o.State):
 			end.since = later(end.since, stateSince(o))
+		case slices.Contains(idleStates, o.State):
+			idle = append(idle, o)
 		}
+	}
+	if end.since, err = s.startedSince(ctx, idle, end.since); err != nil {
+		return waitEnd{}, fmt.Errorf("sched: read what %s waited on for its state budget: %w", t.ID, err)
 	}
 	for _, h := range holds {
 		end.since = later(end.since, h.CreatedAt)
 	}
 	return end, nil
+}
+
+// startedSince is since, moved to the newest state change of a task of tasks that has a run.
+func (s *Scheduler) startedSince(ctx context.Context, tasks []model.Task, since time.Time) (time.Time, error) {
+	tasks = slices.DeleteFunc(tasks, func(t model.Task) bool { return !stateSince(t).After(since) })
+	ids := make([]model.TaskID, 0, len(tasks))
+	for _, t := range tasks {
+		ids = append(ids, t.ID)
+	}
+	runs, err := s.d.Store.RunsOf(ctx, ids)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("sched: read the runs of the waiting tasks: %w", err)
+	}
+	for _, t := range tasks {
+		if len(runs[t.ID]) > 0 {
+			since = later(since, stateSince(t))
+		}
+	}
+	return since, nil
 }
 
 // queuedAfter lists the queued tasks whose budget a change of id in project can start or stop: those that wait after
