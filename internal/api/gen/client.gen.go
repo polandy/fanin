@@ -85,19 +85,19 @@ func (e DeployMainCi) Valid() bool {
 
 // Defines values for FixLaneBlockedReason.
 const (
-	FixLaneBlockedReasonNoSlot          FixLaneBlockedReason = "no_slot"
-	FixLaneBlockedReasonStopHold        FixLaneBlockedReason = "stop_hold"
-	FixLaneBlockedReasonStoreUnreadable FixLaneBlockedReason = "store_unreadable"
+	NoSlot          FixLaneBlockedReason = "no_slot"
+	StopHold        FixLaneBlockedReason = "stop_hold"
+	StoreUnreadable FixLaneBlockedReason = "store_unreadable"
 )
 
 // Valid indicates whether the value is a known member of the FixLaneBlockedReason enum.
 func (e FixLaneBlockedReason) Valid() bool {
 	switch e {
-	case FixLaneBlockedReasonNoSlot:
+	case NoSlot:
 		return true
-	case FixLaneBlockedReasonStopHold:
+	case StopHold:
 		return true
-	case FixLaneBlockedReasonStoreUnreadable:
+	case StoreUnreadable:
 		return true
 	default:
 		return false
@@ -281,63 +281,6 @@ func (e GateTurnState) Valid() bool {
 	case GateTurnStateNone:
 		return true
 	case GateTurnStateQueued:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for WhyReasonCode.
-const (
-	WhyReasonCodeAfterTasks    WhyReasonCode = "after_tasks"
-	WhyReasonCodeGate          WhyReasonCode = "gate"
-	WhyReasonCodeHold          WhyReasonCode = "hold"
-	WhyReasonCodeHostFull      WhyReasonCode = "host_full"
-	WhyReasonCodeLease         WhyReasonCode = "lease"
-	WhyReasonCodeNoDriver      WhyReasonCode = "no_driver"
-	WhyReasonCodeNoSlot        WhyReasonCode = "no_slot"
-	WhyReasonCodeOwnerAction   WhyReasonCode = "owner_action"
-	WhyReasonCodeOwnerQuestion WhyReasonCode = "owner_question"
-	WhyReasonCodePrLimit       WhyReasonCode = "pr_limit"
-	WhyReasonCodeProjectPaused WhyReasonCode = "project_paused"
-	WhyReasonCodeReady         WhyReasonCode = "ready"
-	WhyReasonCodeTerminal      WhyReasonCode = "terminal"
-	WhyReasonCodeTimer         WhyReasonCode = "timer"
-	WhyReasonCodeWorkerRunning WhyReasonCode = "worker_running"
-)
-
-// Valid indicates whether the value is a known member of the WhyReasonCode enum.
-func (e WhyReasonCode) Valid() bool {
-	switch e {
-	case WhyReasonCodeAfterTasks:
-		return true
-	case WhyReasonCodeGate:
-		return true
-	case WhyReasonCodeHold:
-		return true
-	case WhyReasonCodeHostFull:
-		return true
-	case WhyReasonCodeLease:
-		return true
-	case WhyReasonCodeNoDriver:
-		return true
-	case WhyReasonCodeNoSlot:
-		return true
-	case WhyReasonCodeOwnerAction:
-		return true
-	case WhyReasonCodeOwnerQuestion:
-		return true
-	case WhyReasonCodePrLimit:
-		return true
-	case WhyReasonCodeProjectPaused:
-		return true
-	case WhyReasonCodeReady:
-		return true
-	case WhyReasonCodeTerminal:
-		return true
-	case WhyReasonCodeTimer:
-		return true
-	case WhyReasonCodeWorkerRunning:
 		return true
 	default:
 		return false
@@ -2959,15 +2902,12 @@ type Why struct {
 	NextLook *time.Time `json:"next_look,omitempty"`
 
 	// ReasonCode The set may grow: show the sentence for a code you do not know.
-	ReasonCode WhyReasonCode `json:"reason_code"`
-	Sentence   string        `json:"sentence"`
+	ReasonCode string `json:"reason_code"`
+	Sentence   string `json:"sentence"`
 
 	// Since Since is when the reason began.
 	Since time.Time `json:"since"`
 }
-
-// WhyReasonCode The set may grow: show the sentence for a code you do not know.
-type WhyReasonCode string
 
 // Worker Worker is one agent on a host. Kind is "managed" for a fanin worker and "owner" for an owner session.
 type Worker struct {
