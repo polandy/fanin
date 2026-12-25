@@ -95,10 +95,12 @@ func (h *harness) ownAsked(ids ...model.TaskID) {
 	})
 }
 
-// closeOwn closes the open questions of the tasks ids on the loop, the gap until the next reconcile asks again, then
-// lets a step run the ceiling pass.
+// closeOwn closes the open questions of the tasks ids on the loop once the first reconcile pass ran, then lets a step
+// run the ceiling pass.
 func (h *harness) closeOwn(ids ...model.TaskID) {
 	h.t.Helper()
+	// The first reconcile pass re-asks closed questions, so it must run before they are closed.
+	h.onLoopUntil(func() bool { return !h.s.reconcileAt.IsZero() })
 	h.unchecked.Store(true)
 	in := make([]string, len(ids))
 	for i, id := range ids {
