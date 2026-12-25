@@ -73,7 +73,7 @@ and then waits a little.
   every 3 min; they wait like any task while the host is at `max_workers` (start now passes that one), short of disk, below
   5 % memory or at memory pressure `critical`. A handover and a nudge to a running worker are never held.
 - Projects that wait for one host share its free slots: the fix lane first, then the projects with `rank: top`, then the
-  others, each by the task that waited longest that could start now (a fix task behind a busy fix lane does not count).
+  others, each by the task that waited longest that could start now (a fix task behind a busy fix lane, or one no host takes, does not count).
   A task of a normal project is told how many top-ranked tasks start before
   it.
 - When a host stays full for 30 min while a task waits for it, you get one note with the host, the measure and the

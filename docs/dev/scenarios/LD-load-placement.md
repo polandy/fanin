@@ -74,7 +74,10 @@ and LD-19. What the owner sees of the keeper's answer
   host A at `max_workers` or below the disk limit, none of the three starts.
 - With `enforce` and two allowed hosts, host A below the disk limit at load 0.1 and host B soft-full at load 1.2: an
   ordinary start is chosen for host A and waits, a priority or start now start is chosen for host B and passes.
-- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`; `internal/sched` `TestLD6PassesOfAFullHost`, `TestLD6TheSpreadAsksWithTheClass`; `cmd/fanind` `TestLD6TheChoiceTakesAHostThatAdmitsTheClass`. Mark: CHANGES (new).
+- A priority start goes to the admitting host of lowest charged load: host A soft-full at load 1.2 before host B
+  without a reading, which is chosen only when no admitting host has one. A priority start that waits for its picker
+  on host A holds A's pass, so the next priority start is chosen for host B.
+- Source: —. Test: `internal/hostload` `TestLD6PriorityPassesASoftFullHostOncePerSettlingTime`, `TestLD6AStartOnAHostWithRoomUsesNoPass`, `TestLD6NothingPassesAHardLimit`, `TestLD6AMissingInputHidesNoHardLimit`, `TestLD6TheVerdictNamesTheMeasuresInOrder`, `TestLD6StartNowSharesTheOnePass`, `TestLD6AnUnknownClassIsHeldLikeAnOrdinaryOne`; `internal/sched` `TestLD6PassesOfAFullHost`, `TestLD6TheSpreadAsksWithTheClass`; `internal/hostload` `TestLD6TheChoiceOfAPassRanksByLoad`; `cmd/fanind` `TestLD6TheChoiceTakesAHostThatAdmitsTheClass`, `TestLD6AWaitingPickHoldsItsPass`. Mark: CHANGES (new).
 
 **LD-7**
 - Given: `enforce`, host A full, a live task there.
@@ -235,7 +238,8 @@ The order in which projects that wait for one host are served ([`spec/placement.
   many tasks of top-ranked projects start before it.
 - A project offers only a task its fill can start now: with its fix lane busy, a queued fix task of a normal project
   does not put that project in the fix-lane tier, so a top-ranked task takes the free slot before its ordinary task.
-- Source: —. Test: `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD2TheWaitSaysWhy`, `TestLD18AnOfferIsATaskTheFillCanStart`; `cmd/fanind` `TestLD18TheWaitCountsTheTopTasksAhead`; `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
+  The same holds for a fix task no host takes (a label no host has).
+- Source: —. Test: `internal/sched` `TestLD4AnIdleHostServesTheWaitersInOrder`, `TestLD2TheWaitSaysWhy`, `TestLD18AnOfferIsATaskTheFillCanStart`, `TestLD18AFixTaskWithoutAHostIsNoOffer`; `cmd/fanind` `TestLD18TheWaitCountsTheTopTasksAhead`; `internal/hostload` `TestLD18LD19OrderOfOffers`; `internal/config` `TestLD18ProjectRank`,
   `TestLD18RankIsLive`. Mark: CHANGES (new).
 
 **LD-19**

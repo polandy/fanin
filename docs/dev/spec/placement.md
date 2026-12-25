@@ -229,7 +229,9 @@ Among the allowed hosts of a new task:
 - With `observe` or `enforce` the keeper chooses (`hostLoads.Choose`): among the hosts with room the lowest charged
   load per core, within 0.1 of it the fewest live workers, then the order of the list. When none has room, the same
   order among the hosts that admit the start by its [class](#classes) (a fix-lane, `high` or start now task passes a
-  soft-full host), then among all hosts with a reading; with `observe` the start proceeds and is recorded as
+  soft-full host), by charged load per core, one without a reading only when no admitting host has one; then among all
+  hosts with a reading. A start that waits for its picker is charged with the pass its class would use, as in
+  [the hold](#the-hold); with `observe` the start proceeds and is recorded as
   `would_hold`, with `enforce` the chosen host [holds](#the-hold) it. A host without a reading is chosen only when no
   host has one.
 - With `off`, or when no host has a reading, the live workers decide: workers divided by the host's cores when the
@@ -283,7 +285,7 @@ project whose ready tasks all wait like this raises no stalled-loop question (WD
 - **Order.** While the load can hold (`LoadWatch.Holds`), dispatch gives one start at a time to the project whose offer
   comes first by [the order of the waiters](#order-of-the-waiters) (`internal/sched/dispatch_offer.go`). Each project
   offers, of the ready tasks its fill could start now (not backing off, admitted by the PR limits, its fix lane free, no
-  hold keeping it back), the fix-lane one, else the first of its own pick order, and its fill tries that task first; the rest of
+  hold keeping it back, a host to start on), the fix-lane one, else the first of its own pick order, and its fill tries that task first; the rest of
   its pick order is unchanged. A project that starts nothing in its turn is not asked again in that pass, so a normal
   project takes the slot no top-ranked task can use (none ready, `max_parallel`, an active PR, a quota wait). The
   project of an offer that cannot be read is held as a failed step.

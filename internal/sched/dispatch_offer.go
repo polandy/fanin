@@ -166,7 +166,7 @@ func (s *Admission) offerOf(ctx context.Context, p config.Project) (hostload.Wai
 }
 
 // startsNow is whether nextTask would start a ready task now: not backing off, admitted by the PR limits, its fix
-// lane free and no hold keeping it back.
+// lane free, no hold keeping it back and a host to start on.
 func (s *Admission) startsNow(ctx context.Context, p config.Project, open []model.OpenPR,
 	fixes map[model.TaskID]bool) (func(context.Context, model.Task) (bool, error), error) {
 	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
@@ -186,7 +186,6 @@ func (s *Admission) startsNow(ctx context.Context, p config.Project, open []mode
 				return false, err
 			}
 		}
-		held, err := s.heldBack(ctx, p, t, s.dispatchHold)
-		return !held && err == nil, err
+		return s.startableTask(ctx, p, t, s.dispatchHold)
 	}, nil
 }

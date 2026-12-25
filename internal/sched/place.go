@@ -96,10 +96,10 @@ type LoadWatch interface {
 		picking []hostload.Class) (Placement, error)
 	// Holds reports whether an answer can lose its host to the load (placement.load enforce).
 	Holds() bool
-	// Choose is which of hosts, those a new task may start on, takes a start of class by its load; picking counts the
-	// starts per host that still wait for their picker. An empty host leaves the choice to the caller: no load is read,
+	// Choose is which of hosts, those a new task may start on, takes a start of class by its load; picking holds the
+	// classes of the starts per host that still wait for their picker. An empty host leaves the choice to the caller: no load is read,
 	// or no host has a reading.
-	Choose(ctx context.Context, hosts []string, picking map[string]int, class hostload.Class) (LoadChoice, error)
+	Choose(ctx context.Context, hosts []string, picking map[string][]hostload.Class, class hostload.Class) (LoadChoice, error)
 	// Started is Placer.Started.
 	Started(host string, run model.RunID, at time.Time)
 }

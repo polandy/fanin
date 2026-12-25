@@ -66,14 +66,15 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 
 // choose is which of the allowed hosts takes a new task of class: by load where one is read, else by the live workers.
 func (sp spread) choose(ctx context.Context, allowed []string, class hostload.Class) (LoadChoice, error) {
-	picking := map[string]int{}
-	for _, r := range sp.s.picking {
-		if r.host != "" {
+	picking, classes := map[string]int{}, map[string][]hostload.Class{}
+	for _, id := range slices.Sorted(maps.Keys(sp.s.picking)) {
+		if r := sp.s.picking[id]; r.host != "" {
 			picking[r.host]++
+			classes[r.host] = append(classes[r.host], r.class)
 		}
 	}
 	if sp.s.d.Loads != nil {
-		c, err := sp.s.d.Loads.Choose(ctx, allowed, picking, class)
+		c, err := sp.s.d.Loads.Choose(ctx, allowed, classes, class)
 		if err != nil || c.Host != "" {
 			return c, err
 		}
