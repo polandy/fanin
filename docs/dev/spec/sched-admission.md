@@ -100,17 +100,45 @@ never a hold. The picker tries tasks in the usual order and skips a refused one,
 of a free lane starts and a waiting task of one lane never blocks the other. The fix lane keeps its own slots
 (CH-19): a fix-lane task neither waits on a lane nor holds one. A plan task passes as in CH-58; a resumed
 holder waits for its lane (CH-77, below). Scope widening keeps its plain rule (SC-4, SC-14); `RefusedSerialHolder` (CH-62) stays a rule of `disjoint` and `optimistic`.
-A lane holder that waits on the owner is parked and frees its lane (CH-77): in a lanes project a holder in state
-`needs_owner` or `paused` whose newest gate verdict is not green holds no lane, so the next queued task of that lane
-starts while the owner has not answered. So does a `needs_owner` holder whose merge fanind gave up, whatever its
-verdict: the `task_state` of that question carries the attr `merge_given_up` (`model.AttrMergeGivenUp`, set as the
-[merge](sched-merge.md) says), and no reader matches the detail text. A paused holder frees it only when the owner alone unparks it
-(`model.UnparkOwner`) and the pause's cause is not `transient` (attr `stop_cause` of its newest `task_state`); a pause that waits
-on a fix or a hold keeps the lane. This holds while at most `max_parked_prs` holders wait on the owner (the count is
-the parked PRs only the owner unparks, as for the ceiling); one more and every such holder keeps its lane against new
-starts. Any other holder whose gate is green, such as one that waits for the owner's go, is about to merge and keeps
-its lane, and so does any other parked holder
-(failed, a hold, a fix, a reserve wait). The parked task's branch and PR are not touched.
+A lane holder that waits on the owner frees its lane (CH-77) and keeps only its files (CH-107 to CH-110, below).
+
+#### Whoever waits for the owner holds only its own files (CH-106 to CH-110)
+
+In a project with `serial_parallel` (lanes, disjoint or optimistic), `model.AwaitsOwner` is the one rule for a holder
+whose next step is the owner's (CH-106):
+
+- `needs_owner`, whatever its newest gate verdict (a given-up merge is one of them);
+- `paused` on a cause only the owner clears (`model.UnparkOwner`, a `stop_cause` other than `transient`) with no green
+  newest verdict; a pause that waits on a fix or a hold is not one;
+- `gating` with a ready green verdict whose head an open `gated` question was asked for (`OwnerQuestion.Head`,
+  MG-34), which includes a guard loosening (MG-15), or with a red verdict of reason `guarded_path`. A gating task whose
+  CI, review or fix still runs (pending, red for another reason, ready but not asked yet, a go question for an older
+  head) and one behind a merge hold do not wait for the owner. An unreadable verdict is an error: the pass fails and
+  the holder keeps its place.
+
+Such a holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its fix
+lane slot (`holdsLane`); it counts against no limit but the cap below (CH-107). It keeps a reservation (CH-108): the
+files its PR changes, as the overlap cache of CH-41 reads them (`OpenPR.Files`, read off the loop and kept while the
+holder waits); before a read answered, its `allowed_paths`; a holder with neither reserves nothing, as CH-77 always
+freed it. A ready task whose `allowed_paths` may touch a reserved file (`limits.Overlap` against each file), and one
+without `allowed_paths`, waits behind the first such holder with `waits on <holder>: it waits for the owner and holds
+<file>` (`model.ReservedBy`, queue view short `reserved by <holder>`); every other task passes and is then judged by
+the lane, disjoint or optimistic rule against the holders that do not wait. `scope_shared_paths` reserve nothing.
+A moved file is reserved under each name the file list gives; the GitHub reader names it by its new name only
+(SC-55), so its old name is reserved only before the read answered, through the holder's `allowed_paths`, until a
+reader lists both names.
+
+At most `max_parked_prs` holders of a project wait this way (CH-109, `model.OwnerCapped`): at the cap no new ordinary
+task starts, a `high` one included, with `waits (<n> tasks wait for the owner, max_parked_prs is <m>: <tasks>)`;
+the fix lane, a plan task and a holder's continuation still pass. The owner gets one `parked` question that names the
+cap, the count and the waiting tasks, also when each of them has its own question; `askedCeiling` keeps it to one
+across passes and restarts, and it closes once the project is below the cap.
+
+When the owner answers, the task goes on as before (CH-110): a go merges the head it was given for, also while another
+task runs in its lane or the fix lane is full, since gating and merging take no lane and the gate's fix nudge returns
+on a return slot (CH-54). The lane invariant (FX-5, FX-6) sees no violation in that: the merging task is no queued
+occupant and waits on nothing. Everything here is read from the store, so a restart changes none of it. A project
+without `serial_parallel` keeps the rules above unchanged, its fix lane slots included.
 
 When the owner answers, the task is queued and holds its lane again, so no new task of the lane starts before it. It
 does not start beside another holder of its lane: it waits (`lane <name> busy`) and is the next one started there
@@ -120,9 +148,9 @@ to go on. An answer that only reads the gate of the open PR again starts no work
 
 A strictly serial project (`serial: true` without lanes) never parks a holder this way. `model.AwaitsOwner` and
 `model.UnparkOf` are the one rule for the scheduler (`openPRsOf`) and the API snapshot (`markOwnerWaits`), so the
-board names a lane busy exactly when the scheduler holds it. An unreadable verdict or attribute is an error, never "green",
-"red" or "not given up": the scheduler's pass over the project fails, is logged and retried; the snapshot logs it and shows the lane
-busy.
+board names a lane busy exactly when the scheduler holds it. An unreadable verdict is an error, never "green" or
+"red": the scheduler's pass over the project fails, is logged and retried; the snapshot logs it and shows the lane
+busy. The snapshot has no PR file list, so its reservation line names the holder's `allowed_paths`.
 
 `config validate` refuses lanes that cannot run (CH-67): `lanes` without `serial_parallel: lanes` (an old list of
 lane names stays the retired key of LN-2), `serial_parallel: lanes` without `serial: true`, fewer than two lanes, a

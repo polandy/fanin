@@ -85,8 +85,8 @@ func readParkFacts(ctx context.Context, src Source, ids []model.TaskID, f *snapF
 	return nil
 }
 
-// markOwnerWaits sets the unpark trigger and AwaitsOwner of the parked holders of each lanes project in open, by the
-// scheduler's rule. A malformed verdict or attribute is logged and keeps the lane held (SCENARIOS CH-77).
+// markOwnerWaits sets the unpark trigger and AwaitsOwner of the holders of each serial_parallel project in open, by
+// the scheduler's rule. A malformed verdict is logged and keeps the holder's place (SCENARIOS CH-77, CH-106).
 func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[string][]model.OpenPR,
 	info []wire.ProjectInfo) {
 	tasks := map[model.TaskID]model.Task{}
@@ -95,25 +95,29 @@ func (s *Server) markOwnerWaits(ctx context.Context, f snapFacts, open map[strin
 	}
 	undriven := undrivenIDs(f)
 	for _, p := range info {
-		if !p.Serial || p.SerialParallel != wire.SerialParallelLanes {
+		if !p.Serial || p.SerialParallel == "" {
 			continue
 		}
 		for i, o := range open[p.Name] {
 			t := tasks[o.Task]
-			if !model.OwnerWaitState(t.State) {
+			if !model.OwnerWaitState(t.State) || t.State == model.TaskGating &&
+				(undriven[t.ID] || mergeHeld(f.holds, p.Name, t.ID, o.PR)) {
 				continue
 			}
-			unpark := model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
-			awaits, err := model.AwaitsOwner(model.OwnerWait{State: t.State, Unpark: unpark,
-				LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]})
-			if err != nil {
-				unread := f.verdicts[t.ID]
-				if errors.Is(err, model.ErrInvalidAttrs) {
-					unread = f.states[t.ID]
-				}
-				s.logUnparsed(ctx, unread, err)
+			w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]}
+			if t.State != model.TaskGating {
+				w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
 			}
-			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = unpark, awaits
+			if i := slices.IndexFunc(f.questions, func(q model.OwnerQuestion) bool {
+				return q.TaskID == t.ID && q.Kind == model.QuestionGated
+			}); i >= 0 {
+				w.GoAsked, w.GoHead = true, f.questions[i].Head
+			}
+			awaits, err := model.AwaitsOwner(w)
+			if err != nil {
+				s.logUnparsed(ctx, f.verdicts[t.ID], err)
+			}
+			open[p.Name][i].Unpark, open[p.Name][i].AwaitsOwner = w.Unpark, awaits
 		}
 	}
 }

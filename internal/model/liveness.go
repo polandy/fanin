@@ -79,6 +79,8 @@ type Skip struct {
 	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal (SCENARIOS CH-64).
 	Lane string
+	// Reserved is the file of Wait's reservation the task waits behind (SCENARIOS CH-108).
+	Reserved string
 }
 
 // LivenessInput is what Liveness reads about one project right after dispatch.
@@ -190,12 +192,12 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 	case !adm.Admit:
 		o := adm.Wait
 		class, live := ReasonSelf, o.Class == ClassActive && !deadRed(in, o)
-		if adm.Serial && o.Class != ClassActive {
+		if adm.Serial && (o.Class != ClassActive || adm.Reserved != "") {
 			class, live = ReasonOwner, in.Asked || stopped(in, o.Task)
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
 			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
-			Holders: adm.Holders, Optimistic: adm.Optimistic, Lane: adm.Lane,
+			Holders: adm.Holders, Optimistic: adm.Optimistic, Lane: adm.Lane, Reserved: adm.Reserved,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {

@@ -29,27 +29,17 @@ func laneAdmission(t Task, prs []OpenPR, limits Limits) Admission {
 }
 
 // laneKeeper reports whether a holder of prs keeps t's lane from it: one outside the fix lane in that lane, an
-// unknown lane being the default one (SCENARIOS CH-64, CH-69). A holder that waits on the owner with no green gate or
-// a given-up merge is parked and holds no lane while at most limits.Parked such holders exist. A t that holds a PR
-// itself is never kept by a queued or an owner-waiting one, so two resumed holders cannot wait on each other
-// (SCENARIOS CH-77).
+// unknown lane being the default one (SCENARIOS CH-64, CH-69). A holder that waits on the owner holds no lane; Admit
+// takes such holders out before a new task gets here (SCENARIOS CH-107). A t that holds a PR itself is never kept by a
+// queued or an owner-waiting one, so two resumed holders cannot wait on each other (SCENARIOS CH-77).
 func laneKeeper(t Task, prs []OpenPR, limits Limits) func(OpenPR) bool {
 	lane := limits.LaneOf(t.Lane)
 	resumed := slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID })
-	var parkable int
-	for _, o := range prs {
-		if o.AwaitsOwner && o.Class == ClassParked && o.Unpark == UnparkOwner {
-			parkable++
-		}
-	}
 	return func(o OpenPR) bool {
 		if o.FixLane || limits.LaneOf(o.Lane) != lane {
 			return false
 		}
-		if resumed {
-			return !t.continues(o) && !o.Queued && !o.AwaitsOwner
-		}
-		return !o.AwaitsOwner || parkable > limits.Parked
+		return !resumed || !t.continues(o) && !o.Queued && !o.AwaitsOwner
 	}
 }
 
@@ -67,38 +57,43 @@ func UnparkOf(mergeHeld, undriven bool, waits []string) Unpark {
 	return UnparkHold
 }
 
-// OwnerWait is what AwaitsOwner reads about a parked task; an event with Seq 0 is absent.
+// OwnerWait is what AwaitsOwner reads about a holder; an event with Seq 0 is absent.
 type OwnerWait struct {
 	State  TaskState
 	Unpark Unpark
 	// LastState is the task's newest task_state event and Verdict its newest gate_verdict event.
 	LastState, Verdict Event
+	// GoAsked marks an open gated question of the task and GoHead is the head it was asked for (SCENARIOS MG-34).
+	GoAsked bool
+	GoHead  string
 }
 
 // OwnerWaitState reports whether a task in state may wait on the owner by AwaitsOwner.
-func OwnerWaitState(state TaskState) bool { return state == TaskNeedsOwner || state == TaskPaused }
+func OwnerWaitState(state TaskState) bool {
+	return state == TaskNeedsOwner || state == TaskPaused || state == TaskGating
+}
 
-// AwaitsOwner reports whether a holder waits on the owner and frees its lane: it is needs_owner, or paused with a
-// cause that only the owner clears, and its newest gate verdict is not green; a needs_owner whose merge fanind gave up
-// frees it whatever the verdict. An unreadable verdict or attribute is an error (SCENARIOS CH-77).
+// AwaitsOwner reports whether a holder's next step is the owner's: it is needs_owner whatever its verdict, paused with
+// a cause only the owner clears and no green verdict, or gating with a ready verdict whose head an open gated question
+// asks about or a red guarded-path verdict. An unreadable verdict is an error (SCENARIOS CH-77, CH-106).
 func AwaitsOwner(w OwnerWait) (bool, error) {
-	if !OwnerWaitState(w.State) {
+	switch {
+	case w.State == TaskNeedsOwner:
+		return true, nil
+	case w.State == TaskPaused && (w.Unpark != UnparkOwner || TransientStop(w.LastState.Attrs)):
 		return false, nil
-	}
-	if w.State == TaskPaused && (w.Unpark != UnparkOwner || TransientStop(w.LastState.Attrs)) {
+	case !OwnerWaitState(w.State), w.State == TaskGating && w.Verdict.Seq == 0:
 		return false, nil
-	}
-	givenUp, marked := w.LastState.Attrs[AttrMergeGivenUp]
-	if marked && givenUp != AttrTrue {
-		return false, fmt.Errorf("model: read the newest task state: %w: key %q has value %q; use %q", ErrInvalidAttrs,
-			AttrMergeGivenUp, givenUp, AttrTrue)
-	}
-	if w.Verdict.Seq == 0 {
+	case w.Verdict.Seq == 0:
 		return true, nil
 	}
 	v, err := GateVerdictOf(w.Verdict)
 	if err != nil {
 		return false, fmt.Errorf("model: read the newest gate verdict: %w", err)
 	}
-	return v.State != VerdictGreen || marked && w.State == TaskNeedsOwner, nil
+	if w.State == TaskPaused {
+		return v.State != VerdictGreen, nil
+	}
+	return v.State == VerdictGreen && v.Ready && w.GoAsked && w.GoHead == v.Head ||
+		v.State == VerdictRed && v.Reason == ReasonGuardedPath, nil
 }

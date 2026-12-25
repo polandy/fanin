@@ -59,9 +59,13 @@ type OpenPR struct {
 	// Lane is the holder's lane and FixLane marks a fix-lane holder, which holds no lane (SCENARIOS CH-64).
 	Lane    string
 	FixLane bool
-	// AwaitsOwner marks a needs_owner or paused holder that only the owner moves on, with no green gate or a
-	// merge fanind gave up: a lanes project parks it and frees its lane (SCENARIOS CH-77).
+	// AwaitsOwner marks a holder whose next step is the owner's (model.AwaitsOwner): a serial_parallel project frees
+	// its lane or place and keeps only its reservation (SCENARIOS CH-77, CH-107).
 	AwaitsOwner bool
+	// Files are the files the holder's PR changes, set with FilesRead once a read answered; without it the
+	// reservation is Paths (SCENARIOS CH-108).
+	Files     []string
+	FilesRead bool
 	// StackOn is the task whose PR branch the holder's branch builds on; the two never wait on each other (CH-79).
 	StackOn TaskID
 	// Queued marks a holder that waits for its own next run, such as a resumed one.
@@ -165,6 +169,11 @@ type Limits struct {
 	DefaultLane string
 }
 
+// Parallel reports whether a serial project runs serial_parallel lanes, disjoint or optimistic.
+func (l Limits) Parallel() bool {
+	return l.Serial && (len(l.Lanes) > 0 || l.Disjoint || l.Optimistic)
+}
+
 // LaneOf returns lane when it is one of the limits' lanes, else the default lane.
 func (l Limits) LaneOf(lane string) string {
 	if slices.Contains(l.Lanes, lane) {
@@ -198,6 +207,12 @@ type Admission struct {
 	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal; Wait holds it (SCENARIOS CH-64).
 	Lane string
+	// Reserved is the first file of Wait's reservation that the task may touch; Wait waits on the owner
+	// (SCENARIOS CH-108).
+	Reserved string
+	// OwnerCap is a Ceiling of max_parked_prs (Cap) holders that wait on the owner, named in Parked (SCENARIOS CH-109).
+	OwnerCap bool
+	Cap      int
 }
 
 // LaneBusy is the waiting line of a task whose lane holder is busy (SCENARIOS CH-64).
@@ -205,9 +220,24 @@ func LaneBusy(holder TaskID, lane string) string {
 	return fmt.Sprintf("waits on %s: lane %s busy", holder, lane)
 }
 
+// ReservedBy is the waiting line of a task behind the reservation of holder, which waits for the owner
+// (SCENARIOS CH-108).
+func ReservedBy(holder TaskID, file string) string {
+	return fmt.Sprintf("waits on %s: it waits for the owner and holds %s", holder, file)
+}
+
 // Reason says why the task waits, for the board, the log and the overview.
 func (a Admission) Reason() string {
 	switch {
+	case a.Reserved != "":
+		return ReservedBy(a.Wait.Task, a.Reserved)
+	case a.OwnerCap:
+		ids := make([]string, len(a.Parked))
+		for i, o := range a.Parked {
+			ids[i] = string(o.Task)
+		}
+		return fmt.Sprintf("waits (%d tasks wait for the owner, max_parked_prs is %d: %s)", len(a.Parked), a.Cap,
+			strings.Join(ids, ", "))
 	case a.Lane != "":
 		return LaneBusy(a.Wait.Task, a.Lane)
 	case a.Unscoped:
@@ -255,6 +285,12 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Admit: true}
 	}
 	prs = withoutStackPartners(t.ID, prs)
+	if limits.Parallel() && !slices.ContainsFunc(prs, t.continues) {
+		if a, refused := ownerReservations(t, prs, limits); refused {
+			return a
+		}
+		prs = slices.DeleteFunc(slices.Clone(prs), func(o OpenPR) bool { return o.AwaitsOwner })
+	}
 	if limits.Serial && len(limits.Lanes) > 0 {
 		return admitInLanes(t, prs, limits)
 	}
@@ -289,6 +325,56 @@ func Admit(t Task, prs []OpenPR, limits Limits, fixLane bool) Admission {
 		return Admission{Ceiling: true, Parked: parked, Waiting: waiting}
 	}
 	return Admission{Admit: true}
+}
+
+// ownerReservations refuses t at the cap of owner-waiting holders or behind the first such holder whose reservation
+// t may touch; any other t passes them (SCENARIOS CH-108, CH-109).
+func ownerReservations(t Task, prs []OpenPR, limits Limits) (Admission, bool) {
+	if waiting := OwnerCapped(prs, limits); len(waiting) > 0 {
+		return Admission{Ceiling: true, OwnerCap: true, Parked: waiting, Cap: limits.Parked}, true
+	}
+	for _, o := range prs {
+		if !o.AwaitsOwner {
+			continue
+		}
+		if f, ok := reservedBy(t, o, limits); ok {
+			return Admission{Wait: o, Serial: true, Reserved: f}, true
+		}
+	}
+	return Admission{}, false
+}
+
+// OwnerCapped returns the holders of a serial_parallel project that wait on the owner once there are max_parked_prs
+// of them, else nil (SCENARIOS CH-109).
+func OwnerCapped(prs []OpenPR, limits Limits) []OpenPR {
+	if !limits.Parallel() {
+		return nil
+	}
+	var waiting []OpenPR
+	for _, o := range prs {
+		if o.AwaitsOwner {
+			waiting = append(waiting, o)
+		}
+	}
+	if len(waiting) == 0 || len(waiting) < limits.Parked {
+		return nil
+	}
+	return waiting
+}
+
+// reservedBy returns the first file of o's reservation that t's allowed_paths may touch: the PR's files once read,
+// else o's allowed_paths; a holder with neither reserves nothing (SCENARIOS CH-108).
+func reservedBy(t Task, o OpenPR, limits Limits) (string, bool) {
+	files := o.Paths
+	if o.FilesRead {
+		files = o.Files
+	}
+	for _, f := range files {
+		if limits.Overlap == nil || limits.Overlap(t.AllowedPaths, []string{f}) {
+			return f, true
+		}
+	}
+	return "", false
 }
 
 // serialBeside admits t beside the holders prs of a serial project while fewer than limits.Slots hold it: under
