@@ -677,8 +677,65 @@ tf_run() { (cd "$tmp/tf/$1" && "$OLDPWD/scripts/check-test-first.sh"); }
 tf_repo ok && tf_commit ok internal/x/x_test.go "test: red" && tf_commit ok internal/x/x.go "fix: green"
 expect pass "test-first passes a test commit before the fix" tf_run ok
 tf_repo bad && tf_commit bad internal/x/x.go "fix: first" && tf_commit bad internal/x/x_test.go "test: late"
-expect fail "test-first rejects a fix before the test" tf_run bad
+expect fail "test-first rejects a production package before its test" tf_run bad
 expect pass "test-first names the offending commit" bash -c "cd '$tmp/tf/bad' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q \"\$(git rev-parse --short HEAD~1)\""
+tf_put() { # tf_put <repo> <file> <content>: write a file, committed by the next tf_commit
+  mkdir -p "$(dirname "$tmp/tf/$1/$2")" && printf '%b' "$3" > "$tmp/tf/$1/$2"
+}
+tf_helper_repo() { # tf_helper_repo <name> [dir] [package]: a module and, uncommitted, a helper a test of x imports
+  local dir=${2:-internal/xtest}
+  tf_repo "$1" && tf_put "$1" go.mod 'module example.com/m\n' &&
+    tf_put "$1" "$dir/h.go" "package ${3:-xtest}\n" &&
+    tf_put "$1" internal/x/h_test.go "package x\n\nimport _ \"example.com/m/$dir\"\n"
+}
+tf_helper_history() { # tf_helper_history <name>: the helper commit, a test commit, a production commit
+  tf_commit "$1" go.mod "test: helper" && tf_commit "$1" internal/x/x_test.go "test: red" &&
+    tf_commit "$1" internal/x/x.go "fix: green"
+}
+tf_names() { # tf_names <repo> <rev>: the check is red and names that commit
+  local out short
+  out=$(tf_run "$1" 2>&1) && return 1
+  short=$(git -C "$tmp/tf/$1" rev-parse --short "$2") && grep -qF "commit $short " <<< "$out"
+}
+tf_importer='package x\n\nimport _ "example.com/m/internal/xtest"\n'
+tf_helper_repo helper && tf_helper_history helper
+expect pass "test-first passes a test helper package before the fix" tf_run helper
+tf_helper_repo clause internal/fake faketestutil && tf_helper_history clause
+expect pass "test-first passes a helper named only by its package clause" tf_run clause
+tf_helper_repo plain internal/fake fake && tf_helper_history plain
+expect pass "test-first rejects a helper not named as test code" tf_names plain HEAD~2
+tf_helper_repo used && git -C "$tmp/tf/used" checkout -q main && tf_put used internal/x/x.go "$tf_importer" &&
+  git -C "$tmp/tf/used" add internal/x/x.go && git -C "$tmp/tf/used" commit -qm "chore: importer" &&
+  git -C "$tmp/tf/used" update-ref refs/remotes/origin/main HEAD && git -C "$tmp/tf/used" checkout -q feat/x &&
+  git -C "$tmp/tf/used" merge -q main && tf_helper_history used && tf_put used internal/x/x.go 'package x\n' &&
+  tf_commit used internal/x/x.go "fix: drop the import"
+expect pass "test-first rejects a helper that production code imports" tf_names used HEAD~3
+tf_helper_repo later && tf_helper_history later && tf_put later internal/x/x.go "$tf_importer" &&
+  tf_commit later internal/x/x.go "fix: import it"
+expect pass "test-first rejects a helper that production code imports only later, at HEAD" tf_names later HEAD~3
+tf_helper_repo unused && rm "$tmp/tf/unused/internal/x/h_test.go" && tf_helper_history unused
+expect pass "test-first rejects a helper that no test imports" tf_names unused HEAD~2
+tf_helper_repo ownonly && mv "$tmp/tf/ownonly/internal/x/h_test.go" "$tmp/tf/ownonly/internal/xtest/h_test.go" &&
+  tf_helper_history ownonly
+expect pass "test-first rejects a helper only its own test imports" tf_names ownonly HEAD~2
+tf_helper_repo nomod && rm "$tmp/tf/nomod/go.mod" && tf_commit nomod internal/xtest/h.go "test: helper" &&
+  tf_commit nomod internal/x/x_test.go "test: red" && tf_commit nomod internal/x/x.go "fix: green"
+expect pass "test-first rejects a helper without a go.mod" tf_names nomod HEAD~2
+tf_helper_repo only && git -C "$tmp/tf/only" checkout -q main && git -C "$tmp/tf/only" add -A &&
+  git -C "$tmp/tf/only" commit -qm "chore: helper" && git -C "$tmp/tf/only" update-ref refs/remotes/origin/main HEAD &&
+  git -C "$tmp/tf/only" checkout -q feat/x && git -C "$tmp/tf/only" merge -q main &&
+  tf_commit only internal/xtest/h.go "test: helper only" && tf_commit only internal/x/x.go "fix: green"
+expect pass "test-first counts a helper-only commit as the test commit" tf_run only
+tf_helper_repo tick && tf_helper_history tick && tf_put tick internal/x/x.go "package x\n\nimport _ \`example.com/m/internal/xtest\`\n" &&
+  tf_commit tick internal/x/x.go "fix: import it"
+expect pass "test-first rejects a helper production code imports with backticks" tf_names tick HEAD~3
+tf_helper_repo skipped && tf_put skipped vendor/v/v.go "$tf_importer" &&
+  tf_put skipped testdata/d.go "$tf_importer" && tf_helper_history skipped
+expect pass "test-first ignores vendor and testdata importers" tf_run skipped
+tf_run_in() { (cd "$tmp/tf/$1/$2" && "$OLDPWD/scripts/check-test-first.sh"); }
+tf_helper_repo sub && tf_helper_history sub && tf_put sub internal/y/y.go 'package y\n\nimport _ "example.com/m/internal/xtest"\n' &&
+  tf_commit sub internal/y/y.go "fix: import it"
+expect fail "test-first sees every importer when run from a subdirectory" tf_run_in sub internal/x
 tf_repo same && printf '// a\n' >> "$tmp/tf/same/internal/x/x_test.go" && tf_commit same internal/x/x.go "fix: both in one"
 expect fail "test-first rejects a commit with the fix and its test together" tf_run same
 tf_repo docs && tf_commit docs docs/dev/a.md "docs: only"
