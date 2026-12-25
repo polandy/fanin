@@ -199,9 +199,31 @@ The prompt keeps what fanind read itself apart from what the worker says:
   `nolint`, `eslint`, `@ts-`, `prettier-`, `shellcheck`, `noqa`, `type:`, `!`, `fanin`, `exempt`, `istanbul`, `v8`,
   `c8` or `biome`. Test files count as before. fanind reads diffs only when the order is `broken` after the helper
   packages, commit by commit up to the first source file with a real change; a diff it cannot read is an error and
-  posts nothing. An unreadable or empty history is
+  posts nothing. **Test-First trailer** (OC-74, OC-75): a `broken` order becomes `exempt` (the fact passes) only when
+  fanind proves the reason of a `Test-First: none (<reason>)` line in the message of a first-parent non-merge commit
+  of the PR (`git log --reverse --first-parent --no-merges origin/<base>..<head>`, read only for a broken order; the
+  PR body does not count). Exactly two reasons are accepted, lower case; when several commits carry the line, the
+  oldest with an accepted reason is proved. Both are proved over the diff of the head against the merge base
+  (`git merge-base`, then `git diff --find-renames --unified=0`):
+  - `pure move`: no test file changes except by a rename without content change; no source file changes its mode, is
+    binary or has a path git quotes; and the multiset of removed source lines equals the multiset of added ones, each
+    line trimmed of outer white space, blank lines dropped, and in a `.go` file the package clause and the import
+    declarations dropped (their lines found by parsing the file at the merge base and at the head with `go/parser`; a
+    file that does not parse drops none). An identifier rename, a changed signature or one extra line fails it.
+  - `config only`: no test file changes, and every source file is `.yml`, `.yaml`, `.toml`, `.ini` or `.json`, lies
+    below no directory named `workflows` (`.github/workflows/`, `.gitea/workflows/`, ...) and is no `*.schema.json`
+    (a schema default is behaviour).
+
+  The prompt then says `exempt` is a fact and the order is not to be reported; the reason names the trailer's reason,
+  the commit and the merge base. A trailer fanind cannot prove stays `broken`, the reason saying what failed and
+  naming the file (`the trailer of <sha> says pure move, but internal/x/y.go adds a line that was not removed: "..."`);
+  any other reason stays `broken` with `reason "<text>" is not accepted; use pure move or config only, or commit the
+  failing test first`. A failed git read (messages, merge base, diff, a file) is an error and posts nothing. A
+  docs-only PR needs no trailer: it is `not applicable`. `scripts/check-test-first.sh` accepts the same two reasons
+  without proving them, names a refused reason and still checks the order; the push guard (GD-13) does not read the
+  trailer. An unreadable or empty history is
   `ErrUnreadable`/an error and posts nothing. The review returns the order as a computed fact (`Result.Facts`,
-  `model.FactTestFirst`, pass unless `broken`), and `Reviewer.Facts` recomputes it on the PR's current head without a
+  `model.FactTestFirst`, pass unless `broken`, so also for `exempt`), and `Reviewer.Facts` recomputes it on the PR's current head without a
   run (OC-63). The push guard checks the same order at a worker's push and refuses a broken one ([guard](guard.md),
   GD-13).
 - **Owner decisions (waivers)**: the questions the owner answered on the task (`Request.Waivers`; fanind reads the
