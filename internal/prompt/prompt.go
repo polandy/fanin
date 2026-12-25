@@ -70,6 +70,8 @@ const (
 	NudgeQuotaResumed Name = "nudge-quota-resumed"
 	// NudgeHeadMoved tells a fresh run that its PR is gated on a head an earlier run pushed (SCENARIOS GH-105).
 	NudgeHeadMoved Name = "nudge-head-moved"
+	// NudgeNoPush answers a done_pr on a head whose red is still open: what is open and that a push is missing (SCENARIOS GH-109).
+	NudgeNoPush Name = "nudge-no-push"
 )
 
 // Names lists every shipped worker template.
@@ -77,7 +79,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")

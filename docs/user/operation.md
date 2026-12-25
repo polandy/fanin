@@ -607,7 +607,11 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   [Verify run](configuration.md#verify-run)) is fanin's config error, not the skill's: it is not retried, the task
   goes to `needs_owner` with the refused call and the project gets a stop hold until you lift it. A red verdict sends the worker a
   fix, review, verify or conflict nudge within its budgets and the task returns to `running`. Once the budget is spent
-  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A project merges on GREEN without
+  the task is `paused`; a closed PR or a timeout goes to `needs_owner`. A worker that reports its PR again without a push,
+  while a check is still red or the review still not ready on that head, is told once what is open and that a push is
+  missing. If it reports the same head a second time, the task goes to `needs_owner` with the open checks or findings and
+  the worker's last output: `resume` starts a fresh run, `retry gate` reads the same head once more. An edited PR title or
+  body counts as a change and is gated. A project merges on GREEN without
   your go: CI (on Gitea with `quality.mirror`, fanind's own run of the mirror on the PR head), a ready review for
   the head and, for a diff that needs one, a passed verify on that head. Four things still wait for `fanin go <task>`: a release PR (a
   head branch `release-please--branches--*` or `merge.release_branches`, not its title), a PR that loosens a `quality.guard_paths` file (RED,
@@ -702,12 +706,14 @@ their ids, and the Needs you list of the web UI shows them with a Lift button. F
 `fanin hold lift <id>`. A refused lift names the reason. Re-pointing a ci hold with `fanin hold fix`, or lifting it, re-gates the held merges at once.
 
 A run that reports the same PR head with the same red check as an earlier run gets no successor. If the base branch
-fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task
-is reused) and pauses the task until the fix merges. If only the PR fails it, the worker gets one more fix round, then
-the owner is asked. The question names the red step and its first error line. A red in the PR's own code (failing
-tests or lint findings in files inside the task's paths) recommends `resume`, and the resumed run gets the failing
-lines; any other repeated red (infra, a timeout, an unreadable log) recommends `retry gate`. A repeated red never
-recommends `cancel`. Queueing a second fix task for the same base and checks is refused with the first task's id.
+fails that check too, fanind opens a ci hold on the one fix task (an existing `fix red CI on <base>: <checks>` task is
+reused) and pauses the task until the fix merges. If only the PR fails it, the worker is told once that a push is
+missing; if it reports the same head again, the owner is asked. If the PR title or body was edited since that red, the
+head is gated again: the worker gets one more fix round, then the owner is asked. The question names the red step and
+its first error line. A red in the PR's own code (failing tests or lint findings in files inside the task's paths)
+recommends `resume`, and the resumed run gets the failing lines; any other repeated red (infra, a timeout, an
+unreadable log) recommends `retry gate`. A repeated red never recommends `cancel`. Queueing a second fix task for the
+same base and checks is refused with the first task's id.
 While the hold stands, any PR whose only red checks are the ones the hold names is parked on it at once: no fix
 round, no nudge, no automatic answer. When the hold lifts (fix merged or main green), each such PR is caught up with
 main and gated again.
