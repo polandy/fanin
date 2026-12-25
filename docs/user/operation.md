@@ -757,6 +757,11 @@ directory; it is safe to delete while fanind is stopped. If you point a project'
 fanind: until then no go of that project is kept across a catch-up. The task's events say which it was:
 `go carried from <old head> to <new head>: pure merge of main` or `go for <old head> ended: <reason>`.
 
+If the base moves so that a waiting PR conflicts with it, fanind closes the question by itself and sends the worker to
+merge the base; you are asked again for the new head once it is green. A `Go` that crosses with this merges nothing and
+its task's events say `go for <head> ended: the PR conflicts with its base`. A PR that is only behind its base keeps its
+question.
+
 A gating task that is green but neither merges nor waits for you raises the same question
 after `loop_stall_after`, but only after fanind read the PR again and found that same head still green; a newer head
 with pending checks is gated instead.
