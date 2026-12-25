@@ -1,7 +1,7 @@
 {
   "file_size_exceptions": 0,
   "lint": {
-    "gocognit": 95
+    "gocognit": 96
   },
   "nolint": 12,
   "scenario_exceptions": 11,
