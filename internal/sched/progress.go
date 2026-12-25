@@ -132,6 +132,7 @@ func (s *Reconciler) reconcileTasks(ctx context.Context, pr progress) (map[model
 		}
 	}
 	s.undriven.keep(open)
+	s.host.keepLogs(open)
 	return open, nil
 }
 

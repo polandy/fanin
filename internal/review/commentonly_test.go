@@ -51,6 +51,9 @@ func TestCommentOnlyChangeOC71(t *testing.T) {
 			rr.Expect(fetchArgv, testutil.Reply{})
 			rr.Expect(logArgv, logOf([]string{file, specFile}))
 			rr.Expect(showArgv(sha, file), tt.diff)
+			if !tt.pass {
+				rr.Expect(trailerArgv, testutil.Reply{})
+			}
 			_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
 			if err != nil {
 				t.Fatalf("Facts: %v", err)
@@ -65,6 +68,7 @@ func TestCommentOnlyChangeOC71(t *testing.T) {
 		rr := testutil.NewRecordingRunner(t)
 		rr.Expect(fetchArgv, testutil.Reply{})
 		rr.Expect(logArgv, logOf([]string{"web/a.css"}))
+		rr.Expect(trailerArgv, testutil.Reply{})
 		_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
 		if err != nil {
 			t.Fatalf("Facts: %v", err)
