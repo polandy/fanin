@@ -22,7 +22,7 @@ const statsReportSummary = `{"range":"7d","from":"2026-11-25T12:00:00Z","to":"20
 {"metric":"cycle_time_p50","unit":"seconds","value":2520,"previous":2400,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":2700,"status":"ok","regressed":false,"change":0.05},
 {"metric":"first_review_ready_ratio","unit":"ratio","value":0.42,"previous":0.5,"samples":43,"coverage":0.9,"usd_eq":null,"lower_is_better":false,"target_min":0.6,"target_max":null,"status":"regressed","regressed":true,"change":-0.16},
 {"metric":"tokens_per_merge","unit":"tokens","value":1840000,"previous":null,"samples":146,"coverage":1,"usd_eq":9.5,"lower_is_better":true,"target_min":null,"target_max":1500000,"status":"missed","regressed":false,"change":null},
-{"metric":"touch_free_ratio","unit":"ratio","value":0.5,"previous":null,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
+{"metric":"touch_free_ratio","unit":"ratio","value":0.5,"previous":null,"samples":146,"coverage":1,"usd_eq":null,"lower_is_better":false,"target_min":0.4,"target_max":null,"status":"ok","regressed":false,"change":null},
 {"metric":"owner_touches","unit":"count","value":7,"previous":null,"samples":5,"coverage":1,"usd_eq":null,"lower_is_better":true,"target_min":null,"target_max":null,"status":"ok","regressed":false,"change":null},
 {"metric":"slot_utilisation","unit":"ratio","value":null,"previous":null,"samples":0,"coverage":null,"usd_eq":null,"lower_is_better":false,"target_min":0.35,"target_max":0.8,"status":"too_little_data","regressed":false,"change":null}
 ],
@@ -72,7 +72,7 @@ merged                    146            120       +22%    -         ok         
 cycle_time_p50            42m            40m       +5%     <= 45m    ok               146
 first_review_ready_ratio  42%            50%       -16%    >= 60%    regressed        43
 tokens_per_merge          $9.50 (1.84M)  -         -       <= 1.50M  missed           146
-touch_free_ratio          50%            -         -       -         ok               146
+touch_free_ratio          50%            -         -       >= 40%    ok               146
 owner_touches             7              -         -       -         ok               5
 slot_utilisation          -              -         -       35%-80%   too_little_data  0
 

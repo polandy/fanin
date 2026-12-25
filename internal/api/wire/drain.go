@@ -28,6 +28,8 @@ type ModelLimit struct {
 // Drain is fanind's drain state.
 type Drain struct {
 	Draining bool `json:"draining"`
+	// Stage is verify_hold while the drain only holds new verify runs, draining in the full drain; absent otherwise.
+	Stage string `json:"stage,omitempty"`
 	// Verifying are the runs whose fanin_verify runs in fanind, sorted.
 	Verifying []string `json:"verifying"`
 	// Deploy is the deploy drain that holds now; absent when none does (SCENARIOS DP-19).

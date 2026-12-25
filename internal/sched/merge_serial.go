@@ -157,7 +157,7 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	delete(s.host.heldMerges(), id)
 	delete(s.goAgain, id)
 	delete(s.mergeErr, id)
-	j.sync = s.syncs[id]
+	j.sync, j.reviewed = s.syncs[id], s.host.reviewedHead(id)
 	l, actx, err := s.host.takeLeaseAt(ctx, j.p, id, model.LeaseMerge, j.ref(), s.hookResultPath(j), func(ctx context.Context) error {
 		return s.host.mergeExpired(ctx, j)
 	})
@@ -325,6 +325,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 	case len(end.clashed) > 0:
 		s.goAgain[j.run.TaskID] = true
 		err = s.host.clashTell(ctx, j.p, end.clashed, true)
+	case end.red != nil && s.host.reviewOutran(j.run.TaskID, j.reviewed, *end.red):
+		s.goAgain[j.run.TaskID] = true
+		err = s.host.gateOutran(ctx, j.p, j.run, j.pr, end.red.Head)
 	case end.red != nil && (s.host.verifiable(j.run.TaskID, *end.red) || s.host.reviewable(j.run.TaskID, *end.red)):
 		err = s.host.goBackground(ctx, j, *end.red)
 	case end.red != nil && j.shape == model.ShapePR:

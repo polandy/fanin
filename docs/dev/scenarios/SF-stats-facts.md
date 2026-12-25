@@ -164,7 +164,7 @@
 
 **SF-24**
 - `model.DefaultTargets` holds the owner's initial targets (2026-12-02): cycle p50 at most 45 min, p85 at most 2 h,
-  first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, tokens per merge at most 1.5M, red CI ratio
+  first-review ready ratio at least 0.60, zero-touch ratio at least 0.40, touch-free ratio at least 0.40 (SF-99), tokens per merge at most 1.5M, red CI ratio
   at most 0.10, slot utilisation 0.35 to 0.80; regression: 20 % worse than the previous window with at least 20
   samples.
 - Source: —. Test: `internal/model/stats_targets_test.go`. Mark: CHANGES (metrics M08).
@@ -421,7 +421,8 @@
   `question_answered` not closed by fanin (`answered_by` not `auto`), `owner_go`, `task_resumed`, `gate_retried`,
   `task_released`, `task_marked_done`, `scope_widened`, `task_edited` or `owner_intervened`. A task answered only by
   fanind is touch-free; a recommended owner answer is a touch; an answer plus its resume within 15 s is one touch, a
-  resume 16 s later a second; steering (priority, move, expedite) is counted apart and is no touch. Each touch has
+  resume 16 s later a second; steering (priority, move, expedite, and queue work before the first run, SF-98) is counted
+  apart and is no touch. Each touch has
   a kind and a cause key (the closed question's kind, else the touch kind). The columns survive a write and a read, an
   update equals a rebuild, and an unreadable event row or a corrupt column is an error, never a zero.
 - Source: owner task fanin-1102. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`. Mark: CHANGES (new).
@@ -530,3 +531,19 @@
 **SF-97**
 - A ledger that cannot be written fails the review with the cause.
 - Source: owner task fanin-1553. Test: `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**SF-98**
+- An event of anyone who is not fanin before the task's first `run_started` that is a `task_edited`, a `scope_widened`
+  or an `owner_intervened` of kind `task_scope_add`, `hold_add`, `hold_lift` or `hold_fix` counts in `owner_steers` and
+  is no touch; an `owner_intervened` of kind `task_expedite` is steering at any time. Neither is in `touch_kinds`,
+  `touch_causes` or `touch_actors`. After the first run started the former are touches, and an answer is one at any
+  time. Facts of version 8 are rebuilt; a task with pruned events keeps its counts.
+- Source: owner task fanin-1679. Test: `internal/model/stats_touch_test.go`, `internal/store/stats_touch_test.go`.
+  Mark: CHANGES (new).
+
+**SF-99**
+- `touch_free_ratio` has a default target of at least 0.40 and is better when higher: 0.39 is `missed`, 0.40 is `ok`.
+  `stats.targets.touch_free_ratio` overrides it, a min above the max is refused, and `fanin stats report` prints the
+  target and status.
+- Source: owner task fanin-1679. Test: `internal/model/stats_targets_test.go`, `internal/config/stats_test.go`,
+  `cmd/fanin/cmd_stats_report_test.go`. Mark: CHANGES (new).

@@ -52,7 +52,11 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
   and the `nudge-regate` nudge; a go bound to no head stands, so the next green report merges without a new go, while
   a go bound to a head ends on the worker's fix commit and is asked again (MG-43, below). A pending
-  re-gate reads the gate again on its timers and merges once it settles green. An unreadable re-gate, or none
+  re-gate reads the gate again on its timers and merges once it settles green. So does a re-gate that reads
+  `no_review` for a head whose review by fanin ended after the merge began (`mergeJob.reviewed`, `ReviewOutran`,
+  OC-15, OC-41): nobody is nudged, and the new read needs green checks and a ready review as any other. The go is
+  kept as given: one for a head covers only that head (MG-43), one bound to no head is not bound to the head read,
+  because a bound go would also cover owner findings the owner was never asked about. An unreadable re-gate, or none
   without `Deps.Gates`, goes to the owner.
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step

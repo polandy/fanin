@@ -830,6 +830,9 @@ type Drain struct {
 	Deploy   *DeployDrain `json:"deploy,omitempty"`
 	Draining bool         `json:"draining"`
 
+	// Stage Stage is verify_hold while the drain only holds new verify runs, draining in the full drain; absent otherwise.
+	Stage *string `json:"stage,omitempty"`
+
 	// Verifying Verifying are the runs whose fanin_verify runs in fanind, sorted.
 	Verifying []string `json:"verifying"`
 }
@@ -3761,7 +3764,7 @@ type ClientInterface interface {
 
 	// PostDrain Drain fanind without stopping it
 	//
-	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
 	//
 	// Corresponds with POST /api/v1/drain (the `PostDrain` operationId).
 	PostDrain(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4949,7 +4952,7 @@ func (c *Client) GetDeployMain(ctx context.Context, reqEditors ...RequestEditorF
 
 // PostDrain Drain fanind without stopping it
 //
-// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
 //
 // Corresponds with POST /api/v1/drain (the `PostDrain` operationId).
 func (c *Client) PostDrain(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12421,7 +12424,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostDrainWithResponse Drain fanind without stopping it
 	//
-	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+	// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20013,7 +20016,7 @@ func (c *ClientWithResponses) GetDeployMainWithResponse(ctx context.Context, req
 
 // PostDrainWithResponse Drain fanind without stopping it
 //
-// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+// No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
 //
 // Returns a wrapper object for the known response body format(s).
 //

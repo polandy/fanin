@@ -207,6 +207,7 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 	scopes := !s.scopeChecked[run.TaskID]
 	s.scopeChecked[run.TaskID] = true
 	sync := s.syncs[run.TaskID]
+	reviewed := s.reviewed[run.TaskID]
 	s.goCounted(actx, log, func(ctx context.Context) {
 		if scopes {
 			s.checkTokenScope(ctx, p, run, r, target)
@@ -232,6 +233,10 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			settled := false
 			if err == nil {
 				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
+			}
+			if err == nil && !settled && step.Err == nil && s.reviewOutran(run.TaskID, reviewed, step.Result) {
+				settled = true
+				err = s.gateOutran(ctx, p, run, pr, step.Result.Head)
 			}
 			if err == nil && !settled {
 				step.Result = tap.stampNoCI(tap.stampRed(step))

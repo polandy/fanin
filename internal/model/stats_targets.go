@@ -32,6 +32,7 @@ const (
 	defaultCycleP85     = 2 * time.Hour
 	defaultFirstReview  = 0.60
 	defaultZeroTouch    = 0.40
+	defaultTouchFree    = 0.40
 	defaultTokensMerge  = 1_500_000
 	defaultCIRed        = 0.10
 	defaultSlotMin      = 0.35
@@ -51,6 +52,7 @@ func DefaultTargets() Targets {
 			MeasureCycleP85:        max(defaultCycleP85.Seconds()),
 			MeasureFirstReview:     min(defaultFirstReview),
 			MeasureZeroTouch:       min(defaultZeroTouch),
+			MeasureTouchFree:       min(defaultTouchFree),
 			MeasureTokensPerMerge:  max(defaultTokensMerge),
 			MeasureCIRed:           max(defaultCIRed),
 			MeasureSlotUtilisation: {Min: &lo, Max: &hi},
@@ -88,7 +90,7 @@ func (m Measure) badSign() float64 {
 	switch m {
 	case MeasureSlotUtilisation:
 		return 0
-	case MeasureMerged, MeasureFirstReview, MeasureZeroTouch:
+	case MeasureMerged, MeasureFirstReview, MeasureZeroTouch, MeasureTouchFree:
 		return -1
 	}
 	return 1

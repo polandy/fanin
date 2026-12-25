@@ -38,6 +38,8 @@ type mergeJob struct {
 	outside bool
 	// sync is the task's remembered base sync when the merge began; the zero value is none (SCENARIOS MG-37).
 	sync ownSync
+	// reviewed is the head fanin had reviewed last when the merge began (SCENARIOS OC-41).
+	reviewed string
 }
 
 // resumeKind is the part of a merge a restart cut off.

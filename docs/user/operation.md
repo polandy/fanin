@@ -958,14 +958,20 @@ A stop drains `fanind` instead of cutting the work it owns:
    wait: on expiry, what is left is cancelled and logged as an `activity_cut` event, and the next start runs it
    again: a cut review runs again on the same head, a cut hook keeps its hold (see the leases above).
 
-`fanin drain` drains without stopping, and keeps what a restart cannot leave half-done going: gate reads and the
+`fanin drain` drains without stopping. While verify runs are in flight it first holds new ones only: a new
+`fanin_verify` or push answers `draining`, and reviews, gate reads, merges and new workers go on. It then prints
+`Holding new verify runs; other work goes on. Waiting for:` with one line per verify run. When the last of them ends,
+`fanind` goes into the full drain by itself; run `fanin drain` again to see what that waits for. Without a verify run in
+flight the full drain starts at once.
+
+The full drain keeps what a restart cannot leave half-done going: gate reads and the
 merge of a PR whose gate is green go on (a gate read is read-only, a merge is one forge call). It starts no worker
 run, nudges no worker into a fix round for a red gate (that round starts once the drain ends) and starts no review,
 verify run, pre-go check, picker, plan, triage or PR hygiene. It prints `Draining: no new runs. Gates and merges
 continue.`, then `drained` when nothing it waits for is in flight, else `waiting for:` and one line per activity or
 starting run (`review of task a1 is in flight`); after that `gates and merges continue:` lists the gate reads and
-merges in flight and the gating tasks whose gates it still reads. The web UI shows the same notice while fanind
-drains. `fanind` stays in drain until
+merges in flight and the gating tasks whose gates it still reads. The web UI shows the notice of the stage `fanind` is
+in. `fanind` stays in either stage until
 it restarts or the drain is ended: `fanin drain --cancel` makes it start new work again (held work resumes at once)
 and prints `drain canceled; new work starts again`; when `fanind` does not drain it prints `not draining; nothing to
 cancel` and exits 0. A stop cannot be canceled. `scripts/deploy-self.sh deploy` runs the cancel itself on any exit after
@@ -1512,7 +1518,9 @@ that is not the recommended option) is logged as an `owner_intervened` event wit
 workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks nobody but fanin touched: a touch is an answer, go, resume, retry,
 release, mark-done, scope widening, edit or workaround by anyone who is not fanin (owner key, confirmed action, queue
-key or signed-in person); events within 15 s are one touch, steering is not a touch.
+key or signed-in person); events within 15 s are one touch. Steering is not a touch: priority, move and expedite at
+any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
+measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
