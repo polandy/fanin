@@ -37,7 +37,7 @@ func TestLoopState(t *testing.T) {
 			ReviewHead: shaABC, Held: true, GoStands: true, Merging: true}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetLoopState(ctx, first) })
 		clk.Advance(time.Minute)
-		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def",
+		second := LoopState{TaskID: holderA, Gate: json.RawMessage(`{"Waits":2}`), GoStands: true, ReadyHead: "def", AskedHead: "fed",
 			GoHead: shaABC, ReviewFailHead: "def", ReviewFails: 2}
 		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
 			if err := tx.SetLoopState(ctx, second); err != nil {

@@ -66,6 +66,7 @@ func (s *MergeQueue) readyVerdict(ctx context.Context, p config.Project, run mod
 		return err
 	}
 	if s.goAgain[run.TaskID] {
+		s.allowAsked(run.TaskID)
 		return s.startMerge(ctx, p, run.TaskID, false)
 	}
 	return nil
