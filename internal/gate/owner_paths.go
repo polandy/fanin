@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -166,7 +167,8 @@ func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, pa
 			found = append(found, pt)
 		}
 	}
-	if len(found) != 1 || found[0].Irregular || found[0].ModeUnknown || !intactHunks(found[0].Patch) {
+	if len(found) != 1 || found[0].Irregular || found[0].ModeUnknown || !intactHunks(found[0].Patch) ||
+		!valueEdits(found[0].Patch) {
 		return forge.FilePatch{}, false, nil
 	}
 	_, err := fr.File(ctx, t.Repo, t.Base, p)
@@ -177,6 +179,37 @@ func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, pa
 		return forge.FilePatch{}, false, fmt.Errorf("%w: shared path %s on %s: %w", ErrUnreadable, p, t.Base, err)
 	}
 	return found[0], true, nil
+}
+
+// valueLine is a JSON line whose value is a bare number: its key part and trailing comma, and the number.
+var valueLine = regexp.MustCompile(`^(\s*"[^"]*"\s*:\s*)-?\d+(?:\.\d+)?(,?)\s*$`)
+
+// valueEdits reports whether every added line of patch swaps the number of a removed value line with the same key in
+// its hunk, so a number in an ID or a key is never read as a limit; a patch of removals alone passes (SCENARIOS QL-54).
+func valueEdits(patch string) bool {
+	var removed []string
+	for line := range strings.Lines(patch) {
+		line = strings.TrimRight(line, "\r\n")
+		switch {
+		case strings.HasPrefix(line, hunkStart):
+			removed = nil
+		case strings.HasPrefix(line, "-"):
+			if m := valueLine.FindStringSubmatch(line[1:]); m != nil {
+				removed = append(removed, m[1]+m[2])
+			}
+		case strings.HasPrefix(line, "+"):
+			m := valueLine.FindStringSubmatch(line[1:])
+			i := -1
+			if m != nil {
+				i = slices.Index(removed, m[1]+m[2])
+			}
+			if i < 0 {
+				return false
+			}
+			removed = slices.Delete(removed, i, i+1)
+		}
+	}
+	return true
 }
 
 // The marks of a unified diff hunk.

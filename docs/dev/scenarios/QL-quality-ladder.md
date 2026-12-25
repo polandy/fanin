@@ -376,7 +376,8 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   nothing else listed stays green on both forges. A loosened line, a missing, truncated or binary patch, a pure
   rename, a file not on the base (moved in), a new, emptied or deleted file, a non-regular file, a forge without diffs
   a listed file that is not an exact shared entry and the list file itself, even when it is a shared entry, keep it
-  an owner path; a diff or base read that fails is an
-  error, never a pass. The RED names only the files still matched.
+  an owner path, and so does an added line that is not a JSON value line swapping the number of a removed line
+  with the same key: a scenario ID swapped for a lower one (`VF-14` to `VF-9`) or a key renamed is a new entry, not a
+  tightening. A diff or base read that fails is an error, never a pass. The RED names only the files still matched.
 - Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`, `cmd/fanind/required_test.go`.
   Mark: CHANGES (new).
