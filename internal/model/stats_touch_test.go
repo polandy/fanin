@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -197,4 +198,68 @@ func TestTouchActorsSF73(t *testing.T) {
 			t.Errorf("touches = %d, actors (-want +got):\n%s", f.OwnerTouches, d)
 		}
 	})
+}
+
+// TestQueueSteeringSF98 covers SF-98: queue work before the first run and an expedite are steering, no touch.
+func TestQueueSteeringSF98(t *testing.T) {
+	intervened := func(min int, kind string) Event {
+		return ownerEv(min, EventOwnerIntervened, func(e *Event) { e.Attrs = Attrs{AttrKind: kind} })
+	}
+	queueWork := func(min int) []Event {
+		return []Event{ownerEv(min, EventTaskEdited, nil), ownerEv(min+1, EventScopeWidened, nil),
+			intervened(min+2, InterventionTaskScopeAdd)}
+	}
+	const before, after = 2, 20 // run_started is at minute 10
+	tests := []struct {
+		name      string
+		events    []Event
+		touches   int
+		steers    int
+		wantKinds map[string]int
+	}{
+		{name: "edit, scope and scope add before the first run", events: queueWork(before), steers: 3},
+		{name: "the same after the first run", events: queueWork(after), touches: 3, wantKinds: map[string]int{
+			string(TouchEdit): 1, string(TouchScope): 1, string(TouchIntervene): 1}},
+		{name: "hold interventions before the first run", events: []Event{intervened(2, InterventionHoldAdd),
+			intervened(3, InterventionHoldLift), intervened(4, InterventionHoldFix)}, steers: 3},
+		{name: "other interventions before the first run stay touches", events: []Event{
+			intervened(2, InterventionTaskResume), intervened(3, InterventionTaskCancelReplace),
+			intervened(4, InterventionAnswerOffRecommendation), intervened(5, "")},
+			touches: 4, wantKinds: map[string]int{string(TouchIntervene): 4}},
+		{name: "expedite before the first run", events: []Event{intervened(before, InterventionTaskExpedite)}, steers: 1},
+		{name: "expedite after the first run", events: []Event{intervened(after, InterventionTaskExpedite)}, steers: 1},
+		{name: "answer before the first run", events: []Event{answered(before, ActorOwner, AnswererOwner, "")},
+			touches: 1, wantKinds: map[string]int{string(TouchAnswer): 1}},
+		{name: "owner steps before the first run stay touches", events: []Event{ownerEv(2, EventOwnerGo, nil),
+			ownerEv(3, EventTaskResumed, nil), ownerEv(4, EventGateRetried, nil), ownerEv(5, EventTaskReleased, nil),
+			ownerEv(6, EventTaskMarkedDone, nil)}, touches: 5, wantKinds: map[string]int{string(TouchGo): 1,
+			string(TouchResume): 1, string(TouchRetry): 1, string(TouchRelease): 1, string(TouchMarkDone): 1}},
+		{name: "steering opens no touch window", events: []Event{ownerEv(before, EventTaskEdited, nil),
+			ownerEv(before, EventOwnerGo, nil)}, touches: 1, steers: 1, wantKinds: map[string]int{string(TouchGo): 1}},
+	}
+	for _, tc := range tests {
+		t.Run("SF-98_"+tc.name, func(t *testing.T) {
+			evs := []Event{ev(0, EventTaskCreated, nil), started(10, run1), merged(60)}
+			evs = append(evs, tc.events...)
+			slices.SortStableFunc(evs, func(a, b Event) int { return a.At.Compare(b.At) })
+			f, _ := Derive(Input{Task: tid, Events: evs, Runs: []RunInfo{{ID: run1}}})
+			if f.OwnerTouches != tc.touches || f.OwnerSteers != tc.steers {
+				t.Fatalf("touches/steers = %d/%d, want %d/%d", f.OwnerTouches, f.OwnerSteers, tc.touches, tc.steers)
+			}
+			if d := cmp.Diff(tc.wantKinds, f.TouchKinds); d != "" {
+				t.Errorf("kinds (-want +got):\n%s", d)
+			}
+			// no cause attr is set, so the cause of each touch is its kind
+			if d := cmp.Diff(tc.wantKinds, f.TouchCauses); d != "" {
+				t.Errorf("causes (-want +got):\n%s", d)
+			}
+			actors := 0
+			for _, n := range f.TouchActors {
+				actors += n
+			}
+			if actors != tc.touches || f.TouchFree() != (tc.touches == 0) {
+				t.Errorf("actors = %d, touch-free = %v with %d touches", actors, f.TouchFree(), tc.touches)
+			}
+		})
+	}
 }
