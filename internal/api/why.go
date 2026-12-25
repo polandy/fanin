@@ -65,9 +65,12 @@ type LeaseInFlight struct {
 
 // ArmedTimer is an armed timer of the task.
 type ArmedTimer struct {
+	ID        string
 	Kind      string
 	DueAt     time.Time
 	CreatedAt time.Time
+	// Failure is the error of the timer's failed handler while it is tried again; empty for none (SCENARIOS WD-41).
+	Failure string
 }
 
 // WhyInput is what WhyOf reads about one task.
@@ -340,4 +343,15 @@ func shortSHA(head string) string {
 		return head[:shortHead]
 	}
 	return head
+}
+
+// nameFailures adds each failing timer of timers to sentence, which names what holds the task (SCENARIOS WD-41).
+func nameFailures(sentence string, timers []ArmedTimer) string {
+	for _, t := range timers {
+		if t.Failure != "" {
+			sentence = fmt.Sprintf("%s; its %s, tried again at %s.", strings.TrimSuffix(sentence, "."),
+				sentenceBody(t.Failure), t.DueAt.UTC().Format(time.RFC3339))
+		}
+	}
+	return sentence
 }

@@ -2,13 +2,11 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -46,12 +44,15 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 		return true, true, s.askOwner(ctx, p, run, model.StopOther, fmt.Sprintf("%s#%d: cannot compare %s with %s: no base CI",
 			GateErrorDetail, pr, key, p.Base))
 	}
-	base, err := s.d.BaseCI.BaseChecks(ctx, p)
-	if err != nil {
-		return true, true, s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s#%d: CI of %s unreadable, cannot place %s: %v",
-			GateErrorDetail, pr, p.Base, key, err))
+	base := s.logs.baseOf(run.TaskID)
+	if base == nil {
+		return false, false, fmt.Errorf("%w: base of the repeated red of %s; the gate reads again", ErrLogNotRead, run.TaskID)
 	}
-	if verdict, red := baseVerdict(base.Checks); verdict != ciRed || !containsAll(red, res.Failed) {
+	if base.headErr != nil {
+		return true, true, s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s#%d: CI of %s unreadable, cannot place %s: %v",
+			GateErrorDetail, pr, p.Base, key, base.headErr))
+	}
+	if verdict, red := baseVerdict(base.head.Checks); verdict != ciRed || !containsAll(red, res.Failed) {
 		log.InfoContext(ctx, "sched: repeated red check is the diff's own, one more fix round", "checks", key,
 			"head", res.Head)
 		return true, false, nil
@@ -65,9 +66,10 @@ func (s *Scheduler) repeatRed(ctx context.Context, p config.Project, run model.R
 		return true, true, err
 	} else if held {
 		fix = hold.FixTask
-	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base, fix); errors.Is(err, forge.ErrRunPending) {
-		return true, true, s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s#%d: %v", GateErrorDetail, pr, err))
-	} else if err != nil {
+	} else if fix == "" && base.logErr != nil {
+		return true, true, s.askOwner(ctx, p, run, model.StopGate, fmt.Sprintf("%s#%d: set the ci hold of %s: %v",
+			GateErrorDetail, pr, p.Name, base.logErr))
+	} else if fix, err = s.setCIHold(ctx, p, res.Failed, base.head, fix, base.digest); err != nil {
 		return true, true, err
 	}
 	log.InfoContext(ctx, "sched: repeated red check outside the diff, ci hold", "checks", key, "head", res.Head,

@@ -744,9 +744,23 @@ tf_repo ci && tf_commit ci .github/workflows/ci.yml "ci: only"
 expect pass "test-first passes a ci-only branch" tf_run ci
 tf_repo deps && tf_commit deps internal/x/x.go "chore(deps): bump"
 expect pass "test-first exempts a chore(deps) commit" tf_run deps
-tf_repo trailer && tf_commit trailer internal/x/x.go "refactor: move" -m "Test-First: none (pure refactor)"
-expect pass "test-first accepts the Test-First: none trailer" tf_run trailer
-tf_repo notrailer && tf_commit notrailer internal/x/x.go "refactor: move" -m "Test-First: none"
+tf_repo trailer && tf_commit trailer internal/x/x.go "refactor: move" -m "Test-First: none (pure move)"
+expect pass "OC-74 test-first accepts the Test-First: none (pure move) trailer" tf_run trailer
+tf_repo cfgonly && tf_commit cfgonly internal/x/x.go "chore: config" -m "Test-First: none (config only)"
+expect fail "OC-75 test-first refuses the reason config only" tf_run cfgonly
+tf_repo refactor && tf_commit refactor internal/x/x.go "refactor: move" -m "Test-First: none (pure refactor)"
+expect fail "OC-75 test-first refuses the reason pure refactor" tf_run refactor
+expect pass "OC-75 test-first names the accepted reasons" bash -c "cd '$tmp/tf/refactor' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q 'use pure move, or commit the failing test first'"
+tf_repo upper && tf_commit upper internal/x/x.go "refactor: move" -m "Test-First: none (Pure Move)"
+expect fail "OC-75 test-first refuses an upper-case reason" tf_run upper
+tf_repo empty && tf_commit empty internal/x/x.go "refactor: move" -m "Test-First: none ()"
+expect fail "OC-75 test-first refuses an empty reason" tf_run empty
+tf_repo noform && tf_commit noform internal/x/x.go "refactor: move" -m "Test-First: pure move"
+expect fail "OC-75 test-first refuses a trailer without none (...)" tf_run noform
+expect pass "OC-75 test-first names the form of a trailer without none (...)" bash -c "cd '$tmp/tf/noform' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q 'is not of the form Test-First: none (<reason>)'"
+tf_repo indent && tf_commit indent internal/x/x.go "refactor: move" -m "  Test-First: none (pure move)"
+expect fail "OC-75 test-first refuses an indented trailer" tf_run indent
+tf_repo notrailer &&tf_commit notrailer internal/x/x.go "refactor: move" -m "Test-First: none"
 expect fail "test-first rejects a trailer without a reason" tf_run notrailer
 tf_repo rel && git -C "$tmp/tf/rel" checkout -qb release-please--branches--main && tf_commit rel internal/x/x.go "chore: release 1.0.0"
 expect pass "test-first exempts a release branch" tf_run rel
