@@ -196,3 +196,27 @@ func TestAutoRefusalUnreadableTask(t *testing.T) {
 		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
 	})
 }
+
+func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	setOwner := func(value string) {
+		t.Helper()
+		if err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: value})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setOwner("sometimes")
+	h.advance(autoGrace)
+	h.advance(RetryAfter)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
+	setOwner("autopilot")
+	h.advance(RetryAfter)
+	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
+}
