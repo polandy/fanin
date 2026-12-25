@@ -117,7 +117,7 @@ runs it stopped carry on by themselves after the reset.
   instead of starting, and every `idle`, quiet `stalled`, stall-timer or timeout-timer step of a live run holds the
   run instead of judging it. A run is held in memory (`quotaHolds`): its tail is stored, a `quota_resume` timer is
   armed at the reset, its `stall`, `worker_timeout` and `await` timers that fall due move past the reset
-  (`sched: timer held on the model quota`), and the held time is added to its `worker_max_wall` ([wall credit](sched-timers.md), WD-39). No ladder count,
+  (`sched: timer held on the model quota`), and the held time is added to its `worker_max_wall`. No ladder count,
   stall, fix round, review or verify attempt and no run of `max_runs_per_task` is spent. A nudge due meanwhile
   (`nudgeWith`) is kept and sent, and counted, at the reset in place of the resume nudge. An `idle` without the
   notice while no backoff lasts takes the silent-stop ladder unchanged; a reported run or one with a stored result

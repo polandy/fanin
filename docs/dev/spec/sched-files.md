@@ -103,6 +103,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `deps.go` | The scheduler's collaborators and the package errors | - |
 | `deps_check.go` | Checks required dependencies and fills optional ones with no-ops | `deps_check_test.go` |
 | `drain.go` | Refuses new background work while fanind drains | `drain_test.go` |
+| `drain_wall.go` | The quota and drain time a run's `worker_max_wall` leaves out | `wall_test.go` |
 | `events.go` | Reads new store events after each project's cursor and applies them | `events_test.go` |
 | `host.go` | The loop state accessors the components reach the scheduler through | `merge_queue_test.go` |
 | `live_runs.go` | Cancels a task's live runs so it never has two | - |
@@ -124,7 +125,6 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `timings.go` | Observes loop step, CI wait and merge durations | `timings_test.go` |
 | `view.go` | One read of a project's tasks and runs shared by a step | `admission_test.go` |
 | `wake.go` | Wakes the loop at the next timer, reconcile pass or retry | `wake_test.go` |
-| `wall_credit.go` | The quota and drain time a run's `worker_max_wall` leaves out | `wall_test.go` |
 
 ## Watching a run
 

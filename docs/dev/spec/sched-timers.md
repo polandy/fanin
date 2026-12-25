@@ -82,7 +82,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   is handed over ([handover](handover.md)) with `wall time spent: running for <d>, limit <max>`, or its task is
   paused once it has used `max_runs_per_task` runs. A dialog, a held lock, own background work or an unknown
   status still spares it; a run without a sign of work for `worker_timeout` still times out.
-- **Wall credit (WD-39, GH-65)**: `wallCredit` (`internal/sched/wall_credit.go`) is the time a run's
+- **Wall credit (WD-39, GH-65)**: `wallCredit` (`internal/sched/drain_wall.go`) is the time a run's
   `worker_max_wall` leaves out. It covers the time the model quota held the run (`quotaWall`, in memory) and the time
   fanind refused new verify runs and pushes with 503 `draining`. Only the overlap with the run's own life counts, and
   time that both cover counts once. No other budget moves: `worker_timeout`, tokens, fix rounds and
