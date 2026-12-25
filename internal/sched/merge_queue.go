@@ -58,6 +58,7 @@ type mergeHost interface {
 	closeAnalysis(ctx context.Context, p config.Project, run model.Run, detail string) error
 	closeGated(ctx context.Context, id model.TaskID) error
 	conflictRun(ctx context.Context, j mergeJob, ownerDetail string) error
+	endGo(ctx context.Context, p config.Project, run model.Run, head string, why goEnd) error
 	endLease(ctx context.Context, l store.Lease) bool
 	fail(ctx context.Context, err error)
 	failRun(ctx context.Context, project string, run model.Run, err error)
@@ -94,7 +95,7 @@ type mergeHost interface {
 	post(ctx context.Context, fn func(context.Context)) bool
 	preGoExpired(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	preMerge(ctx context.Context, j mergeJob, head string) (mergeEnd, bool)
-	readGate(ctx context.Context, j mergeJob) (gate.Result, error)
+	readGate(ctx context.Context, j mergeJob) (res gate.Result, head string, err error)
 	recordAgain(ctx context.Context, j mergeJob) mergeEnd
 	redPR(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
 	retryDone(id model.TaskID, kind model.LeaseKind)
@@ -155,6 +156,12 @@ func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
 	}
 	mine := turnFree(turns, j.p.Name, id)
 	before, had := s.host.heldMerges()[id]
+	var approved model.MergeApproval
+	if j.decided && !had {
+		if approved, err = s.approval(ctx, j); err != nil {
+			return false, err
+		}
+	}
 	if !mine {
 		s.host.heldMerges()[id] = j
 	}
@@ -162,8 +169,8 @@ func (s *MergeQueue) takeTurn(ctx context.Context, j mergeJob) (bool, error) {
 		if err := tx.EnterMergeLine(ctx, j.p.Name, id); err != nil {
 			return err
 		}
-		if j.decided {
-			if err := s.recordConfig(ctx, tx, j); err != nil {
+		if j.decided && !had {
+			if err := tx.ApproveMergeTurn(ctx, id, approved); err != nil {
 				return err
 			}
 		}

@@ -19,8 +19,19 @@ type MergeTurn struct {
 	Parked bool
 	// SyncedHead is the green head fanind last merged the base into; empty before the first catch-up.
 	SyncedHead string
-	// Config is the fingerprint of the project config the merge was decided with; empty when unknown (SCENARIOS MG-50).
+	// Approved is what the merge was approved with; it does not change while the task waits (SCENARIOS MG-50).
+	Approved MergeApproval
+}
+
+// MergeApproval is what a merge was approved with when its task joined the line; any difference at the turn ends it
+// (SCENARIOS MG-50).
+type MergeApproval struct {
+	// Head is the approved PR head; empty when unknown.
+	Head string
+	// Config is the fingerprint of the project config; empty when unknown.
 	Config string
+	// Go marks a merge that needed the owner's go and got it for Head.
+	Go bool
 }
 
 // HasTurn reports whether the task has its project's merge turn.

@@ -573,7 +573,8 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   updated with the base branch, and it keeps its turn while CI and the review run on the new head; the others wait with
   their green result ("Waits for merge turn"). The turn passes on when the first PR turns red, conflicts, is closed, is
   stopped by a hold that does not stop a waiting PR, or takes over an hour while another PR waits. A PR that waits for your go is not in line.
-  When a waiting PR gets a new head, or the project's config changes, the gate decides anew before it merges.
+  When a waiting PR gets a new head, or the project's config changes, your go for it ends: the gate decides anew, and the PR
+  merges only if it needs no go or you give it again.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
 - `done`: finished. This is terminal. A PR you merge yourself, outside fanind, also ends `done` with

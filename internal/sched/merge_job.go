@@ -26,12 +26,12 @@ type mergeJob struct {
 	goHead string
 	// checkedHead, when set, is the only head whose scope was checked; a re-gate of another ends as moved (GH-105).
 	checkedHead string
-	// decided marks a merge started on a verdict or a go given just now with p, not one that waited (SCENARIOS MG-50).
+	// decided marks a merge started on a verdict or a go given just now with p (SCENARIOS MG-50).
 	decided bool
-	// outdated marks a merge that was not decided with the present project config (SCENARIOS MG-50).
+	// outdated marks a merge whose approval no longer holds: another project config, or its go ended (SCENARIOS MG-50).
 	outdated bool
-	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
-	readyHead string
+	// approvedHead is the head the merge was approved for, the only one it merges (SCENARIOS MG-20, MG-50).
+	approvedHead string
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
 	mergedHead, hookHold    string
 	hookStarts, hookAttempt int

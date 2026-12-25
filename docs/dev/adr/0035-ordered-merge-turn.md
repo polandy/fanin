@@ -40,8 +40,8 @@ than `MergeTurnLimit` while another PR waits. The exact rules are in the
 - An up-to-date green PR waits for the catch-up of the first one instead of overtaking it. The throughput is one CI
   round per merge while PRs are waiting, as it was before at best.
 - The order survives a restart.
-- A PR can wait long after its verdict, so the verdict is bound to its head and project config; when either changed, the
-  gate decides anew before the merge (MG-50).
+- A PR can wait long after its verdict, so the line entry stores the approved head, project config and go, and nothing
+  changes it during the wait. When the head or the config differs at the turn, the go ends and the gate decides anew (MG-50).
 - Revisit option C if one CI round per merge becomes the bottleneck.
 
 Tested by SCENARIOS MG-44 to MG-50.

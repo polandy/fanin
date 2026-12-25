@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 
@@ -14,7 +15,12 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 	if s.d.Gates == nil {
 		return mergeEnd{owner: MergeErrorDetail + j.ref() + ": " + GateUnreadNote}, "", true
 	}
-	res, err := s.host.readGate(ctx, j)
+	res, cur, err := s.host.readGate(ctx, j)
+	if err == nil && cur != "" {
+		if end, differs := j.otherHead(cur); differs {
+			return end, "", true
+		}
+	}
 	if err == nil {
 		res, err = s.host.stickyRed(ctx, j.run.TaskID, res)
 	}
@@ -22,16 +28,8 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 		switch {
 		case res.Verdict.IsGreen() && res.Draft:
 			return mergeEnd{draft: true}, "", true
-		case res.Verdict.IsGreen() && j.goHead != "" && res.Head != j.goHead:
-			return mergeEnd{moved: true}, "", true
-		case res.Verdict.IsGreen() && j.checkedHead != "" && res.Head != j.checkedHead:
-			return mergeEnd{moved: true}, "", true
-		case res.Verdict.IsGreen() && j.goHead == "" && res.Head != "" && res.Head != j.readyHead:
-			return mergeEnd{outdated: true}, "", true
 		case res.Verdict.IsGreen():
 			return mergeEnd{}, res.Head, false
-		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "" && res.Head != j.goHead:
-			return mergeEnd{moved: true}, "", true
 		case res.Wait == gate.WaitNoChecks && res.Head != "" && j.goHead != "":
 			return mergeEnd{}, res.Head, false // the go was for this head of a Gitea PR without CI (GT-8, MG-20)
 		case res.Verdict == gate.Pending:
@@ -45,19 +43,31 @@ func (s *MergeQueue) regate(ctx context.Context, j mergeJob) (end mergeEnd, head
 	return mergeEnd{owner: fmt.Sprintf("%s%s: re-gate unreadable: %v", MergeErrorDetail, j.ref(), err)}, "", true
 }
 
+// otherHead compares the PR head cur with what merge j was approved for, before anything of its CI counts: a go or a
+// scope check for another head ends as moved, any other merge is decided anew (SCENARIOS MG-12, MG-50).
+func (j mergeJob) otherHead(cur string) (end mergeEnd, differs bool) {
+	switch {
+	case j.goHead != "" && cur != j.goHead, j.checkedHead != "" && cur != j.checkedHead:
+		return mergeEnd{moved: true}, true
+	case cur != cmp.Or(j.approvedHead, j.goHead):
+		return mergeEnd{outdated: true}, true
+	}
+	return mergeEnd{}, false
+}
+
 // bindHeads sets the config and the heads merge j may bind to and whether its gate is read again under the lock.
 func (s *MergeQueue) bindHeads(ctx context.Context, j *mergeJob) (err error) {
 	id := j.run.TaskID
-	if err := s.bindConfig(ctx, j); err != nil {
+	if err := s.bindApproval(ctx, j); err != nil {
 		return err
 	}
 	if j.checkedHead, err = s.host.checkedHead(ctx, j.run); err != nil {
 		return err
 	}
-	if j.goHead = s.goHead[id]; j.goHead != "" {
+	if j.goHead != "" && j.shape != model.ShapeAnalysis {
 		j.regate = true
 	}
-	if j.readyHead = s.readyHead[id]; j.readyHead == "" && !j.regate {
+	if s.readyHead[id] == "" && !j.regate {
 		s.logFor(j.p.Name, id, j.run.ID).WarnContext(ctx, "sched: merge without a green head; it re-gates first",
 			"pr", j.ref())
 		j.regate = true

@@ -247,7 +247,7 @@ func (s *MergeQueue) mergeLocked(ctx context.Context, j mergeJob, regate bool) m
 	if j.outdated {
 		return mergeEnd{outdated: true}
 	}
-	head := cmp.Or(j.goHead, j.readyHead)
+	head := cmp.Or(j.goHead, j.approvedHead)
 	if regate {
 		end, green, stop := s.regate(ctx, j)
 		if stop {

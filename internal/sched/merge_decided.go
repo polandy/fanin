@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,7 +11,6 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/store"
 )
 
 // configPrint is the fingerprint of project config p on the host of task; any changed key gives another one.
@@ -23,22 +23,33 @@ func configPrint(p config.Project, task model.Task) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// recordConfig stores the config merge j was decided with in the merge line, so a restart knows it too.
-func (s *MergeQueue) recordConfig(ctx context.Context, tx *store.Tx, j mergeJob) error {
-	task, err := tx.Task(ctx, j.run.TaskID)
+// approval is what merge j is approved with when it joins the line: the config and the head of the verdict or the go that
+// starts it now, and whether that is a go for the head. A go before any verdict is for the head the gate read last.
+// takeTurn stores it once, so nothing that happens while j waits changes it (SCENARIOS MG-50).
+func (s *MergeQueue) approval(ctx context.Context, j mergeJob) (a model.MergeApproval, err error) {
+	id := j.run.TaskID
+	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
-		return fmt.Errorf("sched: read task %s for the config of its merge: %w", j.run.TaskID, err)
+		return a, fmt.Errorf("sched: read task %s for the config of its merge: %w", id, err)
 	}
-	print, err := configPrint(j.p, task)
+	if a.Config, err = configPrint(j.p, task); err != nil {
+		return a, err
+	}
+	a.Go = s.goHead[id] != ""
+	if a.Head = cmp.Or(s.goHead[id], s.readyHead[id], s.host.gatedHead(id)); a.Head != "" {
+		return a, nil
+	}
+	rec, _, err := s.d.Store.GateRecord(ctx, id)
 	if err != nil {
-		return err
+		return a, fmt.Errorf("sched: read the gated head of %s for its merge: %w", id, err)
 	}
-	return tx.DecideMergeTurn(ctx, j.run.TaskID, print)
+	a.Head = rec.Reading.Head
+	return a, nil
 }
 
-// bindConfig gives merge j the present project config and marks it outdated when the merge was decided with another or
-// an unknown one (SCENARIOS MG-50).
-func (s *MergeQueue) bindConfig(ctx context.Context, j *mergeJob) error {
+// bindApproval binds merge j to what it was approved with and gives it the present project config. It marks j outdated
+// when the config differs or is unknown, or when the go it was approved with ended (SCENARIOS MG-50).
+func (s *MergeQueue) bindApproval(ctx context.Context, j *mergeJob) error {
 	id := j.run.TaskID
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
@@ -53,19 +64,40 @@ func (s *MergeQueue) bindConfig(ctx context.Context, j *mergeJob) error {
 	}
 	turns, err := s.d.Store.MergeTurns(ctx)
 	if err != nil {
-		return fmt.Errorf("sched: read the merge line for the config of %s: %w", id, err)
+		return fmt.Errorf("sched: read the merge line for the approval of %s: %w", id, err)
 	}
-	i := slices.IndexFunc(turns, func(t model.MergeTurn) bool { return t.TaskID == id })
-	j.outdated = i < 0 || turns[i].Config != now
+	var was model.MergeApproval
+	if i := slices.IndexFunc(turns, func(t model.MergeTurn) bool { return t.TaskID == id }); i >= 0 {
+		was = turns[i].Approved
+	}
+	j.approvedHead, j.goHead = was.Head, s.goHead[id]
+	j.outdated = was.Config != now || was.Go && j.goHead != was.Head
 	return nil
 }
 
-// decideAnew ends merge j, which was decided for another head or config, with a normal gate turn under the present
-// config. The task stays in line; only a go bound to a head stands, and the gate judges it (SCENARIOS MG-50).
+// approvedOther reports whether the merge line has task id approved for another head than head (SCENARIOS MG-50).
+func (s *MergeQueue) approvedOther(ctx context.Context, id model.TaskID, head string) (bool, error) {
+	turns, err := s.d.Store.MergeTurns(ctx)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the merge line for the go of %s: %w", id, err)
+	}
+	return slices.ContainsFunc(turns, func(t model.MergeTurn) bool {
+		return t.TaskID == id && t.Approved.Head != "" && t.Approved.Head != head
+	}), nil
+}
+
+// approvalEnded is why the go of a merge that is decided anew ends.
+const approvalEnded goEnd = "the head or the project config changed since the merge was approved"
+
+// decideAnew ends merge j, whose approval no longer holds, and its go with a normal gate turn under the present config.
+// The task stays in line (SCENARIOS MG-50).
 func (s *MergeQueue) decideAnew(ctx context.Context, j mergeJob) error {
 	id := j.run.TaskID
-	s.logFor(j.p.Name, id, j.run.ID).InfoContext(ctx, "sched: head or project config changed since the merge was decided; "+
+	s.logFor(j.p.Name, id, j.run.ID).InfoContext(ctx, "sched: head or project config changed since the merge was approved; "+
 		"the gate decides anew", "pr", j.ref(), "config_changed", j.outdated)
-	s.standGo(id)
+	if err := s.host.endGo(ctx, j.p, j.run, "", approvalEnded); err != nil {
+		return err
+	}
+	delete(s.goAgain, id)
 	return s.host.gateTurn(ctx, j.p, j.run, j.pr)
 }

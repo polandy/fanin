@@ -7,7 +7,9 @@ CREATE TABLE merge_turns (
     turn_since  INTEGER,
     parked      INTEGER NOT NULL DEFAULT 0,
     synced_head TEXT NOT NULL DEFAULT '',
+    head        TEXT NOT NULL DEFAULT '',
     config      TEXT NOT NULL DEFAULT '',
+    go          INTEGER NOT NULL DEFAULT 0,
     UNIQUE (project, position)
 ) STRICT;
 

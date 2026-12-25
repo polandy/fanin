@@ -623,12 +623,15 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/store/merge_turn_test.go`, `internal/metrics/metrics_test.go`. Mark: NEW.
 
 **MG-50**
-- Given: a green PR that may merge and waits, in line or on a hold, and meanwhile its head changes (a push outside
-  `merge.auto_paths`, for example) or a reload or restart brings another project config (`merge.auto_paths` removed).
-- Then: when its merge starts, nothing merges. The PR goes through one normal gate turn with the present config, keeps its
-  place, and waits for the owner's go when the head or the config now needs one. This holds for a turn that passed on, the
-  turn limit, a restart and a lifted hold. An unknown head or config counts as changed.
-- A go given for the head stands through a config change: after the gate turn the PR merges without a second go. A PR whose
-  head and config are unchanged merges straight away.
-- Source: guard check of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/merge_queue_test.go`,
+- Given: a green PR that may merge, on its own or on the owner's go, and waits, in line or on a hold. Its line entry stores the
+  approved head and config and whether a go was given for that head. Meanwhile its head changes (a push outside
+  `merge.auto_paths`, or any push to an analysis PR) or a reload or restart brings another project config.
+- Then: nothing that happens during the wait changes the entry, a leftover gate timer that reads the new head green neither.
+  When the merge starts, the head is compared before its CI counts: with CI pending, red or green, nothing merges and the go
+  ends. The PR goes through one normal gate turn with the present config, keeps its place, and waits for the owner's go when
+  the head or the config now needs one. This holds for a turn that passed on, the turn limit, a restart and a lifted hold.
+  An unknown head or config counts as changed.
+- A go given before any verdict merges only the head the gate had read by then. A PR whose head and config are unchanged
+  merges straight away, an analysis PR on its go too.
+- Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
   `internal/store/merge_turn_test.go`. Mark: NEW.

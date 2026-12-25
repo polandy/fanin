@@ -55,7 +55,7 @@ func (s *MergeQueue) standingGo(id model.TaskID, head string) bool {
 	return head != "" && s.goAgain[id] && s.goHead[id] == head
 }
 
-// ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
+// ownerGo applies the owner's go on task id: the go is for head when it names one (a gated question's
 // Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
 func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
 	task, err := s.d.Store.Task(ctx, id)
@@ -71,7 +71,11 @@ func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.Tas
 		}
 		h = head
 	}
-	if h != "" && task.Shape != model.ShapeAnalysis {
+	// A PR task's go before its verdict binds no head: it covers no owner finding.
+	if task.Shape == model.ShapeAnalysis {
+		h = cmp.Or(h, s.host.gatedHead(id))
+	}
+	if h != "" {
 		s.goHead[id] = h
 	}
 	if err := s.host.closeGated(ctx, id); err != nil {

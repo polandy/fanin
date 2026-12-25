@@ -38,11 +38,12 @@ func (t *Tx) TakeMergeTurn(ctx context.Context, id model.TaskID) error {
 	return t.inMergeLine(res, id)
 }
 
-// DecideMergeTurn records the fingerprint of the project config the merge of task id was decided with (SCENARIOS MG-50).
-func (t *Tx) DecideMergeTurn(ctx context.Context, id model.TaskID, config string) error {
-	res, err := t.tx.ExecContext(ctx, `UPDATE merge_turns SET config = ? WHERE task_id = ?`, config, id)
+// ApproveMergeTurn records what the merge of task id was approved with (SCENARIOS MG-50).
+func (t *Tx) ApproveMergeTurn(ctx context.Context, id model.TaskID, a model.MergeApproval) error {
+	res, err := t.tx.ExecContext(ctx, `UPDATE merge_turns SET head = ?, config = ?, go = ? WHERE task_id = ?`, a.Head,
+		a.Config, a.Go, id)
 	if err != nil {
-		return fmt.Errorf("store: record the config of the merge of task %s: %w", id, err)
+		return fmt.Errorf("store: record the approval of the merge of task %s: %w", id, err)
 	}
 	return t.inMergeLine(res, id)
 }
@@ -98,7 +99,8 @@ func (t *Tx) inMergeLine(res sql.Result, id model.TaskID) error {
 
 // MergeTurns returns the merge lines of every project, parked tasks included, by project and position.
 func (s *Store) MergeTurns(ctx context.Context) ([]model.MergeTurn, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, position, entered_at, turn_since, parked, synced_head, config
+	rows, err := s.db.QueryContext(ctx, `SELECT task_id, project, position, entered_at, turn_since, parked, synced_head,
+		head, config, go
 		FROM merge_turns ORDER BY project, position`)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the merge lines: %w", err)
@@ -109,7 +111,8 @@ func (s *Store) MergeTurns(ctx context.Context) ([]model.MergeTurn, error) {
 			entered int64
 			since   sql.NullInt64
 		)
-		err := sc.Scan(&m.TaskID, &m.Project, &m.Position, &entered, &since, &m.Parked, &m.SyncedHead, &m.Config)
+		err := sc.Scan(&m.TaskID, &m.Project, &m.Position, &entered, &since, &m.Parked, &m.SyncedHead,
+			&m.Approved.Head, &m.Approved.Config, &m.Approved.Go)
 		m.EnteredAt = fromDB(entered)
 		if since.Valid {
 			m.Since = fromDB(since.Int64)

@@ -222,7 +222,7 @@ func (s *GateControl) gatedGreen(ctx context.Context, p config.Project, run mode
 	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
 		return err
 	}
-	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
+	if err := s.greenGate(ctx, p, run.TaskID, v.PR); err != nil {
 		return err
 	}
 	if asked, err := s.host.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
@@ -257,17 +257,21 @@ func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run mo
 		if err := s.host.verdict(ctx, p, run, v); err != nil {
 			return err
 		}
+		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.startMerge(ctx, p, run.TaskID, false)
 	}
 	if err := s.dropUngivenGo(ctx, run.TaskID, res.Head); err != nil {
 		return err
 	}
 	v.Summary = res.String() + "; " + note
-	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error { return s.host.ready(ctx, p, run, v) })
+	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		s.host.bindReady(run.TaskID, res.Head)
+		return s.host.ready(ctx, p, run, v)
+	})
 }
 
-// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict: a
-// merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
+// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict, or
+// the merge line has it approved for another head: a merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
 func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head string) error {
 	if !s.host.goAgains()[id] || s.host.standingGo(id, head) {
 		return nil
@@ -276,7 +280,11 @@ func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head s
 	if err != nil {
 		return fmt.Errorf("sched: read the go of %s: %w", id, err)
 	}
-	if f.GoSeq <= f.VerdictSeq {
+	other, err := s.host.approvedOther(ctx, id, head)
+	if err != nil {
+		return err
+	}
+	if other || f.GoSeq <= f.VerdictSeq {
 		delete(s.host.goAgains(), id)
 	}
 	return nil
