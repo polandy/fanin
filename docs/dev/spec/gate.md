@@ -479,7 +479,9 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   and no path is protected (SC-30), it is answered `Widen allowed_paths` by fanind; the paths may be directories or
   globs. `ask.Service` expands each `{a,b}` group of `widen_paths` and of the paths the text names
   (`scope.ExpandBraces`) and drops a nested, unbalanced or over-long brace pattern, so no brace pattern is stored as
-  a literal path; a question left with no path is refused as invalid (SC-31). `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
+  a literal path; a question left with no path is refused as invalid (SC-31). The waiting `fanin_ask` call returns
+  this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
+  `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
