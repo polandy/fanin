@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -590,6 +590,10 @@ change to the guard code and to its list are reviewed together.
 
 After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
 the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+A renamed file counts under its old path too, here and for `quality.guard_paths`, where an old path that matches
+is RED with `guarded file <old path>: moved away` whatever the diff does (QL-51). The old paths come from the
+`rename from` lines of the diff (`forge.Patches`), unquoted where git quotes them; a diff that cannot be read, or a
+rename without its old path, is an error wrapping `ErrUnreadable`.
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
 reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
 it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
