@@ -42,8 +42,9 @@ type PushForge interface {
 }
 
 // BranchDelivery is the Deliverer of fanin_push: it fetches a remote run's branch from the host's worktree into the
-// project's mirror (a local run's is in the checkout), pushes it to origin fast-forward only with the control host's
-// credential and opens its PR or reuses it with the text given. The host then gets only the refs origin has (RH-23, RH-25, RH-39).
+// project's mirror (a local run's is in the checkout), uploads a remote run's new Git LFS objects, pushes the branch to
+// origin fast-forward only with the control host's credential and opens its PR or reuses it with the text given. The
+// host then gets only the refs origin has (RH-23, RH-25, RH-39, RH-47).
 type BranchDelivery struct {
 	// Local runs git on the control host.
 	Local runtime.Runner
@@ -75,19 +76,11 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 	if err := d.refuseProtected(ctx, client, p, branch); err != nil {
 		return faninmcp.PushAnswer{}, err
 	}
-	dir, ref := p.Path, localHeads+branch
-	if isRemote(p) {
-		if dir, err = d.fetch(ctx, req); err != nil {
-			return faninmcp.PushAnswer{}, err
-		}
-		ref = RemoteRefPrefix + branch
+	dir, ref, sha, err := d.source(ctx, req)
+	if err != nil {
+		return faninmcp.PushAnswer{}, err
 	}
 	git := func(ctx context.Context, args ...string) (string, error) { return gitAt(ctx, d.Local, dir, args...) }
-	sha, err := git(ctx, "rev-parse", "--verify", ref+"^{commit}")
-	if err != nil {
-		return faninmcp.PushAnswer{}, fmt.Errorf("%w: rev-parse %s in %s: %w; commit on %s before calling %s",
-			ErrPushFetch, ref, dir, err, branch, PushToolName)
-	}
 	title, body := req.Title, req.Body
 	if body == "" {
 		body = PushPRBody(req)
@@ -111,7 +104,7 @@ func (d BranchDelivery) Deliver(ctx context.Context, req PushRequest) (faninmcp.
 			return faninmcp.PushAnswer{}, err
 		}
 	}
-	return faninmcp.PushAnswer{Pushed: strings.TrimSpace(sha), PR: pr.Number, URL: d.PRURL(p, pr.Repo, pr.Number),
+	return faninmcp.PushAnswer{Pushed: sha, PR: pr.Number, URL: d.PRURL(p, pr.Repo, pr.Number),
 		Opened: opened, Updated: updated}, nil
 }
 
@@ -159,14 +152,44 @@ func (d BranchDelivery) PushTree(ctx context.Context, p config.Project, tree, sr
 	if err != nil {
 		return err
 	}
+	if err := d.carryLFS(ctx, p, tree, dir, branch); err != nil {
+		return err
+	}
 	if _, err := gitAt(ctx, d.Local, dir, "push", "-q", "origin", RemoteRefPrefix+branch+":"+localHeads+branch); err != nil {
 		return fmt.Errorf("sched: push %s of project %s from its mirror: %w", branch, p.Name, err)
 	}
 	return d.feedBack(ctx, p, branch)
 }
 
-// fetch fetches the run's branch from its worktree on the host into the mirror and returns the mirror.
-func (d BranchDelivery) fetch(ctx context.Context, req PushRequest) (string, error) {
+// source is the repository and the ref the branch is pushed from, and its head. A remote run's branch is fetched into the
+// mirror first, and its LFS objects are at origin when source returns.
+func (d BranchDelivery) source(ctx context.Context, req PushRequest) (dir, ref, sha string, err error) {
+	p, branch := req.Project, req.Branch
+	dir, ref = p.Path, localHeads+branch
+	var tree string
+	if isRemote(p) {
+		if tree, err = d.tree(ctx, req); err != nil {
+			return "", "", "", err
+		}
+		if dir, err = d.fetchTree(ctx, p, tree, ref, branch); err != nil {
+			return "", "", "", err
+		}
+		ref = RemoteRefPrefix + branch
+	}
+	if sha, err = gitAt(ctx, d.Local, dir, "rev-parse", "--verify", ref+"^{commit}"); err != nil {
+		return "", "", "", fmt.Errorf("%w: rev-parse %s in %s: %w; commit on %s before calling %s",
+			ErrPushFetch, ref, dir, err, branch, PushToolName)
+	}
+	if isRemote(p) {
+		if err = d.carryLFS(ctx, p, tree, dir, branch); err != nil {
+			return "", "", "", err
+		}
+	}
+	return dir, ref, strings.TrimSpace(sha), nil
+}
+
+// tree is the worktree of the run on the host.
+func (d BranchDelivery) tree(ctx context.Context, req PushRequest) (string, error) {
 	p, branch := req.Project, req.Branch
 	tree, ok, err := d.Worktree(ctx, p, req.Task, req.Run.Hint)
 	if err != nil {
@@ -176,7 +199,7 @@ func (d BranchDelivery) fetch(ctx context.Context, req PushRequest) (string, err
 		return "", fmt.Errorf("%w: task %s has no worktree on host %s; report blocked env_broken", ErrPushFetch,
 			req.Task.ID, p.Host)
 	}
-	return d.fetchTree(ctx, p, tree, localHeads+branch, branch)
+	return tree, nil
 }
 
 // fetchTree fetches src of the worktree at tree on p's host into RemoteRefPrefix+branch of the mirror and returns the
