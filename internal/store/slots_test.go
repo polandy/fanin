@@ -319,3 +319,74 @@ func TestSlotSpansSF32Failures(t *testing.T) {
 		}
 	})
 }
+
+// TestLocalRunSlotsSF85 covers SCENARIOS SF-85: a run stored without a host counts on the local host, once.
+func TestLocalRunSlotsSF85(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, runHost, host string
+		rollover            bool
+	}{
+		{"SF-85_a_local_run_counts", "", model.LocalHost, false},
+		{"SF-85_a_handover_is_counted_once", "", model.LocalHost, true},
+		{"SF-85_a_stored_host_is_kept", "h1", "h1", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, clk := newStore(t)
+			if _, err := s.RecordCapacity(ctx, []model.HostCapacity{{Host: model.LocalHost, Slots: 2, Reachable: true},
+				{Host: "h1", Slots: 2, Reachable: true}}); err != nil {
+				t.Fatalf("RecordCapacity: %v", err)
+			}
+			createTasks(t, s, "t1")
+			worker := model.Worker{Host: tc.runHost}
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+				if err := tx.SetTaskState(ctx, "t1", model.TaskRunning, ""); err != nil {
+					return err
+				}
+				return tx.CreateRun(ctx, model.Run{ID: statsRunID, TaskID: "t1", Number: 1, Worker: worker})
+			})
+			clk.Advance(10 * time.Minute)
+			if tc.rollover {
+				mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+					for _, to := range []model.RunState{model.RunWorking, model.RunRolledOver} {
+						if err := tx.SetRunState(ctx, statsRunID, to, ""); err != nil {
+							return err
+						}
+					}
+					return tx.CreateRun(ctx, model.Run{ID: "t1-2", TaskID: "t1", Number: 2, Worker: worker})
+				})
+			}
+			clk.Advance(20 * time.Minute)
+			mustTx(t, s, func(ctx context.Context, tx *Tx) error { return tx.SetTaskState(ctx, "t1", model.TaskGating, "") })
+			if _, err := s.UpdateStats(ctx); err != nil {
+				t.Fatalf("UpdateStats: %v", err)
+			}
+			busy, peak := map[string]int64{}, map[string]int{}
+			for _, r := range slotRows(t, s) {
+				busy[r.Host] += r.Busy
+				peak[r.Host] = max(peak[r.Host], r.Peak)
+			}
+			other := "h1"
+			if tc.host == "h1" {
+				other = model.LocalHost
+			}
+			if diff := cmp.Diff(map[string]int64{tc.host: 1800, other: 0}, busy); diff != "" {
+				t.Errorf("busy seconds (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(map[string]int{tc.host: 1, other: 0}, peak); diff != "" {
+				t.Errorf("peak workers (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// TestSlotReadFailureSF85 covers SCENARIOS SF-85: a slot read that fails is an error, never a zero.
+func TestSlotReadFailureSF85(t *testing.T) {
+	s, _ := slotRig(t)
+	if _, err := s.db.ExecContext(context.Background(), `DROP TABLE slot_hourly`); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.SlotHourly(context.Background(), time.Time{}, t0.Add(time.Hour)); err == nil {
+		t.Errorf("SlotHourly without its table = %v, want an error", rows)
+	}
+}

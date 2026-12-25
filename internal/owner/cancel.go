@@ -199,28 +199,12 @@ func checkReplacement(ctx context.Context, tx *store.Tx, task model.Task, repl m
 	return checkCircle(ctx, tx, task.ID, repl)
 }
 
-// rewired returns after with id replaced by repl, each task once.
-func rewired(after []model.TaskID, id, repl model.TaskID) []model.TaskID {
-	out := make([]model.TaskID, 0, len(after))
-	for _, a := range after {
-		if a == id {
-			a = repl
-		}
-		if !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
 // rewire moves the waits of deps from id to repl and returns the task_cancelled detail that records it.
 func rewire(ctx context.Context, tx *store.Tx, deps []model.Task, id, repl model.TaskID, reason string) (string,
 	error) {
 	ids := make([]model.TaskID, 0, len(deps))
 	for _, d := range deps {
-		// One rewired list per level keeps the level of a moved wait.
-		if err := tx.SetTaskAfterLevels(ctx, d.ID, rewired(d.After, id, repl),
-			rewired(d.AfterVerified, id, repl)); err != nil {
+		if err := tx.MoveTaskWait(ctx, d.ID, id, repl); err != nil {
 			return "", err
 		}
 		ids = append(ids, d.ID)
