@@ -333,7 +333,7 @@ time, so a later finish does not move it); `escapes_per_100_merges` divides it b
 `merged` measure) times 100 and has no value without a merge, never 0. It has no drill-down: drill `escaped_defects`.
 An unreadable `tasks` table fails the read (500), never a zero (SF-106).
 
-Old rows are not back-filled: migration 0129 records under `stats_state.found_by_from` the creation of the newest task
+Old rows are not back-filled: migration 0127 records under `stats_state.found_by_from` the creation of the newest task
 before the column, and tasks up to it count nowhere. Summary, series and breakdown carry it as `covered_from` when the
 window starts before it, so a window that reaches back past it reads as partly covered; a store that started with the
 column has none.
