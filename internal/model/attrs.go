@@ -325,7 +325,7 @@ var attrSchema = map[EventType]map[string]attrSpec{
 	EventQueueWaiting: {AttrKind: valueSet(AllWaitKinds)}, EventSuppressed: {AttrSuppressedType: {}, AttrDropped: {integer: true}},
 	EventOwnerIntervened: {AttrKind: {values: AllInterventionKinds}},
 	EventWorkSaved:       {AttrCommits: countSpec}, EventTaskResumed: {AttrKind: {values: []string{ResumeShip}}},
-	EventAutoRefused:  {AttrClass: {values: valueSet(AllStopClasses).values}, AttrRule: {}, AttrQuestion: {}},
+	EventAutoAnswered: autoAnsweredSpec, EventAutoRefused: autoRefusedSpec,
 	EventAutoResumed:  {AttrKind: {values: []string{AutoResumeStall}}},
 	EventMergeRetried: {AttrAttempt: {integer: true}, AttrReason: valueSet(AllMergeRetryReasons)},
 	EventCapacityChanged: {AttrHost: {}, AttrSlots: {integer: true, zero: true},
