@@ -8,6 +8,9 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
 
 // bareHarness is a harness with a loop that never waits: only background work can move its driver.
@@ -24,10 +27,10 @@ func (h *harness) holdBackground() (release func()) {
 	return func() { close(held) }
 }
 
-// see SCENARIOS WD-8
+// TestHarnessWaitsOnASignal covers the waits of quality.md, "Scheduler test harness".
 func TestHarnessWaitsOnASignal(t *testing.T) {
 	parallel(t)
-	t.Run("WD-8_a_wait_for_background_work_looks_again_only_when_some_of_it_ended", func(t *testing.T) {
+	t.Run("a_wait_for_background_work_looks_again_only_when_some_of_it_ended", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := bareHarness(t)
 			first, second := h.holdBackground(), h.holdBackground()
@@ -59,7 +62,7 @@ func TestHarnessWaitsOnASignal(t *testing.T) {
 		})
 	})
 
-	t.Run("WD-8_a_drain_and_a_calm_end_with_the_last_background_work", func(t *testing.T) {
+	t.Run("a_drain_and_a_calm_end_with_the_last_background_work", func(t *testing.T) {
 		for name, wait := range map[string]func(*harness){
 			"drain": (*harness).drain,
 			"calm": func(h *harness) {
@@ -90,7 +93,7 @@ func TestHarnessWaitsOnASignal(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-8_a_late_answer_comes_once_the_driver_waits_for_background_work", func(t *testing.T) {
+	t.Run("a_late_answer_comes_once_the_driver_waits_for_background_work", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			h := bareHarness(t)
 			answered := false
@@ -110,7 +113,7 @@ func TestHarnessWaitsOnASignal(t *testing.T) {
 		})
 	})
 
-	t.Run("WD-8_no_test_of_the_package_yields_in_a_loop", func(t *testing.T) {
+	t.Run("no_test_of_the_package_yields_in_a_loop", func(t *testing.T) {
 		files, err := filepath.Glob("*_test.go")
 		if err != nil || len(files) == 0 {
 			t.Fatalf("test files = %d, %v; want the package's", len(files), err)
@@ -143,7 +146,7 @@ func (h *harness) checkQueries(fn func(context.Context)) int64 {
 	return n
 }
 
-// see SCENARIOS WD-8
+// see SCENARIOS WD-8, RP-48
 func TestProgressCheckReadsAChangedStore(t *testing.T) {
 	parallel(t)
 	t.Run("WD-8_the_check_reads_the_rows_again_after_a_write_and_keeps_them_without_one", func(t *testing.T) {
@@ -162,7 +165,7 @@ func TestProgressCheckReadsAChangedStore(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-8_a_phase_broken_after_a_check_is_reported_by_the_next_one", func(t *testing.T) {
+	t.Run("RP-48_a_phase_broken_after_a_check_is_reported_by_the_next_one", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		var found []string
 		h.onViolation = func(v string) { found = append(found, v) }
@@ -179,6 +182,40 @@ func TestProgressCheckReadsAChangedStore(t *testing.T) {
 			}
 		})
 		h.onLoop(func(context.Context) {
+			if len(found) != 1 || !strings.Contains(found[0], "stored phase") {
+				t.Errorf("violations = %q, want the broken phase of a1", found)
+			}
+		})
+	})
+
+	t.Run("RP-48_the_check_sees_a_lease_ended_outside_a_counted_write_and_a_phase_broken_with_it", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		var found []string
+		h.onViolation = func(v string) { found = append(found, v) }
+		h.start()
+		h.startOwner("a1")
+		h.noBackground()
+		var l store.Lease
+		h.onLoop(func(ctx context.Context) {
+			var err error
+			if l, err = h.st.TakeLease(ctx, store.LeaseRequest{Project: projAlpha, TaskID: "a1",
+				Kind: model.LeaseReview, Term: LeaseSlack}); err != nil {
+				t.Error(err)
+			}
+		})
+		h.onLoop(func(ctx context.Context) {
+			if !h.snap.leases[l.Token] || len(found) != 0 {
+				t.Errorf("lease seen = %t, violations = %q; want the lease seen and none", h.snap.leases[l.Token], found)
+			}
+			if ended, err := h.st.EndLease(ctx, l); err != nil || !ended {
+				t.Errorf("EndLease = %t, %v; want it ended", ended, err)
+			}
+			rawSQL(t, h.path, `UPDATE tasks SET phase = 'done' WHERE id = 'a1'`)
+		})
+		h.onLoop(func(context.Context) {
+			if h.snap.leases[l.Token] {
+				t.Error("the check still sees the ended lease")
+			}
 			if len(found) != 1 || !strings.Contains(found[0], "stored phase") {
 				t.Errorf("violations = %q, want the broken phase of a1", found)
 			}
