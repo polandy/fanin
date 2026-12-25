@@ -781,6 +781,7 @@
  "hosts": [
   {
    "name": "nuc",
+   "idle": {"since": "2026-11-28T11:45:00Z", "free": 3, "waiting": 5, "kind": "predecessor", "task": "fanin-cutover-2", "sentence": "Host nuc: 3 of 4 places free for 15 min while 5 tasks of fanin, JIT-Pack, honeycomb and nixos-server wait. 4 of them stand behind fanin-cutover-2, which is running and has to merge before any of the others can start on this host."},
    "workers": [
     {
      "agent": "fanin-cutover-2-r1",
