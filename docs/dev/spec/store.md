@@ -151,7 +151,8 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-105); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
 | `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46) |
-| `auto_refused` | `class` of a stuck question (AU-2); `rule` and `question` (its ID) of a refused scope question (SC-46) |
+| `auto_answered` | `class`, `stop_cause`, `option`: the pick and the stop it answered (AU-7) |
+| `auto_refused` | `question` (its ID); `class` and, at a limit on self-help, `limit` of a stuck question (AU-2, AU-8); `rule` of a refused scope question (SC-46) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
 | `progress` | `description_refused` (AW-66) or `report_dropped` (SC-54) of a report that was not stored; of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
@@ -279,7 +280,9 @@ starts with a `model.LateReconcileDetails` prefix), kept by `Tx.AppendEvent` and
 late result is undecided while `late_seq` is set and `late_decided_seq` is not above it (OA-89, OA-90).
 `TestNoEventReadsInDecisions` fails when a non-test file of `internal/owner` or `internal/arbiter`, or one of
 `internal/sched` outside its shrinking `eventsReaders` list, calls `Store.Events` (OA-93, OA-94); the API read routes
-may keep it. Each remaining reader moves onto facts the same way and leaves the list.
+may keep it. Each remaining reader moves onto facts the same way and leaves the list. The limits on self-help are
+counted from events by design ([autopilot](autopilot.md#per-task)): they query `auto_answered`, `auto_resumed` and
+`auto_refused` by type (`TaskEventsOfType`).
 The holder rule of a widening reads a task's report events by type (`TaskEventsOfType`, indexed by task and type), to
 see whether a second, late or dropped report came besides the run's result (SC-54).
 

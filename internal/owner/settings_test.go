@@ -179,7 +179,7 @@ func TestAutonomyUnreadable(t *testing.T) {
 		e.to(t, "token budget spent", model.TaskPaused)
 		qid := e.stuckOf(t)
 		e.corrupt(t, proj, "autonomy.policy", "sometimes")
-		if err := e.svc.AutoAnswer(context.Background(), qid); !errors.Is(err, ErrUnreadableSetting) {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); !errors.Is(err, ErrUnreadableSetting) {
 			t.Fatalf("AutoAnswer = %v, want ErrUnreadableSetting", err)
 		}
 		if got := e.state(t); got != model.TaskPaused {
@@ -189,7 +189,7 @@ func TestAutonomyUnreadable(t *testing.T) {
 			t.Errorf("open questions = %d, want 1", got)
 		}
 		e.set(t, proj, AutonomyChange{Policy: ptr(PolicyAutopilot)})
-		if err := e.svc.AutoAnswer(context.Background(), qid); err != nil {
+		if err := e.svc.AutoAnswer(context.Background(), qid, BuiltinAutonomy().Limits); err != nil {
 			t.Errorf("AutoAnswer after the setting reads again = %v", err)
 		}
 	})
