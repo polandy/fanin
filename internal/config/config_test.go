@@ -591,3 +591,19 @@ func TestLoadRemoteLoopFaninCR16(t *testing.T) {
 		mustLoad(t, with(map[string]string{fileBeta: betaYAML + "loop: bash\n"}))
 	})
 }
+
+// see SCENARIOS DP-30: self_deploy.min_interval is read, defaults to 0 and a negative value is refused.
+func TestDP30MinInterval(t *testing.T) {
+	cfg, _ := mustLoad(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  min_interval: 2h\n"}))
+	if got := cfg.SelfDeploy.MinInterval.Std(); got != 2*time.Hour {
+		t.Errorf("MinInterval = %v, want 2h", got)
+	}
+	cfg, _ = mustLoad(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  min_interval: 0s\n"}))
+	if got := cfg.SelfDeploy.MinInterval.Std(); got != 0 {
+		t.Errorf("MinInterval = %v, want 0", got)
+	}
+	_, err := Load(writeTree(t, with(map[string]string{fileFanin: faninYAML + selfDeployYAML + "  min_interval: -1m\n"})))
+	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "/self_deploy/min_interval") {
+		t.Errorf("Load = %v, want ErrInvalid naming /self_deploy/min_interval", err)
+	}
+}
