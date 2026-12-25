@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/safego"
 )
 
@@ -50,12 +51,21 @@ func (s *Scheduler) observe(ctx context.Context, w *watch) {
 		return
 	}
 	w.streaming = true
-	safego.Go(wctx, log, func(c context.Context) {
-		for ev := range ch {
-			s.post(c, s.current(w, gen, func(ctx context.Context) { s.onRunEvent(ctx, w, ev) }))
+	safego.Go(wctx, log, func(c context.Context) { s.relay(c, w, gen, ch) })
+}
+
+// relay posts the events of observation gen of w to the loop, then its end.
+func (s *Scheduler) relay(ctx context.Context, w *watch, gen int, ch <-chan runtime.RunEvent) {
+	// post picks at random between a ready loop and an ended ctx, so a stopped observation must not call it.
+	post := func(fn func(context.Context)) {
+		if ctx.Err() == nil {
+			s.post(ctx, s.current(w, gen, fn))
 		}
-		s.post(c, s.current(w, gen, func(context.Context) { s.observeEnded(w) }))
-	})
+	}
+	for ev := range ch {
+		post(func(ctx context.Context) { s.onRunEvent(ctx, w, ev) })
+	}
+	post(func(context.Context) { s.observeEnded(w) })
 }
 
 // current is fn, skipped once a newer observation of w, or its host going down, replaced observation gen.

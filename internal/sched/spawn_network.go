@@ -19,6 +19,8 @@ const NetworkRetryDetail = "git network down: "
 type netOutage struct {
 	since time.Time
 	fails int
+	// head is the PR head a review, verify or catch-up met the outage on.
+	head string
 }
 
 // retryNetwork ends the run failed and keeps its task queued behind a spawn_retry timer, backing off like the gate

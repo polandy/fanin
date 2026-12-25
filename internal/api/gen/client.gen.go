@@ -3225,7 +3225,8 @@ type PostRunsIdReportJSONBodyReason string
 
 // PostRunsIdReserveJSONBody defines body for PostRunsIdReserve for application/json ContentType.
 type PostRunsIdReserveJSONBody struct {
-	Series string `json:"series"`
+	Further *bool  `json:"further,omitempty"`
+	Series  string `json:"series"`
 }
 
 // PostRunsIdUsageJSONBody defines body for PostRunsIdUsage for application/json ContentType.
@@ -4210,7 +4211,7 @@ type ClientInterface interface {
 
 	// PostRunsIdReserveWithBody Reserve the next number of a numbered series for the run's task
 	//
-	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4219,7 +4220,7 @@ type ClientInterface interface {
 
 	// PostRunsIdReserve Reserve the next number of a numbered series for the run's task
 	//
-	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5929,7 +5930,7 @@ func (c *Client) PostRunsIdReport(ctx context.Context, id string, body PostRunsI
 
 // PostRunsIdReserveWithBody Reserve the next number of a numbered series for the run's task
 //
-// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 //
 // Takes any type of body and a specified content type.
 //
@@ -5948,7 +5949,7 @@ func (c *Client) PostRunsIdReserveWithBody(ctx context.Context, id string, conte
 
 // PostRunsIdReserve Reserve the next number of a numbered series for the run's task
 //
-// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -12955,7 +12956,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdReserveWithBodyWithResponse Reserve the next number of a numbered series for the run's task
 	//
-	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -12964,7 +12965,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostRunsIdReserveWithResponse Reserve the next number of a numbered series for the run's task
 	//
-	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+	// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -20875,7 +20876,7 @@ func (c *ClientWithResponses) PostRunsIdReportWithResponse(ctx context.Context, 
 
 // PostRunsIdReserveWithBodyWithResponse Reserve the next number of a numbered series for the run's task
 //
-// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -20890,7 +20891,7 @@ func (c *ClientWithResponses) PostRunsIdReserveWithBodyWithResponse(ctx context.
 
 // PostRunsIdReserveWithResponse Reserve the next number of a numbered series for the run's task
 //
-// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
+// The body is pkg/faninmcp Reserve, the answer its ReserveAnswer. Without further, a number the task already holds above the base is answered again. A project without reserve_numbers or a series it does not have is 400, an unreadable base 503 (SCENARIOS CH-52).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
