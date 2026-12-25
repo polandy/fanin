@@ -322,6 +322,7 @@ var AllEventTypes = []EventType{
 	EventSharedRedUnreadable, EventVerifyMaintainSkipped, EventUndriven, EventDriven, EventGatePhase,
 	EventConfirmationRequested, EventConfirmationClosed, EventSkippedPrecheck, EventCronMissed, EventStackChanged,
 	EventHostState, EventHostHeld, EventHostLoad, EventSalvageEnded, EventGoCarried, EventGoEnded,
+	EventGreenDiscarded,
 }
 
 // The attrs of an event_suppressed (SCENARIOS SQ-23).

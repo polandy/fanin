@@ -7,7 +7,12 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
 )
+
+// GreenDiscardedDetail is the detail of a green_discarded event: the PR, its green head and the base.
+const GreenDiscardedDetail = "%s at %s was green after a catch-up and is behind %s again"
 
 // BaseSync compares a PR head with its base and merges the base into the branch; nil merges a head without that
 // check (SCENARIOS MG-29).
@@ -53,6 +58,9 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 	s.logFor(j.p.Name, j.run.TaskID, j.run.ID).Info("head behind the base, updating the branch",
 		"pr", j.pr, "head", head, "behind", n)
 	merge, err := s.d.BaseSync.UpdateBranch(ctx, j.p, j.pr, head)
+	if err == nil {
+		s.noteCatchUp(ctx, j, head)
+	}
 	switch {
 	case err == nil:
 		end := s.syncEnd(ctx, j, head, ownSync{head: head, at: s.d.Clock.Now()})
@@ -66,5 +74,27 @@ func (s *Scheduler) staleBackstop(ctx context.Context, j mergeJob, head string) 
 		return mergeEnd{conflict: true, owner: mergeFailDetail(j, err)}, true
 	default:
 		return mergeEnd{owner: mergeFailDetail(j, err)}, true
+	}
+}
+
+// noteCatchUp records the catch-up of green head in the merge line and appends green_discarded when it throws an
+// earlier one away (SCENARIOS MG-49). The branch is updated already, so a store error is only logged.
+func (s *Scheduler) noteCatchUp(ctx context.Context, j mergeJob, head string) {
+	id, discarded := j.run.TaskID, false
+	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) (err error) {
+		if discarded, err = tx.SyncMergeTurn(ctx, id, head); err != nil || !discarded {
+			return err
+		}
+		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventGreenDiscarded, Project: j.p.Name, TaskID: id,
+			RunID: j.run.ID, Detail: fmt.Sprintf(GreenDiscardedDetail, j.ref(), head, j.p.Base)})
+		return err
+	})
+	log := s.logFor(j.p.Name, id, j.run.ID)
+	switch {
+	case err != nil:
+		log.ErrorContext(ctx, "sched: catch-up not recorded; a discarded green result may go uncounted", "pr", j.ref(),
+			"head", head, "err", err)
+	case discarded:
+		log.WarnContext(ctx, "sched: green result discarded by another catch-up", "pr", j.ref(), "head", head)
 	}
 }

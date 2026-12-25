@@ -6,7 +6,8 @@ The serial merge, the CI hold, the gated question and its go, and the release ho
 
 The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
-runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
+runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)), in the order of the
+[merge line](#merge-line-mg-44-to-mg-49):
 
 - The merged PR is the task's own (`tasks.pr`, `mergePR`): each gate start stores the PR it reads there, so it is the
   PR of the green verdict. It counts once a run reported a `done_pr` or `pushed` its branch (GT-1), or while the newest
@@ -123,6 +124,41 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   merges again and the next step fills the free slots.
 - `post_merge_hook_timeout` kills the hook through its ctx on `Deps.Clock` (MG-10). A killed hook fails like a
   non-zero exit, with the last line `post-merge hook timed out after <d>`.
+
+### Merge line (MG-44 to MG-49)
+
+In front of the project lock stands one line per project ([ADR-0035](../adr/0035-ordered-merge-turn.md)), stored in
+`merge_turns` and driven by `MergeQueue` (`takeTurn`, `advanceTurns`). Only the PR with the turn begins a merge, so of
+the PRs in line only its branch is updated with the base; the others keep their head and their green result.
+
+- **Entry.** A task enters at the first green verdict that may merge: on its own, or with the owner's go. A PR that
+  still waits for the go is not in line and blocks nobody; its one catch-up before the question
+  ([MG-43](#the-question-is-asked-on-a-current-head-mg-43-go_currentgo)) needs no turn. A new entry goes to the end; a task that is still in line
+  keeps its position.
+- **Turn.** The task with the lowest position takes the free turn, and keeps it through its branch update, the CI and
+  the review of the new head, until its merge is recorded. An up-to-date PR behind it does not overtake. A go
+  that is carried to the new head (MG-43) keeps the turn, also while it is judged off the loop. The head is still compared with the base under the lock before each merge, so a head that is behind never merges (MG-29).
+- **Waiting.** A PR without the turn is kept like a held merge (`Scheduler.held`, phase `merge_locked`), so a restart
+  finds it again and the stuck check and the driver check leave it alone. Its merge starts with a re-gate.
+- **Leaving.** The row is deleted in the transaction that moves the task out of `gating` (trigger `merge_turns_leave`): a
+  merge, a red gate that sends the worker back, a conflict run, a question to the owner, a closed PR, a cancel. A PR
+  that comes back green enters at the end.
+- **Passing the turn on.** While another PR waits, each loop step checks the task with the turn, unless its merge is in
+  flight or waits out a retry backoff. The turn passes on when:
+  - nothing moves the task any more: no gate read, wait or timer, no catch-up, verify, review or pre-go check. This
+    covers a PR whose go ended on its new head, which asks again, and a red one that waits for a slot. It is parked: it keeps
+    its position and enters again with its next green.
+  - a hold stops it but not a waiting PR, for example a release hold for that PR. It is parked and the first PR no hold
+    stops takes the turn. A hold that stops every PR keeps the turn, as passing it on would only discard the catch-up.
+  - it has had the turn for `MergeTurnLimit` (1 h). It is parked at the end of the line. The limit is a constant and
+    counts from when it took the turn; a PR alone in line has none.
+- **Holds.** A merge a hold pauses is parked too. On the lift the held merges enter again in the order of their
+  positions, so the first one takes the turn.
+- **Metric.** Each branch update of the merge path stores the head it was for. An update of another green head of the
+  same place in line throws the result of the earlier catch-up away and appends `green_discarded`
+  (`fanin_green_discarded_total`, expected 0). It happens when the turn passed on or the base moved without fanind. The
+  first catch-up of a PR in line is needed and not counted, nor is the one before the go's question. A failed write of this record is logged and stops nothing.
+- An unreadable merge line starts no merge; the step fails and is retried.
 
 ### Pre-go check (GT-8)
 

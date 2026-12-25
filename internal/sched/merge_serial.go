@@ -102,7 +102,8 @@ func checkMergeDeps(d Deps) error {
 
 // startMerge begins the merge of a gating task's PR (mergePR); a task already merging, or no Merger, merges nothing,
 // and a standing block asks the owner instead (SCENARIOS MG-41). regate, or a newest result that is no done_pr of
-// that PR, reads the gate again under the lock (SCENARIOS MG-40).
+// that PR, reads the gate again under the lock (SCENARIOS MG-40). Only the task with the merge turn begins; any other
+// waits in line (SCENARIOS MG-44).
 func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.TaskID, regate bool) error {
 	if s.d.Merger == nil {
 		return nil
@@ -144,7 +145,11 @@ func (s *MergeQueue) startMerge(ctx context.Context, p config.Project, id model.
 		return s.noMergePR(ctx, p, id, runs)
 	}
 	regate = regate || !holdsPR(run) || run.Result.PR != pr
-	return s.beginMerge(ctx, mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate})
+	j := mergeJob{p: p, run: run, pr: pr, shape: task.Shape, regate: regate}
+	if mine, err := s.takeTurn(ctx, j); err != nil || !mine {
+		return err
+	}
+	return s.beginMerge(ctx, j)
 }
 
 // beginMerge takes the merge lease of j, marks it in the loop state and runs it off the loop; an expired lease
@@ -174,19 +179,6 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 		end := s.mergeOnce(ctx, j)
 		s.host.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
-	return nil
-}
-
-// retryHeld starts again every merge of project a hold paused, with a re-gate (SCENARIOS MG-4, MG-8).
-func (s *MergeQueue) retryHeld(ctx context.Context, project string) error {
-	for id, j := range s.host.heldMerges() {
-		if j.p.Name != project {
-			continue
-		}
-		if err := s.startMerge(ctx, j.p, id, true); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -318,7 +310,9 @@ func (s *MergeQueue) mergeEnded(ctx context.Context, j mergeJob, end mergeEnd) {
 		err = end.err
 	case end.held:
 		s.host.heldMerges()[j.run.TaskID] = j
-		err = s.heldStill(ctx, j)
+		if err = s.parkTurn(ctx, j.run.TaskID); err == nil {
+			err = s.heldStill(ctx, j)
+		}
 	case end.blocked:
 		// It asks the owner, or merges again when a newer report ended the block.
 		err = s.startMerge(ctx, j.p, j.run.TaskID, true)
