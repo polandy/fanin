@@ -63,7 +63,7 @@ win; legacy review events are used only when the task has no `review_result`.
 
 `zero_touch_ratio` counts nudges and runs, not who stepped in. `Derive` also counts what anyone who is not fanin did to
 each task, from its events, and keeps it in `task_facts` (`owner_touches`, `owner_steers`, `touch_causes`,
-`touch_kinds`, `touch_actors`; migrations 0110 and 0120, `FactsVersion` 8, so the first start rebuilds).
+`touch_kinds`, `touch_actors`; migrations 0110 and 0120, `FactsVersion` 9, so the first start rebuilds).
 
 - A **touch** is an event of anyone who is not fanin (the actor is neither empty nor `fanind`): a `question_answered`
   not closed by fanin itself (`answered_by` other than `auto`), `owner_go`, `task_resumed`, `gate_retried`,
@@ -74,8 +74,13 @@ each task, from its events, and keeps it in `task_facts` (`owner_touches`, `owne
 - A task whose events are pruned cannot be derived again: it keeps the counts from before and an empty `touch_actors`.
 - Events within 15 s of the first event of a touch (`model.TouchWindow`) are that one touch: an answer and the
   resume that follows it, or an off-recommendation answer and its `owner_intervened`, count once.
-- **Steering** (`task_prioritized`, `task_moved`, `task_expedited` by anyone who is not fanin) is counted apart in
-  `owner_steers` and is no touch. A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
+- **Steering** is queue work by anyone who is not fanin. It is counted apart in `owner_steers`, is no touch, opens no
+  15 s window and is absent from `touch_kinds`, `touch_causes` and `touch_actors` (SF-98):
+  - at any time: `task_prioritized`, `task_moved`, `task_expedited` and `owner_intervened` of kind `task_expedite`;
+  - before the task's first `run_started`, when no worker and no pull request exist yet: `task_edited`,
+    `scope_widened` and `owner_intervened` of kind `task_scope_add`, `hold_add`, `hold_lift` or `hold_fix`. After it
+    they are touches.
+  A `task_expedited` a replacement inherited (attr `inherited_from`, OA-103) is neither.
 - Each touch has a **kind** (`answer`, `go`, `resume`, `retry`, `release`, `mark_done`, `scope_widen`, `edit`,
   `intervene`) and a **cause key**: for an answer the kind of the closed question (the `cause` attr of
   `question_answered`), else the touch kind.
@@ -464,10 +469,10 @@ unpriced rows, the per project and per model split, the top tasks and the limits
 ## Targets, regression and the service level expectation (metrics M08)
 
 `fanin.yaml` takes a live `stats` section: `targets.<measure>: {min, max}` for `cycle_time_p50`, `cycle_time_p85`,
-`first_review_ready_ratio`, `zero_touch_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
+`first_review_ready_ratio`, `zero_touch_ratio`, `touch_free_ratio`, `tokens_per_merge`, `ci_red_ratio` and `slot_utilisation` (cycle times
 as durations such as `45m`, read as seconds), and `regression: {relative, min_sample}`. An unset target keeps the
 owner's initial value of 2026-12-02 (`model.DefaultTargets`, to revisit after four weeks): cycle p50 at most 45 min,
-p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, tokens per merge at most 1.5M, red CI at
+p85 at most 2 h, first-review ready at least 60 %, zero-touch at least 40 %, touch-free at least 40 % (SF-99), tokens per merge at most 1.5M, red CI at
 most 10 %, utilisation 35 to 80 %; regression is 20 % worse than the window before with at least 20 samples.
 
 `summary` adds to each metric its `target`, a `status` and `change` against the previous window. A metric without a
@@ -476,7 +481,7 @@ is still served. For a metric with a target, `status` is
 `too_little_data` when the value has fewer samples than `min_sample` (no colour), else `missed` outside the target,
 else `regressed` when it moved in its bad direction by more than `relative` (the previous window needs `min_sample`
 samples too), else `ok`; `regressed` is also set on a miss that got worse. Bad direction is up for durations, tokens
-and red CI, down for the two ratios that should rise; slot utilisation is a band and has no regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
+and red CI, down for the three ratios that should rise; slot utilisation is a band and has no regression. Values on a bound are within it. The `sle` block states the cycle time service level expectation: the p85
 target, the observed p85, the share of merged tasks within the target and whether it is met. Flagging running tasks
 older than the target is not part of it.
 
