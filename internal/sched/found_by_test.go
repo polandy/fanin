@@ -48,7 +48,7 @@ func TestFoundBySF102(t *testing.T) {
 			"test\tRun tests\t2026-12-01T10:00:00Z FAIL\tex.com/p\t0.1s\n"
 		flaky := triage.Result{Class: triage.ClassFlaky, Diagnosis: "locator.click timed out"}
 		r, _ := triageRigMain(t, "", &fakeTriager{res: flaky}, &fakeFailLog{log: log},
-			&fakeMainTests{res: MainTest{Head: "abc1234"}})
+			&fakeMainTests{res: MainTest{Head: "f00d123"}})
 		a1 := r.startPR("a1", "")
 		r.redRound(a1, 1)
 		r.redRound(a1, 2)
