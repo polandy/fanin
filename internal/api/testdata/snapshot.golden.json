@@ -670,6 +670,7 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "autonomy_set",
       "owner_note",
       "verify_hold_started"
     ],
@@ -794,6 +795,7 @@
       "go_carried",
       "go_ended",
       "green_discarded",
+      "autonomy_set",
       "owner_note",
       "verify_hold_started"
     ]
