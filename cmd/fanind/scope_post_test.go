@@ -30,6 +30,7 @@ const (
 	adrNew    = "docs/dev/adr/0028-x.md"
 	ghDiff    = "diff"
 	stepTest  = "test"
+	alphaPath = "/srv/src/alpha"
 )
 
 // see SCENARIOS CH-95
@@ -163,7 +164,7 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	clk := clock.NewManual(t0)
 	st := storetest.Open(t, clk)
-	cfg := config.Config{Projects: []config.Project{{Name: project, Path: "/srv/src/alpha", WorktreeDir: thTrees,
+	cfg := config.Config{Projects: []config.Project{{Name: project, Path: alphaPath, WorktreeDir: thTrees,
 		Base: baseBranch, Host: config.HostLocal, ReserveNumbers: true,
 		Verify: []config.VerifyStep{{Name: stepTest, Run: "make " + stepTest}}}}}
 	if err := st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
@@ -196,11 +197,11 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 
 // see SCENARIOS CH-97
 func TestRenumberFactsOnBaseCH97(t *testing.T) {
-	p := config.Project{Name: project, ReserveNumbers: true, Path: "/srv/src/alpha", Base: baseBranch,
+	p := config.Project{Name: project, ReserveNumbers: true, Path: alphaPath, Base: baseBranch,
 		Host: config.HostLocal}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
-	lsTree := []string{gitBin, "-C", p.Path, "ls-tree", "refs/remotes/origin/" + baseBranch, "--", adrOld}
+	lsTree := []string{gitBin, "-C", p.Path, gitLsTree, "refs/remotes/origin/" + baseBranch, "--", adrOld}
 	for _, tc := range []struct {
 		name    string
 		reply   testutil.Reply
@@ -235,7 +236,7 @@ func TestRenumberFactsOnBaseCH97(t *testing.T) {
 	t.Run("CH-98_a_remote_project_without_a_mirror_is_an_error", func(t *testing.T) {
 		f := &forges{reservations: fakeReservations{task: "t1"}}
 		remote := p
-		remote.Host = "nuc"
+		remote.Host = hostNUC
 		if _, err := f.renumberFacts(t.Context(), remote, 7, task, scope.Facts{}); err == nil {
 			t.Fatal("renumberFacts found a base without a mirror")
 		}
