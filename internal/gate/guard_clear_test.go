@@ -66,36 +66,36 @@ func checkableAt(files []string, reasons ...string) gate.Result {
 	return res
 }
 
-// see SCENARIOS QL-54
-func TestQL54Checkable(t *testing.T) {
+// see SCENARIOS QL-55
+func TestQL55Checkable(t *testing.T) {
 	code := change{checkGo, "+// nolint: a word the config detector would call an exception\n"}
-	t.Run("QL-54 a checkable path without a verdict is RED, cause owner, checkable", func(t *testing.T) {
+	t.Run("QL-55 a checkable path without a verdict is RED, cause owner, checkable", func(t *testing.T) {
 		got := readClear(t, clearForge(openPR(), splitList, code, change{mainGo, plainEdit}), clearTarget(""))
 		wantResult(t, checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo), got)
 	})
-	t.Run("QL-54 an ambiguous change of a guard path is checkable", func(t *testing.T) {
+	t.Run("QL-55 an ambiguous change of a guard path is checkable", func(t *testing.T) {
 		tg := clearTarget("", guardFile)
 		tg.OwnerPathsFile = ""
 		got := readClear(t, clearForge(openPR(), "", change{guardFile, ambiguous + "+baz: qux\n"}), tg)
 		wantResult(t, checkableAt([]string{guardFile}, "guarded file "+guardFile+": ambiguous change: foo: bar",
 			"guarded file "+guardFile+": ambiguous change: baz: qux", gate.GuardNeedsGo), got)
 	})
-	t.Run("QL-54 both settings name their files, owner paths first and each file once", func(t *testing.T) {
+	t.Run("QL-55 both settings name their files, owner paths first and each file once", func(t *testing.T) {
 		f := clearForge(openPR(), splitList, change{guardFile, ambiguous}, change{checkGo, ambiguous})
 		got := readClear(t, f, clearTarget("", guardFile, checkGo))
 		wantResult(t, checkableAt([]string{checkGo, guardFile}, ownerReason+checkGo, gate.OwnerPathsNeedGo,
 			"guarded file "+guardFile+": ambiguous change: foo: bar",
 			"guarded file "+checkGo+": ambiguous change: foo: bar", gate.GuardNeedsGo), got)
 	})
-	t.Run("QL-54 a tightened guard path is not among the files to check", func(t *testing.T) {
+	t.Run("QL-55 a tightened guard path is not among the files to check", func(t *testing.T) {
 		f := clearForge(openPR(), splitList, code, change{guardFile, tightening})
 		got := readClear(t, f, clearTarget("", guardFile))
 		wantResult(t, checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo), got)
 	})
 }
 
-// see SCENARIOS QL-54
-func TestQL54ClearedHead(t *testing.T) {
+// see SCENARIOS QL-55
+func TestQL55ClearedHead(t *testing.T) {
 	changes := []change{{checkGo, plainEdit}, {guardFile, ambiguous}}
 	giteaPR := openPR(check("ci", forge.CheckSuccess, 0), review(forge.CheckSuccess, 1, ""))
 	draftPR := openPR()
@@ -104,9 +104,9 @@ func TestQL54ClearedHead(t *testing.T) {
 		pr   forge.PR
 		kind forge.Kind
 	}{
-		"QL-54 the cleared head is green/github":     {openPR(), forge.KindGitHub},
-		"QL-54 the cleared head is green/gitea":      {giteaPR, forge.KindGitea},
-		"QL-54 a cleared draft keeps its draft mark": {draftPR, forge.KindGitHub},
+		"QL-55 the cleared head is green/github":     {openPR(), forge.KindGitHub},
+		"QL-55 the cleared head is green/gitea":      {giteaPR, forge.KindGitea},
+		"QL-55 a cleared draft keeps its draft mark": {draftPR, forge.KindGitHub},
 	} {
 		t.Run(name, func(t *testing.T) {
 			plain := githubTarget()
@@ -125,13 +125,13 @@ func TestQL54ClearedHead(t *testing.T) {
 	}
 }
 
-// see SCENARIOS QL-55
-func TestQL55OtherHead(t *testing.T) {
-	t.Run("QL-55 a verdict for another head clears nothing", func(t *testing.T) {
+// see SCENARIOS QL-56
+func TestQL56OtherHead(t *testing.T) {
+	t.Run("QL-56 a verdict for another head clears nothing", func(t *testing.T) {
 		got := readClear(t, clearForge(openPR(), splitList, change{checkGo, plainEdit}), clearTarget(otherHead))
 		wantResult(t, checkableAt([]string{checkGo}, ownerReason+checkGo, gate.OwnerPathsNeedGo), got)
 	})
-	t.Run("QL-55 two empty heads clear nothing", func(t *testing.T) {
+	t.Run("QL-56 two empty heads clear nothing", func(t *testing.T) {
 		pr := openPR()
 		pr.HeadSHA = ""
 		got := readClear(t, clearForge(pr, splitList, change{checkGo, plainEdit}), clearTarget(""))
@@ -148,10 +148,10 @@ func wantOwnerOnly(t *testing.T, f *ownerPatchForge, tg gate.Target, reasons ...
 	wantResult(t, redAt(gate.CauseOwner, reasons...), readClear(t, f, tg))
 }
 
-// see SCENARIOS QL-55
-func TestQL55OwnerOnlyFile(t *testing.T) {
+// see SCENARIOS QL-56
+func TestQL56OwnerOnlyFile(t *testing.T) {
 	code := change{checkGo, plainEdit}
-	const name = "QL-55 one owner-only file beside a checkable one is not checkable, also with a cleared head"
+	const name = "QL-56 one owner-only file beside a checkable one is not checkable, also with a cleared head"
 	for _, file := range []string{gateGo, ownerList} {
 		t.Run(name+"/"+file, func(t *testing.T) {
 			f := clearForge(openPR(), splitList, code, change{file, plainEdit})
@@ -182,8 +182,8 @@ func TestQL55OwnerOnlyFile(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-55
-func TestQL55DefiniteLoosening(t *testing.T) {
+// see SCENARIOS QL-56
+func TestQL56DefiniteLoosening(t *testing.T) {
 	for name, tc := range map[string]struct{ body, reason string }{
 		"baseline_up":     {"-max: 10\n+max: 12\n", "baseline up: max: 12"},
 		"rule_disabled":   {"+disable: true\n", "rule disabled: disable: true"},
@@ -191,7 +191,7 @@ func TestQL55DefiniteLoosening(t *testing.T) {
 		"step_removed":    {"-\tgo vet ./...\n", "check step removed: go vet ./..."},
 		"no_diff":         {"", "ambiguous change: no diff available"},
 	} {
-		t.Run("QL-55 a definite loosening is RED although the head is cleared/"+name, func(t *testing.T) {
+		t.Run("QL-56 a definite loosening is RED although the head is cleared/"+name, func(t *testing.T) {
 			f := clearForge(openPR(), splitList, change{checkGo, plainEdit}, change{guardFile, tc.body})
 			if tc.body == "" {
 				f.patches[1].Patch = ""
@@ -202,9 +202,9 @@ func TestQL55DefiniteLoosening(t *testing.T) {
 	}
 }
 
-// see SCENARIOS QL-55
-func TestQL55ProtectedKinds(t *testing.T) {
-	const name = "QL-55 a workflow, .claude or secret file in the checkable part is owner-only/"
+// see SCENARIOS QL-56
+func TestQL56ProtectedKinds(t *testing.T) {
+	const name = "QL-56 a workflow, .claude or secret file in the checkable part is owner-only/"
 	files := []string{workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", ".claude/settings.json",
 		"web/.claude/settings.json", "scripts/check-x.sh", "scripts/verify.sh", "scripts/ci.sh", "secrets/a",
 		"deploy/tls.pem", "deploy/.env.prod", "deploy/my-secret.yaml"}
@@ -232,9 +232,9 @@ func TestQL55ProtectedKinds(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-55
-func TestQL55Unreadable(t *testing.T) {
-	t.Run("QL-55 an unreadable diff is an error although the head is cleared", func(t *testing.T) {
+// see SCENARIOS QL-56
+func TestQL56Unreadable(t *testing.T) {
+	t.Run("QL-56 an unreadable diff is an error although the head is cleared", func(t *testing.T) {
 		f := clearForge(openPR(), splitList, change{checkGo, plainEdit})
 		if got := readClear(t, f, clearTarget(headSHA)); !got.Verdict.IsGreen() {
 			t.Fatalf("Read = %+v; want green while the diff is readable", got)

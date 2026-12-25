@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-54, QL-55)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51, QL-55, QL-56)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -617,7 +617,7 @@ fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope c
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
 
-### What the second guard check may clear (SCENARIOS QL-54, QL-55)
+### What the second guard check may clear (SCENARIOS QL-55, QL-56)
 
 `Target.GuardCleared` is the head the second guard check ([guard-check](guard-check.md)) cleared, empty for none.
 Nothing sets it yet, so nothing passes that did not pass before; fanin's own list already names the paths of that

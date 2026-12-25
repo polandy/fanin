@@ -10,7 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
-// ownerOnlyPaths are the guarded files only the owner releases, whatever the project's list says (SCENARIOS QL-55).
+// ownerOnlyPaths are the guarded files only the owner releases, whatever the project's list says (SCENARIOS QL-56).
 var ownerOnlyPaths = slices.Concat(pathglob.WorkflowDirs, []string{"**/" + agentDir + "/"}, pathglob.CIGuardPaths,
 	pathglob.VerifyScripts, scope.SecretLike)
 

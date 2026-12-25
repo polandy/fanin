@@ -62,7 +62,7 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 
 // ownerFindings turns the green res into one RED with CauseOwner that names both the owner paths and the guard
 // loosenings of the PR, so the owner's go covers everything it releases (SCENARIOS MG-43). A checkable PR on the
-// cleared head keeps res (SCENARIOS QL-54).
+// cleared head keeps res (SCENARIOS QL-55).
 func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result, error) {
 	files, err := r.Files(ctx, t.Repo, t.Number)
 	if err != nil {

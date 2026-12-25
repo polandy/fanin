@@ -206,7 +206,7 @@ func newRenderSetup(t *testing.T, comments ...[]forge.Comment) *renderSetup {
 
 // script queues fetch, worktree, the claude replies and the removal; a render check never asks for the parents.
 func (r *renderSetup) script(claude ...testutil.Reply) {
-	r.rr.Expect([]string{gitBin, "-C", r.dir, gitFetch, "-q", gitRemote, headBranch}, testutil.Reply{})
+	r.rr.Expect([]string{gitBin, "-C", r.dir, gitFetch, "-q", gitRemote, baseBranch, headBranch}, testutil.Reply{})
 	if r.parents {
 		r.rr.Expect([]string{gitBin, "-C", r.dir, "rev-list", "--parents", "-n", "1", headSHA}, ownCommit)
 	}
