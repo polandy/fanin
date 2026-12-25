@@ -539,6 +539,25 @@ and answer 410.
 - `wait` prints `<seq> <type> <project> <task> <run>: <detail>`. `--after <seq>` starts after that event instead
   of waiting only for new ones, so a loop of `wait --after <last seq>` misses nothing.
 
+## Autonomy policy and limits
+
+```sh
+fanin autonomy                          # the global value and each project's (also: fanin autonomy show)
+fanin autonomy set --policy ask         # for every project without its own setting
+fanin autonomy set --project quill --merges-per-run 5
+fanin autonomy clear --project quill    # quill follows the global value again
+```
+
+The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per-task` (4), `--resumes-per-task` (2),
+`--new-tasks-per-run` (10) and `--merges-per-run` (30), each at least 1. A project takes its own value, else the
+global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
+The settings live in fanin's database, not in a config file.
+
+**Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
+project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+answers no question of the affected project until you set the value again. Widening a worker's scope
+(`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
+
 ## A task that waits for another project
 
 ```sh
@@ -993,6 +1012,12 @@ minor, such as style, naming, developer docs or commit order. The review comment
 a blocking finding needs a fix round anyway. This holds even when the project's own `/pr-review` skill or `CLAUDE.md` is
 stricter. What the gate checks itself (CI, a review of the current head, the guard check, your go) does not change.
 
+The review follows the instructions of the base branch, not those of the PR. While it runs, `CLAUDE.md`,
+`CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` and `.opencode/`, in any
+directory, are as at the PR's merge base; the review judges the PR's change to them as a diff. A changed review skill or
+rule therefore counts from the next PR on. The PR that first adds the review skill has none to be reviewed with: merge
+the skill by hand first. A file these only point to, such as an `@import` or a hook's script, is still read from the PR.
+
 ## Stuck reviews and the arbiter
 
 When a PR's review makes no progress for two rounds, hits the round cap, or the worker disputes a blocker with a line
@@ -1445,6 +1470,12 @@ branch's diff against `origin/<base>` and deny the push, naming every path outsi
 counts by its old and its new path); the worker reverts the path or reports `blocked` with reason `needs_decision` and
 the paths in `widen_paths`. fanind widens exact plain files itself and nudges the worker to push again; otherwise you
 get the scope question or widen with `fanin task scope --add`, which takes effect without a restart.
+
+`fanin_verify` (not the push hook or `fanin_push`) also checks the test-first order of the branch before its first
+step, in a project on a GitHub forge: while no commit of the branch is pushed, a first source change with no earlier
+test-only commit fails at step `test-first` with the reason, so the worker reorders the commits before it pushes.
+Once a commit is pushed it only logs a warning, and a change of `review_skip_paths` only is not checked. A history
+that cannot be read is an error. The push hook's own check below is unchanged.
 
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also

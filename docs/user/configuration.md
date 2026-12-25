@@ -13,7 +13,7 @@ config/
   worker-kinds.yaml   # claude, opencode, headless: models and the picker
   triggers.yaml       # webhooks, cron entries and release deploys
   projects/
-    alpha.yaml        # one file per project; the file name is the project name
+    alpha.yaml        # one file per project; the file name is the project name (not `global`)
 ```
 
 ## fanin.yaml

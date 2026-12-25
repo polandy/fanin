@@ -48,6 +48,8 @@ func (s *Scheduler) autoAnswerDue(ctx context.Context) error {
 		case errors.Is(err, owner.ErrAutoRefused):
 			s.autoRefused[q.ID] = true
 			log.InfoContext(ctx, "sched: question left to the owner", "question", q.ID, "err", err)
+		case errors.Is(err, owner.ErrUnreadableSetting):
+			s.holdProject(ctx, p.Name, log, err)
 		case err != nil:
 			return fmt.Errorf("sched: auto answer question %s: %w", q.ID, err)
 		default:
@@ -112,7 +114,7 @@ func (s *Scheduler) nextAutoAnswer(ctx context.Context) (time.Time, error) {
 	var next time.Time
 	for _, q := range qs {
 		p, ok := s.project(q.Project)
-		if !ok || !s.autoCandidate(p, q) {
+		if !ok || !s.autoCandidate(p, q) || s.errHeld(p.Name) {
 			continue
 		}
 		if waits, err := s.waitsOnFix(ctx, q.TaskID); err != nil || waits {

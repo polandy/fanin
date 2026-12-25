@@ -67,6 +67,8 @@ type Deps struct {
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
 	OnHost func(p config.Project, task model.Task) config.Project
+	// TestFirst computes the test-first order before the steps; nil leaves that check out.
+	TestFirst TestFirstFunc
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
@@ -144,15 +146,27 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		}
 		return res, err
 	}
-	if len(steps) == 0 {
-		return faninmcp.VerifyResult{}, notConfigured
-	}
-	if s.d.InFlight != nil {
+	if len(steps) > 0 && s.d.InFlight != nil {
 		end, err := s.d.InFlight.BeginVerify(string(id))
 		if err != nil {
 			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
 		}
 		defer end()
+	}
+	if res, err := s.testFirst(ctx, r, p, tree, log); err != nil || res.Outcome != faninmcp.OutcomePass {
+		if err == nil {
+			log.WarnContext(ctx, "verify: the test-first order is broken", "detail", res.Detail)
+			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+StepTestFirst,
+				model.Attrs{model.AttrVerifyStep: StepTestFirst})
+			if err == nil {
+				err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+					model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
+			}
+		}
+		return res, err
+	}
+	if len(steps) == 0 {
+		return faninmcp.VerifyResult{}, notConfigured
 	}
 	st, err := s.state(ctx, r, p, tree)
 	if err != nil && s.d.Book != nil {
