@@ -263,6 +263,7 @@ const (
 	adrSeries = `adr/(\d{4})-`
 	adrOld    = "docs/dev/adr/0027-x.md"
 	adrNew    = "docs/dev/adr/0028-x.md"
+	cmdZ      = "cmd/z.go"
 )
 
 var errReserve = errors.New("store closed")
@@ -327,12 +328,12 @@ func TestResolveRenumberedCH95(t *testing.T) {
 	})
 	t.Run("CH-95_drop_renumbered_keeps_the_rest_outside", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
-		got, err := scope.DropRenumbered(f, []string{adrNew, "cmd/z.go"},
-			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: "cmd/z.go", Added: true}})
+		got, err := scope.DropRenumbered(f, []string{adrNew, cmdZ},
+			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: cmdZ, Added: true}})
 		if err != nil {
 			t.Fatalf("DropRenumbered = %v", err)
 		}
-		if diff := cmp.Diff([]string{"cmd/z.go"}, got); diff != "" {
+		if diff := cmp.Diff([]string{cmdZ}, got); diff != "" {
 			t.Fatalf("outside -want +got:\n%s", diff)
 		}
 	})
@@ -427,7 +428,7 @@ func TestResolveRenumberedCH98(t *testing.T) {
 	}
 	t.Run("CH-98_no_candidate_reads_no_reservation", func(t *testing.T) {
 		f.Allowed = []string{"internal/a/"}
-		rest, _, err := scope.Resolve(f, []string{"cmd/z.go", adrNew}, []forge.FilePatch{{Path: "cmd/z.go", Added: true},
+		rest, _, err := scope.Resolve(f, []string{cmdZ, adrNew}, []forge.FilePatch{{Path: cmdZ, Added: true},
 			{Path: adrNew, Added: true}})
 		if err != nil || len(rest) != 2 {
 			t.Fatalf("Resolve = %v, %v, want both outside without a read", rest, err)
@@ -441,7 +442,7 @@ func TestInSeriesCH95(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !scope.InSeries(series, []string{"cmd/z.go", adrNew}) || scope.InSeries(series, []string{"cmd/z.go"}) {
+	if !scope.InSeries(series, []string{cmdZ, adrNew}) || scope.InSeries(series, []string{cmdZ}) {
 		t.Fatal("InSeries does not tell a series file from another")
 	}
 }

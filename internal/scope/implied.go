@@ -248,8 +248,7 @@ func extendsRegistry(p string, patches []forge.FilePatch) bool {
 // of a series (git's rename detection) or adds the allowed path with only its number changed, to a number of the
 // same series the task holds; never a protected path. Reserved is read once, only for a candidate; its error is returned (SCENARIOS CH-95..CH-98).
 func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
-	var held map[string][]int
-	read := false
+	held := onceReserved(f.Reserved)
 	out := map[string]Rule{}
 	protected := slices.Concat(f.Guard, WorkflowDirs, CIGuardPaths, ProtectedPaths)
 	for _, p := range outside {
@@ -257,28 +256,48 @@ func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[strin
 		if i < 0 || (!patches[i].Added && patches[i].From == "") || len(Inside(protected, []string{p})) > 0 {
 			continue
 		}
-		for _, sr := range f.Series {
-			num, ok := sr.Number(p)
-			if !ok || !renumbersAllowed(f.Allowed, sr, patches[i]) {
-				continue
-			}
-			if !read {
-				read = true
-				if f.Reserved != nil {
-					var err error
-					if held, err = f.Reserved(); err != nil {
-						return nil, fmt.Errorf("scope: read the numbers the task reserved for %s: %w; the scope cannot "+
-							"tell a reserved number from a taken one", p, err)
-					}
-				}
-			}
-			if n, err := strconv.Atoi(num); err == nil && slices.Contains(held[sr.Pattern()], n) {
-				out[p] = RenumberedRule(sr.Pattern(), num)
-				break
-			}
+		rule, err := renumberRule(f, patches[i], held)
+		if err != nil {
+			return nil, fmt.Errorf("scope: read the numbers the task reserved for %s: %w; the scope cannot tell a "+
+				"reserved number from a taken one", p, err)
+		}
+		if rule != "" {
+			out[p] = rule
 		}
 	}
 	return out, nil
+}
+
+// renumberRule returns the rule of pt when it renumbers an allowed file of a series to a number held returns.
+func renumberRule(f Facts, pt forge.FilePatch, held func() (map[string][]int, error)) (Rule, error) {
+	for _, sr := range f.Series {
+		num, ok := sr.Number(pt.Path)
+		if !ok || !renumbersAllowed(f.Allowed, sr, pt) {
+			continue
+		}
+		nums, err := held()
+		if err != nil {
+			return "", err
+		}
+		if n, err := strconv.Atoi(num); err == nil && slices.Contains(nums[sr.Pattern()], n) {
+			return RenumberedRule(sr.Pattern(), num), nil
+		}
+	}
+	return "", nil
+}
+
+// onceReserved returns read memoised; a nil read holds none.
+func onceReserved(read func() (map[string][]int, error)) func() (map[string][]int, error) {
+	var held map[string][]int
+	var err error
+	done := false
+	return func() (map[string][]int, error) {
+		if !done && read != nil {
+			held, err = read()
+		}
+		done = true
+		return held, err
+	}
 }
 
 // DropRenumbered returns outside without the paths Renumbered takes as in scope (SCENARIOS CH-95).
