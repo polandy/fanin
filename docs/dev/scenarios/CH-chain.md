@@ -884,10 +884,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Given: a renumber to a held number that breaks the strict rule. A, only the number in the file name differs from the
   task's own allowed path: another slug, another directory or extension (`0027_x.up.sql` to `0028_x.down.sql`), another
   series or none, a number in a directory name (`migrations/0027_x/up.sql`), an old file allowed by a glob only
-  or named literally like a glob entry (`0027_[ab].sql`, `0027_*.sql`), a number that is not digits only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff
-  neither deletes it nor names it as the rename source (it never existed in the merge base, main deleted it after the
-  branch point, or a stale base ref lacks it), it is still in the tree of the judged head, one old file gives two targets
-  (one already in scope counts), or two removed files fit one target. C, no protected path: a guard, workflow or
+  or named literally like a glob entry (`0027_[ab].sql`, `0027_*.sql`, `0027_{a,b}.sql`), a number that is not digits
+  only, is cut by the series pattern or loses its zeros. B, the old file is gone: the diff neither deletes it nor names
+  it as the rename source (it never existed in the merge base, main deleted it after the branch point, or a stale base
+  ref lacks it), it is renamed to another name (`0027_x.sql` to `src/other.sql`) while `0028_x.sql` is added, it is
+  still in the tree of the judged head or the reader has no head-tree lookup, one old file gives two targets (one
+  already in scope counts, two series that read two numbers of one file name count together), or two removed files
+  fit one target. C, no protected path: a guard, workflow or
   secret-like old or new path. D, no shared path: a target in `scope_shared_paths` that the diff loosens.
 - Then: the path stays outside the scope at the gate and in `fanin_verify`; the widening path follows the posted
   verdict, so it widens as today or asks the owner (`RefusedProtected`, `RefusedShared`).

@@ -113,6 +113,7 @@ func gateImplied(t *testing.T, f scope.Facts, files []string, patches []forge.Fi
 	}
 	f.Series = series
 	f.Reserved = func() (map[string][]int, error) { return map[string][]int{adrPattern: {28}}, nil }
+	f.AtHead = func(string) (bool, error) { return false, nil }
 	_, im, err := scope.Resolve(f, scope.Outside(f.Allowed, files), patches)
 	if err != nil {
 		t.Fatal(err)

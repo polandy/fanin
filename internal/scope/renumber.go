@@ -2,6 +2,7 @@ package scope
 
 import (
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clash"
 	"github.com/polandy/fanin/internal/forge"
+	"github.com/polandy/fanin/internal/pathglob"
 )
 
 // digits are the only characters of a series number.
@@ -57,65 +59,98 @@ func RenumberedPaths(im []Implied) []string {
 }
 
 // renumberRule returns the rule of pt when it renumbers an allowed file of a series that is gone at the head to a
-// number held returns; "" otherwise.
+// number held returns; "" otherwise. Without a head-tree reader nothing counts.
 func renumberRule(f Facts, patches []forge.FilePatch, pt forge.FilePatch, held func() (map[string][]int, error)) (
 	Rule, error) {
-	for _, sr := range f.Series {
-		from, ok := sourceOf(f.Allowed, sr, patches, pt)
-		if !ok || len(Protected(f.Guard, []string{from})) > 0 {
-			continue
-		}
-		if f.AtHead != nil {
-			if present, err := f.AtHead(from); err != nil || present {
-				return "", err
-			}
-		}
-		nums, err := held()
-		if err != nil {
-			return "", err
-		}
-		_, num, _, _ := splitNumber(sr, pt.Path)
-		if n, err := strconv.Atoi(num); err == nil && slices.Contains(nums[sr.Pattern()], n) {
-			return RenumberedRule(sr.Pattern(), num), nil
-		}
+	from, sr, ok := sourceOf(f.Allowed, f.Series, patches, pt)
+	if !ok || f.AtHead == nil || len(Protected(f.Guard, []string{from})) > 0 {
+		return "", nil
+	}
+	if present, err := f.AtHead(from); err != nil || present {
+		return "", err
+	}
+	nums, err := held()
+	if err != nil {
+		return "", err
+	}
+	_, num, _, _ := splitNumber(sr, pt.Path)
+	if n, err := strconv.Atoi(num); err == nil && slices.Contains(nums[sr.Pattern()], n) {
+		return RenumberedRule(sr.Pattern(), num), nil
 	}
 	return "", nil
 }
 
-// sourceOf returns the file of sr that pt renumbers: the one exact file of allowed, no glob entry, that the diff
-// removes and pt equals except for the number. ok is false when none or several fit, git names another rename source,
-// or the diff has a second target for it.
-func sourceOf(allowed []string, sr clash.Series, patches []forge.FilePatch, pt forge.FilePatch) (from string, ok bool) {
-	for _, a := range allowed {
-		if a == from || !exactFile(a) || !renumbers(sr, a, pt) || !removed(patches, a) {
+// sourceOf returns the file pt renumbers and the series it does so in: the one pair of a literal file of allowed and
+// a series in which pt equals it except for the number and the diff removes it for pt. ok is false when none or
+// several pairs fit, or when the file has a second target in any series.
+func sourceOf(allowed []string, series []clash.Series, patches []forge.FilePatch, pt forge.FilePatch) (
+	from string, sr clash.Series, ok bool) {
+	fits := 0
+	for _, a := range slices.Compact(slices.Sorted(slices.Values(allowed))) {
+		if !literalFile(a) || !removedFor(patches, a, pt) {
 			continue
 		}
-		if from != "" {
-			return "", false
+		for _, s := range series {
+			if renumbers(s, a, pt) {
+				from, sr = a, s
+				fits++
+			}
 		}
-		from = a
 	}
-	if from == "" {
-		return "", false
+	if fits != 1 {
+		return "", clash.Series{}, false
 	}
 	targets := 0
 	for _, other := range patches {
-		if creates(other) && renumbers(sr, from, other) {
+		if creates(other) && slices.ContainsFunc(series, func(s clash.Series) bool { return renumbers(s, from, other) }) {
 			targets++
 		}
 	}
-	return from, targets == 1
+	return from, sr, targets == 1
+}
+
+// literalFile reports whether p is an exact file to the glob matcher: valid, no directory, and no rune that the
+// matcher or the brace expansion reads as pattern syntax.
+func literalFile(p string) bool {
+	if p == "" || strings.HasSuffix(p, "/") || pathglob.Validate([]string{p}) != nil {
+		return false
+	}
+	for _, r := range p {
+		if r != '/' && patternRune(r) {
+			return false
+		}
+	}
+	return pathglob.Match(p, p)
+}
+
+// patternRune asks the matcher itself whether r is pattern syntax: r fails to match itself, matches another
+// character, or changes the brace expansion of a path that holds it.
+func patternRune(r rune) bool {
+	s, probe := string(r), "x"
+	if r == 'x' {
+		probe = "y"
+	}
+	if ok, err := path.Match(s, s); err != nil || !ok {
+		return true
+	}
+	if ok, _ := path.Match(s, probe); ok {
+		return true
+	}
+	lit := "a" + s + "b"
+	exp, ok := pathglob.ExpandBraces(lit)
+	return !ok || len(exp) != 1 || exp[0] != lit
 }
 
 // creates reports whether pt puts a file at a new path: an added file or a rename target.
 func creates(pt forge.FilePatch) bool { return pt.Added || pt.From != "" }
 
-// removed reports whether the diff deletes path or names it as a rename source. The diff is taken against the merge
-// base, so such a file existed there; a file that never existed is not removed.
-func removed(patches []forge.FilePatch, path string) bool {
-	return slices.ContainsFunc(patches, func(pt forge.FilePatch) bool {
-		return pt.From == path || pt.Path == path && pt.Deleted
-	})
+// removedFor reports whether the diff removes path for pt: pt is its rename target, or the diff deletes it. A file
+// renamed to another name is no source of pt. The diff is taken against the merge base, so such a file existed there.
+func removedFor(patches []forge.FilePatch, path string, pt forge.FilePatch) bool {
+	if pt.From != "" {
+		return pt.From == path
+	}
+	return slices.ContainsFunc(patches, func(o forge.FilePatch) bool { return o.Path == path && o.Deleted })
 }
 
 // renumbers reports whether pt may be from under another number of sr: same directory, prefix, suffix and zero
