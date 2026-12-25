@@ -850,8 +850,9 @@ This is the one place for the rule; the other documents refer to it.
   `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
   (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
   action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
-- The requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer carries
-  `created`: `true` when this request stored the row, `false` when an identical pending one was returned. "Asked by" reads "you, in the
+- Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
+  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. No
+  caller sends an origin yet. Not built: "Asked by" reads "you, in the
   web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
 - **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
   <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
@@ -1060,9 +1061,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged and says that it created none | N2a |
-| UT-2 | The shown set: pending rows, and for 24 h after expiry each expired row that is not dismissed and has no newer row of the same action and task | N2a |
-| UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api`; the answer carries `created` | N2b |
 | UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |

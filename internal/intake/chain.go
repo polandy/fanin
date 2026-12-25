@@ -18,12 +18,13 @@ const (
 	chainComment   = "#"
 	// chainReplaces starts the optional last segment that names the failed or canceled task a line replaces.
 	chainReplaces = "replaces="
+	// chainAfter starts an optional last segment with an after entry; it takes the place of the wait on the line before.
+	chainAfter = "after="
 )
 
-// ChainRequests reads a chain file (one "model|task" line per task, optionally ending in "|replaces=<id>") into
-// requests. Comment and blank lines are
-// skipped but counted: a task's ID is "<project>-<file name>-<line>", so an edited file re-imports onto the same
-// IDs. Each request waits for the one before it (see SCENARIOS CH-1, CH-18).
+// ChainRequests reads a chain file (one "model|task" line per task, optionally ending in "|replaces=<id>" and
+// "|after=<entry>" segments) into requests. Comment and blank lines are skipped but counted: a task's ID is "<project>-<file name>-<line>", so an edited file re-imports onto the same
+// IDs. Each request without an after segment waits for the one before it (see SCENARIOS CH-1, CH-18, CH-100).
 func ChainRequests(project, file string, r io.Reader) ([]TaskRequest, error) {
 	name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 	var (
@@ -40,22 +41,19 @@ func ChainRequests(project, file string, r io.Reader) ([]TaskRequest, error) {
 		if !ok || strings.TrimSpace(text) == "" {
 			return nil, invalidf("%s line %d: %q is not 'model%stask'", file, n, line, chainSeparator)
 		}
-		var replaces string
-		if i := strings.LastIndex(text, chainSeparator); i >= 0 {
-			if old, ok := strings.CutPrefix(strings.TrimSpace(text[i+1:]), chainReplaces); ok {
-				if replaces = strings.TrimSpace(old); replaces == "" {
-					return nil, invalidf("%s line %d: %q has an empty %s; name the task it replaces", file, n, line,
-						chainReplaces)
-				}
-				text = text[:i]
-			}
+		text, replaces, entries, err := chainSegments(text)
+		if err != nil {
+			return nil, invalidf("%s line %d: %q: %v", file, n, line, err)
 		}
 		req := TaskRequest{
 			ID: model.TaskID(fmt.Sprintf("%s-%s-%d", project, name, n)), Project: project,
 			Task: strings.TrimSpace(text), Model: strings.TrimSpace(mdl), Replaces: replaces,
 		}
-		if prev != "" {
-			req.After = []model.TaskID{prev}
+		if len(entries) == 0 && prev != "" {
+			entries = []string{string(prev)}
+		}
+		if req.After, req.AfterVerified, req.AfterStarted, err = model.SplitAfter(entries); err != nil {
+			return nil, invalidf("%s line %d: %q: %v", file, n, line, err)
 		}
 		prev = req.ID
 		out = append(out, req)
@@ -64,6 +62,31 @@ func ChainRequests(project, file string, r io.Reader) ([]TaskRequest, error) {
 		return nil, fmt.Errorf("intake: read chain file %s: %w", file, err)
 	}
 	return out, nil
+}
+
+// chainSegments cuts the replaces and after segments off the end of a chain line's text.
+func chainSegments(line string) (text, replaces string, after []string, err error) {
+	text = line
+	for {
+		i := strings.LastIndex(text, chainSeparator)
+		if i < 0 {
+			return text, replaces, after, nil
+		}
+		last := strings.TrimSpace(text[i+1:])
+		if old, ok := strings.CutPrefix(last, chainReplaces); ok && replaces == "" {
+			if replaces = strings.TrimSpace(old); replaces == "" {
+				return "", "", nil, fmt.Errorf("an empty %s; name the task it replaces", chainReplaces)
+			}
+		} else if entry, ok := strings.CutPrefix(last, chainAfter); ok {
+			if entry = strings.TrimSpace(entry); entry == "" {
+				return "", "", nil, fmt.Errorf("an empty %s; name the task it waits for", chainAfter)
+			}
+			after = slices.Insert(after, 0, entry)
+		} else {
+			return text, replaces, after, nil
+		}
+		text = text[:i]
+	}
 }
 
 // Enqueuer queues one request; ErrExists means it was queued before.
