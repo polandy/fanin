@@ -392,3 +392,13 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   host, where its evidence directory is made and the verify run runs; an ordinary task of the project still goes to
   the host with the fewest workers.
 - Source: —. Test: `internal/sched/place_spread_test.go`. Mark: CHANGES (new).
+
+**VF-63**
+- Given: a worktree whose commits above `origin/<base>` break the test-first order and none of its commits is
+  pushed.
+- Then: `fanin_verify` is `fail` at step `test-first` with the reason and the advice to reorder, before any configured
+  step, also for a project without steps. A test commit before the source change, docs only, or no commit above the base
+  passes and the steps run; a broken order on a pushed branch passes with a warning logged; a history that cannot be
+  read is an error with no outcome recorded. The review and the check give the same fact for the same history.
+- Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`. Test: `internal/verify/testfirst_test.go`,
+  `internal/review/testfirst_test.go`. Mark: CHANGES (new).

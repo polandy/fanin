@@ -25,7 +25,10 @@ func (verifyRuns) ProgressAttrs(context.Context, model.RunID, string, string, mo
 // stepRunner runs a verify step until the test releases it.
 type stepRunner struct{ started, release chan struct{} }
 
-func (s *stepRunner) Run(context.Context, runtime.Cmd) (runtime.Result, error) {
+func (s *stepRunner) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	if cmd.Argv[0] == "git" { // the test-first history read answers no commit
+		return runtime.Result{}, nil
+	}
 	s.started <- struct{}{}
 	<-s.release
 	return runtime.Result{}, nil

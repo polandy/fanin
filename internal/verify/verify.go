@@ -140,6 +140,14 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		}
 		return res, err
 	}
+	if res, err := s.testFirst(ctx, r, p, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
+		if err == nil {
+			log.WarnContext(ctx, "verify: the test-first order is broken", "detail", res.Detail)
+			err = s.d.Runs.ProgressAttrs(ctx, id, token, ProgressPrefix+string(res.Outcome),
+				model.Attrs{model.AttrVerifyOutcome: string(res.Outcome)})
+		}
+		return res, err
+	}
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured
 	}

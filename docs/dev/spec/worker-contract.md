@@ -219,6 +219,13 @@ limit, and answers once
   steps then do not run (SCENARIOS QL-4, [quality](quality.md)). The push guard hook runs the same tier.
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
   outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
+- After the scope check and before the first step, the test-first order of the worktree's commits above `origin/<base>`
+  is computed by the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a
+  project without steps and on a remote host. A broken order is `fail` at step `test-first`, `detail` the fact's reason,
+  `log` that reason and the advice to reorder the commits (the failing test is its own commit before the source
+  change), and no step runs, but only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a
+  pushed branch the call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test
+  first`, `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line
   (`verify fail at step test (exit 2); passed before: lint`) plus the log, nothing else.
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),

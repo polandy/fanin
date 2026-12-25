@@ -40,7 +40,7 @@ func tfService(t *testing.T, r runtime.Runner, runs *fakeRuns, buf *bytes.Buffer
 	t.Helper()
 	p := project(projAlpha, config.HostLocal, steps...)
 	p.Base = "main"
-	s := newService(t, r, clock.NewManual(time.Time{}), runs, p)
+	s := newServiceRaw(t, r, clock.NewManual(time.Time{}), runs, p)
 	s.d.Log = slog.New(slog.NewTextHandler(buf, nil))
 	return s
 }
