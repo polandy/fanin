@@ -109,7 +109,7 @@ func (s *Scheduler) loopChanges() ([]store.LoopState, []model.TaskID, error) {
 	for id := range s.busy {
 		ids[id] = true
 	}
-	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.goHead, s.heads.gated} {
+	for _, m := range []map[model.TaskID]string{s.reviewed, s.readyHead, s.askedHead, s.goHead, s.heads.gated} {
 		for id := range m {
 			ids[id] = true
 		}
@@ -151,7 +151,7 @@ func (s *Scheduler) loopState(id model.TaskID) (store.LoopState, error) {
 	_, held := s.held[id]
 	l := store.LoopState{TaskID: id, ReviewHead: s.reviewed[id], Held: held, GoStands: s.goAgain[id],
 		Merging: s.inFlight(id, model.LeaseMerge) || s.waiting(id, model.LeaseMerge), ReadyHead: s.readyHead[id], GoHead: s.goHead[id],
-		GatedHead:      s.heads.gated[id],
+		AskedHead: s.askedHead[id], GatedHead: s.heads.gated[id],
 		ReviewFailHead: s.reviewFails[id].head, ReviewFails: s.reviewFails[id].n,
 		Repairs: s.repairs[id]}
 	if st, ok := s.gates[id]; ok {
@@ -187,6 +187,9 @@ func (s *Scheduler) restoreLoop(id model.TaskID, l store.LoopState) error {
 	}
 	if l.ReadyHead != "" {
 		s.readyHead[id] = l.ReadyHead
+	}
+	if l.AskedHead != "" {
+		s.askedHead[id] = l.AskedHead
 	}
 	if l.GoHead != "" {
 		s.goHead[id] = l.GoHead

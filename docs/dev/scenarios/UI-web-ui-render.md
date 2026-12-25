@@ -760,6 +760,8 @@
   the row ("Move c1 and the 5 tasks chained to it (6 in all) to pick #4?") and sends nothing until "Move 6 tasks";
   Cancel sends nothing. A drop above the fix lane opens the expedite confirm on the row. On the phone the confirm and
   the toggle are 44 px targets inside the screen; axe finds nothing.
+  Up and Down step past a ready task of the other side of the fix lane edge to the next one on the task's side
+  ("UI-R36 Up and Down step past a task of the other side"); with none, they offer nothing.
 - Source: owner task fanin-806 (queue view 6/7). Test: `scripts/render/queuedrag.test.js`,
   `scripts/render/queueplan.test.js`, `scripts/render/queueactions.test.js`, `scripts/render/queuekeys.test.js`. Mark:
   CHANGES (new).
@@ -1044,6 +1046,9 @@
   with its body; the Queue view reads the queue again and shows the effect line; a refusal (owner only, invalid lane, not
   queued) stays in the bar with the API's message and the order is kept; a running task has no button; targets are 44 px
   and nothing scrolls sideways.
+  Before and After with no other ready task on the task's side of the fix lane edge show no task select but the cause
+  ("Reading the queue…" while the read is pending, the read's error after a failed one) and Apply is disabled ("UI-R58
+  before with no other task on its side names the cause and Apply is off").
 - Source: owner task fanin-1138. Test: `scripts/render/queuecmd.test.js`. Mark: CHANGES (new).
 
 **UI-R59**

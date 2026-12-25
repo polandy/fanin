@@ -161,7 +161,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 		if err != nil {
 			return err
 		}
-		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, model.Worker{Agent: AgentName(task.ID, n)}
+		next.ID, next.Number, next.Worker = RunID(task.ID, n), n, newWorker(hostName(p), AgentName(task.ID, n))
 		if o.diagnosis {
 			ev := model.Event{Type: model.EventWorkerNudged, Project: p.Name, TaskID: task.ID, RunID: run.ID,
 				Detail: DiagnosisDetail, Attrs: model.Attrs{model.AttrKind: string(model.NudgeKindDiagnosis)}}

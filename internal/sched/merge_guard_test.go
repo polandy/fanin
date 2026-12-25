@@ -380,12 +380,17 @@ func TestBlockOutlivesHandover(t *testing.T) {
 // retryGate answers the open stuck question of a1 with retry gate.
 func (r *mergeRig) retryGate() {
 	r.t.Helper()
-	q := r.stuckQuestion("a1")
+	r.retryGateOf("a1")
+}
+
+func (r *mergeRig) retryGateOf(id model.TaskID) {
+	r.t.Helper()
+	q := r.stuckQuestion(id)
 	i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == owner.StuckRetryGate })
 	if i < 0 {
 		r.t.Fatalf("options = %+v, want %q", q.Options, owner.StuckRetryGate)
 	}
-	answer(r.t, r.owner(), "a1", q, strconv.Itoa(i+1))
+	answer(r.t, r.owner(), id, q, strconv.Itoa(i+1))
 }
 
 // see SCENARIOS MG-41

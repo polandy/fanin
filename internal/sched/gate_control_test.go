@@ -262,7 +262,7 @@ func TestGateControlArbiter(t *testing.T) {
 func TestGateControlReadGate(t *testing.T) {
 	t.Run("GH-23_an_unreadable_forge_is_an_error_never_a_verdict", func(t *testing.T) {
 		g, _ := newUnitGate(t, Deps{Gates: unitGates{}})
-		_, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
+		_, _, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
 		if !errors.Is(err, errUnitForge) {
 			t.Errorf("readGate = %v, want %v", err, errUnitForge)
 		}
