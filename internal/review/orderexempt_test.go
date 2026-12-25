@@ -362,15 +362,32 @@ func TestOrderExemptRenameOC75(t *testing.T) {
 		{"source_to_another_extension", wFile, "internal/x/w.go.bak"},
 		{"test_to_non_test", testFile, "internal/x/x_test.go.txt"},
 		{"non_source_to_source", "internal/x/w.go.txt", wFile},
+		{"test_into_testdata", testFile, "internal/x/testdata/x_test.go"},
+		{"test_to_an_underscore_name", testFile, "internal/x/_x_test.go"},
+		{"test_to_an_os_suffix", testFile, "internal/x/x_linux_test.go"},
+		{"source_to_an_underscore_name", wFile, "internal/x/_w.go"},
+		{"source_into_a_dot_directory", wFile, "internal/x/.old/w.go"},
+		{"source_to_an_os_suffix", wFile, "internal/x/w_plan9.go"},
+		{"source_to_an_arch_suffix", wFile, "internal/x/w_arm64.go"},
+		{"source_to_another_os", "internal/x/w_linux.go", "internal/x/w_darwin.go"},
 	} {
 		t.Run("OC-75_a_rename_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
 			diff := moveDiff(movedA, yAfter) + pureRename(tt.from, tt.to)
 			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile),
 				trailerOf("Test-First: none (pure move)"), diffReads(diff)...)
 			wantBrokenFact(t, facts, err, "says pure move, but "+tt.from+" is renamed to "+tt.to+
-				", another kind or extension")
+				", which changes its kind, extension or build")
 		})
 	}
+	t.Run("OC-74_a_rename_to_another_package_or_name_with_the_same_build_is_a_pure_move", func(t *testing.T) {
+		diff := moveDiff(movedA, yAfter) + pureRename(wFile, "internal/y/w.go") +
+			pureRename("internal/x/v_linux.go", "internal/x/u_linux.go") +
+			pureRename("internal/x/t_windows_amd64.go", "internal/y/t_windows_amd64.go")
+		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile),
+			trailerOf("Test-First: none (pure move)"),
+			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)))...)
+		wantExempt(t, facts, err, "pure move")
+	})
 }
 
 // TestOrderExemptImportsOC75 covers SCENARIOS OC-74/OC-75: blank and dot imports count as moved lines, and an import
@@ -400,9 +417,13 @@ func TestOrderExemptImportsOC75(t *testing.T) {
 			diffReads(diff, blob(mergeBase, srcFile, lines(x)), blob(headSHA, yFile, lines(y)))...)
 		wantExempt(t, facts, err, "pure move")
 	})
-	for _, tt := range []struct{ name, from, to string }{
-		{"a_path", `import "crypto/rand"`, `import "math/rand"`},
-		{"an_aliased_path", `import r "crypto/rand"`, `import r "math/rand"`},
+	for _, tt := range []struct{ name, from, to, want string }{
+		{"a_path", `import "crypto/rand"`, `import "math/rand"`, `"math/rand" in place of "crypto/rand"`},
+		{"an_aliased_path", `import r "crypto/rand"`, `import r "math/rand"`, `"math/rand" in place of "crypto/rand"`},
+		{"a_major_version_element", `import "crypto/rand"`, `import "math/rand/v2"`,
+			`"math/rand/v2" in place of "crypto/rand"`},
+		{"a_gopkg_version", `import "gopkg.in/yaml.v2"`, `import "gopkg.in/yaml.v3"`,
+			`"gopkg.in/yaml.v3" in place of "gopkg.in/yaml.v2"`},
 	} {
 		t.Run("OC-75_"+tt.name+"_changed_under_the_same_name_is_no_pure_move", func(t *testing.T) {
 			before, after := withImport(tt.from), withImport(tt.to)
@@ -410,7 +431,7 @@ func TestOrderExemptImportsOC75(t *testing.T) {
 				"\n+++ b/" + srcFile + "\n@@ -3 +3 @@\n-" + tt.from + "\n+" + tt.to + "\n"
 			facts, err := exemptFacts(t, newForge(nil), []string{srcFile}, goReads(srcFile), pureMove,
 				diffReads(diff, blob(mergeBase, srcFile, lines(before)), blob(headSHA, srcFile, lines(after)))...)
-			wantBrokenFact(t, facts, err, `internal/x/x.go imports "math/rand" in place of "crypto/rand"`)
+			wantBrokenFact(t, facts, err, "internal/x/x.go imports "+tt.want)
 		})
 	}
 }
