@@ -41,7 +41,7 @@ func (r *loadRig) both(a, b float64) {
 
 func (r *loadRig) choose(picking map[string]int) sched.LoadChoice {
 	r.t.Helper()
-	c, err := r.k.Choose(r.t.Context(), []string{loadHost, otherHost}, picking)
+	c, err := r.k.Choose(r.t.Context(), []string{loadHost, otherHost}, picking, hostload.ClassOrdinary)
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -138,9 +138,43 @@ func TestLD17ChooseWithoutRoom(t *testing.T) {
 		if err := r.st.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if c, err := r.k.Choose(t.Context(), []string{loadHost, otherHost}, nil); err == nil || c.Host != "" ||
+		if c, err := r.k.Choose(t.Context(), []string{loadHost, otherHost}, nil, hostload.ClassOrdinary); err == nil || c.Host != "" ||
 			!strings.Contains(err.Error(), otherHost) || errors.Is(err, errWrite) {
 			t.Errorf("choice = %+v, %v; want none and an error that names the hosts", c, err)
 		}
 	})
+}
+
+// see SCENARIOS LD-6: with no room for an ordinary start the choice of a priority or start now task takes a host that
+// admits its class, not the least loaded one at a hard limit.
+func TestLD6TheChoiceTakesAHostThatAdmitsTheClass(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		class hostload.Class
+		want  string
+	}{
+		{"LD-6_ordinary_takes_the_least_loaded", hostload.ClassOrdinary, loadHost},
+		{"LD-6_priority_passes_the_soft_full_host", hostload.ClassPriority, otherHost},
+		{"LD-6_start_now_passes_the_soft_full_host", hostload.ClassStartNow, otherHost},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := twoHosts(t, config.PlacementEnforce)
+			for range 4 {
+				r.clk.Advance(hostload.ProbeInterval)
+				full := reading(0.1*loadCores, clonesDir, loadWorkdir)
+				for i := range full.Disks {
+					full.Disks[i].Free = gib
+				}
+				r.k.Loaded(t.Context(), loadHost, full, true)
+				r.k.Loaded(t.Context(), otherHost, reading(1.2*loadCores, clonesDir, loadWorkdir), true)
+			}
+			got, err := r.k.Choose(t.Context(), []string{loadHost, otherHost}, nil, c.class)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Host != c.want {
+				t.Errorf("host = %q, want %q", got.Host, c.want)
+			}
+		})
+	}
 }

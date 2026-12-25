@@ -79,7 +79,7 @@ func (j *judgeWatch) Watch(_ context.Context, _ model.Task, _ config.Project, cl
 	return at, nil
 }
 
-func (j *judgeWatch) Choose(context.Context, []string, map[string]int) (LoadChoice, error) {
+func (j *judgeWatch) Choose(context.Context, []string, map[string]int, hostload.Class) (LoadChoice, error) {
 	return LoadChoice{}, nil
 }
 
@@ -412,5 +412,29 @@ func TestLD2AnUnrecordableWaitStartsNothing(t *testing.T) {
 	h.until(func() bool { return len(h.waitsOf("a1", model.WaitHostFull)) == 1 })
 	if len(h.runs("a1")) != 0 {
 		t.Error("a1 started on a full host")
+	}
+}
+
+// see SCENARIOS LD-18: a project offers only a task its fill can start now, so a fix task behind a busy lane does not
+// lend the fix-lane turn to an ordinary task ahead of a top-ranked one.
+func TestLD18AnOfferIsATaskTheFillCanStart(t *testing.T) {
+	h, j := holdHarness(t, map[string]model.ProjectRank{"top": model.RankTop})
+	h.cfg.Projects[0].FixLaneSlots = 1
+	j.set(func(l *hostload.Load) { l.MaxWorkers = 1 })
+	j.read(0, 500)
+	h.laneTask("f1")
+	h.start()
+	h.until(func() bool { return len(j.booked()) == 1 })
+	h.laneTask("f2")
+	h.addTask(ownerTask("a1"))
+	h.addTask(inProject(ownerTask("p1"), "top"))
+	h.until(func() bool { return len(h.waitsOf("p1", model.WaitHostFull)) > 0 })
+	j.set(func(l *hostload.Load) { l.MaxWorkers = 2 })
+	h.clk.Advance(time.Minute)
+	j.read(0, 500)
+	h.until(func() bool { return len(j.booked()) == 2 })
+	h.quiet()
+	if diff := gocmp.Diff([]model.RunID{RunID("f1", 1), RunID("p1", 1)}, j.booked()); diff != "" {
+		t.Errorf("starts (-want +got):\n%s", diff)
 	}
 }
