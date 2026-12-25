@@ -326,7 +326,7 @@ func TestStateBudget(t *testing.T) {
 		})
 	}
 
-	t.Run("WD-28_a_held_go_wait_asks_nothing_and_has_no_budget", func(t *testing.T) {
+	t.Run("WD-28_a_held_go_wait_notes_nothing_and_has_no_budget", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask(budgetTask))
 		r.sync()
@@ -399,7 +399,7 @@ func TestStateBudget(t *testing.T) {
 // see SCENARIOS WD-28: the loop records the queue wait behind a live predecessor and arms no budget for it.
 func TestStateBudgetLoop(t *testing.T) {
 	parallel(t)
-	t.Run("WD-28_the_loop_asks_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
+	t.Run("WD-28_the_loop_notes_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
 		cfg.Projects[0].LoopStallAfter = config.Duration(1000 * time.Hour)
@@ -596,7 +596,7 @@ func gatingBudgetRig(t *testing.T) *budgetRig {
 // see SCENARIOS WD-28
 func TestStateBudgetGatePending(t *testing.T) {
 	parallel(t)
-	t.Run("WD-28_a_gate_waiting_on_pending_checks_between_two_reads_raises_no_gate_read_question", func(t *testing.T) {
+	t.Run("WD-28_a_gate_waiting_on_pending_checks_between_two_reads_sends_no_gate_read_note", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		// The gate turn disarmed its timer and reads again; the last read left a pending wait until +30m.
 		r.s.gates[budgetTask] = gate.State{Waits: 1, WaitEnds: epoch.Add(30 * time.Minute)}
@@ -613,13 +613,13 @@ func TestStateBudgetGatePending(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-28_a_gate_read_that_never_gives_a_verdict_still_raises_the_question", func(t *testing.T) {
+	t.Run("WD-28_a_gate_read_that_never_gives_a_verdict_still_sends_the_note", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		r.s.gates[budgetTask] = gate.State{}
 		r.at(2 * time.Minute)
-		qs := r.notes()
-		if len(qs) != 1 || !strings.Contains(qs[0].Text, string(model.PhaseGateRead)) {
-			t.Errorf("budget questions = %+v, want one naming %s", qs, model.PhaseGateRead)
+		notes := r.notes()
+		if len(notes) != 1 || !strings.Contains(notes[0].Text, string(model.PhaseGateRead)) {
+			t.Errorf("budget notes = %+v, want one naming %s", notes, model.PhaseGateRead)
 		}
 	})
 }

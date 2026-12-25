@@ -69,8 +69,8 @@ func serialRig(t *testing.T, state model.TaskState) *budgetRig {
 	return r
 }
 
-// wantAsked checks that exactly the tasks want have an budget note.
-func (r *budgetRig) wantAsked(want ...model.TaskID) {
+// wantNoted checks that exactly the tasks want have a budget note.
+func (r *budgetRig) wantNoted(want ...model.TaskID) {
 	r.h.t.Helper()
 	got := r.budgetAsked()
 	if len(got) != len(want) {
@@ -108,7 +108,7 @@ func (r *budgetRig) wantNamed(parts ...string) {
 // see SCENARIOS WD-28: a wait behind a live predecessor is planned; only the chain head carries a budget.
 func TestStateBudgetChain(t *testing.T) {
 	parallel(t)
-	t.Run("WD-28_a_chain_of_3_behind_a_running_task_past_the_budget_asks_nothing", func(t *testing.T) {
+	t.Run("WD-28_a_chain_of_3_behind_a_running_task_past_the_budget_notes_nothing", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("r0"))
 		r.sync()
@@ -129,7 +129,7 @@ func TestStateBudgetChain(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-28_a_chain_whose_head_is_stuck_asks_once_for_the_head", func(t *testing.T) {
+	t.Run("WD-28_a_chain_whose_head_is_stuck_notes_once_for_the_head", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.queuedAfter("h0", "", model.WaitParkedCeiling)
 		r.queuedAfter("c1", "h0", model.WaitPredecessor)
@@ -250,7 +250,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r.move("x1", model.TaskRunning)
 		r.queuedAfter("c1", "x0", model.WaitPredecessor)
 		r.at(72 * time.Hour)
-		r.wantAsked()
+		r.wantNoted()
 	})
 
 	t.Run("WD-38_superseding_it_later_re_arms_the_waiter", func(t *testing.T) {
@@ -270,10 +270,10 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Errorf("state_budget of c1 armed at %v after the supersede, want none", due)
 		}
 		r.at(72 * time.Hour)
-		r.wantAsked()
+		r.wantNoted()
 	})
 
-	t.Run("WD-38_a_chain_where_nothing_moves_asks_exactly_once_and_names_the_stuck_end", func(t *testing.T) {
+	t.Run("WD-38_a_chain_where_nothing_moves_notes_exactly_once_and_names_the_stuck_end", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("x0"))
 		r.sync()
@@ -282,7 +282,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r.queuedAfter("c1", "x0", model.WaitPredecessor)
 		r.queuedAfter("c2", "c1", model.WaitPredecessor)
 		r.at(96 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		r.wantNamed("Task c1", "It waits on x0, which is failed.")
 	})
 
@@ -305,7 +305,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		}
 	})
 
-	t.Run("WD-38_behind_a_paused_holder_the_question_names_it", func(t *testing.T) {
+	t.Run("WD-38_behind_a_paused_holder_the_note_names_it", func(t *testing.T) {
 		r := serialRig(t, model.TaskGating)
 		r.queuedAfter("c1", "", model.WaitActivePR)
 		r.at(time.Minute)
@@ -314,7 +314,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Fatalf("state_budget of c1 due = %v, want %v: a day after h0 paused", got, want)
 		}
 		r.at(24*time.Hour + time.Minute)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		r.wantNamed("It waits on h0, which is paused.")
 	})
 
@@ -336,7 +336,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r := newBudgetRig(t)
 		r.queuedAfter("c1", "", model.WaitActivePR)
 		r.at(24 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		if q := r.notes()[0].Text; strings.Contains(q, "It waits on") {
 			t.Errorf("note %q names a task, want none", q)
 		}
@@ -349,7 +349,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r.move("r0", model.TaskRunning)
 		r.queuedAfter("c1", "r0", model.WaitParkedCeiling)
 		r.at(24 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		if got, want := r.notes()[0].Text, "It waits for the parked PR ceiling to free up."; !strings.Contains(got, want) {
 			t.Errorf("note = %q, want it to contain %q", got, want)
 		}
@@ -370,10 +370,10 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Fatalf("state_budget of c1 due = %v after the reopen, want %v", got, due)
 		}
 		r.at(24 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 	})
 
-	t.Run("WD-38_a_cyclic_chain_is_an_error_and_asks_nothing", func(t *testing.T) {
+	t.Run("WD-38_a_cyclic_chain_is_an_error_and_notes_nothing", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("x0"))
 		r.h.addTask(ownerTask("x1"))
@@ -396,7 +396,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		if !r.s.budgets.owed["c1"] {
 			t.Errorf("owed budgets = %v, want c1", r.s.budgets.owed)
 		}
-		r.wantAsked()
+		r.wantNoted()
 	})
 }
 
@@ -432,7 +432,7 @@ func TestStateBudgetBlockingHolder(t *testing.T) {
 			h.seedOpenPRAt("h0", model.TaskPaused, 2)
 		})
 		r.at(24 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		r.wantNamed("It waits on h0, which is paused.")
 	})
 
@@ -443,7 +443,7 @@ func TestStateBudgetBlockingHolder(t *testing.T) {
 			h.seedOpenPRAt("h0", model.TaskRunning, 2)
 		})
 		r.at(72 * time.Hour)
-		r.wantAsked()
+		r.wantNoted()
 	})
 
 	overlapping := func(stuck, moving model.TaskState) func(h *harness) {
@@ -458,21 +458,21 @@ func TestStateBudgetBlockingHolder(t *testing.T) {
 	t.Run("WD-38_a_live_PR_beside_the_paths_does_not_silence_a_stuck_overlap", func(t *testing.T) {
 		r := besideRig(t, disjoint, overlapping(model.TaskPaused, model.TaskRunning))
 		r.at(24 * time.Hour)
-		r.wantAsked("c1")
+		r.wantNoted("c1")
 		r.wantNamed("It waits on h0, which is paused.")
 	})
 
 	t.Run("WD-38_a_stuck_PR_beside_the_paths_is_not_named", func(t *testing.T) {
 		r := besideRig(t, disjoint, overlapping(model.TaskRunning, model.TaskPaused))
 		r.at(72 * time.Hour)
-		r.wantAsked()
+		r.wantNoted()
 	})
 }
 
 // see SCENARIOS WD-38: the clock of an unblocked waiter counts from when its blocker left, not from its queueing.
 func TestStateBudgetBlockerLeaves(t *testing.T) {
 	parallel(t)
-	// leaves moves the blocker after 30h, checks nothing is asked and the next stall is asked a day later.
+	// leaves moves the blocker after 30h, checks nothing is noted and the next stall is noted a day later.
 	leaves := func(t *testing.T, r *budgetRig, blocker model.TaskID, to model.TaskState) {
 		t.Helper()
 		r.at(30 * time.Hour)
@@ -491,7 +491,7 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 	}
 
 	for _, to := range []model.TaskState{model.TaskPostMerge, model.TaskDone} {
-		t.Run("WD-38_the_only_holder_moving_to_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+		t.Run("WD-38_the_only_holder_moving_to_"+string(to)+"_notes_nothing_at_once", func(t *testing.T) {
 			holder := model.TaskRunning
 			if to == model.TaskPostMerge {
 				holder = model.TaskGating // only a gating task may move to post_merge
@@ -502,7 +502,7 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 		})
 	}
 
-	t.Run("WD-38_the_last_after_task_finishing_asks_nothing_at_once", func(t *testing.T) {
+	t.Run("WD-38_the_last_after_task_finishing_notes_nothing_at_once", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask("r0"))
 		r.sync()
@@ -515,7 +515,7 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 // see SCENARIOS WD-38: a waiter nothing blocks any more counts from when a holder left or parked, in every mode.
 func TestStateBudgetNothingBlocks(t *testing.T) {
 	parallel(t)
-	// freed makes change after 30h, checks c1 is not asked then and is asked a day later.
+	// freed makes change after 30h, checks c1 is not noted then and is noted a day later.
 	freed := func(t *testing.T, r *budgetRig, change func()) {
 		t.Helper()
 		r.at(30 * time.Hour)
@@ -547,7 +547,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		},
 		"an_active_limit_of_2": func(p *config.Project) { p.Serial, p.MaxActivePRs = false, 2 },
 	} {
-		t.Run("WD-38_one_of_two_holders_done_under_"+mode+"_asks_nothing_at_once", func(t *testing.T) {
+		t.Run("WD-38_one_of_two_holders_done_under_"+mode+"_notes_nothing_at_once", func(t *testing.T) {
 			r := besideRig(t, set, two)
 			freed(t, r, func() { r.move("h0", model.TaskDone) })
 		})
@@ -561,7 +561,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		return r
 	}
 	for _, to := range []model.TaskState{model.TaskNeedsOwner, model.TaskPaused} {
-		t.Run("WD-38_a_holder_parking_as_"+string(to)+"_asks_nothing_at_once", func(t *testing.T) {
+		t.Run("WD-38_a_holder_parking_as_"+string(to)+"_notes_nothing_at_once", func(t *testing.T) {
 			r := one(t, model.TaskRunning)
 			freed(t, r, func() { r.move("h0", to) })
 		})
@@ -573,7 +573,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		"to_queued_then_backlog": {model.TaskQueued, model.TaskBacklog},
 		"to_paused_then_queued":  {model.TaskPaused, model.TaskQueued},
 	} {
-		t.Run("WD-38_a_serial_holder_without_a_PR_going_"+name+"_asks_nothing_at_once", func(t *testing.T) {
+		t.Run("WD-38_a_serial_holder_without_a_PR_going_"+name+"_notes_nothing_at_once", func(t *testing.T) {
 			r := newBudgetRig(t)
 			r.h.cfg.Projects[0].Serial = true
 			r.restart()
@@ -616,7 +616,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	})
-	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_asks_nothing_at_once", func(t *testing.T) {
+	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_notes_nothing_at_once", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.cfg.Projects[0].ReserveNumbers = true
 		r.restart()
@@ -637,7 +637,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 			r.move("h0", model.TaskQueued)
 		})
 	})
-	t.Run("WD-38_a_merge_hold_parking_the_holder_asks_nothing_at_once", func(t *testing.T) {
+	t.Run("WD-38_a_merge_hold_parking_the_holder_notes_nothing_at_once", func(t *testing.T) {
 		r := one(t, model.TaskGating)
 		freed(t, r, func() {
 			r.do(func(ctx context.Context, tx *store.Tx) error {
@@ -710,7 +710,7 @@ func TestStateBudgetWaiterRearm(t *testing.T) {
 	})
 }
 
-// see SCENARIOS WD-38: whichever read of the chain fails, the pass fails and the owner is not asked.
+// see SCENARIOS WD-38: whichever read of the chain fails, the pass fails and no note is sent.
 func TestStateBudgetUnreadableChain(t *testing.T) {
 	parallel(t)
 	rig := func(t *testing.T) (*budgetRig, *queryFault) {
@@ -724,7 +724,7 @@ func TestStateBudgetUnreadableChain(t *testing.T) {
 		return r, q
 	}
 	const maxReads = 200
-	// sweep fails the n-th read of the due budget of id for every n; the pass without a fault asks for id.
+	// sweep fails the n-th read of the due budget of id for every n; the pass without a fault notes id.
 	sweep := func(t *testing.T, r *budgetRig, q *queryFault, id model.TaskID) {
 		t.Helper()
 		r.h.clk.Advance(48 * time.Hour)
@@ -737,18 +737,18 @@ func TestStateBudgetUnreadableChain(t *testing.T) {
 				if n == 0 {
 					t.Fatal("no read failed, want the chain read")
 				}
-				r.wantAsked(id)
+				r.wantNoted(id)
 				return
 			}
 			if !errors.Is(err, errStoreFault) {
 				t.Fatalf("read %d: fireStateBudget = %v, want the store fault", n, err)
 			}
-			r.wantAsked()
+			r.wantNoted()
 		}
 		t.Fatalf("fireStateBudget still fails after %d reads", maxReads)
 	}
 
-	t.Run("WD-38_a_failed_read_behind_a_paused_holder_is_an_error_and_asks_nothing", func(t *testing.T) {
+	t.Run("WD-38_a_failed_read_behind_a_paused_holder_is_an_error_and_notes_nothing", func(t *testing.T) {
 		r, q := rig(t)
 		r.h.seedOpenPR("h0", model.TaskPaused)
 		r.sync()
@@ -756,7 +756,7 @@ func TestStateBudgetUnreadableChain(t *testing.T) {
 		sweep(t, r, q, "c1")
 	})
 
-	t.Run("WD-38_a_failed_read_behind_a_superseded_task_is_an_error_and_asks_nothing", func(t *testing.T) {
+	t.Run("WD-38_a_failed_read_behind_a_superseded_task_is_an_error_and_notes_nothing", func(t *testing.T) {
 		r, q := rig(t)
 		r.h.addTask(ownerTask("x0"))
 		r.h.addTask(ownerTask("x1"))

@@ -167,7 +167,7 @@ func stateBudget(p config.Project, phase model.BudgetPhase) time.Duration {
 }
 
 // budgetMark is the phase and since of the newest budget_exceeded of a task; ok is false when it has none. current
-// says it covers the task's current phase stretch, so it is neither asked again nor closed.
+// says it covers the task's current phase stretch, so it is not noted again.
 type budgetMark struct {
 	phase   model.BudgetPhase
 	since   string
@@ -176,7 +176,7 @@ type budgetMark struct {
 }
 
 // covers reports whether m covers phase since since; a queued_blocked mark covers the whole queued stay since
-// moved, so a new wait kind does not ask again.
+// moved, so a new wait kind sends no second note.
 func (m budgetMark) covers(phase model.BudgetPhase, since, moved time.Time) bool {
 	if !m.ok || m.phase != phase {
 		return false
@@ -341,6 +341,8 @@ func (s *Scheduler) budgetFacts(ctx context.Context, task model.Task) (budgetFac
 		case model.WaitActivePR:
 			p, _ := s.project(task.Project)
 			f.end, err = s.activeHolder(ctx, p, task)
+		case model.WaitParkedCeiling:
+			f.end.ceiling = true
 		}
 		if err != nil {
 			return f, err

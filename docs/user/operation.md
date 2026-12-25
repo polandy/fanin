@@ -993,8 +993,8 @@ wait restarts a budget only if it was due during the wait. The wait is bounded: 
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
 
 A reported run whose agent is still seen at work (it is working, was answered in the pane, or has background work) is
-not noted either: fanind looks again after another budget. The note comes once the agent has stopped or its
-status cannot be read.
+not noted either: fanind looks again after another budget. The note comes once the agent has stopped or its status
+cannot be read.
 
 ## What makes a review not ready
 

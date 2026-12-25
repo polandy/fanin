@@ -52,29 +52,29 @@ func (r *budgetRig) reported() {
 	r.event(model.EventResultReported, "done_pr", nil)
 }
 
-// quietAt moves to d and wants neither an event nor a question, after a check that held the budget for why.
+// quietAt moves to d and wants neither an event nor a note, after a check that held the budget for why.
 func (r *budgetRig) quietAt(d time.Duration, why model.BudgetHold) {
 	r.h.t.Helper()
 	before := r.h.stats.StateBudgetHeld(why)
 	r.at(d)
 	if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
-		r.h.t.Fatalf("at %s: budget_exceeded = %d, questions = %d, want none", d, n, q)
+		r.h.t.Fatalf("at %s: budget_exceeded = %d, notes = %d, want none", d, n, q)
 	}
 	if r.h.stats.StateBudgetHeld(why) <= before {
 		r.h.t.Fatalf("at %s: held counter for %s stayed %d, want the check to have looked", d, why, before)
 	}
 }
 
-// silentAt moves to d and wants neither an event nor a question.
+// silentAt moves to d and wants neither an event nor a note.
 func (r *budgetRig) silentAt(d time.Duration) {
 	r.h.t.Helper()
 	r.at(d)
 	if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
-		r.h.t.Fatalf("at %s: budget_exceeded = %d, questions = %d, want none", d, n, q)
+		r.h.t.Fatalf("at %s: budget_exceeded = %d, notes = %d, want none", d, n, q)
 	}
 }
 
-func (r *budgetRig) asksAt(d time.Duration) {
+func (r *budgetRig) notesAt(d time.Duration) {
 	r.h.t.Helper()
 	r.at(d)
 	if n, q := len(r.exceeded()), len(r.notes()); n != 1 || q != 1 {
@@ -85,7 +85,7 @@ func (r *budgetRig) asksAt(d time.Duration) {
 // see SCENARIOS WD-34
 func TestStateBudgetDrain(t *testing.T) {
 	parallel(t)
-	t.Run("WD-34_DP-25_a_run_reported_in_a_drain_is_not_asked_about", func(t *testing.T) {
+	t.Run("WD-34_DP-25_a_run_reported_in_a_drain_is_not_noted", func(t *testing.T) {
 		r := newHoldRig(t)
 		r.drain()
 		r.reported()
@@ -100,7 +100,7 @@ func TestStateBudgetDrain(t *testing.T) {
 		r.quietAt(5*time.Minute, model.BudgetHeldDrain)
 		r.cancelDrain()
 		r.silentAt(7*time.Minute - time.Second)
-		r.asksAt(7 * time.Minute)
+		r.notesAt(7 * time.Minute)
 	})
 
 	t.Run("WD-34_DP-25_past_the_drain_deadline_the_budget_counts_as_before", func(t *testing.T) {
@@ -108,7 +108,7 @@ func TestStateBudgetDrain(t *testing.T) {
 		r.drain()
 		r.reported()
 		r.quietAt(testHoldDrainTimeout-time.Second, model.BudgetHeldDrain)
-		r.asksAt(testHoldDrainTimeout + SlotRepoll)
+		r.notesAt(testHoldDrainTimeout + SlotRepoll)
 	})
 
 	t.Run("WD-34_a_restart_after_the_drain_does_not_ask_about_the_old_age", func(t *testing.T) {
@@ -118,16 +118,16 @@ func TestStateBudgetDrain(t *testing.T) {
 		r.h.clk.Advance(5 * time.Minute)
 		r.restart()
 		r.silentAt(7*time.Minute - time.Second)
-		r.asksAt(7 * time.Minute)
+		r.notesAt(7 * time.Minute)
 	})
 
-	t.Run("WD-34_a_restart_after_the_drain_deadline_asks", func(t *testing.T) {
+	t.Run("WD-34_a_restart_after_the_drain_deadline_is_noted", func(t *testing.T) {
 		r := newHoldRig(t)
 		r.drain()
 		r.reported()
 		r.h.clk.Advance(testHoldDrainTimeout + time.Minute)
 		r.restart()
-		r.asksAt(testHoldDrainTimeout + time.Minute)
+		r.notesAt(testHoldDrainTimeout + time.Minute)
 	})
 
 	t.Run("WD-34_a_gate_read_goes_on_in_a_drain_and_keeps_its_budget", func(t *testing.T) {
@@ -136,7 +136,7 @@ func TestStateBudgetDrain(t *testing.T) {
 		r.state(model.TaskRunning)
 		r.runTo(model.RunWorking, model.RunReported)
 		r.state(model.TaskGating)
-		r.asksAt(2 * time.Minute)
+		r.notesAt(2 * time.Minute)
 	})
 
 	t.Run("WD-34_a_stopping_drain_holds_the_gate_read_budget", func(t *testing.T) {
@@ -161,7 +161,7 @@ func TestStateBudgetDrain(t *testing.T) {
 		})
 		r.syncDrains()
 		r.quietAt(24*time.Hour, model.BudgetHeldDrain)
-		r.asksAt(25*time.Hour + SlotRepoll)
+		r.notesAt(25*time.Hour + SlotRepoll)
 	})
 }
 
@@ -178,10 +178,10 @@ func TestStateBudgetVerify(t *testing.T) {
 		r.quietAt(3*time.Minute, model.BudgetHeldVerify)
 		end()
 		r.silentAt(4 * time.Minute)
-		r.asksAt(5 * time.Minute)
+		r.notesAt(5 * time.Minute)
 	})
 
-	t.Run("WD-35_a_verify_past_its_own_limit_asks", func(t *testing.T) {
+	t.Run("WD-35_a_verify_past_its_own_limit_is_noted", func(t *testing.T) {
 		r := newHoldRig(t)
 		end, err := r.sw.BeginVerify(string(RunID(budgetTask, 1)))
 		if err != nil {
@@ -190,7 +190,7 @@ func TestStateBudgetVerify(t *testing.T) {
 		defer end()
 		r.reported()
 		r.quietAt(testPushVerify-time.Second, model.BudgetHeldVerify)
-		r.asksAt(testPushVerify + SlotRepoll)
+		r.notesAt(testPushVerify + SlotRepoll)
 	})
 }
 
@@ -209,21 +209,21 @@ func TestStateBudgetSlotWait(t *testing.T) {
 		})
 	}
 
-	t.Run("WD-36_a_red_PR_whose_return_waits_for_a_slot_is_not_asked_about", func(t *testing.T) {
+	t.Run("WD-36_a_red_PR_whose_return_waits_for_a_slot_is_not_noted", func(t *testing.T) {
 		r := newHoldRig(t)
 		gating(r, model.VerdictRed)
 		r.s.slotWaits[budgetTask] = &slotWait{}
 		r.quietAt(2*time.Hour, model.BudgetHeldSlot)
 		delete(r.s.slotWaits, budgetTask)
 		r.silentAt(4*time.Hour - time.Minute)
-		r.asksAt(4*time.Hour + SlotRepoll)
+		r.notesAt(4*time.Hour + SlotRepoll)
 	})
 
 	t.Run("WD-36_a_CI_run_that_does_not_finish_keeps_its_budget", func(t *testing.T) {
 		r := newHoldRig(t)
 		gating(r, model.VerdictPending)
 		r.s.slotWaits[budgetTask] = &slotWait{}
-		r.asksAt(2 * time.Hour)
+		r.notesAt(2 * time.Hour)
 	})
 
 	t.Run("WD-34_a_drain_held_fix_round_does_not_count", func(t *testing.T) {
@@ -335,7 +335,7 @@ func TestSyncDrainFaults(t *testing.T) {
 // see SCENARIOS DP-25
 func TestStateBudgetDeployDrainRestart(t *testing.T) {
 	parallel(t)
-	t.Run("DP-25_the_first_step_after_a_restart_in_a_deploy_drain_asks_nothing", func(t *testing.T) {
+	t.Run("DP-25_the_first_step_after_a_restart_in_a_deploy_drain_notes_nothing", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
 		h := newHarness(t, cfg)

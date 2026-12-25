@@ -56,8 +56,8 @@ func (r *budgetRig) quietUntil(d time.Duration) {
 	}
 }
 
-// asked fails the test unless the task has exactly one budget note, of phase.
-func (r *budgetRig) asked(phase model.BudgetPhase) notify.Note {
+// noted fails the test unless the task has exactly one budget note, of phase.
+func (r *budgetRig) noted(phase model.BudgetPhase) notify.Note {
 	r.h.t.Helper()
 	ev, ns := r.exceeded(), r.notes()
 	if len(ev) != 1 || ev[0].Attrs[model.AttrBudgetPhase] != string(phase) || len(ns) != 1 {
@@ -80,12 +80,12 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		r.quietUntil(2 * time.Hour)
 		r.quietUntil(8*time.Hour - time.Second)
 		r.at(8 * time.Hour)
-		q := r.asked(model.PhaseCIBacklog)
+		q := r.noted(model.PhaseCIBacklog)
 		if text := strings.ToLower(q.Text); strings.Contains(text, "re-run") || !strings.Contains(text, "wait: the check runs") {
 			t.Errorf("note = %q, want a runner backlog that recommends waiting, never a re-run", q.Text)
 		}
 		r.at(24 * time.Hour)
-		r.asked(model.PhaseCIBacklog)
+		r.noted(model.PhaseCIBacklog)
 	})
 
 	t.Run("WD-33_a_finished_job_on_the_same_head_keeps_the_backlog_start", func(t *testing.T) {
@@ -98,7 +98,7 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 			t.Fatalf("queued_since = %v, want %v", got, epoch)
 		}
 		r.at(8 * time.Hour)
-		r.asked(model.PhaseCIBacklog)
+		r.noted(model.PhaseCIBacklog)
 	})
 
 	t.Run("WD-33_mixed_queued_and_in_progress_runs_are_ci_pending", func(t *testing.T) {
@@ -106,13 +106,13 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		r.read(ciPR("h1", queuedCheck(chkE2E1), runningCheck(chkE2E2, epoch)))
 		r.quietUntil(2*time.Hour - time.Second)
 		r.at(2 * time.Hour)
-		q := r.asked(model.PhaseCIPending)
+		q := r.noted(model.PhaseCIPending)
 		if !strings.Contains(q.Text, "re-run") {
-			t.Errorf("question = %q, want the stalled run's re-run advice", q.Text)
+			t.Errorf("note = %q, want the stalled run's re-run advice", q.Text)
 		}
 	})
 
-	t.Run("WD-33_a_started_run_without_progress_still_asks", func(t *testing.T) {
+	t.Run("WD-33_a_started_run_without_progress_still_notes", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		pr := ciPR("h1", runningCheck(chkE2E1, epoch), runningCheck(chkE2E2, epoch))
 		r.read(pr)
@@ -120,7 +120,7 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		r.read(pr) // the same answer is no progress
 		r.quietUntil(2*time.Hour - time.Second)
 		r.at(2 * time.Hour)
-		r.asked(model.PhaseCIPending)
+		r.noted(model.PhaseCIPending)
 	})
 
 	t.Run("WD-33_a_backlog_whose_run_starts_counts_ci_pending_from_the_start", func(t *testing.T) {
@@ -133,7 +133,7 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		}
 		r.quietUntil(7*time.Hour - time.Second)
 		r.at(7 * time.Hour)
-		r.asked(model.PhaseCIPending)
+		r.noted(model.PhaseCIPending)
 	})
 }
 
@@ -154,16 +154,16 @@ func TestStateBudgetCIRunsAreNoGateRead(t *testing.T) {
 		r.read(ciPR("h3", queuedCheck(chkUnit), queuedCheck(chkE2E1)))
 		r.quietUntil(220*time.Minute + 8*time.Hour - time.Second)
 		r.at(220*time.Minute + 8*time.Hour)
-		r.asked(model.PhaseCIBacklog)
+		r.noted(model.PhaseCIBacklog)
 	})
 
-	t.Run("WD-33_a_stalled_run_without_a_wait_asks_ci_pending_never_gate_read", func(t *testing.T) {
+	t.Run("WD-33_a_stalled_run_without_a_wait_notes_ci_pending_never_gate_read", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		r.s.gates[budgetTask] = gate.State{}
 		r.read(ciPR("h1", runningCheck(chkE2E1, epoch)))
 		r.quietUntil(2*time.Hour - time.Second)
 		r.at(2 * time.Hour)
-		r.asked(model.PhaseCIPending)
+		r.noted(model.PhaseCIPending)
 	})
 
 	t.Run("WD-33_a_gate_read_counts_from_the_last_reading_change", func(t *testing.T) {
@@ -172,7 +172,7 @@ func TestStateBudgetCIRunsAreNoGateRead(t *testing.T) {
 		r.read(ciPR("h1", forge.Check{Name: chkUnit, State: forge.CheckSuccess, UpdatedAt: epoch}))
 		r.quietUntil(3*time.Minute - time.Second)
 		r.at(3 * time.Minute)
-		r.asked(model.PhaseGateRead)
+		r.noted(model.PhaseGateRead)
 	})
 
 	t.Run("WD-33_a_reading_from_before_the_gating_stay_is_ignored", func(t *testing.T) {
@@ -182,6 +182,6 @@ func TestStateBudgetCIRunsAreNoGateRead(t *testing.T) {
 		r.state(model.TaskRunning, model.TaskGating)
 		r.quietUntil(time.Hour + 2*time.Minute - time.Second)
 		r.at(time.Hour + 2*time.Minute)
-		r.asked(model.PhaseGateRead)
+		r.noted(model.PhaseGateRead)
 	})
 }

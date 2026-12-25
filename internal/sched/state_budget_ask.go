@@ -83,7 +83,10 @@ func (s *Scheduler) exceedBudget(ctx context.Context, p config.Project, t store.
 	age := s.d.Clock.Now().Sub(since).Round(time.Second)
 	text := fmt.Sprintf("Task %s has been in %s for %s without progress (budget %s).", t.TaskID, phase, age, limit)
 	waits := " It waits for " + budgetWaitsFor[phase] + "."
-	if phase == model.PhaseQueuedBlocked && end.task != "" {
+	switch {
+	case phase == model.PhaseQueuedBlocked && end.ceiling:
+		waits = " It waits for the parked PR ceiling to free up."
+	case phase == model.PhaseQueuedBlocked && end.task != "":
 		waits = fmt.Sprintf(" It waits on %s, which is %s.", end.task, cmp.Or(string(end.state), unknownState))
 	}
 	record := func(ctx context.Context, tx *store.Tx) error {

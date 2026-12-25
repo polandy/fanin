@@ -176,7 +176,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   `fanin_state_budget_exceeded_total{phase}` counts it. A `reported` budget whose run's agent is still seen at work
   records and notes nothing: its timer is armed for one more budget (WD-37). A `queued_blocked` note names the stuck
   end of the chain and what it waits for (`It waits on x0, which is failed.`; `unknown` for a task the store does not
-  know). No phase recommends a resume: none changed the task's input. A `budget_exceeded` of the same phase and `since`
+  know), a `parked_ceiling` one the parked PR ceiling. No phase recommends a resume: none changed the task's input. A `budget_exceeded` of the same phase and `since`
   keeps the budget off, so neither a later firing nor a restart notes it again; a `queued_blocked` one keeps it off for
   the whole queued stay, so a new wait kind (`queue_waiting`) sends no second note; only a new `state_since`,
   `task_released` or `task_edited` starts a new stay. An open `budget` question of an older version is closed at start,
