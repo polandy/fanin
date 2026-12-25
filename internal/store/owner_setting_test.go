@@ -166,7 +166,7 @@ func TestSQOwnerSettingFailingTable(t *testing.T) {
 			return tx.SetOwnerSetting(ctx, OwnerSetting{Scope: OwnerScopeGlobal, Key: ownerKey, Value: ownerValue})
 		},
 		"drop": func(ctx context.Context, tx *Tx) error { return tx.DropOwnerSetting(ctx, OwnerScopeGlobal, ownerKey) },
-		"read": func(ctx context.Context, tx *Tx) error {
+		"get": func(ctx context.Context, tx *Tx) error {
 			_, _, err := tx.OwnerSetting(ctx, OwnerScopeGlobal, ownerKey)
 			return err
 		},
