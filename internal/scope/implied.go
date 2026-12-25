@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -246,7 +247,7 @@ func extendsRegistry(p string, patches []forge.FilePatch) bool {
 
 // Renumbered maps each path of outside that renumbers a series file to its rule: the patch renames an allowed file
 // of a series (git's rename detection) or adds the allowed path with only its number changed, to a number of the
-// same series the task holds; never a protected path. Reserved is read once, only for a candidate; its error is returned (SCENARIOS CH-95..CH-98).
+// same series the task holds; never from or to a protected or guard path. Reserved is read once, only for a candidate; its error is returned (SCENARIOS CH-95..CH-98).
 func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
 	held := onceReserved(f.Reserved)
 	out := map[string]Rule{}
@@ -256,7 +257,7 @@ func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[strin
 		if i < 0 || (!patches[i].Added && patches[i].From == "") || len(Inside(protected, []string{p})) > 0 {
 			continue
 		}
-		rule, err := renumberRule(f, patches[i], held)
+		rule, err := renumberRule(f, protected, patches[i], held)
 		if err != nil {
 			return nil, fmt.Errorf("scope: read the numbers the task reserved for %s: %w; the scope cannot tell a "+
 				"reserved number from a taken one", p, err)
@@ -269,10 +270,11 @@ func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[strin
 }
 
 // renumberRule returns the rule of pt when it renumbers an allowed file of a series to a number held returns.
-func renumberRule(f Facts, pt forge.FilePatch, held func() (map[string][]int, error)) (Rule, error) {
+func renumberRule(f Facts, protected []string, pt forge.FilePatch, held func() (map[string][]int, error)) (Rule,
+	error) {
 	for _, sr := range f.Series {
 		num, ok := sr.Number(pt.Path)
-		if !ok || !renumbersAllowed(f.Allowed, sr, pt) {
+		if !ok || !renumbersAllowed(f.Allowed, protected, sr, pt) {
 			continue
 		}
 		nums, err := held()
@@ -329,25 +331,41 @@ func InSeries(series []clash.Series, paths []string) bool {
 	})
 }
 
-// renumbersAllowed reports whether pt comes from an allowed file of sr: its rename source, or for an added file the
-// same path with the number of an allowed series path in place of its own.
-func renumbersAllowed(allowed []string, sr clash.Series, pt forge.FilePatch) bool {
-	if pt.From != "" {
-		_, ok := sr.Number(pt.From)
-		return ok && len(Inside(allowed, []string{pt.From})) > 0
-	}
-	for _, a := range allowed {
-		if old, ok := sr.Number(a); ok && len(Inside([]string{a}, []string{withNumber(sr, pt.Path, old)})) > 0 {
-			return true
+// renumbersAllowed reports whether pt comes from an allowed file of sr that is no protected path: its rename
+// source, or for an added file the same path with the number of an allowed series path in place of its own. Source
+// and target share the directory before the number and the extension, and the target has no directory after it.
+func renumbersAllowed(allowed, protected []string, sr clash.Series, pt forge.FilePatch) bool {
+	from := pt.From
+	if from == "" {
+		i := slices.IndexFunc(allowed, func(a string) bool {
+			old, ok := sr.Number(a)
+			return ok && len(Inside([]string{a}, []string{withNumber(sr, pt.Path, old)})) > 0
+		})
+		if i < 0 {
+			return false
 		}
+		old, _ := sr.Number(allowed[i])
+		from = withNumber(sr, pt.Path, old)
 	}
-	return false
+	if _, ok := sr.Number(from); !ok || len(Inside(allowed, []string{from})) == 0 ||
+		len(Inside(protected, []string{from})) > 0 {
+		return false
+	}
+	dir, rest := splitNumber(sr, pt.Path)
+	fromDir, _ := splitNumber(sr, from)
+	return dir == fromDir && !strings.Contains(rest, "/") && path.Ext(pt.Path) == path.Ext(from)
+}
+
+// splitNumber returns the text of p, a file of sr, before its number and after it.
+func splitNumber(sr clash.Series, p string) (before, after string) {
+	m := regexp.MustCompile(sr.Pattern()).FindStringSubmatchIndex(p)
+	return p[:m[2]], p[m[3]:]
 }
 
 // withNumber returns p, a file of sr, with its number replaced by num.
 func withNumber(sr clash.Series, p, num string) string {
-	m := regexp.MustCompile(sr.Pattern()).FindStringSubmatchIndex(p)
-	return p[:m[2]] + num + p[m[3]:]
+	before, after := splitNumber(sr, p)
+	return before + num + after
 }
 
 // ListDir returns the names of the files in dir, for Facts.List; a missing dir is fs.ErrNotExist.

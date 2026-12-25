@@ -264,6 +264,7 @@ const (
 	adrOld    = "docs/dev/adr/0027-x.md"
 	adrNew    = "docs/dev/adr/0028-x.md"
 	cmdZ      = "cmd/z.go"
+	ghADROld  = ".github/adr/0027-x.md"
 )
 
 var errReserve = errors.New("store closed")
@@ -356,12 +357,12 @@ func TestResolveRenumberedCH96(t *testing.T) {
 			forge.FilePatch{Path: adrNew, From: "docs/dev/adr/0026-x.md"}},
 		{"CH-96_a_modified_file_is_judged_as_today", []int{28}, forge.FilePatch{Path: adrNew, Patch: "@@ -1 +1 @@\n"}},
 		{"CH-96_never_a_protected_path", []int{28},
-			forge.FilePatch{Path: ".github/adr/0028-x.md", From: ".github/adr/0027-x.md"}},
+			forge.FilePatch{Path: ".github/adr/0028-x.md", From: ghADROld}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := renumberFacts(t, tt.held...)
-			f.Allowed = append(f.Allowed, ".github/adr/0027-x.md")
+			f.Allowed = append(f.Allowed, ghADROld)
 			rest, im, err := scope.Resolve(f, []string{tt.patch.Path}, []forge.FilePatch{tt.patch})
 			if err != nil {
 				t.Fatalf("Resolve = %v", err)
@@ -443,8 +444,8 @@ func TestRenumberedGuardSourceCH97(t *testing.T) {
 		}
 	}
 	f.Guard = nil
-	f.Allowed = []string{".github/adr/0027-x.md"}
-	moved := []forge.FilePatch{{Path: adrNew, From: ".github/adr/0027-x.md"}}
+	f.Allowed = []string{ghADROld}
+	moved := []forge.FilePatch{{Path: adrNew, From: ghADROld}}
 	if got, err := scope.Renumbered(f, []string{adrNew}, moved); err != nil || len(got) != 0 {
 		t.Fatalf("Renumbered = %v, %v, want none: the source is protected", got, err)
 	}

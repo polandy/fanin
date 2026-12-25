@@ -39,10 +39,13 @@ func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, f sc
 	return out, nil
 }
 
-// prScopeFacts are what prFilesOutside judges the PR of task by: its allowed paths, p's shared paths and, where p
+// prScopeFacts are what prFilesOutside judges the PR of task by: its allowed paths, p's shared and guard paths and, where p
 // reserves numbers, its series with the numbers task holds (SCENARIOS CH-95).
 func (s *Scheduler) prScopeFacts(ctx context.Context, p config.Project, task model.Task) (scope.Facts, error) {
 	f := scope.Facts{Allowed: task.AllowedPaths, Shared: p.ScopeSharedPaths}
+	if p.Quality != nil {
+		f.Guard = p.Quality.GuardPaths
+	}
 	if !p.ReserveNumbers {
 		return f, nil
 	}

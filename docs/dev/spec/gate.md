@@ -253,15 +253,19 @@ new path as in scope, rule `renumbered series file, series <pattern>, reserved n
 - its patch is a git rename (git's default similarity, 50%) whose old path is an allowed file of the same series, or
   the patch adds the file and an allowed path of that series names it with only the number changed: a file new on
   the branch and then renumbered shows as added, not renamed;
-- the path is no protected path (as above).
+- the new path keeps the old one's text before the number (its directory) and its extension, and has no directory
+  after the number: a rename never leaves the series directory;
+- neither path is a protected path (as above) or a `quality.guard_paths` file.
 
 Any other change to such a file is judged as before: a modified file, a rename to a number the task does not hold, a
-rename from or into a path outside the series, a file of another name. The reservations are read once and only for a
+rename from or into a path outside the series, into another directory or with another extension, from or to a guard
+path, a file of another name. The reservations are read once and only for a
 candidate; an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The
 four readers agree: `fanin/scope` (`forges.renumberFacts` reads `store.PRReservations`, numbers of a PR of another
 task count as none), `fanin_verify` and the push guard (`verify.Deps.Reservations`; they list the renames with
 `git diff -M --name-status --diff-filter=R` because their patch diff runs with `--no-renames`), and the widening path
-(`prFilesOutside` drops the file with `scope.DropRenumbered`, so no widening event or question names it). The
+(`prFilesOutside` drops the file with `scope.DropRenumbered`, judged with the same guard paths, so no widening event
+or question names it). The
 scheduler records the file in its one implied-files decision by fanind, which names the series and the number.
 
 ### Shared paths (SCENARIOS SC-34 to SC-36)

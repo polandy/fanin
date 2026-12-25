@@ -833,10 +833,13 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
 **CH-97**
-- Given: a rename to a held number outside every configured series, from a path outside the series into it, or from
-  another series.
-- Then: the path stays outside the scope.
-- Source: owner decision 2026-12-25. Test: `internal/scope/implied_test.go`. Mark: CHANGES (new).
+- Given: a rename to a held number outside every configured series, from a path outside the series into it, from
+  another series, into another directory (`internal/store/migrations/0045_x.sql` to
+  `cmd/fanind/migrations/0028_x/main_test.go`), into a subdirectory after the number, with another extension, or from
+  or to a protected or `quality.guard_paths` file.
+- Then: the path stays outside the scope at the gate, in `fanin_verify` and in the widening path alike.
+- Source: owner decision 2026-12-25. Test: `internal/scope/implied_test.go`, `internal/sched/scope_shared_test.go`.
+  Mark: CHANGES (new).
 
 **CH-98**
 - Given: a renumber candidate as in CH-95 and a reservation read that fails, or renames git cannot list.
