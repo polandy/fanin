@@ -200,10 +200,11 @@ func TestReleaseFilesAreGuarded(t *testing.T) {
 			"mv " + pl.Scratch + "/x " + name, "mv -f sub/" + name + " " + pl.Scratch + "/x", "rm -f " + strings.ToLower(name),
 			"rm " + dir + "/x.md", "rm -f sub/" + dir + "/x.md", "mv sub/notes.md " + dir + "/x.md"} {
 			t.Run("PM-13_"+cmd, func(t *testing.T) {
-				for host, h := range map[string]allowrule.Host{"local": allowrule.Local, "remote": remote} {
-					if allowrule.Moves(t.Context(), "Bash", cmd, pl, h) {
-						t.Errorf("%q allowed on the %s host, want it refused for %s", cmd, host, g)
-					}
+				if allowrule.Moves(t.Context(), "Bash", cmd, pl, allowrule.Local) {
+					t.Errorf("%q allowed on fanind's host, want it refused for %s", cmd, g)
+				}
+				if allowrule.Moves(t.Context(), "Bash", cmd, pl, remote) {
+					t.Errorf("%q allowed through the host script, want it refused for %s", cmd, g)
 				}
 			})
 		}
