@@ -367,6 +367,52 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 	})
 }
 
+// see SCENARIOS QL-57, QL-58
+func TestProtectedPathsNeedGo(t *testing.T) {
+	parallel(t)
+	const workflow = ".github/workflows/ci.yml"
+	// The task has no allowed_paths and the project neither guard_paths nor an owner-path list.
+	rig := func(t *testing.T, file, patch string) *mergeRig {
+		r := prRig(t, mergeConfig())
+		r.withOwner()
+		r.f.files = []string{file}
+		r.f.patches = []forge.FilePatch{{Path: file, Patch: patch}}
+		r.gates = &fakeGates{forge: r.f}
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		return r
+	}
+	for _, file := range []string{workflow, guardedMakefile} {
+		t.Run("QL-57_a_pr_without_any_project_setting_waits_for_the_go_"+file, func(t *testing.T) {
+			r := rig(t, file, looseningPatch)
+			r.until(func() bool { return len(r.gatedQuestions()) == 1 })
+			if q := r.gatedQuestions()[0]; !strings.Contains(q.Question, file) {
+				t.Errorf("question = %q, want it naming %s", q.Question, file)
+			}
+			r.goMerge("a1")
+			r.until(r.taskIn("a1", model.TaskDone))
+		})
+	}
+	t.Run("QL-58_a_neutral_change_of_the_makefile_merges_without_a_go", func(t *testing.T) {
+		r := rig(t, guardedMakefile, "@@ -1 +1 @@\n-# a\n+# b\n")
+		r.until(r.taskIn("a1", model.TaskDone))
+		if n := len(r.events("a1", model.EventQuestionAsked)); n != 0 {
+			t.Errorf("questions = %d, want none", n)
+		}
+	})
+	t.Run("QL-57_a_go_for_an_older_head_does_not_pass_a_newer_one", func(t *testing.T) {
+		g := newGoRig(t)
+		g.gates = &fakeGates{forge: g.f}
+		g.f.files = []string{workflow}
+		g.f.patches = []forge.FilePatch{{Path: workflow, Patch: looseningPatch}}
+		g.bw.errs[goM1] = fmt.Errorf("%w: a worker commit", ErrNotPure)
+		g.asked()
+		g.base.moves(goH0)
+		g.answerGo()
+		g.asksAgainFor(goM1, "a worker commit")
+	})
+}
+
 // see SCENARIOS GH-51
 func TestUnparsedVerdictRegates(t *testing.T) {
 	parallel(t)

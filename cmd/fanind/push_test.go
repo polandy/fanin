@@ -21,6 +21,7 @@ import (
 const (
 	pushAddr    = "fanin@example.org"
 	pushUnknown = "nope"
+	pushHint    = "Makefile needs the go"
 )
 
 // see SCENARIOS RH-23
@@ -93,6 +94,8 @@ type fakePushVerify struct {
 	calls int
 }
 
+func (f *fakePushVerify) OwnerHint(context.Context, model.RunID, string) string { return pushHint }
+
 func (f *fakePushVerify) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
 	f.calls++
 	return f.res, f.err
@@ -141,11 +144,14 @@ func TestRH22PushGuard(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			r.Expect(mergecheck.Argv(tree, mergecheck.All, "HEAD"), testutil.Reply{Err: tc.merge})
 			v := tc.verify
-			err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
+			note, err := pushGuard{runner: r, verify: &v}.Check(t.Context(), config.Project{Name: project, Host: tc.host}, "r1",
 				"run-secret", tree)
 			r.Done()
 			if tc.refused != errors.Is(err, faninmcp.ErrPushRefused) || (!tc.refused && err != nil) {
 				t.Fatalf("RH-22: Check = %v, want refused %t", err, tc.refused)
+			}
+			if want := map[bool]string{false: pushHint}[tc.refused]; note != want {
+				t.Errorf("GD-16: note = %q, want %q", note, want)
 			}
 			if tc.refused && (!strings.Contains(err.Error(), tc.mention) ||
 				!strings.HasSuffix(err.Error(), "fix it and call fanin_push again")) {

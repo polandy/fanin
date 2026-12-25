@@ -128,13 +128,14 @@ func TestRH37PushHandsTheRunBranchToTheDeliverer(t *testing.T) {
 
 // fakeGuard records the worktree of each check and answers err.
 type fakeGuard struct {
-	err error
-	got []string
+	err  error
+	note string
+	got  []string
 }
 
-func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) error {
+func (f *fakeGuard) Check(_ context.Context, _ config.Project, _ model.RunID, _, tree string) (string, error) {
 	f.got = append(f.got, tree)
-	return f.err
+	return f.note, f.err
 }
 
 // see SCENARIOS RH-22
@@ -184,12 +185,25 @@ func TestRH22PushRunsTheGuardTierFirst(t *testing.T) {
 	}
 }
 
+// see SCENARIOS GD-16
+func TestGD16PushAnswerCarriesTheGuardsNote(t *testing.T) {
+	p, err := NewPusher(pusherDeps(t, PusherDeps{Runs: fakePushRuns{branch: pushRunBr}, Deliverer: okDeliverer(),
+		Guard: &fakeGuard{note: "the hint"}, Config: config.Config{Projects: []config.Project{{Name: pushProj, Base: pushBaseBr}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := p.Push(t.Context(), "r1", pushToken, faninmcp.Push{Branch: pushRunBr})
+	if err != nil || got.Note != "the hint" || got.PR != 12 {
+		t.Errorf("GD-16: Push = %+v, %v; want the delivery with the note", got, err)
+	}
+}
+
 // movingGuard runs move while the tier "runs".
 type movingGuard struct{ move func() }
 
-func (g movingGuard) Check(context.Context, config.Project, model.RunID, string, string) error {
+func (g movingGuard) Check(context.Context, config.Project, model.RunID, string, string) (string, error) {
 	g.move()
-	return nil
+	return "", nil
 }
 
 // see SCENARIOS RH-22: the checked worktree has the delivered branch checked out, before and after the tier.

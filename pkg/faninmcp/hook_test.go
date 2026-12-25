@@ -56,6 +56,12 @@ func TestHookAnswerOutput(t *testing.T) {
 			t.Errorf("output = %+v, want none", got)
 		}
 	})
+	t.Run("GD-16_a_guard_context_reaches_the_worker_without_a_decision", func(t *testing.T) {
+		got := HookAnswer{Context: "hint"}.Output(HookGuard).Specific
+		if want := (HookSpecific{HookEventName: HookNamePreTool, AdditionalContext: "hint"}); got != want {
+			t.Errorf("output = %+v, want %+v", got, want)
+		}
+	})
 	t.Run("GD-1_guard_input_carries_the_bash_command", func(t *testing.T) {
 		h, err := ParseHookInput(HookGuard, []byte(`{"tool_name":"Bash","tool_input":{"command":"git push"}}`))
 		if err != nil || h.Command != "git push" {

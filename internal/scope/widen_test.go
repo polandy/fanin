@@ -1,9 +1,12 @@
 package scope_test
 
 import (
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/polandy/fanin/internal/pathglob"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -199,6 +202,24 @@ func TestExactFileEscapeSC52(t *testing.T) {
 		t.Run("SC-52_"+p, func(t *testing.T) {
 			if got := scope.ExactFile(p); got != want {
 				t.Errorf("ExactFile(%q) = %v, want %v", p, got, want)
+			}
+		})
+	}
+}
+
+// see SCENARIOS SC-57
+func TestFixedListIsProtectedSC57(t *testing.T) {
+	for _, g := range slices.Concat(pathglob.OwnerGoPaths, pathglob.LoosenCheckPaths) {
+		t.Run("SC-57_no_widening_reaches_"+g, func(t *testing.T) {
+			file := strings.ReplaceAll(g, "*", "x")
+			if strings.HasSuffix(g, "/") {
+				file += "x.yml"
+			}
+			if got := scope.Protected(nil, []string{file, "a.go"}); len(got) != 1 || got[0] != file {
+				t.Errorf("Protected = %q, want only %q", got, file)
+			}
+			if got := scope.CheckWiden(scope.WidenFacts{Paths: []string{file}, Enabled: true}); got == "" {
+				t.Errorf("CheckWiden(%q) allows it, want a refusal", file)
 			}
 		})
 	}

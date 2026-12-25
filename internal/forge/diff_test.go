@@ -41,6 +41,20 @@ index 777..000
 `
 
 // TestQL6SplitDiff: a full git diff splits into one patch body per file; a binary file has an empty body.
+// see SCENARIOS QL-59
+func TestQL59PathWithASpace(t *testing.T) {
+	const diff = "diff --git a/scripts/ci x.sh b/scripts/ci x.sh\nindex 1..2 100644\n" +
+		"--- a/scripts/ci x.sh\t\n+++ b/scripts/ci x.sh\t\n@@ -1 +1 @@\n-a\n+b\n" +
+		"diff --git a/old x.sh b/old x.sh\ndeleted file mode 100644\n--- a/old x.sh\t\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n"
+	got, err := forge.SplitDiff(diff)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("SplitDiff = %+v, %v; want two files", got, err)
+	}
+	if got[0].Path != "scripts/ci x.sh" || got[1].Path != "old x.sh" {
+		t.Errorf("paths = %q and %q; want them without git's trailing tab", got[0].Path, got[1].Path)
+	}
+}
+
 func TestQL6SplitDiff(t *testing.T) {
 	got, err := forge.SplitDiff(sampleDiff)
 	if err != nil {

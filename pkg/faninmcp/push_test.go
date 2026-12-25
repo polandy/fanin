@@ -143,3 +143,13 @@ func TestRH37PushToolSchema(t *testing.T) {
 		t.Errorf("description %q does not say the push is never forced", res.Tools[i].Description)
 	}
 }
+
+// see SCENARIOS GD-16
+func TestPushAnswerNoteGD16(t *testing.T) {
+	plain := PushAnswer{Pushed: "c0ffee", PR: 12, URL: "https://forge.example/pull/12"}
+	noted := plain
+	noted.Note = "the hint"
+	if got, want := noted.Text(), plain.Text()+"\nthe hint"; got != want {
+		t.Errorf("GD-16: text = %q, want %q", got, want)
+	}
+}
