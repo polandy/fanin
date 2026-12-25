@@ -63,11 +63,11 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-12**
 - Given: a Bash prompt `rm [-f] <path>...`, `rm -r[f] <path>...` or `mv [-n|-f] <path> <path>`, nothing before or after it, with every path strictly inside the task's worktree or the run's temp directory.
-- Then: fanind allows it at once and records `permission_approved`. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 6.
+- Then: fanind allows it at once and records `permission_approved`, also `rm -r` of a directory and `mv` of a file or directory while no file below holds a guarded path. Relative paths are taken from the hook's `cwd`, which the hook sends from protocol 6.
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
 
 **PM-13**
-- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets (also a release file or lockfile that GD-3 keeps from edits, from the same list), or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
+- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets (also a release file or lockfile that GD-3 keeps from edits, from the same list), each also in another letter case, a directory of `rm -r` or an `mv` source that holds such a path or a nested `.git`, a directory whose listing fails or exceeds 10000 entries, or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
 - Then: the form does not allow it, so it goes the way of PM-10. A fuzz test holds that no allowed command contains a shell metacharacter.
 - Source: owner. Test: `internal/allowrule/move_test.go`, `cmd/fanind/permission_test.go`. Mark: CHANGES (new).
 

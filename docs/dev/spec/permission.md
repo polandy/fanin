@@ -71,21 +71,28 @@ option words, `mv -t`) or path count; any character outside `A-Za-z0-9._/+@,=%:-
 redirection, substitution, variable, glob, brace, `~`, quote or backslash), a leading `-`, `=`, `%` or `:` in a path, a doubled
 space; a path that is not its own clean form (any `.` or `..` segment, also one that stays inside, `//`, a trailing
 `/`, because the kernel resolves `..` after a symlink and `rm -r link/` follows it); the worktree or temp root
-itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`); for the
-recursive `rm` forms and `mv`, which may name a directory, also anything below it, so `rm -r scripts` is refused
-for `scripts/check-*` and every such form for a glob like `**/c.txt`, while a plain `rm` is checked by its own path. Guarded are
+itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets (`pathglob.Intersects`).
+Both checks compare the lower-cased path with the lower-cased glob, so `.GIT`, `makefile` or `changelog.md` is
+refused too: a macOS worker's file system ignores case, and on Linux this only refuses more. An `mv` into an existing
+directory is checked at the path it lands on. A directory that a recursive `rm` form or an `mv` source names is
+judged by its files: fanind lists every entry below it on the run's host (`filepath.WalkDir`, or `find` through the
+host's runner) and checks each entry, below the source and below the `mv` destination, as above; so `rm -r scripts`
+is refused for `scripts/check-*`, `rm -r sub` for `**/CHANGELOG*` only while `sub` holds such a file, and a
+directory holding a nested `.git` is refused. A listing that fails, holds a line that is no entry, or has more than
+`allowrule.MaxTreeEntries` (10000) entries refuses. A plain `rm` is checked by its own path. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `sched.ReleaseFiles` (the release
 files and lockfiles whose edits the worker settings deny, GD-3, from the same list), `quality.guard_paths`, the
 `gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
 reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need
 not have); a list that cannot be read, is missing on the base branch or does not parse refuses every form.
 
-Symlinks (PM-14): before deciding, fanind resolves the parent directory of every path, the two roots, and an `mv`
-target, on the run's host: `filepath.EvalSymlinks` for a local run, a `cd -P`/`pwd -P` script through the host's
+Symlinks (PM-14): before deciding, fanind resolves the parent directory of every path, each path itself (so it
+knows which names a directory), and the two roots, on the run's host: `filepath.EvalSymlinks` for a local run, a `cd -P`/`pwd -P` script through the host's
 runner for a remote one. The checks above apply to the resolved parent joined with the last segment. A parent that
 does not resolve to a directory, a host that does not answer, or an answer of the wrong length refuses. An `mv`
 target that resolves to a directory must lie inside too, so `mv a link` with `link` pointing out is refused; a
-symlink itself inside the worktree may be removed, which removes only the link.
+symlink itself inside the worktree may be removed, which removes only the link; the local listing of a symlinked
+directory holds nothing, the remote one lists its target, which only refuses more.
 
 ## Matching
 

@@ -48,35 +48,35 @@ func usePermissions(ctx context.Context, cfg config.Source, reports *report.Serv
 // runPlaces names a run's worktree, temp directory and guarded globs, and resolves its paths on the run's host.
 func runPlaces(cfg config.Source, st *store.Store, temp sched.RunTemp, hosts func(string) (runtime.Runner, error),
 	read baseFile) func(
-	context.Context, model.Run, model.Task, string) (allowrule.Places, allowrule.Resolve, error) {
+	context.Context, model.Run, model.Task, string) (allowrule.Places, allowrule.Host, error) {
 	tree := sched.WorktreeOf(st)
-	return func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Resolve, error) {
+	return func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Host, error) {
 		base, ok := cfg.Current().Project(task.Project)
 		if !ok {
-			return allowrule.Places{}, nil, fmt.Errorf("%w: %q of task %s", errNoProject, task.Project, task.ID)
+			return allowrule.Places{}, allowrule.Host{}, fmt.Errorf("%w: %q of task %s", errNoProject, task.Project, task.ID)
 		}
 		guarded, err := guardedGlobs(ctx, base, read)
 		if err != nil {
-			return allowrule.Places{}, nil, err
+			return allowrule.Places{}, allowrule.Host{}, err
 		}
 		p := sched.OnTaskHost(base, task)
 		pl := allowrule.Places{Cwd: cwd, Guarded: guarded}
 		if pl.Worktree, _, err = tree(ctx, p, task, run.Hint); err != nil {
-			return allowrule.Places{}, nil, err
+			return allowrule.Places{}, allowrule.Host{}, err
 		}
 		if temp != nil {
 			if pl.Scratch, err = temp.Make(ctx, p.Host, run.ID, ""); err != nil {
-				return allowrule.Places{}, nil, err
+				return allowrule.Places{}, allowrule.Host{}, err
 			}
 		}
 		if p.Host == "" || p.Host == config.HostLocal {
-			return pl, allowrule.LocalResolve, nil
+			return pl, allowrule.Local, nil
 		}
 		r, err := hosts(p.Host)
 		if err != nil {
-			return allowrule.Places{}, nil, err
+			return allowrule.Places{}, allowrule.Host{}, err
 		}
-		return pl, allowrule.HostResolve(r), nil
+		return pl, allowrule.OnHost(r), nil
 	}
 }
 

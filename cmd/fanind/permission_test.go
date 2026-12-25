@@ -93,10 +93,10 @@ func TestRunPlaces(t *testing.T) {
 		p := permProject(t)
 		temp := runtmp.Dirs{Base: t.TempDir(), UID: os.Getuid()}
 		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, temp, hosts, owners("x/**\n", nil))
-		pl, resolve, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: p.Name, Title: "x"}, "/srv/wt")
-		if err != nil || resolve == nil || pl.Cwd != "/srv/wt" || pl.Worktree == "" || pl.Scratch == "" ||
+		pl, host, err := places(t.Context(), run, model.Task{ID: run.TaskID, Project: p.Name, Title: "x"}, "/srv/wt")
+		if err != nil || host.Resolve == nil || host.List == nil || pl.Cwd != "/srv/wt" || pl.Worktree == "" || pl.Scratch == "" ||
 			!slices.Contains(pl.Guarded, ownersFile) {
-			t.Errorf("places = %+v, %v, %v; want the run's directories", pl, resolve != nil, err)
+			t.Errorf("places = %+v, %v, %v; want the run's directories", pl, host.Resolve != nil, err)
 		}
 	})
 	t.Run("PM-14_unknown_project_is_an_error", func(t *testing.T) {
@@ -118,11 +118,11 @@ func TestRunPlaces(t *testing.T) {
 		remote := func(string) (runtime.Runner, error) { return failingRunner{}, nil }
 		places := runPlaces(config.Config{Projects: []config.Project{p}}, st, nil, remote, owners("x/**\n", nil))
 		task := model.Task{ID: run.TaskID, Project: p.Name, Title: "x", Host: hostNUC}
-		_, resolve, err := places(t.Context(), run, task, "")
+		_, host, err := places(t.Context(), run, task, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := resolve(t.Context(), []string{"/srv/wt"}); !errors.Is(err, allowrule.ErrResolve) {
+		if _, err := host.Resolve(t.Context(), []string{"/srv/wt"}); !errors.Is(err, allowrule.ErrResolve) {
 			t.Errorf("resolve = %v, want the host runner's error", err)
 		}
 	})

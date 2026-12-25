@@ -89,9 +89,9 @@ type Deps struct {
 	Questions Questions
 	Store     *store.Store
 	Clock     clock.Clock
-	// Places names the directories of a run's move and delete forms and how to resolve paths on its host; nil
-	// allows no form.
-	Places func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Resolve, error)
+	// Places names the directories of a run's move and delete forms and the host that resolves and lists its paths;
+	// nil allows no form.
+	Places func(ctx context.Context, run model.Run, task model.Task, cwd string) (allowrule.Places, allowrule.Host, error)
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 }
@@ -309,12 +309,12 @@ func (s *Service) moves(ctx context.Context, run model.Run, task model.Task, h f
 	if s.d.Places == nil || h.Tool != toolBash || !allowrule.IsMove(h.Input) {
 		return false
 	}
-	pl, resolve, err := s.d.Places(ctx, run, task, h.Cwd)
+	pl, host, err := s.d.Places(ctx, run, task, h.Cwd)
 	if err != nil {
 		log.WarnContext(ctx, "permission: the run's directories are unknown; no move form applies", "error", err)
 		return false
 	}
-	return allowrule.Moves(ctx, h.Tool, h.Input, pl, resolve)
+	return allowrule.Moves(ctx, h.Tool, h.Input, pl, host)
 }
 
 // commandKind is the tool and, for Bash, the command's first word, redacted: what a denial by rule records.
