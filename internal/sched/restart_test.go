@@ -90,6 +90,7 @@ func (r *mergeRig) noSecondWorker() {
 
 // see SCENARIOS SP-18
 func TestRestart(t *testing.T) {
+	parallel(t)
 	t.Run("SP-18_a_running_task_keeps_its_worker_and_merges_once", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()

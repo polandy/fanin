@@ -11,6 +11,7 @@ import (
 
 // see SCENARIOS SP-38
 func TestResultBeforeTheStartIsRecorded(t *testing.T) {
+	parallel(t)
 	blocked := model.Result{Kind: model.ResultBlocked, Reason: model.ReasonNeedsSecret, Text: "token"}
 	cases := []struct {
 		name string

@@ -507,6 +507,7 @@ func TestRH27AReviewWorktreeIsOnThisHost(t *testing.T) {
 
 // TestRH26RemovesOnTheRunsHost covers SCENARIOS RH-26: every kind goes on the host the task and its run were on.
 func TestRH26RemovesOnTheRunsHost(t *testing.T) {
+	parallel(t)
 	run := RunID("a1", 1)
 	t.Run("RH-26_all_four_kinds", func(t *testing.T) {
 		r := newReapRig(t)

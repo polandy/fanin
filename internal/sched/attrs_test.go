@@ -62,6 +62,7 @@ func (h *harness) attrsWith(id model.TaskID, typ model.EventType, key, value str
 }
 
 func TestGateVerdictAttrs(t *testing.T) {
+	parallel(t)
 	green := model.Attrs{model.AttrVerdict: string(model.VerdictGreen)}
 	for _, tc := range []struct {
 		name   string
@@ -103,6 +104,7 @@ func TestGateVerdictAttrs(t *testing.T) {
 }
 
 func TestReviewResultAttrs(t *testing.T) {
+	parallel(t)
 	t.Run("EA-4_a_posted_review_is_a_review_result_with_verdict_round_and_head", func(t *testing.T) {
 		r, rv := reviewRig(t, mergeConfig(), noReviewPR(headFirst), noReviewPR(headPushed), greenAt(headPushed))
 		rv.verdict = model.ReviewNotReady
@@ -143,6 +145,7 @@ func TestReviewResultAttrs(t *testing.T) {
 }
 
 func TestNudgeKinds(t *testing.T) {
+	parallel(t)
 	t.Run("EA-6_every_shipped_nudge_has_a_kind", func(t *testing.T) {
 		for _, name := range prompt.Nudges {
 			if _, err := nudgeKind(name); err != nil {
@@ -168,6 +171,7 @@ func TestNudgeKinds(t *testing.T) {
 }
 
 func TestRunStateAttrs(t *testing.T) {
+	parallel(t)
 	t.Run("EA-6_a_quiet_stall_and_a_missing_heartbeat_carry_their_stall_reason", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -241,6 +245,7 @@ func TestGateReasonGuardedPath(t *testing.T) {
 const looseningPatch = "@@ -1 +1 @@\n-\tgo vet ./...\n"
 
 func TestReadyVerdictAttrs(t *testing.T) {
+	parallel(t)
 	t.Run("EA-7_a_ready_verdict_carries_ready_pr_and_summary", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.files = []string{guardedMakefile}

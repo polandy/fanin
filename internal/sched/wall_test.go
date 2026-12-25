@@ -40,6 +40,7 @@ func (h *harness) progress(run model.Run) {
 }
 
 func TestWorkerMaxWall(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		keep func(h *harness, run model.Run)
@@ -152,6 +153,7 @@ func TestWorkerMaxWall(t *testing.T) {
 }
 
 func TestWorkerMaxWallFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-5_unwritable_next_run_keeps_the_spent_run", func(t *testing.T) {
 		h := newHarness(t, wallConfig())
 		h.start()
@@ -201,6 +203,7 @@ func (h *harness) idleOut(run model.Run) {
 }
 
 func TestTimeoutHandOver(t *testing.T) {
+	parallel(t)
 	t.Run("WD-7_a_timeout_without_result_hands_over_while_runs_remain", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
