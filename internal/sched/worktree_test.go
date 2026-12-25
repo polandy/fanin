@@ -43,6 +43,26 @@ type fakeWorktrees struct {
 	keep map[string]error
 	// adoptErr fails Adoptable; the prepare of an adopted path succeeds as the fake has no git.
 	adoptErr error
+	// on lists what each call touched and the host of the project it was given.
+	on []string
+}
+
+// at records what a call for p touched; f.mu is held.
+func (f *fakeWorktrees) at(p config.Project, what string) {
+	f.on = append(f.on, what+" on "+hostName(p))
+}
+
+// touched lists what the calls touched and on which host, each once.
+func (f *fakeWorktrees) touched() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, o := range f.on {
+		if !slices.Contains(out, o) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 func (f *fakeWorktrees) Adoptable(_ context.Context, _ config.Project, _ string) error {
@@ -54,10 +74,11 @@ func (f *fakeWorktrees) Adoptable(_ context.Context, _ config.Project, _ string)
 
 var errCheckedOut = errors.New("error: cannot delete branch checked out at a worktree")
 
-func (f *fakeWorktrees) Prepare(_ context.Context, _ config.Project, t worktree.Tree) error {
+func (f *fakeWorktrees) Prepare(_ context.Context, p config.Project, t worktree.Tree) error {
 	offLoop("Worktrees.Prepare")
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.at(p, "prepare "+t.Path)
 	f.trees = append(f.trees, t)
 	if f.held != "" && t.Path != f.held {
 		return &worktree.HeldError{Branch: t.Branch, Holder: f.held}
@@ -91,8 +112,11 @@ func (f *fakeWorktrees) reap(what string) error {
 	return nil
 }
 
-func (f *fakeWorktrees) Remove(_ context.Context, _ config.Project, path string) error {
+func (f *fakeWorktrees) Remove(_ context.Context, p config.Project, path string) error {
 	offLoop("Worktrees.Remove")
+	f.mu.Lock()
+	f.at(p, "remove "+path)
+	f.mu.Unlock()
 	if f.isDirty() {
 		return fmt.Errorf("%w: %s has uncommitted files", worktree.ErrDirty, path)
 	}
@@ -110,8 +134,11 @@ func (f *fakeWorktrees) RemoveDetached(_ context.Context, _ config.Project, path
 	return f.reap(path)
 }
 
-func (f *fakeWorktrees) DeleteBranch(_ context.Context, _ config.Project, branch string) error {
+func (f *fakeWorktrees) DeleteBranch(_ context.Context, p config.Project, branch string) error {
 	offLoop("Worktrees.DeleteBranch")
+	f.mu.Lock()
+	f.at(p, "delete "+branch)
+	f.mu.Unlock()
 	if f.isDirty() {
 		return errCheckedOut
 	}
@@ -175,6 +202,7 @@ func alphaProject(t *testing.T, cfg config.Config) config.Project {
 }
 
 func TestSpawnWorktree(t *testing.T) {
+	parallel(t)
 	t.Run("SP-12_the_worker_starts_in_its_own_prepared_worktree", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -323,6 +351,7 @@ func TestSpawnWorktree(t *testing.T) {
 }
 
 func TestSpawnContinuedBranch(t *testing.T) {
+	parallel(t)
 	t.Run("SP-17_a_task_with_a_branch_adopts_it_instead_of_making_a_new_one", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -364,6 +393,7 @@ const (
 )
 
 func TestSpawnHeldBranch(t *testing.T) {
+	parallel(t)
 	const hint = "fix: earlier work"
 	continued := model.Task{ID: "alpha-8", Title: "finish it", Prompt: "finish the old PR", OwnerTask: true,
 		Branch: earlierBranch, PR: 41}

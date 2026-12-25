@@ -43,17 +43,19 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 		cur, err := r.PR(ctx, target.Repo, target.Number)
 		var rep hygiene.Report
 		if err == nil {
-			rep, err = s.d.Hygiene.Tidy(ctx, p, task, cur)
+			rep, err = s.d.Hygiene.Tidy(ctx, OnTaskHost(p, task), task, cur)
 		}
 		s.post(ctx, func(ctx context.Context) {
 			delete(s.catchingUp, run.TaskID)
 			if ctx.Err() != nil || s.gone(ctx, run.TaskID) {
 				return
 			}
+			tidied := err == nil
 			switch {
 			case err != nil:
-				err = s.askOwner(ctx, p, run, model.StopGate, HygieneFailedDetail+ref+": "+err.Error())
+				err = s.catchUpFailed(ctx, p, run, ref, head, err)
 			case rep.Merged:
+				s.madeMerge(run.TaskID, rep.Commit)
 				log.InfoContext(ctx, ReviewCatchUp, "pr", pr, "head", head)
 				err = s.armRegate(ctx, p, run.TaskID, s.d.Clock.Now())
 			case rep.Conflict:
@@ -64,6 +66,7 @@ func (s *Scheduler) catchUpThen(ctx context.Context, p config.Project, run model
 			default:
 				err = start(ctx, p, run, pr, head)
 			}
+			err = s.endIdleOutage(ctx, run.TaskID, kind, tidied, err)
 			if err != nil {
 				s.fail(ctx, fmt.Errorf("sched: catch up the branch of %s before its %s: %w", run.TaskID, kind, err))
 			}

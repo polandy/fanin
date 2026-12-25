@@ -1,6 +1,8 @@
 package forge_test
 
 import (
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -47,7 +49,7 @@ func TestQL6SplitDiff(t *testing.T) {
 	want := []forge.FilePatch{
 		{Path: "Makefile", Patch: "@@ -1,2 +1,2 @@\n-lint: a\n+lint: b\n keep\n"},
 		{Path: "img.png"},
-		{Path: "new name.txt", Patch: "@@ -1 +1 @@\n-x\n+y\n"},
+		{Path: "new name.txt", From: "old.txt", Patch: "@@ -1 +1 @@\n-x\n+y\n"},
 		{Path: "gone.txt", Patch: "@@ -1 +0,0 @@\n-bye\n"},
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -78,5 +80,86 @@ func TestChangedLinesSF50(t *testing.T) {
 	}
 	if got := forge.ChangedLines(nil); got != 0 {
 		t.Errorf("forge.ChangedLines(nil) = %d; want 0", got)
+	}
+}
+
+// TestSplitDiffIrregular: a symlink or submodule on either side of a file marks its patch (SCENARIOS QL-6).
+func TestSplitDiffIrregular(t *testing.T) {
+	const head, hunk = "diff --git a/l.json b/l.json\n", "--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
+	for name, tc := range map[string]struct {
+		diff string
+		want []bool
+	}{
+		"regular_change":     {head + "index 1..2 100644\n" + hunk, []bool{false}},
+		"executable_bit":     {head + "old mode 100644\nnew mode 100755\nindex 1..2\n" + hunk, []bool{false}},
+		"new_regular_file":   {head + "new file mode 100644\nindex 0..2\n" + hunk, []bool{false}},
+		"symlink_retargeted": {head + "index 1..2 120000\n" + hunk, []bool{true}},
+		"new_submodule":      {head + "new file mode 160000\nindex 0..2\n" + hunk, []bool{true}},
+		"mode_text_in_hunk":  {head + "index 1..2 100644\n" + hunk + " new file mode 120000\n", []bool{false}},
+		"file_becomes_symlink": {head + "deleted file mode 100644\nindex 1..0\n" + hunk +
+			head + "new file mode 120000\nindex 0..2\n" + hunk, []bool{false, true}},
+		"symlink_becomes_file": {head + "deleted file mode 120000\nindex 1..0\n" + hunk +
+			head + "new file mode 100644\nindex 0..2\n" + hunk, []bool{true, false}},
+	} {
+		t.Run("QL-6_"+name, func(t *testing.T) {
+			patches, err := forge.SplitDiff(tc.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []bool
+			for _, p := range patches {
+				got = append(got, p.Irregular)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Irregular = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestSplitDiffModeUnknown: a pure rename shows no file mode, so its patch is not known to be regular (SCENARIOS QL-6).
+func TestSplitDiffModeUnknown(t *testing.T) {
+	const rename = "diff --git a/x.json b/eslint-suppressions.json\nsimilarity index 100%\n" +
+		"rename from x.json\nrename to eslint-suppressions.json\n"
+	const change = "diff --git a/l.json b/l.json\nindex 1..2 100644\n--- a/l.json\n+++ b/l.json\n@@ -1 +1 @@\n-a\n+b\n"
+	want := []forge.FilePatch{
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+		{Path: "eslint-suppressions.json", From: "x.json", ModeUnknown: true},
+		{Path: "l.json", Patch: "@@ -1 +1 @@\n-a\n+b\n"},
+	}
+	got, err := forge.SplitDiff(change + rename + change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL51SplitDiffRenamedFrom: the old path git quotes is read unquoted (SCENARIOS QL-51).
+func TestQL51SplitDiffRenamedFrom(t *testing.T) {
+	const diff = "diff --git a/x b/y\nsimilarity index 100%\nrename from \"g/\\303\\244.go\"\nrename to y\n"
+	got, err := forge.SplitDiff(diff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]forge.FilePatch{{Path: "y", From: "g/ä.go", ModeUnknown: true}}, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL51RenameWithoutOldPathUnreadable: see SCENARIOS QL-51.
+func TestQL51RenameWithoutOldPathUnreadable(t *testing.T) {
+	const head = "diff --git a/x b/y\nsimilarity index 100%\n"
+	for name, in := range map[string]string{
+		"a_rename_without_its_old_path":       head + "rename to y\n",
+		"a_rename_with_a_broken_quoted_path":  head + "rename from \"x\nrename to y\n",
+		"a_later_rename_without_its_old_path": head + "rename from x\nrename to y\n" + head + "rename to y\n",
+	} {
+		t.Run("QL-51_"+name, func(t *testing.T) {
+			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
+				t.Fatalf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
 	}
 }

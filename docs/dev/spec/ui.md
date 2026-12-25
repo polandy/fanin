@@ -151,8 +151,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   without a header row.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
-  `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
+  `stale_facts`, `legacy_facts`, `no_capacity`, each with its count; `no_prices` and `busy_unknown` as a sentence
+  without one, SF-72) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+  A figure without a target reads "not judged", with no status dot and no coloured top border (SF-72).
 - **Cost section (UI-R48).** After the cards, from the view's `cost` ([stats](stats.md) "Cost"): three tiles, Paid
   (solid, the green tag "real spend", "$200 / month, prorated", for a set "their share of …"), API equivalent (dashed
   outline over the hatch, tag "hypothetical", "at list prices, not charged") and Value ("×4.0", "$450 not paid"); they
@@ -221,6 +223,23 @@ A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the ta
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
+
+#### A host's load (UI-38 to UI-41)
+
+With `placement.load` observe or enforce each card also shows the keeper's `load` block ([api](api.md#host-load)); with `off`
+the card is as above. `hostload.js` maps it, the views only print:
+
+- A chip next to the name: *Has room*, *Full*, *Settling* (room with starts still charged), *No reading* or *Unreachable*
+  (the host is not reachable or its health `state` is not `up`). A `state` the view does not know is *No reading*.
+- The keeper's `sentence`, then Load, Memory (bytes and percent), Disk and Workers, each next to its limit; a number the
+  reading lacks is not shown.
+- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe "Would hold 4 tasks since 14:02". The time
+  is the browser's local time.
+- The age of the reading ("Reading 12 s old"), or "No reading yet".
+- The Queue view shows the chip "host A full" on a task whose id is in a host's `held_tasks`, in enforce mode only; in
+  observe mode no task is held and none has a chip. The Projects header and the phone and tablet project card show "top" for a top-ranked project and nothing for
+  a normal one. The queue chip is "host A full" or "host A no reading" and never appears for a host with room.
+- No element scrolls sideways at 360, 390 and 1194 px.
 
 ### Gate object (`tasks[].gate`)
 
@@ -356,7 +375,8 @@ one action bar under it, a second press closes it. A ready row's bar has Top, Up
 Normal, never `low`), "Move before…" (the other ready tasks of the same project, so another project is never
 offered) and Details; a running, gated or waiting row has Details only. Every command is a queue batch,
 `POST /projects/{p}/queue/batch` ([api](api.md), SCENARIOS OA-61), of one op: a move (`top`; `before` the ready task
-above for Up; `after` the one below for Down; `before` the chosen one) or a priority. A move takes the task's chain
+above for Up; `after` the one below for Down; both are the nearest ready task on the same side of the fix lane edge
+("Chains travel along" below), stepping past a task of the other side; `before` the chosen one) or a priority. A move takes the task's chain
 along (see "Chains travel along" below), as further ops of the same batch.
 
 - **Preview.** Each button names the pick position it leads to ("Top → #2", "Down · stays #3"; a button with no
@@ -494,7 +514,12 @@ The CLI owner commands `task priority`, `task move` and `task lane` ([api](api.m
   priority lane in p? It never passes a higher priority." (for a fix-lane task: "Move f2 before f1 of the fix
   lane in p? Tasks outside the fix lane keep their place."); Lane: a select of the project's lanes, "Move q3
   to lane api (now web)? One task per lane runs at a time." Apply is disabled while the choice changes nothing (the
-  current priority or lane, no task to place by). Nothing is sent before Apply; Cancel sends nothing.
+  current priority or lane, no task to place by). Before… and After… list only tasks on the same side of the fix lane
+  edge. While there is none, a status line (`role=status`) stands in place of the task select and the move sentence:
+  "Reading the queue…" until the queue is read, then "No other ready task of p in the fix lane to place it by." for a
+  fix-lane task and "No other ready task of p outside the fix lane to place it by." for any other. After a failed read
+  neither line shows; the bar says "<id> cannot be placed: the queue could not be read (<cause>). Cancel and retry.",
+  again after switching back to Move. Nothing is sent before Apply; Cancel sends nothing.
 - **Send.** `POST /tasks/{id}/priority` with `{priority}`, `/move` with `{place, ref?}` or `/lane` with `{lane}`. While
   it is in flight the bar is disabled. A refusal (409 not queued, 400 invalid lane or place, 403 owner only, an unreachable
   daemon) stays in the bar as "<id> was not changed: <API message>" and Apply can be pressed again; a 401 opens the
@@ -825,8 +850,9 @@ This is the one place for the rule; the other documents refer to it.
   `danger`. The snapshot lists the pending ones and, for 24 hours after `expires_at`
   (`model.ConfirmationShown`), each expired one that was not dismissed and has no newer confirmation of the same
   action and task. `POST /api/v1/confirmations/{id}/dismiss` (owner tier) hides an expired one.
-- The requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer carries
-  `created`: `true` when this request stored the row, `false` when an identical pending one was returned. "Asked by" reads "you, in the
+- Built (UT-3): the requests `POST /tasks/{id}/go` and `/cancel` accept `origin` and `approves_now`. The 202 answer
+  carries `created`: `true` when this request stored the row, `false` when an identical pending one was returned. No
+  caller sends an origin yet. Not built: "Asked by" reads "you, in the
   web UI", "you, on the command line", "an assistant (owner MCP)" or "the API".
 - **Card.** Rows Action ("Merge", "Cancel"), Task (id as a link, title), Effect, Asked by ("Asked <time> ago by
   <who>."). Effect of a cancel: "Cancelled together with the <n> tasks that wait for it" with the list and
@@ -1035,9 +1061,6 @@ colour `--ok-fg` `#12733f` (dark `#6fdc9b`) on its ground, which reaches 4.5:1. 
 
 | ID | Requirement | Slice |
 |---|---|---|
-| UT-1 | `confirmations` stores `requested_by`, `approves_now`, `reminded_at` and `dismissed_at`; an identical request while one is pending returns that row unchanged and says that it created none | N2a |
-| UT-2 | The shown set: pending rows, and for 24 h after expiry each expired row that is not dismissed and has no newer row of the same action and task | N2a |
-| UT-3 | Go and cancel accept `origin` and `approves_now`; an unknown origin is 400 and stores nothing; a missing one is `api`; the answer carries `created` | N2b |
 | UT-4 | The snapshot serves the shown set with `requested_at`, `requested_by` and `status`; only a pending row gives the task the attention `confirm` | N2c |
 | UT-5 | Dismiss hides an expired row; a pending or answered row is 409, an unknown id 404; the queue and confirm tokens are 401 | N2c |
 | UT-6 | `fanin go`, `fanin task cancel` and the owner MCP send their origin; `--confirm` sends `approves_now` | N2d |

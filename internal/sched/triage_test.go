@@ -126,11 +126,12 @@ func (r *mergeRig) twoRoundsThenRed() model.Run {
 	run := r.startPR("a1", "")
 	r.redRound(run, 1)
 	r.redRound(run, 2)
-	r.report(run, donePR)
+	r.reportEdited(run)
 	return run
 }
 
 func TestTriageOwnerClasses(t *testing.T) {
+	parallel(t)
 	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassEnvironment} {
 		t.Run("TR-2_"+string(class)+"_asks_the_owner_with_the_diagnosis_and_starts_no_run", func(t *testing.T) {
 			diag := "the cause of " + string(class)
@@ -174,6 +175,7 @@ func TestTriageOwnerClasses(t *testing.T) {
 }
 
 func TestTriageCapability(t *testing.T) {
+	parallel(t)
 	t.Run("TR-4_capability_rolls_over_as_today_with_the_diagnosis_in_the_handover", func(t *testing.T) {
 		diag := "the fix needs a schema change the run missed"
 		r, _ := triageRig(t, modelOpus, triage.Result{Class: triage.ClassCapability, Diagnosis: diag}, nil)
@@ -202,6 +204,7 @@ func TestTriageCapability(t *testing.T) {
 }
 
 func TestTriageFailClosed(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name string
 		res  triage.Result
@@ -249,7 +252,7 @@ func TestTriageOncePerRun(t *testing.T) {
 	r.nudgedWith(run, 3)
 	r.until(r.runIn(run.ID, model.RunWorking))
 	r.f.answer(causePR("TestOther", 4))
-	r.report(run, donePR)
+	r.reportEdited(run)
 	r.nudgedWith(run, 4)
 	if n := len(tr.requests()); n != 1 {
 		t.Errorf("triage runs = %d, want 1 per run", n)
@@ -257,6 +260,7 @@ func TestTriageOncePerRun(t *testing.T) {
 }
 
 func TestTriageEdges(t *testing.T) {
+	parallel(t)
 	capability := triage.Result{Class: triage.ClassCapability, Diagnosis: "hard"}
 
 	t.Run("TR-1_a_repeated_red_cause_is_triaged_before_the_breaker", func(t *testing.T) {
@@ -264,7 +268,7 @@ func TestTriageEdges(t *testing.T) {
 		run := r.startPR("a1", "")
 		r.causeRound(run, 1, "TestX")
 		r.f.answer(causePR("TestX", 2))
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.until(func() bool { return len(r.triageClasses("a1")) == 1 })
 		r.until(r.taskIn("a1", model.TaskNeedsOwner))
 		if n := len(tr.requests()); n != 1 {
@@ -284,7 +288,7 @@ func TestTriageEdges(t *testing.T) {
 			Kind: model.LeaseTriage, Term: time.Hour}); err != nil {
 			t.Fatal(err)
 		}
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 3)
 		if diff := cmp.Diff([]string{string(triage.ClassFailed)}, r.triageClasses("a1")); diff != "" {
 			t.Errorf("triage classes (-want +got):\n%s", diff)
@@ -364,6 +368,7 @@ func TestTriageEdges(t *testing.T) {
 }
 
 func TestTriageUnwritable(t *testing.T) {
+	parallel(t)
 	for _, class := range []triage.Class{triage.ClassBrief, triage.ClassFlaky, triage.ClassCapability} {
 		t.Run("TR-5_a_"+string(class)+"_triage_that_cannot_be_recorded_fails_the_step", func(t *testing.T) {
 			tr := &fakeTriager{res: triage.Result{Class: class, Diagnosis: "why"},
@@ -390,6 +395,7 @@ const pwOwnLog = "web\te2e\t2026-12-16T09:00:00Z Fontconfig error: No writable c
 	"web\te2e\t2026-12-16T09:00:02Z   1 failed\n"
 
 func TestTriageReadsTheFailure(t *testing.T) {
+	parallel(t)
 	t.Run("TR-8_a_failing_test_of_the_task_is_its_own_failure_not_environment", func(t *testing.T) {
 		r, tr := triageRigLog(t, modelOpus, &fakeTriager{res: triage.Result{Class: triage.ClassEnvironment, Diagnosis: "fontconfig"}},
 			&fakeFailLog{log: pwOwnLog})
@@ -426,13 +432,14 @@ func TestTriageReadsTheFailure(t *testing.T) {
 }
 
 func TestTriageRecordedDecisions(t *testing.T) {
+	parallel(t)
 	t.Run("TR-10_the_request_carries_the_decisions_the_worker_recorded", func(t *testing.T) {
 		r, tr := triageRig(t, "", triage.Result{Class: triage.ClassCapability, Diagnosis: "d"}, nil)
 		run := r.startPR("a1", "")
 		decideOn(t, r.st, run)
 		r.redRound(run, 1)
 		r.redRound(run, 2)
-		r.report(run, donePR)
+		r.reportEdited(run)
 		r.nudgedWith(run, 3)
 		got := tr.requests()[0].Decisions
 		if len(got) != 1 || !strings.Contains(got[0], "parse or read?") || !strings.Contains(got[0], "read") {
@@ -443,6 +450,7 @@ func TestTriageRecordedDecisions(t *testing.T) {
 
 // see SCENARIOS TR-3
 func TestTriageFlakyChecksMain(t *testing.T) {
+	parallel(t)
 	const (
 		diag = "locator.click timed out"
 		head = "abc1234"
@@ -455,7 +463,7 @@ func TestTriageFlakyChecksMain(t *testing.T) {
 		a1 := r.startPR("a1", "")
 		r.redRound(a1, 1)
 		r.redRound(a1, 2)
-		r.report(a1, donePR)
+		r.reportEdited(a1)
 		return r, r.nudgedWith(a1, 3)
 	}
 

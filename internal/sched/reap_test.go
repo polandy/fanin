@@ -2,13 +2,17 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -30,14 +34,22 @@ func leak(id model.TaskID, run model.RunID, state model.RunState) string {
 }
 
 func TestTaskEndClosesEveryRun(t *testing.T) {
+	parallel(t)
 	t.Run("WD-22_a_cancel_ends_and_closes_every_open_run_of_the_task", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
 		first := h.startOwner("a1")
 		second := model.Run{ID: RunID("a1", 2), TaskID: "a1", Number: 2, State: model.RunWorking,
 			Worker: model.Worker{Agent: AgentName("a1", 2), Pane: "w1:p2"}}
-		h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.CreateRun(ctx, second) })
-		h.cancelTask("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) { // no step sees the unobserved run of a task not yet canceled (WD-8)
+			err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error { return tx.CreateRun(ctx, second) })
+			svc := owner.New(h.st, owner.NoDeliverer{}, slog.New(slog.DiscardHandler))
+			err = errors.Join(err, svc.Cancel(ctx, "a1", "", cancelReason))
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		h.until(h.stopped(first.Worker.Agent))
 		h.until(h.stopped(second.Worker.Agent))
 		h.advance(ReconcileEvery)
@@ -53,6 +65,7 @@ func TestTaskEndClosesEveryRun(t *testing.T) {
 }
 
 func TestWorkerReaper(t *testing.T) {
+	parallel(t)
 	t.Run("WD-23_a_reported_run_of_a_done_task_is_ended_and_closed_on_the_next_pass", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -91,6 +104,24 @@ func TestWorkerReaper(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-23_an_unreadable_run_fails_the_reap", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		var err error
+		h.onLoop(func(ctx context.Context) {
+			ended, cancel := context.WithCancel(ctx)
+			cancel()
+			err = h.s.reapWorker(ended, run.ID, false)
+		})
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("reapWorker with an unreadable store = %v, want %v", err, context.Canceled)
+		}
+		if n := h.stopsOf(run.Worker.Agent); n != 0 {
+			t.Errorf("close calls of the run = %d, want 0", n)
+		}
+	})
+
 	t.Run("WD-23_a_leaked_worker_is_closed_at_start", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -103,6 +134,22 @@ func TestWorkerReaper(t *testing.T) {
 		h.until(h.stopped(leaked.Worker.Agent))
 		if got := h.run(leaked.ID).State; got != model.RunCanceled {
 			t.Errorf("leaked run state = %s, want %s", got, model.RunCanceled)
+		}
+	})
+
+	t.Run("WD-23_an_unreadable_task_fails_the_pass_and_closes_nothing", func(t *testing.T) {
+		h, q := queryFaulted(t, testConfig())
+		h.start()
+		run := h.startOwner("a1")
+		h.quiet()
+		err := h.failedOn(q, "FROM tasks WHERE id", 0, func(ctx context.Context) error {
+			return h.s.reapWorkers(ctx)
+		})
+		if want := "reap run " + string(run.ID); !errors.Is(err, errStoreFault) || !strings.Contains(err.Error(), want) {
+			t.Errorf("reapWorkers with an unreadable task = %v, want the store fault under %q", err, want)
+		}
+		if n := h.stopsOf(run.Worker.Agent); n != 0 {
+			t.Errorf("close calls = %d, want 0", n)
 		}
 	})
 

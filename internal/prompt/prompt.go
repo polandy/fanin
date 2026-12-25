@@ -60,12 +60,18 @@ const (
 	NudgeLate Name = "nudge-late"
 	// NudgeVerifyRed tells a worker that named a test red outside its diff to finish its task anyway (SCENARIOS BR-2).
 	NudgeVerifyRed Name = "nudge-verify-red"
+	// NudgeOwnRed sends a worker back to fix a red its own PR caused (SCENARIOS BR-18).
+	NudgeOwnRed Name = "nudge-own-red"
 	// NudgeScopeWidened tells a blocked worker that fanind widened its scope by the files in the hint (SCENARIOS SC-8).
 	NudgeScopeWidened Name = "nudge-scope-widened"
 	// NudgeHygiene names the broken pr_title_pattern or commit_trailers rule in its hint (SCENARIOS PH-10).
 	NudgeHygiene Name = "nudge-hygiene"
 	// NudgeQuotaResumed tells a worker the model's usage limit has lifted, so it carries on (SCENARIOS GH-67).
 	NudgeQuotaResumed Name = "nudge-quota-resumed"
+	// NudgeHeadMoved tells a fresh run that its PR is gated on a head an earlier run pushed (SCENARIOS GH-105).
+	NudgeHeadMoved Name = "nudge-head-moved"
+	// NudgeNoPush answers a done_pr on a head whose red is still open: what is open and that a push is missing (SCENARIOS GH-109).
+	NudgeNoPush Name = "nudge-no-push"
 )
 
 // Names lists every shipped worker template.
@@ -73,7 +79,7 @@ var Names = []Name{Worker, WorkerOC, WorkerGitea, WorkerAnalyze, WorkerGiteaAnal
 
 // Nudges lists every shipped nudge.
 var Nudges = []Name{NudgeContinue, NudgeSecure, NudgeSecurePR, NudgeSecured, NudgeStall, NudgeRegate, NudgeCIFixed, NudgeCIGreen,
-	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed}
+	NudgeFix, NudgeReview, NudgeVerify, NudgeConflict, NudgePushed, NudgeLate, NudgeVerifyRed, NudgeOwnRed, NudgeClash, NudgeScopeWidened, NudgeHygiene, NudgeQuotaResumed, NudgeHeadMoved, NudgeNoPush}
 
 // ErrTemplate is a template or include part that is missing or unreadable.
 var ErrTemplate = errors.New("prompt: template unavailable")
@@ -149,7 +155,8 @@ const SeriesHeading = "Numbered series of this project (reserve each number):"
 
 // SeriesInstruction follows the series of the reserved-numbers block.
 const SeriesInstruction = "For every new file of one of these series, call `fanin_reserve` with the series and name the " +
-	"file with the number it returns, once per file; never take a number from your checkout or from main. The gate " +
+	"file with the number it returns. Calling again returns the same number; `further: true` gives another one, for " +
+	"a second file of the series. Never take a number from your checkout or from main. The gate " +
 	"turns a PR RED whose new numbered file uses a number this task did not reserve."
 
 // SeriesWaitInstruction follows SeriesInstruction: a gapless series red only for lower numbers of other open tasks

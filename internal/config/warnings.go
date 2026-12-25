@@ -11,10 +11,6 @@ func (c Config) Warnings() []string {
 				"task still holds a PR place, so the queue gains nothing while CI and review run; raise max_active_prs",
 				p.Name, p.MaxActivePRs, p.MaxParallel))
 		}
-		if c.autoAnswerWritten(p.Name) {
-			out = append(out, fmt.Sprintf("project %s: auto_answer is read for one more release only; set "+
-				"autonomy.policy (autopilot or ask) and remove auto_answer", p.Name))
-		}
 	}
 	return out
 }

@@ -66,6 +66,8 @@ type Fixture struct {
 	// Decisions are the worker decisions the decisions log and the task read show (Go field names).
 	Decisions []model.Decision `json:"decisions"`
 	clock     *clock.Manual
+	// temp are the directories Handler made; Close removes them.
+	temp []string
 }
 
 // Project is a project's config as the fixture states it: Color is the override, empty for the derived colour.
@@ -208,6 +210,7 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("renderfixture: runs directory: %w", err)
 	}
+	f.temp = append(f.temp, runsDir)
 	stateDir, err := f.deployState()
 	if err != nil {
 		return nil, err
@@ -219,6 +222,18 @@ func (f *Fixture) Handler(token string) (http.Handler, error) {
 		return nil, fmt.Errorf("renderfixture: build server: %w", err)
 	}
 	return &errorSwitch{next: asOwner(token, h)}, nil
+}
+
+// Close removes the directories Handler made; a second Close does nothing.
+func (f *Fixture) Close() error {
+	var errs []error
+	for _, dir := range f.temp {
+		if err := os.RemoveAll(dir); err != nil {
+			errs = append(errs, fmt.Errorf("renderfixture: remove %s: %w", dir, err))
+		}
+	}
+	f.temp = nil
+	return errors.Join(errs...)
 }
 
 // The fixture's deploy: the commit built, the newer merged head and its tasks.
@@ -236,6 +251,7 @@ func (f *Fixture) deployState() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("renderfixture: state directory: %w", err)
 	}
+	f.temp = append(f.temp, dir)
 	steps := []error{
 		deploy.Mark(dir, fixtureDeployed, true, f.clock.Now().Add(-deployAge)),
 		deploy.MarkMerged(dir, "7be2f0a91c44", "fixture-task-1"),

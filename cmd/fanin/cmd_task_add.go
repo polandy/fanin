@@ -25,7 +25,7 @@ func runTaskAdd(ctx context.Context, g Globals, out cli.Output, args []string) e
 	planText := fs.String("plan", "", "goal or concrete plan to plan into tasks")
 	mdl := fs.String("model", "", "worker model")
 	worker := fs.String("worker", "", "worker kind")
-	fs.Var(&after, "after", "task that must be done first (repeatable)")
+	fs.Var(&after, "after", "task ID this one waits for, of any project; add @started to wait only for its start, @verified for its check after the merge")
 	var allow listFlag
 	fs.Var(&allow, "allow", `repo-relative path or glob the task may change (repeatable); escape a literal bracket as \[id\]`)
 	branch := fs.String("branch", "", "pushed branch the task continues instead of a new one")
@@ -148,9 +148,10 @@ type importer struct {
 }
 
 func wireTask(r intake.TaskRequest, accept bool) wire.TaskRequest {
+	levels := model.Task{AfterVerified: r.AfterVerified, AfterStarted: r.AfterStarted}
 	after := make([]string, len(r.After))
 	for n, id := range r.After {
-		after[n] = string(id)
+		after[n] = string(id) + model.AfterLevelSep + string(levels.LevelOf(id))
 	}
 	return wire.TaskRequest{ID: string(r.ID), Project: r.Project, Task: r.Task, Model: r.Model,
 		After: after, Replaces: r.Replaces, AcceptWarnings: accept}

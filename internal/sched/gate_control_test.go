@@ -28,13 +28,23 @@ type fakeGateHost struct {
 	rearmed  int
 	inflight map[string]leased
 	outages  map[model.TaskID]netOutage
+	// reportErr fails headReport.
+	reportErr error
+}
+
+func (f *fakeGateHost) headReport(_ context.Context, _ config.Project, run model.Run) (model.Run, error) {
+	return run, f.reportErr
 }
 
 func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run, string, error) (bool, error) {
+func (f *fakeGateHost) gateLeftScope(context.Context, config.Project, model.Run) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) deferForge(context.Context, config.Project, model.Run, string, error) (bool, error) {
 	return false, nil
 }
 
@@ -50,6 +60,16 @@ func (f *fakeGateHost) hasLease(context.Context, model.TaskID, model.LeaseKind) 
 func (f *fakeGateHost) quotaDefersAgent(context.Context, config.Project, model.TaskID) (bool, error) {
 	return false, nil
 }
+
+func (f *fakeGateHost) rateHeld(context.Context, config.Project, model.Run, string) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) startRateHold(context.Context, config.Project, model.Run, time.Time) error {
+	return nil
+}
+
+func (f *fakeGateHost) rateHoldEnd(config.Project) time.Time { return time.Time{} }
 
 func (f *fakeGateHost) reviewResultPath(model.Run, string) string { return "" }
 
@@ -252,7 +272,7 @@ func TestGateControlArbiter(t *testing.T) {
 func TestGateControlReadGate(t *testing.T) {
 	t.Run("GH-23_an_unreadable_forge_is_an_error_never_a_verdict", func(t *testing.T) {
 		g, _ := newUnitGate(t, Deps{Gates: unitGates{}})
-		_, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
+		_, _, err := g.readGate(t.Context(), mergeJob{p: config.Project{Name: projAlpha}, pr: prNumber})
 		if !errors.Is(err, errUnitForge) {
 			t.Errorf("readGate = %v, want %v", err, errUnitForge)
 		}

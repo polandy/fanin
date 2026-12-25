@@ -41,6 +41,7 @@ func (h *harness) pausedWithQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswer(t *testing.T) {
+	parallel(t)
 	t.Run("OA-23_the_recommended_option_is_applied_after_the_grace_period_and_recorded", func(t *testing.T) {
 		h := autoHarness(t, true)
 		q := h.retryableQuestion(ownerTask("a1"))
@@ -137,6 +138,7 @@ func (h *harness) retryableQuestion(task model.Task) model.OwnerQuestion {
 }
 
 func TestAutoAnswerNeedsChangedInput(t *testing.T) {
+	parallel(t)
 	t.Run("OA-25_a_spent_budget_and_a_spawn_failure_stay_open_while_a_routine_question_is_answered", func(t *testing.T) {
 		h := autoHarness(t, true)
 		budget := h.pausedWithQuestion(ownerTask("a1"))
@@ -178,6 +180,7 @@ func TestAutoAnswerNeedsChangedInput(t *testing.T) {
 }
 
 func TestAutoRefusalUnreadableTask(t *testing.T) {
+	parallel(t)
 	t.Run("OA-25_an_unreadable_task_fails_the_step_and_records_no_refusal", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.pausedWithQuestion(ownerTask("a1"))
@@ -192,4 +195,30 @@ func TestAutoRefusalUnreadableTask(t *testing.T) {
 		}
 		h.sqlOnLoop(`ALTER TABLE tasks RENAME COLUMN title_gone TO title`)
 	})
+}
+
+func TestAutoAnswerUnreadableSettingAU25(t *testing.T) {
+	parallel(t)
+	h := autoHarness(t, true)
+	h.retryableQuestion(ownerTask("a1"))
+	setOwner := func(value string) {
+		t.Helper()
+		if err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: value})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setOwner("sometimes")
+	// A held project reads no events, so the hold itself is the signal that AutoAnswer was tried and failed.
+	held := func() bool { _, ok := h.last.Load().held[projAlpha]; return ok }
+	h.clk.Advance(autoGrace)
+	h.until(held)
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Fatalf("auto_answered = %q, open = %d; want the question left open", got, h.questionsOf("a1"))
+	}
+	setOwner("autopilot")
+	h.clk.Advance(RetryAfter)
+	h.until(func() bool { return len(h.events("a1", model.EventAutoAnswered)) == 1 })
 }

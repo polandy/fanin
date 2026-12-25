@@ -9,22 +9,26 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// readGate reads the gate for the job; the gate was green before, so its advisory wait is used up (GH-23).
-func (s *GateControl) readGate(ctx context.Context, j mergeJob) (gate.Result, error) {
+// readGate reads the gate for the job; the gate was green before, so its advisory wait is used up (GH-23). head is the
+// PR head it read whatever the answer, "" when none was read (SCENARIOS MG-50).
+func (s *GateControl) readGate(ctx context.Context, j mergeJob) (res gate.Result, head string, err error) {
 	r, target, err := s.d.Gates.For(ctx, j.p, j.pr)
 	if err != nil {
-		return gate.Result{}, err
+		return gate.Result{}, "", err
 	}
-	target.GuardGo = j.goHead != ""
-	res, err := gate.Read(ctx, r, target)
+	// An analysis PR's go covers no owner finding: its question names none.
+	target.GuardGo = j.goHead != "" && j.shape != model.ShapeAnalysis
+	tap := &ciTap{Reader: r}
+	r = tap
+	res, err = gate.Read(ctx, r, target)
 	if err == nil && res.Wait == gate.WaitAdvisory {
 		target.AdvisoryDone = true
 		res, err = gate.Read(ctx, r, target)
 	}
 	if err == nil && res.Wait == gate.WaitNoChecks && target.Kind == forge.KindGitea {
-		return noChecksHead(ctx, r, target, res)
+		res, err = noChecksHead(ctx, r, target, res)
 	}
-	return res, err
+	return res, tap.pr.HeadSHA, err
 }
 
 // noChecksHead names the head of a Gitea PR without CI that a read still finds without checks, the head the go

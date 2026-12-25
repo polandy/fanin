@@ -26,6 +26,8 @@ const (
 	ClaimsHeader   = "Worker's report (unverified claims)"
 	// WaiversHeader heads the owner's answered questions of the task.
 	WaiversHeader = "Owner decisions (waivers)"
+	// KnownKeysHeader heads the rule keys of the project's earlier findings.
+	KnownKeysHeader = "Known rule keys of this project; reuse one when it fits, write a new key only for a new rule"
 )
 
 // ErrEvidence is evidence fanind cannot attach as configured; match it with errors.Is.
@@ -91,6 +93,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeWaivers(&b, req.Waivers)
+	writeKnownKeys(&b, req.KnownKeys)
 	writeClaim(&b, req.Claim)
 	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing,
 		facts: []model.Fact{order}}, nil
@@ -133,6 +136,23 @@ func writeWaivers(b *strings.Builder, ws []Waiver) {
 	}
 }
 
+// writeKnownKeys writes the block of known rule keys, cut to KnownKeysBytes by dropping whole lines.
+func writeKnownKeys(b *strings.Builder, keys []RuleKey) {
+	block := "\n## " + KnownKeysHeader + "\n\n"
+	listed := false
+	for _, k := range keys {
+		line := fmt.Sprintf("- %s (%s)\n", oneLine(k.Key, TextLimit), k.Layer)
+		if len(block)+len(line) > KnownKeysBytes {
+			break
+		}
+		block += line
+		listed = true
+	}
+	if listed {
+		b.WriteString(block)
+	}
+}
+
 func writeClaim(b *strings.Builder, c *model.Result) {
 	fmt.Fprintf(b, "\n## %s\n\nWhat the worker said in its last fanin_report; nothing here is checked. Check every "+
 		"claim against the diff and the evidence above, and name a claim they contradict as a finding.\n\n", ClaimsHeader)
@@ -167,6 +187,17 @@ func writeFenced(b *strings.Builder, s string) {
 	}
 	fence := strings.Repeat("`", max(3, longest+1))
 	fmt.Fprintf(b, "%s\n%s\n%s\n", fence, strings.TrimRight(s, "\n"), fence)
+}
+
+// head is the first n bytes of s, ending on a character boundary.
+func head(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // tail is the last n bytes of s, starting on a character boundary.

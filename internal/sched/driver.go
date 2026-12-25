@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -20,9 +21,13 @@ type driverInput struct {
 	timers int
 	// repairing marks a WD-16 repair waiting out its backoff; leased background work in flight.
 	asked, leased, repairing, paneGone bool
+	// agentWorks marks a run whose agent is seen at work, also after the run counts as reported.
+	agentWorks bool
 	// mergeHeld marks a gating task whose merge a hold stops, ready a green verdict waiting for the go, afterOpen a
 	// queued task with an open after task.
 	mergeHeld, ready, afterOpen bool
+	// waits is DriverVerify or DriverDrain while fanind itself keeps the task waiting.
+	waits model.DriverKind
 }
 
 // ownerStates are the states the owner holds a task in.
@@ -37,7 +42,9 @@ func driverOf(in driverInput) model.DriverKind {
 		return model.DriverOwner
 	case in.leased:
 		return model.DriverLease
-	case liveWorker(in.run) && !in.paneGone:
+	case in.waits != "":
+		return in.waits
+	case (liveWorker(in.run) || in.agentWorks) && !in.paneGone:
 		return model.DriverRun
 	case in.timers > 0 || in.repairing:
 		return model.DriverTimer
@@ -49,6 +56,8 @@ func driverOf(in driverInput) model.DriverKind {
 		return model.DriverDependency
 	case in.state == model.TaskQueued:
 		return model.DriverQueue
+	case in.state == model.TaskBacklog:
+		return model.DriverBacklog
 	}
 	return ""
 }
@@ -139,13 +148,18 @@ func (s *Reconciler) driverInputOf(t model.Task, pr progress, asked bool) driver
 	runs := pr.runs[t.ID]
 	picking := s.host.isPicking(t.ID)
 	_, held := s.host.heldMerges()[t.ID]
-	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.host.readyHeads()[t.ID] != "",
+	in := driverInput{state: t.State, asked: asked, mergeHeld: held, ready: s.host.hasVerdictHead(t.ID),
 		leased: pr.leased[t.ID] || picking || s.host.busyTurns()[t.ID] != turnIdle || s.prReading[t.ID] || s.saving[t.ID] ||
-			s.host.catchingUpOn(t.ID),
+			s.host.catchingUpOn(t.ID) || s.host.headStepping(t.ID),
 		afterOpen: slices.ContainsFunc(t.After, func(id model.TaskID) bool { return pr.open[id] })}
 	if len(runs) > 0 && !runs[len(runs)-1].State.Terminal() {
 		in.run = runs[len(runs)-1]
 		in.paneGone = s.paneGone(in.run.ID)
+		in.agentWorks = s.host.watchOf(in.run.ID).working()
+	}
+	in.waits = s.host.waitDriver(t, runs)
+	if in.waits == model.DriverDrain && s.undriven.flagged[t.ID] {
+		in.waits = "" // a task already stuck stays flagged through a drain
 	}
 	stale := s.gapsOf(t, runs, pr.timers[t.ID], asked, pr.leased[t.ID]).stale
 	for _, tm := range pr.armed[t.ID] {
@@ -260,4 +274,16 @@ func (s *Reconciler) repairOf(ctx context.Context, t model.Task, run model.Run) 
 		return model.RepairRetryGate, 0, nil
 	}
 	return model.RepairResume, 0, nil
+}
+
+// working reports whether the newest status of w's agent is at work; an unread or lost status is none.
+func (w *watch) working() bool {
+	if w == nil || !w.seen || w.unknown || !w.streaming {
+		return false
+	}
+	switch w.last.Type {
+	case runtime.RunEventWorking, runtime.RunEventAnsweredInPane, runtime.RunEventBackground:
+		return true
+	}
+	return false
 }

@@ -23,8 +23,10 @@ const (
 
 // projLanes is a serial_parallel lanes project.
 const (
-	projLanes   = "lanes"
-	laneBackend = "backend"
+	projLanes = "lanes"
+	// projOptimistic is a serial_parallel optimistic project.
+	projOptimistic = "optimistic"
+	laneBackend    = "backend"
 )
 
 // see SCENARIOS UI-6: the project info is read from the config; an unknown project or a colour the config cannot
@@ -40,6 +42,8 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			{Name: projLanes, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 2,
 				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelLanes,
 				Lanes: []config.Lane{{Name: "ui", Paths: []string{"web/**"}}, {Name: laneBackend}}},
+			{Name: projOptimistic, Host: config.HostLocal, Forge: forgeGitHub, WorkerKind: kindOC, MaxParallel: 2,
+				Color: palette.Teal, Serial: true, SerialParallel: config.SerialParallelOptimistic},
 		},
 		WorkerKinds: map[string]config.WorkerKind{kindClaude: {Runtime: config.RuntimeHerdr}, kindOC: {Runtime: runtimeNoTTY}},
 	}
@@ -61,6 +65,9 @@ func TestUI6_ProjectInfo(t *testing.T) {
 			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 2, Color: palette.Teal,
 			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: config.SerialParallelLanes,
 			Lanes: []string{"ui", laneBackend}, DefaultLane: laneBackend}, nil},
+		{"CH-94_optimistic", projOptimistic, wire.ProjectInfo{Host: config.HostLocal, Forge: forgeGitHub,
+			WorkerKind: kindOC, Runtime: runtimeNoTTY, MaxParallel: 2, Color: palette.Teal,
+			ColorSource: wire.ColorOverride, Serial: true, SerialParallel: wire.SerialParallelOptimistic}, nil},
 		{"unresolvable colour", projBadColor, wire.ProjectInfo{}, palette.ErrUnknown},
 		{"left the config", projGone, wire.ProjectInfo{}, errProjectNotConfigured},
 	} {
@@ -110,5 +117,35 @@ func TestUIR60_ProjectInfoModels(t *testing.T) {
 	}
 	if diff := cmp.Diff(models, got.Models); diff != "" {
 		t.Errorf("models (-want +got):\n%s", diff)
+	}
+}
+
+// see SCENARIOS UI-41: a top-ranked project shows its rank; a normal one, or none, shows nothing.
+func TestUI41ProjectInfoRank(t *testing.T) {
+	cfg := config.Config{Projects: []config.Project{
+		{Name: project, Rank: model.RankTop, Color: palette.Teal},
+		{Name: "beta", Rank: model.RankNormal, Color: palette.Teal},
+		{Name: projectGamma, Color: palette.Teal},
+	}}
+	resolve := projectInfo(cfg)
+	for project, want := range map[string]string{project: "top", "beta": "", projectGamma: ""} {
+		got, err := resolve(project)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Rank != want {
+			t.Errorf("%s: Rank = %q, want %q", project, got.Rank, want)
+		}
+	}
+}
+
+// see SCENARIOS UI-38: the API reads the keeper through hostLoadsOf; without a keeper it has no block.
+func TestUI38HostLoadsOfNilKeeper(t *testing.T) {
+	if hostLoadsOf(nil) != nil {
+		t.Error("hostLoadsOf(nil) is not nil, want no function without a keeper")
+	}
+	r := newLoadRig(t, config.PlacementObserve)
+	if _, ok := hostLoadsOf(r.k)(loadHost); !ok {
+		t.Error("hostLoadsOf(keeper) answered no block in observe mode")
 	}
 }

@@ -55,6 +55,7 @@ func (h *harness) lastVerdict(id model.TaskID) (model.GateVerdict, bool) {
 
 // see SCENARIOS MG-14
 func TestCIHoldRepoint(t *testing.T) {
+	parallel(t)
 	t.Run("MG-14_a_hold_re_pointed_to_the_task_of_its_held_merge_releases_that_merge", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		r.baseCI = &fakeBaseCI{answers: []forge.BranchHead{redBase()}}
@@ -75,6 +76,7 @@ func TestCIHoldRepoint(t *testing.T) {
 
 // see SCENARIOS MG-15
 func TestGuardLooseningNeedsGo(t *testing.T) {
+	parallel(t)
 	t.Run("MG-15_a_green_guard_loosening_is_ready_for_go_with_one_question_and_the_go_merges", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.withOwner()
@@ -108,6 +110,7 @@ func TestGuardLooseningNeedsGo(t *testing.T) {
 
 // see SCENARIOS MG-15
 func TestGuardLooseningWithoutOwner(t *testing.T) {
+	parallel(t)
 	t.Run("MG-15_without_an_owner_service_the_loosening_is_still_ready_for_go", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.f.files = []string{guardedMakefile}
@@ -161,6 +164,7 @@ func stuckRigWith(t *testing.T, gates *fakeGates) *harness {
 
 // see SCENARIOS MG-16
 func TestGreenGatingStuck(t *testing.T) {
+	parallel(t)
 	t.Run("MG-16_a_gating_task_with_a_green_verdict_that_neither_merges_nor_waits_is_raised", func(t *testing.T) {
 		h := stuckRig(t, greenPR())
 		h.clk.Advance(stallLimit)
@@ -293,6 +297,7 @@ func TestWaitsOnSomething(t *testing.T) {
 
 // see SCENARIOS MG-16
 func TestGatedUnreadableStore(t *testing.T) {
+	parallel(t)
 	t.Run("MG-16_an_unreadable_store_is_an_error_never_a_verdict", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
 		s := wired(&Scheduler{d: Deps{Store: h.st}, busy: map[model.TaskID]turnState{}, held: map[model.TaskID]mergeJob{},
@@ -302,7 +307,7 @@ func TestGatedUnreadableStore(t *testing.T) {
 		}
 		p := config.Project{Name: projAlpha}
 		s.d.Owner = h.withOwner()
-		if err := s.askGated(t.Context(), p, "a1", model.StopOther, "", "text"); err == nil {
+		if err := s.askGated(t.Context(), p, "a1", model.StopOther, goCover{}, "text"); err == nil {
 			t.Error("askGated on a closed store = nil, want an error")
 		}
 		if err := s.closeGated(t.Context(), "a1"); err == nil {
@@ -322,6 +327,7 @@ func TestGatedUnreadableStore(t *testing.T) {
 
 // see SCENARIOS QL-16
 func TestOwnerPathsNeedGo(t *testing.T) {
+	parallel(t)
 	const list, guardCode = ".fanin/owner-paths", "internal/gate/gate.go"
 	ownerRig := func(t *testing.T, files ...string) *mergeRig {
 		r := prRig(t, mergeConfig())
@@ -363,6 +369,7 @@ func TestOwnerPathsNeedGo(t *testing.T) {
 
 // see SCENARIOS GH-51
 func TestUnparsedVerdictRegates(t *testing.T) {
+	parallel(t)
 	t.Run("GH-51_a_gating_task_with_an_unparsed_verdict_reads_the_gate_again", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
@@ -383,6 +390,7 @@ func TestUnparsedVerdictRegates(t *testing.T) {
 
 // see SCENARIOS MG-16
 func TestGreenVerdictOfOldHead(t *testing.T) {
+	parallel(t)
 	t.Run("MG-16_a_gate_running_on_a_newer_head_is_not_a_stale_green_verdict_stuck", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].LoopStallAfter = config.Duration(stallLimit)
@@ -429,6 +437,7 @@ func TestGreenVerdictOfOldHead(t *testing.T) {
 
 // see SCENARIOS MG-16
 func TestStuckRead(t *testing.T) {
+	parallel(t)
 	unread := errors.New("forge down")
 	tests := []struct {
 		name    string
@@ -482,6 +491,7 @@ func TestStuckRead(t *testing.T) {
 
 // see SCENARIOS MG-34
 func TestOwnerGoHead(t *testing.T) {
+	parallel(t)
 	t.Run("MG-34_a_go_for_an_older_head_is_refused_and_binds_nothing", func(t *testing.T) {
 		h := stuckRig(t, greenPR())
 		h.noBackground()
@@ -506,6 +516,7 @@ func TestOwnerGoHead(t *testing.T) {
 
 // see SCENARIOS MG-34
 func TestGatedGoMerges(t *testing.T) {
+	parallel(t)
 	merges := []string{merged42, hooked42}
 	answerGo := func(r *mergeRig) {
 		r.t.Helper()
@@ -557,6 +568,7 @@ func TestGatedGoMerges(t *testing.T) {
 
 // see SCENARIOS MG-16
 func TestStuckReadNotGating(t *testing.T) {
+	parallel(t)
 	t.Run("MG-16_a_read_that_returns_after_the_task_left_gating_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
 		if err := h.st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {

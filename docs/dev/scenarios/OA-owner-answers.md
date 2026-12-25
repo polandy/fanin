@@ -208,7 +208,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   Mark: CHANGES.
 
 **OA-22**
-- Given: the owner cancels a task that queued tasks wait on (`after`).
+- Given: the owner cancels a task that queued tasks of any project wait on (`after`).
 - Then: with `--replacement <id>` (`CancelRequest.replacement`) the same transaction rewrites the `after` of every
   queued task that waited on the canceled one to the replacement (each task once), and `task_cancelled` records
   `<reason>; replaced by <id> for <tasks>`. A replacement that is the task itself, unknown, of another project,
@@ -516,7 +516,8 @@ These scenarios cover how owner answers reach workers and what the owner session
   then rank, so a task outside the lane can be picked before a lane task; only the lane's extra slot goes by lane order
   alone. A batch takes `rank-top` and `rank-after:<t>` besides the four placements: they set the rank only, never the
   lane, also next to a task on the other side of its edge (OA-61); `task move` refuses them with 400.
-- Source: owner task fanin-402 (2026-12-07), fanin-1137. Test: `internal/owner/move_test.go`,
+  A move committed before a slot frees decides the next start, also when both commit during a scheduler step (CH-90).
+- Source: owner task fanin-402 (2026-12-07), fanin-1137, fanin-1621. Test: `internal/owner/move_test.go`,
   `internal/store/rank_test.go`, `internal/store/move_lane_test.go`, `internal/sched/lane_slots_test.go`,
   `internal/api/move_route_test.go`, `cmd/fanin/cmd_task_move_test.go`. Mark: CHANGES.
 

@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
 // remote is the git remote of a worker's clone.
@@ -32,6 +33,7 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 	if !ok {
 		return "", nil
 	}
+	p = s.d.OnHost(p, task)
 	tree, ok, err := s.d.Tree(ctx, p, task, run.Hint)
 	if err != nil {
 		return "", fmt.Errorf("guard: resolve the worktree of task %s: %w", task.ID, err)
@@ -45,8 +47,8 @@ func (s *Service) Stop(ctx context.Context, id model.RunID, token string) (strin
 	}
 	s.d.Log.WarnContext(ctx, "guard: stop refused", "task_id", string(task.ID), "run_id", string(id),
 		"project", p.Name, "pr", pr, "unmet", len(unmet))
-	return fmt.Sprintf("fanin: PR #%d is open, you cannot stop yet:\n- %s\nFix this, push, then end with your status line again.",
-		pr, strings.Join(unmet, "\n- ")), nil
+	return fmt.Sprintf("fanin: PR #%d is open, you cannot stop yet:\n- %s\nFix this, %s, then end with your status line again.",
+		pr, strings.Join(unmet, "\n- "), pushWith(p)), nil
 }
 
 // unmet lists the stop conditions the worktree does not meet.
@@ -58,11 +60,8 @@ func (s *Service) unmet(ctx context.Context, p config.Project, tree string, pr i
 	case strings.TrimSpace(dirty) != "":
 		out = append(out, "the worktree has uncommitted changes; commit them or delete them")
 	}
-	switch n, err := s.count(ctx, tree, "@{u}..HEAD"); {
-	case err != nil:
-		out = append(out, "the branch has no readable upstream ("+err.Error()+"); push it with git push -u")
-	case n > 0:
-		out = append(out, strconv.Itoa(n)+" commit(s) are not pushed; push them")
+	if why := s.unpushed(ctx, p, tree); why != "" {
+		out = append(out, why)
 	}
 	if _, err := s.git(ctx, tree, "fetch", remote, p.Base); err != nil {
 		out = append(out, unreadable(err))
@@ -74,11 +73,49 @@ func (s *Service) unmet(ctx context.Context, p config.Project, tree string, pr i
 	return out
 }
 
+// unpushed names the commits origin lacks, empty when there are none. A remote clone has no upstream: its
+// origin/<branch> is the one fanind feeds back after each fanin_push (RH-40).
+func (s *Service) unpushed(ctx context.Context, p config.Project, tree string) string {
+	if !isRemote(p) {
+		switch n, err := s.count(ctx, tree, "@{u}..HEAD"); {
+		case err != nil:
+			return "the branch has no readable upstream (" + err.Error() + "); push it with git push -u"
+		case n > 0:
+			return strconv.Itoa(n) + " commit(s) are not pushed; push them"
+		}
+		return ""
+	}
+	branch, err := s.git(ctx, tree, "branch", "--show-current")
+	if err != nil {
+		return unreadable(err)
+	}
+	if branch = strings.TrimSpace(branch); branch == "" {
+		return "the worktree is on no branch; check out your branch, then " + pushWith(p)
+	}
+	switch n, err := s.count(ctx, tree, remote+"/"+branch+"..HEAD"); {
+	case err != nil:
+		return "cannot tell what of " + branch + " is pushed (" + err.Error() + "); " + pushWith(p)
+	case n > 0:
+		return strconv.Itoa(n) + " commit(s) are not pushed; " + pushWith(p)
+	}
+	return ""
+}
+
+func isRemote(p config.Project) bool { return p.Host != "" && p.Host != config.HostLocal }
+
+// pushWith is how a worker of p pushes; git push is denied on a remote host.
+func pushWith(p config.Project) string {
+	if isRemote(p) {
+		return "call " + faninmcp.ToolPush
+	}
+	return "push"
+}
+
 // behind names why a branch n commits behind its base blocks the stop: always under stop_requires_base always,
 // otherwise only when the PR conflicts or touches a file the base changed. An unreadable answer blocks too.
 func (s *Service) behind(ctx context.Context, p config.Project, tree string, pr, n int) []string {
-	merge := fmt.Sprintf("the branch is %d commit(s) behind %s; git merge %s/%s, run the checks and push",
-		n, p.Base, remote, p.Base)
+	merge := fmt.Sprintf("the branch is %d commit(s) behind %s; git merge %s/%s, run the checks and %s",
+		n, p.Base, remote, p.Base, pushWith(p))
 	if p.StopRequiresBase == config.StopRequiresBaseAlways || s.d.PRs == nil {
 		return []string{merge}
 	}

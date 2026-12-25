@@ -47,6 +47,16 @@ func (c *Client) StatsLearn(ctx context.Context, project string) (wire.StatsLear
 	return l, err
 }
 
+// StatsCauses calls GET /api/v1/stats/causes: the recurring costs over range (empty is the server default), of one
+// project when project is set (SCENARIOS SF-91).
+func (c *Client) StatsCauses(ctx context.Context, rng, project string) (wire.StatsCauses, error) {
+	var out wire.StatsCauses
+	err := call("GET /api/v1/stats/causes", &out, func() (*http.Response, error) {
+		return c.gen.GetStatsCauses(ctx, &gen.GetStatsCausesParams{Range: strPtr(rng), Project: strPtr(project)})
+	})
+	return out, err
+}
+
 // StatsHealth calls GET /api/v1/stats/health: how far the stats reach and what they miss.
 func (c *Client) StatsHealth(ctx context.Context) (wire.StatsHealth, error) {
 	var h wire.StatsHealth

@@ -10,6 +10,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/scope"
 )
 
@@ -180,8 +181,8 @@ func inPaths(file string, paths []string) bool {
 	return false
 }
 
-// diagnosisFailed reports whether run is a task's diagnosis run whose first gate verdict is on the last head of the
-// run before it and which stated no blocker.
+// diagnosisFailed reports whether run is a task's diagnosis run whose first gate verdict or nudge-no-push is on the
+// last head of the run before it and which stated no blocker.
 func (s *Scheduler) diagnosisFailed(ctx context.Context, run model.Run) (bool, error) {
 	cur, err := s.d.Store.Run(ctx, run.ID)
 	if err != nil {
@@ -200,6 +201,9 @@ func (s *Scheduler) diagnosisFailed(ctx context.Context, run model.Run) (bool, e
 	})
 	before := ""
 	for _, ev := range evs {
+		if diag && ev.RunID == run.ID && ev.Type == model.EventWorkerNudged && ev.Detail == string(prompt.NudgeNoPush) {
+			return ev.Attrs[model.AttrHead] == before, nil
+		}
 		if !diag || ev.Type != model.EventGateVerdict {
 			continue
 		}

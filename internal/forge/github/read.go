@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,7 +20,7 @@ const ListLimit = 1000
 
 const (
 	viewFields = "number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup"
-	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName"
+	listFields = "number,title,url,state,headRefName,headRefOid,baseRefName,isCrossRepository"
 
 	typeCheckRun      = "CheckRun"
 	typeStatusContext = "StatusContext"
@@ -55,6 +56,7 @@ type prJSON struct {
 	HeadRefName string      `json:"headRefName"`
 	HeadRefOid  string      `json:"headRefOid"`
 	BaseRefName string      `json:"baseRefName"`
+	IsCrossRepo bool        `json:"isCrossRepository"`
 	Rollup      []checkJSON `json:"statusCheckRollup"`
 }
 
@@ -73,6 +75,7 @@ type checkJSON struct {
 	Conclusion  string `json:"conclusion"`
 	StartedAt   string `json:"startedAt"`
 	CompletedAt string `json:"completedAt"`
+	DetailsURL  string `json:"detailsUrl"`
 	Context     string `json:"context"`
 	State       string `json:"state"`
 	CreatedAt   string `json:"createdAt"`
@@ -134,42 +137,6 @@ func (c *Client) ListOpen(ctx context.Context, repo string) ([]forge.PR, error) 
 	}
 	c.cache.noteHeads(prs)
 	return prs, nil
-}
-
-// Files lists every path the pull request changes, paginated through the REST API.
-func (c *Client) Files(ctx context.Context, repo string, number int) ([]string, error) {
-	out, err := c.ghHead(ctx, repo, number, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
-		"--jq", ".[].filename")
-	if err != nil {
-		return nil, err
-	}
-	files := []string{}
-	for line := range strings.Lines(string(out)) {
-		path := strings.TrimRight(line, "\r\n")
-		if path == "" {
-			return nil, fmt.Errorf("%w: files of %s#%d: empty path in the answer", forge.ErrUnreadable, repo, number)
-		}
-		files = append(files, path)
-	}
-	return files, nil
-}
-
-// AddedFiles lists the paths the pull request adds; an empty path is forge.ErrUnreadable.
-func (c *Client) AddedFiles(ctx context.Context, repo string, number int) ([]string, error) {
-	out, err := c.ghHead(ctx, repo, number, "api", "--paginate", fmt.Sprintf("repos/%s/pulls/%d/files", repo, number),
-		"--jq", `.[] | select(.status == "added") | .filename`)
-	if err != nil {
-		return nil, err
-	}
-	files := []string{}
-	for line := range strings.Lines(string(out)) {
-		path := strings.TrimRight(line, "\r\n")
-		if path == "" {
-			return nil, fmt.Errorf("%w: added files of %s#%d: empty path in the answer", forge.ErrUnreadable, repo, number)
-		}
-		files = append(files, path)
-	}
-	return files, nil
 }
 
 type commitsJSON struct {
@@ -260,7 +227,7 @@ func convertPR(repo string, raw prJSON) (forge.PR, error) {
 	state, okState := oneOf(raw.State, prStates)
 	pr := forge.PR{
 		Repo: repo, Number: raw.Number, Title: raw.Title, Body: raw.Body, URL: raw.URL, State: state, Draft: raw.IsDraft,
-		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName,
+		HeadBranch: raw.HeadRefName, HeadSHA: raw.HeadRefOid, BaseBranch: raw.BaseRefName, Fork: raw.IsCrossRepo,
 	}
 	if raw.Mergeable != "" {
 		m, ok := oneOf(raw.Mergeable, mergeables)
@@ -293,7 +260,7 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if rc.Status != runCompleted {
 			started, err := parseTime(rc.StartedAt, false)
 			return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: forge.CheckPending, UpdatedAt: started, StartedAt: started,
-				Queued: rc.Status != runInProgress}, err
+				RunID: runID(rc.DetailsURL), Queued: rc.Status != runInProgress}, err
 		}
 		state, ok := conclusionStates[rc.Conclusion]
 		if !ok {
@@ -307,7 +274,8 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 		if err != nil {
 			return forge.Check{}, fmt.Errorf("check run %q startedAt: %w", rc.Name, err)
 		}
-		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started}, nil
+		return forge.Check{Name: rc.Name, Workflow: rc.Workflow, State: state, UpdatedAt: done, StartedAt: started,
+			RunID: runID(rc.DetailsURL)}, nil
 	case typeStatusContext:
 		state, ok := contextStates[rc.State]
 		if rc.Context == "" || !ok {
@@ -328,6 +296,22 @@ func convertCheck(rc checkJSON) (forge.Check, error) {
 	default:
 		return forge.Check{}, fmt.Errorf("unknown check type %q", rc.Type)
 	}
+}
+
+// runURL is the details url of a GitHub Actions job.
+var runURL = regexp.MustCompile(`/actions/runs/([0-9]+)/job/[0-9]+$`)
+
+// runID reads the workflow run id from a check run's details url; any other url is zero.
+func runID(detailsURL string) int64 {
+	m := runURL.FindStringSubmatch(detailsURL)
+	if m == nil {
+		return 0
+	}
+	id, err := strconv.ParseInt(m[1], 10, 64)
+	if err != nil {
+		return 0
+	}
+	return id
 }
 
 // parseTime reads an RFC 3339 time; gh prints the zero time for a field that is not set yet.

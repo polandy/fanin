@@ -36,7 +36,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
 | Check | Subject | How |
 |---|---|---|
 | `verify-skill` | project | `git ls-tree origin/<base> -- .claude/skills/<skill>` names the dir; an empty answer or an unreadable git is `FAIL` (VF-5) |
-| `verify-host` | project | the host is `local` and the checkout `path` is a directory (VF-6) |
+| `verify-host` | project | the host is `local` and the checkout `path` is a directory (VF-6); with worker hosts in the list this is the clone on the control host |
 
 ## The run
 
@@ -49,7 +49,7 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   an error, VF-15) and selects by the `internal/scope` globs: docs-only skips, a skill-only diff is exempt, a code
   file no feature covers selects all (VF-16). `Unmapped` and `TouchedWithoutUpdate` serve the maintenance check
   (VF-17). The review carries the `TouchedWithoutUpdate` list as evidence for a project with `verify_run`: a feature
-  whose paths changed without a feature-file change is named and the PR is not ready unless the change is clearly
+  whose paths changed without a feature-file change is named as a minor finding unless the change is clearly
   internal (VF-41 to VF-43, `docs/dev/spec/review.md`). `fanin doctor` row `feature-map` warns for a feature file
   whose paths match no file on `origin/<base>` (a stale map) and fails an unreadable one (VF-44).
 - **Bootstrap exemption.** A PR whose changed files all lie under `.claude/skills/verify-*/` is not verified: the
@@ -71,6 +71,34 @@ filled in (VF-4). Go: `config.Project.VerifyRun` (`*config.VerifyRun`); the defa
   VF-11) or `skill_broken` (the skill itself failed, not the head: no nudge; the owner is asked once and one maintenance task (PR shape, owner task, title naming the skill and the feature, `allowed_paths` the skill directory) is queued unless one is open, VF-12; the intended status is error, which the runner does not post yet). A
   run killed at `timeout` is `fail` with that reason. A run that ends with an unreadable `verify.json` or manifest is
   an error, never a verdict, and posts nothing.
+
+### The run and worker hosts
+
+A project with `verify_run` may list worker hosts; its implementation and return runs go to any of them
+([placement](placement.md)). Decision: the verify run does not follow the task.
+
+- **Where.** The verify run always starts on the control host, in a detached worktree of the project's clone there
+  (`.claude/worktrees/fanin-verify-<pr>`), whichever host the task runs on and whatever `host_paths` says for that
+  host (`verifyRuns.Verify` takes the project through `forges.control`). It fetches the PR's head and base branch
+  from origin and checks out the sha the gate read; the worker's own worktree on its host is never read. A worker on a
+  worker host delivers through `fanin_push`, so the head is on origin before the gate sees it.
+- **Bound to the sha.** The status goes on the checked-out sha only. A fetch that fails, a sha that is not in the
+  clone after the fetch and a head that moved since the gate read it are errors, never a verdict: no status, the gate
+  holds and the failed-run rules apply (VF-61).
+- **Why the control host.** The run needs the app's toolchain, the evidence directory under the state dir and the
+  per-project verify lock, all on the control host; the doctor rows, the read views, the weekly maintain queue and
+  `fanin verify init` read the skill from the same clone. Moving the run to the task's host would need the toolchain
+  on every host, evidence copied back and a second checkout that can disagree with the first. Nothing is gained: one
+  verify run per project runs at a time.
+- **The load rule.** So `verify_run` needs a clone on the control host: with a worker host in the list, `local` must
+  be the first host (rule `verify-run-home-local`, RH-34). A project whose first host is a worker host has only a bare
+  mirror here, which the readers above cannot use; the error names the fix. `verify_run.host` stays `local` only.
+- **A failed run.** The worker is nudged on its own host with the gate's reason and the findings, as on the control
+  host. The evidence is on the control host; for a worker elsewhere the nudge says so beside the path.
+- **Maintain tasks.** A `verify-maintain` task runs on the control host only: its `EVIDENCE_DIR` is a directory
+  fanind makes locally, and it must see the app as the verify run does. The spread refuses every worker host for it
+  with the reason `verify_maintain` (VF-62). A task already kept on a host stays there.
+- A project with one host, or with `local` alone, is unchanged.
 
 ## Runner
 

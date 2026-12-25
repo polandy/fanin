@@ -29,12 +29,17 @@ billable figure of what the transcript booked; a reading without one takes the p
 response already had as cache reads and the rest as uncached input (`model.Budget.Add`). `total_tokens` still
 counts every processed token for the report.
 
+The wall time of a run leaves out the time the model quota held it and the time fanind refused its verify runs and
+pushes for a drain ([wall credit](sched-timers.md), WD-39). So a finished run that waits for a restart to push is not
+handed over for that wait. `<d>` in the reason is the whole time since the run's start, the credit included.
+
 ## A repeated red check (GH-32)
 
 Before a red CI verdict spends fix rounds or a handover, `repeatRed` reads the task's earlier `gate_verdict` events.
 A red verdict of another run with the same `head` and the same `red` checks makes this one a repeat: no run starts on
 that head. A check red on the base head too opens a ci hold on the adoptable or new fix task and pauses the task as a
-waiter on that fix; otherwise one fix round follows and the next repeat asks the owner. The scheduler stamps `Head`
+waiter on that fix. A red of the PR alone does not reach the gate while the PR text is the same: the report is answered
+as in GH-109. With an edited PR text one fix round follows and the next repeat asks the owner. The scheduler stamps `Head`
 and `Failed` on the gate result from the PR it read (`ciTap.stampRed`).
 
 ## Compaction instead of a handover
@@ -195,7 +200,8 @@ After the stop and before the fresh run starts, in the background (`safego.Go`),
    or left out.
 
 The fresh run starts once the facts are in, unless the task moved on meanwhile (a newer run, or the run is no
-longer `starting`, e.g. the owner canceled it).
+longer `starting`, e.g. the owner canceled it). When the task's runs cannot be read at that point, the step fails
+and nothing is decided: the run stays `starting` and fanind tries the launch again after `RetryAfter` (SP-43).
 
 ## Open questions
 

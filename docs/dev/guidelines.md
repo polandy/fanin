@@ -49,12 +49,13 @@ rule; a repo without the rule never contradicts it unless it is listed under Con
 
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
 - Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
-- Test first: the failing test is its own `test:` commit, before the first commit that changes production Go code under `cmd/`, `internal/` or `pkg/`. `scripts/check-test-first.sh` (`make check-test-first`, in `ci-checks`) walks `origin/main..HEAD`, ignores merge commits, and fails naming the first offending commit. Exempt: docs-only and ci-only branches, `chore(deps)` commits, release branches, and a pure refactor with a `Test-First: none (<reason>)` trailer in a commit message.
+- Test first: the failing test is its own `test:` commit, before the first commit that changes production Go code under `cmd/`, `internal/` or `pkg/`. `scripts/check-test-first.sh` (`make check-test-first`, in `ci-checks`) walks `origin/main..HEAD`, ignores merge commits, and fails naming the first offending commit. A Go file counts as test code when its directory name or package clause ends in `test` or `testutil`, a `_test.go` file of another directory imports the package at that commit, and no other `.go` file imports it at that commit or at HEAD. Exempt: docs-only and ci-only branches, `chore(deps)` commits, release branches, and a pure refactor with a `Test-First: none (<reason>)` trailer in a commit message.
 - Squash merge with a hand-written Conventional Commit subject and body; main stays linear.
 - No attribution lines in commits or PR bodies.
 - A branch is `<type>/<slug>` in its own worktree. Check `git branch --show-current` before every commit and push.
 - The local CI mirror is green before every push.
 - The review of a PR is done by a fresh agent, never by its author: fanind reviews each green head. The author may run `/pr-review local diff, no PR yet` before the first push; the skill runs forked.
+- What makes a review not ready is the [blocking rule](spec/review.md#the-blocking-rule-scenarios-oc-73) (SCENARIOS OC-73); it wins over any stricter text here. A minor finding is fixed only in a fix round a blocker needs anyway, else dropped. Only a real defect outside the PR gets its own task: wrong behaviour for users, loss of data or a security hole (SCENARIOS OC-23, OC-28).
 
 ### Docs
 
@@ -306,6 +307,27 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 `integration` and `flake` (`nix flake check`), next to `render`. `make ci` is `fast` (fmt-check, vet, lint) followed by
 the other groups, so lint, the most common red check, fails first; run `make fast` for that stage alone, before a push.
 
+`make ci` runs on Linux and macOS; GitHub CI covers Linux only. A script or test that needs a tool macOS lacks or has in
+another form takes it from the dev shell in `flake.nix`, never from the system: `setsid` comes from `util-linux` there, and
+`script-test` names it when it is missing. After a change to process or signal handling in `scripts/`, run
+`make script-test` on macOS too.
+
+A `pull_request` or `merge_group` run runs every job. A push to `main` first runs the `reuse` job
+(`scripts/ci-reuse.sh <owner/repo> <commit>`), because a squash merge usually yields the tree the pull request head
+already passed. The other jobs are skipped, and the run is green, only when all of this holds:
+
+- exactly one merged pull request into `main` has the pushed commit as its merge commit;
+- that pull request's head commit has the same tree hash as the pushed commit;
+- on that head, the newest GitHub Actions check run of each of `lint`, `checks`, `test`, `coverage`, `integration`,
+  `flake` and `render` is completed with success.
+
+Anything else is a full run: no pull request (a direct push), another tree, a red, pending, skipped or missing check,
+an API error or an unexpected answer. The script never waits or retries. The other jobs run under `!cancelled()`
+(`test` under `always()`), so a `reuse` job that is skipped or fails also means a full run. A reused run does not run
+the identical tree a second time: what changes outside the tree (the tools the Nix cache serves, time, the network)
+is next exercised by the next pull request run. A new CI job needs the same `needs` and `if`, and a new required
+check joins the list in the script.
+
 CodeQL is not a general PR check: `.github/workflows/codeql.yml` runs on push to `main`, weekly (Monday 04:17 UTC) and on
 manual dispatch. It runs on `pull_request` only when the PR changes that workflow file (`paths` filter), so a change to
 it is tested before merge and the PR queue stays free otherwise. It needs GitHub's default code-scanning setup switched
@@ -315,8 +337,9 @@ the repo lists `CodeQL` as required (`gate.required_checks` names the CI jobs on
 ```make
 GO_PKGS := ./cmd/... ./internal/... ./pkg/...
 
-ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
+ci: fast ci-checks ci-test ci-coverage   # the groups hold: check-source-rules (first in ci-checks) check-no-sleeps check-file-size vendor-check test test-shuffle test-crash coverage check-ratchet vuln schema-check scenario-check
 
+check-source-rules: ; scripts/check-source-rules.sh   # the rules of scripts/source-rules.txt
 fmt-check:       ; test -z "$$(gofmt -l cmd internal pkg)"
 vet:             ; go vet $(GO_PKGS)
 check-no-sleeps: ; ! grep -rnE 'time\.Sleep|time\.After\(' --include='*_test.go' cmd internal pkg
@@ -337,6 +360,10 @@ api-breaking:    ; scripts/check-api-breaking.sh "" docs/dev/openapi.yaml   # oa
 Notes on the targets:
 
 - **Order.** The cheap static checks run first, so a failure shows within seconds.
+- **Source rules.** `check-source-rules` runs the tests listed in `scripts/source-rules.txt`, a selection of those
+  that judge the tree itself (migration numbers, layering, some golden files). They also stay in the test jobs. A
+  break of a listed rule is red in `ci-checks` and in a worker's push hook; an unlisted one only in the test jobs. A new rule test joins with one line in `scripts/source-rules.txt`: `<package> <TestName>`, plus
+  `integration` for a test behind that tag. A listed test that is missing or skipped is red (QL-45).
 - **Race-run speed.** `test` and `test-shuffle` turn `checkptr` off for `modernc.org/...` and the race
   instrumentation off for `modernc.org/sqlite/lib` and `modernc.org/memory` only (`RACE_GCFLAGS`); our own code
   keeps both, and a race in it still fails the run. Every `malloc` of the vendored SQLite goes through one
@@ -365,8 +392,9 @@ Notes on the targets:
   reopens the store file on each restart on purpose: a restart is what the crash tests model.
 - **Sharded shuffle run.** A CI runner varies 1.5 to 2x in speed for the same code, and a host shared with
   other workers (load average 30 on 16 cores) up to 5x; `sched` and `owner` ran within 10% of the 120s timeout on a
-  slow one, and four shards timed out on the shared host (task fanin-901). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`,
-  `owner`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
+  slow one, and four shards timed out on the shared host (task fanin-901).
+  `store` reached the 120s on a CI runner and `api` 95s of it (task fanin-1234). `test-shuffle` runs every package but `SHARDED_PKGS` (`sched`, `owner`, `cmd/fanin`, `store`,
+  `api`) in one `go test`, then each of those in `SHUFFLE_SHARDS` (8) separate `go test -run` invocations, each
   with its own 120s `SHUFFLE_TIMEOUT` and time warning. `scripts/test-shards.sh regex` takes every n-th top-level
   test of the sorted `go test -list` output, so a new test lands in a shard without an edit. `check-test-shards`
   (in `ci-checks`) fails unless the shards run every top-level test exactly once. The timeout stays 120s
@@ -415,9 +443,11 @@ Notes on the targets:
   `go run ./cmd/scenariocheck -prune`, then compare the other numbers with `scripts/ratchet-measure.sh`.
 - **Integration.** `make integration` runs the `-tags integration` tests, only in the packages that have a
   `//go:build integration` test file (the others run under `-race` in `test` and, when gated, in `coverage`);
-  GitHub CI runs it as its own step. Packages run one after the other (`-p 1`): the per-package timeout is a
-  wall clock, and the `scripts/test-checks.sh` lint runs of `internal/api` starve under the CPU of parallel packages
-  (2026-12-17: `internal/api` took 120s beside a 97s `cmd/fanind` and timed out; alone it takes about 60s).
+  GitHub CI runs it as its own step. One tagged file brings in its package's whole suite, so a package with a slow
+  suite keeps its tagged tests in a package of their own (`internal/sched/realgit`). Packages run one after the
+  other (`-p 1`): the per-package timeout is a wall clock, and a package starves under the CPU of parallel ones. An
+  integration test runs only the script cases it asserts on, never the whole `scripts/test-checks.sh`, which is `ci-checks`' own step: `internal/api` runs
+  `scripts/test-api-breaking.sh` alone (AC-3).
   `internal/testutil/fakebin` builds a per-test PATH of script fakes (`herdr`, `gh`, `claude`, `git`): each logs
   its argv and working directory and answers only scripted argv (`On`); any other argv exits 97 and fails the
   test. A fake marks its record done once it is whole, so `Calls` skips a call that is still logging or was

@@ -143,7 +143,7 @@ a phase.
 | up to date with the base | `up_to_date`, `behind` (with the commit count when the gate compared), `conflict`, `unknown` | `Mergeable` (`CONFLICTING` is `conflict`, `MERGEABLE` is `up_to_date`, anything else `unknown`); a `behind` red (`Result.Behind`) or a base merge fanind runs before the review or verify (`catchUpThen`) is `behind` |
 | CI | `running` (n of m green and the open checks), `green`, `red` (the failed checks), `none` (no check), `unknown` | the latest check of each name except `fanin/review`, `fanin/verify` included; a required check nobody posted counts as open; a head without a needed verify verdict has `fanin/verify` open; a sticky red (GH-83) stays `red` with its failed checks |
 | review | `runs`, `ready`, `adopted`, `not_ready`, `none`, `unknown` | the newest `fanin/review` status of the head; a review lease in flight is `runs`; `adopted` is a success that no review run of this head posted (the base-merge carry, `review_skip_paths`, the owner's acceptance, `gate.ReviewAdopted`); a state outside success, pending and failure is `unknown` |
-| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; every other gating task whose phase would be merging lines up behind it by the start of its phase |
+| merge turn | `none` (not in line), `queued` (position from 1 and the task ahead), `next`, `merging` | the API: the task that holds its project's `merge` lease merges; behind it stand the tasks of the stored [merge line](sched-merge.md#merge-line-mg-44-to-mg-50), the one with the turn first (`next`, also while its catch-up CI runs), the waiting ones by position; a gating task not in line whose phase would be merging follows by the start of its phase; a parked task has no place of its own (MG-48) |
 
 A read that fails (an error of the turn, a final `ErrUnreachable`, or a failed read the watcher retries) keeps the
 head of the reading before and sets every condition to `unknown` (`gate.UnreadableReading`).
@@ -175,7 +175,7 @@ row; a changed phase also sets `since` to now and appends one `gate_phase` event
 appends an event for an unchanged read (GH-86, GH-87).
 
 **Object.** The API builds the gate object of every gating task from the stored record and the facts the snapshot
-already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases):
+already holds (the undriven episode, the verdict's `ready`, the open questions, the holds, the `merge` leases, the stored merge line):
 `phase`, `word`, `sentence`, `waits_on`, `since` (the start of the fact that sets the phase: the undriven episode, the
 go or question, the hold, else the stored phase's `since`), `head`, the four conditions and `eta`. The sentence names
 the numbers, for example "CI runs on abc123d: 9 of 12 green, test and e2e still running. Usually green after 13 min,
@@ -208,7 +208,8 @@ directory and a `**` segment spans any number of directories. Validation and mat
 
 `scope.Post` posts the commit status `fanin/scope` (`scope.Context`) on the PR head: failure with the files outside
 the scope (cut to 140 runes) when the PR's changed files (its diff against the base) leave it, success otherwise or
-when the task has no scope (its files are then not read). A file list that cannot be read posts nothing and is an
+when the task has no scope (its files are then not read). The files are counted from the merge base of the head and
+the current base ([forge](forge.md#changed-files-of-a-github-pull-request-scenarios-sc-41)). A file list that cannot be read posts nothing and is an
 error, as is a failed post. The gate reads `fanin/scope` as one more CI check, so a failure is RED cause `ci`;
 a branch protection can require it like `fanin/review`. It never counts as the project's CI: a head whose only
 check is `fanin/scope` is PENDING `no checks` (Gitea: on the way to `NOCI`).
@@ -296,7 +297,7 @@ post goes to the owner like any scope post.
 
 `scope.CheckWiden` is the one rule. It passes only when `projects.<p>.scope_auto_widen` is on (default true), every
 path is an exact file (no glob character, no trailing `/`), none matches `quality.guard_paths` or a forge workflow
-directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none lies in another started task's `allowed_paths` (SC-29) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
+directory (`scope.WorkflowDirs`), none is protected (`scope.Protected`, the same classification as a worker's scope question, SC-33), none is held by another started task (SC-29, SC-41) unless it is a companion of the task's own change (SC-37, SC-38), the task's self-widened files
 of the current fix round stay at most `scope.MaxSelfWidened` (10, SC-39) and `allowed_paths`
 stays at most `scope.MaxPaths` after `scope.Merge` compacted it (SC-10). A request of exact files only under
 `docs/dev/` and `docs/user/` (`scope.DocDirs`) that touches no guard path and no protected path (`scope.Protected`) passes
@@ -312,7 +313,8 @@ branch and no PR, and is not in the widening task's `after`. On a pass each such
 widened task, keeps its own `allowed_paths`, and the decision's reason names it (`<holders>, never started, now wait
 on <task>`). The running task keeps its run and its work; the holder starts once the task is done and takes its
 changes from `main`. A holder that is running, paused, waits for the owner or has a PR still refuses with
-`scope.RefusedOtherTask`, and the replacement below applies.
+`scope.RefusedOtherTask` when it [holds the file](#what-a-started-task-holds-scenarios-sc-41-to-sc-45), and the
+replacement below applies.
 
 On a worker's scope question a holder is a task whose `allowed_paths` overlap a requested path (`scope.Overlaps`),
 the same relation the question rule refuses on, so a never-started task with a broad glob (`cmd/**/testdata/**`,
@@ -321,6 +323,78 @@ overlaps a glob only when the glob matches it; only two globs or directories are
 so `cmd/fanin/*.go` holds no `cmd/fanin/testdata/` file and neither refuses nor waits. Because the never-started
 holders are left out before the rule runs, a widening they alone held passes, and the replacement (which refuses a
 high-priority task, a task with a branch or a PR) is never tried for it.
+
+#### What a started task holds (SCENARIOS SC-41 to SC-45)
+
+For a request of exact files only, a started task (it has a run, a branch or a PR) holds a file when an entry of its
+`allowed_paths` names that file (`scope.NamedBy`) or the commits of its branch past `origin/<base>` changed it, a
+renamed file under both names. A glob or directory entry alone holds nothing (SC-41,
+[ADR-0033](../adr/0033-a-glob-holds-no-file.md)). Edits the holder has not committed are not part of its diff.
+
+`sched.startCompanions` reads the diffs off the loop with the companion facts, through the optional
+`sched.HolderDiffReader` of `Deps.Branches` (`GitBranchWork.BranchFiles` in the holder's worktree), for each started task
+that covers a requested file only by a glob. `owner.AutoWidenTx` gets them as `AutoWiden.Diffs`. A holder whose diff is
+missing (git failed, no worktree, no reader, started during the read, not at rest on its branch) refuses its files with
+`scope.RefusedUnreadable`; that wins over `scope.RefusedOtherTask`, so no replacement is tried (SC-44). A
+companion passes whatever the diff says, so it needs none.
+
+The diff is that of the holder's branch by name, never of `HEAD`: a rebase that stopped on a conflict or a detached
+`HEAD` shows only part of the work, or none. It joins the files changed on the local branch and on the branch head of
+origin, each against its merge base with the current base head of origin, so a file only origin has counts and a pure
+merge of the base there adds nothing (SC-48). `BranchFiles` asks origin for both heads and fetches them without moving a ref of
+the worktree, since the holder's lease push relies on them. A branch that was never pushed is read locally alone; an
+origin that cannot be read refuses as unreadable. The worktree must also be at rest on that branch.
+
+On a worker host the clone has no origin, and a [feed](remote-hosts.md#faninds-git-work-in-a-remote-worktree-rh-39) would
+move its `refs/remotes/origin/*`. So `BranchFiles` asks the runner for the stand-in of origin (`sched.OriginRunner`,
+`hostGit.OriginOf`): it fetches both heads into the project's mirror on the control host, moving no ref there either, and
+diffs the pushed head in the mirror. The local branch is diffed on the host against its `refs/remotes/origin/<base>`, the
+base of the last feed: the worktree can only have merged a base that was fed, so the merge base is the same. A missing
+mirror or a missing `refs/remotes/origin/<base>` refuses as unreadable (SC-49).
+
+`BranchFiles` answers an error when `HEAD` is not the holder's branch, when a `MERGE_HEAD` or `REBASE_HEAD` exists, when
+git cannot tell, or when the holder has no branch, so the request is refused as unreadable (SC-47). The same holds when
+the holder's run recorded a branch or PR head other than the branch of its worktree: the diff would miss what that
+branch changed, so none is read (SC-50).
+
+The diff stands for a holder's work only while nothing says the work went elsewhere, so `cleanReports` looks at the state
+of its reports first (SC-54). A holder is weighed by its diff only when both hold:
+
+- it has exactly one run, which is live or succeeded, not timed out, handed over, failed or canceled;
+- that run reported nothing, or exactly one result was accepted, a `done_pr`, and no other report came.
+
+In every other state it holds every file its globs name, as without this rule, and the request is refused with
+`scope.RefusedOtherTask`: after a result without a PR, a second result, any `late_result`, or a report that was not stored.
+The last kind leaves a `progress` event: with the attr `description_refused` for a `done_pr` refused for its description,
+also when the next one was accepted, and with `report_dropped` for the others
+([worker contract](worker-contract.md)). An `event_suppressed` for `progress` counts too, since the write budget may have
+dropped such a note. None of this expires: the task holds its globs until it ends. A second late result of a kind that
+the store does not keep (WD-20) needs no note, since the first one already decides.
+
+For a holder with a clean state the branch of its run and of its result must be the worktree's (SC-50, SC-53). For the PR
+of the result and of the task the forge must name that branch as the head, not a fork's, at the commit origin's branch had
+when it was diffed; a head that cannot be read refuses as unreadable (SC-51). GitHub's PR view does not say whether a PR is a
+fork's, but a fork's head commit is another one. A push between the two reads refuses too. On the loop the holder is
+read once more: one whose worktree, PRs or report state changed during the read counts as unreadable.
+
+An entry with an escape, such as `app/x\].ts`, is no exact file (`scope.ExactFile`): git names the file without the
+backslash, so it would never be found in a diff. It is weighed as a glob is, and a started task's glob holds it (SC-52).
+
+The other rules still see every covered file: one on the owner-path list refuses with `scope.RefusedOwnerPath` also when
+only a glob covers it, and an unreadable base tree or list refuses it with `scope.RefusedUnreadable` (SC-45). A glob still
+holds all it covers when the request holds a glob or directory, when the holder never started but does not wait
+either (paused without a run, or in the task's `after`), and in a serial project with
+`serial_parallel: disjoint` or `optimistic`, which keeps its own refusal (`scope.RefusedSerialHolder`, CH-62, CH-93).
+
+On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision's reason names the files a glob
+covered. When both tasks come to edit the file, the later PR gets the merge conflict nudge.
+
+#### A refused scope question is recorded (SCENARIOS SC-46)
+
+Each time fanind weighs a worker's scope question and refuses it, `owner.RefuseWidenTx` appends `auto_refused` for the
+task and run with the attrs `rule` (the text of the `scope.Refusal`) and `question` (its ID), also when the replacement
+of SC-14 follows. `Tx.AnswerQuestion` puts the `rule` of the question's newest such event on its `question_answered`
+event, whoever answers. A scope question fanind raises itself has the rule in its text and writes no `auto_refused`.
 
 #### Companions another started task holds (SCENARIOS SC-37, SC-38)
 
@@ -343,8 +417,8 @@ caps run as for any other file. The rules (`scope.WidenFacts.TakenCompanions`), 
 
 `sched.autoWiden` first applies the rule without companions. On `scope.RefusedOtherTask` it reads the base tree
 (`ClashChecks.BaseFiles`, after a fetch) and the owner-path list on `origin/<base>` off the loop and weighs the request
-again, before any replacement can cancel the task and before the `serial_parallel: disjoint` refusal
-(`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
+again, before any replacement can cancel the task and before the refusal of `serial_parallel: disjoint` and
+`optimistic` (`scope.RefusedSerialHolder`). On a pass the holder keeps its `allowed_paths` and gains no `after`, and the decision
 names each file with its rule. Files the task came to own during the read (a glob only when an entry covers all it may name) pass with no write but the question's
 answer, so a blocked worker is still nudged. Overlapping edits are left to the base sync and the conflict round.
 
@@ -376,7 +450,9 @@ changes nothing. The cap of `scope.MaxPaths` entries is not per round.
   and no path is protected (SC-30), it is answered `Widen allowed_paths` by fanind; the paths may be directories or
   globs. `ask.Service` expands each `{a,b}` group of `widen_paths` and of the paths the text names
   (`scope.ExpandBraces`) and drops a nested, unbalanced or over-long brace pattern, so no brace pattern is stored as
-  a literal path; a question left with no path is refused as invalid (SC-31). `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
+  a literal path; a question left with no path is refused as invalid (SC-31). The waiting `fanin_ask` call returns
+  this answer as fanind's pick with the widened paths, not as a close (SC-56, [worker contract](worker-contract.md#ask)).
+  `scope.Protected` lists the protected paths: `quality.guard_paths`, `scope.WorkflowDirs`,
   `scope.CIGuardPaths`, `scope.ProtectedPaths`, `scope.VerifyScripts` and `scope.SecretLike`, a glob or directory
   counting when it may cover one (`scope.Overlaps`). An exact feature map file (`scope.FeatureMapGlob`, `.claude/skills/verify-<project>/features/*.md`), which a project's review rules require to be kept up to date, is a doc file and not protected, on a refused push and on a scope question alike; every other file under `.claude/` stays protected (SC-33). A protected path (`scope.RefusedProtected`) leaves the question
   open and `sched.nameProtected` appends the protected paths to its text; a recommendation to keep the scope is
@@ -391,6 +467,9 @@ A refusal raises one scope question (`sched.ScopeAskText`) with the files as `wi
 a worker's own question stays open for the owner. `Widen allowed_paths` widens and reposts as above, so the gate
 goes on without a second question. `Leave as is` changes nothing: a `done_pr` run is gated with `fanin/scope` red
 and nudged, a `blocked` run goes to the stuck question.
+`Leave as is` covers only the head the question was about (`owner_questions.head`). When the PR has another head by then,
+that head goes through hygiene and the scope check first (`headTurn`), so `fanin/scope` is posted on it and the owner is
+asked again when its files are outside (SC-6).
 
 The owner's note for the next run (OA-100..OA-102): `fanin answer --note` and `fanin task resume --note` append an
 `owner_note` event (detail: the trimmed note) in the transaction that queues the task, and refuse where the task is
@@ -502,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-51)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -511,19 +590,36 @@ change to the guard code and to its list are reviewed together.
 
 After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
 the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+A renamed file counts under its old path too, here and for `quality.guard_paths`, where an old path that matches
+is RED with `guarded file <old path>: moved away` whatever the diff does (QL-51). The old paths come from the
+`rename from` lines of the diff (`forge.Patches`), unquoted where git quotes them; a diff that cannot be read, or a
+rename without its old path, is an error wrapping `ErrUnreadable`.
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
 reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
 it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head
-merges it. The owner-path check runs before the `quality.guard_paths` loosening check and spares its diff read
-when it already holds the PR.
+merges it. The `quality.guard_paths` loosening check runs too, and one RED names the findings of both, so the owner
+sees everything the go releases and a go is not carried over a finding it did not name (MG-43).
 
 Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
 
+The list may have a second, checkable part: the line `[checkable]` (`gate.CheckableSection`), alone and at most
+once, starts it. The entries before it are for the owner only; a file that matches only entries after it may be
+released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
+owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
+brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
+every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
+`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
+entry, so a rollback stays safe.
+
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
+
+A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
+a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
+paths of that code.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
@@ -575,9 +671,10 @@ timer is due; every turn counts.
 | Case | Timer | Limit | Then |
 |---|---|---|---|
 | Read failed | `gate_retry`, 60 s, doubling (60 s, 2, 4, 8 min) | 5 failed reads in a row | `gate unreachable` (`gate.ErrUnreachable`), no verdict, nobody nudged |
-| Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) resets in a row | `gate unreachable` naming the count, one question (GH-94) |
+| Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) guessed resets in a row; a reset the forge named is not counted (GH-103), such limits end after `gate.KnownRateLimitMax` (6 h) since the first without a good read | `gate unreachable` naming the count or the time, one question (GH-94) |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
+| Forge network failure in a review, a verify or the catch-up before them (GH-112) | `gate_retry`, the same backoff; no attempt counted | `gate.network_outage` since the first failure in a row | `forge unreachable since <HH:MM UTC>: <error>`, one question, no project hold (GH-113) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |

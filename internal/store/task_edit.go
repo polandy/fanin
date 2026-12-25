@@ -24,7 +24,7 @@ func (t *Tx) Started(ctx context.Context, id model.TaskID) (bool, error) {
 // QueuedBy returns the actor that queued task id: the actor of its task_created event (SCENARIOS IN-11).
 func (t *Tx) QueuedBy(ctx context.Context, id model.TaskID) (string, error) {
 	var actor string
-	err := t.tx.QueryRowContext(ctx, `SELECT e.actor FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+	err := t.tx.QueryRowContext(ctx, `SELECT e.actor FROM events e WHERE e.task_id = ? AND e.type_id = `+typeID+`
 		ORDER BY e.seq LIMIT 1`,
 		string(id), string(model.EventTaskCreated)).Scan(&actor)
 	if err != nil {
@@ -47,16 +47,19 @@ func (t *Tx) EditTask(ctx context.Context, id model.TaskID, rev int64, next mode
 	if _, err := model.ParsePriority(string(next.Priority)); err != nil {
 		return nil, fmt.Errorf("%w: task %q: %w", ErrInvalid, id, err)
 	}
+	if next.After, next.AfterStarted, err = t.openStarts(ctx, next.After, next.AfterStarted); err != nil {
+		return nil, fmt.Errorf("store: edit the waits of task %q: %w", id, err)
+	}
 	before := task.Text()
 	fields := before.Changed(next)
 	if len(fields) == 0 {
 		return nil, nil
 	}
-	after, err := encodeAfter(next.After, next.AfterVerified)
+	after, err := encodeAfter(next.After, next.AfterVerified, next.AfterStarted)
 	if err != nil {
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
-	prevAfter, err := encodeAfter(before.After, before.AfterVerified)
+	prevAfter, err := encodeAfter(before.After, before.AfterVerified, before.AfterStarted)
 	if err != nil {
 		return nil, fmt.Errorf("store: encode after of task %q: %w", id, err)
 	}
@@ -101,7 +104,7 @@ func (s *Store) TaskEdits(ctx context.Context, id model.TaskID) ([]model.TaskEdi
 			return e, err
 		}
 		e.TaskID, e.At, e.Fields, e.Before.Priority = id, fromDB(at), strings.Split(fields, ","), model.Priority(priority)
-		if e.Before.After, e.Before.AfterVerified, err = decodeAfter(after); err != nil {
+		if e.Before.After, e.Before.AfterVerified, e.Before.AfterStarted, err = decodeAfterLevels(after); err != nil {
 			return e, corrupt("after of an edit of task", string(id), err)
 		}
 		return e, nil

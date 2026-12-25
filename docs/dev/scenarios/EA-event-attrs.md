@@ -34,7 +34,8 @@
 
 **EA-6**
 - Every `worker_nudged` carries `kind`: `fix`, `review`, `stall`, `continue`, `verify_red`, `conflict`, `secure`,
-  `regate`, `ci_fixed`, `pushed`, `late`, `compact`, `diagnosis` or `hygiene`; a nudge template without a kind is an error. A
+  `regate`, `ci_fixed`, `pushed`, `late`, `compact`, `diagnosis`, `clash`, `scope`,
+  `verify`, `hygiene`, `quota`, `effort`, `head_moved` or `no_push`; a nudge template without a kind is an error. A
   stall `run_state` carries `reason` `quiet`, `bg_shell`, `no_heartbeat`, `unsent_input`, `unacknowledged` or `paste_broken`; a rollover carries `token_budget`,
   `context_full`, `fix_budget`, `wall_time`, `stall`, `timeout`, `diagnosis`, `arbiter` or `lost`.
 - Source: —. Test: `internal/sched/attrs_test.go`. Mark: CHANGES (metrics step 1).
@@ -99,3 +100,11 @@
   of a row from both (one function per type); a row stored before the change still renders and parses through the
   old shape, and a malformed attr is `ErrInvalidAttrs`. A lint test fails when a writer passes an attr value in `detail`.
 - Source: —. Test: `internal/model/event_line_test.go`, `internal/model/attrs_detail_lint_test.go`. Mark: CHANGES (write typed attrs).
+
+**EA-16**
+- A `question_answered` whose answer chose an option of the question (by the owner, the orchestrator or fanind's
+  own answering) carries `answer`: the option label lower-cased, every run outside `[a-z0-9]` one `-`, trimmed,
+  cut to 40 characters, `text` when nothing is left. The owner's free-text answer is `text`. A question closed
+  because the task or the project moved on has no `answer`.
+- Source: owner task fanin-1565. Test: `internal/model/stats_causes_test.go`, `internal/store/statscauses_test.go`.
+  Mark: CHANGES (new).

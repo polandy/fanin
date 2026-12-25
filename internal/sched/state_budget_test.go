@@ -11,6 +11,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/store"
@@ -30,6 +31,8 @@ type budgetRig struct {
 	h      *harness
 	s      *Scheduler
 	cursor int64
+	// sw is the running daemon's drain switch; a restart gets a fresh one.
+	sw *drain.State
 }
 
 func newBudgetRig(t *testing.T) *budgetRig {
@@ -46,16 +49,29 @@ func newBudgetRig(t *testing.T) *budgetRig {
 // restart builds a fresh scheduler on the same store and runs the budget's start pass, as Run does.
 func (r *budgetRig) restart() {
 	r.h.t.Helper()
-	s, err := New(withRequired(r.h.t, Deps{Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
+	r.sw = drain.New()
+	s, err := New(withRequired(r.h.t, Deps{Drain: r.sw, Config: r.h.cfg, Store: r.h.st, Clock: r.h.clk, Owner: r.h.questions, Notify: r.h.nt,
 		Stats: r.h.stats, Log: slog.New(slog.DiscardHandler)}))
 	if err != nil {
 		r.h.t.Fatal(err)
 	}
 	r.s = s
+	r.syncDrains()
 	if err := s.armAllBudgets(r.h.t.Context()); err != nil {
 		r.h.t.Fatal(err)
 	}
 	r.sync()
+}
+
+// syncDrains runs the step's two drain reads, as the loop does before it fires timers.
+func (r *budgetRig) syncDrains() {
+	r.h.t.Helper()
+	if err := r.s.syncDeployDrain(r.h.t.Context()); err != nil {
+		r.h.t.Fatal(err)
+	}
+	if err := r.s.syncDrain(r.h.t.Context()); err != nil {
+		r.h.t.Fatal(err)
+	}
 }
 
 // sync hands every store event since the last sync to the budget, in append order.
@@ -80,6 +96,7 @@ func (r *budgetRig) at(d time.Duration) {
 	if now := r.h.clk.Now(); epoch.Add(d).After(now) {
 		r.h.clk.Advance(epoch.Add(d).Sub(now))
 	}
+	r.syncDrains()
 	if err := r.s.fireTimers(r.h.t.Context()); err != nil {
 		r.h.t.Fatal(err)
 	}
@@ -240,6 +257,7 @@ func budgetCases() []struct {
 
 // see SCENARIOS WD-28
 func TestStateBudget(t *testing.T) {
+	parallel(t)
 	for _, c := range budgetCases() {
 		t.Run("WD-28_"+c.name+"_exactly_one_alarm_at_the_budget_none_later", func(t *testing.T) {
 			r := newBudgetRig(t)
@@ -414,6 +432,7 @@ func TestStateBudget(t *testing.T) {
 
 // see SCENARIOS WD-28: the loop records the queue wait behind a live predecessor and arms no budget for it.
 func TestStateBudgetLoop(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_the_loop_asks_nothing_about_a_task_queued_behind_a_live_predecessor", func(t *testing.T) {
 		cfg := testConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets
@@ -452,6 +471,7 @@ func (c *closeFault) CloseBudget(ctx context.Context, id model.TaskID) error {
 
 // see SCENARIOS WD-28
 func TestStateBudgetFaults(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T) (*budgetRig, *closeFault) {
 		r := newBudgetRig(t)
 		f := &closeFault{Questions: r.h.questions}
@@ -499,6 +519,7 @@ func TestStateBudgetFaults(t *testing.T) {
 
 // see SCENARIOS WD-28
 func TestStateBudgetWithoutOwner(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_without_an_owner_channel_the_alarm_is_a_note", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.questions = nil
@@ -595,6 +616,12 @@ func TestPhaseOf(t *testing.T) {
 		{"WD-28_a_queued_task_waiting_on_slots_has_no_budget", budgetFacts{task: task(model.TaskQueued), wait: model.WaitSlotsBusy}, "", time.Time{}},
 		{"WD-28_a_wait_behind_a_live_predecessor_has_no_budget", budgetFacts{task: task(model.TaskQueued),
 			wait: model.WaitPredecessor, livePred: true}, "", time.Time{}},
+		{"WD-28_a_wait_behind_a_live_holder_has_no_budget", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitActivePR, livePred: true}, "", time.Time{}},
+		{"WD-38_a_wait_behind_a_dead_holder_counts_from_its_state_change", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitActivePR, waitAt: at(2), predAt: at(7)}, model.PhaseQueuedBlocked, at(7)},
+		{"WD-28_the_parked_ceiling_keeps_the_clock_running", budgetFacts{task: task(model.TaskQueued),
+			wait: model.WaitParkedCeiling, livePred: true}, model.PhaseQueuedBlocked, at(0)},
 		{"WD-28_a_dead_predecessor_counts_from_its_state_change", budgetFacts{task: task(model.TaskQueued),
 			wait: model.WaitPredecessor, waitAt: at(2), predAt: at(7)}, model.PhaseQueuedBlocked, at(7)},
 		{"WD-28_a_paused_answer_moves_the_owner_wait", budgetFacts{task: task(model.TaskPaused), answeredAt: at(9)}, model.PhaseOwnerWait, at(9)},
@@ -626,6 +653,7 @@ func gatingBudgetRig(t *testing.T) *budgetRig {
 
 // see SCENARIOS WD-28
 func TestStateBudgetGatePending(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_a_gate_waiting_on_pending_checks_between_two_reads_raises_no_gate_read_question", func(t *testing.T) {
 		r := gatingBudgetRig(t)
 		// The gate turn disarmed its timer and reads again; the last read left a pending wait until +30m.
@@ -656,6 +684,7 @@ func TestStateBudgetGatePending(t *testing.T) {
 
 // see SCENARIOS WD-28: work after a refused stop is not time in reported; the budget counts from the move into it.
 func TestStateBudgetReportedCountsFromTheMove(t *testing.T) {
+	parallel(t)
 	t.Run("WD-28_refused_stop_then_report_does_not_exceed", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.h.addTask(ownerTask(budgetTask))

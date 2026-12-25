@@ -32,6 +32,11 @@ func (s *source) LaneOccupantsByProject(context.Context, string) (map[string][]m
 	return map[string][]model.TaskID{}, nil
 }
 
+// TaskRef is Task: the fixture archives nothing.
+func (s *source) TaskRef(ctx context.Context, id model.TaskID) (model.Task, error) {
+	return s.Task(ctx, id)
+}
+
 // Task finds an open or a done task of the fixture.
 func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 	for _, t := range slices.Concat(s.f.Tasks, s.f.Done) {
@@ -40,6 +45,11 @@ func (s *source) Task(_ context.Context, id model.TaskID) (model.Task, error) {
 		}
 	}
 	return model.Task{}, fmt.Errorf("%w: task %q is not in the fixture", store.ErrNotFound, id)
+}
+
+// Milestone finds nothing: no task of the fixture is in a milestone.
+func (s *source) Milestone(_ context.Context, id model.MilestoneID) (model.Milestone, error) {
+	return model.Milestone{}, fmt.Errorf("%w: milestone %q is not in the fixture", store.ErrNotFound, id)
 }
 
 func (s *source) TaskQuestions(_ context.Context, task model.TaskID) ([]model.OwnerQuestion, error) {
@@ -71,7 +81,10 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
 }
 
-// SuspectWaitsOf is empty: no fixture task waits on a fix.
+func (s *source) CurrentDeployWait(context.Context) (model.Event, error) {
+	return model.Event{}, store.ErrNotFound
+}
+
 func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
 	return map[model.TaskID][]string{}, nil
 }
@@ -85,6 +98,9 @@ func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model
 	}
 	return out, nil
 }
+
+// MergeTurns is empty: the fixture's green tasks line up by the start of their phase.
+func (s *source) MergeTurns(context.Context) ([]model.MergeTurn, error) { return nil, nil }
 
 // CIGreenSpans is empty: the fixture has no CI history, so no gate shows an ETA.
 func (s *source) CIGreenSpans(context.Context, string, int) ([]time.Duration, error) { return nil, nil }

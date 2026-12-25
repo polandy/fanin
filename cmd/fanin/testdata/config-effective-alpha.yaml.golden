@@ -18,6 +18,9 @@ project: alpha # projects/alpha.yaml
 settings:
   path: /path/to/repo # projects/alpha.yaml:1
   host: local # projects/alpha.yaml:2
+  hosts: # projects/alpha.yaml:2
+    - local
+  rank: normal # default
   forge: github # projects/alpha.yaml:3
   base: main # projects/alpha.yaml:4
   fallback: opencode # projects/alpha.yaml:5
@@ -43,7 +46,7 @@ settings:
     fix_rounds_per_run: 2 # projects/alpha.yaml:9
     rollover_pct: 75 # default
     max_tokens_per_run: 3000000 # default
-    max_runs_per_task: 3 # fanin.yaml:20
+    max_runs_per_task: 3 # fanin.yaml:13
     cold_handover_tokens: 60000 # default
     state:
       reported: 2m0s # default
@@ -81,13 +84,6 @@ settings:
       allow: cmd/**/*_integration_test.go
   auto_answer: true # default
   auto_answer_grace: 5m0s # default
-  autonomy:
-    policy: autopilot # fanin.yaml:13
-    limits:
-      answers_per_task: 4 # fanin.yaml:15
-      resumes_per_task: 2 # fanin.yaml:16
-      new_tasks_per_run: 10 # fanin.yaml:17
-      merges_per_run: 30 # fanin.yaml:18
   gate:
     github:
       watch_timeout: 30m0s # default

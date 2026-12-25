@@ -1,8 +1,10 @@
 package sched
 
 import (
+	"context"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
@@ -28,6 +30,7 @@ func (h *harness) recoverRuntime() {
 }
 
 func TestUnknownStatusIsObservedAgain(t *testing.T) {
+	parallel(t)
 	t.Run("WD-11_recovers_before_the_limit_and_asks_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -128,6 +131,67 @@ func TestUnknownStatusIsObservedAgain(t *testing.T) {
 		}
 		if n := len(h.rt.stops()); n != 0 {
 			t.Errorf("stops = %d, want none", n)
+		}
+	})
+}
+
+// see SCENARIOS WD-11
+func TestStoppedFakeObserverLeavesTheEvent(t *testing.T) {
+	const tries = 64 // the select of a stopped observer picks the event or the stop at random
+	for range tries {
+		synctest.Test(t, func(t *testing.T) { // a lost event is a deadlock of the bubble, reported at once
+			rt := newFakeRuntime()
+			h := runtime.RunHandle{Agent: "a1"}
+			feed := rt.feed(h.Agent)
+			go func() { feed <- idle() }()
+			synctest.Wait()
+			stopped, stop := context.WithCancel(t.Context())
+			stop()
+			old, err := rt.Observe(stopped, h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev, ok := <-old; ok {
+				t.Fatalf("a stopped observer passed %v on, want it left to the next one", ev)
+			}
+			next, err := rt.Observe(t.Context(), h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := <-next; !ok {
+				t.Error("the next observer ended without the event")
+			}
+		})
+	}
+}
+
+// relayTries repeats the post's random pick between a ready loop and an ended ctx.
+const relayTries = 100
+
+func TestRelay(t *testing.T) {
+	// relay runs one observation whose stream holds one event and ends; the buffered done is a loop ready to take a post.
+	relay := func(ctx context.Context) int {
+		s := &Scheduler{done: make(chan func(context.Context), 2)}
+		ch := make(chan runtime.RunEvent, 1)
+		ch <- idle()
+		close(ch)
+		s.relay(ctx, &watch{}, 0, ch)
+		return len(s.done)
+	}
+
+	t.Run("WD-11_a_running_observation_posts_its_events_and_its_end", func(t *testing.T) {
+		if n := relay(t.Context()); n != 2 {
+			t.Errorf("posts = %d, want the event and the end", n)
+		}
+	})
+
+	t.Run("WD-11_a_stopped_observation_posts_nothing", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		for range relayTries {
+			if n := relay(ctx); n != 0 {
+				t.Fatalf("posts = %d, want none after the stop", n)
+			}
 		}
 	})
 }

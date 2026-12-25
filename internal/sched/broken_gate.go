@@ -73,11 +73,10 @@ func (s *GateControl) liftBrokenGate(ctx context.Context, p config.Project, pr i
 	})
 }
 
-// greenGate drops the waits of task, binds its ready head and lifts the broken gate hold of PR pr, as a green gate does.
-func (s *GateControl) greenGate(ctx context.Context, p config.Project, task model.TaskID, pr int, head string) error {
+// greenGate drops the waits of task and lifts the broken gate hold of PR pr, as a green gate does.
+func (s *GateControl) greenGate(ctx context.Context, p config.Project, task model.TaskID, pr int) error {
 	delete(s.host.slotWaiting(), task)
 	delete(s.host.drainHeldWaits(), task)
 	delete(s.sharedReds, task)
-	s.host.bindReady(task, head)
 	return s.liftBrokenGate(ctx, p, pr)
 }

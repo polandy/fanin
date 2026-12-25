@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,14 +39,14 @@ const QuotaRecoveredDetail = "usage limit, held until the reset"
 type quotaHolds struct {
 	since    map[model.RunID]time.Time
 	owed     map[model.RunID]func(context.Context) error
-	wall     map[model.RunID]time.Duration
+	wall     map[model.RunID][]span
 	notified time.Time
 	plan     quotaPlan // the usage readings and planned waits of quota-aware dispatch (SCENARIOS QD-4 to QD-8)
 }
 
 func newQuotaHolds() quotaHolds {
 	return quotaHolds{since: map[model.RunID]time.Time{}, owed: map[model.RunID]func(context.Context) error{},
-		wall: map[model.RunID]time.Duration{}, plan: newQuotaPlan()}
+		wall: map[model.RunID][]span{}, plan: newQuotaPlan()}
 }
 
 // orBackoff is b, or a fresh backoff when b is nil.
@@ -217,7 +218,7 @@ func (s *Scheduler) fireQuotaResume(ctx context.Context, p config.Project, t sto
 	}
 	owed := s.quota.owed[run.ID]
 	if since, held := s.quota.since[run.ID]; held {
-		s.quota.wall[run.ID] += now.Sub(since)
+		s.quota.wall[run.ID] = append(s.quota.wall[run.ID], span{since, now})
 	}
 	delete(s.quota.since, run.ID)
 	delete(s.quota.owed, run.ID)
@@ -239,9 +240,15 @@ func (s *Scheduler) fireQuotaResume(ctx context.Context, p config.Project, t sto
 }
 
 // deferNudge keeps a nudge due while the backoff lasts for the reset, where it is sent and counted in place of
-// the resume nudge; it reports whether it did (SCENARIOS GH-66).
+// the resume nudge; a host that is not up holds the nudge first (RH-31). It reports whether it did (SCENARIOS GH-66).
 func (s *Scheduler) deferNudge(ctx context.Context, p config.Project, run model.Run, name prompt.Name,
 	send func(context.Context) error) (bool, error) {
+	held, err := s.holdForHost(ctx, p, run, "nudge "+string(name), func(ctx context.Context, _ config.Project) error {
+		return send(ctx)
+	})
+	if err != nil || held {
+		return held, err
+	}
 	until, active := s.quotaUntil()
 	if !active || name == prompt.NudgeQuotaResumed {
 		return false, nil
@@ -252,13 +259,13 @@ func (s *Scheduler) deferNudge(ctx context.Context, p config.Project, run model.
 	return true, s.holdRun(ctx, p, run, "", until)
 }
 
-// quotaWall is the time the model quota held run, which its worker_max_wall leaves out (SCENARIOS GH-65).
-func (s *Scheduler) quotaWall(id model.RunID) time.Duration {
-	d := s.quota.wall[id]
+// quotaWall is when the model quota held run, which its worker_max_wall leaves out (SCENARIOS GH-65).
+func (s *Scheduler) quotaWall(id model.RunID) []span {
+	spans := slices.Clone(s.quota.wall[id])
 	if since, held := s.quota.since[id]; held {
-		d += s.d.Clock.Now().Sub(since)
+		spans = append(spans, span{since, s.d.Clock.Now()})
 	}
-	return d
+	return spans
 }
 
 // quotaAgent handles a review, verify or arbiter run that failed on the usage limit: the backoff opens or extends,

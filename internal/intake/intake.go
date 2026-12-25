@@ -49,6 +49,8 @@ type TaskRequest struct {
 	After []model.TaskID
 	// AfterVerified lists the tasks of After whose edge also needs a passed post-merge hook (SCENARIOS CH-64).
 	AfterVerified []model.TaskID
+	// AfterStarted lists the tasks of After that only have to start (SCENARIOS CH-95).
+	AfterStarted []model.TaskID
 	// AllowedPaths is the task's file scope; see scope.Validate for its rules (SCENARIOS SC-1).
 	AllowedPaths []string
 	// Lane is the owner's lane in a serial_parallel lanes project; empty derives it from AllowedPaths (CH-65).
@@ -220,14 +222,15 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	}
 	var ended []model.IntakeWarning
 	for _, dep := range r.After {
-		d, err := tx.Task(ctx, dep)
-		switch {
-		case errors.Is(err, store.ErrNotFound):
-			return "", invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
-		case err != nil:
+		d, archived, err := waitTarget(ctx, tx, dep)
+		if err != nil {
 			return "", err
-		case d.Project != r.Project:
-			return "", invalidf("after %q belongs to project %s, not %s", dep, d.Project, r.Project)
+		}
+		if err := checkEnd(ctx, tx, dep); err != nil {
+			return "", err
+		}
+		if err := checkReach(cfg, d, archived, r.levelOf(dep)); err != nil {
+			return "", err
 		}
 		if w, ok := afterFinding(r.ID, d); ok {
 			ended = append(ended, w)
@@ -254,6 +257,9 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 		task.Warnings = append(task.Warnings, found...)
 	}
 	if err := refuseNamedPredecessor(ctx, tx, r, task.Prompt); err != nil {
+		return "", err
+	}
+	if err := refuseNamedForeign(ctx, tx, cfg, r, task.Prompt); err != nil {
 		return "", err
 	}
 	if err := refuseDuplicateFix(ctx, tx, task); err != nil {
@@ -300,6 +306,19 @@ func Queue(ctx context.Context, tx *store.Tx, cfg config.Config, r TaskRequest) 
 	return task.ID, nil
 }
 
+// waitTarget reads the task dep waits on, of any project; archived reports that only its tombstone is left.
+func waitTarget(ctx context.Context, tx *store.Tx, dep model.TaskID) (d model.Task, archived bool, err error) {
+	d, err = tx.Task(ctx, dep)
+	if errors.Is(err, store.ErrNotFound) {
+		d, err = tx.TaskRef(ctx, dep)
+		archived = true
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return d, false, invalidf("after %q is no task; list the tasks with 'fanin task list'", dep)
+	}
+	return d, archived, err
+}
+
 // laneOf is the owner's lane of r, checked against p's lanes, else the lane its allowed_paths derive (SCENARIOS CH-65).
 func laneOf(p config.Project, r TaskRequest) (string, error) {
 	if r.Lane == "" {
@@ -321,7 +340,7 @@ func (r TaskRequest) task() model.Task {
 	}
 	return model.Task{
 		ID: r.ID, Project: r.Project, Title: title(text), Prompt: text, Shape: shape, OwnerTask: true,
-		After: r.After, AfterVerified: r.AfterVerified, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
+		After: r.After, AfterVerified: r.AfterVerified, AfterStarted: r.AfterStarted, OwnerModel: r.Model, WorkerKind: r.Worker, AllowedPaths: r.AllowedPaths,
 		Branch: r.Branch, PR: r.PR, Priority: cmp.Or(r.Priority, defaultPriority(r.PR)),
 		Labels: r.Labels, Upgrade: r.Upgrade, State: r.state(), Milestone: r.Milestone, Size: r.Size,
 	}

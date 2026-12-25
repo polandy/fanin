@@ -5,15 +5,8 @@ set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-failures=0
-
-expect() { # expect <pass|fail> <name> <command...>
-  local want=$1 name=$2
-  shift 2
-  "$@" >/dev/null 2>&1
-  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
-  if [ "$got" = "$want" ]; then echo "ok   $name"; else echo "FAIL $name: wanted $want, got $got" >&2; failures=$((failures + 1)); fi
-}
+# shellcheck source=scripts/expect.sh
+. scripts/expect.sh
 
 # check-no-sleeps
 expect fail "no-sleeps rejects time.Sleep in a test" scripts/check-no-sleeps.sh scripts/testdata/sleeps
@@ -234,64 +227,9 @@ expect fail "skills intake rejects a vendored original under a short sha" tpchec
 expect pass "AC-11 gen-check passes on the repo tree" scripts/check-gen.sh
 sed 's|^  /api/v1/health:|  /api/v1/gen-probe:\n    get:\n      operationId: getGenProbe\n      x-fanin-auth: public\n      responses:\n        "200": {description: ok}\n&|' docs/dev/openapi.yaml > "$tmp/spec-edited.yaml"
 expect fail "AC-11 gen-check rejects a spec edited without make gen" scripts/check-gen.sh "$tmp/spec-edited.yaml"
-# check-api-breaking: a throwaway repo whose base commit holds the spec; each case rewrites it in the work tree.
+# check-api-breaking: its cases are their own script, so the integration test runs them alone (AC-3).
 root=$PWD
-api="$tmp/api"
-spec_with() { # spec_with <extra path block> <response property>
-  printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/a:\n    post:\n      requestBody:\n        content:\n          application/json:\n            schema:\n              type: object\n              properties:\n                in: {type: string}\n      responses:\n        "200":\n          description: ok\n          content:\n            application/json:\n              schema:\n                type: object\n                properties:\n                  %s: {type: string}\n%b' "$2" "$1"
-}
-mkdir -p "$api"
-git -C "$api" init -q
-spec_with "" out > "$api/openapi.yaml"
-git -C "$api" add openapi.yaml
-git -C "$api" -c user.name=t -c user.email=t@t commit -qm base
-api_check() { (cd "$api" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "api-breaking accepts an unchanged spec" api_check HEAD openapi.yaml
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$api/openapi.yaml"
-expect pass "api-breaking accepts an added route" api_check HEAD openapi.yaml
-spec_with "" renamed > "$api/openapi.yaml"
-expect fail "api-breaking rejects a renamed response property" api_check HEAD openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed route" api_check HEAD openapi.yaml
-sed 's/in: {type: string}/renamed: {type: string}/' < <(spec_with "" out) > "$api/openapi.yaml"
-expect fail "api-breaking rejects a removed request property" api_check HEAD openapi.yaml
-expect error "api-breaking rejects a missing base ref" api_check no-such-ref openapi.yaml
-rm "$api/openapi.yaml"
-expect fail "api-breaking rejects a missing spec" api_check HEAD openapi.yaml
-spec_with "" out > "$api/openapi.yaml"
-mkdir -p "$tmp/api2"
-git -C "$tmp/api2" init -q
-git -C "$tmp/api2" -c user.name=t -c user.email=t@t commit -q --allow-empty -m base
-cp "$api/openapi.yaml" "$tmp/api2/openapi.yaml"
-expect pass "api-breaking passes when the base has no spec yet" bash -c "cd '$tmp/api2' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-expect error "api-breaking fails without oasdiff" env OASDIFF=no-such-oasdiff bash -c "cd '$api' && '$root/scripts/check-api-breaking.sh' HEAD openapi.yaml"
-# check-api-breaking default base: the merge base with origin/main, not its moving tip (AC-3).
-mb="$tmp/mb"
-mkdir -p "$mb"
-git -C "$mb" init -q -b main
-gitmb() { git -C "$mb" -c user.name=t -c user.email=t@t "$@"; }
-spec_with "" out > "$mb/openapi.yaml"
-gitmb add openapi.yaml
-gitmb commit -qm base
-gitmb checkout -q -b feature
-gitmb checkout -q main
-spec_with '  /api/v1/b:\n    get:\n      responses:\n        "200": {description: ok}\n' out > "$mb/openapi.yaml"
-gitmb commit -qam "main adds a path"
-gitmb update-ref refs/remotes/origin/main main
-gitmb checkout -q feature
-mb_check() { (cd "$mb" && "$root/scripts/check-api-breaking.sh" "$@"); }
-expect pass "AC-3 api-breaking ignores a path main gained after the branch point" mb_check "" openapi.yaml
-expect fail "AC-3 api-breaking against the tip of main flags the path the branch lacks" mb_check origin/main openapi.yaml
-printf 'openapi: 3.0.3\ninfo: {title: t, version: v1}\npaths:\n  /api/v1/other:\n    get:\n      responses:\n        "200": {description: ok}\n' > "$mb/openapi.yaml"
-expect fail "AC-3 api-breaking rejects a path the branch removed from the merge base" mb_check "" openapi.yaml
-git clone -q --depth 1 --no-single-branch "file://$mb" "$tmp/mb-shallow"
-git -C "$tmp/mb-shallow" fetch -q --depth 1 origin main
-git -C "$tmp/mb-shallow" update-ref refs/remotes/origin/main FETCH_HEAD
-cp "$mb/openapi.yaml" "$tmp/mb-shallow/openapi.yaml"
-shallow_check() { (cd "$tmp/mb-shallow" && "$root/scripts/check-api-breaking.sh" "" openapi.yaml); }
-expect error "AC-3 api-breaking exits 2 when the merge base is missing in a shallow clone" shallow_check
-shallow_msg() { [[ $(shallow_check 2>&1) == *"fetch more history"* ]]; }
-expect pass "AC-3 api-breaking names the fix for a shallow clone" shallow_msg
+scripts/test-api-breaking.sh || failures=$((failures + 1))
 
 # check-private-data --staged: only the lines a commit would add
 pd="$tmp/pd"
@@ -385,6 +323,18 @@ expect pass "claude-shared check passes on the repo tree" scripts/claude-shared.
 # cmd/fanin outgrew the single-package shuffle timeout under load (fanin-982): it runs sharded, like internal/owner
 expect pass "shuffle shards cmd/fanin" bash -c 'make -pn test-shuffle-rest 2>/dev/null | grep -E "^SHARDED_PKGS " | grep -q "\./cmd/fanin"'
 expect pass "ci-test-shuffle-rest runs the cmd/fanin shards" bash -c 'make -n ci-test-shuffle-rest 2>/dev/null | grep -q "test-shards.sh regex ./cmd/fanin"'
+# internal/store reached the 120s limit on a CI runner and internal/api 95s of it (fanin-1234)
+for pkg in internal/store internal/api; do
+  expect pass "shuffle shards $pkg" bash -c "make -pn test-shuffle-rest 2>/dev/null | grep -E '^SHARDED_PKGS ' | grep -qF './$pkg'"
+  expect pass "ci-test-shuffle-rest runs the $pkg shards" bash -c "make -n ci-test-shuffle-rest 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+  expect pass "test-shuffle runs the $pkg shards" bash -c "make -n test-shuffle 2>/dev/null | grep -qF 'test-shards.sh regex ./$pkg'"
+done
+
+# make test-sched: RUN narrows the run only when given on the command line; CI's run stays the race run
+sched_recipe='make -s --no-print-directory -n test-sched'
+expect pass "QL-46 test-sched RUN runs one test without race" bash -c "o=\$($sched_recipe RUN=TestX) && grep -qF -- \"-run 'TestX'\" <<<\"\$o\" && ! grep -qF -- -race <<<\"\$o\""
+expect pass "QL-46 test-sched without RUN keeps the race run" bash -c "o=\$($sched_recipe) && grep -qF -- -race <<<\"\$o\" && ! grep -qF -- '-run ' <<<\"\$o\""
+expect pass "QL-46 test-sched ignores RUN from the environment" bash -c "o=\$(RUN=TestX $sched_recipe) && grep -qF -- -race <<<\"\$o\""
 
 # test-shards
 sh=./scripts/testdata/shards
@@ -401,6 +351,26 @@ if [ "$3" = ".*" ]; then printf 'TestA\nTestB\nok  x 0s\n'; else printf 'TestA\n
 FAKE
 chmod +x "$tmp/bin/go"
 expect fail "test-shards check rejects shards that miss a test" env PATH="$tmp/bin:$PATH" scripts/test-shards.sh check $sh 1
+
+# check-source-rules
+sr=./scripts/testdata/source-rules
+srl() { local f="$tmp/$1"; shift; printf '%s\n' "$@" > "$f"; echo "$f"; } # srl <name> <line...>
+expect pass "QL-45 source-rules accepts a passing test" scripts/check-source-rules.sh "$(srl sr-pass "$sr TestPass")"
+expect fail "QL-45 source-rules rejects a failing test" scripts/check-source-rules.sh "$(srl sr-fail "$sr TestFail")"
+expect fail "QL-45 source-rules rejects a listed test that does not exist" scripts/check-source-rules.sh "$(srl sr-gone "$sr TestGone")"
+expect fail "QL-45 source-rules rejects a skipped test" scripts/check-source-rules.sh "$(srl sr-skip "$sr TestSkip")"
+expect pass "QL-45 source-rules runs a tagged test" scripts/check-source-rules.sh "$(srl sr-tag "$sr TestTagged integration")"
+expect fail "QL-45 source-rules runs a tagged test only with its tag" scripts/check-source-rules.sh "$(srl sr-notag "$sr TestTagged")"
+scripts/check-source-rules.sh "$(srl sr-stop "$sr TestFail" "./scripts/testdata/shards TestA")" > "$tmp/sr-stop.out" 2>&1
+expect pass "QL-45 source-rules stops after a red first group" test "$?:$(grep -c '^ok ' "$tmp/sr-stop.out")" = 1:0
+scripts/check-source-rules.sh "$(srl sr-on "$sr TestPass" "./scripts/testdata/shards TestGone" "$sr TestTagged integration")" > "$tmp/sr-on.out" 2>&1
+expect pass "QL-45 source-rules runs on after a later red group" test "$?:$(grep -c '^ok \./' "$tmp/sr-on.out")" = 1:2
+scripts/check-source-rules.sh "$(srl sr-main "$sr/mainfail TestPass")" > "$tmp/sr-main.out" 2>&1
+expect pass "QL-45 source-rules names a package that fails outside its listed tests" test "$?:$(grep -c 'failed outside its listed tests' "$tmp/sr-main.out"):$(grep -c 'failed or did not run' "$tmp/sr-main.out")" = 1:1:0
+expect error "QL-45 source-rules errors on a missing list" scripts/check-source-rules.sh "$tmp/sr-missing"
+expect error "QL-45 source-rules errors on an empty list" scripts/check-source-rules.sh "$(srl sr-empty "# nothing" "")"
+expect error "QL-45 source-rules errors on a malformed line" scripts/check-source-rules.sh "$(srl sr-bad "$sr TestPass nightly")"
+expect pass "QL-45 ci-checks runs the source rules" bash -c 'make -n ci-checks 2>/dev/null | grep -q "scripts/check-source-rules.sh"'
 
 # run-parallel: FIFOs prove what overlaps; every wait is bounded only so that a broken helper fails instead of hanging
 rp=scripts/run-parallel.sh
@@ -448,6 +418,7 @@ expect error "run-parallel errors on no jobs at all" bash -c "$rp 2 < /dev/null"
 expect error "run-parallel errors on a line without a label" bash -c "echo true | $rp 2"
 expect error "run-parallel errors on zero slots" bash -c "printf 'a\ttrue\n' | $rp 0"
 
+expect pass "setsid is on PATH (nix develop), the held cases below start their command with it" command -v setsid
 # held <command...>: starts it, waits for $held_jobs start events, sends $held_sig to it alone, and passes when it fails
 # and no process it started is left: each inherits the write end of the fifo `alive`, which reads EOF once all are gone.
 held() {
@@ -706,8 +677,65 @@ tf_run() { (cd "$tmp/tf/$1" && "$OLDPWD/scripts/check-test-first.sh"); }
 tf_repo ok && tf_commit ok internal/x/x_test.go "test: red" && tf_commit ok internal/x/x.go "fix: green"
 expect pass "test-first passes a test commit before the fix" tf_run ok
 tf_repo bad && tf_commit bad internal/x/x.go "fix: first" && tf_commit bad internal/x/x_test.go "test: late"
-expect fail "test-first rejects a fix before the test" tf_run bad
+expect fail "test-first rejects a production package before its test" tf_run bad
 expect pass "test-first names the offending commit" bash -c "cd '$tmp/tf/bad' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q \"\$(git rev-parse --short HEAD~1)\""
+tf_put() { # tf_put <repo> <file> <content>: write a file, committed by the next tf_commit
+  mkdir -p "$(dirname "$tmp/tf/$1/$2")" && printf '%b' "$3" > "$tmp/tf/$1/$2"
+}
+tf_helper_repo() { # tf_helper_repo <name> [dir] [package]: a module and, uncommitted, a helper a test of x imports
+  local dir=${2:-internal/xtest}
+  tf_repo "$1" && tf_put "$1" go.mod 'module example.com/m\n' &&
+    tf_put "$1" "$dir/h.go" "package ${3:-xtest}\n" &&
+    tf_put "$1" internal/x/h_test.go "package x\n\nimport _ \"example.com/m/$dir\"\n"
+}
+tf_helper_history() { # tf_helper_history <name>: the helper commit, a test commit, a production commit
+  tf_commit "$1" go.mod "test: helper" && tf_commit "$1" internal/x/x_test.go "test: red" &&
+    tf_commit "$1" internal/x/x.go "fix: green"
+}
+tf_names() { # tf_names <repo> <rev>: the check is red and names that commit
+  local out short
+  out=$(tf_run "$1" 2>&1) && return 1
+  short=$(git -C "$tmp/tf/$1" rev-parse --short "$2") && grep -qF "commit $short " <<< "$out"
+}
+tf_importer='package x\n\nimport _ "example.com/m/internal/xtest"\n'
+tf_helper_repo helper && tf_helper_history helper
+expect pass "test-first passes a test helper package before the fix" tf_run helper
+tf_helper_repo clause internal/fake faketestutil && tf_helper_history clause
+expect pass "test-first passes a helper named only by its package clause" tf_run clause
+tf_helper_repo plain internal/fake fake && tf_helper_history plain
+expect pass "test-first rejects a helper not named as test code" tf_names plain HEAD~2
+tf_helper_repo used && git -C "$tmp/tf/used" checkout -q main && tf_put used internal/x/x.go "$tf_importer" &&
+  git -C "$tmp/tf/used" add internal/x/x.go && git -C "$tmp/tf/used" commit -qm "chore: importer" &&
+  git -C "$tmp/tf/used" update-ref refs/remotes/origin/main HEAD && git -C "$tmp/tf/used" checkout -q feat/x &&
+  git -C "$tmp/tf/used" merge -q main && tf_helper_history used && tf_put used internal/x/x.go 'package x\n' &&
+  tf_commit used internal/x/x.go "fix: drop the import"
+expect pass "test-first rejects a helper that production code imports" tf_names used HEAD~3
+tf_helper_repo later && tf_helper_history later && tf_put later internal/x/x.go "$tf_importer" &&
+  tf_commit later internal/x/x.go "fix: import it"
+expect pass "test-first rejects a helper that production code imports only later, at HEAD" tf_names later HEAD~3
+tf_helper_repo unused && rm "$tmp/tf/unused/internal/x/h_test.go" && tf_helper_history unused
+expect pass "test-first rejects a helper that no test imports" tf_names unused HEAD~2
+tf_helper_repo ownonly && mv "$tmp/tf/ownonly/internal/x/h_test.go" "$tmp/tf/ownonly/internal/xtest/h_test.go" &&
+  tf_helper_history ownonly
+expect pass "test-first rejects a helper only its own test imports" tf_names ownonly HEAD~2
+tf_helper_repo nomod && rm "$tmp/tf/nomod/go.mod" && tf_commit nomod internal/xtest/h.go "test: helper" &&
+  tf_commit nomod internal/x/x_test.go "test: red" && tf_commit nomod internal/x/x.go "fix: green"
+expect pass "test-first rejects a helper without a go.mod" tf_names nomod HEAD~2
+tf_helper_repo only && git -C "$tmp/tf/only" checkout -q main && git -C "$tmp/tf/only" add -A &&
+  git -C "$tmp/tf/only" commit -qm "chore: helper" && git -C "$tmp/tf/only" update-ref refs/remotes/origin/main HEAD &&
+  git -C "$tmp/tf/only" checkout -q feat/x && git -C "$tmp/tf/only" merge -q main &&
+  tf_commit only internal/xtest/h.go "test: helper only" && tf_commit only internal/x/x.go "fix: green"
+expect pass "test-first counts a helper-only commit as the test commit" tf_run only
+tf_helper_repo tick && tf_helper_history tick && tf_put tick internal/x/x.go "package x\n\nimport _ \`example.com/m/internal/xtest\`\n" &&
+  tf_commit tick internal/x/x.go "fix: import it"
+expect pass "test-first rejects a helper production code imports with backticks" tf_names tick HEAD~3
+tf_helper_repo skipped && tf_put skipped vendor/v/v.go "$tf_importer" &&
+  tf_put skipped testdata/d.go "$tf_importer" && tf_helper_history skipped
+expect pass "test-first ignores vendor and testdata importers" tf_run skipped
+tf_run_in() { (cd "$tmp/tf/$1/$2" && "$OLDPWD/scripts/check-test-first.sh"); }
+tf_helper_repo sub && tf_helper_history sub && tf_put sub internal/y/y.go 'package y\n\nimport _ "example.com/m/internal/xtest"\n' &&
+  tf_commit sub internal/y/y.go "fix: import it"
+expect fail "test-first sees every importer when run from a subdirectory" tf_run_in sub internal/x
 tf_repo same && printf '// a\n' >> "$tmp/tf/same/internal/x/x_test.go" && tf_commit same internal/x/x.go "fix: both in one"
 expect fail "test-first rejects a commit with the fix and its test together" tf_run same
 tf_repo docs && tf_commit docs docs/dev/a.md "docs: only"
@@ -729,5 +757,60 @@ expect pass "test-first ignores merge commits and main's commits" tf_run merge
 tf_repo nomain && git -C "$tmp/tf/nomain" update-ref -d refs/remotes/origin/main
 expect fail "test-first fails closed without origin/main" bash -c "cd '$tmp/tf/nomain' && '$PWD/scripts/check-test-first.sh'; [ \$? -eq 2 ] && exit 1"
 expect pass "test-first passes on the repo tree" scripts/check-test-first.sh
+
+# ci-reuse: a fake gh serves the recorded answers; a case directory overrides single files of green/
+mkdir -p "$tmp/fakegh"
+cat > "$tmp/fakegh/gh" <<'FAKE'
+#!/usr/bin/env bash
+[ "$1" = api ] || exit 97
+shift
+[ "$1" = --paginate ] && shift
+[ $# -eq 1 ] || exit 97
+case $1 in
+  repos/polandy/fanin/commits/8a2225f79c79ae4620bd63ecf70135446b0e2334/pulls) f=pulls ;;
+  repos/polandy/fanin/git/commits/*) sha=${1##*/}; f=commit-${sha:0:7} ;;
+  "repos/polandy/fanin/commits/5e3d6799a7ecde51cd6549f353a633d857e5ed21/check-runs?per_page=100&filter=all") f=check-runs ;;
+  *) exit 97 ;;
+esac
+if [ -f "$FAKE_GH_CASE/$f.error" ]; then cat "$FAKE_GH_CASE/$f.error" >&2; exit 1; fi
+if [ -f "$FAKE_GH_CASE/$f.json" ]; then cat "$FAKE_GH_CASE/$f.json"; else cat "$FAKE_GH_GREEN/$f.json"; fi
+FAKE
+chmod +x "$tmp/fakegh/gh"
+cr=scripts/testdata/ci-reuse
+reuse_case() { # reuse_case <pass|fail> <case dir> <reason> <name>: exit status and the one line it says
+  local want=$1 dir=$2 reason=$3 name=$4 out got
+  out=$(PATH="$tmp/fakegh:$PATH" FAKE_GH_CASE="$dir" FAKE_GH_GREEN="$cr/green" \
+    scripts/ci-reuse.sh polandy/fanin 8a2225f79c79ae4620bd63ecf70135446b0e2334 2>/dev/null)
+  case $? in 0) got=pass ;; 1) got=fail ;; *) got=error ;; esac
+  if [ "$got" = "$want" ] && [[ "$out" == *"$reason"* && "$out" != *$'\n'* ]]; then echo "ok   $name"
+  else echo "FAIL $name: wanted $want with '$reason', got $got: $out" >&2; failures=$((failures + 1)); fi
+}
+reuse_case pass "$cr/green" "reuse: pull request head" "ci-reuse same tree and green"
+reuse_case fail "$cr/red-check" "integration failure" "ci-reuse same tree and one red check"
+reuse_case fail "$cr/pending-check" "coverage in_progress" "ci-reuse same tree and a pending check"
+reuse_case fail "$cr/different-tree" "differs from the tree" "ci-reuse different tree"
+reuse_case fail "$cr/no-pr" "0 merged pull requests" "ci-reuse no pull request"
+reuse_case fail "$cr/two-prs" "2 merged pull requests" "ci-reuse two pull requests"
+reuse_case fail "$cr/api-error" "cannot read the check runs" "ci-reuse API error"
+reuse_case fail "$cr/malformed-json" "unexpected check runs" "ci-reuse malformed JSON"
+reuse_edit() { # reuse_edit <pass|fail> <file> <jq filter> <reason> <name>: green with one answer changed
+  local d="$tmp/reuse-edit"
+  rm -rf "$d"; mkdir -p "$d"
+  jq "$3" "$cr/green/$2.json" > "$d/$2.json"
+  reuse_case "$1" "$d" "$4" "$5"
+}
+newer='.check_runs += [.check_runs[] | select(.name == "lint") | .id += 1 | .conclusion = "failure"]'
+reuse_edit fail check-runs "$newer" "lint failure" "ci-reuse a newer red run beats an older green one"
+older='.check_runs += [.check_runs[] | select(.name == "lint") | .id -= 1 | .conclusion = "failure"]'
+reuse_edit pass check-runs "$older" "reuse: pull request head" "ci-reuse a newer green run beats an older red one"
+reuse_edit fail check-runs 'del(.check_runs[] | select(.name == "render"))' "render missing" "ci-reuse a missing check"
+reuse_edit fail check-runs '(.check_runs[] | select(.name == "flake")).conclusion = "skipped"' "flake skipped" "ci-reuse a skipped check"
+reuse_edit fail check-runs '.check_runs[].app.slug = "other-app"' "lint missing" "ci-reuse checks of another app do not count"
+reuse_edit fail check-runs '{message: "Not Found"}' "unexpected check runs" "ci-reuse check runs of an unexpected shape"
+reuse_edit fail pulls '.[0].merged_at = null' "0 merged pull requests" "ci-reuse an unmerged pull request"
+reuse_edit fail pulls '.[0].base.ref = "other"' "0 merged pull requests" "ci-reuse a pull request into another branch"
+reuse_edit fail pulls '.[0].merge_commit_sha = .[0].head.sha' "0 merged pull requests" "ci-reuse another merge commit"
+reuse_edit fail pulls '{message: "Not Found"}' "unexpected pull requests" "ci-reuse pull requests of an unexpected shape"
+reuse_edit fail commit-5e3d679 'del(.tree)' "cannot read the tree" "ci-reuse a head commit without a tree"
 
 [ "$failures" -eq 0 ]

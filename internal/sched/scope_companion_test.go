@@ -33,10 +33,13 @@ type baseBranchWork struct {
 	*fakeBranchWork
 	body string
 	err  error
+	// host is the one of the last read.
+	host string
 }
 
-func (b *baseBranchWork) BaseFile(context.Context, config.Project, string) ([]byte, error) {
+func (b *baseBranchWork) BaseFile(_ context.Context, p config.Project, _ string) ([]byte, error) {
 	offLoop("BranchWork.BaseFile")
+	b.host = p.Host
 	return []byte(b.body), b.err
 }
 
@@ -64,7 +67,7 @@ func companionRig(t *testing.T, cfg config.Config, edit func(r *mergeRig, cl *fa
 	t.Helper()
 	r, _ := widenRig(t, cfg, nil)
 	r.withOwner()
-	r.bw = &fakeBranchWork{rt: r.rt, changed: []string{companionFile}}
+	r.bw = &fakeBranchWork{rt: r.rt, recorded: r.ended, changed: []string{companionFile}}
 	r.branches = r.bw
 	cl := &fakeClashes{base: []string{companionFile, companionScope}}
 	r.clashes = cl
@@ -93,14 +96,7 @@ func heldRig(t *testing.T, fail error) (*mergeRig, model.Run, *heldBase) {
 // reading waits until held holds a base read.
 func (r *mergeRig) reading(held *heldBase) {
 	r.t.Helper()
-	r.untilOff(func() bool {
-		select {
-		case <-held.in:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(held.in)
 }
 
 // checkCompanion checks that a1 took companionFile by rule while b1 kept its scope and gained no after.
@@ -147,6 +143,7 @@ func (r *mergeRig) checkLeftOpen(rule scope.Refusal) {
 
 // see SCENARIOS SC-37
 func TestScopeCompanionSC37(t *testing.T) {
+	parallel(t)
 	const rule = "scope_companions internal/scope/** -> api/**"
 	t.Run("SC-37_a_scope_question_on_a_held_companion_is_answered_by_fanind", func(t *testing.T) {
 		r, run := companionRig(t, companionConfig(), nil)
@@ -181,6 +178,13 @@ func TestScopeCompanionSC37(t *testing.T) {
 		r.askScope(run, []string{companionFile})
 		r.checkLeftOpen(scope.RefusedSerialHolder)
 	})
+	t.Run("SC-37_an_optimistic_serial_project_takes_the_companion_too", func(t *testing.T) {
+		cfg := disjointConfig(companionConfig())
+		cfg.Projects[0].SerialParallel = config.SerialParallelOptimistic
+		r, run := companionRig(t, cfg, nil)
+		r.askScope(run, []string{companionFile})
+		r.checkCompanion(rule)
+	})
 	t.Run("SC-37_a_reload_applies_new_rules", func(t *testing.T) {
 		r, run := companionRig(t, widenConfig(), nil)
 		if err := r.reconfigure(companionConfig()); err != nil {
@@ -211,6 +215,7 @@ func TestScopeCompanionSC37(t *testing.T) {
 
 // see SCENARIOS SC-37
 func TestScopeCoveredDuringReadSC37(t *testing.T) {
+	parallel(t)
 	for name, fail := range map[string]error{
 		"SC-37_files_the_owner_added_while_the_base_is_read_nudge_the_worker":        nil,
 		"SC-37_files_the_owner_added_nudge_the_worker_also_when_the_base_read_fails": errBase,
@@ -246,6 +251,7 @@ func TestScopeCoveredDuringReadSC37(t *testing.T) {
 
 // see SCENARIOS SC-38
 func TestScopeCompanionReadsSC38(t *testing.T) {
+	parallel(t)
 	withList := func(cfg config.Config) config.Config {
 		cfg.Projects[0].Gate.OwnerPathsFile = ownerList
 		return cfg
@@ -280,6 +286,19 @@ func TestScopeCompanionReadsSC38(t *testing.T) {
 		r, run := companionRig(t, withList(companionConfig()), list(gateList, nil))
 		r.askScope(run, []string{companionFile})
 		r.checkCompanion("scope_companions")
+	})
+	t.Run("LD-14_the_owner_path_list_is_read_on_the_host_the_task_keeps", func(t *testing.T) {
+		var bw *baseBranchWork
+		r, run := companionRig(t, withList(companionConfig()), func(r *mergeRig, _ *fakeClashes) {
+			bw = &baseBranchWork{fakeBranchWork: r.bw, body: gateList}
+			r.branches = bw
+		})
+		r.sql(`UPDATE tasks SET host = '` + hostNext + `' WHERE id = 'a1'`)
+		r.askScope(run, []string{companionFile})
+		r.checkCompanion("scope_companions")
+		if bw.host != hostNext {
+			t.Errorf("list read on %q, want the kept host %q", bw.host, hostNext)
+		}
 	})
 
 	// reviewed stores a not-ready review of a1's PR whose blocker names companionFile.
@@ -345,10 +364,10 @@ func TestCompanionStoreErrorsSC37(t *testing.T) {
 	p, run := s.d.Config.Projects[0], model.Run{ID: RunID("a1", 1), TaskID: "a1"}
 	w := widening{files: []string{companionFile}, done: func(context.Context, scope.Refusal) error { return nil }}
 	t.Run("SC-37_an_unreadable_store_is_an_error_not_a_refusal", func(t *testing.T) {
-		if err := s.weighCompanions(t.Context(), p, run, w, &scope.CompanionFacts{}, nil); err == nil {
+		if err := s.weighCompanions(t.Context(), p, run, w, &scope.CompanionFacts{}, nil, nil); err == nil {
 			t.Error("weighCompanions = nil, want the store's error")
 		}
-		if _, err := s.widenTx(t.Context(), p, run, w, &scope.CompanionFacts{}); err == nil {
+		if _, err := s.widenTx(t.Context(), p, run, w, &scope.CompanionFacts{}, nil); err == nil {
 			t.Error("widenTx = nil, want the store's error")
 		}
 	})
@@ -356,6 +375,7 @@ func TestCompanionStoreErrorsSC37(t *testing.T) {
 
 // see SCENARIOS SC-37
 func TestWidenGoneSC37(t *testing.T) {
+	parallel(t)
 	run := model.Run{ID: RunID("a1", 1), TaskID: "a1", Number: 1, State: model.RunWorking}
 	question := func(id string) model.OwnerQuestion {
 		return model.OwnerQuestion{ID: id, TaskID: "a1", RunID: run.ID, Project: projAlpha, Kind: model.QuestionScope,

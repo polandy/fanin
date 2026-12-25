@@ -115,7 +115,7 @@ func checkCancel(ctx context.Context, tx *store.Tx, id, replacement model.TaskID
 		return model.Task{}, nil, err
 	}
 	if replacement != "" {
-		if err := checkReplacement(ctx, tx, task, replacement, deps); err != nil {
+		if err := checkReplacement(ctx, tx, task, replacement); err != nil {
 			return model.Task{}, nil, err
 		}
 	}
@@ -141,8 +141,9 @@ func cancelTx(ctx context.Context, tx *store.Tx, id, replacement model.TaskID, r
 	detail := reason
 	var asked []askedQuestion
 	if replacement != "" {
-		if detail, err = rewire(ctx, tx, deps, id, replacement, reason); err == nil {
-			err = SupersedeTx(ctx, tx, id, replacement, "")
+		// SupersedeTx finds the waiters by their wait on id, so it runs before the rewire.
+		if err = SupersedeTx(ctx, tx, id, replacement, ""); err == nil {
+			detail, err = rewire(ctx, tx, deps, id, replacement, reason)
 		}
 	} else if !cascade {
 		asked, err = askDependents(ctx, tx, deps)
@@ -175,8 +176,8 @@ func cascadeTx(ctx context.Context, tx *store.Tx, deps []model.Task, reason stri
 }
 
 // checkReplacement refuses a replacement for task that is task itself, unknown, of another project, failed or
-// canceled, or that would wait on itself once deps wait on it.
-func checkReplacement(ctx context.Context, tx *store.Tx, task model.Task, repl model.TaskID, deps []model.Task) error {
+// canceled, or that would wait on itself once it takes over the waits on task.
+func checkReplacement(ctx context.Context, tx *store.Tx, task model.Task, repl model.TaskID) error {
 	if repl == task.ID {
 		return fmt.Errorf("%w: task %q cannot replace itself; name another task of project %s", ErrBadReplacement,
 			repl, task.Project)
@@ -195,75 +196,7 @@ func checkReplacement(ctx context.Context, tx *store.Tx, task model.Task, repl m
 		return fmt.Errorf("%w: replacement %q is %s; name a task that can still get done", ErrBadReplacement, repl,
 			r.State)
 	}
-	all, err := tx.ProjectTasks(ctx, task.Project)
-	if err != nil {
-		return err
-	}
-	if path := cyclePath(all, task.ID, repl, deps); path != nil {
-		return fmt.Errorf("%w: replacement %q would wait on itself: %s; name a task that does not wait on %s",
-			ErrBadReplacement, repl, joinIDs(path, " -> "), task.ID)
-	}
-	return nil
-}
-
-// cyclePath returns the waits from repl back to repl once each of deps waits on repl instead of id, or nil.
-func cyclePath(all []model.Task, id, repl model.TaskID, deps []model.Task) []model.TaskID {
-	after := make(map[model.TaskID][]model.TaskID, len(all))
-	for _, t := range all {
-		after[t.ID] = t.After
-	}
-	isDep := make(map[model.TaskID]bool, len(deps))
-	for _, d := range deps {
-		isDep[d.ID] = true
-		after[d.ID] = rewired(d.After, id, repl)
-	}
-	seen := map[model.TaskID]bool{}
-	var walk func(n model.TaskID, path []model.TaskID) []model.TaskID
-	walk = func(n model.TaskID, path []model.TaskID) []model.TaskID {
-		path = append(slices.Clone(path), n)
-		if isDep[n] {
-			return append(path, repl)
-		}
-		if seen[n] {
-			return nil
-		}
-		seen[n] = true
-		for _, a := range after[n] {
-			if p := walk(a, path); p != nil {
-				return p
-			}
-		}
-		return nil
-	}
-	return walk(repl, nil)
-}
-
-// rewired returns after with id replaced by repl, each task once.
-func rewired(after []model.TaskID, id, repl model.TaskID) []model.TaskID {
-	out := make([]model.TaskID, 0, len(after))
-	for _, a := range after {
-		if a == id {
-			a = repl
-		}
-		if !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-// rewiredVerified is the verified waits of d after id became repl: a verified wait on id makes the one on repl verified.
-func rewiredVerified(d model.Task, id, repl model.TaskID) []model.TaskID {
-	out := make([]model.TaskID, 0, len(d.AfterVerified))
-	for _, a := range d.AfterVerified {
-		if a == id {
-			a = repl
-		}
-		if !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	return out
+	return checkCircle(ctx, tx, task.ID, repl)
 }
 
 // rewire moves the waits of deps from id to repl and returns the task_cancelled detail that records it.
@@ -271,7 +204,7 @@ func rewire(ctx context.Context, tx *store.Tx, deps []model.Task, id, repl model
 	error) {
 	ids := make([]model.TaskID, 0, len(deps))
 	for _, d := range deps {
-		if err := tx.SetTaskAfterLevels(ctx, d.ID, rewired(d.After, id, repl), rewiredVerified(d, id, repl)); err != nil {
+		if err := tx.MoveTaskWait(ctx, d.ID, id, repl); err != nil {
 			return "", err
 		}
 		ids = append(ids, d.ID)
@@ -350,15 +283,15 @@ func releaseCanceledTx(ctx context.Context, tx *store.Tx, task model.Task) (mode
 	if len(dead) == 0 {
 		return task, nil
 	}
-	ids := make([]string, 0, len(dead))
 	ends := make([]string, 0, len(dead))
 	keep := slices.Clone(task.After)
 	for _, d := range dead {
 		keep = slices.DeleteFunc(keep, func(a model.TaskID) bool { return a == d.wait })
-		ids = append(ids, string(d.wait))
-		ends = append(ends, string(d.end.ID))
+		if end := string(d.end.ID); !slices.Contains(ends, end) {
+			ends = append(ends, end)
+		}
 	}
-	detail := withReason(ReleaseDetail+strings.Join(ids, ", "), ReleaseDecisionWhy)
+	detail := droppedDetail(ends)
 	if err := tx.SetTaskAfter(ctx, task.ID, keep); err != nil {
 		return task, err
 	}
@@ -374,11 +307,70 @@ func releaseCanceledTx(ctx context.Context, tx *store.Tx, task model.Task) (mode
 		return task, err
 	}
 	if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventTaskReleased, Project: task.Project,
-		TaskID: task.ID, Detail: detail}); err != nil {
+		TaskID: task.ID, Actor: model.ActorFanind, Detail: detail}); err != nil {
 		return task, err
 	}
 	task.After = keep
 	return task, nil
+}
+
+// droppedDetail is the task_released detail of a task whose waits on the canceled tasks ends were dropped.
+func droppedDetail(ends []string) string {
+	if len(ends) == 1 {
+		return "fanin dropped the wait for " + ends[0] + ": it was cancelled without a replacement"
+	}
+	return "fanin dropped the waits for " + strings.Join(ends, ", ") + ": they were cancelled without a replacement"
+}
+
+// CancelEffects says, for the owner's approval, what the cancel of id with these options does to the tasks that wait
+// for it; a task of another project is named with its project. It refuses what CancelWith refuses and changes nothing
+// (SCENARIOS XP-43).
+func (s *Service) CancelEffects(ctx context.Context, id, replacement model.TaskID, cascade bool) ([]string, error) {
+	var out []string
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		task, deps, err := checkCancel(ctx, tx, id, replacement, cascade)
+		if err == nil && cascade {
+			deps, err = cascaded(ctx, tx, deps)
+		}
+		if err != nil || len(deps) == 0 {
+			return err
+		}
+		out = []string{cancelEffect(task.Project, deps, replacement, cascade)}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("owner: effects of a cancel of task %q: %w", id, err)
+	}
+	return out, nil
+}
+
+// cancelEffect is the sentence about tasks, the waiters a cancel in project reaches.
+func cancelEffect(project string, tasks []model.Task, replacement model.TaskID, cascade bool) string {
+	names := make([]string, 0, len(tasks))
+	for _, t := range tasks {
+		name := string(t.ID)
+		if t.Project != project {
+			name += " (" + t.Project + ")"
+		}
+		names = append(names, name)
+	}
+	one, n := len(tasks) == 1, len(tasks)
+	var effect string
+	switch {
+	case cascade && one:
+		effect = "Cancelled together with the task that waits for it"
+	case cascade:
+		effect = fmt.Sprintf("Cancelled together with the %d tasks that wait for it", n)
+	case replacement != "" && one:
+		effect = fmt.Sprintf("1 task waits for %s instead", replacement)
+	case replacement != "":
+		effect = fmt.Sprintf("%d tasks wait for %s instead", n, replacement)
+	case one:
+		effect = "1 task no longer waits for it and can start"
+	default:
+		effect = fmt.Sprintf("%d tasks no longer wait for it and can start", n)
+	}
+	return effect + ": " + strings.Join(names, ", ")
 }
 
 // notifyAll pushes a note about each asked question.

@@ -273,9 +273,11 @@ const (
 	GapLegacyFacts    GapKind = "legacy_facts"
 	GapUnpricedTokens GapKind = "unpriced_tokens"
 	GapNoCapacity     GapKind = "no_capacity"
+	GapNoPrices       GapKind = "no_prices"
+	GapBusyUnknown    GapKind = "busy_unknown"
 )
 
-// Gap is one reason with the number of facts, events, ledger rows or hours it affects.
+// Gap is one reason with the number of facts, events, ledger rows or slot hours it affects.
 type Gap struct {
 	Kind  GapKind
 	Count int64
@@ -307,15 +309,30 @@ func Gaps(wm Watermark, d Data) []Gap {
 			unpriced++
 		}
 	}
+	var slotBusy, classBusy int64
 	for _, h := range d.Slots {
+		slotBusy += h.Busy
 		if h.Available == 0 {
 			idle++
 		}
+	}
+	for _, c := range d.Classes {
+		classBusy += c.Busy
+	}
+	// With no priced row at all, no price is configured: one gap says so instead of counting rows twice.
+	var noPrices, busyUnknown int64
+	if unpriced == int64(len(d.Tokens)) {
+		noPrices, unpriced = unpriced, 0
+	}
+	if slotBusy == 0 && classBusy > 0 {
+		busyUnknown = int64(len(d.Slots))
 	}
 	add(GapStaleFacts, stale)
 	add(GapEventsBehind, wm.EventSeq-wm.LastSeq)
 	add(GapLegacyFacts, legacy)
 	add(GapUnpricedTokens, unpriced)
 	add(GapNoCapacity, idle)
+	add(GapNoPrices, noPrices)
+	add(GapBusyUnknown, busyUnknown)
 	return out
 }

@@ -70,7 +70,7 @@ func (s *Store) LatestEventsOf(ctx context.Context, typ model.EventType, ids []m
 	}
 	marks, args := taskMarks(ids)
 	rows, err := s.db.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.seq IN (
-		SELECT MAX(seq) FROM events WHERE +type_id = `+typeID+` AND task_id IN (`+marks+`) GROUP BY task_id)`,
+		SELECT MAX(seq) FROM events WHERE type_id = `+typeID+` AND task_id IN (`+marks+`) GROUP BY task_id)`,
 		append([]any{string(typ)}, args...)...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read the %s events of %d tasks: %w", typ, len(ids), err)

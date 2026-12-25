@@ -61,15 +61,10 @@
     "/settings/arbiter_model": "default",
     "/settings/auto_answer": "default",
     "/settings/auto_answer_grace": "default",
-    "/settings/autonomy/limits/answers_per_task": "fanin.yaml:15",
-    "/settings/autonomy/limits/merges_per_run": "fanin.yaml:18",
-    "/settings/autonomy/limits/new_tasks_per_run": "fanin.yaml:17",
-    "/settings/autonomy/limits/resumes_per_task": "fanin.yaml:16",
-    "/settings/autonomy/policy": "fanin.yaml:13",
     "/settings/base": "default",
     "/settings/budgets/cold_handover_tokens": "default",
     "/settings/budgets/fix_rounds_per_run": "default",
-    "/settings/budgets/max_runs_per_task": "fanin.yaml:20",
+    "/settings/budgets/max_runs_per_task": "fanin.yaml:13",
     "/settings/budgets/max_tokens_per_run": "default",
     "/settings/budgets/rollover_pct": "default",
     "/settings/budgets/state/ci_backlog": "default",
@@ -99,6 +94,7 @@
     "/settings/gate/review_parallel": "default",
     "/settings/hook/retry": "default",
     "/settings/host": "projects/beta.yaml:2",
+    "/settings/hosts": "projects/beta.yaml:2",
     "/settings/intake/min_text_chars": "default",
     "/settings/intake/strict": "default",
     "/settings/learn/curate_after": "default",
@@ -128,6 +124,7 @@
     "/settings/post_merge_hook_timeout": "default",
     "/settings/pre_go_check": "projects/beta.yaml:7",
     "/settings/push_verify_timeout": "default",
+    "/settings/rank": "default",
     "/settings/return_slots": "default",
     "/settings/review_kind": "default",
     "/settings/review_model": "default",
@@ -153,15 +150,6 @@
     "arbiter_model": "opus",
     "auto_answer": true,
     "auto_answer_grace": "5m0s",
-    "autonomy": {
-      "limits": {
-        "answers_per_task": 4,
-        "merges_per_run": 30,
-        "new_tasks_per_run": 10,
-        "resumes_per_task": 2
-      },
-      "policy": "autopilot"
-    },
     "base": "main",
     "budgets": {
       "cold_handover_tokens": 60000,
@@ -209,6 +197,9 @@
       "retry": true
     },
     "host": "host-a",
+    "hosts": [
+      "host-a"
+    ],
     "intake": {
       "min_text_chars": 600,
       "strict": false
@@ -258,6 +249,7 @@
     "post_merge_hook_timeout": "30m0s",
     "pre_go_check": "/path/to/repo/scripts/dry-activate.sh",
     "push_verify_timeout": "45m0s",
+    "rank": "normal",
     "return_slots": 0,
     "review_kind": "claude",
     "review_model": "sonnet",

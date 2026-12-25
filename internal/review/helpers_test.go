@@ -1,12 +1,14 @@
 package review_test
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,7 +53,7 @@ const (
 )
 
 // openBlocker is the one must-fix blocker of the Not-ready fixtures.
-const openBlocker = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
+const openBlocker = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
 
 const (
 	gitBin        = "git"
@@ -65,12 +67,12 @@ const (
 
 var (
 	worktree  = repoDir + "/.claude/worktrees/fanin-review-42"
-	fetchArgv = []string{gitBin, "-C", repoDir, gitFetch, "-q", gitRemote, headBranch}
+	fetchArgv = []string{gitBin, "-C", repoDir, gitFetch, "-q", gitRemote, baseBranch, headBranch}
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", nameOnly, "--format=\x1e%H",
-		"origin/main.." + headSHA}
+	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnly,
+		"--format=\x1e%H", "origin/main.." + headSHA}
 	testFirstLog = testutil.Reply{Stdout: "\x1e" + parentSHA + "\n\nx_test.go\n\x1e" + headSHA + "\n\nx.go\n"}
 	addArgv      = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
 	removeArgv   = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}
@@ -346,6 +348,58 @@ func (h hangingClaude) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result
 	return runtime.Result{}, ctx.Err()
 }
 
+// The git calls of the instruction step, as instructionGit finds them in the argv or the sandbox script.
+const (
+	stepMergeBase = "merge-base origin/main "
+	stepList      = " diff-tree -r -z "
+	stepDiff      = " diff-tree -p "
+	stepIndex     = " --git-path "
+	stepReadHead  = " read-tree " + headSHA
+	stepRemove    = " update-index --force-remove "
+	stepAdd       = " update-index --add "
+	stepTree      = "git write-tree"
+	stepClear     = " read-tree -m -u " + headSHA + " " + bareTree
+	stepPlace     = " read-tree -m -u " + bareTree + " " + mergeTree
+	stepRestore   = " read-tree -m -u " + mergeTree + " " + headSHA
+	stepUndo      = " read-tree -m -u " + bareTree + " " + headSHA
+	// bareTree is the head's tree without the changed instruction files, mergeTree the one with the base's.
+	bareTree = "5555555555555555555555555555555555555555"
+)
+
+// instructionGit answers the git calls of the instruction step and passes every other call on. The zero value is a PR
+// without a changed instruction file; fail names the step that exits 128.
+type instructionGit struct {
+	runtime.Runner
+	base, list, diff, fail string
+	steps                  []string
+}
+
+func (g *instructionGit) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
+	call := strings.Join(cmd.Argv, " ") + " " + strings.ReplaceAll(string(cmd.Stdin), "'", "")
+	call = strings.Replace(strings.TrimSpace(call), "-C "+repoDir+" ", "", 1)
+	call = strings.Replace(call, "-C "+worktree+" ", "", 1)
+	tree := bareTree
+	if slices.Contains(g.steps, stepAdd) {
+		tree = mergeTree
+	}
+	for _, s := range []struct{ step, out string }{
+		{stepMergeBase, cmp.Or(g.base, baseSHA+"\n")}, {stepList, g.list}, {stepDiff, g.diff}, {stepIndex, "/git/index\n"},
+		{stepReadHead, ""}, {stepRemove, ""}, {stepAdd, ""}, {stepClear, ""}, {stepPlace, ""},
+		{stepRestore, ""}, {stepUndo, ""}, {stepTree, tree + "\n"},
+	} {
+		if cmd.Argv[0] == headless.Command || slices.Contains(cmd.Argv, "--run") || !strings.Contains(call, s.step) ||
+			s.step == stepTree && !strings.HasSuffix(call, stepTree) {
+			continue
+		}
+		g.steps = append(g.steps, s.step)
+		if g.fail == s.step {
+			return runtime.Result{}, &runtime.ExitError{Argv: cmd.Argv, Code: 128, StderrTail: "fatal: scripted"}
+		}
+		return runtime.Result{Stdout: []byte(s.out)}, nil
+	}
+	return g.Runner.Run(ctx, cmd)
+}
+
 type setup struct {
 	runner runtime.Runner
 	clock  *clock.Manual
@@ -357,7 +411,7 @@ type setup struct {
 }
 
 func newSetup(r runtime.Runner, f *fakeForge) *setup {
-	return &setup{runner: r, clock: clock.NewManual(start), forge: f, events: &fakeEvents{},
+	return &setup{runner: &instructionGit{Runner: r}, clock: clock.NewManual(start), forge: f, events: &fakeEvents{},
 		cfg: review.Config{Skill: reviewSkill, Model: reviewModel, Timeout: reviewTimeout}}
 }
 

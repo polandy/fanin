@@ -13,10 +13,12 @@ const (
 	// WaitBuild is a drain with nothing in flight: the deploy builds and restarts.
 	WaitBuild DeployWait = "build"
 	WaitRetry DeployWait = "retry"
+	// WaitInterval is a merge held back by self_deploy.min_interval.
+	WaitInterval DeployWait = "interval"
 )
 
 // AllDeployWaits lists every DeployWait.
-var AllDeployWaits = []DeployWait{WaitNone, WaitMerge, WaitPostMerge, WaitActivity, WaitSpawn, WaitBuild, WaitRetry}
+var AllDeployWaits = []DeployWait{WaitNone, WaitMerge, WaitPostMerge, WaitActivity, WaitSpawn, WaitBuild, WaitRetry, WaitInterval}
 
 // DeployFailure says why a self-deploy failed (SCENARIOS DP-10, DP-11).
 type DeployFailure string

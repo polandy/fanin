@@ -25,6 +25,9 @@ func (s *Scheduler) heldMerges() map[model.TaskID]mergeJob { return s.held }
 // busyTurns is the live map of each task's worker turn.
 func (s *Scheduler) busyTurns() map[model.TaskID]turnState { return s.busy }
 
+// gatedText is the fingerprint of the PR text the last gate step of task id read (SCENARIOS GH-111).
+func (s *Scheduler) gatedText(id model.TaskID) string { return s.heads.text[id] }
+
 // descReviews is the live map of each task's seen description fingerprint (SCENARIOS OC-30).
 func (s *Scheduler) descReviews() map[model.TaskID]string { return s.descReview }
 
@@ -61,8 +64,9 @@ func (s *Scheduler) isPicking(id model.TaskID) bool {
 // watchedRuns is the live map of the runs the loop watches.
 func (s *Scheduler) watchedRuns() map[model.RunID]*watch { return s.watched }
 
-// catchingUpOn says the task's branch is being caught up with the base before its review (SCENARIOS OC-21).
-func (s *Scheduler) catchingUpOn(id model.TaskID) bool { return s.catchingUp[id] }
+// catchingUpOn says the task's branch is being caught up with the base before its review (SCENARIOS OC-21), or its go
+// is being settled off the loop (SCENARIOS MG-43).
+func (s *Scheduler) catchingUpOn(id model.TaskID) bool { return s.catchingUp[id] || s.asides[id] != 0 }
 
 // cursorOf is the project's last applied store event (SCENARIOS FP-10).
 func (s *Scheduler) cursorOf(project string) int64 { return s.cursors[project] }

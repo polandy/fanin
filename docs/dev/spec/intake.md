@@ -35,10 +35,19 @@ task detail still carries the whole first line, for a cut title with or without 
   model.
 - Opencode (kind named `intake.KindOpencode`) runs only GitHub projects' owner tasks: a Gitea project or an analysis is
   refused (SP-9).
-- `After` tasks must exist in the same project, else `ErrInvalid`.
+- `After` tasks must exist, of any project, else `ErrInvalid` (XP-1, XP-5); an archived one is judged by the
+  state its tombstone keeps. A wait whose `superseded_by` chain ends in an archived canceled task is `ErrInvalid` at
+  every level, because it is never met (XP-7b). An approved plan's tasks still wait only on their own project (XP-6),
+  and `task edit` too.
+- A `@verified` wait that can never be met is `ErrInvalid` naming the plain ID to write instead (XP-7), inside one
+  project too: the target is archived (its check result is no longer kept), does not end with a merge (an analysis,
+  plan or decision), or its project has no `post_merge_hook`. These are refused because such a task would never start.
 - A task text that says it needs another task ("Needs <title> on main", "after <id>"; `model.NamedPredecessors`) and
   names (by ID or whole title of at least two words, never a fragment or a single word) an open task of the project that `After` lacks is `ErrInvalid`, naming the task and `--after` (IN-6). Import
   goes through the same check.
+- `intake.Queue` also refuses a text that names, after such a phrase, the ID of an open task of another configured
+  project that `After` lacks (`<id> (project <p>)`, XP-4). Titles match only within one project. `task edit` does not
+  run this check, because it cannot add such a wait.
 - An explicit `ID` that exists is `ErrExists`, checked before the `after` ids and the findings, so a re-import
   skips it however thin it is; without one the task gets `<project>-<n>` (`Tx.NextTaskID`).
 - A checked task (`Check`) with a thin-task finding is refused unless `AcceptWarnings` is set (IN-26, see below).
@@ -150,7 +159,8 @@ title when the title was the one derived from the old text; an own title stays.
 
 `fanin task import <file> --project P` reads one `model|task` per line. `#` and blank lines are skipped but counted.
 A task's ID is `<project>-<file name without extension>-<line number>`, and each task is `After` the previous one
-(CH-1). Importing a changed file again skips the IDs that exist and adds only the new lines (`intake.Import`
+(CH-1). A line may end in `|after=<entry>` segments, each an entry as of `--after`; they take the place of the wait on
+the previous line (CH-100), so `|after=alpha-batch-3@started` only orders the line behind line 3. Importing a changed file again skips the IDs that exist and adds only the new lines (`intake.Import`
 counts `added` and `skipped`); an edited existing line is not updated. `intake.Import` first dry-runs every line
 (`intake.Lint`, a `after` on an earlier line that is not queued yet left out) and queues none when one is refused;
 the error names each refused line (IN-29). A line
@@ -223,18 +233,31 @@ is lost, and the sender's redelivery starts it again.
 
 ## CLI
 
-`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID[@merged|@verified]]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal] [--check] [--accept-warnings]` prints the new
+`fanin task add --project P (--task TEXT | --analyze TEXT | --plan TEXT) [--model M] [--worker K] [--after ID[@started|@merged|@verified]]... [--allow PATH]... [--branch B [--pr N]] [--priority high|normal] [--check] [--accept-warnings]` prints the new
 ID and, on stderr, each thin-task warning (IN-14). A task with findings is a usage error (exit 2) naming each one;
 `--accept-warnings` queues it (IN-26). `--check` queues nothing: it prints the findings on stderr and `lane: <lane>`
 on stdout, and exits 2 when the add would be refused (IN-27). An `--allow` bracket segment that matches no file tracked in the project's clone (`git ls-files`, local
 hosts only) is refused with the escaped form `\[id\]` (SC-13). `fanin task list [--project P]` lists the open tasks. `fanin task import FILE --project P [--check] [--accept-warnings]` as above.
 `fanin task edit <task> [--task TEXT | --task-file PATH] [--title T] [--model M] [--priority high|normal|low]
-[--after ID[@merged|@verified]]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
+[--after ID[@started|@merged|@verified]]...` sends only the flags given (`--after ""` drops every wait), prints the changed fields and each
 warning; a refusal is exit 1 with the API's message, a missing field to change a usage error.
 
 An `--after` entry (and an `after` string of the API) is a task ID with an optional level: `ID` and `ID@merged` wait
-until the task is done (the plain after); `ID@verified` waits until it is done and its post-merge hook passed. The
+until the task is done (the plain after); `ID@started` waits until it has started once (below); `ID@verified` waits until it is done and its post-merge hook passed. The
 hook counts as passed only when its newest `hook_finished` is newer than the task's newest `merged` event; a
 `hook_failed`, no hook end (a project without `post_merge_hook` included) or a hook still running is not a pass and
-keeps the dependent queued, naming the level in `why`. Another level is `ErrInvalid` (400, CH-64). The level is stored
-in the task's `after_ids` as `ID@verified`, so a wait kept through a release or a supersede keeps its level.
+keeps the dependent queued, naming the level in `why`. Another level is `ErrInvalid` (400, CH-64) naming the entry and
+the three levels (CH-99). The level is stored in the task's `after_ids` as `ID@verified` or `ID@started`, with no column
+of its own, so a wait kept through a release or a supersede keeps its level. A task named twice waits at the strongest
+level: verified, then merged, then started. A stored entry with an unknown level is `ErrCorrupt`: the step of that
+project fails, is logged and starts nothing (CH-101).
+
+**The level `started`** orders two tasks without waiting for a merge (CH-95). The wait is met when the predecessor has
+left the queue for its first run; `queued`, `backlog` and `paused` without a run are not a start. The store drops the
+wait in the transaction that starts the predecessor (`Tx.SetTaskState`) and logs `task_released` by `fanind` on the
+waiting task, so a stored `@started` wait is always an open one: nothing arms it again when the predecessor is queued
+again (CH-97), and hooks, holds, circles and stuck questions see no wait. A wait for the start of a task that
+has started is met at once: `task add` and `task edit` store none. A predecessor canceled before its start follows the rules of the plain after:
+the wait moves to the replacement and keeps its level (`Tx.MoveTaskWait`), or is dropped without one (CH-96). An
+unreadable predecessor fails the transaction and frees nothing. A text that names its predecessor (IN-6) is covered by
+a wait at any level.

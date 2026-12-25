@@ -1,0 +1,26 @@
+[
+ {
+  "number": 886,
+  "state": "closed",
+  "merged_at": "2026-12-23T07:53:48Z",
+  "merge_commit_sha": "8a2225f79c79ae4620bd63ecf70135446b0e2334",
+  "base": {
+   "ref": "main"
+  },
+  "head": {
+   "sha": "5e3d6799a7ecde51cd6549f353a633d857e5ed21"
+  }
+ },
+ {
+  "number": 887,
+  "state": "closed",
+  "merged_at": "2026-12-23T07:53:48Z",
+  "merge_commit_sha": "8a2225f79c79ae4620bd63ecf70135446b0e2334",
+  "base": {
+   "ref": "main"
+  },
+  "head": {
+   "sha": "748f52dfa41a1ce380a690697e89325a2f496ee8"
+  }
+ }
+]

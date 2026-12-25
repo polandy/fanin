@@ -42,18 +42,25 @@ const (
 	ConflictNudges = 1
 )
 
-// finishPR ends or gates a running PR task by its reported result; other tasks are left alone.
+// finishPR ends or gates a running PR task by its reported result and asks about a block reported while it gates;
+// other tasks are left alone.
 func (s *GateControl) finishPR(ctx context.Context, p config.Project, ev model.Event) error {
 	task, err := s.d.Store.Task(ctx, ev.TaskID)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", ev.TaskID, err)
 	}
-	if task.Shape != model.ShapePR || (task.State != model.TaskRunning && task.State != model.TaskNeedsOwner) {
+	if task.Shape != model.ShapePR {
 		return nil
 	}
-	run, err := s.d.Store.Run(ctx, ev.RunID)
-	if err != nil {
-		return fmt.Errorf("sched: read run %s: %w", ev.RunID, err)
+	if task.State == model.TaskGating {
+		return s.blockedReported(ctx, p, task.ID)
+	}
+	if task.State != model.TaskRunning && task.State != model.TaskNeedsOwner {
+		return nil
+	}
+	run, retried, err := s.reportedRun(ctx, p, task, ev)
+	if retried || err != nil {
+		return err
 	}
 	if run.State != model.RunReported || run.Result == nil {
 		return nil
@@ -183,6 +190,9 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	run.Branch = head.HeadBranch
+	if handled, err := s.host.unmovedReport(ctx, p, run, pr, head); handled || err != nil {
+		return err
+	}
 	if s.d.Hygiene != nil && s.d.Gates != nil {
 		return s.host.hygieneHead(ctx, p, run, task, pr, head)
 	}
@@ -193,17 +203,29 @@ func (s *GateControl) headRead(ctx context.Context, p config.Project, run model.
 // the green verdict record of res; files and filesErr are the PR's changed files when needsFiles asked for them.
 func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.Run, task model.Task,
 	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
-	ref := "#" + strconv.Itoa(v.PR)
 	if err := s.host.noteQuality(ctx, run.TaskID, res); err != nil {
 		return err
 	}
-	if res.Verdict == gate.Red && res.Cause == gate.CauseOwner {
-		return s.needsGo(ctx, p, run, v, res)
-	}
-	if res.Verdict == gate.Red {
+	if res.Verdict == gate.Red && res.Cause != gate.CauseOwner {
 		return s.gatedRed(ctx, p, run, v, res, files, filesErr)
 	}
-	if err := s.greenGate(ctx, p, run.TaskID, v.PR, res.Head); err != nil {
+	return s.host.settleGo(ctx, p, run, res, func(ctx context.Context) error {
+		return s.gatedGreen(ctx, p, run, task, v, res, files, filesErr)
+	})
+}
+
+// gatedGreen applies a green final gate answer of a PR task, or a red only the owner releases, once a go given for an
+// earlier head is settled.
+func (s *GateControl) gatedGreen(ctx context.Context, p config.Project, run model.Run, task model.Task,
+	v model.GateVerdict, res gate.Result, files []string, filesErr error) error {
+	ref := "#" + strconv.Itoa(v.PR)
+	if res.Verdict == gate.Red {
+		return s.needsGo(ctx, p, run, v, res)
+	}
+	if asked, err := s.blockedInGate(ctx, p, run.TaskID); asked || err != nil {
+		return err
+	}
+	if err := s.greenGate(ctx, p, run.TaskID, v.PR); err != nil {
 		return err
 	}
 	if asked, err := s.host.mockupGate(ctx, p, task, run, v.PR); asked || err != nil {
@@ -226,15 +248,29 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 		delete(s.filesReads, run.TaskID)
 		auto, note = goRule(p, auto, note, files)
 	}
+	return s.mergeOrReady(ctx, p, run, v, res, auto, note)
+}
+
+// mergeOrReady records the green answer res as v: it starts the merge when auto, else the PR waits for the go; note
+// says why.
+func (s *GateControl) mergeOrReady(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
+	res gate.Result, auto bool, note string) error {
 	if auto {
 		v.Summary = res.String() + " (" + note + ")"
 		if err := s.host.verdict(ctx, p, run, v); err != nil {
 			return err
 		}
+		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.startMerge(ctx, p, run.TaskID, false)
 	}
+	if err := s.dropUngivenGo(ctx, run.TaskID, res.Head); err != nil {
+		return err
+	}
 	v.Summary = res.String() + "; " + note
-	return s.host.ready(ctx, p, run, v)
+	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		s.host.bindAsked(run.TaskID, res.Head)
+		return s.host.ready(ctx, p, run, v)
+	})
 }
 
 // gatedRed applies a red final gate answer res of a PR task: it records the red verdict unless a slot or drain
@@ -242,6 +278,9 @@ func (s *GateControl) gatedPR(ctx context.Context, p config.Project, run model.R
 func (s *GateControl) gatedRed(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	res gate.Result, files []string, filesErr error) error {
 	v.Red = res.Failed
+	if res.Cause == gate.CauseCI {
+		v.Description = s.host.gatedText(run.TaskID)
+	}
 	res.RedKey = s.host.redKey(ctx, p, run, v.PR, res)
 	v.Cause = res.RedKey
 	repeated, parked, err := s.host.repeatRed(ctx, p, run, v.PR, res)
@@ -283,7 +322,7 @@ func (s *GateControl) redPR(ctx context.Context, p config.Project, run model.Run
 		}
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseOwner:
-		s.host.bindReady(run.TaskID, res.Head)
+		s.host.bindAsked(run.TaskID, res.Head)
 		return s.host.blockAnalysis(ctx, p, run, model.StopOther, why)
 	case gate.CauseClash:
 		return s.host.clashRed(ctx, p, cur, pr, res)
@@ -325,8 +364,15 @@ func (s *GateControl) backToWork(ctx context.Context, p config.Project, run mode
 	}
 	now := s.d.Clock.Now()
 	err := s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
+		cur, err := tx.Run(ctx, run.ID)
+		if err != nil {
 			return err
+		}
+		// A run on a head it did not push works on through the gate (GH-105).
+		if cur.State != model.RunWorking {
+			if err := tx.SetRunState(ctx, run.ID, model.RunWorking, detail); err != nil {
+				return err
+			}
 		}
 		task, err := tx.Task(ctx, run.TaskID)
 		if err != nil {

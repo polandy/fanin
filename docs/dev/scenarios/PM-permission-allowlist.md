@@ -38,7 +38,7 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-7**
 - Given: a Claude worker's prompt and settings.
-- Then: the prompt carries the scratch rule (no `rm`/`cd` chains, extract into `mktemp -d`, never `rm -rf`); fanind approves only `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip` (`allowrule.Scratch`), never through `settings.json` (Claude's own matcher lets a `*` span `..`). `rm -rf`, a chain, a `..` path, other arguments or a path outside the scratchpad ask the owner.
+- Then: the prompt carries the scratch rule (no `rm`/`cd` chains, extract into `mktemp -d`, never `rm -rf`); fanind approves only `mktemp -d -p <scratchpad>` and `unzip [-q] -d <scratchpad dir> <file>.zip` (`allowrule.Scratch`), never through `settings.json` (Claude's own matcher lets a `*` span `..`). `rm -rf`, a chain, a `..` path, other arguments or a path outside the scratchpad ask the owner. The scratchpad lies in `/tmp` or in a run's temp directory (SP-39).
 - Source: issue #777. Test: `internal/prompt/worker_test.go`, `internal/allowrule/scratch_test.go`, `internal/permission/service_test.go`, `internal/sched/permissions_test.go`. Mark: CHANGES (new).
 
 **PM-8**

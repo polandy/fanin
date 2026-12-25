@@ -16,7 +16,7 @@ import (
 // headUnreadable reads the head again after a doubling gate.RetryInterval while the error is transient, at most
 // gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-28).
 func (s *GateControl) headUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
-	if deferred, derr := s.host.deferRateLimit(ctx, p, run, ref, err); deferred {
+	if deferred, derr := s.host.deferForge(ctx, p, run, ref, err); deferred {
 		return derr
 	}
 	if forge.Transient(err) || errors.Is(err, errHeadBehind) {
@@ -46,7 +46,8 @@ func (s *GateControl) headAgain(ctx context.Context, p config.Project, run model
 	return err == nil, err
 }
 
-// fireHeadRetry reads the head of a reported PR again; a task or run that moved on only loses the timer.
+// fireHeadRetry reads the head of a reported PR, or of one a working run carries, again; a task or run that moved on
+// only loses the timer.
 func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t store.Timer, task model.Task,
 	runs []model.Run) error {
 	if err := s.host.rearm(ctx, t, time.Time{}, nil); err != nil {
@@ -58,10 +59,28 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 		return nil
 	}
 	run := runs[len(runs)-1]
-	if run.State != model.RunReported || run.Result == nil || run.Result.Kind != model.ResultDonePR {
+	if run.State == model.RunReported && !holdsPR(run) {
+		cur, pr, ok, err := s.retriedPR(ctx, task, runs)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return s.checkHead(ctx, p, cur, pr)
+		}
+	}
+	if s.host.retryCarried(ctx, p, task, runs) {
+		return nil
+	}
+	if took, err := s.weighDeferred(ctx, p, task, run); took || err != nil {
+		return err
+	}
+	if run.State != model.RunReported || !holdsPR(run) {
 		delete(s.headReads, t.TaskID)
 		delete(s.host.hygieneOutages(), t.TaskID)
 		return nil
+	}
+	if took, err := s.host.gateLeftScope(ctx, p, run); took || err != nil {
+		return err
 	}
 	return s.checkHead(ctx, p, run, run.Result.PR)
 }
@@ -69,7 +88,7 @@ func (s *GateControl) fireHeadRetry(ctx context.Context, p config.Project, t sto
 // filesUnreadable re-gates after a doubling gate.RetryInterval while the changed-files read fails transiently, at
 // most gate.MaxReadErrors reads in all; a permanent error or the last failed read asks the owner (SCENARIOS GH-29).
 func (s *GateControl) filesUnreadable(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
-	if deferred, derr := s.host.deferRateLimit(ctx, p, run, ref, err); deferred {
+	if deferred, derr := s.host.deferForge(ctx, p, run, ref, err); deferred {
 		return derr
 	}
 	s.filesReads[run.TaskID]++

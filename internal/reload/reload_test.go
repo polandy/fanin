@@ -338,7 +338,7 @@ func TestReloadAppliedSF12(t *testing.T) {
 	}
 }
 
-// TestReloadRemoteLoopFaninCR16 covers SCENARIOS CR-16: a reload that adds loop: fanin on a remote host is refused.
+// TestReloadRemoteLoopFaninCR16 covers SCENARIOS CR-16: a reload that adds loop: fanin on a remote host without its host keys is refused.
 func TestReloadRemoteLoopFaninCR16(t *testing.T) {
 	remote := map[string]string{
 		"hosts.yaml":         "hosts:\n  host-a:\n    address: host-a.example.com\n",
@@ -351,7 +351,7 @@ func TestReloadRemoteLoopFaninCR16(t *testing.T) {
 		if !errors.Is(err, ErrConfig) || !errors.Is(err, config.ErrInvalid) {
 			t.Fatalf("Reload = %+v, %v; want ErrConfig wrapping ErrInvalid", res, err)
 		}
-		for _, want := range []string{"beta", "/loop", "set loop: bash there until remote hosts are scheduled"} {
+		for _, want := range []string{"beta", "/host", "remote-host-keys"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q lacks %q", err, want)
 			}

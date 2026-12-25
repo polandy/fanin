@@ -23,10 +23,23 @@ type Admission struct {
 	host admissionHost
 	// picking holds the slot of each task whose picker or planner runs.
 	picking map[model.TaskID]reservation
+	// passed holds the tasks the running fill picked and could not start; the fill picks none of them again (OC-72).
+	passed map[model.TaskID]bool
 	// gaps are the reserve gap scans (CH-74).
 	gaps gapState
 	// violated holds the keys of each project's standing invariant violations, noted once (FX-5, FX-6).
 	violated map[string]map[string]bool
+	// endedSlots are the slots of each project's ended tasks, kept while the store commits no write (SQ-52).
+	endedSlots map[string]slotsAt
+	// turn counts the ready tasks fill started; a limit ends a fill early, so projects take a host's slots by turn.
+	turn fillTurn
+}
+
+// fillTurn is how many ready tasks fill started and may start; a zero limit is no limit. first is the task the
+// project offered, which its fill tries before its pick order.
+type fillTurn struct {
+	limit, started int
+	first          model.TaskID
 }
 
 // admissionHost is what Admission calls outside itself: the project view, the quota plan, the spawn's worktree and
@@ -83,13 +96,14 @@ type admissionHost interface {
 	paused(project string) bool
 	projectList() []config.Project
 	slotWaiting() map[model.TaskID]*slotWait
+	startNows(ctx context.Context) (map[model.TaskID]bool, error)
 	stoppedProjects() map[string]bool
 	undrivenFlagged(id model.TaskID) bool
 }
 
 func newAdmission(d *Deps, host admissionHost) Admission {
 	return Admission{d: d, host: host, picking: map[model.TaskID]reservation{},
-		violated: map[string]map[string]bool{}}
+		passed: map[model.TaskID]bool{}, violated: map[string]map[string]bool{}, endedSlots: map[string]slotsAt{}}
 }
 
 // logFor is the scheduler's logger of a project, task and run.

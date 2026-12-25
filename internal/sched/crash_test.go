@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,7 +169,7 @@ func (f *faultState) retryHeld(h *harness) {
 func (h *harness) drain() {
 	h.t.Helper()
 	for h.s.background.Load() != 0 {
-		runtime.Gosched()
+		<-h.ended
 	}
 }
 

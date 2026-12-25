@@ -13,14 +13,16 @@ import (
 )
 
 // capacityOf lists the slots of every host the config names, local first: the sum of max_parallel of the projects
-// placed there. fanind has no reachability probe, so every host is recorded as reachable.
+// that list it, as each host of a project can get all its workers. fanind has no reachability probe, so every host is recorded as reachable.
 func capacityOf(cfg config.Config) []model.HostCapacity {
 	slots := map[string]int{config.HostLocal: 0}
 	for name := range cfg.Hosts {
 		slots[name] = 0
 	}
 	for _, p := range cfg.Projects {
-		slots[p.Host] += p.MaxParallel
+		for _, h := range hostsOf(p) {
+			slots[h] += p.MaxParallel
+		}
 	}
 	hosts := make([]string, 0, len(slots))
 	for h := range slots {

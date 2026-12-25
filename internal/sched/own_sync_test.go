@@ -29,6 +29,8 @@ type laggingSync struct {
 	answers []error
 	// readErr fails the first PR read after an update.
 	readErr error
+	// fresh says the base has not moved yet: every head holds it.
+	fresh bool
 	// stuck leaves the PR on its head for the first stuck updates.
 	stuck int
 }
@@ -37,13 +39,13 @@ func (b *laggingSync) Behind(_ context.Context, _ config.Project, _ int, head st
 	offLoop("BaseSync.Behind")
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if head == b.heads[len(b.heads)-1] {
+	if b.fresh || head == b.heads[len(b.heads)-1] {
 		return 0, nil
 	}
 	return 1, nil
 }
 
-func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) error {
+func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, head string) (string, error) {
 	offLoop("BaseSync.UpdateBranch")
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -63,9 +65,9 @@ func (b *laggingSync) UpdateBranch(_ context.Context, _ config.Project, _ int, h
 		}
 	}
 	if len(b.answers) == 0 {
-		return nil
+		return "", nil
 	}
-	return b.answers[min(n, len(b.answers))-1]
+	return "", b.answers[min(n, len(b.answers))-1]
 }
 
 func (b *laggingSync) updated() []string {
@@ -110,6 +112,7 @@ func fiveSyncs() []string { return []string{"h0", "h1", "h2", "h3", "h4", "h5"} 
 
 // see SCENARIOS MG-37
 func TestOwnSyncLaggingForge(t *testing.T) {
+	parallel(t)
 	t.Run("MG-37_five_updates_the_forge_applies_late_ask_no_owner_and_go_out_once_per_head", func(t *testing.T) {
 		bs := &laggingSync{heads: fiveSyncs(), lag: 3}
 		r := syncRig(t, 3, &mergeOnlyBranches{only: true}, bs)
@@ -164,15 +167,19 @@ func TestOwnSyncLaggingForge(t *testing.T) {
 
 // see SCENARIOS MG-37
 func TestOwnSyncEdges(t *testing.T) {
+	parallel(t)
 	for name, lag := range map[string]int{"still_shows_the_old_head": 3, "shows_the_new_head": 1} {
 		t.Run("MG-37_a_go_while_the_forge_"+name+"_sends_no_second_update_and_counts_nothing", func(t *testing.T) {
-			bs := &laggingSync{heads: []string{"h0", "h1"}, lag: lag}
+			bs := &laggingSync{heads: []string{"h0", "h1"}, lag: lag, fresh: true}
 			cfg := mergeConfig()
 			cfg.Projects[0].Merge.Policy, cfg.Projects[0].Merge.MovedRounds = config.MergePolicyGo, 1
 			r := prRig(t, cfg, headed(greenPR(), "h0"))
 			bs.f, r.branches, r.baseSync = r.f, &mergeOnlyBranches{only: true}, bs
 			r.start()
 			r.readyPR()
+			bs.mu.Lock()
+			bs.fresh = false
+			bs.mu.Unlock()
 			r.goMerge("a1")
 			r.until(func() bool { return len(bs.updated()) == 1 })
 			r.noBackground()
@@ -274,6 +281,7 @@ func (r *mergeRig) untilHead(head string) {
 
 // see SCENARIOS CH-77
 func TestGivenUpMergeFreesItsLane(t *testing.T) {
+	parallel(t)
 	t.Run("CH-77_a_merge_given_up_on_a_green_head_starts_the_next_task_of_the_lane", func(t *testing.T) {
 		cfg := mergeConfig()
 		p := &cfg.Projects[0]
@@ -303,6 +311,7 @@ func TestGivenUpMergeFreesItsLane(t *testing.T) {
 
 // see SCENARIOS CH-77
 func TestMergeGivenUpAttr(t *testing.T) {
+	parallel(t)
 	refused := fmt.Errorf("%w: merge conflict", forge.ErrNotMergeable)
 	for name, rig := range map[string]func(t *testing.T) *mergeRig{
 		"a_failed_merge": func(t *testing.T) *mergeRig {

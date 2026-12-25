@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
@@ -149,6 +150,7 @@ func (s *Scheduler) verify(ctx context.Context, p config.Project, run model.Run,
 func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model.Run, pr int, out VerifyOutcome) error {
 	delete(s.verifyFails, run.TaskID)
 	delete(s.verifyWaits, run.TaskID)
+	delete(s.agentDown, run.TaskID)
 	s.verified[run.TaskID] = out.Head
 	s.verifyOut[run.TaskID] = out
 	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, VerifyPosted, "pr", pr, "head", out.Head,
@@ -165,8 +167,19 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if !forgeOutage(cause) {
+		delete(s.agentDown, run.TaskID)
+	}
 	if verifyNoResult(cause) {
 		return s.verifyDeferred(ctx, p, run, pr, head, cause)
+	}
+	if deferred, err := s.deferForge(ctx, p, run, "#"+strconv.Itoa(pr), cause); err != nil || deferred {
+		delete(s.verifyWaits, run.TaskID)
+		return err
+	}
+	if forgeOutage(cause) {
+		delete(s.verifyWaits, run.TaskID)
+		return s.verifyOutage(ctx, p, run, head, cause)
 	}
 	if limited, err := s.quotaAgent(ctx, p, run, cause); err != nil || limited {
 		return err
@@ -280,8 +293,15 @@ func (s *Scheduler) skillBroken(ctx context.Context, p config.Project, run model
 	})
 }
 
-// verifyHint is the nudge text of a failed verify: the gate's reason, the findings of the run and where its evidence is.
-func (s *Scheduler) verifyHint(id model.TaskID, res gate.Result, why string) string {
+// Where a verify nudge says the evidence is: beside the worker, or on the control host for a worker on another host.
+const (
+	verifyEvidenceHere    = "; evidence: "
+	verifyEvidenceControl = "; evidence on the control host: "
+)
+
+// verifyHint is the nudge text of a failed verify: the gate's reason, the findings of the run and where its evidence
+// is. The verify run of p's task ran on the control host, so a worker elsewhere is told that the path is there (VF-61).
+func (s *Scheduler) verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string {
 	out, ok := s.verifyOut[id]
 	if !ok || out.Head != res.Head {
 		return why
@@ -290,8 +310,11 @@ func (s *Scheduler) verifyHint(id model.TaskID, res gate.Result, why string) str
 	if len(out.Reasons) > 0 {
 		hint += "; findings: " + strings.Join(out.Reasons, "; ")
 	}
-	if out.Evidence != "" {
-		hint += "; evidence: " + out.Evidence
+	if out.Evidence == "" {
+		return hint
 	}
-	return hint
+	if isRemote(p) {
+		return hint + verifyEvidenceControl + out.Evidence
+	}
+	return hint + verifyEvidenceHere + out.Evidence
 }
