@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -176,8 +177,8 @@ type BrokenOrder struct {
 // FileList is the files of the commit on one line, cut like the prompt's list.
 func (b BrokenOrder) FileList() string { return fileList(b.Files) }
 
-// PushOrder computes the test-first order of req.Head above base in req.Dir as a review of that head would, before
-// any PR exists (SCENARIOS GD-13); nil is an order that is not broken or a change of skipPaths only, which gets no
+// PushOrder computes the test-first order of req.Head above base in req.Dir as a review of that head would, less the
+// exemptions of withoutExempt, before any PR exists (SCENARIOS GD-13); nil is an order that is not broken or a change of skipPaths only, which gets no
 // review.
 func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base string, skipPaths []string) (*BrokenOrder,
 	error) {
@@ -195,9 +196,6 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 	commits, err = r.withoutExempt(ctx, req, base, commits)
 	if err != nil {
 		return nil, err
-	}
-	if commits == nil {
-		return nil, nil
 	}
 	if verdict, _ := orderVerdict(commits); verdict != orderBroken {
 		return nil, nil
@@ -217,18 +215,19 @@ func PushOrder(ctx context.Context, runner runtime.Runner, req Request, base str
 
 // Exemptions of the push order (SCENARIOS GD-16), as in docs/dev/guidelines.md.
 const (
-	exemptDeps      = "chore(deps)"
-	exemptCI        = "ci"
-	fieldSep        = "\x1f"
-	trailerNone     = "none ("
-	trailerNoneStop = ")"
+	exemptDeps = "chore(deps)"
+	exemptCI   = "ci"
+	fieldSep   = "\x1f"
 )
 
+// testFirstNone matches the waiver line of a commit message, as scripts/check-test-first.sh does.
+var testFirstNone = regexp.MustCompile(`(?m)^Test-First: none \([^)]+\)[ \t\r]*$`)
+
 // withoutExempt drops the commits the guidelines exempt from test-first: dependency bumps and CI commits without Go
-// files. nil is a branch with a `Test-First: none (<reason>)` trailer, which is exempt as a whole.
+// files; nil is the result for a branch with a `Test-First: none (<reason>)` line in a message, exempt as a whole.
 func (r *Reviewer) withoutExempt(ctx context.Context, req Request, base string, commits []commit) ([]commit, error) {
 	out, err := r.gitOut(ctx, req.Dir, "log", "--reverse", "--first-parent", "--no-merges",
-		"--format="+commitMark+"%H"+fieldSep+"%s"+fieldSep+"%(trailers:key=Test-First,valueonly,unfold)",
+		"--format="+commitMark+"%H"+fieldSep+"%s"+fieldSep+"%b",
 		remote+"/"+base+".."+req.Head)
 	if err != nil {
 		return nil, fmt.Errorf("review: the commit messages of %s for the push order: %w", short(req.Head), err)
@@ -239,8 +238,7 @@ func (r *Reviewer) withoutExempt(ctx context.Context, req Request, base string, 
 		if len(f) < 3 {
 			continue
 		}
-		if t := strings.TrimSpace(f[2]); strings.HasPrefix(t, trailerNone) && strings.HasSuffix(t, trailerNoneStop) &&
-			len(t) > len(trailerNone)+len(trailerNoneStop) {
+		if testFirstNone.MatchString(f[2]) {
 			return nil, nil
 		}
 		subjects[strings.TrimSpace(f[0])] = f[1]

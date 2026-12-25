@@ -1373,7 +1373,10 @@ get the scope question or widen with `fanin task scope --add`, which takes effec
 In a project on a GitHub forge the hook also checks the test-first order of the whole branch before a `git push` of
 the task branch. It denies the push when the first commit that changes source has no test-only commit before it, also
 when that commit was pushed earlier; the denial names the commit and its files. The worker puts the failing tests in a
-commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. An
+commit of their own before it and pushes the rewritten branch with `git push --force-with-lease origin <branch>`. A
+pure refactor that no test can precede puts a line `Test-First: none (<reason>)` in a commit message and is let
+through as a whole; `chore(deps)` commits and `ci` commits that change no Go file are left out of the order. The denial
+names these ways out. An
 order that cannot be computed (an unreadable history, an invalid `review_skip_paths` pattern, a forge missing from
 `forges.yaml`) denies the push too and names the cause: fix that and push again. Docs-only and tests-only branches,
 changes of `review_skip_paths` only, and pushes of other branches, tags or deletions are not held up. `fanin_push`

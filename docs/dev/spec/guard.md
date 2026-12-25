@@ -1,6 +1,6 @@
 # Push guard
 
-The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-15) answers a Bash command before it runs; the rules
+The PreToolUse guard hook (`internal/guard`, SCENARIOS GD-1 to GD-16) answers a Bash command before it runs; the rules
 that reach the verify tier live in `internal/verify`. See [worker-contract](worker-contract.md) for the hook wiring.
 
 ## Scope check before a push (GD-10)
@@ -44,7 +44,7 @@ counts, so a push that only adds commits to a broken, already pushed history is 
       git push --force-with-lease origin <branch>
 
 - Exempt, as in `docs/dev/guidelines.md` and `scripts/check-test-first.sh` (GD-16): a commit with a
-  `Test-First: none (<reason>)` trailer exempts the whole branch (the reason is required); `chore(deps)` commits and
+  `Test-First: none (<reason>)` line in any message of the branch (the reason has no `)`, as in the script) exempts the whole branch (the reason is required); `chore(deps)` commits and
   `ci` commits that change no Go file are left out of the order. A push stays denied when other source still has no
   test before it. The denial names these ways out. An owner waiver is still no exemption here.
 - No order needed: docs only, tests only, a merge from the base, and a branch without commits above its base (it

@@ -889,7 +889,7 @@ func (r orderRig) logKey() string {
 
 func (r orderRig) msgsKey() string {
 	return "-C " + r.tree + " log --reverse --first-parent --no-merges " +
-		"--format=\x1e%H\x1f%s\x1f%(trailers:key=Test-First,valueonly,unfold) origin/main.." + orderHead
+		"--format=\x1e%H\x1f%s\x1f%b origin/main.." + orderHead
 }
 
 func (r orderRig) filesKey() string {
@@ -1001,7 +1001,7 @@ func TestPushOrderNotNeeded(t *testing.T) {
 	})
 	t.Run("GD-16_a_test_first_trailer_lets_the_push_through", func(t *testing.T) {
 		r := newOrderRig(t, broken)
-		r.git.out[r.msgsKey()] = "\x1e" + sourceSHA + "\x1frefactor: x\x1fnone (pure refactor)\n"
+		r.git.out[r.msgsKey()] = "\x1e" + sourceSHA + "\x1frefactor: x\x1fWhy.\n\nTest-First: none (pure refactor)\n"
 		r.wantPassed(t, r.command(t, pushOwn), true)
 	})
 	t.Run("GD-14_a_project_whose_review_reports_no_order_is_not_checked", func(t *testing.T) {

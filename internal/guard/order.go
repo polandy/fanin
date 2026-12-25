@@ -13,8 +13,8 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
-// checkOrder denies a push of the task branch whose test-first order the review would report as broken, and one whose
-// order cannot be computed (SCENARIOS GD-13 to GD-15).
+// checkOrder denies a push of the task branch whose test-first order is broken after the exemptions, and one whose
+// order cannot be computed (SCENARIOS GD-13 to GD-16).
 func (s *Service) checkOrder(ctx context.Context, p config.Project, task model.Task, run model.RunID, tree string,
 	pushes []gitCall, log *slog.Logger) (faninmcp.HookAnswer, bool) {
 	refuse := func(err error) (faninmcp.HookAnswer, bool) {
