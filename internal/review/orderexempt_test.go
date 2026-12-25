@@ -370,6 +370,8 @@ func TestOrderExemptRenameOC75(t *testing.T) {
 		{"source_to_an_os_suffix", wFile, "internal/x/w_plan9.go"},
 		{"source_to_an_arch_suffix", wFile, "internal/x/w_arm64.go"},
 		{"source_to_another_os", "internal/x/w_linux.go", "internal/x/w_darwin.go"},
+		{"source_to_an_os_suffix_before_a_dot", wFile, "internal/x/w_plan9.old.go"},
+		{"test_to_an_os_suffix_before_a_dot", testFile, "internal/x/x_plan9.v2_test.go"},
 	} {
 		t.Run("OC-75_a_rename_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
 			diff := moveDiff(movedA, yAfter) + pureRename(tt.from, tt.to)
