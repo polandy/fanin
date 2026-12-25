@@ -77,6 +77,7 @@ func (h *harness) renamed(table string) (restore func()) {
 }
 
 func TestUnreadableStoreOnTheLoop(t *testing.T) {
+	parallel(t)
 	const eventsQuery = "FROM events e WHERE e.seq IN ("
 	for _, c := range []struct {
 		name, match string
@@ -191,6 +192,7 @@ func TestUnreadableStoreOnTheLoop(t *testing.T) {
 }
 
 func TestTimerOfAnEndedTask(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_a_timer_of_a_task_without_a_live_run_is_only_disarmed_and_a_gone_one_is_left_alone", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -211,6 +213,7 @@ func TestTimerOfAnEndedTask(t *testing.T) {
 }
 
 func TestLateResults(t *testing.T) {
+	parallel(t)
 	t.Run("OA-8_a_pick_that_returns_after_its_task_left_the_queue_spawns_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -284,6 +287,7 @@ func TestLateResults(t *testing.T) {
 }
 
 func TestUnreadableBeforeASpawn(t *testing.T) {
+	parallel(t)
 	t.Run("MG-8_an_unreadable_holds_table_fails_arming_the_ci_holds", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
@@ -353,6 +357,7 @@ func TestUnreadableBeforeASpawn(t *testing.T) {
 }
 
 func TestGateLeaseEnds(t *testing.T) {
+	parallel(t)
 	t.Run("WD-9_a_gate_read_whose_lease_cannot_end_is_a_failed_step_and_records_nothing", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.unchecked.Store(true)

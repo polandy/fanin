@@ -85,6 +85,7 @@ func decisionPark(t *testing.T) (*mergeRig, *fakeReviewer, model.Run) {
 
 // see SCENARIOS OC-50
 func TestBlockerOwnerAccept(t *testing.T) {
+	parallel(t)
 	t.Run("OC-50_an_accept_whose_review_status_cannot_be_posted_goes_to_the_owner_with_the_error", func(t *testing.T) {
 		r, rv, _ := decisionPark(t)
 		rv.mu.Lock()

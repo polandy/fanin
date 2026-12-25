@@ -97,6 +97,7 @@ func (r *mergeRig) mergeFix(fix model.TaskID, pr int) {
 }
 
 func TestVerifyRedWaitsForItsFix(t *testing.T) {
+	parallel(t)
 	t.Run("BR-15_a_second_report_with_a_queued_fix_task_parks_behind_it_without_a_question", func(t *testing.T) {
 		r := verifyRedRig(t)
 		run := r.startPR("a1", "")
@@ -228,6 +229,7 @@ func TestVerifyRedWaitsForItsFix(t *testing.T) {
 
 // see SCENARIOS BR-17
 func TestFixWaitNeverBlocksItsFix(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name   string
 		serial bool
@@ -296,6 +298,7 @@ func (r *mergeRig) suspect(task model.TaskID, test string, fix model.TaskID) {
 }
 
 func TestVerifyRedWaitCycleAsks(t *testing.T) {
+	parallel(t)
 	const names = "make " + suspectPath + " deterministic"
 	for _, tc := range []struct {
 		name string
@@ -384,6 +387,7 @@ func repeatRed(t *testing.T, log string, fixes ...laneFix) *mergeRig {
 }
 
 func TestBreakerWaitsForTheFix(t *testing.T) {
+	parallel(t)
 	for _, tc := range []struct {
 		name  string
 		log   string
@@ -492,6 +496,7 @@ func TestBreakerWaitsForTheFix(t *testing.T) {
 }
 
 func TestFixWaitUnreadableStore(t *testing.T) {
+	parallel(t)
 	const tasksQuery = "FROM tasks WHERE project"
 	for _, tc := range []struct {
 		name, match string
@@ -532,6 +537,7 @@ func TestFixWaitUnreadableStore(t *testing.T) {
 }
 
 func TestLiveSuspectFixUnreadableStore(t *testing.T) {
+	parallel(t)
 	for name, match := range map[string]string{"suspect_tests": "FROM suspect_tests", "project_tasks": "FROM tasks WHERE project"} {
 		t.Run("BR-15_unreadable_"+name+"_are_an_error_not_a_missing_fix_task", func(t *testing.T) {
 			h, q := queryFaulted(t, testConfig())
@@ -552,6 +558,7 @@ func TestLiveSuspectFixUnreadableStore(t *testing.T) {
 
 // see SCENARIOS BR-17
 func TestJoinFixLane(t *testing.T) {
+	parallel(t)
 	t.Run("BR-17_every_unfinished_task_of_the_chain_joins_once_with_predecessors_first", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.addTask(ownerTask("c1"))

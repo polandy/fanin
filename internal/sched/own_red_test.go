@@ -133,6 +133,7 @@ func (r *mergeRig) checkSentBack(run model.Run) {
 }
 
 func TestOwnRedSentBack(t *testing.T) {
+	parallel(t)
 	t.Run("BR-18_an_own_red_in_scope_sends_the_worker_back", func(t *testing.T) {
 		r, run := ownRedRig(t, ownRed())
 		r.report(run, ownRed().res)
@@ -173,6 +174,7 @@ func TestOwnRedSentBack(t *testing.T) {
 }
 
 func TestOwnRedGoesTheOldWay(t *testing.T) {
+	parallel(t)
 	tests := []struct {
 		name string
 		edit func(*ownRedCase)
@@ -224,6 +226,7 @@ func (r *mergeRig) checkOldWay(run model.Run) {
 }
 
 func TestOwnRedExpectedStatusIsNotPending(t *testing.T) {
+	parallel(t)
 	t.Run("BR-18_a_required_status_nobody_posted_is_not_pending", func(t *testing.T) {
 		c := ownRed()
 		c.head = append(c.head, forge.Check{Name: "fanin/review", State: forge.CheckPending, Expected: true})
@@ -234,6 +237,7 @@ func TestOwnRedExpectedStatusIsNotPending(t *testing.T) {
 }
 
 func TestOwnRedUnreadable(t *testing.T) {
+	parallel(t)
 	down := errors.New("git down")
 	tests := []struct {
 		name string
@@ -272,14 +276,7 @@ func TestOwnRedUnreadable(t *testing.T) {
 
 // awaitRead drives the loop until a held ChecksOn was entered.
 func (r *mergeRig) awaitRead(f *baseCheckLog) {
-	r.untilOff(func() bool {
-		select {
-		case <-f.entered:
-			return true
-		default:
-			return false
-		}
-	})
+	r.await(f.entered)
 }
 
 // release lets a held ChecksOn answer; a second call does nothing.
@@ -292,6 +289,7 @@ func release(f *baseCheckLog) {
 }
 
 func TestOwnRedMovedOn(t *testing.T) {
+	parallel(t)
 	held := func(t *testing.T) (*mergeRig, model.Run, *baseCheckLog) {
 		t.Helper()
 		r, run := ownRedRig(t, ownRed())

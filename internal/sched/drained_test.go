@@ -10,6 +10,7 @@ import (
 
 // see SCENARIOS SQ-50
 func TestDrainedPastEventBudget(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-50_drained_outlasts_background_work_past_the_event_budget", func(t *testing.T) {
 		r := prRig(t, mergeConfig())
 		r.start()
@@ -36,6 +37,7 @@ func TestDrainedPastEventBudget(t *testing.T) {
 
 // see SCENARIOS SQ-22
 func TestMarkerPastEventBudget(t *testing.T) {
+	parallel(t)
 	t.Run("SQ-22_a_dropped_marker_fails_the_test", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		for range model.ObservationEventLimit {

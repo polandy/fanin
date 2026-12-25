@@ -54,6 +54,7 @@ func (h *harness) events(id model.TaskID, typ model.EventType) []string {
 }
 
 func TestDispatch(t *testing.T) {
+	parallel(t)
 	t.Run("PK-3_picker_nothing_ends_idle_and_starts_no_worker", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.pk.res = pick.Result{Idle: true, Reason: textNoTodo}
@@ -349,6 +350,7 @@ func TestPromptName(t *testing.T) {
 }
 
 func TestDispatchStops(t *testing.T) {
+	parallel(t)
 	t.Run("LN-3_pause_is_consumed_before_the_next_worker_until_resume", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.tx(func(ctx context.Context, tx *store.Tx) error {

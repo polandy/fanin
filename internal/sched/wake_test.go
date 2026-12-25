@@ -41,6 +41,7 @@ func (c *jumpClock) Armed() time.Time {
 
 // see SCENARIOS WD-8
 func TestLoopWake(t *testing.T) {
+	parallel(t)
 	t.Run("WD-8_the_pass_runs_when_the_clock_moves_while_the_loop_arms_its_wake", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		clk := &jumpClock{Manual: h.clk}

@@ -46,6 +46,7 @@ func (r *mergeRig) gateLimited() {
 
 // see SCENARIOS GH-94, GH-95
 func TestGateRateLimitHold(t *testing.T) {
+	parallel(t)
 	t.Run("GH-94_a_rate_limited_gate_read_keeps_the_task_gating_and_reads_again_after_the_reset", func(t *testing.T) {
 		r := prRig(t, rateConfig(3))
 		limitedGate(r)
@@ -128,6 +129,7 @@ func TestGateRateLimitHold(t *testing.T) {
 
 // see SCENARIOS GH-95
 func TestRateHoldPerForgeAccount(t *testing.T) {
+	parallel(t)
 	t.Run("GH-95_a_limit_on_one_forge_account_holds_no_task_of_another", func(t *testing.T) {
 		h := newHarness(t, mergeConfig())
 		h.seedOpenPR("a1", model.TaskGating)
