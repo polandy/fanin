@@ -45,6 +45,7 @@ func registerWhy(r *Registry) {
 				if view != nil && why.Code == WhyGate && in.GateHead == "" {
 					out.Sentence = view.Sentence
 				}
+				out.Sentence = nameFailures(out.Sentence, in.Timers)
 				WriteJSON(w, http.StatusOK, out)
 			}
 		})
@@ -245,7 +246,7 @@ func (s *Server) leasesOf(ctx context.Context, id model.TaskID) ([]LeaseInFlight
 	return out, nil
 }
 
-// timersOf returns the armed timers of task id, by due time.
+// timersOf returns the armed timers of task id, by due time, each with the failure it is tried again for.
 func (s *Server) timersOf(ctx context.Context, id model.TaskID) ([]ArmedTimer, error) {
 	timers, err := s.Source().ArmedTimers(ctx)
 	if err != nil {
@@ -254,7 +255,21 @@ func (s *Server) timersOf(ctx context.Context, id model.TaskID) ([]ArmedTimer, e
 	var out []ArmedTimer
 	for _, tm := range timers {
 		if tm.TaskID == id {
-			out = append(out, ArmedTimer{Kind: tm.Kind, DueAt: tm.DueAt, CreatedAt: tm.CreatedAt})
+			out = append(out, ArmedTimer{ID: tm.ID, Kind: tm.Kind, DueAt: tm.DueAt, CreatedAt: tm.CreatedAt})
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	failed, err := s.Source().TaskEventsOfType(ctx, id, model.EventTimerFailed)
+	if err != nil {
+		return nil, fmt.Errorf("read the failed timers: %w", err)
+	}
+	for i := range out {
+		for _, ev := range failed {
+			if ev.Attrs[model.AttrTimerID] == out[i].ID {
+				out[i].Failure = ev.Detail
+			}
 		}
 	}
 	return out, nil

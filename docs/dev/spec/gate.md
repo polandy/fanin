@@ -242,6 +242,44 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
+### Renumbered series files (SCENARIOS CH-106 to CH-109)
+
+In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
+take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
+`0027-` to `0028-`). `scope.Resolve` (`scope.Renumbered`) takes the new path as in scope, rule `renumbered series
+file, series <pattern>, reserved number <n>`, under a strict rule:
+
+- **A. Only the number differs.** The old path is an entry of the task's `allowed_paths` written out in full; a glob or a
+  directory entry does not count, not even for a file whose name equals the entry (`0027_[ab].sql`, `0027_*.sql`,
+  `0027_{a,b}.sql`). An entry is written out in full when no character of it is pattern syntax to the glob matcher
+  (`path.Match` and the brace expansion), asked of the matcher itself, not of a hand-kept list. The new path has the
+  same directory, the same prefix, the same suffix (slug and complete extension) and the same zero padding. The number
+  counts only in the file name, never in a directory name, and only as a whole run of digits: letters in the number, or
+  a series pattern that takes a part of it, are out. The new path is a git rename target (git's default similarity)
+  whose source is the old path, or an added file.
+- **B. The old file is gone.** The diff against the merge base deletes the old path or names it as the rename source, so
+  the file existed in the merge base; a file that never existed there proves nothing, and a planned number that was never
+  created stays outside. The old path must also be absent from the tree of the judged head commit (`git ls-tree
+  <head> -- <path>`; a head that cannot be read is an error, never gone; a reader without that lookup takes nothing).
+  A file renamed to another name is the source of that name only, never of an added file. One old file gives exactly
+  one new file, counted over all series (two `clash_series` patterns that read two numbers of one file name give two
+  targets), and exactly one removed file in exactly one series fits it; with several, all stay outside.
+- **C. No protected path.** Neither path is `scope.Protected` (guard paths, workflow and CI directories, verify
+  scripts, lint and scope config, secret-like files).
+- **D. No shared path.** A target in `scope_shared_paths` is judged by the shared-path rule only.
+- The number is one the task holds in that series (`store.Reservations`).
+
+Anything else, and anything unclear, is outside the scope and judged as before. The reservations and the head tree are read only for a candidate;
+an unreadable answer is an error, never a verdict (CH-109). Without `reserve_numbers` the rule is off. The readers
+agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
+the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
+missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with
+`--no-renames`, so they list the changes with `git diff -M --name-status` and look the old path up in the `HEAD` tree
+with `git ls-tree`), and the widening path after a red `fanin/scope`, which drops exactly the files
+the posted verdict took as renumbered (`scope.RenumberedPaths`), so no widening event or question names them. The
+blocked-report path has no verdict and keeps every file outside. The scheduler records the file in its one
+implied-files decision by fanind, which names the series and the number.
+
 ### Shared paths (SCENARIOS SC-34 to SC-36)
 
 Ratchet files that every task adding a scenario test edits (`scripts/scenario-open.txt`, `quality/baseline.json`)
@@ -553,6 +591,31 @@ ran is gated again, so a result for an older head never stands. `fanin doctor` r
 fanin never merges a head that lacks the current base: it updates the branch and gates the new head again (CI and a
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
+
+## The failed log of a red (SCENARIOS GH-114)
+
+The scheduler reads the failed CI log of a final CI red once per verdict, in the background job that read the gate
+(`finalReads`) or re-gated under the merge lock (`withRedLog`, after the lock is released), before the verdict is
+posted to the loop. The digest is kept per task in `ciLogs` until the next final verdict, a failed read as
+`digest.Unreadable`, and is not read again in between:
+
+- On the loop `ciDigest` only looks the digest up. A gate red whose digest is missing fails the step with
+  `ErrLogNotRead`, never a verdict without it, and the reconciler reads the gate again.
+- Off the loop `readCIDigest` (fix nudge, handover, flaky triage) uses the kept digest and reads the log only when there
+  is none, as for a red with a conflict as its first cause, or after a restart.
+- After a restart the digest is gone. The question of a second `done_pr` on the red head then waits for a background
+  read (`withCIDigest`), and a resumed task stays queued until the read is back (`continuation`).
+- A red an earlier run already got on that head (GH-32) also needs the base: `readGateLogs` reads the base checks and,
+  when the base is red on the same checks, its failed log, so `repeatRed` and `setCIHold` read nothing.
+- A gate read may end while a triage or a main check of the red before it still runs. When its verdict renewed the
+  record and no digest is there yet, the late answer is dropped and the gate is read again (`overtaken`).
+- The main check of the failing tests (`MainTests.TestsOnMain`) takes all tests of the digest in one call, and its
+  answer is kept with the digest.
+
+While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
+and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
+turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
+newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
 
 ## A red head stays red (SCENARIOS GH-83)
 

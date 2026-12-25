@@ -28,13 +28,14 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	now := s.d.Clock.Now()
+	if s.logs.holds(t.TaskID, v.since, now, leaseTerm(p, model.LeaseGate)) {
+		s.budgets.held(t.TaskID, now)
+		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
+	}
 	if v.hold != "" {
 		s.d.Stats.BudgetHeld(v.hold)
 		if v.hold != model.BudgetHeldDrain {
-			if s.budgets.heldAt == nil {
-				s.budgets.heldAt = map[model.TaskID]time.Time{}
-			}
-			s.budgets.heldAt[t.TaskID] = now
+			s.budgets.held(t.TaskID, now)
 		}
 		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
 	}

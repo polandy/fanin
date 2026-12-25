@@ -117,6 +117,7 @@ func TestTestHelperPackageOC70(t *testing.T) {
 			if !tt.pass {
 				// A broken order reads the diff of the first source file, the log's first file.
 				rr.Expect(showArgv(helperSHA, strings.Split(tt.log.Stdout, "\n")[2]), found)
+				rr.Expect(trailerArgv, testutil.Reply{})
 			}
 			_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
 			if err != nil {

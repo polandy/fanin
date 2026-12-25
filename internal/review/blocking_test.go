@@ -152,7 +152,8 @@ func TestBlockingKindOC73(t *testing.T) {
 func TestMinorSectionsOC73(t *testing.T) {
 	t.Run("OC-73_a_broken_commit_order_is_minor", func(t *testing.T) {
 		sha := strings.Repeat("1", 16)
-		p := orderPrompt(t, logOf([]string{srcFile}), packagesArgv(sha, "internal/x/"), showArgv(sha, srcFile))
+		p := orderPrompt(t, logOf([]string{srcFile}), packagesArgv(sha, "internal/x/"), showArgv(sha, srcFile),
+			trailerArgv)
 		wantMinor(t, p, isBroken)
 	})
 	t.Run("OC-73_a_feature_map_gap_is_minor", func(t *testing.T) {
