@@ -845,7 +845,8 @@ automatically: it becomes an owner question of kind `permission` that shows the 
 waits. Answer `Allow` to approve it once; any other answer denies it and tells the worker. Allow nothing you have not read.
 Without your answer within 2 minutes of the question, fanin closes it as `denied by rule` and denies the prompt,
 telling the worker which form to use instead (a single `rm` or `mv`, the Write or Edit tool, or go on without it and
-note it in the PR); the time never approves, and the deadline holds across a fanind restart.
+note it in the PR); the task then runs on, the time never approves, and the deadline holds across a fanind restart.
+The owner paths are read from the base branch; while that list cannot be read, no `rm` or `mv` is approved this way.
 The question also closes by itself when the run ends. Commands with `;`, `&`, `|`, redirects, substitution or a newline
 and paths with `..` never match a pattern, so they are always asked. To stop asking about a routine command, add
 an entry to the project's `permissions.allow`; see [configuration](configuration.md#projectsnameyaml).

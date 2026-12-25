@@ -53,12 +53,12 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 
 **PM-10**
 - Given: a permission prompt that no rule decides and no owner answers within `permission.PromptTimeout` (2 minutes).
-- Then: fanind closes the question as fanin's answer (`denied by rule`, the tool and command word, redacted) and denies the prompt with a reason that names the rule, says nobody is asked further and names the form to use (Write or Edit, a single `rm` or `mv`, or go on without it and note it in the PR). An owner answer before the deadline wins; one at the deadline is refused. The deadline never allows.
+- Then: fanind closes the question as fanin's answer (`denied by rule`, the tool and command word, redacted) and denies the prompt with a reason that names the rule, says nobody is asked further and names the form to use (Write or Edit, a single `rm` or `mv`, or go on without it and note it in the PR). The task goes from `needs_owner` back to `running`, unless another question of it is open. An owner answer before the deadline wins; one at the deadline is refused. The deadline never allows.
 - Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
 
 **PM-11**
 - Given: fanind restarts while a permission question is open.
-- Then: the deadline stays the stored asked-at time plus the timeout: a question past it is denied on start-up, one before it once it passes, and the hook's retry waits on the same question.
+- Then: the deadline stays the stored asked-at time plus the timeout: a question past it is denied on start-up, one before it once it passes, and the hook's retry waits on the same question; either way the task runs on. A retry of a call already denied by rule in the run is denied at once, with no new question.
 - Source: owner. Test: `internal/permission/deadline_test.go`. Mark: CHANGES (new).
 
 **PM-12**
@@ -67,9 +67,9 @@ A project's `permissions.allow` goes into the run's settings; a prompt it does n
 - Source: owner. Test: `internal/allowrule/move_test.go`, `internal/permission/deadline_test.go`, `pkg/faninmcp/hook_test.go`. Mark: CHANGES (new).
 
 **PM-13**
-- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets, or any other option or argument count.
+- Given: such a command with a shell operator, newline, redirection, substitution, variable, glob, brace, `~`, quote, backslash, a tab or doubled space, a `.`, `..`, `//` or trailing `/` segment, the worktree or temp root itself, a path at or below `.git`, a path a guard or owner glob meets, or any other option or argument count; or any form while the owner-path list cannot be read from the base branch.
 - Then: the form does not allow it, so it goes the way of PM-10. A fuzz test holds that no allowed command contains a shell metacharacter.
-- Source: owner. Test: `internal/allowrule/move_test.go`. Mark: CHANGES (new).
+- Source: owner. Test: `internal/allowrule/move_test.go`, `cmd/fanind/permission_test.go`. Mark: CHANGES (new).
 
 **PM-14**
 - Given: such a command whose path's parent directory resolves, on the worker's host, outside the two directories, cannot be resolved, or whose host does not answer; or an `mv` target that is a symlink to a directory outside.

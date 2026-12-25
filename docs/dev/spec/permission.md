@@ -31,16 +31,19 @@ relayed as the worker's own question (PM-9). Every other prompt:
    the hook answers nothing and the worker's own dialog decides.
 4. The wait ends at the question's stored asked-at time plus `permission.PromptTimeout` (2 minutes, on the injected
    clock; PM-10). Then fanin closes the question itself (answered by `fanin`, answer `denied by rule: <Tool> <first
-   word>`, the word redacted with `forge.Redact`, never the full command) and denies the prompt. An owner answer
-   before the deadline wins; at the deadline the question is closed, so a later answer is refused. The deadline never
-   allows. The reason names the rule, says nobody is asked further and names the form to use instead: for a Bash
+   word>`, the word redacted with `forge.Redact`, never the full command) and denies the prompt. In the same
+   transaction the task goes from `needs_owner` back to `running`, as after an owner answer, unless another question
+   of the task is still open. An owner answer before the deadline wins; once the deadline's timer has fired the
+   question is closed, so a later answer is refused. The deadline never allows. The reason names the rule, says nobody is asked further and names the form to use instead: for a Bash
    `rm`, `mv`, `rmdir` or `unlink` the move forms below; for a Bash command that writes a file (a `>`, `tee`,
    `touch`, `truncate`, `cp`, `install`, `dd`, `sed -i`, `perl -i`) the Write or Edit tool; otherwise "go on without
    it and note it in the PR". A Write or Edit prompt that reaches fanind is outside what Claude allows, so it gets
    the last one.
 5. A restart keeps the deadline (PM-11): on start-up `permission.Service.Resume` denies every open permission question
    past its deadline (answer `denied by rule`, the command kind is not stored with the question) and arms the
-   deadline of the others; the hook's retry of the same call waits on the stored question and its deadline.
+   deadline of the others; the hook's retry of the same call waits on the stored question and its deadline. A call
+   that fanin already denied by rule in the same run (same question text) is denied again at once, with no new
+   question and no new wait.
 
 An unreadable store or token is an error, never a verdict (fail closed): the hook exits 1 and Claude shows its dialog.
 
@@ -70,8 +73,9 @@ space; a path that is not its own clean form (any `.` or `..` segment, also one 
 itself; a path at or below a `.git` segment; and in the worktree a path that a guarded glob meets, the path itself
 or anything below it (`pathglob.Intersects`), so `rm -r scripts` is refused for `scripts/check-*`. Guarded are
 `pathglob.WorkflowDirs`, `CIGuardPaths`, `ProtectedPaths`, `VerifyScripts`, `quality.guard_paths`, the
-`gate.owner_paths_file` list and the list itself, read from the project's checkout (not the worker's worktree,
-which the worker can edit); an unreadable list refuses every form.
+`gate.owner_paths_file` list and the list itself, read from the base branch through the project's forge as the gate
+reads it (not the worker's worktree, which the worker can edit, nor fanind's checkout, which a remote project need
+not have); a list that cannot be read, is missing on the base branch or does not parse refuses every form.
 
 Symlinks (PM-14): before deciding, fanind resolves the parent directory of every path, the two roots, and an `mv`
 target, on the run's host: `filepath.EvalSymlinks` for a local run, a `cd -P`/`pwd -P` script through the host's

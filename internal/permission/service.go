@@ -49,6 +49,9 @@ const PromptTimeout = 2 * time.Minute
 // TimeoutAnswer starts fanin's answer to a permission question past its deadline.
 const TimeoutAnswer = "denied by rule"
 
+// timeoutDetail is the detail of the task's move back to running after a denial by rule.
+const timeoutDetail = "permission denied by rule after the deadline"
+
 // timeoutReason is what a worker denied by the deadline is told; %s is the form to use instead.
 var timeoutReason = "fanin: denied by rule: no rule allows this call and no owner answered within " +
 	PromptTimeout.String() + "; nobody is asked further; instead, %s."
@@ -142,6 +145,14 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		log.InfoContext(ctx, "permission: approved by the allowlist", "tool", h.Tool)
 		return faninmcp.HookAnswer{Allow: true}, nil
 	}
+	denied, err := s.deniedByRule(ctx, id, task.ID, question(task, h))
+	if err != nil {
+		return faninmcp.HookAnswer{}, err
+	}
+	if denied {
+		log.InfoContext(ctx, "permission: the same call was denied by rule before", "tool", h.Tool)
+		return faninmcp.HookAnswer{Deny: true, Reason: fmt.Sprintf(timeoutReason, formFor(h))}, nil
+	}
 	err = s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventPermissionAsked, Project: task.Project,
 			TaskID: task.ID, RunID: id, Detail: model.CapField(call)})
@@ -167,7 +178,7 @@ func (s *Service) Decide(ctx context.Context, id model.RunID, token string, h fa
 		return faninmcp.HookAnswer{}, fmt.Errorf("permission: read question %q of run %q: %w", qid, id, err)
 	}
 	log.InfoContext(ctx, "permission: waiting for the owner", "question_id", qid, "tool", h.Tool)
-	done, err := s.wait(ctx, qid, stored.AskedAt.Add(PromptTimeout), commandKind(h))
+	done, err := s.wait(ctx, task.ID, qid, stored.AskedAt.Add(PromptTimeout), commandKind(h))
 	if err != nil {
 		return faninmcp.HookAnswer{}, err
 	}
@@ -191,7 +202,7 @@ type waited struct {
 
 // wait waits for question id to close; at deadline it closes the question as denied by rule, unless the owner
 // answered first.
-func (s *Service) wait(ctx context.Context, id string, deadline time.Time, kind string) (model.OwnerQuestion, error) {
+func (s *Service) wait(ctx context.Context, task model.TaskID, id string, deadline time.Time, kind string) (model.OwnerQuestion, error) {
 	timer := s.d.Clock.At(deadline)
 	if s.asked != nil {
 		s.asked(id)
@@ -207,7 +218,7 @@ func (s *Service) wait(ctx context.Context, id string, deadline time.Time, kind 
 	case w := <-got:
 		return w.q, w.err
 	case <-timer:
-		if err := s.expire(ctx, id, kind); err != nil {
+		if err := s.expire(ctx, task, id, kind); err != nil {
 			return model.OwnerQuestion{}, err
 		}
 	}
@@ -215,19 +226,48 @@ func (s *Service) wait(ctx context.Context, id string, deadline time.Time, kind 
 	return w.q, w.err
 }
 
-// expire closes the open question id as denied by rule; one already closed stays as it is.
-func (s *Service) expire(ctx context.Context, id, kind string) error {
+// expire closes the open question id of task as denied by rule and moves the task from needs_owner back to its
+// run once no other question of it is open; a question already closed stays as it is.
+func (s *Service) expire(ctx context.Context, task model.TaskID, id, kind string) error {
 	answer := TimeoutAnswer
 	if kind != "" {
 		answer += ": " + kind
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
-		return tx.AnswerQuestion(ctx, id, answer, model.AnsweredByFanin)
+		err := tx.AnswerQuestion(ctx, id, answer, model.AnsweredByFanin)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		t, err := tx.Task(ctx, task)
+		if err != nil {
+			return err
+		}
+		open, err := tx.OpenTaskQuestions(ctx, task)
+		if err != nil || t.State != model.TaskNeedsOwner || len(open) > 0 {
+			return err
+		}
+		return tx.SetTaskStateAt(ctx, task, t.Revision, model.TaskRunning, timeoutDetail)
 	})
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err != nil {
 		return fmt.Errorf("permission: deny question %q by rule after its deadline: %w", id, err)
 	}
 	return nil
+}
+
+// deniedByRule reports whether run asked text before and fanin denied it by rule, as after a restart past its
+// deadline (PM-11).
+func (s *Service) deniedByRule(ctx context.Context, run model.RunID, task model.TaskID, text string) (bool, error) {
+	qs, err := s.d.Store.TaskQuestions(ctx, task)
+	if err != nil {
+		return false, fmt.Errorf("permission: read the questions of run %q: %w", run, err)
+	}
+	return slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool {
+		return q.RunID == run && q.Kind == model.QuestionPermission && q.Question == text &&
+			q.AnsweredBy == model.AnsweredByFanin && strings.HasPrefix(q.Answer, TimeoutAnswer)
+	}), nil
 }
 
 // Resume denies the open permission questions past their deadline at start-up and arms the deadline of the others,
@@ -244,17 +284,17 @@ func (s *Service) Resume(ctx context.Context) error {
 		}
 		deadline := q.AskedAt.Add(PromptTimeout)
 		if !now.Before(deadline) {
-			if err := s.expire(ctx, q.ID, ""); err != nil {
+			if err := s.expire(ctx, q.TaskID, q.ID, ""); err != nil {
 				return err
 			}
 			continue
 		}
-		timer, id := s.d.Clock.At(deadline), q.ID
+		timer, id, task := s.d.Clock.At(deadline), q.ID, q.TaskID
 		safego.Go(ctx, s.d.Log, func(ctx context.Context) {
 			select {
 			case <-ctx.Done():
 			case <-timer:
-				if err := s.expire(ctx, id, ""); err != nil {
+				if err := s.expire(ctx, task, id, ""); err != nil {
 					s.d.Log.ErrorContext(ctx, "permission: deny by rule after a restart", "question_id", id, "error", err)
 				}
 			}
