@@ -108,7 +108,7 @@ func newRHDelivery(t *testing.T, f *rhForge) rhDelivery {
 	local, remote := testutil.NewRecordingRunner(t), testutil.NewRecordingRunner(t)
 	feed := &fakeFeed{}
 	d := BranchDelivery{
-		Local: local,
+		Local: lfsProbe{local},
 		Forge: func(context.Context, config.Project) (PushForge, error) { return f, nil },
 		Repo:  func(context.Context, config.Project) (string, error) { return ocRepo, nil },
 		PRURL: func(_ config.Project, repo string, n int) string {
