@@ -29,6 +29,7 @@ const (
 	adrOld    = "docs/dev/adr/0027-x.md"
 	adrNew    = "docs/dev/adr/0028-x.md"
 	ghDiff    = "diff"
+	headSHA   = "abc123"
 	stepTest  = "test"
 	alphaPath = "/srv/src/alpha"
 )
@@ -52,8 +53,11 @@ func TestRenumberFactsCH95(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			f := &forges{reservations: tt.res}
-			facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths})
+			r := testutil.NewRecordingRunner(t)
+			t.Cleanup(r.Done)
+			expectAtHead(r, "", adrOld, false)
+			f := &forges{runner: r, reservations: tt.res}
+			facts, err := f.renumberFacts(t.Context(), p, 7, headSHA, task, scope.Facts{Allowed: task.AllowedPaths})
 			if err != nil {
 				t.Fatalf("renumberFacts = %v", err)
 			}
@@ -68,7 +72,7 @@ func TestRenumberFactsCH95(t *testing.T) {
 	}
 	t.Run("CH-95_without_reserve_numbers_the_rule_is_off", func(t *testing.T) {
 		f := &forges{reservations: fakeReservations{task: "t1"}}
-		facts, err := f.renumberFacts(t.Context(), config.Project{Name: project}, 7, task, scope.Facts{})
+		facts, err := f.renumberFacts(t.Context(), config.Project{Name: project}, 7, headSHA, task, scope.Facts{})
 		if err != nil || facts.Series != nil || facts.Reserved != nil {
 			t.Fatalf("renumberFacts = %+v, %v, want the facts unchanged", facts, err)
 		}
@@ -79,9 +83,12 @@ func TestRenumberFactsCH95(t *testing.T) {
 func TestRenumberFactsCH98(t *testing.T) {
 	errDisk := errors.New("disk I/O error")
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
-	f := &forges{reservations: fakeReservations{err: errDisk}}
+	r := testutil.NewRecordingRunner(t)
+	t.Cleanup(r.Done)
+	expectAtHead(r, "", adrOld, false)
+	f := &forges{runner: r, reservations: fakeReservations{err: errDisk}}
 	p := config.Project{Name: project, ReserveNumbers: true}
-	facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths})
+	facts, err := f.renumberFacts(t.Context(), p, 7, headSHA, task, scope.Facts{Allowed: task.AllowedPaths})
 	if err != nil {
 		t.Fatalf("renumberFacts = %v", err)
 	}
@@ -90,7 +97,7 @@ func TestRenumberFactsCH98(t *testing.T) {
 		t.Fatalf("Resolve = %v, want %v", err, errDisk)
 	}
 	p.ClashSeries = []string{"no-group"}
-	if _, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{}); err == nil {
+	if _, err := f.renumberFacts(t.Context(), p, 7, headSHA, task, scope.Facts{}); err == nil {
 		t.Fatal("renumberFacts accepted a series without a capture group")
 	}
 }
@@ -122,6 +129,11 @@ func TestPostScopeRenumberedCH95(t *testing.T) {
 			r.Expect([]string{"gh", ghAPI, "repos/" + ghRepo + "/compare/main...abc123"}, testutil.Reply{
 				Stdout: `{"merge_base_commit":{"sha":"base1"},"files":[{"filename":"` + adrNew + `","status":"renamed"}]}`})
 			r.Expect([]string{"gh", "pr", ghDiff, "7", ghRepoFlag, ghRepo}, testutil.Reply{Stdout: renameDiff})
+			dir, err := f.originDir(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			expectAtHead(r, dir, adrOld, false)
 			desc := scope.DescriptionInside + "; " + scope.DescriptionImplied + adrNew
 			if tc.state == forge.StatusFailure {
 				desc = scope.DescriptionOutside + adrNew
@@ -195,32 +207,64 @@ func TestNewVerifierRenumberedCH95(t *testing.T) {
 	}
 }
 
+// expectAtHead scripts the head-tree lookup of path in dir: the head commit is there and lists path when present.
+func expectAtHead(r *testutil.RecordingRunner, dir, path string, present bool) {
+	r.Expect([]string{gitBin, "-C", dir, gitCatFile, "-e", headSHA + "^{commit}"}, testutil.Reply{})
+	out := ""
+	if present {
+		out = path + "\x00"
+	}
+	r.Expect([]string{gitBin, "-C", dir, gitLsTree, "-z", "--name-only", headSHA, "--", path},
+		testutil.Reply{Stdout: out})
+}
+
 // see SCENARIOS CH-97
-func TestRenumberFactsOnBaseCH97(t *testing.T) {
+func TestRenumberFactsAtHeadCH97(t *testing.T) {
 	p := config.Project{Name: project, ReserveNumbers: true, Path: alphaPath, Base: baseBranch,
 		Host: config.HostLocal}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
-	lsTree := []string{gitBin, "-C", p.Path, gitLsTree, "refs/remotes/origin/" + baseBranch, "--", adrOld}
+	hasCommit := []string{gitBin, "-C", p.Path, gitCatFile, "-e", headSHA + "^{commit}"}
+	fetch := []string{gitBin, "-C", p.Path, gitFetch, "--quiet", "--no-tags", "--no-write-fetch-head", mirrorRemote,
+		headSHA}
+	lsTree := []string{gitBin, "-C", p.Path, gitLsTree, "-z", "--name-only", headSHA, "--", adrOld}
+	inTree := testutil.Reply{Stdout: adrOld + "\x00"}
+	missing := testutil.Reply{ExitCode: 1, Stderr: "fatal: Not a valid object name"}
+	type call struct {
+		argv  []string
+		reply testutil.Reply
+	}
 	for _, tc := range []struct {
 		name    string
-		reply   testutil.Reply
+		calls   []call
 		rest    []string
 		wantErr bool
 	}{
-		{"CH-95_the_old_file_is_not_on_the_base_ref", testutil.Reply{}, nil, false},
-		{"CH-97_B_the_old_file_is_on_the_base_ref_but_not_in_the_checkout",
-			testutil.Reply{Stdout: "100644 blob e69de29\t" + adrOld + "\n"}, []string{adrNew}, false},
-		{"CH-98_an_unreadable_base_ref_fails_closed", testutil.Reply{ExitCode: 128, Stderr: notARepo}, nil, true},
+		{"CH-95_the_old_file_is_not_in_the_head_tree", []call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{}}},
+			nil, false},
+		// The base ref lacks the old file in both; it is never read, the head tree still has it.
+		{"CH-97_B_main_deleted_the_old_file_after_the_branch_point",
+			[]call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}}, []string{adrNew}, false},
+		{"CH-97_B_a_stale_base_ref_lacks_the_old_file", []call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}},
+			[]string{adrNew}, false},
+		{"CH-95_a_head_missing_here_is_fetched_from_origin",
+			[]call{{hasCommit, missing}, {fetch, testutil.Reply{}}, {lsTree, testutil.Reply{}}}, nil, false},
+		{"CH-98_a_head_origin_cannot_give_fails_closed",
+			[]call{{hasCommit, missing}, {fetch, testutil.Reply{ExitCode: 128, Stderr: "fatal: remote error"}}}, nil, true},
+		{"CH-98_an_unreadable_head_tree_fails_closed",
+			[]call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{ExitCode: 128, Stderr: notARepo}}}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := testutil.NewRecordingRunner(t)
 			t.Cleanup(r.Done)
-			r.Expect(lsTree, tc.reply)
+			for _, c := range tc.calls {
+				r.Expect(c.argv, c.reply)
+			}
 			f := &forges{runner: r, reservations: fakeReservations{task: "t1",
 				numbers: map[string][]int{adrSeries: {28}}}}
 			stale := func(string) ([]byte, error) { return nil, fs.ErrNotExist }
-			facts, err := f.renumberFacts(t.Context(), p, 7, task, scope.Facts{Allowed: task.AllowedPaths, Read: stale})
+			facts, err := f.renumberFacts(t.Context(), p, 7, headSHA, task, scope.Facts{Allowed: task.AllowedPaths,
+				Read: stale})
 			if err != nil {
 				t.Fatalf("renumberFacts = %v", err)
 			}
@@ -237,8 +281,8 @@ func TestRenumberFactsOnBaseCH97(t *testing.T) {
 		f := &forges{reservations: fakeReservations{task: "t1"}}
 		remote := p
 		remote.Host = hostNUC
-		if _, err := f.renumberFacts(t.Context(), remote, 7, task, scope.Facts{}); err == nil {
-			t.Fatal("renumberFacts found a base without a mirror")
+		if _, err := f.renumberFacts(t.Context(), remote, 7, headSHA, task, scope.Facts{}); err == nil {
+			t.Fatal("renumberFacts found a head tree without a mirror")
 		}
 	})
 }

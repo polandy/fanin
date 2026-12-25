@@ -26,7 +26,7 @@ const (
 
 var errReserve = errors.New("store closed")
 
-// renumberFacts allows adrOld and migOld, holds held in both series, and has no allowed file on the base.
+// renumberFacts allows adrOld and migOld, holds held in both series, and has no allowed file at the head.
 func renumberFacts(t *testing.T, held ...int) (scope.Facts, *int) {
 	t.Helper()
 	series, err := clash.ParseSeries(nil)
@@ -39,12 +39,12 @@ func renumberFacts(t *testing.T, held ...int) (scope.Facts, *int) {
 			reads++
 			return map[string][]int{adrSeries: held, migSeries: held}, nil
 		},
-		OnBase: func(string) (bool, error) { return false, nil }}, &reads
+		AtHead: func(string) (bool, error) { return false, nil }}, &reads
 }
 
-// onBase makes f see the paths on the base.
-func onBase(f *scope.Facts, paths ...string) {
-	f.OnBase = func(p string) (bool, error) { return slices.Contains(paths, p), nil }
+// atHead makes f see the paths in the tree of the judged head.
+func atHead(f *scope.Facts, paths ...string) {
+	f.AtHead = func(p string) (bool, error) { return slices.Contains(paths, p), nil }
 }
 
 // see SCENARIOS CH-95
@@ -52,18 +52,15 @@ func TestResolveRenumberedCH95(t *testing.T) {
 	rule := scope.RenumberedRule(adrSeries, "0028")
 	tests := []struct {
 		name    string
-		base    []string
 		patches []forge.FilePatch
 	}{
-		{"CH-95_git_rename_of_the_allowed_file", []string{adrOld}, []forge.FilePatch{{Path: adrNew, From: adrOld}}},
-		{"CH-95_file_new_on_the_branch_shows_as_added", nil, []forge.FilePatch{{Path: adrNew, Added: true}}},
-		{"CH-95_added_while_the_diff_deletes_the_old_file", []string{adrOld},
-			[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
+		{"CH-95_git_rename_of_the_allowed_file", []forge.FilePatch{{Path: adrNew, From: adrOld}}},
+		{"CH-95_file_new_on_the_branch_shows_as_added", []forge.FilePatch{{Path: adrNew, Added: true}}},
+		{"CH-95_added_while_the_diff_deletes_the_old_file", []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, reads := renumberFacts(t, 28)
-			onBase(&f, tt.base...)
 			rest, im, err := scope.Resolve(f, []string{adrNew}, tt.patches)
 			if err != nil {
 				t.Fatalf("Resolve = %v", err)
@@ -130,7 +127,7 @@ func TestResolveRenumberedCH96(t *testing.T) {
 	}
 	t.Run("CH-96_no_patch_and_no_readers", func(t *testing.T) {
 		f, _ := renumberFacts(t)
-		f.Reserved, f.OnBase = nil, nil
+		f.Reserved, f.AtHead = nil, nil
 		for _, patches := range [][]forge.FilePatch{nil, {{Path: adrNew, From: adrOld}}, {{Path: adrNew, Added: true}}} {
 			rest, _, err := scope.Resolve(f, []string{adrNew}, patches)
 			if err != nil || len(rest) != 1 {
@@ -173,9 +170,11 @@ var strictCases = []renumberCase{
 		[]string{"docs/notes/0028-x.md"}, []forge.FilePatch{{Path: "docs/notes/0028-x.md", From: "docs/notes/0027-x.md"}}},
 	{"CH-97_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/x.md"} },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/notes/x.md"}}},
-	{"CH-97_B_the_old_file_stays_on_the_base", func(f *scope.Facts) { onBase(f, adrOld) }, []string{adrNew},
+	{"CH-97_B_the_old_file_stays_at_the_head", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}}},
-	{"CH-97_B_the_old_file_is_changed_not_removed", nil, []string{adrNew},
+	{"CH-97_B_a_rename_whose_source_is_still_in_the_head_tree", func(f *scope.Facts) { atHead(f, adrOld) },
+		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}},
+	{"CH-97_B_the_old_file_is_changed_not_removed", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Added: true}}},
 	{"CH-97_B_two_added_targets_of_one_source", nil, []string{adrNew, adrNext},
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}}},
@@ -240,9 +239,9 @@ func TestResolveRenumberedCH98(t *testing.T) {
 			t.Fatalf("PostFor = %v after %d posts, want %v and no status", err, len(fg.posted), errReserve)
 		}
 	})
-	t.Run("CH-98_unreadable_base", func(t *testing.T) {
+	t.Run("CH-98_unreadable_head_tree", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
-		f.OnBase = func(string) (bool, error) { return false, errReserve }
+		f.AtHead = func(string) (bool, error) { return false, errReserve }
 		if _, _, err := scope.Resolve(f, []string{adrNew}, added); !errors.Is(err, errReserve) {
 			t.Fatalf("Resolve = %v, want %v", err, errReserve)
 		}
@@ -250,7 +249,7 @@ func TestResolveRenumberedCH98(t *testing.T) {
 	t.Run("CH-98_no_candidate_reads_nothing", func(t *testing.T) {
 		f, reads := renumberFacts(t, 28)
 		f.Allowed = []string{"internal/a/"}
-		f.OnBase = func(string) (bool, error) { return false, errReserve }
+		f.AtHead = func(string) (bool, error) { return false, errReserve }
 		rest, _, err := scope.Resolve(f, []string{cmdZ, adrNew}, []forge.FilePatch{{Path: cmdZ, Added: true},
 			{Path: adrNew, Added: true}})
 		if err != nil || len(rest) != 2 || *reads != 0 {
