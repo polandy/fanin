@@ -138,6 +138,9 @@ host, holds all credentials and does the pushing. Set up each worker host once:
    `ssh -o BatchMode=yes <address> true` succeeds.
 2. **Programs.** `git`, `curl`, `claude` (logged in) and hc are on the host, and at `fanin_path` a `fanin` binary whose
    protocol number `fanind` serves (any build in that range; `fanind`'s own always is). No forge token and no git credential belong there.
+   For a project that tracks files with Git LFS, `git-lfs` is needed on the host and on the control host, on the PATH of
+   `fanind`'s unit. `fanind` copies the objects of a branch's new commits from the clone's `lfs/objects` on the host into
+   the mirror and uploads them with its own credential before it pushes the branch. Leave `lfs.storage` unset on the host.
 3. **hc.** On the control host run `hc machine add --name <name> <address>` with the name used in hosts.yaml; `hc machine ls`
    lists it.
 4. **hosts.yaml.** Set `address`, `fanin_path`, `workdir` and a free `tunnel_port`

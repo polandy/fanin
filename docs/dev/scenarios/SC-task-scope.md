@@ -501,3 +501,12 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
 - Source: guard check 6 of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
   `internal/report/dropped_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-55**
+- Given: a GitHub pull request whose branch was rebased or force-pushed onto a base that gained files.
+- Then: its changed files (`fanin/scope`, gate, review, verify) are those since the merge base of the current base
+  branch and the current head, never the base's own; at 300 or more files the paged pull request list is read
+  instead, and an unreadable or failed answer is an error, never an empty list
+  ([spec](../spec/forge.md#changed-files-of-a-github-pull-request-scenarios-sc-55)).
+- Source: owner task fanin-1305. Test: `internal/forge/github/files_test.go`,
+  `internal/forge/github/files_internal_test.go`. Mark: NEW.
