@@ -267,7 +267,7 @@ func TestBlockDuringMerge(t *testing.T) {
 
 // holdGate holds the next PR read of a gate turn; the read signals held and returns on release.
 func (r *mergeRig) holdGate() (held <-chan struct{}, release func()) {
-	return r.f.holdRead(func(forge.PR) bool { return inGateTurn() })
+	return r.f.holdRead(func(forge.PR) bool { return true })
 }
 
 // blockHandedOver reports res for run 2 of a1 while a gate read is in flight that ends red after the cache went cold;

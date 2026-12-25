@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	goruntime "runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -97,24 +96,6 @@ type fakeForge struct {
 	holdOn func(forge.PR) bool
 	held   chan struct{}
 	hold   chan struct{}
-}
-
-// gateTurnFrame is the function every PR read of a gate turn passes: only gateRead wraps its reader in a ciTap.
-const gateTurnFrame = "sched.(*ciTap).PR"
-
-// inGateTurn says the calling fake was reached through a gate turn; a head read of the pass or a push is none.
-func inGateTurn() bool {
-	pcs := make([]uintptr, 32)
-	frames := goruntime.CallersFrames(pcs[:goruntime.Callers(2, pcs)])
-	for {
-		frame, more := frames.Next()
-		if strings.HasSuffix(frame.Function, gateTurnFrame) {
-			return true
-		}
-		if !more {
-			return false
-		}
-	}
 }
 
 // holdRead holds the first later read that answers a PR match accepts; the read signals held and returns on release.
