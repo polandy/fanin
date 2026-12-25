@@ -215,3 +215,18 @@ func (t *Tx) PRHeads(ctx context.Context, id model.TaskID) (gated, verdict strin
 	}
 	return gated, a[model.AttrHead], nil
 }
+
+// LeftForConflict reports whether the newest gate verdict of task id took its PR out of ready for go because it
+// conflicts with the base; the gate has not answered since (SCENARIOS CF-7).
+func (t *Tx) LeftForConflict(ctx context.Context, id model.TaskID) (bool, error) {
+	var raw string
+	err := t.tx.QueryRowContext(ctx, `SELECT verdict_attrs FROM task_loop WHERE task_id = ?`, id).Scan(&raw)
+	if err != nil {
+		return false, notFound(err, "task loop", string(id))
+	}
+	a, err := model.ParseAttrs(model.EventGateVerdict, raw)
+	if err != nil {
+		return false, fmt.Errorf("%w: gate verdict attrs of task %s: %w", ErrCorrupt, id, err)
+	}
+	return a[model.AttrVerdict] == "" && a[model.AttrReason] == string(model.ReasonConflict), nil
+}

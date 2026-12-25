@@ -28,6 +28,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `gate_ungated.go` | Handles a gating task whose runs name no done_pr PR | - |
 | `gated.go` | Green PRs that wait for the owner's go, asked once | `step_faults_test.go` |
 | `head_retry.go` | Reads a PR head again after transient errors with doubling backoff | `gate_control_test.go` |
+| `ready_conflict.go` | Sends a PR that waits for the go and conflicts with its base back to its worker | `ready_conflict_test.go` |
 | `regate.go` | Reads the green gate again for a merge job | `gate_control_test.go` |
 | `review.go` | Runs the fresh PR review and posts its verdict | `review_test.go` |
 | `review_blockers.go` | The blocker ledger of review rounds and its policy | `review_blockers_test.go` |

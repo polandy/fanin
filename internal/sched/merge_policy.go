@@ -56,13 +56,19 @@ func (s *MergeQueue) standingGo(id model.TaskID, head string) bool {
 }
 
 // ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
-// Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
+// Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past, or one the PR's conflict with
+// its base overtook (CF-7), is refused.
 func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s for its go: %w", id, err)
 	}
 	h := s.readyHead[id]
+	if late, err := s.goOvertaken(ctx, id); err != nil {
+		return err
+	} else if late {
+		return s.host.refuseGo(ctx, p, id, cmp.Or(head, s.host.gatedHead(id)), conflictGo)
+	}
 	if head != "" {
 		if cur := cmp.Or(s.host.gatedHead(id), h); cur != "" && cur != head {
 			s.logFor(p.Name, id, "").WarnContext(ctx, "sched: go refused: it was given for an older PR head; the gate of "+

@@ -85,8 +85,10 @@ type mergeHost interface {
 	preGoExpired(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
 	preMerge(ctx context.Context, j mergeJob, head string) (mergeEnd, bool)
 	readGate(ctx context.Context, j mergeJob) (gate.Result, error)
+	readWaiting(ctx context.Context, p config.Project) error
 	recordAgain(ctx context.Context, j mergeJob) mergeEnd
 	redPR(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) error
+	refuseGo(ctx context.Context, p config.Project, id model.TaskID, head string, why goEnd) error
 	retryDone(id model.TaskID, kind model.LeaseKind)
 	reviewable(id model.TaskID, res gate.Result) bool
 	syncMoved(ctx context.Context, j mergeJob) bool

@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -46,6 +47,16 @@ func waitingRig(t *testing.T, edit func(*mergeRig), others ...model.TaskID) (*me
 	r.until(func() bool { return len(r.gatedQuestions()) == 1 })
 	r.noBackground()
 	return r, run
+}
+
+// mergesOther reports the green PR mergesPR for the first run of id and waits until it merged.
+func (r *mergeRig) mergesOther(id model.TaskID) {
+	r.t.Helper()
+	other := headed(greenPR(), "other1")
+	other.Number, other.HeadBranch = mergesPR, "feat/other"
+	r.f.answerFor(other)
+	r.report(r.run(RunID(id, 1)), model.Result{Kind: model.ResultDonePR, PR: mergesPR})
+	r.until(r.taskIn(id, model.TaskDone))
 }
 
 // keepsQuestion runs one reconcile pass and checks that it read the PR at least reads times and left question q,
@@ -101,12 +112,8 @@ func TestReadyPRConflicts(t *testing.T) {
 	t.Run("CF-7_another_merge_that_makes_the_waiting_PR_conflict_closes_its_question_and_nudges_once", func(t *testing.T) {
 		r, run := waitingRig(t, nil, "a2")
 		r.guarded(false)
-		other := headed(greenPR(), "other1")
-		other.Number, other.HeadBranch = mergesPR, "feat/other"
-		r.f.answerFor(other)
 		r.f.answerFor(conflictPR())
-		r.report(r.run(RunID("a2", 1)), model.Result{Kind: model.ResultDonePR, PR: mergesPR})
-		r.until(r.taskIn("a2", model.TaskDone))
+		r.mergesOther("a2")
 		r.conflictNudged(run)
 
 		r.guarded(true)
@@ -182,5 +189,56 @@ func TestReadyPRConflicts(t *testing.T) {
 		r, _ := waitingRig(t, func(r *mergeRig) { r.branches = &containingBranches{} })
 		r.f.answer(conflictPR())
 		r.keepsQuestion(r.gatedQuestions()[0], 2)
+	})
+
+	t.Run("CF-7_without_a_free_slot_the_question_closes_at_once_and_the_nudge_follows_also_after_a_restart", func(t *testing.T) {
+		r, run := waitingRig(t, func(r *mergeRig) { r.cfg.Projects[0].MaxParallel, r.cfg.Projects[0].MaxActivePRs = 1, 4 })
+		r.guarded(false)
+		r.addTask(ownerTask("a2"))
+		r.until(r.runIn(RunID("a2", 1), model.RunWorking))
+		r.f.answer(conflictPR())
+		r.advance(ReconcileEvery)
+		r.noBackground()
+		if qs := r.gatedQuestions(); len(qs) != 0 {
+			t.Errorf("gated questions while the nudge waits for a slot = %+v, want none", qs)
+		}
+		if v := r.lastVerdict("a1"); v.Ready || v.Reason != model.ReasonConflict {
+			t.Errorf("verdict = %+v, want out of ready for go for the conflict", v)
+		}
+		if err := r.owner().Go(t.Context(), "a1"); !errors.Is(err, owner.ErrNotReady) || !strings.Contains(err.Error(), "conflicts with its base") {
+			t.Errorf("Go = %v, want ErrNotReady naming the conflict", err)
+		}
+		r.stop()
+		r.reopen()
+		r.withOwner()
+		r.start()
+		r.noBackground()
+		if n := r.events("a1", model.EventWorkerNudged); len(n) != 0 {
+			t.Errorf("nudges without a slot = %q, want none", n)
+		}
+		r.mergesOther("a2")
+		r.advance(SlotRepoll)
+		r.conflictNudged(run)
+	})
+
+	t.Run("CF-7_a_go_given_at_the_same_moment_is_refused_with_the_reason_and_merges_nothing", func(t *testing.T) {
+		r, run := waitingRig(t, nil)
+		r.f.answer(conflictPR())
+		// The go is in the store and the loop meets the conflict before it reads the go.
+		r.onLoop(func(ctx context.Context) {
+			if _, err := r.owner().Answer(ctx, "a1", "1", owner.Ref{}); err != nil {
+				t.Errorf("Answer = %v, want the go taken", err)
+			}
+			if err := r.s.conflictFound(ctx, r.alpha(), r.run(run.ID), prNumber, conflictPR()); err != nil {
+				t.Errorf("conflictFound = %v, want nil", err)
+			}
+		})
+		r.conflictNudged(run)
+		r.until(r.hasEvent("a1", model.EventGoEnded))
+		want := []string{"go for " + greenPR().HeadSHA + " ended: the PR conflicts with its base"}
+		if diff := cmp.Diff(want, r.events("a1", model.EventGoEnded)); diff != "" {
+			t.Errorf("go_ended (-want +got):\n%s", diff)
+		}
+		r.noMerge()
 	})
 }

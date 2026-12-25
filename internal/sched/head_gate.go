@@ -155,7 +155,8 @@ func (s *Scheduler) readHead(ctx context.Context, p config.Project, id model.Tas
 	})
 }
 
-// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40): a running
+// headSeen starts a gate turn on head when it is not the task's gated head (SCENARIOS GH-39, GH-40), else it looks only
+// for a conflict of a PR that waits for the go (SCENARIOS CF-7): a running
 // task goes the done_pr way, a gating task gates again once no gate turn or merge is in flight. A working run stays at
 // work on a head it did not push and is told once, and what it pushes on that gate goes the running way (SCENARIOS
 // GH-105); a turn that ended without a gate starts again
@@ -171,8 +172,11 @@ func (s *Scheduler) headSeen(ctx context.Context, p config.Project, id model.Tas
 	}
 	run, n, ok := headTarget(task, runs, s.heads.owed[id])
 	sha := head.HeadSHA
-	if !ok || n != pr || sha == "" || sha == s.heads.gated[id] {
+	if !ok || n != pr || sha == "" {
 		return nil
+	}
+	if sha == s.heads.gated[id] {
+		return s.readyConflict(ctx, p, run, pr, head)
 	}
 	if s.heads.gated[id] == "" {
 		// A task gated before gated_head was kept adopts the head without a turn.
