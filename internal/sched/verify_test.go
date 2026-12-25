@@ -144,6 +144,37 @@ func (r *mergeRig) askedAbout(id model.TaskID, text string) int {
 	return n
 }
 
+// see SCENARIOS VF-61: the worker of a task on a worker host gets the findings of a failed verify run, and is told
+// that the evidence is on the control host.
+func TestVF61AFailedVerifyReturnsToTheWorkerOnItsHost(t *testing.T) {
+	cfg := mergeConfig()
+	cfg.Hosts = map[string]config.Host{hostFar: {Name: hostFar, Address: rhFarAddr}}
+	p := &cfg.Projects[0]
+	p.Host, p.Hosts, p.WorkerRuntime = config.HostLocal, []string{config.HostLocal, hostFar}, config.WorkerRuntimeHC
+	r, v, _ := verifyRigWith(t, cfg, noVerifyPR(headFirst), withVerify(noVerifyPR(headFirst), forge.CheckFailure))
+	r.files = Files{Dir: t.TempDir(), DaemonURL: testDaemonURL, Remotes: map[string]RemoteHost{
+		hostFar: {FS: &fakeHost{}, FaninPath: testFanin, Workdir: testWorkdir, TunnelPort: testTunnel}}}
+	r.remoteHosts, r.baseFeed = map[string]bool{hostFar: true}, &fakeFeed{}
+	r.far = &fakeHosts{states: map[string]model.HostState{hostFar: model.HostUp}}
+	v.outcomes = []VerifyOutcome{{Verdict: verify.VerdictFail, Reasons: []string{testVerifyFailMsg}, Evidence: testVerifyEvDir}}
+	r.start()
+	// The first task takes the control host, so the spread puts the second on the worker host.
+	r.startPR("a0", "")
+	run := r.startPR("a1", "")
+	if got := r.task("a1").Host; got != hostFar {
+		t.Fatalf("task host = %q, want %s", got, hostFar)
+	}
+	text := r.redRound(run, 1)
+	for _, want := range []string{testVerifyFailMsg, "evidence on the control host: " + testVerifyEvDir} {
+		if !strings.Contains(text, want) {
+			t.Errorf("nudge = %q, want it to contain %q", text, want)
+		}
+	}
+	if diff := cmp.Diff([]string{headFirst}, v.verified()); diff != "" {
+		t.Errorf("verified heads (-want +got):\n%s", diff)
+	}
+}
+
 // see SCENARIOS VF-10
 func TestVerifyStage(t *testing.T) {
 	t.Run("VF-10_green_CI_without_a_verify_runs_one_verify_before_the_review_and_merges", func(t *testing.T) {
