@@ -277,7 +277,10 @@ func renumberFacts(t *testing.T, held ...int) (scope.Facts, *int) {
 	}
 	reads := 0
 	return scope.Facts{Allowed: []string{adrOld, "internal/a/"}, Series: series,
-		Reserved: func() (map[string][]int, error) { reads++; return map[string][]int{adrSeries: held}, nil }}, &reads
+		Reserved: func() (map[string][]int, error) {
+			reads++
+			return map[string][]int{adrSeries: held, `migrations/(\d{4})_`: held}, nil
+		}}, &reads
 }
 
 // see SCENARIOS CH-95
@@ -394,11 +397,27 @@ func TestResolveRenumberedCH97(t *testing.T) {
 			forge.FilePatch{Path: adrNew, From: "docs/notes/x.md"}},
 		{"CH-97_rename_from_another_series", "internal/store/migrations/0027_x.sql",
 			forge.FilePatch{Path: adrNew, From: "internal/store/migrations/0027_x.sql"}},
+		{"CH-97_rename_into_another_directory", "internal/store/migrations/0045_resources.sql",
+			forge.FilePatch{Path: "cmd/fanind/migrations/0028_x/main_test.go",
+				From: "internal/store/migrations/0045_resources.sql"}},
+		{"CH-97_rename_into_another_directory_same_name", "internal/store/migrations/0045_x.sql",
+			forge.FilePatch{Path: "cmd/fanind/migrations/0028_x.sql", From: "internal/store/migrations/0045_x.sql"}},
+		{"CH-97_rename_into_a_sibling_series_directory", adrOld,
+			forge.FilePatch{Path: "internal/adr/0028-x.md", From: adrOld}},
+		{"CH-97_rename_into_a_subdirectory_after_the_number", adrOld,
+			forge.FilePatch{Path: "docs/dev/adr/0028-x/main.go", From: adrOld}},
+		{"CH-97_rename_with_another_extension", adrOld, forge.FilePatch{Path: "docs/dev/adr/0028-x.go", From: adrOld}},
+		{"CH-97_added_file_in_a_subdirectory_of_a_glob", "docs/dev/adr/0027-**",
+			forge.FilePatch{Path: "docs/dev/adr/0028-x/main.go", Added: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := renumberFacts(t, 28)
 			f.Allowed = []string{tt.allowed}
+			got, err := scope.Renumbered(f, []string{tt.patch.Path}, []forge.FilePatch{tt.patch})
+			if err != nil || len(got) != 0 {
+				t.Fatalf("Renumbered = %v, %v, want none", got, err)
+			}
 			rest, im, err := scope.Resolve(f, []string{tt.patch.Path}, []forge.FilePatch{tt.patch})
 			if err != nil {
 				t.Fatalf("Resolve = %v", err)
@@ -407,6 +426,27 @@ func TestResolveRenumberedCH97(t *testing.T) {
 				t.Fatalf("rest -want +got:\n%s, implied %v", diff, im)
 			}
 		})
+	}
+}
+
+// see SCENARIOS CH-97
+func TestRenumberedGuardSourceCH97(t *testing.T) {
+	f, _ := renumberFacts(t, 28)
+	patches := []forge.FilePatch{{Path: adrNew, From: adrOld}}
+	if got, err := scope.Renumbered(f, []string{adrNew}, patches); err != nil || len(got) != 1 {
+		t.Fatalf("Renumbered = %v, %v, want %s as positive control", got, err, adrNew)
+	}
+	for _, guard := range []string{adrOld, "docs/dev/adr/0027-*"} {
+		f.Guard = []string{guard}
+		if got, err := scope.Renumbered(f, []string{adrNew}, patches); err != nil || len(got) != 0 {
+			t.Fatalf("guard %s: Renumbered = %v, %v, want none: the source is a guard path", guard, got, err)
+		}
+	}
+	f.Guard = nil
+	f.Allowed = []string{".github/adr/0027-x.md"}
+	moved := []forge.FilePatch{{Path: adrNew, From: ".github/adr/0027-x.md"}}
+	if got, err := scope.Renumbered(f, []string{adrNew}, moved); err != nil || len(got) != 0 {
+		t.Fatalf("Renumbered = %v, %v, want none: the source is protected", got, err)
 	}
 }
 

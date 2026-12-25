@@ -175,3 +175,29 @@ func TestPRScopeFactsCH98(t *testing.T) {
 		t.Fatalf("prFilesOutside = %v, want %v: an unreadable reservation fails closed", err, errClosed)
 	}
 }
+
+// see SCENARIOS CH-97
+func TestPRScopeFactsGuardCH97(t *testing.T) {
+	r, _ := widenRig(t, reserveConfig(), nil)
+	p := reserveConfig().Projects[0]
+	r.f.files, r.f.patches = []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}
+	target := gate.Target{Repo: repoAlpha, Number: prNumber}
+	held := func() (map[string][]int, error) { return map[string][]int{adrPattern: {28}}, nil }
+	f, err := r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1", AllowedPaths: []string{adrOld}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Reserved = held
+	if out, err := prFilesOutside(t.Context(), r.f, target, f); err != nil || len(out) != 0 {
+		t.Fatalf("prFilesOutside = %v, %v, want none without a guard path", out, err)
+	}
+	p.Quality = &config.Quality{GuardPaths: []string{"docs/dev/adr/"}}
+	if f, err = r.s.prScopeFacts(t.Context(), p, model.Task{ID: "a1", AllowedPaths: []string{adrOld}}); err != nil {
+		t.Fatal(err)
+	}
+	f.Reserved = held
+	out, err := prFilesOutside(t.Context(), r.f, target, f)
+	if d := cmp.Diff([]string{adrNew}, out); err != nil || d != "" {
+		t.Fatalf("prFilesOutside = %v (-want +got):\n%s: a guard-path file stays outside as at the gate", err, d)
+	}
+}
