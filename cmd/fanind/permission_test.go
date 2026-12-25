@@ -24,7 +24,7 @@ const ownersFile = "owner-paths.txt"
 func permProject(t *testing.T) config.Project {
 	t.Helper()
 	dir := t.TempDir()
-	p := config.Project{Name: "quill", Path: dir, Base: "main", WorktreeDir: filepath.Join(dir, "trees"),
+	p := config.Project{Name: "quill", Path: dir, Base: baseBranch, WorktreeDir: filepath.Join(dir, "trees"),
 		Quality: &config.Quality{GuardPaths: []string{"quality/baseline.json"}}}
 	p.Gate.OwnerPathsFile = ownersFile
 	return p
@@ -36,7 +36,7 @@ func owners(body string, err error) baseFile {
 		if err != nil {
 			return nil, err
 		}
-		if path != ownersFile || p.Base != "main" {
+		if path != ownersFile || p.Base != baseBranch {
 			return nil, forge.ErrNotFound
 		}
 		return []byte(body), nil
@@ -172,7 +172,7 @@ func TestBaseFileOf(t *testing.T) {
 	})
 	t.Run("PM-13_unknown_project_is_an_error", func(t *testing.T) {
 		fg, p := assetRig(t, &assetForge{}, 0)
-		p.Name = "fanin"
+		p.Name = "unknown"
 		if _, err := baseFileOf(fg)(t.Context(), p, ownersFile); !errors.Is(err, forge.ErrUnknownProject) {
 			t.Errorf("err = %v, want the unknown project", err)
 		}
