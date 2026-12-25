@@ -87,6 +87,7 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"ForgeLimit", wire.ForgeLimit{}, gen.ForgeLimit{}},
 		{"ForgeToken", wire.ForgeToken{}, gen.ForgeToken{}},
 		{"GateVerdict", wire.GateVerdict{}, gen.GateVerdict{}},
+		{"GoRequest", wire.GoRequest{}, gen.GoRequest{}},
 		{"Health", wire.Health{}, gen.Health{}},
 		{"Hold", wire.Hold{}, gen.Hold{}},
 		{"Host", wire.Host{}, gen.Host{}},
