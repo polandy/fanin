@@ -110,11 +110,13 @@ whose next step is the owner's (CH-106):
 - `needs_owner`, whatever its newest gate verdict (a given-up merge is one of them);
 - `paused` on a cause only the owner clears (`model.UnparkOwner`, a `stop_cause` other than `transient`) with no green
   newest verdict; a pause that waits on a fix or a hold is not one;
-- `gating` with a ready green verdict whose head an open `gated` question was asked for (`OwnerQuestion.Head`,
-  MG-34), which includes a guard loosening (MG-15), or with a red verdict of reason `guarded_path`. A gating task whose
-  CI, review or fix still runs (pending, red for another reason, ready but not asked yet, a go question for an older
-  head) and one behind a merge hold do not wait for the owner. An unreadable verdict is an error: the pass fails and
-  the holder keeps its place.
+- `gating` with a green newest verdict and no `owner_go` event after it, when the verdict is ready for the go
+  (`Ready`, the ordinary PR that waits for the go, with or without a question) or an open `gated` question was asked
+  for its head (`OwnerQuestion.Head`, MG-34: a guard loosening, MG-15, or a stuck green, MG-16); or with a red verdict
+  of reason `guarded_path`. Once the go is given it holds its place again until it merges. A gating task whose CI,
+  review or fix still runs (pending, red for another reason, green that merges on its own, a stuck-green question for
+  an older head) and one behind a merge hold do not wait for the owner. An unreadable verdict is an error: the pass
+  fails and the holder keeps its place.
 
 Such a holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its fix
 lane slot (`holdsLane`); it counts against no limit but the cap below (CH-107). It keeps a reservation (CH-108): the

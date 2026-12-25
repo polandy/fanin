@@ -251,6 +251,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		r := prRig(t, cfg)
 		r.f.files = []string{codeFile}
 		r.gates = &fakeGates{forge: r.f, kind: forge.KindGitHub}
+		r.prs = &fakeChanges{head: greenPR().HeadSHA, files: []string{codeFile}}
 		r.withOwner()
 		r.start()
 		r.readyPR()
@@ -261,6 +262,7 @@ func TestOwnerWaitGoInTakenLane(t *testing.T) {
 		r.addTask(laneScoped("a2", laneCore, "docs/**"))
 		r.mustStart("a2")
 		r.addTask(laneScoped("a3", laneCore, "internal/x/**"))
+		r.until(func() bool { return strings.Contains(r.queueText("a3"), codeFile) })
 		if got, want := r.queueText("a3"), model.ReservedBy("a1", codeFile); got != want {
 			t.Errorf("a3 waiting = %q, want %q", got, want)
 		}

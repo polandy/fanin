@@ -34,7 +34,11 @@ func (s *Admission) awaitsOwner(ctx context.Context, p config.Project, t model.T
 	if err != nil {
 		return false, fmt.Errorf("sched: read the gate verdict of %s: %w", t.ID, err)
 	}
-	w.LastState, w.Verdict = states[t.ID], verdicts[t.ID]
+	goes, err := s.d.Store.LatestEventsOf(ctx, model.EventOwnerGo, ids)
+	if err != nil {
+		return false, fmt.Errorf("sched: read the newest go of %s: %w", t.ID, err)
+	}
+	w.LastState, w.Verdict, w.Go = states[t.ID], verdicts[t.ID], goes[t.ID]
 	waits, err := model.AwaitsOwner(w)
 	if err != nil {
 		return false, fmt.Errorf("sched: read whether %s waits on the owner: %w", t.ID, err)

@@ -120,7 +120,7 @@ func ownerWaitOf(f snapFacts, t model.Task, o model.OpenPR, undriven map[model.T
 		(undriven[t.ID] || mergeHeld(f.holds, t.Project, t.ID, o.PR)) {
 		return model.OwnerWait{}, false
 	}
-	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID]}
+	w := model.OwnerWait{State: t.State, LastState: f.states[t.ID], Verdict: f.verdicts[t.ID], Go: f.goes[t.ID]}
 	if t.State != model.TaskGating {
 		w.Unpark = model.UnparkOf(false, undriven[t.ID], f.suspects[t.ID])
 	}

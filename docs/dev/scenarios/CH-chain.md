@@ -892,18 +892,20 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 **CH-106**
 - Given: a holder of a `serial_parallel` project (lanes, disjoint or optimistic).
 - Then: it waits for the owner when it is `needs_owner` whatever its newest gate verdict; `paused` on a cause only the
-  owner clears with no green verdict; `gating` with a ready green verdict whose head an open `gated` question asks
-  about; or `gating` with a red `guarded_path` verdict. A gating holder whose CI, review or fix still runs, whose go
-  question is for an older head, or that is held for its merge does not. An unreadable verdict is an error.
-- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`. Mark: CHANGES (new).
+  owner clears with no green verdict; `gating` with a green verdict and no go since that is ready for the go (with or
+  without a question) or that an open `gated` question for its head asks about; or `gating` with a red
+  `guarded_path` verdict. A gating holder whose CI, review or fix still runs, whose green merges on its own, whose go
+  was given, or that is held for its merge does not; the board reads the same. An unreadable verdict is an error.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/api/serial_test.go`.
+  Mark: CHANGES (new).
 
 **CH-107**
 - Given: a holder of CH-106 and a ready task B whose `allowed_paths` touch none of its files.
 - Then: the holder frees its lane, its place among the `max_parallel` holders of `disjoint` and `optimistic`, and its
   fix lane slot: B starts in its lane, beside a running holder at `max_parallel` 2, and a new fix task starts in a fix
-  lane full of such holders. Before and after a restart. A strictly serial project keeps the holder.
-- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`.
-  Mark: CHANGES (new).
+  lane full of such holders. Before and after a restart, and on the board. A strictly serial project keeps the holder.
+- Source: owner task fanin-1699. Test: `internal/model/owner_wait_test.go`, `internal/sched/owner_wait_test.go`,
+  `internal/api/serial_test.go`. Mark: CHANGES (new).
 
 **CH-108**
 - Given: a holder of CH-106 and a ready task C whose `allowed_paths` may touch a file its PR changes, or that has none.
