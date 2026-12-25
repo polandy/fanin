@@ -15,6 +15,7 @@ const (
 	moveSHA      = "1111111111111111"
 	mergeBase    = "feedfacefeedface"
 	yFile        = "internal/x/y.go"
+	wFile        = "internal/x/w.go"
 	zFile        = "internal/x/z.go"
 	movedTest    = "internal/x/y_test.go"
 	reasonMove   = "pure move"
@@ -354,13 +355,13 @@ func slicesClone(s []string) []string { return append([]string(nil), s...) }
 // TestOrderExemptRenameOC75 covers SCENARIOS OC-75: a rename into another kind or extension is no pure move.
 func TestOrderExemptRenameOC75(t *testing.T) {
 	for _, tt := range []struct{ name, from, to string }{
-		{"source_to_non_source", "internal/x/w.go", "internal/x/w.go.txt"},
-		{"source_to_docs", "internal/x/w.go", "docs/w.go"},
-		{"source_to_test", "internal/x/w.go", "internal/x/w_test.go"},
-		{"source_to_testdata", "internal/x/w.go", "internal/x/testdata/w.go"},
-		{"source_to_another_extension", "internal/x/w.go", "internal/x/w.go.bak"},
+		{"source_to_non_source", wFile, "internal/x/w.go.txt"},
+		{"source_to_docs", wFile, "docs/w.go"},
+		{"source_to_test", wFile, "internal/x/w_test.go"},
+		{"source_to_testdata", wFile, "internal/x/testdata/w.go"},
+		{"source_to_another_extension", wFile, "internal/x/w.go.bak"},
 		{"test_to_non_test", testFile, "internal/x/x_test.go.txt"},
-		{"non_source_to_source", "internal/x/w.go.txt", "internal/x/w.go"},
+		{"non_source_to_source", "internal/x/w.go.txt", wFile},
 	} {
 		t.Run("OC-75_a_rename_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
 			diff := moveDiff(movedA, yAfter) + pureRename(tt.from, tt.to)
