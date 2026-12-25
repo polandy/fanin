@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,6 +30,13 @@ type blockingMerger struct {
 	in    chan struct{}
 	mu    sync.Mutex
 	calls int
+	heads []string
+}
+
+func (m *blockingMerger) boundHeads() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.heads)
 }
 
 func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, head string) error {
@@ -37,6 +45,7 @@ func (m *blockingMerger) Merge(ctx context.Context, _ config.Project, pr int, he
 	}
 	m.mu.Lock()
 	m.calls++
+	m.heads = append(m.heads, head)
 	first := m.calls == 1
 	m.mu.Unlock()
 	m.log.add("merge #" + strconv.Itoa(pr))

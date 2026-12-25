@@ -150,8 +150,11 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	s.host.goCounted(ctx, log, func(ctx context.Context) {
 		merged, err := s.d.CIFixes.Merged(ctx, p, pr)
+		var cut *mergeJob
 		if err == nil && merged {
-			err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
+			if cut, err = s.cutMerge(ctx, p, run, pr); err == nil && cut == nil {
+				err = s.liftFixed(ctx, p, run.TaskID, MergedOutsideDetail+strconv.Itoa(pr))
+			}
 		}
 		s.host.post(ctx, func(ctx context.Context) {
 			if ctx.Err() != nil || s.host.gone(ctx, run.TaskID) {
@@ -160,6 +163,8 @@ func (s *MergeQueue) closedPR(ctx context.Context, p config.Project, run model.R
 			switch {
 			case err != nil:
 				err = s.host.blockAnalysis(ctx, p, run, model.StopGate, fmt.Sprintf("%s; merge state unreadable: %v", why, err))
+			case cut != nil:
+				err = s.endCutMerge(ctx, *cut)
 			case merged:
 				err = s.mergedOutside(ctx, p, run, pr)
 			default:

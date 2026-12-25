@@ -185,6 +185,8 @@ const (
 	// EventForgeRateLimited records a gate step deferred until a forge rate limit lifts; its detail names the wait
 	// (SCENARIOS GH-35).
 	EventForgeRateLimited EventType = "forge_rate_limited"
+	// AttrCutMerge marks a merge a rate limit kept from being confirmed (SCENARIOS GH-107).
+	AttrCutMerge = "cut_merge"
 	// EventModelQuotaLimited records a run held or an agent deferred until the model's usage limit lifts; its detail
 	// names the reset (SCENARIOS GH-65).
 	EventModelQuotaLimited EventType = "model_quota_limited"
