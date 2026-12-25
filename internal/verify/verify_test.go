@@ -95,26 +95,11 @@ func (g *gateRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, 
 }
 
 func project(name, host string, steps ...config.VerifyStep) config.Project {
-	return config.Project{Name: name, Host: host, Path: "/work/" + name, Base: "main", Verify: steps,
+	return config.Project{Name: name, Host: host, Path: "/work/" + name, Verify: steps,
 		VerifyTimeout: config.Duration(testTimeout)}
 }
 
-// noHistory answers the test-first history read with no commit, so tests of other steps need not script it.
-type noHistory struct{ runtime.Runner }
-
-func (n noHistory) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
-	if len(cmd.Argv) > 4 && cmd.Argv[0] == "git" && cmd.Argv[3] == "log" && slices.Contains(cmd.Argv, "--first-parent") {
-		return runtime.Result{}, nil
-	}
-	return n.Runner.Run(ctx, cmd)
-}
-
 func newService(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
-	t.Helper()
-	return newServiceRaw(t, noHistory{r}, clk, runs, ps...)
-}
-
-func newServiceRaw(t *testing.T, r runtime.Runner, clk clock.Clock, runs *fakeRuns, ps ...config.Project) *Service {
 	t.Helper()
 	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: r, Clock: clk, Leases: NewLeases(), OnHost: onHost,
 		Hosts: func(string) (runtime.Runner, error) { return r, nil },

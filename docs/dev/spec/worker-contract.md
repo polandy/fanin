@@ -220,10 +220,10 @@ limit, and answers once
 - Before the steps, a task with `allowed_paths` gets the scope check (SCENARIOS GD-10, [guard](guard.md)): a path
   outside the scope is `fail` at step `scope`, with the paths in `log`, and no step runs.
 - After the scope check and before the first step, the test-first order of the worktree's commits above `origin/<base>`
-  is computed by the review's own function (`review.TestFirst`, SCENARIOS VF-63, [review](review.md)), also for a
+  is computed by the review's own function (`review.TestFirst`, wired by fanind as `verify.Deps.TestFirst`; nil leaves the check out, a fanind test fails when it is not wired; SCENARIOS VF-63, [review](review.md)), also for a
   project without steps and on a remote host. A broken order is `fail` at step `test-first`, `detail` the fact's reason,
   `log` that reason and the advice to reorder the commits (the failing test is its own commit before the source
-  change), and no step runs, but only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a
+  change), and no step runs (a refused run in a drain reads nothing), but only while no commit of the branch is pushed (`origin/<branch>` does not exist). On a
   pushed branch the call logs a warning and goes on: the review decides there, and an owner waiver stays valid. `test
   first`, `not applicable` and no commit above the base go on to the steps. A history that cannot be read is an error.
 - The first step that does not pass ends the call; later steps do not run. The tool shows the worker one line

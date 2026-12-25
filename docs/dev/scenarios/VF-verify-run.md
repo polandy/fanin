@@ -400,5 +400,5 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   step, also for a project without steps. A test commit before the source change, docs only, or no commit above the base
   passes and the steps run; a broken order on a pushed branch passes with a warning logged; a history that cannot be
   read is an error with no outcome recorded. The review and the check give the same fact for the same history.
-- Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`. Test: `internal/verify/testfirst_test.go`,
+- Source: `internal/review/commitorder.go`, `internal/verify/testfirst.go`. Test: `internal/verify/testfirst_test.go`, `cmd/fanind/testfirst_wiring_test.go`,
   `internal/review/testfirst_test.go`. Mark: CHANGES (new).

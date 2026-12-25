@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/pkg/faninmcp"
@@ -40,8 +41,8 @@ func tfService(t *testing.T, r runtime.Runner, runs *fakeRuns, buf *bytes.Buffer
 	t.Helper()
 	p := project(projAlpha, config.HostLocal, steps...)
 	p.Base = "main"
-	s := newServiceRaw(t, r, clock.NewManual(time.Time{}), runs, p)
-	s.d.Log = slog.New(slog.NewTextHandler(buf, nil))
+	s := newService(t, r, clock.NewManual(time.Time{}), runs, p)
+	s.d.Log, s.d.TestFirst = slog.New(slog.NewTextHandler(buf, nil)), review.TestFirst
 	return s
 }
 

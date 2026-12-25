@@ -12,7 +12,6 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
-	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/verify"
@@ -81,7 +80,7 @@ func (r storeRuns) ProgressAttrs(_ context.Context, id model.RunID, _, text stri
 func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 	t.Run("EA-13_the_handover_shows_the_step_and_outcome_verify_wrote", func(t *testing.T) {
 		cfg := testConfig()
-		cfg.Projects[0].VerifyTimeout, cfg.Projects[0].Base = config.Duration(time.Minute), "main"
+		cfg.Projects[0].VerifyTimeout = config.Duration(time.Minute)
 		cfg.Projects[0].Verify = []config.VerifyStep{{Name: verifyLint, Run: "make lint"}, {Name: "test", Run: "make test"}}
 		h := newHarness(t, cfg)
 		h.start()
@@ -89,7 +88,7 @@ func TestHandoverShowsTheStepTheProducerWrote(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect([]string{"sh", "-c", "make lint"}, testutil.Reply{})
 		r.Expect([]string{"sh", "-c", "make test"}, testutil.Reply{ExitCode: 1})
-		svc, err := verify.New(verify.Deps{Config: cfg, Runs: storeRuns{h}, Runner: noGitRunner{r}, Clock: clock.NewManual(time.Time{}),
+		svc, err := verify.New(verify.Deps{Config: cfg, Runs: storeRuns{h}, Runner: r, Clock: clock.NewManual(time.Time{}),
 			Leases: verify.NewLeases(), OnHost: OnTaskHost, Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
 				return "/tree", true, nil
 			}})
@@ -127,14 +126,4 @@ func TestHandoverReadsLegacyVerifyEvents(t *testing.T) {
 			t.Errorf("next prompt lacks %q:\n%s", want, got)
 		}
 	})
-}
-
-// noGitRunner answers a git call with no output, as the test-first history read of verify needs no script here.
-type noGitRunner struct{ runtime.Runner }
-
-func (n noGitRunner) Run(ctx context.Context, cmd runtime.Cmd) (runtime.Result, error) {
-	if cmd.Argv[0] == "git" {
-		return runtime.Result{}, nil
-	}
-	return n.Runner.Run(ctx, cmd)
 }

@@ -27,17 +27,7 @@ const (
 func remoteService(t *testing.T, local runtime.Runner, hosts HostRunners, clk clock.Clock, runs *fakeRuns,
 	ps ...config.Project) *Service {
 	t.Helper()
-	var wrapped HostRunners
-	if hosts != nil {
-		wrapped = func(h string) (runtime.Runner, error) {
-			r, err := hosts(h)
-			if err != nil {
-				return nil, err
-			}
-			return noHistory{r}, nil
-		}
-	}
-	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: noHistory{local}, Hosts: wrapped, Clock: clk,
+	s, err := New(Deps{Config: config.Config{Projects: ps}, Runs: runs, Runner: local, Hosts: hosts, Clock: clk,
 		Leases: NewLeases(), OnHost: onHost, Tree: func(context.Context, config.Project, model.Task, string) (string, bool, error) {
 			return testTree, true, nil
 		}})

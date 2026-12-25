@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/polandy/fanin/internal/config"
-	"github.com/polandy/fanin/internal/review"
+	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
@@ -19,6 +19,9 @@ const StepTestFirst = "test-first"
 // headRef names the worktree's head for git.
 const headRef = "HEAD"
 
+// TestFirstFunc computes the test-first fact of head above origin/base in the worktree dir (review.TestFirst).
+type TestFirstFunc func(ctx context.Context, runner runtime.Runner, dir, base, head string) (model.Fact, error)
+
 // testFirstAdvice ends the log of a broken order.
 const testFirstAdvice = "Reorder the commits before you push: the failing test is its own commit before the source change."
 
@@ -27,7 +30,10 @@ const testFirstAdvice = "Reorder the commits before you push: the failing test i
 func (s *Service) testFirst(ctx context.Context, r runtime.Runner, p config.Project, tree string) (faninmcp.VerifyResult,
 	error) {
 	pass := faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}
-	fact, err := review.TestFirst(ctx, r, tree, p.Base, headRef)
+	if s.d.TestFirst == nil {
+		return pass, nil
+	}
+	fact, err := s.d.TestFirst(ctx, r, tree, p.Base, headRef)
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: the test-first order: %w; fetch the base branch "+
 			"and try again", p.Name, err)

@@ -67,6 +67,8 @@ type Deps struct {
 	Tree func(ctx context.Context, p config.Project, task model.Task, hint string) (string, bool, error)
 	// OnHost is the project on the host of task; sched.OnTaskHost is the real one (SCENARIOS LD-14).
 	OnHost func(p config.Project, task model.Task) config.Project
+	// TestFirst computes the test-first order before the steps; nil leaves that check out.
+	TestFirst TestFirstFunc
 	// Log defaults to slog.Default.
 	Log *slog.Logger
 	// Book, when set, records the outcome of each step run on a clean head (SCENARIOS GT-14).
