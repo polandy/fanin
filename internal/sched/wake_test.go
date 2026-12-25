@@ -64,6 +64,52 @@ func TestLoopWake(t *testing.T) {
 			}
 		}
 	})
+	// closeOwn's order (CH-8): the driver already took the loop's latest wait, as onLoop's own until can, and the
+	// read after it fails, so until asks for a step nothing owes it while the loop parks.
+	t.Run("WD-8_until_wakes_a_parked_loop_whose_latest_wait_the_driver_took", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		n, reads := h.waits.Load(), 0
+		h.until(func() bool { reads++; return reads > 1 })
+		if got := h.waits.Load() - n; got != 1 {
+			t.Errorf("loop waits = %d, want the one step until woke", got)
+		}
+	})
+	t.Run("WD-8_settle_wakes_a_parked_loop_that_owes_no_step", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		n := h.waits.Load()
+		h.settle()
+		if got := h.waits.Load() - n; got != 1 {
+			t.Errorf("loop waits = %d, want the one step settle woke", got)
+		}
+		if got := h.s.background.Load(); got != 0 {
+			t.Errorf("background = %d, want no wake left behind", got)
+		}
+	})
+	for _, c := range []struct {
+		name  string
+		drive func(h *harness)
+	}{
+		{"until", func(h *harness) { h.until(func() bool { return false }) }},
+		{"onLoopUntil", func(h *harness) { h.onLoopUntil(func() bool { return h.s.reconcileAt.IsZero() }) }},
+	} {
+		t.Run("WD-8_"+c.name+"_on_a_parked_loop_with_nothing_due_gives_up_with_the_test_name_and_the_loop_state", func(t *testing.T) {
+			h := newHarness(t, testConfig())
+			h.start()
+			h.quiet()
+			var got string
+			h.onStuck = func(msg string) { got = msg }
+			c.drive(h)
+			for _, want := range []string{t.Name(), "the loop parked with nothing due", "loop at its latest wait: now="} {
+				if !strings.Contains(got, want) {
+					t.Errorf("give-up message = %q, want it to hold %q", got, want)
+				}
+			}
+		})
+	}
 	t.Run("WD-8_quiet_gives_up_at_once_while_a_failed_step_holds_the_loop", func(t *testing.T) {
 		h, run := measuredHarness(t, 100, 100, 100, 100, 100)
 		h.sql(`CREATE TRIGGER fault_over_budget BEFORE INSERT ON events WHEN NEW.type_id = (SELECT id FROM event_types WHERE name = 'token_over_budget')
