@@ -140,6 +140,13 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 		}
 		return res, err
 	}
+	if len(steps) > 0 && s.d.InFlight != nil {
+		end, err := s.d.InFlight.BeginVerify(string(id))
+		if err != nil {
+			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
+		}
+		defer end()
+	}
 	if res, err := s.testFirst(ctx, r, p, tree); err != nil || res.Outcome != faninmcp.OutcomePass {
 		if err == nil {
 			log.WarnContext(ctx, "verify: the test-first order is broken", "detail", res.Detail)
@@ -150,13 +157,6 @@ func (s *Service) Run(ctx context.Context, id model.RunID, token string) (faninm
 	}
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured
-	}
-	if s.d.InFlight != nil {
-		end, err := s.d.InFlight.BeginVerify(string(id))
-		if err != nil {
-			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
-		}
-		defer end()
 	}
 	st, err := s.state(ctx, r, p, tree)
 	if err != nil && s.d.Book != nil {
