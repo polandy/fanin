@@ -117,6 +117,10 @@ type harness struct {
 	// hostCores and hostMirror are Deps.HostCores and Deps.HostMirror.
 	hostCores  func(host string) (int, bool)
 	hostMirror func(p config.Project, host string) error
+	// platform, hostCheck and hostChanged are Deps.HostPlatform, Deps.HostCheck and Deps.HostChanged.
+	platform    func(host string) (os, arch string)
+	hostCheck   func(p config.Project, host string) HostCheck
+	hostChanged chan struct{}
 	// seeded counts the ledger runs seedLedger booked.
 	seeded     int
 	t          *testing.T
@@ -317,7 +321,7 @@ func (h *harness) start() {
 	if h.loopClk != nil {
 		clk, armed = h.loopClk, h.loopClk.Armed
 	}
-	s, err := New(Deps{Placer: h.placer, Loads: h.loads, HostCores: h.hostCores, HostMirror: h.hostMirror, Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Temp: h.temp, Clock: clk,
+	s, err := New(Deps{Placer: h.placer, Loads: h.loads, HostCores: h.hostCores, HostMirror: h.hostMirror, HostPlatform: h.platform, HostCheck: h.hostCheck, HostChanged: h.hostChanged, Config: h.cfg, Store: h.st, Runtime: h.rt, Picker: h.pk, Planner: h.planner, Files: h.files, Temp: h.temp, Clock: clk,
 		Unpushed: h.up, Busy: h.busy, Notify: h.nt, Gates: h.gates, Opener: h.opener, Merger: h.merger, Cleaner: h.cleaner, WipBranches: h.wipForge, Hook: post, BaseCI: h.baseCI, Outages: h.outages, Triage: h.triager, CIFixes: h.ciFixes, Bots: h.bots, FailLog: h.failLog, MainTests: h.mainTests, ReviewText: h.reviewText, PreGo: h.preGo, Branches: h.branches, PRs: h.prs,
 		RemoteHosts: h.remoteHosts, BaseFeed: h.baseFeed, StateDir: h.stateDir, OCDeliver: h.ocPush, OCReview: h.ocReview, Reviewer: h.reviewer, Verifier: h.verifier, Arbiter: h.arbiter, Scopes: h.scopes, Usage: h.usageReader, Clashes: h.clashes, BaseSync: h.baseSync, Hygiene: h.hygiene, Owner: h.questions, Worktrees: trees, Skills: h.skills, Legacy: h.legacy, Installer: h.installer, Beat: h.beatFn, BeforeSpawn: h.beforeSpawn, Stats: h.stats, Timings: h.timings, Drain: h.drainSw, Reap: h.reap,
 		Log: slog.New(slog.NewTextHandler(h.logs, &slog.HandlerOptions{Level: slog.LevelDebug})), Waiting: func() {

@@ -96,12 +96,12 @@ type deps struct {
 	drain *drain.State
 	// quota is the model quota backoff the loop keeps and status reads (SCENARIOS GH-69).
 	quota *quota.Backoff
-	// reap asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16).
-	reap *sched.ReapTrigger
+	reap  *sched.ReapTrigger // asks the scheduler for a reaper pass; serveDaemon sets it (SCENARIOS SW-16)
 	// hosts is the health of the remote worker hosts; serveDaemon sets it (SCENARIOS RH-28).
 	hosts *hosthealth.Monitor
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
+	checks       *hostChecks    // the host_check results; serveDaemon sets it (LD-16)
 	loads        *hostLoads     // the load of every worker host; serveDaemon sets it (LD-9)
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 	verifyStop   chan struct{}  // closed after the drain: kills the verify steps still running (AW-69)
@@ -165,7 +165,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	d.secrets, d.drain, d.quota = childSecrets(cfg), drain.New().WithLog(log), &quota.Backoff{}
 	d.reap, d.book, d.forgeLimiter = sched.NewReapTrigger(), verify.NewBook(), newForgeLimiter(cfg, d.clock)
 	d.verifyStop = make(chan struct{})
-	d.loops = newLoops(cancel, log)
+	d.loops, d.checks = newLoops(cancel, log), hostChecksOf(live, log, &d)
 	token := d.getenv(cfg.OwnerTokenEnv)
 	if token == "" {
 		return fmt.Errorf("%w: $%s is empty; export the owner token there (owner_token_env in fanin.yaml of %s)",
@@ -316,7 +316,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer tunnels.Stop()
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
-	defer startHostLoads(ctx, d.loops, d.loads)()
+	defer startHostLoops(ctx, d)()
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 

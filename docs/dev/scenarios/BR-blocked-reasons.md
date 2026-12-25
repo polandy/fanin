@@ -98,7 +98,7 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a duplicate); `pr_limit`
   (behind PR #n of task Y, or the parked ceiling); `no_slot` (busy slots or the fix lane);
   `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
-  the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
+  the owner's go or a re-gate, on the head); `timer` (the next fire time, or no host takes the task, LD-17); `ready` (queued, nothing holds it: the next
   tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a
   code. A verify of the reported run in flight answers `lease` (WD-35), a next step that waits for the deploy
   answers `hold` (WD-34); the sentence names which. The answer is one sentence with the time the reason holds since.

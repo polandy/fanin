@@ -119,6 +119,16 @@ new head it still names the old and the new one. The first reason that applies w
 11. `timer`: an armed timer and its next fire time; `ready`: nothing holds a queued task, the next tick starts it.
 12. `no_driver`: nothing moves it. That is a bug: fanind logs it as an error with the `task_id`.
 
+When no host of the project takes the task now, the code is `timer` too and the sentence names the reason of each host: it
+is down, lacks a label or the mirror, or did not pass the `host_check`
+([a project on several hosts](configuration.md#a-project-on-several-hosts)):
+
+```
+task t12 waits: host A lacks docker, host B is unreachable.
+task t12 waits: its worktree is on host A, which is unreachable. A started task never moves.
+task t12 waits: it needs docker, only host B has it, and host B is unreachable.
+```
+
 An unknown task answers 404 (exit 1); a store that cannot be read answers 500, never a guessed reason. The owner MCP
 tool `fanin_why` (`task`) answers the same JSON.
 

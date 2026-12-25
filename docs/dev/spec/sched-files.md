@@ -83,7 +83,9 @@ group of the file it was split from, else of the code it serves; a removed file 
 | `pickfallback.go` | Records a model pick made because the todo did not parse | `admission_test.go` |
 | `pileup.go` | Counts open PRs and records why each one is parked | `pileup_test.go` |
 | `place.go` | Asks the placement for the host of a start, before its pick and before its run, and lets the load keeper see it | `place_test.go`, `place_watch_test.go` |
-| `place_spread.go` | Spreads the new tasks of a project over its hosts by their live workers | `place_spread_test.go` |
+| `place_fit.go` | Says whether a host has the needed labels and passed the project's `host_check` | `place_fit_test.go` |
+| `place_spread.go` | Finds the allowed hosts of a new task and chooses one by load, else by live workers | `place_spread_test.go`, `place_fit_test.go` |
+| `place_why.go` | Words why no host takes a ready task | `place_fit_test.go` |
 | `slot_wait.go` | Makes a gate return wait for a free slot | `branch_faults_test.go` |
 | `slots.go` | Counts the slots that live runs and pickers hold | `admission_test.go` |
 | `start_picked.go` | The tasks a pick may choose, and the start of the picked one | - |
