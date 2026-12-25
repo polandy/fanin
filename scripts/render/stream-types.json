@@ -125,7 +125,8 @@
     "autonomy_set",
     "auto_answer_rejected",
     "owner_note",
-    "verify_hold_started"
+    "verify_hold_started",
+    "host_idle"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -253,6 +254,7 @@
     "autonomy_set",
     "auto_answer_rejected",
     "owner_note",
-    "verify_hold_started"
+    "verify_hold_started",
+    "host_idle"
   ]
 }

@@ -673,7 +673,8 @@
       "autonomy_set",
       "auto_answer_rejected",
       "owner_note",
-      "verify_hold_started"
+      "verify_hold_started",
+      "host_idle"
     ],
     "refresh_types": [
       "task_created",
@@ -799,7 +800,8 @@
       "autonomy_set",
       "auto_answer_rejected",
       "owner_note",
-      "verify_hold_started"
+      "verify_hold_started",
+      "host_idle"
     ]
   },
   "last_seq": 13
