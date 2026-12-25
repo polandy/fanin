@@ -18,7 +18,9 @@ type source struct {
 	never chan struct{}
 }
 
-func (s *source) OpenTasks(context.Context) ([]model.Task, error) { return slices.Clone(s.f.Tasks), nil }
+func (s *source) OpenTasks(context.Context) ([]model.Task, error) {
+	return slices.Clone(s.f.Tasks), nil
+}
 
 // StartNowTasks is empty: no fixture task is started now.
 func (s *source) StartNowTasks(context.Context, string) (map[model.TaskID]bool, error) {
@@ -79,12 +81,10 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 	return s.LatestEventsOf(ctx, model.EventGateVerdict, ids)
 }
 
-// CurrentDeployWait is not found: the fixture deploy waits on nothing.
 func (s *source) CurrentDeployWait(context.Context) (model.Event, error) {
 	return model.Event{}, store.ErrNotFound
 }
 
-// SuspectWaitsOf is empty: no fixture task waits on a fix.
 func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
 	return map[model.TaskID][]string{}, nil
 }
