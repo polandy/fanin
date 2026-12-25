@@ -2,6 +2,7 @@ package sched
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -63,6 +64,38 @@ func TestHeadMoves(t *testing.T) {
 		if got := r.events(run.TaskID, model.EventRunState); strings.Count(strings.Join(got, "\n"), HeadDetail) != 1 {
 			t.Errorf("run states = %v, want one move by the head", got)
 		}
+	})
+
+	t.Run("GH-39_a_second_way_to_a_head_already_gated_starts_nothing", func(t *testing.T) {
+		r, run := pushedRig(t)
+		head := headed(pendingPR(), headSecond)
+		r.f.answer(head)
+		var reported, first, second error
+		r.onLoop(func(ctx context.Context) {
+			run, reported = r.s.headReport(ctx, r.alpha(), run)
+			first = r.s.startGate(ctx, r.alpha(), run, prNumber, &head)
+			second = r.s.startGate(ctx, r.alpha(), run, prNumber, &head)
+		})
+		if reported != nil || first != nil || second != nil {
+			t.Fatalf("headReport = %v, startGate = %v, then %v, want nil each", reported, first, second)
+		}
+		r.wantGateStarts(2)
+		if got := r.task("a1").State; got != model.TaskGating {
+			t.Errorf("task = %s, want %s", got, model.TaskGating)
+		}
+	})
+
+	t.Run("WD-8_an_unreadable_task_fails_a_second_gate_start_of_the_gated_head", func(t *testing.T) {
+		r, q, run := headFaulted(t)
+		r.noBackground()
+		head := headed(pendingPR(), r.loopOf("a1").GatedHead)
+		err := r.failedOn(q, taskQuery, 0, func(ctx context.Context) error {
+			return r.s.startGate(ctx, r.alpha(), run, prNumber, &head)
+		})
+		if !errors.Is(err, errStoreFault) || strings.Contains(err.Error(), "gate task a1") {
+			t.Errorf("startGate = %v, want the bare read error before any gate turn", err)
+		}
+		r.wantGateStarts(1)
 	})
 
 	for _, c := range []struct {

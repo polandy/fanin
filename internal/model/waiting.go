@@ -21,11 +21,12 @@ const (
 	WaitFixLane       WaitKind = "fix_lane"
 	WaitDuplicate     WaitKind = "duplicate"
 	WaitModelQuota    WaitKind = "model_quota"
+	WaitHost          WaitKind = "host"
 )
 
 // AllWaitKinds lists every WaitKind.
 var AllWaitKinds = []WaitKind{WaitActivePR, WaitParkedCeiling, WaitProjectPaused, WaitHold, WaitSlotsBusy,
-	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota}
+	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota, WaitHost}
 
 // waitsForAnswer is the line of a task that waits on an owner question.
 const waitsForAnswer = "waits for your answer"
@@ -39,6 +40,8 @@ type Waiting struct {
 	Text  string
 	// Root is the task a chain member finally waits for; empty for the other kinds.
 	Root TaskID
+	// RootProject is the project of Root when it is not the waiting task's own (SCENARIOS XP-10).
+	RootProject string
 }
 
 // WaitInput is what WaitingOf reads about the project of a queued task.
@@ -48,6 +51,8 @@ type WaitInput struct {
 	Done map[TaskID]bool
 	// Hooks holds the post-merge hook outcome of the done tasks a verified after edge names.
 	Hooks map[TaskID]HookOutcome
+	// Foreign holds the after tasks of other projects; a done one is in Done too.
+	Foreign map[TaskID]ForeignTask
 	// Skips are the pile-up and hold skips of the queued tasks (see Evaluate).
 	Skips map[TaskID]Skip
 	// Asked holds the tasks with an open owner question.
@@ -130,7 +135,7 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	switch sk.Kind {
 	case SkipActivePR:
 		if sk.Serial {
-			if w, ok := disjointWaiting(sk); ok {
+			if w, ok := besideWaiting(sk); ok {
 				return w
 			}
 			return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(sk.Wait.Task),
@@ -143,6 +148,8 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		}
 		return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on PR " + sk.Wait.Label(),
 			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit) + holderAsked(sk.Wait.Task, in)}
+	case SkipHost:
+		return Waiting{Kind: WaitHost, Short: sk.Detail, Text: sk.Detail}
 	case SkipFixLane:
 		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
 	case SkipParkedCeiling:
@@ -151,9 +158,9 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 	return Waiting{Kind: WaitHold, Short: "held", Text: sk.Detail}
 }
 
-// disjointWaiting is the waiting line of a serial_parallel disjoint or lanes refusal; false for a plain serial one
-// (SCENARIOS CH-60, CH-64).
-func disjointWaiting(sk Skip) (Waiting, bool) {
+// besideWaiting is the waiting line of a serial_parallel disjoint, lanes or optimistic refusal; false for a plain
+// serial one (SCENARIOS CH-60, CH-64, CH-92).
+func besideWaiting(sk Skip) (Waiting, bool) {
 	on := sk.Wait.Task
 	w := Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on " + string(on)}
 	switch {
@@ -165,6 +172,8 @@ func disjointWaiting(sk Skip) (Waiting, bool) {
 	case sk.Overlap:
 		w.Short = "paths overlap " + string(on)
 		w.Text = fmt.Sprintf("waits on %s: paths overlap %s, which holds the serial project", on, on)
+	case sk.Optimistic:
+		w.Text = fmt.Sprintf("waits on %s: serial project, %d tasks hold it, max_parallel reached", on, sk.Holders)
 	case sk.Holders > 0:
 		w.Text = fmt.Sprintf("waits on %s: serial project, at most %d disjoint tasks at a time through their merge",
 			on, sk.Holders)
@@ -174,25 +183,37 @@ func disjointWaiting(sk Skip) (Waiting, bool) {
 	return w, true
 }
 
-// waitingOnChain names the root of t's chain when a task in After is not done.
+// waitingOnChain names the root of t's chain when a task in After is not done; the walk ends at the first task of
+// another project and at a circle.
 func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
-	first, ok := openAfter(t, in)
-	if !ok {
+	holder, path := t, []TaskID{t.ID}
+	for {
+		next, ok := openAfter(holder, in)
+		if !ok {
+			break
+		}
+		if circle, ok := circleTo(path, next); ok {
+			return circleWaiting(holder.ID, "", circle), true
+		}
+		path = append(path, next)
+		if f, ok := in.Foreign[next]; ok {
+			return foreignWaiting(next, f, path), true
+		}
+		rt, open := in.Open[next]
+		if !open || rt.State != TaskQueued {
+			return rootWaiting(holder, next, in), true
+		}
+		holder = rt
+	}
+	if len(path) == 1 {
 		return Waiting{}, false
 	}
-	root, seen := first, map[TaskID]bool{t.ID: true, first: true}
-	holder := t
-	for {
-		rt, open := in.Open[root]
-		if !open || rt.State != TaskQueued {
-			break
-		}
-		next, ok := openAfter(rt, in)
-		if !ok || seen[next] {
-			break
-		}
-		holder, root, seen[next] = rt, next, true
-	}
+	return rootWaiting(holder, holder.ID, in), true
+}
+
+// rootWaiting says why root, the end of a chain inside one project, is not done; holder, the task
+// that waits for it, is read only for a done root.
+func rootWaiting(holder Task, root TaskID, in WaitInput) Waiting {
 	var why string
 	class := WaitPlanned
 	rt, open := in.Open[root]
@@ -214,7 +235,7 @@ func waitingOnChain(t Task, in WaitInput) (Waiting, bool) {
 		}
 	}
 	return Waiting{Kind: WaitPredecessor, Class: class, Root: root, Short: "after " + string(root),
-		Text: fmt.Sprintf("waits for %s, which %s", root, why)}, true
+		Text: fmt.Sprintf("waits for %s, which %s", root, why)}
 }
 
 // openAfter returns the first task in t.After that is not done.

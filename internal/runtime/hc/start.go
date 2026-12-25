@@ -97,6 +97,9 @@ func runArgv(s runtime.RunSpec) []string {
 	}
 	argv = append(argv, "--name", s.Agent, "--cwd", s.Worktree, "--label", LabelTask+"="+string(s.TaskID),
 		"--label", LabelRun+"="+string(s.RunID), "--label", LabelProject+"="+s.Project, "--")
+	if env := runtime.ClaudeTempEnv(s.TempDir); len(env) > 0 {
+		argv = append(append(argv, "env"), env...)
+	}
 	if s.PathDir != "" {
 		argv = append(argv, "sh", "-c", pathScript, s.PathDir)
 	}

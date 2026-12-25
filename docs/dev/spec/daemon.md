@@ -89,6 +89,9 @@ The snapshot ([api](api.md)) carries what `fanin status` needs:
   neither an open task nor an unfinished run of one: a lock left behind by a dead loop.
 - `latest`: the newest event of each project.
 
+The daemon keeps the last built snapshot with the facts it read from the store. Requests of one key share one build,
+and `why` reads the kept facts while they are current ([api](api.md), AC-38, AC-39).
+
 ## fanin status (SCENARIOS ST-1)
 
 `fanin --daemon-url URL status [project...]` reads the snapshot and prints one line per project, all projects in
@@ -108,3 +111,36 @@ gamma  loop=idle  worker=0  merge=stale (r0)  last: 2026-03-04T05:06:07Z hold_se
 | `open` | non-zero counts of ready, blocked (a dependency is still open), paused, needs-owner and failed tasks, then each active hold (`ci hold (fix <task>)`); `-` when nothing is open |
 
 An unreachable daemon or an unknown state in the snapshot is an error with exit 1, never an empty status.
+
+## Gate phase lines (SCENARIOS ST-8 to ST-10)
+
+`status`, `overview` and `why` print the gate of a gating task from the snapshot's `gate` object ([gate](gate.md)
+"Gate phase"). The words are the daemon's (`word`, `sentence`); the CLI derives no phase.
+
+`GET /api/v1/tasks/{id}/why` answers a gating task with that `gate` object, and reason `gate` takes its sentence. A
+stale verdict keeps the reason's own sentence, which names both heads (SCENARIOS UI-31). `next_look` is the due time
+of the task's first armed gate timer (`gate_retry`, `gate_wait`, `gate_settle`, `gate_poll`), absent without one: only
+the daemon knows the backoff, the poll interval and a review's re-gate.
+
+A task line is `<id>  <word>  <time>  #<pr>  <detail>`:
+
+- `<time>` is the age of `since`: `40 s`, `7 min` or `1 h 35 min`, `-` without one. `#<pr>` is omitted without a PR.
+- `<detail>` is `G/T` in `ci_runs` (checks green of all), then `, about N min` while the ETA is ahead, then
+  `; review ready`; `CI G/T` in `review_runs` with checks; `behind <task>` in `merge_turn` behind a task; else the
+  sentence.
+
+Tasks that wait on the owner come first under `needs you`, oldest first. The others follow under `gating` in the
+order `merging`, `merge_turn`, `ci_runs`, `review_runs`, `catching_up`, `being_fixed`, `held`, `unreadable`, then a
+phase the CLI does not know; within a phase the oldest first. A task without `since` sorts after those with one.
+`status` puts the groups under the project's line; `overview` prints one `Gate` block of all shown projects before the
+boards. An empty group, or no gating task at all, prints nothing.
+
+`why` prints, for an answer with `gate`: `<id>  <word> <time>  head <head>` (7 characters of the head), the answer's sentence, the conditions
+`up to date` (`yes`, `behind N`, `conflict`, `unknown`), `CI` (`<state>  G/T`, then ` · open: <names>` and
+` · failed: <names>` when there are any), `review` and `merge turn` (state, `behind <task>`), then `who acts:` and
+`next look:`: `after your action` when it waits on the owner; else `at the latest in <time until next_look, rounded
+up>`, preceded by `when a check finishes, ` in `ci_runs`, or `due now` once it passed. Without `next_look` there is no
+`next look:` line. Without `gate` `why` prints the sentence alone.
+
+`$COLUMNS` is the width; unset or unreadable means no limit. A wider task line loses its detail; a wider condition row
+of `why` is cut, never before the end of its state.

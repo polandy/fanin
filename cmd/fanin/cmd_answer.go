@@ -23,19 +23,24 @@ func init() {
 	})
 }
 
+// answerFlags are the flags of answer, filling req, with the value of --note.
+func answerFlags(req *wire.AnswerRequest) (fs *flag.FlagSet, note *string) {
+	fs = flag.NewFlagSet("answer", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
+	fs.StringVar(&req.Text, "text", "", "text to type into the dialog's free-text option")
+	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
+	return fs, fs.String("note", "", noteFlagHelp)
+}
+
 // runAnswer answers a task's open question; --question and --revision refuse a stale one (SCENARIOS OA-9).
 func runAnswer(ctx context.Context, g Globals, out cli.Output, args []string) error {
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") {
 		return cli.Usagef(answerUsage)
 	}
 	id := args[0]
-	fs := flag.NewFlagSet("answer", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
 	var req wire.AnswerRequest
-	fs.StringVar(&req.QuestionID, "question", "", "id of the question the answer is for")
-	fs.StringVar(&req.Text, "text", "", "text to type into the dialog's free-text option")
-	note := fs.String("note", "", "note for the task's next run, put into its prompt once")
-	fs.Int64Var(&req.Revision, "revision", 0, "task revision the question was read at")
+	fs, note := answerFlags(&req)
 	// Flags are accepted in any position: parse, take the leading positionals, parse the rest.
 	var words []string
 	rest := args[1:]

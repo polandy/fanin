@@ -662,6 +662,13 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
+      "stack_changed",
+      "host_state",
+      "host_held",
+      "host_load",
+      "salvage_ended",
+      "go_carried",
+      "go_ended",
       "owner_note"
     ],
     "refresh_types": [
@@ -777,6 +784,13 @@
       "confirmation_closed",
       "skipped_precheck",
       "cron_missed",
+      "stack_changed",
+      "host_state",
+      "host_held",
+      "host_load",
+      "salvage_ended",
+      "go_carried",
+      "go_ended",
       "owner_note"
     ]
   },

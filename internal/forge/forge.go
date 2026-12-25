@@ -82,6 +82,8 @@ type Check struct {
 	// Workflow is the workflow of a check run; empty for a commit status.
 	Workflow string
 	State    CheckState
+	// RunID is the workflow run of a check run; zero for a commit status or a check without a run url.
+	RunID int64
 	// UpdatedAt is when the check finished, or started while it is pending; zero for a queued check run the forge gave no time.
 	UpdatedAt time.Time
 	// StartedAt is when a check run started, whatever its state; zero for a commit status or a queued run.
@@ -109,6 +111,8 @@ type PR struct {
 	HeadBranch string
 	HeadSHA    string
 	BaseBranch string
+	// Fork marks a PR whose head branch is in another repository; only ListOpen fills it.
+	Fork bool
 	// Checks is filled by Forge.PR only; ListOpen leaves it nil.
 	Checks []Check
 }
@@ -183,6 +187,15 @@ type Forge interface {
 	SquashMerge(ctx context.Context, req MergeRequest) error
 	// DeleteBranch deletes a branch of the repo.
 	DeleteBranch(ctx context.Context, repo, branch string) error
+}
+
+// Footer is the line that ends the body of a PR fanind opens for a pushed Gitea branch.
+const Footer = "Opened by fanin."
+
+// PRText replaces the text of an open pull request (see SCENARIOS RH-43).
+type PRText interface {
+	// SetText sets the body, and the title unless it is empty, in one call; an empty body is ErrInvalidRequest.
+	SetText(ctx context.Context, repo string, number int, title, body string) error
 }
 
 // PRCloser closes an open pull request with a comment and keeps its branch (see SCENARIOS PC-1).
@@ -280,6 +293,12 @@ type RequiredContexts interface {
 	// RequiredContexts returns the required contexts, each an exact name or a glob; none for a branch without
 	// protection or status checks. A read that fails is an error, never an empty list.
 	RequiredContexts(ctx context.Context, repo, branch string) ([]string, error)
+}
+
+// BranchProtection reads whether the forge protects a branch (SCENARIOS RH-24).
+type BranchProtection interface {
+	// BranchProtected is false for a branch the forge does not have yet. A read that fails is an error.
+	BranchProtected(ctx context.Context, repo, branch string) (bool, error)
 }
 
 // FileReader reads one file of a repository at a ref, such as a list the gate reads from the base branch (see

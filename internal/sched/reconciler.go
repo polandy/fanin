@@ -44,7 +44,7 @@ type Reconciler struct {
 // state it reads and the store transitions.
 type reconcileHost interface {
 	adoptLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run) error
-	adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, asked bool) error
+	adoptReportedLate(ctx context.Context, p config.Project, t model.Task, runs []model.Run, open bool) (asked bool, err error)
 	afterMerge(ctx context.Context, j mergeJob, fixFor, head string) mergeEnd
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	beginMerge(ctx context.Context, j mergeJob) error
@@ -71,8 +71,10 @@ type reconcileHost interface {
 	refuseInDrain(ctx context.Context, p config.Project, id model.TaskID, what, subject string) error
 	restoreLoop(id model.TaskID, l store.LoopState) error
 	resumeBlocked(ctx context.Context, p config.Project, t model.Task) error
+	resumeSalvages(ctx context.Context) error
 	sampleRows(ctx context.Context)
 	stopping() bool
+	waitDriver(t model.Task, runs []model.Run) model.DriverKind
 	toOwner(ctx context.Context, p config.Project, run model.Run, state model.TaskState, cause model.StopCause,
 		detail string) error
 	transition(ctx context.Context, fn func(ctx context.Context, tx *store.Tx) error) error
@@ -80,6 +82,7 @@ type reconcileHost interface {
 	watch(ctx context.Context, project string, run model.Run)
 	busyTurns() map[model.TaskID]turnState
 	catchingUpOn(id model.TaskID) bool
+	headStepping(id model.TaskID) bool
 	cursorOf(project string) int64
 	eventCursor() int64
 	gateStates() map[model.TaskID]gate.State

@@ -17,7 +17,9 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
   checks that it is the run's own branch and pushes it without force (see [remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37)).
-  A local run may use it too.
+  A local run may use it too. fanind runs the push guard's tier before it delivers; a tier that is not green answers
+  403 with the outcome and nothing is pushed. With a `body` it also sets the text of the PR that is already open, the
+  way to correct a PR text without `gh` (see [PR text](remote-hosts.md#pr-text-of-an-open-pr-rh-43-to-rh-46)).
 - A worker without MCP writes `result.json` into its run directory; `resultwatch.Watch` picks it up.
 - A report counts only with the token of the task's current run (SCENARIOS AW-1): the run with the highest
   number, in a state that is not terminal. The check and the write run in one store transaction.
@@ -34,6 +36,10 @@ fanind sets these for every run; `fanin worker-mcp` refuses to start without the
 | `FANIN_RUN_ID` | the run's ID |
 | `FANIN_RUN_TOKEN` | the run's report token; never logged, never in the snapshot |
 
+The `env` of every Claude run's `settings.json` sets `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0` (`sched.EnvMCPIdle`): Claude
+Code otherwise ends a `fanin_push` call, which answers only after its checks, after 30 minutes (see
+[remote hosts: Delivery](remote-hosts.md#delivery-fanin_push-rh-21-to-rh-25-rh-35-to-rh-37), SCENARIOS RH-22).
+
 ## What reaches a child
 
 Every process fanind starts goes through `runtime/exec` (headless picker, plan, review, verify, hooks, hc, herdr,
@@ -45,6 +51,29 @@ built once at fanind's start: `owner_token_env`, every forge's `token_env`, ever
 the command's own `Env`, unless the command's `Secrets` lets it through for that call (SP-23); only
 `internal/forge` sets `Secrets`: a GitHub forge's gh calls get its token as `GH_TOKEN` (SP-24). A worker that hc or
 herdr starts therefore never inherits the owner token or a forge token from fanind.
+
+### The run's temp directory
+
+Each run has one temp directory, `<temp>/fanin-run-<uid>/<run id>` (`internal/runtime/runtmp`, `RootPrefix`), on the host its
+process runs on; it and the root have mode 0700 (SCENARIOS SP-39). `<temp>` is fanind's own temp directory (`TMPDIR`, else
+`/tmp`) on its host and `/tmp` on a remote one, where a short script over the host's runner makes it. fanind makes it
+before the process starts; a directory it cannot make, or a path that is a symlink, a file or another user's, stops
+that start with an error that names the path.
+
+fanind and the herdr and hc servers must see the same `<temp>`. The servers run outside fanind's unit, so the shipped
+unit sets `ReadWritePaths=/tmp` and no `PrivateTmp`: a private `/tmp` would hold directories no worker can see. `fanin
+doctor` fails its `unit-tmp` row for a unit that still has one (SCENARIOS SP-40).
+
+| Process | Gets |
+|---|---|
+| a claude worker | `TMPDIR` and `CLAUDE_CODE_TMPDIR`, set in its pane ([herdr](runtime-herdr.md), [hc](runtime-hc.md)) |
+| a review and a verify run of the PR | both, in the command's `Env`, which wins over the inherited `TMPDIR` |
+| the steps of `fanin_verify` and of the push guard | `TMPDIR` alone, the sub-directory `verify` of the run's directory, the same one for each call of the run |
+| an opencode worker and its review | nothing: they run as the sandbox user, who cannot enter the directory |
+
+`CLAUDE_CODE_TMPDIR` is Claude Code's variable for its own temp files: it appends `claude-<uid>/`, so the session's
+scratchpad lies in the run's directory too. The reaper removes the directory when the run has ended for good
+([run temp directories](sched-reconcile.md#run-temp-directories-sw-22-sw-23)).
 
 ## Report fields
 
@@ -60,9 +89,14 @@ herdr starts therefore never inherits the owner token or a forge token from fani
 | `attachments` | array | `done_pr`, `pushed` and `committed` only: up to 10 objects `{file, content}` of `.html`, `.png`, `.jpg`, `.gif` or `.webp` files, at most 2 MiB each (`model.MaxAttachments`, `model.MaxResultFileBytes`); the MCP tool reads each `file` path and sends its base name with the bytes in `content` (base64); fanind stores them with the task and serves them read-only (SCENARIOS AF-5); the report route takes a body of `api.MaxReportBodyBytes`, the pr-images route `api.MaxPRImagesBodyBytes`, every other route 1 MiB |
 | `text` | string | required for `nothing` and `blocked`; one line, at most 400 characters (SCENARIOS AW-2) |
 | `reason` | string | required for `blocked`, refused on any other kind; one of `verify_red_outside_diff`, `needs_secret`, `needs_decision`, `env_broken` (SCENARIOS BR-1) |
-| `test` | string | required for `verify_red_outside_diff`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
+| `test` | string | required for `verify_red_outside_diff`, optional for `needs_decision`, refused otherwise; the red test's repo path, `:<line>` optional; capped like `text` |
 | `widen_paths` | string array | optional on `blocked`, refused otherwise; at most 20 (`model.MaxWidenPaths`); the exact files outside `allowed_paths` a push was refused on, each capped like `text`; fanind weighs them with its widening rule (SCENARIOS SC-9) |
 
+- `verify_red_outside_diff` is for a check that is also red on the base, or red for a cause no file of the repository
+  explains. A check that is red on the head and green on the base is the worker's own, also when the failing test is
+  not in its diff: the worker fixes it when the file is inside `allowed_paths`, else asks a scope question for exactly
+  that file. A worker that reports it anyway is checked by fanind and, once, sent back with `nudge-own-red`
+  ([own red](sched-tasks.md#blocked-reasons-br-1-to-br-8), SCENARIOS BR-18).
 - `branch` and `text` are normalised before they are stored: every whitespace run becomes one space, then they are
   cut to `faninmcp.TextCap` (400, equal to `model.FieldCap`). A cap never refuses a report.
 - Each report is one `result_reported` event whose detail is the kind; `issue`, `nothing` and `blocked` arrive as
@@ -89,6 +123,20 @@ herdr starts therefore never inherits the owner token or a forge token from fani
   nudges ask only for a push, GH-60). A live run that already reported `done_pr` for PR #n and reports #n again
   gets 200 `{"status":"unchanged"}` whatever its `text`, with no event (AW-54); another PR number is handled as
   before (AW-55).
+- A report with the run's token that is not stored leaves one `progress` event with the attr `report_dropped` per run of an
+  open task (SCENARIOS SC-54): a refused `committed`, a report of an ended run, or a `done_pr` for the known PR that names a
+  branch the stored result does not. A repeat that names nothing new leaves none, nor
+  does a malformed report (400) that names neither a PR nor a branch. A note that cannot be written is the
+  answer's error, so the worker reports again. A scope widening reads it ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- The first `done_pr` of a current run that holds no result is checked against its PR description (SCENARIOS
+  AW-66), with the rule the review uses ([decisions reach the spec](review.md#decisions-reach-the-spec-scenarios-oc-52)).
+  While items are missing the report is a 400 that lists them and ends with `edit the PR description with gh pr edit, or
+  call fanin_push with your branch and the whole new body, then report done_pr again`; no result is recorded and the run stays working. A run is refused at most once: the
+  refusal is a `progress` event with the attr `description_refused`, so it survives a restart, and the next `done_pr`
+  is accepted for the review to decide. A refusal the event write budget would drop is not made. A PR or file list
+  that fails, is rate limited or takes over 20 seconds accepts the report with a warning, and a project without
+  `loop: fanin` is not checked. A `result.json` has no answer channel: its refusal is only logged, the file stays and
+  the next feed is accepted. `pushed` stored as `done_pr` and every other kind are not checked.
 - A worker that does answer review blockers in the `text` of a `done_pr` (one line per blocker, led by the blocker's ID: `<id>: done in <sha>` or `<id>: disputed: <reason>`) is read by the next review (OC-24); the review nudge no longer asks for it.
 - `fanin_progress` takes an optional `text`, capped the same way, and appends a `progress` event (detail
   `heartbeat` when empty).
@@ -123,7 +171,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | `POST /api/v1/runs/{id}/ask` | `faninmcp.Ask` | `faninmcp.AskAnswer`, once the question is closed |
 | `POST /api/v1/runs/{id}/reserve` | `faninmcp.Reserve` `{"series": "..."}` | `faninmcp.ReserveAnswer` `{"series": "...", "number": "0080"}` |
 | `POST /api/v1/runs/{id}/pr-images` | `faninmcp.PRImagesUpload` `{"pr": 42, "images": [{"name": "a.png", "content": "<base64>"}]}` | `faninmcp.PRImagesAnswer` `{"branch": "...", "commit": "...", "images": [{"name": "a.png", "url": "..."}]}` |
-| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true}` |
+| `POST /api/v1/runs/{id}/push` | `faninmcp.Push` `{"branch": "...", "title": "...", "body": "..."}` | `faninmcp.PushAnswer` `{"pushed": "<sha>", "pr": 42, "url": "...", "opened": true, "updated": false}` |
 
 - Auth is the run token as `Authorization: Bearer <token>` (`api.AuthRun`), not the owner token. Webhook headers
   are a 403 and the body cap is 1 MiB, as on every command route, except the report route (`api.MaxReportBodyBytes`)
@@ -139,6 +187,7 @@ URL, `$FANIN_URL` and the `result.json` fallback.
 | a body that is not one report, an unknown kind or hook event, a blocked report without a known reason, a missing required field, a bad `issue_url`, a negative token count or a `context_pct` outside 0 to 100 | 400 `bad_request` |
 | a body over the route's cap (1 MiB on most routes) | 413 `too_large` |
 | verify: a project without `verify` steps, or a run without a worktree (opencode) | 409 `conflict` |
+| verify, push: fanind drains for a restart, or holds new verify runs before it does (SCENARIOS RP-20, RP-53) | 503 `draining` |
 | ask: a question that breaks a rule of [Ask](#ask) | 400 `bad_request` |
 | reserve: a project without `reserve_numbers`, or a series it does not have ([Reserve](#reserve)) | 400 `bad_request` |
 | reserve: the base branch could not be fetched or listed | 503 `busy` |
@@ -154,7 +203,8 @@ A refused token or stale run is logged at Warn with `task_id`, `run_id` and `pro
 ## Verify
 
 `fanin_verify` takes no arguments. fanind runs the project's `verify` steps (see [config](config.md)) in order
-in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeout` as its limit, and answers once
+in the run's worktree, each with `sh -c`, `FANIN_PROJECT` and the run's own `TMPDIR` set and `verify_timeout` as its
+limit, and answers once
 (SCENARIOS AW-17):
 
 | Field | Value |
@@ -162,7 +212,7 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 | `outcome` | `pass`, `fail` (a step exited non-zero), `timeout` (a step ran past `verify_timeout` and was killed) or `busy` (the host lease stayed taken) |
 | `passed` | the steps that passed, in order |
 | `step` | the step that failed, timed out or found the lease busy |
-| `detail` | `exit <code>`, the time limit, or the lease wait |
+| `detail` | `exit <code>`, the time limit, or the lease wait with the run's place in the host's queue |
 | `log` | the end of that step's stdout then stderr: the last 60 lines, at most 6000 bytes of them |
 
 - A project with `quality.mirror` has that one command as its whole tier, a single step named `mirror`; its `verify`
@@ -174,11 +224,44 @@ in the run's worktree, each with `sh -c`, `FANIN_PROJECT` set and `verify_timeou
 - A step marked `heavy` takes its host's lease first (`verify.Leases`, in memory, keyed by the project's `host`),
   so two workers never run a heavy step on one host at once. A second heavy step waits up to `verify_timeout` for
   it, then answers `busy` (SCENARIOS AW-19). Light steps and other hosts never wait.
-- Before each step and with the outcome, fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
+- The lease goes to the runs in the order they first asked (SCENARIOS AW-67). A run answered `busy` keeps its
+  place for `verify.KeepPlace` (10m): its next call, from `fanin_verify` or the push guard, waits at that place.
+  While it is away the lease passes it by, so it holds up nobody; after `KeepPlace` its place is gone and a later
+  call queues last. A canceled wait gives its place up. `detail` names the place (`place 2 of 5 in the queue`).
+- A step that passed is not run again for the same commit (`verify.Passed`, in memory, SCENARIOS AW-68): the push
+  guard after `fanin_verify`, a call after `busy`, a call after one that was cut. A pass holds for the project, host,
+  worktree path, head commit, commit of the fetched base branch (`refs/remotes/origin/<base>`), step name and exact
+  command, and for one state of the ignored files. It is stored only when the tree was clean (no uncommitted or
+  untracked change, whatever `status.showUntrackedFiles` says) with the same head and base before and after the step, and no tracked file was written while
+  the step ran; only a pass is stored, and a fail or timeout forgets it. Two fingerprints carry this, each one
+  `sha256sum` over `stat` data, read before and after every step that runs:
+  - tracked files (path, size, inode, mtime, ctime): it must be the same before and after the step, so a file
+    changed during the step and put back before its end stores no pass (the ctime moved);
+  - ignored files (path, size, mtime, ctime), which `git status` does not list: the pass is stored with their
+    state after the step, so the step's own build output belongs to it, and is reused only while that state is
+    unchanged. An ignored file added, removed or changed later runs the step.
+
+  Which steps are reused is decided when the call starts; a step that runs again and writes ignored output costs
+  the steps after it nothing, and its own earlier neighbours run again at the next call. An unreadable head, state,
+  base or fingerprint (no `git`, GNU `stat`, `xargs` or `sha256sum` on the host, a command that failed in part)
+  means no reuse: the step runs. Not seen by either check, as in a run of the step by the push guard itself: an
+  untracked or ignored file that exists only while the step runs. A reused step takes no lease, is listed in
+  `passed` and counts as passed for the head's verify statuses. The token check, the scope check and the push guard's own checks (branch,
+  merge and force rules) run on every call; nothing but a step's command is ever skipped. A restart of fanind
+  forgets every pass; the store keeps one head per worktree and at most `verify.PassedMax` (1024) passes.
+- A step that runs is not cut when its caller hangs up (the push hook's timeout, an interrupted tool call): it runs
+  to its end or to `verify_timeout`, its pass is stored, and the call ends with an error without starting a further
+  step (SCENARIOS AW-69). The next call on that commit reuses what passed. A wait for the lease does end with its
+  caller. Only fanind's stop, after the drain, kills a running step.
+- Before each step it runs or waits for, and with the outcome (a step reused at the start of the call sends none), fanind appends a `progress` event (`verify: <step>`, `verify: pass`), so
   a run waiting on a long step is not stalled. Keep `verify_timeout` below `stall_after`.
 - Refused before any command runs (SCENARIOS AW-20): a wrong token or stale run as for reports; a project without
   `verify` steps or a run without a worktree is 409, and the tool tells the worker to run the checks itself. A step
   that cannot be started at all is a 500, never a verdict.
+- While fanind drains for a restart no step runs and the call answers 503 `draining`; retry it once fanind is back. A
+  drain refuses new verify runs first and waits for those in flight while other work goes on (SCENARIOS RP-53,
+  [restart](sched-restart.md)). The push guard hook's tier is refused and waited for the same way: the push is denied
+  with the drain's text (SCENARIOS RP-56).
 - The full end-to-end suite stays with the forge CI; `verify` is the fast tier only.
 
 ## Decide
@@ -332,7 +415,7 @@ GD-8):
   `&&`, `;` and `|` chains, with global options such as `-C`, and is a guard rail, not a sandbox. The verified head
   (HEAD plus `git status --porcelain`) is kept per run in memory; a daemon restart verifies once more.
 - A stop with a result and an open PR is refused once, before the `stop: reported` record, when the worktree is
-  dirty, has unpushed commits or no upstream, is behind `origin/<base>` (under `stop_requires_base: overlap` only when the PR conflicts or shares a file with the base's new commits, GD-9) or a git or forge answer cannot be read; the refusal
+  dirty, has unpushed commits or no upstream (a remote run: commits `origin/<branch>` lacks, RH-40), is behind `origin/<base>` (under `stop_requires_base: overlap` only when the PR conflicts or shares a file with the base's new commits, GD-9) or a git or forge answer cannot be read; the refusal
   records `progress` `hook: stop refused, no result`. The review of fanind is not a
   condition: it runs after the worker ends.
 - A stop is refused only once: the stop after a block carries `stop_hook_active` and is let through, so a worker

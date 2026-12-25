@@ -151,8 +151,10 @@ The stats view (`stats.js`), built on [stats](stats.md).
   without a header row.
   **Autonomy**: zero-touch merges, real owner questions, runs per merged PR. **Health** (`health`, not drillable):
   "Up to date" or "Catching up", a facts-version mismatch, one line per gap (`events_behind`, `unpriced_tokens`,
-  `stale_facts`, `legacy_facts`, `no_capacity`, with its count) or "Nothing limits these numbers", and the 30-day
+  `stale_facts`, `legacy_facts`, `no_capacity`, each with its count; `no_prices` and `busy_unknown` as a sentence
+  without one, SF-72) or "Nothing limits these numbers", and the 30-day
   coverage of each measure below 100%. Breakdown rows sort by value, largest first.
+  A figure without a target reads "not judged", with no status dot and no coloured top border (SF-72).
 - **Cost section (UI-R48).** After the cards, from the view's `cost` ([stats](stats.md) "Cost"): three tiles, Paid
   (solid, the green tag "real spend", "$200 / month, prorated", for a set "their share of …"), API equivalent (dashed
   outline over the hatch, tag "hypothetical", "at list prices, not charged") and Value ("×4.0", "$450 not paid"); they
@@ -221,6 +223,23 @@ A second card, **Merged, not deployed**, lists `snapshot.deploy.pending`: the ta
   the bar and marks it. An unreachable host keeps its load and project lines, is marked *stale* and says when it
   was last seen ("never" without `last_seen`) and shows its warning; the other cards are unaffected. The load reads
   "n of m slots" (UI-23); the card uses the type scale and tokens of UI-R14 and sits under the tab bar of UI-R13.
+
+#### A host's load (UI-38 to UI-41)
+
+With `placement.load` observe or enforce each card also shows the keeper's `load` block ([api](api.md#host-load)); with `off`
+the card is as above. `hostload.js` maps it, the views only print:
+
+- A chip next to the name: *Has room*, *Full*, *Settling* (room with starts still charged), *No reading* or *Unreachable*
+  (the host is not reachable or its health `state` is not `up`). A `state` the view does not know is *No reading*.
+- The keeper's `sentence`, then Load, Memory (bytes and percent), Disk and Workers, each next to its limit; a number the
+  reading lacks is not shown.
+- "Holds 4 tasks since 14:02" with each task linked to its route; with `mode` observe (every mode, until the hold is built) "Would hold 4 tasks since 14:02". The time
+  is the browser's local time.
+- The age of the reading ("Reading 12 s old"), or "No reading yet".
+- The Queue view shows the chip "host A full" on a task whose id is in a host's `held_tasks`, in enforce mode only; in
+  observe mode no task is held and none has a chip. The Projects header and the phone and tablet project card show "top" for a top-ranked project and nothing for
+  a normal one. The queue chip is "host A full" or "host A no reading" and never appears for a host with room.
+- No element scrolls sideways at 360, 390 and 1194 px.
 
 ### Gate object (`tasks[].gate`)
 

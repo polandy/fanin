@@ -8,6 +8,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hygiene"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/sched"
 )
 
 // Tidy repairs the title and the behind-base state of head on p's forge (SCENARIOS PH-1 to PH-4).
@@ -26,6 +27,6 @@ func (f *forges) Tidy(ctx context.Context, p config.Project, task model.Task, he
 		return hygiene.Report{}, err
 	}
 	commits, _ := client.(hygiene.Commits)
-	return hygiene.Tidy{Titles: titles, Commits: commits, Runner: f.runner, NumberCheck: true}.Run(ctx, hygiene.Request{Project: p, Repo: repo, TaskID: string(task.ID), Head: head,
+	return hygiene.Tidy{Titles: titles, Commits: commits, Runner: sched.RunnerOn(f.treeRunner(), p), NumberCheck: true}.Run(ctx, hygiene.Request{Project: p, Repo: repo, TaskID: string(task.ID), Head: head,
 		TaskTitle: task.Title})
 }

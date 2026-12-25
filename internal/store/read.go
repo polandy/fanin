@@ -146,7 +146,11 @@ func readRun(ctx context.Context, q querier, id model.RunID) (model.Run, error) 
 
 // Task reads one task; a missing one is ErrNotFound.
 func (s *Store) Task(ctx context.Context, id model.TaskID) (model.Task, error) {
-	t, err := scanTaskLane(s.db.QueryRowContext(ctx, `SELECT `+laneColumns+` FROM tasks WHERE id = ?`, string(id)))
+	return currentTask(ctx, s.db, id)
+}
+
+func currentTask(ctx context.Context, q querier, id model.TaskID) (model.Task, error) {
+	t, err := scanCurrentTask(q.QueryRowContext(ctx, `SELECT `+currentColumns+` FROM tasks WHERE id = ?`, string(id)))
 	if err != nil {
 		return model.Task{}, notFound(err, "task", string(id))
 	}
@@ -229,12 +233,12 @@ func (s *Store) OpenTasks(ctx context.Context) ([]model.Task, error) {
 		}
 	}
 	marks := strings.TrimSuffix(strings.Repeat("?, ", len(terminal)), ", ")
-	rows, err := s.db.QueryContext(ctx, `SELECT `+laneColumns+` FROM tasks WHERE state NOT IN (`+marks+`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+currentColumns+` FROM tasks WHERE state NOT IN (`+marks+`)
 		ORDER BY created_at, id`, terminal...)
 	if err != nil {
 		return nil, fmt.Errorf("store: read open tasks: %w", err)
 	}
-	return scanAll(rows, scanTaskLane)
+	return scanAll(rows, scanCurrentTask)
 }
 
 // EventsAfter returns up to limit events with a sequence number above seq, in append order.
@@ -286,7 +290,7 @@ func (s *Store) EventsFiltered(ctx context.Context, q EventsQuery) ([]model.Even
 
 // LastTaskEvent returns the newest event of type typ of task; none is ErrNotFound.
 func (s *Store) LastTaskEvent(ctx context.Context, task model.TaskID, typ model.EventType) (model.Event, error) {
-	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND +e.type_id = `+typeID+`
+	ev, err := s.evq().one(ctx, s.db.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.task_id = ? AND e.type_id = `+typeID+`
 		ORDER BY e.seq DESC LIMIT 1`, string(task),
 		string(typ)))
 	if err != nil {
@@ -339,12 +343,12 @@ func (s *Store) LastEventAt(ctx context.Context, project string) (at time.Time, 
 
 // ProjectTasks returns every task of a project, oldest first, whatever its state.
 func (s *Store) ProjectTasks(ctx context.Context, project string) ([]model.Task, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+laneColumns+` FROM tasks WHERE project = ?
+	rows, err := s.db.QueryContext(ctx, `SELECT `+currentColumns+` FROM tasks WHERE project = ?
 		ORDER BY created_at, id`, project)
 	if err != nil {
 		return nil, fmt.Errorf("store: read tasks of project %q: %w", project, err)
 	}
-	return scanAll(rows, scanTaskLane)
+	return scanAll(rows, scanCurrentTask)
 }
 
 // Projects returns the names of every project with a task, sorted.

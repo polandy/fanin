@@ -1,0 +1,1 @@
+{"version":"VERSION","protocol":3,"tunnel":"ok","load":{"os":"linux","arch":"amd64","cores":8,"load1":1.25,"memory_available":2048,"cpu":{"busy":3,"total":9},"disks":[{"path":"/srv/work","free":1,"total":2},{"path":"/srv/a b","free":1,"total":2}]}}

@@ -293,6 +293,54 @@ func TestDP9OperatorDrainTriggersNothing(t *testing.T) {
 	f.run.Done()
 }
 
+// see SCENARIOS RP-53, DP-9: the verify hold of an operator's drain triggers no deploy either, and the hold of a
+// triggered one is recorded as its wait, never as a second trigger.
+func TestRP53VerifyHoldIsADrain(t *testing.T) {
+	hold := func(t *testing.T, f *fixture) {
+		t.Helper()
+		if _, err := f.drain.BeginVerify("r9"); err != nil {
+			t.Fatal(err)
+		}
+		f.drain.Start()
+		if f.drain.On() {
+			t.Fatal("the drain skipped the hold")
+		}
+	}
+	t.Run("RP-53_an_operators_hold_triggers_nothing", func(t *testing.T) {
+		f := newFixture(t)
+		d := f.deployer(t, running)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		hold(t, f)
+		f.tick(t, d)
+		wantKinds(t, f)
+		if _, err := f.drain.Cancel(); err != nil {
+			t.Fatal(err)
+		}
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, d)
+		wantKinds(t, f, "deploy_started/none")
+		f.run.Done()
+	})
+	t.Run("RP-53_the_hold_of_a_triggered_deploy_is_its_wait", func(t *testing.T) {
+		f := newFixture(t)
+		d := f.deployer(t, running)
+		f.merge(t, "t1")
+		f.finish(t, "t1")
+		f.run.Expect(argv, testutil.Reply{})
+		f.tick(t, d)
+		hold(t, f)
+		f.clk.Advance(5 * time.Minute)
+		f.tick(t, d)
+		f.tick(t, d)
+		evs := wantKinds(t, f, "deploy_started/none", "deploy_waiting/activity")
+		if got := evs[1].Detail; got != "verify of run r9 is in flight" {
+			t.Errorf("waiting detail = %q, want the verify", got)
+		}
+		f.run.Done()
+	})
+}
+
 // see SCENARIOS DP-10: a trigger lost to a restart between the merge and the trigger fires on the next start, since
 // the state is the event log, not memory.
 func TestDP10LostTriggerFiresOnNextStart(t *testing.T) {

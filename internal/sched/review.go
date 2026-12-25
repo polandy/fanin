@@ -24,6 +24,8 @@ const (
 	ReviewPosted = "sched: fanin review posted"
 	// ReviewFailed is logged when fanin's review of a PR head fails; the next gate tick runs it again.
 	ReviewFailed = "sched: fanin review failed, the next gate tick runs it again"
+	// ReviewOutran is logged when a review ended while the gate was read; the gate reads again (OC-15).
+	ReviewOutran = "sched: fanin review ended during the gate read, gate read again"
 	// ReviewTimedOut is logged when fanin's review of a PR head ran past review_timeout; it counts as failed.
 	ReviewTimedOut = "sched: fanin review timed out, the next gate tick runs it again"
 	// ReviewWaits is logged when the head moved since the gate read it; no attempt is counted.
@@ -70,6 +72,16 @@ type ReviewOutcome struct {
 func (s *GateControl) reviewable(id model.TaskID, res gate.Result) bool {
 	return s.d.Reviewer != nil && res.Verdict == gate.Red && res.Cause == gate.CauseNoReview &&
 		s.reviewed[id] != res.Head
+}
+
+// reviewedHead is the head fanin reviewed last on task id, "" for none.
+func (s *GateControl) reviewedHead(id model.TaskID) string { return s.reviewed[id] }
+
+// reviewOutran reports whether res misses the review of its head only because fanin's review ended after the gate read
+// began; reviewed is the task's reviewed head at that read's start (SCENARIOS OC-15).
+func (s *GateControl) reviewOutran(id model.TaskID, reviewed string, res gate.Result) bool {
+	return res.Verdict == gate.Red && res.Cause == gate.CauseNoReview && res.Head != "" &&
+		s.reviewed[id] == res.Head && reviewed != res.Head
 }
 
 // reviewFails counts the failed review runs on one head of a task.
@@ -267,6 +279,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 		return fmt.Errorf("sched: read the facts of %s: %w", run.TaskID, err)
 	}
 	round := f.ReviewRounds + 1
+	var followUps store.FollowUpTasks
 	err = s.host.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: typ, Project: p.Name, TaskID: run.TaskID, RunID: run.ID,
 			Detail: detail}); err != nil {
@@ -278,7 +291,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 		if err := recordFindings(ctx, tx, p, run, findings); err != nil {
 			return err
 		}
-		if err := saveReviewRound(ctx, tx, p, run, res); err != nil {
+		if followUps, err = saveReviewRound(ctx, tx, p, run, res); err != nil {
 			return err
 		}
 		if due.IsZero() {
@@ -290,6 +303,7 @@ func (s *GateControl) reviewEnd(ctx context.Context, p config.Project, run model
 	if err != nil {
 		return fmt.Errorf("sched: record the end of the review of %s: %w", run.TaskID, err)
 	}
+	logFollowUps(ctx, s.logFor(p.Name, run.TaskID, run.ID), res.pr, followUps)
 	return nil
 }
 

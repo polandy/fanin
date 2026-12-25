@@ -75,9 +75,15 @@ func (s *Scheduler) handOver(ctx context.Context, p config.Project, run model.Ru
 	return s.handOverAs(ctx, p, run, reason, why, fallback, false)
 }
 
-// handOverWith is handOver with opts.
+// handOverWith is handOver with opts; it waits while the host is not up (RH-31).
 func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run model.Run, reason string,
 	why model.RolloverReason, fallback model.TaskState, o handOpts) error {
+	held, err := s.holdForHost(ctx, p, run, "handover", func(ctx context.Context, p config.Project) error {
+		return s.handOverWith(ctx, p, run, reason, why, fallback, o)
+	})
+	if err != nil || held {
+		return err
+	}
 	diag, triaged, err := s.capabilityTriage(ctx, run)
 	if err != nil {
 		return err
@@ -109,6 +115,7 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 	if err != nil {
 		return fmt.Errorf("sched: read task %s: %w", run.TaskID, err)
 	}
+	p = OnTaskHost(p, task)
 	ho, err := s.handover(ctx, run, reason)
 	if err != nil {
 		return err
@@ -162,11 +169,15 @@ func (s *Scheduler) handOverWith(ctx context.Context, p config.Project, run mode
 				return err
 			}
 		}
+		if err := tx.PlaceTask(ctx, task.ID, hostName(p)); err != nil {
+			return err
+		}
 		return tx.CreateRun(ctx, next)
 	})
 	if err != nil {
 		return fmt.Errorf("sched: hand run %s over: %w", run.ID, err)
 	}
+	s.d.Placer.Started(hostName(p), next.ID, s.d.Clock.Now())
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	log.InfoContext(ctx, "sched: run handed over", "agent", run.Worker.Agent, "next", next.Worker.Agent,
 		"reason", reason)
@@ -261,6 +272,7 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		"worktree", spec.Worktree)
 	sctx, cancel := context.WithCancel(ctx)
 	s.spawning[run.ID] = cancel
+	s.trackTemp(p, run.ID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
 		defer cancel()
 		err := s.prepareTree(sctx, p, &spec)
@@ -271,12 +283,19 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 		if err == nil {
 			err = s.maintainSetup(sctx, p, task, spec)
 		}
+		if err == nil {
+			spec.TempDir, err = s.makeTemp(sctx, p, spec)
+		}
 		if err != nil {
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
 			return
 		}
+		begun := s.readStartHead(sctx, p, run, spec)
 		h, err := s.d.Runtime.Start(sctx, spec)
-		s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, h, err) })
+		s.post(ctx, func(ctx context.Context) {
+			s.heads.begun[run.ID] = begun
+			s.started(ctx, p, run, h, err)
+		})
 	})
 }
 
@@ -345,7 +364,7 @@ func (s *Scheduler) releaseHeld(ctx context.Context, p config.Project, spec runt
 	return true, nil
 }
 
-// holderOf is the task of p other than self with a run whose worktree is path; a zero task when none has.
+// holderOf is the task of p other than self on p's host with a run whose worktree is path; a zero task when none has.
 func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.TaskID, path string) (model.Task,
 	error) {
 	tasks, err := s.d.Store.ProjectTasks(ctx, p.Name)
@@ -353,7 +372,7 @@ func (s *Scheduler) holderOf(ctx context.Context, p config.Project, self model.T
 		return model.Task{}, fmt.Errorf("sched: read the tasks of %s: %w", p.Name, err)
 	}
 	for _, t := range tasks {
-		if t.ID == self {
+		if t.ID == self || hostName(OnTaskHost(p, t)) != hostName(p) {
 			continue
 		}
 		runs, err := s.d.Store.Runs(ctx, t.ID)

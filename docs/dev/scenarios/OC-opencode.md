@@ -109,6 +109,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - fanin reviews each head once, and only when the review can change the outcome: after the PR hygiene of PH-1 to
   PH-4 and once every check of the head is green. A red or pending head starts no review; a head fanin already
   reviewed is never reviewed again, even while its status does not show yet.
+- A gate read that began before the review of its head ended cannot see the posted status: its "no review" answer
+  is dropped, the gate reads again and nobody is nudged. This covers a gate turn and a merge's re-gate (OC-41).
 - The worker prompts ask for no review of the worker's own (SP-7), so a head never gets two.
 - Source: the journal (a worker review and fanin's review of the same head; reviews of heads that changed
   anyway). Test: `internal/sched/review_test.go`, `internal/prompt/prompt_test.go`. Mark: CHANGES.
@@ -116,8 +118,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-16**
 - Given: fanin's review of head R was not ready, and the worker pushed head H on top of R.
 - Then: when R is an ancestor of H and every file `git diff R H` changes is named in R's review comment, the
-  review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier finding is fixed
-  and that the fix adds none. Any other new head gets a review of the whole PR.
+  review covers only `git diff R..H`: its prompt carries R's comment and asks that each earlier
+  blocking finding is fixed and that the fix adds none; an unfixed minor finding does not block (OC-73). Any other new head gets a review of the whole PR.
 - An unreadable ancestry, diff or status answer is an error and posts nothing.
 - Source: the journal (a full review after a one-line fix). Test: `internal/review/incremental_test.go`,
   `internal/sched/review_test.go`. Mark: CHANGES.
@@ -171,7 +173,11 @@ These scenarios cover sandboxed opencode workers and the PR review.
   malformed one, a duplicate ID or a missing field, or without an open must-fix, critical or owner-decision blocker, is
   unreadable and gets the one correction attempt of QL-13, then `review.ErrUnreadable`. A Ready review with an open
   must-fix, critical or owner-decision blocker is unreadable too; a Ready review may carry follow-ups.
-- Source: the owner-approved review-convergence concept of 2026-12-02. Test: `internal/review/blockers_test.go`. Mark: CHANGES.
+  A follow-up is a real defect outside the PR and names its `impact`: `wrong-behaviour` (for users), `data-loss` or
+  `security` (`model.AllBlockerImpacts`). A missing or unknown impact on a follow-up never makes a review
+  unreadable. A blocker that blocks names its kind of the blocking rule instead (OC-73).
+- Source: the owner-approved review-convergence concept of 2026-12-02; the owner's task fanin-1675 (impact).
+  Test: `internal/review/blockers_test.go`, `internal/review/prompt_golden_test.go`. Mark: CHANGES.
 
 **OC-24**
 - Given: a PR whose blocker ledger has an open blocker, reviewed again on a new head.
@@ -183,10 +189,13 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-25**
 - Given: a review round of round 2 or later that reports a blocker the ledger does not know.
 - Then: it is admitted only when it lies in the fix diff (`in_fix_diff`), is critical (security, data loss, access
-  control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up. fanind stores the ledger
+  control) or quotes a written project rule (`rule_quote`); anything else becomes a follow-up, which keeps the impact
+  the reviewer gave it and queues a task only with one (OC-28). The prompt asks to leave out what is no real defect. fanind stores the ledger
   and the progress counters per PR (`blocker_ledgers`); a known blocker takes only its status and evidence (OC-62) from the review and one
-  the review leaves out stays open.
-- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`. Mark: CHANGES.
+  the review leaves out stays open. A ledger stored before the `impact` field stays readable: its blockers have no
+  impact.
+- Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/store/blockers_test.go`,
+  `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-26**
 - Given: a PR with open must-fix blockers.
@@ -203,10 +212,15 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: the same concept. Test: `internal/ledger/ledger_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
 
 **OC-28**
-- Given: a review round with a follow-up blocker, or a late blocker that became one (OC-25).
+- Given: a review round with a follow-up blocker, a late blocker that became one (OC-25), or an arbiter's downgrade or
+  split (OC-32, OC-33).
 - Then: the same transaction that stores the round creates a queued PR task `follow-up: <summary>` of the project for
-  each; a failed save leaves neither the ledger nor a task.
-- Source: the same concept. Test: `internal/store/blockers_test.go`, `internal/sched/review_blockers_test.go`. Mark: CHANGES.
+  each one with a valid `impact` (OC-23); a failed save leaves neither the ledger nor a task. One without a valid
+  impact stays in the ledger, queues nothing and is counted in the log. One whose title an open (not done, failed or
+  canceled) task of the project already has queues nothing either and is logged, also within one round.
+- Source: the same concept; the owner's task fanin-1675. Test: `internal/store/blockers_test.go`,
+  `internal/sched/review_blockers_test.go`,
+  `internal/sched/arbiter_test.go`. Mark: CHANGES.
 
 **OC-29**
 - Given: a review round with an open owner-decision blocker.
@@ -221,9 +235,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   A not-ready verdict of any kind, with or without blockers, records the description it saw.
 - Then: the review prompt carries the PR title and body read at review time, and a blocker that rests only on that
   text is class `description`; it blocks but never parks the PR. The nudge tells the worker to fix the title or body
-  (`gh pr edit`), and when the live title or body differs from the one the review saw, the gate runs the review again
+  (`gh pr edit` or `fanin_push` with the new body, RH-46), and when the live title or body differs from the one the review saw, the gate runs the review again
   on the same head instead of re-reading the PR until it pauses the task. The fingerprint is stored with the
-  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not, with or without blockers, and the `gh pr edit` hint of a description-only review is still added. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
+  ledger, so a fanind restart keeps it: a body fixed after the restart reviews again, an unchanged one does not, with or without blockers, and the hint of a description-only review is still added. The same holds for any not-ready verdict: a body edit on an unchanged head runs a new review (no nudge, no park), no edit runs none.
 - Source: the owner's task 422 and 582. Test: `internal/review/prompt_test.go`, `internal/review/blockers_test.go`, `internal/sched/review_description_test.go`. Mark: CHANGES.
 
 **OC-31**
@@ -234,7 +248,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-32**
 - Given: the arbiter ruled `downgraded` on a non-critical blocker.
-- Then: under `decide` the blocker becomes a follow-up, a follow-up task is queued and the `arbiter_ruled` event logs
+- Then: under `decide` the blocker becomes a follow-up, a follow-up task is queued when the reviewer gave it an impact (OC-28) and the `arbiter_ruled` event logs
   it; under `recommend` nothing changes and the downgrade goes to the owner question as a recommendation. A ruling
   never downgrades a critical blocker (`arbiter.ErrCriticalDowngrade`) and never sets a blocker done or the PR
   ready.
@@ -244,7 +258,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a ruling that left blocking blockers open after an escalation.
 - Then: the ladder is deterministic by the number of rulings: the first ruling hands the task to a fresh worker with
   the ledger and the arbiter's acceptance tests, on the upgrade model where there is one; the second splits the
-  task when the arbiter rated the parts independent (all but the first open blocker become follow-up tasks) and
+  task when the arbiter rated the parts independent (every open blocker but the first that has an impact becomes a
+  follow-up task; one without an impact keeps blocking, and with none to move there is no split) and
   hands over again; any other case parks the PR and asks the owner with the concrete point. No rung starts a run past
   `max_runs_per_task`; that parks instead. The fresh run's report is gated even when the old run's re-gate is still
   in flight: the read it asked for runs for the newest run once that turn ends.
@@ -312,6 +327,9 @@ These scenarios cover sandboxed opencode workers and the PR review.
   nudges the worker for nothing; the go stands, so a ready review merges without another go and a not ready one
   nudges its blockers. A review that is there and not ready still nudges as before. The worker is never sent back
   for a missing review, so no re-report on an unchanged head is kept as a late result.
+- A go while fanin's review of the head runs: when the review ends during the go's re-gate, a "no review" answer is
+  dropped as in OC-15 and the go stands for the next gate read. A ready review merges, a not ready one nudges its
+  blockers once, and a go given for a head the PR has left ends and merges nothing (MG-43).
 - Source: task `fix(sched): an owner go on a green head without fanin/review starts the fanin review`.
   Test: `internal/sched/go_review_test.go`. Mark: CHANGES.
 
@@ -337,7 +355,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Source: the same task. Test: `internal/api/stats_arbiter_test.go`. Mark: CHANGES.
 
 **OC-45**
-- Given: a follow-up task a review round queued (OC-28).
+- Given: a follow-up task a review round queued (OC-28), so one for a defect with an impact.
 - Then: it is an owner task: it spawns with its own prompt (`follow-up: <summary>`, the PR, the blocker, its
   evidence and acceptance), no todo picker runs and the worker prompt carries no picked todo item.
 - Source: task `fix(prompt): a follow-up task's worker reports on its own task` (honeycomb-238, honeycomb-239).
@@ -361,11 +379,12 @@ These scenarios cover sandboxed opencode workers and the PR review.
 
 **OC-48**
 - Given: the third or a later posted review of a task.
-- Then: the review prompt asks for blockers only: what does not block goes into the blocker block as class
-  `follow-up`, which fanin queues as a follow-up task (OC-28) and which never makes the review not ready. Reviews one
+- Then: the review prompt asks for blockers only: a minor finding is left out, except a line the prompt asks for by
+  name (OC-51) and a real defect outside the PR, which is a `follow-up` with its impact (OC-23, OC-28) and never makes the review not ready. Reviews one
   and two are asked as before. The round is the task's posted `review_result` count plus one; a failed review does
   not count.
-- Source: the same task. Test: `internal/review/bounded_test.go`, `cmd/fanind/review_round_test.go`. Mark: CHANGES.
+- Source: the same task. Test: `internal/review/bounded_test.go`, `internal/review/prompt_golden_test.go`,
+  `cmd/fanind/review_round_test.go`. Mark: CHANGES.
 
 **OC-49**
 - Given: a review comment whose `fanin-findings` or `fanin-blockers` block breaks `internal/review/review.schema.json`
@@ -410,7 +429,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
   `Inspected:` line; it never calls a fetched screenshot unverifiable.
 - A URL that is not https, not on `review_screenshot_hosts` (default `raw.githubusercontent.com` and
   `github.com/user-attachments/`), past the 10th fetch, not 200, not an image content type, over 10 MiB or whose bytes
-  are no image of that type is a finding `screenshot <url>: <problem>`; the comment must carry it (one retry, then
+  are no image of that type is a minor finding `screenshot <url>: <problem>` (OC-73); the comment must carry it (one retry, then
   ERROR). A network failure, a 5xx or a 429 is an ERROR; nothing is posted.
 - A body whose screenshots all fetch gets no screenshot finding.
 - Source: owner task fanin-918 (honeycomb PR #814: the reviewer held "screenshots not verifiable" for four rounds).
@@ -427,8 +446,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 **OC-52**
 - Given: a PR body whose `Decisions (self)` section lists decisions, and the PR's files.
 - Then: a decision whose text names no spec or concept document the PR changes (Markdown below `docs`, `doc`, `spec`
-  or `specs`, or named `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as a
-  blocker; a ready comment becomes not ready with an open must-fix blocker `fanind-decision-spec` that names them
+  or `specs`, or named `*spec*`/`*concept*`) is listed in the prompt under `Decisions without a spec change` as the
+  blocker `fanind-decision-spec`, fanind's own requirement next to the blocking rule (OC-73); a ready comment becomes not ready with an open must-fix blocker `fanind-decision-spec` that names them
   (no retry, never `review.ErrUnreadable`, so no broken-gate hold). A decision that links only a spec the PR does
   not change stays a blocker. A decision that links a
   changed spec document adds nothing, a body without the section reads no files, and an unreadable file list posts
@@ -444,7 +463,7 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Given: a PR whose first-parent history is test commit, then source commit (also with a merge from the base in
   between), or source first, or tests and source in one commit, or source with no test commit, or docs only.
 - Then: the prompt lists the commits oldest first with their files and states the test-first order computed by fanind
-  from the parent chain: `test first`, `broken` (a must-fix blocker unless waived) or `not applicable`. The reviewer is
+  from the parent chain: `test first`, `broken` (a minor finding, OC-73; the push guard still refuses it) or `not applicable`. The reviewer is
   told it is a fact and may not overrule it. A failing or empty `git log` is an error and posts nothing.
 - Source: owner task fanin-831 (honeycomb-336, PR #772: a false "source comes first" blocker from a newest-first
   listing). Test: `internal/review/commitorder_test.go`. Mark: CHANGES.
@@ -487,7 +506,8 @@ These scenarios cover sandboxed opencode workers and the PR review.
 - Then: before a worker starts, fanind records `review_requested` (`reason=resume`) and reviews H again while the queued
   task is held from dispatch. A ready verdict starts the next run with the note to report the PR unchanged
   (`FreshReadyNote`), never with the old findings; a not-ready one pauses the task once (OC-67) and starts no worker.
-  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker.
+  A fresh review that fails starts the worker as before; a second resume on the same head starts the worker. The same
+  holds for a fix-lane task, in an active and in a paused project (OC-72).
 - Source: owner task fanin-1044 (the resumed worker got the old findings, reported done in seconds and the task paused
   again). Test: `internal/sched/review_fresh_test.go`. Mark: CHANGES (new).
 
@@ -542,6 +562,56 @@ These scenarios cover sandboxed opencode workers and the PR review.
   non-test Go file imports it at that commit or at the PR head, so the order is `test first`. Imported by no test, or
   by production code (also only in a later commit), it stays source. When the import graph cannot be read (a failing git
   query, no `go.mod` above the package) the strict path verdict stands and fanind logs it.
+  `scripts/check-test-first.sh` follows the same rule (cases in `scripts/test-checks.sh`).
 - Source: owner task fanin-1231 (a commit of tests and a test helper package counted as source and the task asked the
   owner). Test: `internal/review/testhelper_test.go`, `internal/review/testhelper_integration_test.go`. Mark: CHANGES
   (new).
+
+**OC-71**
+- Given: a PR whose commits change docs and, in a source file, only blank or whole-line comment lines (such as the one
+  comment citing a moved section); or the same with a code line, a code line with a trailing comment, a directive comment
+  (`//nolint`, `//go:build`, `// eslint-disable`, `// @ts-ignore`), or a new, deleted, renamed, binary or mode-changed file.
+- Then: the comment-only file is no source change, so the first is `not applicable`; each of the others stays source and
+  `broken` without a test commit. A diff git cannot show is an error, never a verdict.
+- Source: owner task fanin-1403 (a docs PR that corrected one comment was reported as broken order, a finding no worker
+  could fix). Test: `internal/review/commentonly_test.go`, `internal/review/commentonly_integration_test.go`. Mark:
+  CHANGES (new).
+
+**OC-72**
+- Given: a ready fix-lane task whose start is held, by a fresh review (OC-64) or by the quota gate, in an active or a
+  paused project, started now by the owner, or as the fix task of a ci hold past a full lane.
+- Then: one fill of the project begins the task at most once and passes it over for the rest of that fill; the next
+  ready task of the project starts in the same step and so do the tasks of the other projects. `fix_admitted` is
+  recorded only when a worker, picker or planner started, once per start, never for the held task. Once the fresh
+  review has its result the task starts (OC-64) or pauses (OC-67).
+- Source: owner task fanin-1684 (a resumed fix-lane task held for its fresh review was picked again without end, so no
+  project merged, gated or started for 13 minutes). Test: `internal/sched/fresh_fill_test.go`. Mark: CHANGES (new).
+
+**OC-73**
+- Given: any review by fanin (first, delta, incremental, opencode) or an arbiter ruling, in any project.
+- Then: the prompt carries `prompt.BlockingRule` once. A finding blocks only when it is wrong behaviour or an unmet
+  requirement of the task (`wrong-behaviour`), a security problem (`security`) or possible data loss (`data-loss`), a
+  guard, check, CI rule or test weakened without the owner's approval (`weakened-guard`), changed behaviour without an
+  effective test (`untested-behaviour`) or user documentation that is wrong after the change (`wrong-user-docs`).
+- Then: everything else is minor: named in the comment, fixed only in a fix round a blocker needs anyway, never a
+  follow-up task and never a reason for not ready. A review prompt says that the rule wins over a stricter review skill
+  or `CLAUDE.md` of the project.
+- Then: an open must-fix, critical or description blocker the ledger does not know, without a kind or with an unknown
+  one, makes the comment unreadable: one retry naming it, then `review.ErrUnreadable`; never a ready verdict made by
+  fanind. An owner-decision blocker, `fanind-decision-spec` (OC-52), a blocker already in the ledger and a done one need
+  no kind.
+- Then: the correction retry can only add. The open blockers of the first answer stay open in the result. One the second
+  answer omits, renames, merges, or sets minor, done or follow-up stays; still without a kind it is
+  `review.ErrUnreadable`. The correction note names each and says so.
+- Then: a blocker in both answers is in no field (status, class, kind, `in_fix_diff`, `rule_quote`) weaker than either
+  answer has it. So a late blocker that only the retry calls critical, in the fix diff or against a quoted rule still
+  blocks in the ledger.
+- Then: an open blocker only the second answer lists joins the result and needs a kind; a ledger blocker open in either
+  answer is open. A ready verdict with an open blocker in the result, or after a not ready answer whose blocker block
+  does not parse, is unreadable.
+- Then: a broken test-first order, a feature map without an update and a screenshot URL that answers no image are minor.
+  CI, the review of the current head, the guard check, the push guard and the owner's go are unchanged.
+- The shipped `pr-review` skill repeats the rule word for word and has no other blocking rule.
+- Source: owner task of 2026-12-24 (most first reviews were not ready, many for minor findings only). Test:
+  `internal/review/blocking_test.go`, `internal/review/blocking_retry_test.go`, `internal/review/blocking_merge_test.go`,
+  `internal/prompt/blocking_test.go`, `internal/model/blocker_test.go`, `internal/arbiter/arbiter_test.go`. Mark: CHANGES (new).

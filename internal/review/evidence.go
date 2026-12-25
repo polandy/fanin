@@ -26,6 +26,8 @@ const (
 	ClaimsHeader   = "Worker's report (unverified claims)"
 	// WaiversHeader heads the owner's answered questions of the task.
 	WaiversHeader = "Owner decisions (waivers)"
+	// KnownKeysHeader heads the rule keys of the project's earlier findings.
+	KnownKeysHeader = "Known rule keys of this project; reuse one when it fits, write a new key only for a new rule"
 )
 
 // ErrEvidence is evidence fanind cannot attach as configured; match it with errors.Is.
@@ -91,6 +93,7 @@ func (r *Reviewer) collect(ctx context.Context, req Request, pr forge.PR, wt str
 		return evidence{}, err
 	}
 	writeWaivers(&b, req.Waivers)
+	writeKnownKeys(&b, req.KnownKeys)
 	writeClaim(&b, req.Claim)
 	return evidence{text: b.String(), files: files, shots: shots, undocumented: missing,
 		facts: []model.Fact{order}}, nil
@@ -130,6 +133,23 @@ func writeWaivers(b *strings.Builder, ws []Waiver) {
 		"you may name it once as an accepted deviation.\n\n", WaiversHeader)
 	for _, w := range ws {
 		fmt.Fprintf(b, "- question: %s\n  answer: %s\n", oneLine(w.Question, TextLimit), oneLine(w.Answer, TextLimit))
+	}
+}
+
+// writeKnownKeys writes the block of known rule keys, cut to KnownKeysBytes by dropping whole lines.
+func writeKnownKeys(b *strings.Builder, keys []RuleKey) {
+	block := "\n## " + KnownKeysHeader + "\n\n"
+	listed := false
+	for _, k := range keys {
+		line := fmt.Sprintf("- %s (%s)\n", oneLine(k.Key, TextLimit), k.Layer)
+		if len(block)+len(line) > KnownKeysBytes {
+			break
+		}
+		block += line
+		listed = true
+	}
+	if listed {
+		b.WriteString(block)
 	}
 }
 

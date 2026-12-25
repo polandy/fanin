@@ -286,7 +286,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   name as its key.
 - Then: no fix nudge. The task gets exactly one run on the project's `model_rules.upgrade` model (the AW-39 diagnosis
   run) with the failure analysis in its handover, recorded as `worker_nudged` `diagnosis` and
-  `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, pauses the task
+  `breaker_opened` `diagnosis: <checks>`. The same cause again, or without a diagnosis run to start, waits for the open
+  fix tasks of the failing tests (GH-101), else pauses the task
   with an owner question and one `breaker_opened` `paused: <checks>`; the question names the step and error line
   that repeat, recommends `resume` (never `cancel`), is never auto-answered and carries the failing tests (GH-53).
   A red with another cause takes the normal nudge path.
@@ -302,10 +303,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/forge/github/ratelimit_test.go`. Mark: CHANGES.
 
 **GH-35**
-- Given: a gate step (the head read, PR hygiene, the changed-files read) fails with `forge.ErrRateLimited`.
+- Given: any scheduler step that reads the forge (building the gate target, the head read, PR hygiene, the scope post
+  and file reads, the changed-files read) fails with `forge.ErrRateLimited`.
 - Then: the task keeps its state and no owner question opens. A `forge_rate_limited` event names the wait ("forge
-  rate limited until HH:MM UTC"), and the head is read again through the injected clock at the reset plus
-  `gate.RateLimitMargin` (`head_retry` timer). The gate's own status and files reads wait as GH-94 says. The wait counts no read toward `gate.MaxReadErrors`. An auth failure still asks the owner.
+  rate limited until HH:MM UTC"), and the step starts again through the injected clock at the reset plus
+  `gate.RateLimitMargin` (GH-106). The gate's own status and files reads wait as GH-94 says. The wait counts no read
+  toward `gate.MaxReadErrors`. An auth failure still asks the owner.
 - Source: owner addition 2026-12-06 (#619). Test: `internal/sched/rate_limit_test.go`. Mark: CHANGES.
 
 **GH-36**
@@ -409,6 +412,7 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   it, as if `done_pr` had come: the run goes to `reported`, the task to `gating`, and one `gate_started` event and
   the new `gated_head` are written in one transaction. A head equal to `gated_head` starts nothing. A gate start
   that fails on the store, before or after the run went to `reported`, starts nothing; the next pass gates the head.
+  A head the run did not push is GH-105, a turn that ends before its gate GH-104.
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`,
   `internal/sched/head_faults_test.go`. Mark: CHANGES.
 
@@ -425,7 +429,8 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 
 **GH-41**
 - Given: the gate was started on a head without a report, and the worker then reports `done_pr`.
-- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running.
+- Then: no second gate turn starts; `done_pr` keeps working unchanged for a task that is still running. The same holds
+  for the `done_pr` of a fresh run that worked on while its task was gated on an earlier run's head (GH-105).
 - Source: owner addition 2026-12-05 (#460, #560). Test: `internal/sched/head_gate_test.go`. Mark: CHANGES.
 
 **GH-42**
@@ -825,8 +830,12 @@ These scenarios cover `pr-gate.sh` and the waits around it.
 - Then: the task stays `gating` and no owner question opens. The gate arms one `gate_retry` timer at the reset plus
   `gate.RateLimitMargin` (5 s) on the injected clock, and the gate reading shows `forge: rate limited until HH:MM UTC`
   in the task view and the queue. The wait uses up no wait and no read error; a good read clears the count. A limit
-  that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate with `gate unreachable: still
-  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once.
+  whose reset is guessed and that persists past `gate.rate_limit_resets` (default 3) resets in a row ends the gate
+  with `gate unreachable: still
+  rate limited after <n> consecutive resets; gate.rate_limit_resets is <n>` and asks the owner once. A wait for a reset
+  the forge named (GH-103) neither checks nor raises that count: four in a row do not end the gate. Such limits are
+  bounded by time instead: one read `gate.KnownRateLimitMax` (6 h) or more after the first, with no good read between,
+  ends the gate with `gate unreachable` and asks the owner once. A good read clears that time, a restart keeps it.
 - Source: owner task fanin-1069 (17 tasks in `needs_owner` at once after one rate limit, 2026-12-19). Test:
   `internal/gate/rate_limit_test.go`, `internal/sched/rate_hold_test.go`. Mark: NEW.
 
@@ -886,3 +895,89 @@ These scenarios cover `pr-gate.sh` and the waits around it.
   try asks the owner once with the git error. An unreadable scan or any other git error starts no gate and asks at once.
   A task canceled or moved on while git ran or between the tries starts and asks nothing.
 - Source: owner task fanin-1144. Test: `internal/sched/report_push_test.go`. Mark: NEW.
+
+**GH-101**
+- Given: the red-cause breaker (GH-33) would ask the owner, and every failing test the failed CI log names is covered by an
+  open fix-lane task of the project other than this one. A task covers a test when its recorded fix cause lists the
+  top-level test name, or its title or text holds that name as a whole word (`TestX` is not in `TestXtra`).
+- Then: the task is queued again behind those fix tasks as in BR-15 (`fix wait: <tests> is red outside the diff; waits
+  for fix task <ids> to merge, ...`); no question and no `breaker_opened`. The limits of BR-15 (once per fix task, never
+  again for the same tests after such a fix merged) and BR-16 (no wait cycle) hold.
+- One uncovered test, a failed job without a readable test name, an unreadable log, or as many tests as the digest keeps
+  at most (`digest.MaxTests`, so the list may be cut) asks the owner as GH-33 says. So does a failed check of the gate
+  that is no job of the log (a second workflow run, a commit status), a check name that failed in two workflows, and a
+  log cut to `forge.FailLogMax`, which starts with `digest.CutMark`.
+- Source: owner task fanin-1235. Test: `internal/sched/fix_wait_test.go`, `internal/digest/digest_test.go`,
+  `internal/forge/github/workflows_test.go`. Mark: CHANGES (new).
+
+**GH-102**
+- Given: a GitHub head whose rollup holds the cancelled check of a matrix job that was never expanded (its name keeps
+  the literal `${{`), such as the first of two CI runs that concurrency cancelled, beside another run of the same
+  workflow with a higher run id.
+- Then: the forge read drops that check, so the gate, the review evidence and the deploy route do not see it. The run
+  id comes from the check run's details url (`.../actions/runs/<run id>/job/<job id>`); without it the id is zero. A
+  literal name that failed, one of the newest run, one without a run id and a cancelled check with an ordinary name
+  are judged as before.
+- Source: owner task fanin-1301. Test: `internal/forge/latest_test.go`, `internal/forge/github/read_test.go`,
+  `internal/forge/github/branch_test.go`. Mark: NEW.
+
+**GH-103**
+- Given: a `gh` call hits the primary hourly quota, and gh's answer names no reset.
+- Then: the client runs `gh api rate_limit` once and the rate limit carries the latest reset after now of the used-up
+  `core` and `graphql` resources, marked known, up to `forge.PrimaryResetMaxWait` (1 h 5 s) ahead. A reset in gh's
+  answer is known as well and needs no read. Calls the backoff holds back carry the same mark. A failed or unreadable
+  read, no used-up resource or a reset not after now logs one warning and waits the default, not known. `retry-after`
+  and secondary limits stay guessed and cut to `forge.RateLimitMaxWait`.
+- Source: owner task fanin-1308. Test: `internal/forge/github/ratelimit_test.go`, `internal/forge/ratelimit_test.go`.
+  Mark: NEW.
+
+**GH-104**
+- Given: a head trigger started the way to the gate (hygiene, scope, a scope widening) and the gate has not started.
+- Then: after a widening the gate starts on that head once, also when the run has no `done_pr` of its own. While a step is
+  in flight, or a `head_retry` timer is armed, no second turn starts on the head. A turn that ended without a gate start is
+  started again by the next reconcile pass, without the owner. Only a head whose worker was sent back for a broken PR rule
+  (PH-10) waits for that worker. A forge outage on the way (PH-14) keeps its count over the retries, also while the run
+  works on, so the owner is asked once at `gate.network_outage` (PH-15). A scope question fanind raised on the way and the owner answered `Leave as is` gates the
+  head with `fanin/scope` red (SC-6) and is not asked again.
+- A newer head seen while a step of an older one is in flight: the older head's gate never starts. Once its last step
+  ended fanind reads the PR again and the newer head goes the whole way (hygiene, scope, gate), so files outside the
+  scope still ask the owner and never merge. The head fanind's own base merge pushes in a step is no newer head.
+- Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`, `internal/sched/head_newer_test.go`. Mark: NEW.
+
+**GH-105**
+- Given: a run pushed a head and was then handed over (e.g. a cold gate red, AW-64), so the fresh run starts on a
+  branch whose head nobody gated yet. The head trigger (GH-39, GH-40) sees that head while the fresh run works.
+- Then: fanind reads the head origin has for the branch before the worker of a follow-up run starts and keeps it as `head`
+  on the `run_state` event that sets the run working, so it survives a restart. A head equal to it is not the fresh
+  run's push: the gate turn starts on it (hygiene and scope first, a widening included), the task goes to `gating`, and the
+  run stays `working` with its timers and gets one `nudge-head-moved` naming the PR and the head. A merge of the base
+  that fanind's hygiene pushes on the way counts as the same head.
+- A red verdict on it nudges the run at work (working or stalled), never replacing it as a cold session; a green one merges as usual and ends
+  the run `succeeded`. Any other head on a running task is the run's own push and reports it as in GH-39.
+- A head the fresh run pushes while the task gates on the carried one, before or after its `done_pr`, gets its own hygiene
+  and scope check: the task goes back to `running` (`PR head moved`) and the head takes the way of GH-39. A gate read or
+  the re-read under the merge lock that meets such a head first gives no verdict and merges nothing. So files outside the
+  scope ask the owner. A base merge fanind made goes the same way, and the run stays `working`.
+- When origin cannot be read at the start, fanind logs a warning and every new head counts as the run's own push.
+- Source: owner task fanin-1646 (live on 2026-12-24: run 2 was moved to `reported` by a head run 1 had pushed). Test:
+  `internal/sched/head_carry_test.go`, `internal/sched/head_gating_test.go`. Mark: NEW.
+
+**GH-106**
+- Given: a scheduler step fails on a forge rate limit, also inside the gate target (verify statuses, required checks).
+- Then: no owner question. The timer is `gate_retry` for a `gating` task, `head_retry` for a `running` task whose run
+  reported `done_pr` or `blocked`, none for a run that has not reported. A `blocked` report is weighed after the reset,
+  never twice. A scope the owner left as is gates the PR with `fanin/scope` red after the reset, with no new scope
+  question and no widening. A widened scope is posted again before the gate reads. A store error while picking the timer is
+  returned, not asked. The gate's spent resets still ask once (GH-94).
+- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/rate_limit_test.go`.
+  Mark: NEW.
+
+**GH-107**
+- Given: the re-gate of a merge, or the PR read of a merge resumed after a restart, hits a rate limit.
+- Then: no owner question. The merge is over: the stored phase is no longer `merging`, and after the reset the normal gate
+  turn decides anew, after a restart during the wait too. Nothing merges without a new gate verdict of the current head, so
+  a release branch, `oc_merge: manual`, `merge.policy: go`, a withdrawn go, a red gate, a hold or a new head applies. A go
+  given for a head still merges on a green for that head. A cut-off merge whose PR is already merged ends through the merge
+  path and runs the post-merge hook once, also after a second restart before the reset, for an analysis task too.
+- Source: owner task fanin-1275. Test: `internal/sched/forge_defer_test.go`, `internal/sched/forge_defer_go_test.go`, `internal/sched/merge_queue_test.go`.
+  Mark: NEW.

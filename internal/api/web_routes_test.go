@@ -254,8 +254,10 @@ func TestDP7_WebDrainNoticeIsTheCLIs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), "'"+DrainNotice+"'") {
-		t.Errorf("web/app.js lacks the drain notice %q", DrainNotice)
+	for _, notice := range []string{DrainNotice, HoldNotice} {
+		if !strings.Contains(string(body), "'"+notice+"'") {
+			t.Errorf("web/app.js lacks the drain notice %q", notice)
+		}
 	}
 }
 

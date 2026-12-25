@@ -11,6 +11,10 @@ import (
 type FilePatch struct {
 	Path  string
 	Patch string
+	// Irregular is set when the file is or was no regular file, such as a symlink or a submodule.
+	Irregular bool
+	// ModeUnknown is set when the diff shows no file mode, as for a pure rename: the file may be a symlink.
+	ModeUnknown bool
 }
 
 // Patches is what a forge offers to read the diff of a pull request per file.
@@ -41,8 +45,16 @@ type BaseDiff struct {
 type BaseSync interface {
 	// BaseAhead reads what base has beyond its merge base with head.
 	BaseAhead(ctx context.Context, repo, base, head string) (BaseDiff, error)
-	// UpdateBranch merges the base into the branch of PR number on the forge, bound to head where the forge can.
-	UpdateBranch(ctx context.Context, repo string, number int, head string) error
+	// UpdateBranch merges the base into the branch of PR number on the forge, bound to head where the forge can. merge
+	// is the merge commit on top of head, "" when the forge does not name it (SCENARIOS MG-43).
+	UpdateBranch(ctx context.Context, repo string, number int, head string) (merge string, err error)
+}
+
+// MergeBases is what a forge offers to name the commit a pull request branched from (SCENARIOS QL-6).
+type MergeBases interface {
+	// MergeBase returns the merge base of PR number's base branch and head; ErrHeadMoved when the PR is no longer at
+	// head.
+	MergeBase(ctx context.Context, repo string, number int, head string) (string, error)
 }
 
 const (
@@ -55,7 +67,27 @@ const (
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
 	bSide       = " b/"
+	indexPre    = "index "
+	// regularMode starts the git mode of every regular file, executable or not.
+	regularMode = "100"
 )
+
+// modePres start the header lines of a diff that end in a file mode.
+var modePres = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode "}
+
+// headerMode returns the file mode a diff header line names; ok is false for a line without one.
+func headerMode(line string) (mode string, ok bool) {
+	for _, pre := range modePres {
+		if mode, ok = strings.CutPrefix(line, pre); ok {
+			return mode, true
+		}
+	}
+	if rest, isIndex := strings.CutPrefix(line, indexPre); isIndex {
+		_, mode, ok = strings.Cut(rest, " ")
+		return mode, ok
+	}
+	return "", false
+}
 
 // SplitDiff splits the output of a full git diff into one FilePatch per file. Text without a diff header is an
 // error wrapping ErrUnreadable, never an empty list.
@@ -75,10 +107,15 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	}
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
+		if mode, ok := headerMode(text); ok && cur != nil && !inHunks {
+			cur.ModeUnknown = false
+			cur.Irregular = cur.Irregular || !strings.HasPrefix(mode, regularMode)
+			continue
+		}
 		switch {
 		case strings.HasPrefix(text, diffHeader):
 			flush()
-			cur = &FilePatch{}
+			cur = &FilePatch{ModeUnknown: true}
 			if i := strings.LastIndex(text, bSide); i >= 0 {
 				cur.Path = text[i+len(bSide):]
 			}

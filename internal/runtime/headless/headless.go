@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 	"time"
@@ -50,7 +51,7 @@ type Usage struct {
 	Output        int
 	CacheCreation int
 	CacheRead     int
-	// Missing is set when the answer carried no usage object: the cost is unknown, not zero.
+	// Missing is set when a started run gave no token count: the cost is unknown, not zero.
 	Missing bool
 }
 
@@ -92,12 +93,37 @@ type claudeAnswer struct {
 		CacheCreation int `json:"cache_creation_input_tokens"`
 		CacheRead     int `json:"cache_read_input_tokens"`
 	} `json:"usage"`
+	// Models holds the tokens by model; for a skill in a forked context usage is zero and only this counts them.
+	Models map[string]struct {
+		Input         int `json:"inputTokens"`
+		Output        int `json:"outputTokens"`
+		CacheCreation int `json:"cacheCreationInputTokens"`
+		CacheRead     int `json:"cacheReadInputTokens"`
+	} `json:"modelUsage"`
 	Denials []struct {
 		Tool  string `json:"tool_name"`
 		Input struct {
 			Command string `json:"command"`
 		} `json:"tool_input"`
 	} `json:"permission_denials"`
+}
+
+// usage is the answer's token count, Missing when neither usage nor modelUsage counts a token.
+func (a claudeAnswer) usage() Usage {
+	var u Usage
+	if a.Usage != nil {
+		u = Usage{Input: a.Usage.Input, Output: a.Usage.Output, CacheCreation: a.Usage.CacheCreation, CacheRead: a.Usage.CacheRead}
+	}
+	if u.Total() == 0 {
+		for _, m := range a.Models {
+			u.Input += m.Input
+			u.Output += m.Output
+			u.CacheCreation += m.CacheCreation
+			u.CacheRead += m.CacheRead
+		}
+	}
+	u.Missing = u.Total() == 0
+	return u
 }
 
 func (s Spec) validate() error {
@@ -132,28 +158,49 @@ func (s Spec) argv() []string {
 	return argv
 }
 
-// Run starts claude with the prompt on stdin and waits for its answer; a run past Timeout is killed (ErrTimeout).
+// Run starts claude with the prompt on stdin and waits for its answer; a run past Timeout is killed (ErrTimeout). A
+// failed run still gives its Usage: Missing without a reading, zero when claude never started.
 func (r *Runtime) Run(ctx context.Context, spec Spec) (Result, error) {
 	if err := spec.validate(); err != nil {
 		return Result{}, err
 	}
-	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env, Timeout: spec.Timeout})
-	if errors.Is(err, runtime.ErrTimeout) {
-		return Result{}, fmt.Errorf("%w after %s: output tail: %s", ErrTimeout, spec.Timeout, runtime.Tail(res.Stdout))
-	}
-	if err != nil {
-		if lerr := limited(res); lerr != nil {
-			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, lerr)
-		}
+	if err := ctx.Err(); err != nil {
 		return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+	}
+	res, err := r.runner.Run(ctx, runtime.Cmd{Argv: spec.argv(), Stdin: []byte(spec.Prompt), Dir: spec.Dir, Env: spec.Env, Timeout: spec.Timeout})
+	if err != nil {
+		return Result{Usage: failedUsage(res.Stdout, err)}, runError(spec, res, err)
 	}
 	out, err := parse(res.Stdout)
 	if err != nil {
 		if lerr := limited(res); lerr != nil {
-			return Result{}, fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, lerr)
+			err = fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, lerr)
 		}
 	}
 	return out, err
+}
+
+func runError(spec Spec, res runtime.Result, err error) error {
+	if errors.Is(err, runtime.ErrTimeout) {
+		return fmt.Errorf("%w after %s: output tail: %s", ErrTimeout, spec.Timeout, runtime.Tail(res.Stdout))
+	}
+	if lerr := limited(res); lerr != nil {
+		err = lerr
+	}
+	return fmt.Errorf("headless %s run in %s: %w", spec.Model, spec.Dir, err)
+}
+
+// failedUsage is the usage of a run that ended in err: zero when the process never started.
+func failedUsage(stdout []byte, err error) Usage {
+	var start *fs.PathError
+	if errors.Is(err, runtime.ErrProgramMissing) || errors.Is(err, runtime.ErrDirMissing) || errors.As(err, &start) {
+		return Usage{}
+	}
+	var a claudeAnswer
+	if json.Unmarshal(stdout, &a) != nil {
+		return Usage{Missing: true}
+	}
+	return a.usage()
 }
 
 // limited is the usage-limit error of a failed run whose output shows the notice, else nil (SCENARIOS GH-64).
@@ -169,17 +216,14 @@ func limited(res runtime.Result) error {
 func parse(stdout []byte) (Result, error) {
 	var a claudeAnswer
 	if err := json.Unmarshal(stdout, &a); err != nil {
-		return Result{}, fmt.Errorf("%w: claude -p answered no JSON (%w): %s", runtime.ErrOddAnswer, err, runtime.Tail(stdout))
+		return Result{Usage: Usage{Missing: true}}, fmt.Errorf("%w: claude -p answered no JSON (%w): %s", runtime.ErrOddAnswer, err, runtime.Tail(stdout))
 	}
 	if a.IsError || a.Result == "" {
-		return Result{}, fmt.Errorf("%w: claude -p reported an error or an empty result: %s", runtime.ErrOddAnswer, runtime.Tail(stdout))
+		return Result{Usage: a.usage()}, fmt.Errorf("%w: claude -p reported an error or an empty result: %s", runtime.ErrOddAnswer, runtime.Tail(stdout))
 	}
-	res := Result{Output: a.Result, Usage: Usage{Missing: true}}
+	res := Result{Output: a.Result, Usage: a.usage()}
 	for _, d := range a.Denials {
 		res.Denials = append(res.Denials, Denial{Tool: d.Tool, Command: d.Input.Command})
-	}
-	if u := a.Usage; u != nil {
-		res.Usage = Usage{Input: u.Input, Output: u.Output, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead}
 	}
 	return res, nil
 }

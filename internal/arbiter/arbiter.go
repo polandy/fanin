@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/prompt"
 	"github.com/polandy/fanin/internal/runtime/headless"
 )
 
@@ -110,6 +111,9 @@ type Input struct {
 	Claim string
 }
 
+// noImpact is how the prompt shows a blocker without a kind of the blocking rule.
+const noImpact = "none"
+
 // Prompt builds the arbiter's prompt.
 func Prompt(in Input) string {
 	var b strings.Builder
@@ -120,19 +124,36 @@ func Prompt(in Input) string {
 		cmp.Or(in.Head, "HEAD"))
 	b.WriteString("## Blocker ledger (the reviewer's position)\n")
 	for _, bl := range in.Ledger {
-		fmt.Fprintf(&b, "- %s [%s, %s]: %s (evidence: %s; done when: %s)\n", bl.ID, bl.Class, bl.Status, bl.Summary,
-			bl.Evidence, bl.Acceptance)
+		impact := bl.Impact
+		if !impact.Blocks() {
+			impact = noImpact
+		}
+		fmt.Fprintf(&b, "- %s [%s, %s, impact %s]: %s (evidence: %s; done when: %s)\n", bl.ID, bl.Class, bl.Status,
+			impact, bl.Summary, bl.Evidence, bl.Acceptance)
 	}
 	b.WriteString("\n## The worker's report (the worker's position)\n" + strings.TrimSpace(in.Claim) + "\n\n")
 	b.WriteString("## Rules\n" +
 		"- Rule per open blocker: `confirmed` (it stands; give a precise acceptance test), `downgraded` (real but " +
 		"outside this PR, so a follow-up) or `owner-decision` (a choice only the owner can make; say what it is).\n" +
+		"- Judge by the blocking rule below: confirm what it calls blocking, and downgrade what it calls minor.\n" +
+		"- A downgraded blocker becomes a task only when the ledger names its impact as " + followUpImpacts() + "; any " +
+		"other is dropped, so confirm it when it is a real defect that must be fixed.\n" +
 		"- You never downgrade a critical blocker and you never declare the PR ready.\n" +
-		"- Set `independent` to true only when the open blockers can be fixed in separate PRs without each other.\n\n")
+		"- Set `independent` to true only when the open blockers can be fixed in separate PRs without each other.\n\n" +
+		prompt.BlockingRule + "\n\n")
 	fmt.Fprintf(&b, "## Answer\nEnd with one block:\n```%s\n"+
 		`{"independent": false, "rulings": [{"id": "B1", "verdict": "confirmed", "acceptance": "TestX passes", "reason": "..."}]}`+
 		"\n```\n", Fence)
 	return b.String()
+}
+
+// followUpImpacts names the impacts that turn a downgraded blocker into a task.
+func followUpImpacts() string {
+	var names []string
+	for _, i := range model.AllBlockerImpacts {
+		names = append(names, string(i))
+	}
+	return strings.Join(names, ", ")
 }
 
 // Parse reads the ruling block of an answer; no block, bad JSON or an unknown verdict is ErrUnreadable.
@@ -194,7 +215,7 @@ func Check(r Result, ledger []model.Blocker) error {
 type Applied struct {
 	// Ledger is the ledger with the confirmed acceptance tests and, under decide, the downgrades.
 	Ledger []model.Blocker
-	// Downgraded are the blockers turned into follow-ups; each becomes a task. Only under AuthorityDecide.
+	// Downgraded are the blockers turned into follow-ups; each with a valid impact becomes a task. Only under AuthorityDecide.
 	Downgraded []model.Blocker
 	// Ask are the rulings the owner decides: an owner-decision, and under recommend a downgrade as a recommendation.
 	Ask []Ruling
@@ -256,7 +277,7 @@ type Rung string
 const (
 	// RungFreshWorker hands the task to a fresh worker with the ledger, on the bigger model where there is one.
 	RungFreshWorker Rung = "fresh-worker"
-	// RungSplit moves all but the first open blocker into follow-up tasks, then hands to a fresh worker.
+	// RungSplit moves the open blockers with a valid impact, the first excepted, into follow-up tasks, then hands to a fresh worker.
 	RungSplit Rung = "split"
 	// RungPark parks the PR and asks the owner with the concrete point and a recommendation.
 	RungPark Rung = "park"
@@ -266,7 +287,7 @@ const (
 type State struct {
 	// Rulings counts the arbiter's rulings on the task, this one included.
 	Rulings int
-	// Independent is the arbiter's rating of the open parts.
+	// Independent is the arbiter's rating of the open parts, false when no part has the impact a follow-up task needs.
 	Independent  bool
 	OpenBlocking int
 	// RunsLeft says the task may start another run (max_runs_per_task).

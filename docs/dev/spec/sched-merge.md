@@ -2,12 +2,42 @@
 
 The serial merge, the CI hold, the gated question and its go, and the release hold (component `MergeQueue`). Index and shared context: [sched](sched.md).
 
-## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, RP-27, LN-6)
+## Merge (MG-1 to MG-6, MG-8, MG-11, MG-20, MG-22, MG-40 to MG-42, RP-27, LN-6)
 
-The owner's go (`owner_go`) on a gating task whose latest run reported `done_pr` merges it, when `Deps.Merger` is
+The owner's go (`owner_go`) on a gating task merges its PR, when `Deps.Merger` is
 set. `Deps.Merger` needs `Deps.Hook` and `Deps.StateDir`, else `New` returns `ErrMergeDeps`. One merge per project
 runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
 
+- The merged PR is the task's own (`tasks.pr`, `mergePR`): each gate start stores the PR it reads there, so it is the
+  PR of the green verdict. It counts once a run reported a `done_pr` or `pushed` its branch (GT-1), or while the newest
+  run has no result, also when a later run reported something else. A `done_pr` that names another PR never replaces
+  it, neither for the merge nor for the gate timer, a restart, a recheck or a repair (MG-42). Without a `tasks.pr`
+  only the newest run's own `done_pr` counts, never an older one. When the newest result is not a `done_pr` of that
+  PR, the gate is read again under the lock before the merge (MG-40). A gating task without such a PR merges nothing:
+  `sched: gating task has no PR to merge` is logged with the kind of the newest result, and the step fails with
+  `ErrNoMergePR`.
+- A standing block never merges (MG-41, `openBlock`): the newest run with a result reported `blocked` for any reason
+  but `verify_red_outside_diff`, the only one a green gate disproves; a block without a reason stands too. It outlives a
+  handover and ends only as listed under "How a standing block ends". The task goes to
+  `needs_owner` with `blocked <agent>: <text>`, as in BR-3, and its gate ends. The owner is asked as soon as the
+  report arrives; while a gate read, review or check is in flight, the green verdict asks instead. Each merge
+  start of a PR task checks it again, so a held merge or a go given before the owner saw the block asks too and merges
+  nothing. A merge in flight reads the runs once more right before the forge call: a block reported while it waited for
+  the lock or read the gate stops it (`sched: merge stopped, the worker reported a block`), and the owner is asked when
+  it ends, also when it ends held. A red gate sends the worker back as usual.
+- How a standing block ends (MG-41). `standingBlock` reads the newest result, `blockAnswered` the `task_state` events
+  after it; nothing else is asked, so every way is one of these:
+
+  | Way | Ends the block |
+  |---|---|
+  | A newer run reports a result of any kind, or fanind hands it the late result of a run after the block (WD-10) | yes; a new `blocked` is a new block |
+  | A late `done_pr` of the blocked run is adopted: by the reconcile pass (SC-20, SC-40, WD-10) or the owner's repair (WD-31) | yes, the worker's own later report |
+  | The owner answers the block's question, also when it names an own red (BR-18): resume (also with text, `open pr`, `close PR`, or from the parked question of that same stop, CH-8) or `retry gate` | yes, only as the move right after the question |
+  | The owner resumes or retries after any other move, so on another question | no |
+  | fanind's auto answer to the block's question (`fanin answered question`, OA-23) | no |
+  | fanind moves the task itself: restart, stall, fix merged, hold lifted, head move, handover, blocker accepted | no |
+  | Scope, blocker, mockup and `adopt` answers, a go, a lifted hold, a green gate | no; the next green gate or merge start asks |
+  | `mark done`, `cancel`, a merge on the forge by hand | the task ends; fanind merges nothing |
 - The merge takes the project lock (`store.AcquireLock`, holder the task ID, lease `merge.lock_lease`) and renews it
   every half lease. A held lock is waited for up to `merge.lock_wait`; a longer wait goes to the owner as
   `ERROR #<n>: merge lock of project <p> held for over <wait> by <holder>`. An expired lease of a dead holder is
@@ -17,11 +47,16 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   every held merge again. The holds are checked only under the lock, so a merge that waits for the lock is not
   paused by the hold of the hook running before it.
 - Under `merge.policy: go` a go bound to a head always re-gates under the lock; a green head other than the go's
-  gets a new ready verdict and waits for a new go (MG-12).
+  gets a new ready verdict and waits for a new go (MG-12), unless the go is carried to it (MG-43, below).
 - After a wait for the lock, and on every retry of a held merge, the gate is read again (`gate.Watcher`): another
   merge may have changed the base. A red re-gate sends the run back to working with `re-gate #<n> <verdict>`
-  and the `nudge-regate` nudge; the go stands, so the next green report merges without a new go. A pending
-  re-gate reads the gate again on its timers and merges once it settles green. An unreadable re-gate, or none
+  and the `nudge-regate` nudge; a go bound to no head stands, so the next green report merges without a new go, while
+  a go bound to a head ends on the worker's fix commit and is asked again (MG-43, below). A pending
+  re-gate reads the gate again on its timers and merges once it settles green. So does a re-gate that reads
+  `no_review` for a head whose review by fanin ended after the merge began (`mergeJob.reviewed`, `ReviewOutran`,
+  OC-15, OC-41): nobody is nudged, and the new read needs green checks and a ready review as any other. The go is
+  kept as given: one for a head covers only that head (MG-43), one bound to no head is not bound to the head read,
+  because a bound go would also cover owner findings the owner was never asked about. An unreadable re-gate, or none
   without `Deps.Gates`, goes to the owner.
 - A gate timer that falls due while the task's own merge is in flight is disarmed and reads nothing (MG-11); the
   merge's end decides the task, so a MERGED read of its own PR never takes the closed-PR RED path. A merge step
@@ -32,14 +67,17 @@ runs at a time ([ADR-0015](../adr/0015-serial-merge-under-a-project-lock.md)):
   passed. A go promotes the ready head to the go's head only for a PR task; an analysis task's go merges the
   ready head without a re-gate (MG-1). With no head known (no ready head, e.g. loop state of an older version)
   the merge logs it and re-gates under the lock instead; only a head that re-gate reads green merges. A NOCI
-  verdict (GT-8) has no head: its go re-gates, and a Gitea re-gate that finds no checks reads the PR once more and
-  binds the merge to that head while it still has no checks (a different go head is a moved head).
+  verdict (GT-8) records the head its gate read, so its go is for that head: it re-gates, and a Gitea re-gate that finds
+  no checks reads the PR once more and merges that head while it still has no checks (a different head is a moved head).
+  Without a go for a head, a re-gate that finds no checks is pending and never merges (MG-40): the gate reads on and ends
+  NOCI, ready for the go. A merge that started on its own leaves no standing go, so a PR that needs the go after a
+  pending re-gate waits for it (`dropUngivenGo`).
   `merged` is logged and the task moves to `post_merge` with `merged #<n>`. A head that moved (`forge.ErrHeadMoved`, before the merge or refused by the forge) merges
-  nothing: the go head is dropped and the task gets a new gate turn, as for a moved re-gate. The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
+  nothing: the task gets a new gate turn, as for a moved re-gate, and the go is judged on the new green head (MG-43). The refusals are counted per task; a move that is only fanind's own base sync (its branch update, or a new head that differs by merge commits only) gates again and is not counted (MG-37); a stale head is always synced, never skipped for a forge that would merge it as is; the `merge.moved_rounds`-th (default 3) in a row asks the owner instead (MG-36), and a merge, a conflict or an owner question resets the count.
   The forge applies an accepted branch update asynchronously, so fanind remembers per task the head it asked the
   update for and when (`MergeQueue.syncs`). While the PR still answers that head within `SyncGrace` (2 min on the
   scheduler's clock), the gate reads it again every 20 s; that turn records no verdict, sends no second update and
-  counts nothing. A go for the old head is dropped, as after any branch update. Once the head changed, `OnlyMerges`
+  counts nothing. The go for the old head stands until the new head is green and is judged then (MG-43). Once the head changed, `OnlyMerges`
   from the remembered head decides: only merge commits is fanind's own sync, anything else counts; a comparison that
   cannot be read counts nothing yet and is made again on the next gate turn, but a head that is itself behind the
   base and still cannot be compared counts. A head unchanged after the grace is an update without effect: it counts
@@ -169,6 +207,80 @@ head, and drops it, starting no merge, when the task's gated head is already ano
 lock then merges only that head (`mergeEnd.moved` for any other). `goWhileDown` reads the head of the stored
 `owner_go` too. `fanin go` names no head and keeps binding to the ready head (MG-12).
 
+#### The question is asked on a current head (MG-43, `go_current.go`)
+
+Before a green PR becomes ready for go, `askCurrent` compares its head with the base (`Deps.BaseSync.Behind`). This
+covers every PR that waits for a go: a guard loosening, a release PR, `merge.policy: go`, a draft, NOCI and an analysis
+PR. A head behind the base gets a branch update, no ready verdict and no question; the new head is gated (CI, review) and
+the question is raised for that one.
+
+- One catch-up per question: a head that is a pure merge of the base onto the updated head (`catchUpOf`, whoever made it:
+  the question names the head it is for) is asked for even when the base moved again meanwhile, so a busy base never
+  keeps the question back. A check that fails is logged and the branch is updated once more. An update still without
+  effect after `SyncGrace` is not sent again for the question either.
+- An unreadable compare or a failed update is logged and the question is asked on the head as it is: the merge compares
+  again and merges nothing stale (MG-29). An update refused as a conflict starts the conflict run (MG-23) instead of a
+  question; one refused for a moved head gates again.
+- The head that is asked for is stored as the gated head, in the transaction of the ready verdict (`verdictTx`), so its
+  `Go` is not refused before the head poll saw it.
+- An open question for another head is closed and asked anew for the current one (`askGated`): its `Go` would be refused.
+  The next question gets a catch-up of its own.
+
+#### A go survives fanind's own catch-up (MG-43, `carry_go.go`)
+
+A standing go for another head than the one that just ended green is settled before the verdict is applied (`settleGo`).
+`goCrosses` walks from the new head back along the first parents to the go's head. Every commit on the way is judged by
+itself and must meet all of these:
+
+- fanind made it: its commit id is one fanind recorded (`MergeQueue.made`, in memory only) when it made the merge. The id
+  is the forge's answer to a branch update, or the commit of a catch-up fanind pushed itself (before a review, or when a
+  run reports; `hygiene.Report.Commit`, set only when that catch-up's own merge of the base moved `HEAD`: a base merge
+  the worker made and did not push is pushed but stays the worker's). On GitHub the update is
+  `POST /repos/<repo>/merges`, which answers the commit and its parents; a first parent other than the updated head is a
+  moved head. Gitea and the branch of a GitHub fork name no commit, so the go ends there. Another merge on the same head is not fanind's, pure or not.
+- It has two parents and the forge says that its base branch holds the second one (`BaseCommits.OnBase`: a compare finds
+  no commit of it beyond the base).
+- `git merge-tree --write-tree` of both parents exits clean and gives exactly the commit's tree (`pureMerge`).
+
+The go must also cover what the gate of the new head needs the owner for (`uncovered`): each reason of a RED with cause
+`owner` (owner paths, a missing list, a loosened guard) and a NOCI verdict must be one the question for the go's head was
+asked with (`GateControl.covers`, set when the question is asked). The base can grow the owner-path list, so a pure merge
+can bring a finding the owner never saw. Reasons are compared as text, so a reason that changed at all asks again. The
+record is in memory only: after a restart a go is still carried to a head without such a finding, but not to one with it.
+
+The base is never read from git: a worker can point `origin` at a repo of its own. The compare runs with the forge client
+of fanind's config. Its repo name comes from `origin`, so once a project's `origin` named another repo since fanind
+started, `OnBase` answers `errOriginMoved` and the go ends, until a restart; renaming a repo costs the same.
+
+The merge is judged in a bare repo of fanind's own (`OwnRepos`, `<state dir>/purity/<project>.git`), into which each
+check fetches the commit from the URL of `origin`. That URL only delivers objects, and the commit id
+proves them. The repo shares no objects, refs, config or attributes with a worktree. Git runs there without the user's and the system's config and attributes and with replace refs off, so only
+its built-in merge decides: a merge that needs another driver differs or conflicts, and ends the go. The first check of
+a project fetches its whole history.
+
+Then the go moves to the new head with a `go_carried` event (`go carried from <old> to <new>: pure merge of <base>`,
+attrs `from` and `head`) and merges it under the lock as a go for that head; CI and the review of the new head count as
+for any other. Anything else ends the go with a `go_ended` event (`go for <old> ended: <reason>`, same attrs) and asks
+again: a commit of a worker, a base merge someone else made, a hand edit in the merge, a force-push, an unreadable
+answer of git or the store, a task without a worktree, a merge given up before. A base that conflicts ends the go at once
+(no `head` attr). A restart forgets who made a merge, so a go whose catch-up was not judged yet ends too. The event and
+the moved go are one transaction. The state is per task and its one PR, so a go never reaches another PR.
+
+An analysis PR's go names no head, so it is not carried: a catch-up after it asks again.
+
+Both steps run off the loop (`aside`). A newer step, any gate read started since (`gateRead` drops the pending step), a
+gate wait or a merge of the task, also a held or waiting one, makes their answer void; only the fact that fanind made a
+merge is kept. While a step is pending the task's stored loop phase is `reading`, so a restart reads the gate again and
+reaches the question; it ends with the ready verdict's transaction. A step whose end fails leaves a gate wait, so the
+reconciler reads the gate again.
+
+When a later gate read lands a PR in ready for go again (`awaitGo`) and a standing go was given for exactly that head
+(`standingGo`), for example after a pending re-read under the merge lock, the ready verdict is recorded and the merge
+starts instead of a new question (MG-39). Any other head the go was not carried to, a standing go without that head or a
+draft drops it and asks. A red that only the owner releases does not carry the draft mark, so for such a draft the
+re-gate under the lock refuses the merge and the next gate turn asks. Both draft cases end the go with a `go_ended`
+event (`the PR is a draft`, MG-43).
+
 The stuck check (`watchGated`, MG-16) raises a gating task whose newest verdict is green but not ready and that waits
 on nothing after `loop_stall_after`. That verdict may be for a head that moved before fanind's head poll saw it, so the
 check never asks from the stored verdict alone: it reads the gate of the PR once off the loop (`recheckGreen`, one
@@ -236,7 +348,9 @@ The merge of a task with `fix_lane` set also passes a ci hold of its project, it
 
 A PR the gate reads as not open (`closed`) is read once through `CIFixes.Merged`: merged outside fanind, the task
 ends `done` with `merged outside fanind: #<n>` (a `merged` event, the ci hold it fixed lifted, no post-merge hook);
-unmerged or unreadable, it goes to the owner as before. A failed PR hygiene reads the PR the same way (PH-8) and, when
+unmerged or unreadable, it goes to the owner as before. A merge a rate limit kept from being confirmed after a restart
+ends through the merge path instead, with its hook ([rate limit waits](sched-gate.md), GH-107).
+A failed PR hygiene reads the PR the same way (PH-8) and, when
 it is merged, ends the task through the merge path: the same `merged outside fanind: #<n>` record, with the PR head
 as `head`, and the post-merge hook runs once.
 

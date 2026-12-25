@@ -33,7 +33,7 @@ back exactly (step 3 of 3, arch review E07). Of the `task_loop` loop columns:
 | Column | Kind | Why |
 |---|---|---|
 | `merging`, `held` | derived from the phase | dropped by 0103: `merging` and `merge_locked` are the two flags one to one |
-| `gate_phase` | fact | `reading` or `checking` gives `gate_wait_ci`, `waiting_go` or `gate_ready`, phases a stored gate wait or a standing go give too, and the resume of each differs by it (a first read or a read now) |
+| `gate_phase` | fact | `reading` (a gate read, or a step before the go's question off the loop, MG-43) or `checking` gives `gate_wait_ci`, `waiting_go` or `gate_ready`, phases a stored gate wait or a standing go give too, and the resume of each differs by it (a first read or a read now) |
 | `go_stands` | fact | gives `gate_ready` with a ready head and `gate_wait_ci` without, both also given by other inputs; the loop's `goAgain` restores from it |
 | `gate_state` | fact | the gate's waits, read errors and polls (JSON) |
 | `review_head`, `ready_head`, `go_head`, `gated_head`, `review_fail_head`, `review_fails`, `repairs` | fact | heads and counters |
@@ -42,7 +42,7 @@ No map field of `Scheduler` mirrors the phase: the phase is written from them at
 read a value one flush old within the step and a store read per check. Each one is one of:
 
 - the in-process source of a loop column or the phase: `held`, `goAgain`, `busy`, `gates`, `readyHead`, `goHead`,
-  `reviewed`, `reviewFails`, `repairs`, `inflight` (and `heads.gated`, the retries, outside the struct);
+  `reviewed`, `reviewFails`, `repairs`, `inflight`, `asides` (and `heads.gated`, the retries, outside the struct);
 - a fact the phase does not hold, a head, count, outage or marker of work this process runs off the loop: `errHold`,
   `watched`, `spawning`, `closing`, `saving`, `salvaging`, `picking`, `headReads`, `netDown`, `hygieneDown`,
   `filesReads`, `slotWaits`, `drainHeld`, `mergeErr`, `prReading`, `stuckReads`, `policyRefused`, `syncs`, `scopeChecked`,

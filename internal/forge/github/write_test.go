@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -420,6 +421,43 @@ func TestSetTitle(t *testing.T) {
 	t.Run("PH-1_an_empty_title_is_rejected_before_gh", func(t *testing.T) {
 		c, _ := newClient(t)
 		if err := c.SetTitle(context.Background(), repo, number, " "); !errors.Is(err, forge.ErrInvalidRequest) {
+			t.Errorf("err = %v, want ErrInvalidRequest", err)
+		}
+	})
+}
+
+// see SCENARIOS RH-43
+func TestSetTextRH43(t *testing.T) {
+	const text = "why\n\nCloses: #7"
+	edit := []string{"gh", "pr", "edit", "42", flagRepo, repo, "--body-file", "-"}
+	for name, tc := range map[string]struct {
+		title string
+		argv  []string
+	}{
+		"RH-43_body_and_title_in_one_call": {title, append(slices.Clone(edit), flagTitle, title)},
+		"RH-43_no_title_keeps_the_title":   {"", edit},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, r := newClient(t)
+			r.Expect(tc.argv, testutil.Reply{})
+			if err := c.SetText(t.Context(), repo, number, tc.title, text); err != nil {
+				t.Fatalf("SetText = %v", err)
+			}
+			if got := string(r.Calls()[0].Stdin); got != text {
+				t.Errorf("stdin = %q, want %q", got, text)
+			}
+		})
+	}
+	t.Run("RH-43_a_refused_edit_is_an_error", func(t *testing.T) {
+		c, r := newClient(t)
+		r.Expect(edit, testutil.Reply{ExitCode: 1, Stderr: "HTTP 404: Not Found"})
+		if err := c.SetText(t.Context(), repo, number, "", text); !errors.Is(err, forge.ErrNotFound) {
+			t.Errorf("err = %v, want ErrNotFound", err)
+		}
+	})
+	t.Run("RH-43_an_empty_body_is_rejected_before_gh", func(t *testing.T) {
+		c, _ := newClient(t)
+		if err := c.SetText(t.Context(), repo, number, title, " "); !errors.Is(err, forge.ErrInvalidRequest) {
 			t.Errorf("err = %v, want ErrInvalidRequest", err)
 		}
 	})

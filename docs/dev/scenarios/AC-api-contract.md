@@ -20,7 +20,8 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
 - Given: a branch that does not touch the spec, while main gained an API path after the branch point.
 - Then: `make api-breaking` compares against the merge base of `HEAD` and `origin/main` and passes; a path the branch
   removed from the merge base still fails (exit 1); a clone without the merge base exits 2 and says to fetch more history.
-- Source: issue #541. Test: `scripts/test-checks.sh`. Mark: CHANGES (new).
+- Source: issue #541. Test: `scripts/test-api-breaking.sh`, run by `internal/api`
+  `TestAC3APIBreakingComparesAgainstMergeBase` and by `scripts/test-checks.sh`. Mark: CHANGES (new).
 
 **AC-4**
 - Given: a configured queue token and every command route of the registry.
@@ -284,3 +285,25 @@ against the merge base with `origin/main` is `make api-breaking`, tested by `scr
   `resolved_by`, `spec_missing`, and the one-line `decisions_summary`.
 - Source: owner task fanin-1064. Test: `internal/api/decision_routes_test.go` (`TestTaskReadDecisions`,
   `TestDecisionsSummary`). Mark: CHANGES (new).
+
+**AC-37**
+- Given: 5 or 50 listed open tasks, each with 2,000 events besides its verdict and triage.
+- Then: `GET /api/v1/tasks` runs the same number of store queries for both, each further task reads at most 3 database
+  pages more, and the body shows the newest verdict and triage class of each task, as its whole event log gives them.
+- Source: owner's task fanin-1572. Test: `internal/api/event_reads_test.go` (`TestAC37ListReadsItsEventFactsOnce`,
+  `TestAC37ListBodyMatchesTheEventLog`). Mark: CHANGES (new).
+
+**AC-38**
+- Given: a snapshot just built, then `GET /api/v1/tasks/{id}/why` for the same cache key.
+- Then: why reads no facts of its own; after an event it reads them again, and keeps nothing for the next call.
+- Source: owner's task fanin-1572. Test: `internal/api/snapshot_facts_test.go` (`TestAC38WhyUsesTheCachedFacts`).
+  Mark: CHANGES (new).
+
+**AC-39**
+- Given: 8 concurrent snapshot requests of one cache key.
+- Then: one build answers all of them; a failed build gives each its error and is not cached, the next request builds;
+  a waiter whose request ends returns while the build runs on; the build also runs on when the request that started it
+  ends, and its waiters get the entry.
+- Source: owner's task fanin-1572. Test: `internal/api/snapshot_flight_test.go`
+  (`TestAC39ConcurrentRequestsBuildOnce`, `TestAC39FailedBuildReachesEveryWaiter`,
+  `TestAC39WaiterLeavesWithItsContext`, `TestAC39BuildOutlivesTheRequestThatStartedIt`). Mark: CHANGES (new).

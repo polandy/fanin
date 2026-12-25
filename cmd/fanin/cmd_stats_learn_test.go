@@ -53,6 +53,14 @@ func TestStatsLearnLR9(t *testing.T) {
 			t.Errorf("query = %q, want project=%s", query, projAlpha)
 		}
 	})
+	t.Run("QL-42_a_check_row_names_its_kind", func(t *testing.T) {
+		row := `{"tasks":[{"task":"alpha-4","project":"alpha","cause":"review:gofmt","kind":"check","state":"queued",
+			"pr":0,"before":2,"threshold":2,"window_seconds":604800,"after":null,"created_at":"2026-12-06T09:00:00Z"}]}`
+		_, out, _ := run(serve(row))
+		if want := "alpha alpha-4: cause review:gofmt, kind check, queued"; !strings.Contains(out, want) {
+			t.Errorf("out %q lacks %q", out, want)
+		}
+	})
 	t.Run("LR-9_none_says_so", func(t *testing.T) {
 		code, out, _ := run(serve(`{"tasks":[]}`))
 		if code != cli.ExitOK || !strings.Contains(out, "no learn task yet") || query != "" {

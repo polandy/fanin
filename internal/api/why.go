@@ -49,6 +49,7 @@ var waitWhy = map[model.WaitKind]WhyCode{
 	model.WaitFixLane:       WhyNoSlot,
 	model.WaitDuplicate:     WhyAfterTasks,
 	model.WaitModelQuota:    WhyTimer,
+	model.WaitHost:          WhyTimer,
 }
 
 // shortHead is how many characters of a head commit a reason shows.
@@ -92,6 +93,15 @@ type WhyInput struct {
 	Timers []ArmedTimer
 	// Undriven is the task's open undriven episode; nil for none.
 	Undriven *UndrivenFlag
+	// Draining is set while fanind drains, DeployDraining while a deploy drain holds worker starts back.
+	Draining, DeployDraining bool
+	// StartsWith is the planned milestone whose start queues the backlog task; empty for none.
+	StartsWith model.MilestoneID
+	// Verifying is set while fanind runs a verify of the newest run.
+	Verifying bool
+	// SlotWait is set while a red PR's fix round waits for a slot, which SlotHolders occupy.
+	SlotWait    bool
+	SlotHolders []model.TaskID
 }
 
 // UndrivenFlag is an open undriven episode: since when, and the repair it names.
@@ -116,7 +126,7 @@ func WhyOf(in WhyInput) Why {
 	if q := in.Question; q != nil {
 		return newWhy(WhyOwnerQuestion, q.AskedAt, "task %s waits for the owner's answer to question %s", t.ID, q.ID)
 	}
-	if w, ok := ownerAction(t); ok {
+	if w, ok := ownerAction(t, in.StartsWith); ok {
 		return w
 	}
 	if h, ok := holdOf(t, in.Runs, in.Holds); ok {
@@ -132,11 +142,49 @@ func WhyOf(in WhyInput) Why {
 	if w, ok := waitingWhy(in); ok {
 		return w
 	}
+	if w, ok := fanindWhy(in); ok {
+		return w
+	}
 	if u := in.Undriven; u != nil {
 		return newWhy(WhyUndriven, u.Since, "task %s is %s with no driver on two reconcile passes; the owner confirms the repair: %s",
 			t.ID, t.State, repairLine(string(t.ID), u.Repair))
 	}
 	return driverWhy(in)
+}
+
+// fanindWhy is the wait fanind itself causes: a fix round without a slot, its verify or its drain.
+func fanindWhy(in WhyInput) (Why, bool) {
+	t := in.Task
+	var run model.Run
+	if len(in.Runs) > 0 {
+		run = in.Runs[len(in.Runs)-1]
+	}
+	reported := t.State == model.TaskRunning && run.State == model.RunReported
+	switch {
+	case reported && in.Verifying:
+		return newWhy(WhyLease, t.UpdatedAt, "task %s waits for the verify of its reported run %s, which fanind still runs",
+			t.ID, run.ID), true
+	case reported && in.Draining:
+		return newWhy(WhyHold, t.UpdatedAt, "task %s waits for the deploy: fanind drains and reads the gate of run %s after it",
+			t.ID, run.ID), true
+	case t.State == model.TaskQueued && (in.Draining || in.DeployDraining):
+		return newWhy(WhyHold, t.UpdatedAt, "task %s waits for the deploy: fanind drains and starts no worker", t.ID), true
+	case t.State == model.TaskGating && in.Draining && in.Verdict != nil && in.Verdict.State == model.VerdictRed:
+		return newWhy(WhyHold, in.Verdict.At, "task %s waits for the deploy: fanind drains and starts its fix round after it",
+			t.ID), true
+	case t.State == model.TaskGating && in.SlotWait:
+		holders := make([]string, len(in.SlotHolders))
+		for i, id := range in.SlotHolders {
+			holders[i] = string(id)
+		}
+		held := "no running task"
+		if len(holders) > 0 {
+			held = strings.Join(holders, ", ")
+		}
+		return newWhy(WhyNoSlot, t.UpdatedAt, "task %s waits for a free slot for its fix round, the slots are held by %s",
+			t.ID, held), true
+	}
+	return Why{}, false
 }
 
 // driverWhy names what drives a task no owner, hold, pause or wait stops.
@@ -172,12 +220,16 @@ func driverWhy(in WhyInput) Why {
 		t.State)
 }
 
-// ownerAction is the reason of a task parked for the owner without an open question.
-func ownerAction(t model.Task) (Why, bool) {
+// ownerAction is the reason of a task parked for the owner without an open question; startsWith is
+// WhyInput.StartsWith.
+func ownerAction(t model.Task, startsWith model.MilestoneID) (Why, bool) {
 	var what string
 	switch t.State {
 	case model.TaskBacklog:
 		what = "is in the backlog until the owner promotes it"
+		if startsWith != "" {
+			what += " or milestone " + string(startsWith) + " starts"
+		}
 	case model.TaskPaused:
 		what = "is paused until the owner resumes it"
 	case model.TaskNeedsOwner:

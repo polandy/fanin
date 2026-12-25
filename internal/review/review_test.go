@@ -685,3 +685,132 @@ func TestReviewParallel(t *testing.T) {
 		}
 	})
 }
+
+// forkedJSON is claude's answer to a skill that runs in a forked context: the main loop's usage is all zero and the
+// tokens stand in modelUsage only.
+const forkedJSON = `{"is_error":false,"result":"review posted","usage":{"input_tokens":0,"output_tokens":0,` +
+	`"cache_creation_input_tokens":0,"cache_read_input_tokens":0},"modelUsage":{` +
+	`"sonnet":{"inputTokens":90,"outputTokens":15,"cacheCreationInputTokens":3,"cacheReadInputTokens":5},` +
+	`"haiku":{"inputTokens":10,"outputTokens":5,"cacheCreationInputTokens":0,"cacheReadInputTokens":2}}}`
+
+// noUsageJSON is an answer without any usage reading.
+const noUsageJSON = `{"is_error":false,"result":"review posted"}`
+
+// see SCENARIOS SF-93, SF-94, SF-95, SF-96, SF-97
+func TestReviewLedgerRow(t *testing.T) {
+	oneRun := model.TokenCount{Input: 100, CacheCreation: 3, CacheRead: 7, Output: 20}
+	twoRuns := oneRun.Add(oneRun)
+	ready := func() *fakeForge { return newForge(nil, []forge.Comment{comment(9, readyBody)}) }
+	corrected := func() *fakeForge {
+		return newForge(nil, []forge.Comment{comment(9, "## PR quality review\n- fine")},
+			[]forge.Comment{comment(9, readyBody)})
+	}
+	incremental := func(rr *testutil.RecordingRunner, claude ...testutil.Reply) {
+		rr.Expect(fetchArgv, testutil.Reply{})
+		rr.Expect(parentsArgv, ownCommit)
+		rr.Expect(sinceAncestorArgv, testutil.Reply{})
+		rr.Expect(sinceDiffArgv, testutil.Reply{Stdout: sinceFiles})
+		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
+		rr.Expect(claudeArgv, claude[0])
+		rr.Expect(removeArgv, testutil.Reply{})
+	}
+	releaseFails := func(rr *testutil.RecordingRunner, claude ...testutil.Reply) {
+		rr.Expect(fetchArgv, testutil.Reply{})
+		rr.Expect(parentsArgv, ownCommit)
+		rr.Expect(addArgv, testutil.Reply{})
+		rr.Expect(logArgv, testFirstLog)
+		rr.Expect(claudeArgv, claude[0])
+		rr.Expect(removeArgv, testutil.Reply{ExitCode: 128, Stderr: "fatal: locked"})
+	}
+	ok, forked, noUsage := testutil.Reply{Stdout: okJSON}, testutil.Reply{Stdout: forkedJSON}, testutil.Reply{Stdout: noUsageJSON}
+	exit := testutil.Reply{Stderr: "boom", ExitCode: 1}
+	tests := []struct {
+		name    string
+		script  func(rr *testutil.RecordingRunner, claude ...testutil.Reply)
+		claude  []testutil.Reply
+		forge   func() *fakeForge
+		req     review.Request
+		postErr error
+		count   model.TokenCount
+		missing int
+		fails   bool
+	}{
+		{name: "SF-93_a_review_with_a_usage_reading_books_its_tokens_under_phase_review", claude: []testutil.Reply{ok},
+			count: oneRun},
+		{name: "SF-93_a_review_skill_in_a_forked_context_books_the_tokens_of_modelUsage",
+			claude: []testutil.Reply{forked}, count: oneRun},
+		{name: "SF-93_an_incremental_review_of_a_later_round_books_its_row", script: incremental,
+			claude: []testutil.Reply{forked}, forge: func() *fakeForge { return notReadyParent(forge.StatusFailure) },
+			req: sinceRequest(), count: oneRun},
+		{name: "SF-94_a_review_without_a_reading_books_a_missing_row", claude: []testutil.Reply{noUsage}, missing: 1},
+		{name: "SF-95_a_review_with_a_retry_books_one_row_with_the_sum", claude: []testutil.Reply{forked, ok},
+			forge: corrected, count: twoRuns},
+		{name: "SF-95_a_try_without_a_reading_does_not_mark_the_sum_missing", claude: []testutil.Reply{noUsage, ok},
+			forge: corrected, count: oneRun},
+		{name: "SF-96_a_review_that_fails_after_the_model_ran_still_books_its_row", claude: []testutil.Reply{ok, ok},
+			forge: func() *fakeForge { return newForge(nil) }, count: twoRuns, fails: true},
+		{name: "SF-96_a_model_run_that_exits_non_zero_books_a_missing_row", claude: []testutil.Reply{exit}, missing: 1,
+			fails: true},
+		{name: "SF-96_a_model_run_that_times_out_books_a_missing_row", missing: 1, fails: true,
+			claude: []testutil.Reply{{Err: runtime.ErrTimeout}}},
+		{name: "SF-96_an_error_answer_with_a_usage_books_its_tokens",
+			claude: []testutil.Reply{{Stdout: strings.Replace(okJSON, "false", "true", 1)}}, count: oneRun, fails: true},
+		{name: "SF-96_a_retry_that_fails_keeps_the_tokens_of_the_first_try", claude: []testutil.Reply{ok, exit},
+			forge: corrected, count: oneRun, fails: true},
+		{name: "SF-96_a_status_that_cannot_be_posted_keeps_the_row", claude: []testutil.Reply{ok},
+			postErr: errors.New("forge down"), count: oneRun, fails: true},
+		{name: "SF-96_a_worktree_that_cannot_be_released_keeps_the_row", script: releaseFails,
+			claude: []testutil.Reply{ok}, count: oneRun, fails: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rr := testutil.NewRecordingRunner(t)
+			if tc.script == nil {
+				tc.script = scriptOK
+			}
+			tc.script(rr, tc.claude...)
+			if tc.forge == nil {
+				tc.forge = ready
+			}
+			f := tc.forge()
+			f.postErr = tc.postErr
+			if tc.req.Repo == "" {
+				tc.req = request()
+			}
+			s := newSetup(rr, f)
+			if _, err := s.reviewer().Review(context.Background(), tc.req); (err != nil) != tc.fails {
+				t.Fatalf("Review err = %v, want an error: %t", err, tc.fails)
+			}
+			rr.Done()
+			want := []model.TokenUsage{{Project: project, TaskID: reqTask, RunID: reqRun, Model: reviewModel,
+				Phase: model.PhaseReview, Label: "review of acme/widget#42", TokenCount: tc.count, Missing: tc.missing}}
+			if diff := cmp.Diff(want, s.events.all()); diff != "" {
+				t.Errorf("ledger rows (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("SF-96_a_model_that_never_started_books_nothing", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, testutil.Reply{Err: runtime.ErrProgramMissing})
+		s := newSetup(rr, ready())
+		if _, err := s.reviewer().Review(context.Background(), request()); !errors.Is(err, runtime.ErrProgramMissing) {
+			t.Fatalf("err = %v, want ErrProgramMissing", err)
+		}
+		rr.Done()
+		if ev := s.events.all(); len(ev) != 0 {
+			t.Errorf("ledger rows = %+v, want none", ev)
+		}
+	})
+	t.Run("SF-97_a_ledger_that_cannot_be_written_fails_the_review_with_the_cause", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		scriptOK(rr, forked)
+		s := newSetup(rr, ready())
+		s.events.err = errors.New("disk full")
+		_, err := s.reviewer().Review(context.Background(), request())
+		if !errors.Is(err, s.events.err) || !strings.Contains(err.Error(), "record the usage of acme/widget#42") {
+			t.Errorf("err = %v, want the ledger's cause", err)
+		}
+		rr.Done()
+	})
+}

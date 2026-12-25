@@ -28,13 +28,23 @@ type fakeGateHost struct {
 	rearmed  int
 	inflight map[string]leased
 	outages  map[model.TaskID]netOutage
+	// reportErr fails headReport.
+	reportErr error
+}
+
+func (f *fakeGateHost) headReport(_ context.Context, _ config.Project, run model.Run) (model.Run, error) {
+	return run, f.reportErr
 }
 
 func (f *fakeGateHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
 
-func (f *fakeGateHost) deferRateLimit(context.Context, config.Project, model.Run, string, error) (bool, error) {
+func (f *fakeGateHost) gateLeftScope(context.Context, config.Project, model.Run) (bool, error) {
+	return false, nil
+}
+
+func (f *fakeGateHost) deferForge(context.Context, config.Project, model.Run, string, error) (bool, error) {
 	return false, nil
 }
 

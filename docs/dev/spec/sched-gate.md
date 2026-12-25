@@ -137,6 +137,17 @@ verdict without it keeps the plain check name. The first repeat starts the diagn
 `breaker_opened` (`paused: <checks>`) and asks the owner, never auto-answered, with `resume` recommended. Another
 cause nudges as usual.
 
+Before that pause the breaker looks for open fixes of the red (GH-101, `parkRedOnFix`): when each failing test of the
+failed log (reduced to its top-level name, `model.TestName`) is covered by an open fix-lane task, by the tests of its
+recorded fix cause or by the name as a whole word in its title or text, the task is parked behind those tasks with
+`parkBehindFix`, as in [blocked reasons](sched-tasks.md#blocked-reasons-br-1-to-br-8) (BR-15, BR-16), and records no
+`breaker_opened`. A test counts for the first open lane task that covers it; duplicates cover nothing, they end with their
+original. A red that may hold more than the named tests is never covered: a failed job without a test name, an
+unreadable log, or a list as long as `digest.MaxTests`. The log is that of one workflow run, so each failed check of the
+verdict (`gate.Result.Failed`) must also be a job in it (`holdsChecks`): a check without a job there, or one name that
+failed in two workflows, asks the owner. A log cut to `forge.FailLogMax` starts with `digest.CutMark`, which sets
+`Digest.Cut`, and asks too. The diagnosis run still comes first.
+
 Runaway runs (AW-40, AW-41): before a handover or a continuation starts a run, the scheduler compares the lead of the
 task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool`, `transcript` or `dialog`), else its
 `blocked` text, folded by case and whitespace. Equal non-empty leads start no run: the task is paused with the detail
@@ -190,8 +201,36 @@ diagnosis as detail; the snapshot's and task read's `task.triage` is the latest 
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
 head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
-the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). Under `merge.policy:
-go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go.
+the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). A re-gate whose
+`no_review` is older than the end of fanin's review of that head is dropped and the gate reads again, as in a gate
+turn (OC-15, [sched-merge](sched-merge.md)). Under `merge.policy:
+go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go, unless fanind's own
+pure catch-ups lie between ([MG-43](sched-merge.md#the-gated-question-and-its-go-mg-15-mg-16-mg-34)).
+
+A step that hit a forge rate limit starts again by itself at the reset plus `gate.RateLimitMargin` (GH-106). The task
+and run are read anew to pick the timer:
+
+- task `gating`: `gate_retry`, the gate reads again;
+- task `running`, its run reported `done_pr` or `blocked`: `head_retry`;
+- task `running`, run not reported: no timer, only the event, since the next report reads the forge anyway;
+- any other state: nothing is deferred and the owner is asked.
+
+On `head_retry` a `done_pr` run has its head read again. If the owner answered its scope question with leave as is,
+the PR is gated with `fanin/scope` red instead, and the scope is not weighed again (SC-6). A `blocked` run is weighed against the scope again only when
+the task's newest `forge_rate_limited` event is newer than its newest `result_reported`; otherwise the timer is
+dropped. A widened scope that could not be posted on a `gating` task is posted on the `gate_retry` before the gate
+reads, and the gate reads at once after it (the mark is loop state: after a restart the gate reads the old status).
+
+A merge whose re-gate or restart check hits a limit is over (GH-107): the task goes back to `gating` without a merge,
+neither in memory nor in the store, and the normal gate turn after the reset decides anew. So the gate, the merge rule,
+the release rule, the holds and the config of that moment apply, after a restart during the wait too, and nothing merges
+without a new verdict of the current head. A go given for a head still merges on a green for that head. A merge a restart
+had cut off keeps no go without a head.
+
+The forge may have merged such a cut-off merge already. The unconfirmed merge is noted on a `forge_rate_limited` event
+(attr `cut_merge`: `own` or `outside`, attr `pr`). The note starts nothing. When the gate turn reads that PR as closed and
+the forge shows it merged, it ends through the merge path, so the post-merge hook runs once
+([merge](sched-merge.md)); without the note a merge outside fanind runs no hook, as before.
 
 ## PR head trigger (GH-39 to GH-43)
 
@@ -205,7 +244,28 @@ read or a gate read in flight is read by the next pass.
 - head ≠ `gated_head`, task `running`: as if `done_pr` had come. The run moves to `reported` (detail `PR head
   moved`) with its stall and timeout timers disarmed, then the head check, hygiene and scope run as for `done_pr`
   and the gate starts on that head.
-- head ≠ `gated_head`, task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
+- the same, but the working run did not push that head (GH-105): the run stays `working` with its timers, gets one
+  `nudge-head-moved`, and the gate starts on the head the same way. fanind knows it from the head origin had for the
+  branch before the run's worker started (`BranchWork.RemoteHead`, follow-up runs only), stored as `head` on the
+  `run_state` event that sets the run working. An unread one is logged, and every head then counts as the run's push. A
+  red verdict nudges the run even after a wait past the cache TTL, a green one merges and ends the run `succeeded`.
+- the way to the gate ends without a gate start (GH-104): the next pass starts it again. While a step is in flight
+  (`headStep`) or a `head_retry` timer is armed it goes on by itself. After a scope widening `gateReposted` starts the gate
+  also for a run a head move brought there, which has no `done_pr`. A worker sent back for a broken PR rule is waited for.
+  A `head_retry` that fires while the run is still at work reads the head again and keeps the outage count of PH-15.
+- a newer head comes while a step of the older one is in flight (GH-104): fanind keeps it as the task's newer head and
+  does not start the older head's gate, because a `gating` task takes a new head without a scope check. When the last step
+  ended, the PR is read again and that head goes through hygiene and scope to its own gate. Two turns never run side by
+  side. The head of fanind's own base merge replaces the turn's head and is not newer.
+- head ≠ `gated_head` on a carried gate (GH-105): the gate started while the run was at work, so the run may push heads
+  whose scope nobody checked. The old head's gate wait and reviews end, the task goes back to `running` (`PR head
+  moved`), and the head goes through hygiene and scope like any new head of a running task. The gate counts as carried
+  while the run is at work and, after its `done_pr`, as long as the task's last `gate_started` event is older than the
+  run's move to `reported`. A final gate answer for another head than the gated one is dropped and the PR read again
+  (`uncheckedHead`), and a merge of a carried gate binds only to its gated head (`checkedHead`), else it ends as a moved
+  head. While fanind catches the branch up, the head waits for a later read. A base merge fanind made keeps the run
+  `working`.
+- head ≠ `gated_head`, any other task `gating`: the old head's gate wait ends and a fresh gate turn starts on the new head,
   unless a gate read, a merge or a hold is in flight; the next pass retries then.
 - head unreadable (the gate reader or the PR read fails): `sched: PR head unreadable, no gate started` at error
   level; nothing starts and no verdict is recorded.
@@ -275,7 +335,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   The count and its head are part of the task's loop state, written with the review's end event, so a restart
   keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
-  that still reads `no_review` goes on as RED, review: one review per head (OC-15). A red or pending head is
+  that still reads `no_review` goes on as RED, review: one review per head (OC-15). Only a read that began after
+  the review ended counts for that: an older one's `no_review` is dropped (`ReviewOutran`) and the gate reads
+  again. A red or pending head is
   never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
 - The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
   fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).

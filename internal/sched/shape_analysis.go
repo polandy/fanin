@@ -201,11 +201,13 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		return err
 	}
 	s.busy[run.TaskID] = turnRunning
+	delete(s.asides, run.TaskID)
 	delete(s.mergeErr, run.TaskID)
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	scopes := !s.scopeChecked[run.TaskID]
 	s.scopeChecked[run.TaskID] = true
 	sync := s.syncs[run.TaskID]
+	reviewed := s.reviewed[run.TaskID]
 	s.goCounted(actx, log, func(ctx context.Context) {
 		if scopes {
 			s.checkTokenScope(ctx, p, run, r, target)
@@ -232,8 +234,12 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 			if err == nil {
 				settled, err = s.settleSync(ctx, p, run, pr, synced, step.Final && step.Err == nil)
 			}
+			if err == nil && !settled && step.Err == nil && s.reviewOutran(run.TaskID, reviewed, step.Result) {
+				settled = true
+				err = s.gateOutran(ctx, p, run, pr, step.Result.Head)
+			}
 			if err == nil && !settled {
-				step.Result = tap.stampRed(step)
+				step.Result = tap.stampNoCI(tap.stampRed(step))
 				err = s.gated(ctx, p, run, task, target, step, files, filesErr)
 			}
 			if err == nil && !settled && !step.Final && tap.ok {
@@ -265,25 +271,13 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return err
 	}
 	if !step.Final {
-		prev := s.gates[run.TaskID]
-		s.gates[run.TaskID] = step.State
-		if !step.RateLimitedUntil.IsZero() {
-			if err := s.startRateHold(ctx, p, run, step.RateLimitedUntil); err != nil {
-				return err
-			}
-		}
-		log := s.logFor(p.Name, run.TaskID, run.ID)
-		if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
-			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
-				"until", step.State.WaitEnds, "pending", step.Result.Pending)
-		} else {
-			log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait, "pending", step.Result.Pending,
-				"timer", step.Timer.Kind, "due", step.Timer.DueAt)
-		}
-		return nil
+		return s.gateWaiting(ctx, p, run, ref, step)
 	}
 	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
+	if dropped, err := s.uncheckedHead(ctx, p, run, pr, step.Result); dropped || err != nil {
+		return err
+	}
 	if step.Err == nil {
 		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
 	}
@@ -301,6 +295,8 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return s.gateBroken(ctx, p, run, pr, strings.Join(step.Result.Reasons, "; "))
 	case step.Result.Cause == gate.CauseOutage:
 		return s.forgeOutage(ctx, p, run, pr, step.Result)
+	case step.Result.Cause == gate.CauseClosed:
+		return s.closedAnalysis(ctx, p, run, pr, ref+" "+step.Result.String())
 	case !step.Result.Verdict.IsGreen():
 		return s.blockAnalysis(ctx, p, run, model.StopOther, ref+" "+step.Result.String())
 	}
@@ -317,7 +313,7 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 	s.bindReady(run.TaskID, step.Result.Head)
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
-	return s.ready(ctx, p, run, v)
+	return s.askCurrent(ctx, p, run, pr, step.Result.Head, func(ctx context.Context) error { return s.ready(ctx, p, run, v) })
 }
 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
@@ -333,7 +329,7 @@ func (s *Scheduler) verdict(ctx context.Context, p config.Project, run model.Run
 // recordVerdict appends the gate_verdict event of v with its attrs and logs the verdict.
 func (s *Scheduler) recordVerdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict,
 	detail string, attrs model.Attrs) error {
-	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+	err := s.verdictTx(v)(ctx, func(ctx context.Context, tx *store.Tx) error {
 		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: p.Name, TaskID: run.TaskID,
 			RunID: run.ID, Detail: detail, Attrs: attrs})
 		return err
@@ -363,18 +359,19 @@ func (s *Scheduler) fireGate(ctx context.Context, p config.Project, t store.Time
 		s.busy[task.ID] = turnAgain
 		return nil
 	}
-	run, pr, ok := gatedPR(runs)
+	run, pr, ok := gatedPR(task, runs)
 	if !ok {
 		return s.ungated(ctx, p, task, runs)
 	}
-	return s.gateTurn(ctx, p, run, pr)
+	return s.gateOwed(ctx, p, run, pr)
 }
 
-// gatedPR is the latest run of a gating task and the PR the newest done_pr result of its runs names.
-func gatedPR(runs []model.Run) (model.Run, int, bool) {
+// gatedPR is the latest run and the PR of a task whose runs reported a done_pr: the task's own PR, which each gate
+// start stores, else the one the newest done_pr names (SCENARIOS MG-42).
+func gatedPR(t model.Task, runs []model.Run) (model.Run, int, bool) {
 	for i := len(runs) - 1; i >= 0; i-- {
 		if r := runs[i].Result; r != nil && r.Kind == model.ResultDonePR && r.PR > 0 {
-			return runs[len(runs)-1], r.PR, true
+			return runs[len(runs)-1], cmp.Or(max(t.PR, 0), r.PR), true
 		}
 	}
 	return model.Run{}, 0, false

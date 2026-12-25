@@ -51,7 +51,7 @@ const (
 )
 
 // openBlocker is the one must-fix blocker of the Not-ready fixtures.
-const openBlocker = `{"id":"B1","class":"must-fix","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
+const openBlocker = `{"id":"B1","class":"must-fix","impact":"untested-behaviour","summary":"no test","evidence":"internal/x.go:3","acceptance":"a test cites the scenario","status":"open"}`
 
 const (
 	gitBin        = "git"
@@ -69,8 +69,8 @@ var (
 	// parentsArgv answers ownCommit for a head with own changes, which every review runs on.
 	parentsArgv = []string{gitBin, "-C", repoDir, "rev-list", "--parents", "-n", "1", headSHA}
 	ownCommit   = testutil.Reply{Stdout: headSHA + " " + parentSHA + "\n"}
-	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", nameOnly, "--format=\x1e%H",
-		"origin/main.." + headSHA}
+	logArgv     = []string{gitBin, "-C", repoDir, "log", "--reverse", "--first-parent", "--diff-merges=off", nameOnly,
+		"--format=\x1e%H", "origin/main.." + headSHA}
 	testFirstLog = testutil.Reply{Stdout: "\x1e" + parentSHA + "\n\nx_test.go\n\x1e" + headSHA + "\n\nx.go\n"}
 	addArgv      = []string{gitBin, "-C", repoDir, gitWorktree, "add", "-q", "--detach", worktree, headSHA}
 	removeArgv   = []string{gitBin, "-C", repoDir, gitWorktree, gitRemove, "--force", worktree}

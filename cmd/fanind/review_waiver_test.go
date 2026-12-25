@@ -10,6 +10,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/store"
 )
@@ -161,6 +162,51 @@ func TestReviewTaskDecisionsOC68(t *testing.T) {
 		}
 		if _, err := taskDecisions(t.Context(), st, "t1"); err == nil {
 			t.Error("taskDecisions on a closed store = nil, want a store error")
+		}
+	})
+}
+
+// see SCENARIOS OA-22, OC-68
+func TestReviewTaskDecisionsAfterCancelOA22(t *testing.T) {
+	t.Run("OA-22_OC-68_the_release_a_cancel_records_is_not_a_worker_decision", func(t *testing.T) {
+		st, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "fanin.db"), clock.NewManual(t0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := st.Close(); err != nil {
+				t.Errorf("Close: %v", err)
+			}
+		})
+		err = st.Transition(t.Context(), func(ctx context.Context, tx *store.Tx) error {
+			for _, task := range []model.Task{
+				{ID: "t1", Project: "alpha", Title: "x", Shape: model.ShapePR},
+				{ID: "t2", Project: "alpha", Title: "y", Shape: model.ShapePR, After: []model.TaskID{"t1"}},
+			} {
+				if err := tx.CreateTask(ctx, task); err != nil {
+					return err
+				}
+			}
+			_, err := tx.AddDecision(ctx, model.Decision{TaskID: "t2", Question: keptQ,
+				Options: []model.Option{{Label: "a"}, {Label: "b"}}, Why: "w"})
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := owner.New(st, owner.NoDeliverer{}, nil).Cancel(t.Context(), "t1", "", "superseded"); err != nil {
+			t.Fatal(err)
+		}
+		all, err := st.TaskDecisions(t.Context(), "t2")
+		if err != nil || len(all) != 2 {
+			t.Fatalf("decisions of t2 = %+v, %v; want the worker's and the release", all, err)
+		}
+		got, err := taskDecisions(t.Context(), st, "t2")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d := cmp.Diff([]string{keptQ}, got); d != "" {
+			t.Errorf("taskDecisions (-want +got):\n%s", d)
 		}
 	})
 }

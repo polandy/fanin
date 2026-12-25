@@ -56,6 +56,10 @@ type fakeMergeHost struct {
 
 func (f *fakeMergeHost) gatedHead(model.TaskID) string { return f.gated }
 
+func (f *fakeMergeHost) checkedHead(context.Context, model.Run) (string, error) { return "", nil }
+
+func (f *fakeMergeHost) reviewedHead(model.TaskID) string { return "" }
+
 func (f *fakeMergeHost) logFor(string, model.TaskID, model.RunID) *slog.Logger {
 	return slog.New(slog.DiscardHandler)
 }
@@ -252,6 +256,8 @@ func TestMergeQueueRegate(t *testing.T) {
 		{name: "MG-12_a_green_re_gate_on_another_head_than_the_go_moved", gates: unitGates{},
 			res: gate.Result{Verdict: gate.Green, Head: "h2"}, goHead: "h1", moved: true},
 		{name: "MG-2_a_pending_re_gate_reads_again", gates: unitGates{}, res: gate.Result{Verdict: gate.Pending},
+			pending: true},
+		{name: "GH-107_a_limited_re_gate_is_pending_never_a_question", gates: unitGates{}, err: limited(resetIn),
 			pending: true},
 	}
 	for _, tc := range tests {

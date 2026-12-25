@@ -225,7 +225,7 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
 - Given: a project with `verify_run` and a PR whose files match the `paths` of a feature while no `features/*.md` of the
   skill is in the diff.
 - Then: fanind computes the list with `featuremap.TouchedWithoutUpdate` and puts it in the review prompt's evidence
-  with the rule to name those features and mark the PR not ready unless the change is clearly internal; a diff that
+  with the rule to name those features as a minor finding (OC-73) unless the change is clearly internal; a diff that
   also changes a feature file, or touches no feature, adds nothing.
 - Source: issue #176. Test: `internal/review/featuremap_test.go`. Mark: CHANGES (new).
 
@@ -373,3 +373,22 @@ is `verify_run`; the `verify` step list of AW-17 is separate.
   once the status shows. A head no verify run was started for (no verifier, or a head fanin never verified) is not
   waited on and goes to the owner as before.
 - Source: owner task fanin-1090. Test: `internal/sched/verify_test.go`. Mark: CHANGES (new).
+
+**VF-61**
+- Given: a project with `verify_run` whose `hosts` list starts with `local` and names worker hosts, and a task of it
+  that runs on a worker host with a green PR head.
+- Then: the verify run starts on the control host, in a detached worktree of the project's clone there (also with
+  `host_paths`), on the head sha the gate read, fetched from origin; its `fanin/verify` status goes on that sha only.
+  A head that cannot be fetched, a sha that is not in the clone after the fetch and a PR whose head moved are errors:
+  no agent runs for a missing checkout, no status is posted and the gate holds. A failed run nudges the worker on its
+  host with the findings as before; the evidence path in the nudge is named as being on the control host. A task on
+  the control host and a project on the control host alone get the run and the nudge as before.
+- Source: —. Test: `cmd/fanind/verifyrun_test.go`, `internal/verify/agent_test.go`, `internal/sched/verify_test.go`.
+  Mark: CHANGES (new).
+
+**VF-62**
+- Given: a project with `verify_run` and worker hosts, and a new `verify-maintain` task.
+- Then: the spread leaves every worker host out for it with the reason `verify_maintain` and places it on the control
+  host, where its evidence directory is made and the verify run runs; an ordinary task of the project still goes to
+  the host with the fewest workers.
+- Source: —. Test: `internal/sched/place_spread_test.go`. Mark: CHANGES (new).

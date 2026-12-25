@@ -360,7 +360,7 @@ paths:
   /api/v1/drain:
     post:
       summary: Drain fanind without stopping it
-      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts.
+      description: No new work starts; reviews, gate reads, hooks and verify runs in flight run to completion. Commands that would start work answer 503 draining until fanind restarts. With a verify run in flight only new verify runs are refused, until the last one ended (stage verify_hold).
       operationId: post_drain
       x-fanin-auth: owner
       security:
@@ -2714,6 +2714,37 @@ paths:
                 $ref: '#/components/schemas/StatsLearn'
         '500':
           $ref: '#/components/responses/Error500'
+  /api/v1/stats/causes:
+    get:
+      summary: Recurring costs against the window before
+      description: >-
+        The recurring costs (red causes, owner workarounds, owner answers) as distinct tasks per 100 gated tasks in the window and in the window before it, most tasks first, at most 30. An unreadable store is a 500, never an empty table (SCENARIOS SF-91).
+      operationId: get_stats_causes
+      x-fanin-auth: read
+      parameters:
+        - name: range
+          in: query
+          required: false
+          description: 'The window, e.g. 24h or 7d; empty is 7d.'
+          schema:
+            type: string
+        - name: project
+          in: query
+          required: false
+          description: 'Narrow to one project; empty is all projects.'
+          schema:
+            type: string
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsCauses'
+        '400':
+          $ref: '#/components/responses/Error400'
+        '500':
+          $ref: '#/components/responses/Error500'
   /api/v1/holds/{id}/fix:
     post:
       summary: Point a ci hold at its fix task
@@ -3400,8 +3431,9 @@ paths:
         The body is pkg/faninmcp Push, the answer its PushAnswer; fanind hands the checked push to a sched.Deliverer.
         A body with any other field (such as force) is 400, a wrong run token 401, a branch that is not the run's own,
         or the run's own when it is the base, main or master, 403 naming the branch and the fix, a run that is not
-        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success
-        (SCENARIOS RH-35 to RH-37).
+        current 409, and a failed delivery or one without a PR 502 delivery_failed with its cause; never a success.
+        A body is also set on the run's PR that is already open, with the title if given, and answers updated true
+        (SCENARIOS RH-35 to RH-37, RH-43).
       operationId: post_runs_id_push
       x-fanin-auth: run
       security:
@@ -3431,12 +3463,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [pushed, pr, url, opened]
+                required: [pushed, pr, url, opened, updated]
                 properties:
                   pushed: {type: string}
                   pr: {type: integer}
                   url: {type: string}
                   opened: {type: boolean}
+                  updated: {type: boolean}
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -4487,6 +4520,9 @@ components:
       properties:
         draining:
           type: boolean
+        stage:
+          type: string
+          description: 'Stage is verify_hold while the drain only holds new verify runs, draining in the full drain; absent otherwise.'
         verifying:
           type: array
           items:
@@ -4750,6 +4786,75 @@ components:
         last_seen:
           type: string
           format: date-time
+        state:
+          type: string
+          description: 'The probed health of a remote worker host: up, tunnel_down, unreachable or version_mismatch; absent for a host fanind does not probe (SCENARIOS RH-30).'
+        state_cause:
+          type: string
+          description: 'Why the host is not up; absent when it is.'
+        state_note:
+          type: string
+          description: 'What an up host differs in: "other build <version>" when its build is not fanind''s; absent otherwise (SCENARIOS RH-42).'
+        state_since:
+          type: string
+          format: date-time
+          description: 'When state last changed.'
+        load:
+          $ref: '#/components/schemas/HostLoad'
+    HostLoad:
+      type: object
+      description: >-
+        HostLoad is fanind's keeper's view of a worker host (SCENARIOS UI-38). It is absent while placement.load is
+        off. State, Sentence, the numbers and the held tasks are the keeper's words; a client prints them and judges
+        nothing. A client that meets a state it does not know shows the host as without a reading.
+      required: [state, mode, sentence, workers, settling, held_tasks]
+      properties:
+        state:
+          type: string
+          description: 'room, full or unknown; unknown is never room.'
+        mode:
+          type: string
+          description: 'observe or enforce; in observe mode a held task is one that would be held and starts anyway.'
+        measure:
+          type: string
+          description: 'The measure that decided the state: workers, disk, memory, load, swap or reading.'
+        sentence:
+          type: string
+          description: 'The state in words, with the measure, its value and its limit, e.g. "Full: load 3.1 per core, limit 1.0".'
+        load_per_core:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        memory_available_percent:
+          $ref: '#/components/schemas/LoadNumber'
+        disk_free_bytes:
+          $ref: '#/components/schemas/LoadNumber'
+        workers:
+          $ref: '#/components/schemas/LoadNumber'
+        reading_age_seconds:
+          type: number
+          description: 'Age of the last load reading; absent before the first.'
+        settling:
+          type: integer
+          description: 'Starts that are still charged on top of the reading.'
+        held_tasks:
+          type: array
+          items:
+            type: string
+          description: 'Ids of the tasks the host holds; in observe mode those it would hold.'
+        held_since:
+          type: string
+          format: date-time
+          description: 'When the oldest held task was first held; absent without one.'
+    LoadNumber:
+      type: object
+      description: 'A measure and the limit it is judged by. Workers carries live workers and max_workers.'
+      required: [value, limit]
+      properties:
+        value:
+          type: number
+        limit:
+          type: number
     Lease:
       type: object
       description: >-
@@ -5034,7 +5139,7 @@ components:
           description: 'Serial is true for a project that runs one task at a time through its merge (SCENARIOS CH-58).'
         serial_parallel:
           type: string
-          description: 'SerialParallel is serial_parallel, empty while off: disjoint or lanes (SCENARIOS CH-60, CH-64).'
+          description: 'SerialParallel is serial_parallel, empty while off: disjoint, lanes or optimistic (SCENARIOS CH-60, CH-64, CH-91).'
         models:
           type: array
           items:
@@ -5080,6 +5185,9 @@ components:
         color:
           type: string
           description: 'Color is the effective palette name; ColorSource says whether it is derived or an override.'
+        rank:
+          type: string
+          description: 'top for a top-ranked project (SCENARIOS UI-41); absent for a normal one.'
         color_source:
           type: string
         state_budgets:
@@ -6290,7 +6398,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate or model_quota.'
+          description: 'Kind is active_pr, parked_ceiling, project_paused, hold, slots_busy, predecessor, owner_question, fix_lane, duplicate, model_quota or host.'
         wait_kind:
           type: string
           description: 'WaitKind is "planned" (ends by itself) or "stuck" (nothing drives it) (SCENARIOS BR-9).'
@@ -6318,6 +6426,12 @@ components:
           type: string
           format: date-time
           description: 'Since is when the reason began.'
+        gate:
+          $ref: '#/components/schemas/Gate'
+        next_look:
+          type: string
+          format: date-time
+          description: 'NextLook is when the armed gate timer of a gating task is due; absent when none is armed.'
     Worker:
       type: object
       description: >-
@@ -6378,7 +6492,7 @@ components:
           nullable: true
         status:
           type: string
-          description: 'Status is ok, missed, regressed or too_little_data (SCENARIOS SF-28).'
+          description: 'Status is ok, missed, regressed, too_little_data or not_judged (SCENARIOS SF-28, SF-72).'
         regressed:
           type: boolean
           description: 'Regressed is set when the value got worse than the previous window past the configured rule.'
@@ -6772,7 +6886,7 @@ components:
       properties:
         kind:
           type: string
-          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens or no_capacity.'
+          description: 'Kind is stale_facts, events_behind, legacy_facts, unpriced_tokens, no_capacity, no_prices or busy_unknown.'
         count:
           type: integer
     StatsLearnTask:
@@ -6835,6 +6949,55 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/StatsLearnTask'
+    StatsCauseRow:
+      type: object
+      description: >-
+        StatsCauseRow is one recurring cost: the distinct tasks and their rate per 100 gated tasks, in the window and in the window before it; a rate is null without a gated task.
+      required: [key, tasks, rate, previous_tasks, previous_rate, status]
+      properties:
+        key:
+          type: string
+        tasks:
+          type: integer
+        rate:
+          type: number
+          nullable: true
+        previous_tasks:
+          type: integer
+        previous_rate:
+          type: number
+          nullable: true
+        status:
+          type: string
+          description: 'Status is regressed, improved, steady or too_little_data (SCENARIOS SF-90).'
+    StatsCauses:
+      type: object
+      description: >-
+        StatsCauses is the answer of GET /api/v1/stats/causes: the recurring costs, most tasks first, at most 30.
+      required: [range, project, from, to, gated, previous_gated, rows]
+      properties:
+        range:
+          type: string
+        project:
+          type: string
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        answers_from:
+          type: string
+          format: date-time
+          description: 'AnswersFrom is the oldest counted answer; absent while none is counted.'
+        gated:
+          type: integer
+        previous_gated:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/StatsCauseRow'
     StatsAfterWindowEdge:
       type: object
       description: >-

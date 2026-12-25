@@ -50,7 +50,9 @@ taking it up later reverts what merged since, and CI scans the history of every 
 them), so it also covers branches left from before the rule. It deletes `wip/<task>` when the task is `done`,
 `canceled`, superseded, or `failed` with no automatic resume armed. The branch stays while a run of the task is live,
 its salvage push is running, an open PR has it as head, or an open task continues it (`branch: wip/<task>`); a
-`paused` or `needs_owner` task is open. A branch of no known task stays and is logged once per start.
+`paused` or `needs_owner` task is open. A branch of no known task stays and is logged once per start. The pass asks the
+forge for the open PR list only when a branch is due for deletion; the limit per pass counts after the branches with an
+open PR are left out.
 
 The rule covers a task canceled without a replacement too: the work SP-36 pushed for it is deleted on the next pass. A
 replacement that continues the branch keeps it. The worker prompt tells every worker never to push to a `wip/<task>` branch it did not

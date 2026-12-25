@@ -72,7 +72,8 @@ type ProjectResolver func(project string) (wire.ProjectInfo, error)
 
 // Config is what New needs.
 type Config struct {
-	Source Source
+	Source         Source
+	onSnapshotJoin func()
 	// OwnerToken guards every command endpoint; it is never logged.
 	OwnerToken string
 	// QueueToken lets a caller add tasks and nothing else; empty means only the owner token works. Never logged.
@@ -113,6 +114,8 @@ type Config struct {
 	Learn LearnReader
 	// StatsMarkers keeps the change markers of the stats compare; without it the marker routes and the compare answer 500.
 	StatsMarkers StatsMarkers
+	// Causes reads the recurring costs of GET /api/v1/stats/causes; without it the route answers 500.
+	Causes CausesReader
 	// StatsTargets answers the live stats targets; nil means model.DefaultTargets.
 	StatsTargets func() model.Targets
 	// StatsCost answers the live prices and subscription the cost answer reads; nil prices nothing and has no fee.
@@ -135,10 +138,10 @@ type Config struct {
 	Decisions DecisionReview
 	// Archive opens an archived task for the task read; without it a task that is only a tombstone answers 404.
 	Archive ArchiveOpener
-	// Fleet feeds the hosts view; without it the snapshot lists no hosts.
-	Fleet Fleet
+	Fleet   Fleet // feeds the hosts view; without it the snapshot lists no hosts
 	// Placement answers every configured project's host and max_parallel, in config order; it feeds the host capacity.
 	Placement func() []ProjectPlacement
+	HostLoads func(host string) (wire.HostLoad, bool) // the keeper's load block of a host; false: none (placement.load off)
 	// Intake queues tasks; without it POST /api/v1/tasks answers 500 and queues nothing.
 	Intake Intake
 	// Milestones runs the milestone commands; without it the milestone routes answer 500 and the snapshot lists none.
@@ -284,6 +287,7 @@ func New(cfg Config) (http.Handler, error) {
 	s := &Server{cfg: cfg, sessionKey: sessionKey(cfg.OwnerToken), tokenHash: sha256.Sum256([]byte(cfg.OwnerToken)), unparsed: map[int64]bool{},
 		seen: map[string]time.Time{}, oidc: oc, slots: make(chan struct{}, cfg.MaxStreams),
 		live: make(chan struct{}, cfg.MaxLiveViewers)}
+	s.snap.joined = cfg.onSnapshotJoin
 	s.queueSet = cfg.QueueToken != ""
 	s.queueHash = sha256.Sum256([]byte(cfg.QueueToken))
 	s.confirmSet = cfg.ConfirmToken != ""

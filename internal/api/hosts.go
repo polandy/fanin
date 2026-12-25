@@ -26,6 +26,11 @@ func (s *Server) hostLoad(hosts []wire.Host, used map[string]int, now time.Time)
 		if h.Reachable {
 			s.seen[h.Name] = now
 		}
+		if s.cfg.HostLoads != nil {
+			if l, ok := s.cfg.HostLoads(h.Name); ok {
+				h.Load = &l
+			}
+		}
 		if at, ok := s.seen[h.Name]; ok && (h.LastSeen == nil || at.After(*h.LastSeen)) {
 			h.LastSeen = &at
 		}

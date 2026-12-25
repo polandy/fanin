@@ -48,6 +48,7 @@ type StatsTargets struct {
 	CycleTimeP85          Bound `yaml:"cycle_time_p85"`
 	FirstReviewReadyRatio Bound `yaml:"first_review_ready_ratio"`
 	ZeroTouchRatio        Bound `yaml:"zero_touch_ratio"`
+	TouchFreeRatio        Bound `yaml:"touch_free_ratio"`
 	TokensPerMerge        Bound `yaml:"tokens_per_merge"`
 	CIRedRatio            Bound `yaml:"ci_red_ratio"`
 	SlotUtilisation       Bound `yaml:"slot_utilisation"`
@@ -75,6 +76,7 @@ func (t StatsTargets) byMeasure() map[model.Measure]Bound {
 	return map[model.Measure]Bound{
 		model.MeasureCycleP50: t.CycleTimeP50, model.MeasureCycleP85: t.CycleTimeP85,
 		model.MeasureFirstReview: t.FirstReviewReadyRatio, model.MeasureZeroTouch: t.ZeroTouchRatio,
+		model.MeasureTouchFree:      t.TouchFreeRatio,
 		model.MeasureTokensPerMerge: t.TokensPerMerge, model.MeasureCIRed: t.CIRedRatio,
 		model.MeasureSlotUtilisation: t.SlotUtilisation,
 	}

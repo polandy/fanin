@@ -52,7 +52,8 @@ assertion lines cut first, and a test failure inside the task's
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its
-`result_reported` would. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
+`result_reported` would. When the newest run has no result, or reported a block the owner answered, it reads the head of
+the task's own PR (`gateRetried`, MG-41); a run still at work counts as reported first, as after a head move. A `task_marked_done` event (`mark done`) drops the loop's state of the task and closes the
 pane of the run it ended, as `task_resumed` does.
 
 ## Scope question answers (SC-6, SC-17, SC-19)
@@ -85,11 +86,11 @@ transaction with the repair where the repair is a store write:
   armed one limit from now (`working run without its stall or timeout timer: armed again`).
 - A gating task with a gate wait in progress, no gate turn, held merge or live activity lease (a pre-go check,
   merge or review), and no gate timer: the gate is read in the same pass (`gate wait without a gate read: gate
-  read again`). The PR is the one the newest `done_pr` result of the task's runs names, so a later run without a
+  read again`). The PR is the task's own (`tasks.pr`, MG-42) once a run reported a `done_pr`, so a later run without a
   result neither strands the task nor leaves a fired gate timer without a read. A task with no such result is
-  never left silent, when its gate timer fires or after a restart (SP-21): a latest `blocked` result asks the
-  owner with the worker's text, any other kind blocks the task, no result reads the gate of the task's own PR,
-  and a task without a PR asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
+  never left silent, when its gate timer fires or after a restart (SP-21): when a run reported `pushed` or the newest
+  has no result, the gate of the task's own PR is read (MG-40). Without such a PR a latest `blocked` result asks the
+  owner with the worker's text, any other kind blocks the task, and no result asks the owner; the gate state is dropped on each exit but the read. A ready verdict that waits for the owner's go has no gate wait and is left alone.
 - A running task whose latest run has ended, or whose run's pane is gone and its stream closed, with no picker in
   flight (`running task without a live run: handed over`): a live run with a gone pane hands over to a fresh run
   with rollover reason `lost`; an ended run requeues the task with `task_resumed`, so the dispatcher continues it
@@ -118,9 +119,17 @@ transaction with the repair where the repair is a store write:
   `working`, `late done_pr adopted`) and stores the PR as its result, so the usual `result_reported` handling gates
   it (`late result adopted: <run> (<kind>)`); any other kind raises the stuck question once (`late result of a
   reported run, owner asked: <run> (<kind>)`). Decided once, by its `reconciled` event.
+- A gating task in the same position (SC-40), e.g. a run that reported `blocked` and whose PR head moved the task into
+  the gate: a late `done_pr` for the task's own PR (`tasks.pr`) is adopted in the same way, once, and the gate goes
+  on. One that names another PR, or none, is never adopted: the task goes to `needs_owner` with one question that names
+  both PRs, and nothing merges. Any other kind changes nothing and records nothing. While the task has an open question,
+  or a gate read, review, check or merge in flight, the late result waits for a later pass.
 - A `stall`, `worker_timeout` or `await` timer whose task has ended or whose latest run has ended or reported, and a
   gate timer of a task that is not gating and has no gate turn in flight: disarmed (`timer no longer needed:
   disarmed <kind>`). The `ci_hold` timer belongs to its hold and is left alone.
+
+Before the pass closes leftover workers it starts the salvage a cancelled task still owes (`resumeSalvages`, SP-42, see
+[sched-dispatch](sched-dispatch.md#spawn)); that records no `reconciled` event, the salvage records its own end.
 
 ### Bounded repairs (WD-16)
 
@@ -145,13 +154,22 @@ The repairs above fix gaps fanin knows. The invariant names the other side: ever
 task without one is shown to the owner instead of left silent. After its repairs, the pass looks for the first
 driver of each open task, in this order (`model.DriverKind`): an open owner question (`question`); a
 `needs_owner`, `paused` or `failed` state, which the owner holds (`owner`); background work in flight: a live
-lease, a gate turn, a PR read, a picker, a work save or a pending retry (`lease`); a live run that is starting,
-working or stalled, its pane not gone (`run`); an armed timer of the task that the pass does not disarm, the
-`state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff (`timer`); a merge hold of a gating task
-(`hold`); a green, ready verdict waiting for the go (`go`); a queued task's open `after` task (`dependency`); any
-other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
-WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
-another repair is already working on counts as driven, so it raises no second alarm.
+lease, a gate turn, a PR read, a step from a new head to its gate, a picker, a work save or a pending retry (`lease`);
+a verify of the reported run in flight (`verify`); a drain that the next step of a reported or gating task waits for,
+until `drain_timeout` (`drain`; it ends no `undriven` episode already open); a live run that is starting, working or
+stalled, or a reported one whose agent is still seen at work (WD-37), its pane not gone (`run`); an armed timer of the
+task that the pass does not disarm, the `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff
+(`timer`); a merge hold of a gating task (`hold`); a green, ready verdict waiting for the go (`go`); a queued
+task's open `after` task (`dependency`); any other queued task, which the start pass takes (`queue`); a `backlog`
+task, parked until the owner promotes it or its planned milestone starts (`backlog`). Queued tasks are thus always
+driven (their stalls are WD-27 and WD-28), and so are backlog tasks and the owner's states; a running, gating or
+`post_merge` task can be undriven. A task another repair is already working on counts as driven, so it raises no
+second alarm.
+
+The same pass drives a new PR head whose way to the gate ended before the gate started (GH-104): it reads the head and
+starts the turn again, so such a task is not flagged. It leaves the head alone while a step (hygiene, scope,
+widening) is in flight, a `head_retry` timer is armed, or the worker was sent back on that head for a broken PR rule.
+See [PR head trigger](sched-gate.md#pr-head-trigger-gh-39-to-gh-43).
 
 A task without a driver counts in `fanin_tasks_without_driver` on that pass, together with the tasks that had a
 gap. On the second pass in a row without a driver the pass appends one `undriven` event: its run is the task's
@@ -169,6 +187,8 @@ event named and appends `driven` (driver `repair`) in the same transaction. `tak
 command and not an owner question, because an open question is itself a driver and would end the episode at once.
 The service refuses (`owner.ErrHasDriver`, HTTP 409, the message naming the cause) when no episode is open, an open
 question, a live lease or a driving timer exists, or the task's state or newest run moved since the flag.
+It refuses every backlog task, whatever its episode says: `resume` would queue parked work, which only a promote or
+the milestone's start does.
 
 The episode shows everywhere the owner looks: one high note (`State` `undriven`, relay of the event), the task's
 `undriven` in the snapshot and its attention `undriven` (under "Needs you"; an open question still comes first),
@@ -192,12 +212,33 @@ when it is a `pane` or `review_worktree` of an ended run that is not the task's 
 (`removeTree` over `worktree.Maker.Remove`, `RemoveDetached`, `DeleteBranch`; `RunFiles.RemoveRunDir`, `Runtime.Stop`) and released;
 one that is already gone, or a pane of a run without a stored pane, counts as removed. A dirty worktree, or a branch
 still checked out there, keeps `last_error` `dirty` and appends one `resource_kept` event when it turns dirty (SW-9).
-Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error ends the
-reaper for that pass; the reconcile pass itself never fails on it.
+Any other failure sets `last_error`, logs a warning and is tried again next pass (SW-8). A store read error is
+logged and skips what could not be read for that pass, without a `last_error`: that would end a salvage still owed
+(SP-42). A resource whose task has no row gets one. The reconcile pass itself never fails on it.
 
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge
 cleanup and the review's leftover guard (SW-12, SW-13); `Deps.Cleaner.Cleanup` takes the task id for it.
+
+### Run temp directories (SW-22, SW-23)
+
+After the resources, the reaper removes the [temp directory](worker-contract.md#the-runs-temp-directory) of each run
+that has ended for good (`Deps.Temp`, `runtmp.Dirs`): its worker is marked closed, its task holds no review or verify
+lease, and its task is `done`, `canceled` or `failed`, or the run ended and a newer run of the task replaced it. A paused run
+therefore keeps its directory until its task ends or gets a new run. The directories are no rows of `resources`: the
+loop remembers the ones it made, and the sweep finds the rest.
+
+The sweep runs in the first pass after fanind's start and every `TempSweepEvery` (24 h). It lists the root of every
+scheduled project's host and takes each run directory there: one of a run the store does not know goes, any other by the
+rule above, never by age. Only a direct child of the root that is named like a run ID, is a directory and no symlink and
+belongs to fanind's user is ever removed; anything else is logged once with its path and left alone. Nothing outside the
+root is touched. A tree with read-only directories in it goes too.
+
+Listing and removal run off the loop, one batch at a time, and none starts in a drain. A failed removal is logged with
+the path and tried again by the next sweep; it changes no task. An unreadable root or store removes nothing.
+
+A second fanind of the same user on one host must have its own `TMPDIR`: a run its store does not know is over for it.
+The verify-fanin skill sets one, and the daemon tests keep no run directories unless they name a base.
 
 The scheduler test harness checks the same invariant after every step, just before the loop blocks: a step that
 failed, left store events unread or saw a commit while the check read is skipped. A non-terminal task without a

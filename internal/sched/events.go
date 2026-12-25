@@ -161,9 +161,13 @@ func (s *Scheduler) quarantine(ctx context.Context, ev model.Event, attempts int
 		ev.RunID, attempts, cause)
 	prev := s.cursors[ev.Project]
 	s.cursors[ev.Project] = ev.Seq
+	endSalvage := s.quarantinedSalvage(ctx, ev, cause)
 	err := s.transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		if _, err := tx.AppendEvent(ctx, model.Event{Type: model.EventQuarantined, Project: ev.Project,
 			TaskID: ev.TaskID, Detail: detail}); err != nil {
+			return err
+		}
+		if err := endSalvage(ctx, tx); err != nil {
 			return err
 		}
 		return tx.ClearEventFailure(ctx, ev.Seq)
@@ -351,6 +355,7 @@ func (s *Scheduler) reported(ctx context.Context, ev model.Event) error {
 	if err != nil {
 		return fmt.Errorf("sched: record the result of run %s: %w", ev.RunID, err)
 	}
+	delete(s.heads.owed, ev.TaskID)
 	return nil
 }
 
@@ -382,11 +387,10 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.verifyOut, id)
 		delete(s.verifyWaits, id)
 		delete(s.readyHead, id)
-		delete(s.goHead, id)
+		s.forgetGo(id)
 		delete(s.heads.gated, id)
 		delete(s.expected, id)
-		delete(s.heads.moving, id)
-		delete(s.heads.owed, id)
+		s.heads.endTurn(id)
 	}
 	timers, err := s.taskTimers(ctx, id)
 	if err != nil || len(timers) == 0 {

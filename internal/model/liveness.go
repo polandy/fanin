@@ -26,6 +26,8 @@ const (
 	SkipParkedCeiling SkipKind = "parked_ceiling"
 	SkipHold          SkipKind = "hold"
 	SkipFixLane       SkipKind = "fix_lane"
+	// SkipHost is a task whose worker host is not up (SCENARIOS RH-31).
+	SkipHost SkipKind = "host"
 )
 
 // Skip is why one ready task is not started: its class, the event that clears it and whether something drives it.
@@ -46,9 +48,11 @@ type Skip struct {
 	Wait OpenPR
 	// Serial is true when Wait holds a serial project, whatever its class (SCENARIOS CH-58).
 	Serial bool
-	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60).
+	// Overlap, Unscoped and Holders carry the serial_parallel disjoint refusal of Admission (SCENARIOS CH-60);
+	// Optimistic marks Holders as the optimistic one (SCENARIOS CH-92).
 	Overlap, Unscoped bool
 	Holders           int
+	Optimistic        bool
 	// Lane is the busy lane of a serial_parallel lanes refusal (SCENARIOS CH-64).
 	Lane string
 }
@@ -80,6 +84,8 @@ type LivenessInput struct {
 	FixDepth map[TaskID]int
 	// LaneUnreadable is true when the store could not say whether the lane is free.
 	LaneUnreadable bool
+	// HostDown is why the host of a ready task holds its start, for each one it holds (SCENARIOS RH-31, LD-14).
+	HostDown map[TaskID]string
 }
 
 // FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
@@ -151,6 +157,10 @@ func Evaluate(in LivenessInput) Liveness {
 }
 
 func skipOf(in LivenessInput, t Task) (Skip, bool) {
+	if why := in.HostDown[t.ID]; why != "" {
+		return Skip{Task: t.ID, Kind: SkipHost, Class: ReasonSelf, Event: "the host is up", Live: true, Detail: why,
+			Action: "check the host's ssh access, tunnel and fanin version; fanind probes it again by itself"}, true
+	}
 	switch adm := Admit(t, in.Open, in.Limits, in.FixLane[t.ID]); {
 	case adm.Ceiling:
 		return ceilingSkip(in, t, adm), true
@@ -162,7 +172,7 @@ func skipOf(in LivenessInput, t Task) (Skip, bool) {
 		}
 		return Skip{Task: t.ID, Kind: SkipActivePR, Class: class, Event: "merge of PR " + o.Label(),
 			Live: live, Detail: adm.Reason(), Wait: o, Serial: adm.Serial, Overlap: adm.Overlap, Unscoped: adm.Unscoped,
-			Holders: adm.Holders, Lane: adm.Lane,
+			Holders: adm.Holders, Optimistic: adm.Optimistic, Lane: adm.Lane,
 			Action: fmt.Sprintf("merge or close PR %s, or cancel %s", o.Label(), o.Task)}, true
 	}
 	if in.FixDepth[t.ID] > MaxFixDepth {

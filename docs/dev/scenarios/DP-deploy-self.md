@@ -51,7 +51,9 @@ The self-deploy record, the drift it shows and the deploy drain.
 - `fanin drain` puts fanind into drain without stopping it (RP-16, RP-20, RP-41) and prints `Draining: no new runs.
   Gates and merges continue.`, then `drained` or `waiting for:` with the activities and starting runs the drain waits
   for, then `gates and merges continue:` with the gate reads and merges in flight and the gating tasks; gate reads and
-  merges never keep it from `drained`. The web UI shows the same notice while fanind drains. An unreachable fanind
+  merges never keep it from `drained`. In the verify hold (RP-53) it prints `Holding new verify runs; other work goes
+  on. Waiting for:` with one line per verify run instead, and the text above once the full drain is on; it never waits
+  itself. The web UI shows the notice of the stage fanind is in. An unreachable fanind
   fails. `deploy-self.sh deploy` calls it before it waits on `fanin deploy ready`; a
   failed drain (an older fanin) is a warning, and deploy ready still guards the restart.
 - Source: —. Test: `cmd/fanin/cmd_drain_test.go`, `internal/api/web_routes_test.go`,
@@ -165,3 +167,32 @@ The self-deploy record, the drift it shows and the deploy drain.
   `red` with its failing checks, `pending`, `unknown`) and `behind` (the deployed commit is not the head). A forge that
   cannot be read is 502, never a verdict; without `self_deploy` it is 404.
 - Source: owner task fanin-1140. Test: `internal/deploy/deploy_test.go`, `internal/api/deploy_main_test.go`. Mark: CHANGES (new).
+
+**DP-21**
+- Every change of the deploy record (`fanin deploy merged`, `fanin deploy deployed`) holds an exclusive `flock` on
+  `<state_dir>/deploy.lock` (created 0600, kept after the release) from its read to its write. So a merge recorded
+  while a deploy is being recorded waits for it, and its task stays pending. Reading the record takes no lock: the
+  write is atomic.
+- Source: owner task fanin-1367. Test: `internal/deploy/lock_test.go`. Mark: CHANGES (new).
+
+**DP-22**
+- Two merges recorded together are both pending.
+- Source: owner task fanin-1367. Test: `internal/deploy/lock_test.go`. Mark: CHANGES (new).
+
+**DP-23**
+- A writer tries the lock every 100 ms for up to 30 s. A lock held past that limit is `deploy.ErrLocked` (`deploy
+  record <path> is locked by another fanin for 30 s; run the command again`) and leaves the record unchanged.
+- Source: owner task fanin-1367. Test: `internal/deploy/lock_test.go`. Mark: CHANGES (new).
+
+**DP-24**
+- A state directory that cannot hold the lock file is an error naming the path; no record is written without the lock.
+- Source: owner task fanin-1367. Test: `internal/deploy/lock_test.go`. Mark: CHANGES (new).
+
+**DP-25**
+- Given: a process drain or a deploy drain during a deploy.
+- Then: a task whose next step the drain refuses is not asked about (WD-34). A deploy drain holds worker starts only,
+  so it holds the `queued_blocked` budget until its deadline (DP-18); past it the budget counts as before. `fanin
+  why` of a queued task with no other reason answers `hold` and
+  names the deploy.
+- Source: owner task fanin-1585. Test: `internal/sched/state_budget_hold_test.go`, `internal/api/why_test.go`,
+  `internal/api/why_route_test.go`. Mark: NEW.

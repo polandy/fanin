@@ -11,46 +11,46 @@ import (
 func admitInLanes(t Task, prs []OpenPR, limits Limits) Admission {
 	switch {
 	case slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID }):
-		return resumeInLane(t, prs, limits)
+		return laneAdmission(t, prs, limits)
 	case slices.ContainsFunc(prs, t.continues):
 		return Admission{Admit: true}
 	}
-	return serialLanes(t, prs, limits)
+	return laneAdmission(t, prs, limits)
 }
 
-// serialLanes admits t beside the holders prs of a serial_parallel lanes project when no holder outside the fix lane
-// is in t's lane; holders of other lanes never count against it, so each lane keeps its slot through its merge. A
-// holder's or task's unknown lane is the default lane (SCENARIOS CH-64, CH-69). A holder that waits on the owner
-// with no green gate or a given-up merge is parked and holds no lane while at most limits.Parked such holders exist (SCENARIOS CH-77).
-func serialLanes(t Task, prs []OpenPR, limits Limits) Admission {
+// laneAdmission admits t beside the holders prs of a serial_parallel lanes project when none keeps its lane, else
+// refuses it behind the first that does; holders of other lanes never count against it, so each lane keeps its slot
+// through its merge (SCENARIOS CH-64).
+func laneAdmission(t Task, prs []OpenPR, limits Limits) Admission {
+	if i := slices.IndexFunc(prs, laneKeeper(t, prs, limits)); i >= 0 {
+		return Admission{Wait: prs[i], Serial: true, Lane: limits.LaneOf(t.Lane)}
+	}
+	return Admission{Admit: true}
+}
+
+// laneKeeper reports whether a holder of prs keeps t's lane from it: one outside the fix lane in that lane, an
+// unknown lane being the default one (SCENARIOS CH-64, CH-69). A holder that waits on the owner with no green gate or
+// a given-up merge is parked and holds no lane while at most limits.Parked such holders exist. A t that holds a PR
+// itself is never kept by a queued or an owner-waiting one, so two resumed holders cannot wait on each other
+// (SCENARIOS CH-77).
+func laneKeeper(t Task, prs []OpenPR, limits Limits) func(OpenPR) bool {
 	lane := limits.LaneOf(t.Lane)
+	resumed := slices.ContainsFunc(prs, func(o OpenPR) bool { return o.Task == t.ID })
 	var parkable int
 	for _, o := range prs {
 		if o.AwaitsOwner && o.Class == ClassParked && o.Unpark == UnparkOwner {
 			parkable++
 		}
 	}
-	for _, o := range prs {
-		if o.AwaitsOwner && parkable <= limits.Parked {
-			continue
+	return func(o OpenPR) bool {
+		if o.FixLane || limits.LaneOf(o.Lane) != lane {
+			return false
 		}
-		if !o.FixLane && limits.LaneOf(o.Lane) == lane {
-			return Admission{Wait: o, Serial: true, Lane: lane}
+		if resumed {
+			return !t.continues(o) && !o.Queued && !o.AwaitsOwner
 		}
+		return !o.AwaitsOwner || parkable > limits.Parked
 	}
-	return Admission{Admit: true}
-}
-
-// resumeInLane admits holder t again when no other holder keeps its lane. A queued one and one that waits on the owner
-// never do, so two resumed holders cannot wait on each other (SCENARIOS CH-77).
-func resumeInLane(t Task, prs []OpenPR, limits Limits) Admission {
-	lane := limits.LaneOf(t.Lane)
-	for _, o := range prs {
-		if !t.continues(o) && !o.Queued && !o.AwaitsOwner && !o.FixLane && limits.LaneOf(o.Lane) == lane {
-			return Admission{Wait: o, Serial: true, Lane: lane}
-		}
-	}
-	return Admission{Admit: true}
 }
 
 // UnparkOf names what moves a parked task on: the lift of the hold on its merge or of the red base checks it waits on,

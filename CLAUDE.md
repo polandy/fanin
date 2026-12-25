@@ -3,6 +3,7 @@
 The Go daemon that replaces the bash orchestrator. It runs on a control host; each worker host runs a result
 watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (one file per area, index in
 `docs/dev/scenarios.md`; every ID has a test).
+Where code goes and what a change must touch: `docs/dev/README.md`.
 
 ## Workflow
 
@@ -11,7 +12,9 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Test-first: the failing test is its own `test:` commit, then the fix. Test names cite the scenario ID.
 - Never push to main, never plain `--force`, never rewrite another task's branch. Catch up by merging `origin/main` in; a rebase of your own branch, pushed with `git push --force-with-lease origin <branch>` (the refspec is required), only where it pays (e.g. restoring the test-first commit order before review).
 - Never push to a `wip/<task>` branch you did not create in this run, unless it is the branch your task was given.
-- `make ci` is green before every push (a worker's push hook runs the verify steps and denies a red push).
+- `make ci` is green before every push (a worker's push hook runs the verify steps `ci-lint`,
+  `ci-checks` and `ci-coverage` and denies a red push). `make check-source-rules` is the fast run of the source rules;
+  integration tests run only in CI, apart from the one in `scripts/source-rules.txt`.
   The review is fanind's, on each green PR head, by a fresh agent. Before the first push the author may run
   `/pr-review local diff, no PR yet`; the skill forks into its own context, so it is never an inline review.
 - This repository's own PRs merge only on the owner's explicit go; the product merges green PRs by itself
@@ -36,6 +39,7 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Doc comments on every exported symbol; comments short, about the code as it is now.
 - External processes only through `runtime.Runner`; time only through the injected `Clock`; file writes are atomic.
 - Config: YAML, `KnownFields(true)`, validated against the embedded JSON Schema; unknown keys are an error.
+- A change to what the host's `fanin` sends, accepts or is called with raises `faninmcp.Protocol`; one that breaks an older host, or a guard check that needs new host code, also raises `faninmcp.MinProtocol` and is named in the PR description.
 
 ## Tests
 
@@ -46,6 +50,8 @@ watcher. Spec: `docs/dev/concept.md`; acceptance list: `docs/dev/scenarios/` (on
 - Fixture paths use `t.TempDir()` or a neutral root such as `/srv/...`, never a path under `/home`: the private-data
   check scans every branch's history.
 - Failure paths are required for gate, sched, store, hook, owner and every adapter.
+- One test of internal/sched: `make test-sched RUN=<regex>` (no `-race`); which file does what:
+  `docs/dev/spec/sched-files.md`.
 
 ## Hard limits for workers in this repo
 

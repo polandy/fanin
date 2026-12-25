@@ -10,17 +10,18 @@ import (
 )
 
 // headMoved answers a merge the forge refused for a moved head (MG-36): the new head is gated again, and the
-// merge.moved_rounds-th refusal in a row asks the owner instead. A move that is only fanind's own base sync (own)
-// gates again without counting (MG-37).
-func (s *Scheduler) headMoved(ctx context.Context, j mergeJob, carry string, own bool) error {
+// merge.moved_rounds-th refusal in a row asks the owner instead. A move that is only fanind's own base sync
+// (end.own) gates again without counting (MG-37). A standing go is judged when the new head is green (MG-43).
+func (s *Scheduler) headMoved(ctx context.Context, j mergeJob, end mergeEnd) error {
 	id := j.run.TaskID
 	delete(s.syncs, id)
-	if !own {
+	s.madeMerge(id, end.made)
+	if !end.own {
 		if asked, err := s.countMove(ctx, j.p, j.run, j.pr); asked || err != nil {
 			return err
 		}
 	}
-	s.keepGo(id, carry)
+	s.standGo(id)
 	return s.gateTurn(ctx, j.p, j.run, j.pr)
 }
 
@@ -45,8 +46,10 @@ func (s *Scheduler) giveUpMerge(ctx context.Context, p config.Project, run model
 	return s.askOwnerAttrs(ctx, p, run, cause, attrs, fixedDetail(detail))
 }
 
-// forgetMoves drops the counted moves and the remembered base sync of task id.
+// forgetMoves drops the counted moves, the remembered base sync and the base merges fanind made of task id.
 func (s *MergeQueue) forgetMoves(id model.TaskID) {
 	delete(s.movedRounds, id)
 	delete(s.syncs, id)
+	delete(s.made, id)
+	delete(s.caughtUp, id)
 }

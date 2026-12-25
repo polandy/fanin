@@ -168,6 +168,11 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	for _, phase := range model.AllBudgetPhases {
 		fmt.Fprintf(w, "fanin_state_budget_exceeded_total{phase=%q} %d\n", phase, o.loop.StateBudgetExceeded(phase))
 	}
+	fmt.Fprint(w, "# HELP fanin_state_budget_held_total Budget checks that did not count a budget, per cause.\n"+
+		"# TYPE fanin_state_budget_held_total counter\n")
+	for _, why := range model.AllBudgetHolds {
+		fmt.Fprintf(w, "fanin_state_budget_held_total{cause=%q} %d\n", why, o.loop.StateBudgetHeld(why))
+	}
 	fmt.Fprintf(w, "# HELP fanin_stall_alarms_total Stalled project loops raised to the owner.\n"+
 		"# TYPE fanin_stall_alarms_total counter\nfanin_stall_alarms_total %d\n", o.loop.StallAlarms())
 	fmt.Fprintf(w, "# HELP fanin_phase_violations_total Task phase changes outside the transition table.\n"+
@@ -189,6 +194,9 @@ func Write(ctx context.Context, w *bytes.Buffer, src Source, opts ...Option) err
 	loopGauge(w, "fanin_api_streams_open", "SSE streams and waits of the API holding a slot.", o.streams.Open())
 	fmt.Fprintf(w, "# HELP fanin_api_streams_refused_total SSE streams and waits refused over api.max_streams.\n"+
 		"# TYPE fanin_api_streams_refused_total counter\nfanin_api_streams_refused_total %d\n", o.streams.RefusedTotal())
+	if o.hosts != nil {
+		writeHosts(w, o.hosts())
+	}
 	writeTimings(w, o.timings)
 	if o.suppressed != nil {
 		writeSuppressed(w, o.suppressed())

@@ -419,7 +419,7 @@ func TestLoadRefusesABadConfig(t *testing.T) {
 			alpha, []string{"/merge/trailers/0"}},
 		// max_parallel replaces lanes (see SCENARIOS LN-2).
 		{"LN-2_max_parallel_zero", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2",
-			"max_parallel: 0", 1)}, alpha, []string{"/max_parallel", "minimum"}},
+			"max_parallel: 0", 1)}, alpha, []string{ptrMaxParallel, "minimum"}},
 		{"LN-2_max_parallel_missing", map[string]string{alpha: strings.Replace(alphaYAML, "max_parallel: 2\n", "",
 			1)}, alpha, []string{keyMaxParallel, "required"}},
 		{"LN-2_max_parallel_not_a_default", map[string]string{fileFanin: faninYAML + "  max_parallel: 3\n"},
@@ -571,14 +571,14 @@ func TestLoadObserveHost(t *testing.T) {
 	})
 }
 
-// TestLoadRemoteLoopFaninCR16 covers SCENARIOS CR-16: loop: fanin on a remote host is a config error.
+// TestLoadRemoteLoopFaninCR16 covers SCENARIOS CR-16: loop: fanin on a remote host without its host keys is a config error.
 func TestLoadRemoteLoopFaninCR16(t *testing.T) {
-	t.Run("CR-16_remote_host_with_loop_fanin_is_refused_naming_project_and_key", func(t *testing.T) {
+	t.Run("CR-16_bare_remote_host_with_loop_fanin_is_refused_naming_project_and_key", func(t *testing.T) {
 		_, err := Load(writeTree(t, with(map[string]string{fileBeta: betaYAML + "loop: fanin\n"})))
 		if !errors.Is(err, ErrInvalid) {
 			t.Fatalf("Load error = %v, want ErrInvalid", err)
 		}
-		for _, want := range []string{"beta", "/loop", "host-a", "set loop: bash there until remote hosts are scheduled"} {
+		for _, want := range []string{"beta", "/host", "host-a", ruleRemoteHostKeys} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("error %q lacks %q", err, want)
 			}

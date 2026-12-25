@@ -1,5 +1,10 @@
 package model
 
+import (
+	"encoding/json"
+	"slices"
+)
+
 // BlockerClass says what a blocker of a review asks for (SCENARIOS OC-23).
 type BlockerClass string
 
@@ -7,7 +12,8 @@ type BlockerClass string
 const (
 	// BlockerMustFix is a defect the worker fixes before the PR merges.
 	BlockerMustFix BlockerClass = "must-fix"
-	// BlockerFollowUp is real but outside this PR: it becomes a queued task and does not block the merge.
+	// BlockerFollowUp is a real defect outside this PR: with a valid impact it becomes a queued task, and it never
+	// blocks the merge.
 	BlockerFollowUp BlockerClass = "follow-up"
 	// BlockerOwnerDecision needs the owner: it parks the PR with one question.
 	BlockerOwnerDecision BlockerClass = "owner-decision"
@@ -27,10 +33,49 @@ func (c BlockerClass) Blocking() bool {
 	return c == BlockerMustFix || c == BlockerCritical || c == BlockerDescription
 }
 
-// BlockerStatus is whether a blocker still stands.
+// BlockerImpact is the kind of the blocking rule (prompt.BlockingRule, SCENARIOS OC-73) a defect is.
+type BlockerImpact string
+
+// The impacts.
+const (
+	ImpactWrongBehaviour BlockerImpact = "wrong-behaviour"
+	ImpactDataLoss       BlockerImpact = "data-loss"
+	ImpactSecurity       BlockerImpact = "security"
+	// ImpactWeakenedGuard is a guard, check, CI rule or test weakened without the owner's approval.
+	ImpactWeakenedGuard BlockerImpact = "weakened-guard"
+	// ImpactUntestedBehaviour is changed behaviour without a test that fails without the change.
+	ImpactUntestedBehaviour BlockerImpact = "untested-behaviour"
+	// ImpactWrongUserDocs is user documentation that is wrong after the change.
+	ImpactWrongUserDocs BlockerImpact = "wrong-user-docs"
+)
+
+// AllBlockingImpacts lists the impacts that make a finding block.
+var AllBlockingImpacts = []BlockerImpact{ImpactWrongBehaviour, ImpactDataLoss, ImpactSecurity, ImpactWeakenedGuard,
+	ImpactUntestedBehaviour, ImpactWrongUserDocs}
+
+// Blocks reports whether i is one of AllBlockingImpacts.
+func (i BlockerImpact) Blocks() bool { return slices.Contains(AllBlockingImpacts, i) }
+
+// AllBlockerImpacts lists the impacts with which a follow-up queues a task (SCENARIOS OC-28).
+var AllBlockerImpacts = []BlockerImpact{ImpactWrongBehaviour, ImpactDataLoss, ImpactSecurity}
+
+// Valid reports whether i is one of AllBlockerImpacts.
+func (i BlockerImpact) Valid() bool { return slices.Contains(AllBlockerImpacts, i) }
+
+// UnmarshalJSON reads any JSON value and never fails: one that is no string is no impact.
+func (i *BlockerImpact) UnmarshalJSON(raw []byte) error {
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		s = ""
+	}
+	*i = BlockerImpact(s)
+	return nil
+}
+
 // BlockerDecisionSpec is the ID of the must-fix blocker fanind raises for a decision missing from the spec.
 const BlockerDecisionSpec = "fanind-decision-spec"
 
+// BlockerStatus is whether a blocker still stands.
 type BlockerStatus string
 
 // The blocker statuses.
@@ -55,6 +100,8 @@ type Blocker struct {
 	// ID is stable across the rounds of one PR.
 	ID    string       `json:"id"`
 	Class BlockerClass `json:"class"`
+	// Impact is the kind of the blocking rule, as the reviewer gave it; empty on a ledger stored without the field.
+	Impact BlockerImpact `json:"impact,omitempty"`
 	// Summary is one line on what is wrong.
 	Summary string `json:"summary"`
 	// Evidence is a file:line, a quoted project rule or a concrete failure.

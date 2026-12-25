@@ -24,6 +24,8 @@ type mergeJob struct {
 	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
 	goHead string
+	// checkedHead, when set, is the only head whose scope was checked; a re-gate of another ends as moved (GH-105).
+	checkedHead string
 	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
 	readyHead string
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).
@@ -36,6 +38,8 @@ type mergeJob struct {
 	outside bool
 	// sync is the task's remembered base sync when the merge began; the zero value is none (SCENARIOS MG-37).
 	sync ownSync
+	// reviewed is the head fanin had reviewed last when the merge began (SCENARIOS OC-41).
+	reviewed string
 }
 
 // resumeKind is the part of a merge a restart cut off.
@@ -65,12 +69,15 @@ func (j mergeJob) mergedDetail() string {
 type mergeEnd struct {
 	// held pauses the merge until the hold is lifted.
 	held bool
+	// blocked is a block the worker reported before the forge call: nothing merged (MG-41).
+	blocked bool
 	// red is a red re-gate: the worker gets a nudge.
 	red     *gate.Result
 	pending bool   // re-reads the gate; the merge follows its green
+	limited bool   // with pending: a rate limit cut a read, so the merge is over and the gate decides anew (GH-107)
 	draft   bool   // a re-gate that still reads a draft PR: it waits for the owner again
 	moved   bool   // a head other than the one the merge was for: the new head waits for a new gate and go
-	carry   string // the moved head the go still covers (MG-33)
+	made    string // the merge commit of fanind's branch update, "" when unknown (MG-43)
 	own     bool   // moved only by fanind's own base sync: not counted (MG-37)
 	// sync is the base sync the forge accepted while the PR still answers the old head: the gate reads on (MG-37).
 	sync *ownSync
