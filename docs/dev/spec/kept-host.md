@@ -39,7 +39,7 @@ its stop check, `fanin_push`, the mirror feed, the reaper, the host gate, handov
 Three groups read the project's own host:
 
 - What `fanind` reads for itself (`forges.home`): `forges.control`, `originDir` and what uses them, that is reviews and
-  their worktrees, picker, plan and triage checkouts, the pre-go check, scope and clash reads and the wip branches. They
+  their worktrees, the verify run and its worktree (VF-61), picker, plan and triage checkouts, the pre-go check, scope and clash reads and the wip branches. They
   stay in the mirror of the project's host, so a review worktree is removed from the repository it was made in.
 - What is about the project: config validation, doctor, tunnels at start, capacity.
 - What is about a run that exists: it reads `runs.host`.

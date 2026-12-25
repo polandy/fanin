@@ -25,6 +25,8 @@ type Reader interface {
 	TaskEventsOfType(ctx context.Context, task model.TaskID, typ model.EventType) ([]model.Event, error)
 	// Task reads one task in any state; a missing one is ErrNotFound.
 	Task(ctx context.Context, id model.TaskID) (model.Task, error)
+	// Milestone reads one milestone; a missing one is ErrNotFound.
+	Milestone(ctx context.Context, id model.MilestoneID) (model.Milestone, error)
 	// TaskRef reads task id, or its tombstone once it is archived.
 	TaskRef(ctx context.Context, id model.TaskID) (model.Task, error)
 	Runs(ctx context.Context, task model.TaskID) ([]model.Run, error)

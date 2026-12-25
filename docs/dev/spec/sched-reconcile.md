@@ -160,9 +160,11 @@ until `drain_timeout` (`drain`; it ends no `undriven` episode already open); a l
 stalled, or a reported one whose agent is still seen at work (WD-37), its pane not gone (`run`); an armed timer of the
 task that the pass does not disarm, the `state_budget` watchdog excepted, or a WD-16 repair waiting out its backoff
 (`timer`); a merge hold of a gating task (`hold`); a green, ready verdict waiting for the go (`go`); a queued
-task's open `after` task (`dependency`); any other queued task, which the start pass takes (`queue`). Queued tasks are thus always driven (their stalls are
-WD-27 and WD-28), and so are the owner's states; a running, gating or `post_merge` task can be undriven. A task
-another repair is already working on counts as driven, so it raises no second alarm.
+task's open `after` task (`dependency`); any other queued task, which the start pass takes (`queue`); a `backlog`
+task, parked until the owner promotes it or its planned milestone starts (`backlog`). Queued tasks are thus always
+driven (their stalls are WD-27 and WD-28), and so are backlog tasks and the owner's states; a running, gating or
+`post_merge` task can be undriven. A task another repair is already working on counts as driven, so it raises no
+second alarm.
 
 The same pass drives a new PR head whose way to the gate ended before the gate started (GH-104): it reads the head and
 starts the turn again, so such a task is not flagged. It leaves the head alone while a step (hygiene, scope,
@@ -185,6 +187,8 @@ event named and appends `driven` (driver `repair`) in the same transaction. `tak
 command and not an owner question, because an open question is itself a driver and would end the episode at once.
 The service refuses (`owner.ErrHasDriver`, HTTP 409, the message naming the cause) when no episode is open, an open
 question, a live lease or a driving timer exists, or the task's state or newest run moved since the flag.
+It refuses every backlog task, whatever its episode says: `resume` would queue parked work, which only a promote or
+the milestone's start does.
 
 The episode shows everywhere the owner looks: one high note (`State` `undriven`, relay of the event), the task's
 `undriven` in the snapshot and its attention `undriven` (under "Needs you"; an open question still comes first),

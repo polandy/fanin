@@ -17,6 +17,9 @@ import (
 // PlaceWorkerKind is a remote host for a task whose worker kind runs on the control host only (RH-17).
 const PlaceWorkerKind PlaceReasonKind = "worker_kind"
 
+// PlaceVerifyMaintain is a remote host for the maintain task of a verify skill, which runs where the verify run does (VF-62).
+const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
+
 // spread is the placement without a load reading (docs/dev/spec/placement.md, The spread): a new task of a project
 // with several hosts goes to the allowed host with the fewest live workers for its size. A project with one host gets
 // the answer of placeOff. The scheduler uses it when no Placer is wired.
@@ -91,6 +94,10 @@ func (sp spread) refused(p config.Project, task model.Task, host string) PlaceRe
 	if kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind)); kind == intake.KindOpencode {
 		return PlaceReason{Kind: PlaceWorkerKind,
 			Text: fmt.Sprintf("host %s runs no %s worker", host, intake.KindOpencode)}
+	}
+	if p.VerifyRun != nil && isMaintain(task) {
+		return PlaceReason{Kind: PlaceVerifyMaintain,
+			Text: fmt.Sprintf("host %s: a %s task runs on the control host", host, model.LabelVerifyMaintain)}
 	}
 	if d.HostMirror != nil {
 		if err := d.HostMirror(p, host); err != nil {

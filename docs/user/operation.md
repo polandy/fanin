@@ -125,8 +125,8 @@ tool `fanin_why` (`task`) answers the same JSON.
 ### Undriven tasks
 
 Every open task needs a driver: a working run, a timer, a lease, an open question, a hold, an after task, your go
-or its queue slot. When the reconcile pass finds a running, gating or merging task with none of them on two passes
-in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
+or its queue slot. A task in the backlog is parked on purpose and never flagged. When the reconcile pass finds a
+running, gating or merging task with none of them on two passes in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
 `undriven`, `fanin why` code `undriven`, and its PR parked instead of holding the active PR slot. The attention
 names the repair, and nothing runs it on its own:
 
@@ -136,7 +136,8 @@ names the repair, and nothing runs it on its own:
 
 `fanin task repair <task>` (owner token, `POST /api/v1/tasks/{id}/repair`) runs exactly that repair. When the task
 got a driver meanwhile (a new run, a question, a lease, a timer, a changed state), it is refused with 409 and the
-reason, and nothing changes. A task that gets its driver back on its own leaves the list by itself.
+reason, and nothing changes. A backlog task is always refused; `fanin task promote` queues it. A task
+that gets its driver back on its own leaves the list by itself.
 
 ## Owner commands
 
@@ -783,7 +784,8 @@ one PR of proven corrections; with nothing to correct it ships none. A behavior 
 a fix task, not a note. Like a verify run, the worker finds `EVIDENCE_DIR` set to a fresh directory of its own run,
 and fanind first runs `verify_run.maintain.setup` (such as `npm ci`) in the worktree. When the directory cannot be
 created or the setup fails, no worker starts and the task pauses `env_broken` with the cause: fix the command or the
-dependencies, then resume it.
+dependencies, then resume it. In a project with worker hosts the maintain task runs on the control host, where the
+verify run runs.
 
 When the skill dir is not on the base branch yet, the weekly run queues nothing and records a
 `verify_maintain_skipped` event, which `fanin wait --owner` shows: run `fanin verify init <project>`, or set
