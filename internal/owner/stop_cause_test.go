@@ -56,7 +56,7 @@ func TestStuckCause(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := e.svc.AutoAnswer(ctx, q.ID); !errors.Is(err, ErrAutoRefused) {
+		if err := e.svc.AutoAnswer(ctx, q.ID, BuiltinAutonomy().Limits); !errors.Is(err, ErrAutoRefused) {
 			t.Fatalf("AutoAnswer = %v, want ErrAutoRefused", err)
 		}
 		if _, err := e.st.OpenTaskQuestion(ctx, taskID); err != nil {

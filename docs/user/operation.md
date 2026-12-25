@@ -83,6 +83,19 @@ What to do: load from outside fanin does not clear by waiting. Stop what else ru
 directories, build caches), give the project another host in its `hosts` list, or raise `max_workers` when the measure
 is the workers. To go back to starting regardless of the load, set `placement.load: observe` and `fanin reload`.
 
+In every `placement.load` mode, under the host lines, a host that has had free places for 15 minutes while queued work
+that may run there waits gets one more line, such as
+`Host far: 3 of 4 places free for 20 min while 5 tasks wait. 4 stand behind t-1, which is running.` It counts the
+free places (`max_workers` less the runs that hold a slot; a run that gates or waits for you holds none) and the waiting
+tasks, and names the one cause that holds the most of them back: the task at the end of their wait and what that task
+does, in the words of `fanin why`. Start there: `fanin why t-1`. Without a root task the line names the wait itself, such
+as `5 of them wait: project paused.`; `nothing holds them, yet none starts` means the scheduler leaves a ready task alone,
+which `fanind` also logs as a warning. A host that is not up, full or unknown by load (with `observe` or `enforce`), or
+at `max_workers` gets no such line. The load counts every live run, so with `observe` or `enforce` runs that gate or
+wait can make a host read full, and then it gets no line either. Nor does any host while a drain or a deploy drain holds
+every start, or one that no `loop: fanin` project lists any more. The line only reports: `fanind` starts, asks and
+changes nothing because of it. The same state is in the `host_idle` events and the metric `fanin_host_idle_places`.
+
 A project with `serial_parallel: lanes` gets one line per lane under its project line, such as
 `lane ui: a12 running; 2 queued, a14 waits on a12: lane ui busy` or `lane backend: free; 1 queued`: the tasks that
 hold the lane (or `free`), how many of its tasks are queued and the first one's waiting line. Fix-lane tasks hold no
@@ -553,8 +566,9 @@ The policy is `autopilot` (the built-in) or `ask`. The limits are `--answers-per
 global one, else the built-in one, key by key. `set` changes only what you name, and an invalid value changes nothing.
 The settings live in fanin's database, not in a config file.
 
-**Not enforced yet:** fanin stores and shows them, but what it answers by itself still follows `auto_answer` of the
-project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
+**Partly enforced:** `answers_per_task` and `resumes_per_task` bound what fanind answers by itself. The policy,
+`new_tasks_per_run` and `merges_per_run` are stored and shown only: whether fanind answers at all still follows
+`auto_answer` of the project config. If a stored setting cannot be read, `fanin autonomy` reports the scope and key, and `auto_answer`
 answers no question of the affected project until you set the value again. Widening a worker's scope
 (`scope_auto_widen`) does not read these settings and goes on. No project may be named `global`.
 
@@ -939,7 +953,17 @@ closes on its own. `fanin overview` lists them under waiting for owner with the 
 A resume or retry-gate question that nobody answers within `auto_answer_grace` (5 minutes) is answered by fanind
 with that recommendation and logged as `auto-answered <task>: <option>` (`auto_answer`, default on). Cancel,
 release, mark done, a failed task with a cause no retry clears, a task labelled `release`, `high-impact`, `secrets`,
-`deletion` or `deploy`, every other kind of question and a task fanind already answered twice stay with you.
+`deletion` or `deploy`, every other kind of question and a stop past a limit stay with you.
+
+The limits on what fanind answers by itself for one task:
+
+- `answers_per_task` (4) answers and automatic resumes in all, and `resumes_per_task` (2) of them that start a new
+  run ([settings](#autonomy-policy-and-limits)).
+- Per kind of stop: twice for a transient failure or a red gate, once for each other kind.
+- A resume that led to the same stop is not tried again.
+
+At a limit the question stays open, its text names the limit (for example `fanin resumed this task 2 times; the next
+one is yours`) and you get one high-priority note.
 
 fanind's own background work (a gate read, review, pre-go check, pick, plan run or merge) holds a lease in the
 store: its own time limit plus 10 minutes. Work that runs past it is ended by the next reconciliation pass, which
