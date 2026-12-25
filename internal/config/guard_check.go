@@ -64,11 +64,8 @@ func refuseGuardDefaults(daemon doc) error {
 		pointer("", keyDefaults, keyGate, keyGuardCheck), keyDefaults)
 }
 
-// validateGuardCheck refuses the block under defaults and a mode other than off for a project that lists no guarded file.
-func validateGuardCheck(daemon doc, file string, p Project) error {
-	if err := refuseGuardDefaults(daemon); err != nil {
-		return err
-	}
+// validateGuardCheck refuses a mode other than off for a project that lists no guarded file.
+func validateGuardCheck(file string, p Project) error {
 	mode := p.Gate.GuardCheck.Effective().Mode
 	if mode == GuardModeOff || p.Gate.OwnerPathsFile != "" || (p.Quality != nil && len(p.Quality.GuardPaths) > 0) {
 		return nil
