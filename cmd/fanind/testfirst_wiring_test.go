@@ -96,7 +96,7 @@ func TestFaninVerifyChecksTheTestFirstOrderVF63(t *testing.T) {
 func TestTestFirstOfRefusesWhatItCannotReadVF63(t *testing.T) {
 	cfg := config.Config{Forges: map[string]config.Forge{"gh": {Kind: config.ForgeGitHub}}}
 	for name, p := range map[string]config.Project{
-		"VF-63_an_unconfigured_forge":   {Name: project, Forge: "nope", Base: baseBranch},
+		"VF-63_an_unconfigured_forge":   {Name: project, Forge: pushUnknown, Base: baseBranch},
 		"VF-63_an_invalid_skip_pattern": {Name: project, Forge: "gh", Base: baseBranch, ReviewSkipPaths: []string{"[a"}},
 	} {
 		t.Run(name, func(t *testing.T) {
