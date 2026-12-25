@@ -613,6 +613,10 @@ fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope c
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
 deny pushes, and the config code and schema that switch any of these.
 
+A second guard check may later clear a PR on the part of the list after a `[checkable]` line; the part before it, and
+a list without the line, stay the owner's alone. Not built: [guard-check](guard-check.md). The list already names the
+paths of that code.
+
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
 Owner rule: a timing failure is never fixed by a longer timeout, a retry, a sleep, `waitForTimeout`, `test.slow()`, a

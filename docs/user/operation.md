@@ -1368,7 +1368,9 @@ for each run; without them the command refuses to start and names the missing va
   tells the worker, or the follow-up task, to update the spec to your correction.
 - `fanin_reserve` (`series`: the pattern the prompt lists, or a path of a file of the series): in a project with
   `reserve_numbers: true`, the worker takes the number of each new migration or ADR from fanind instead of its
-  checkout, so two parallel PRs never take the same one. A task that is canceled or done gives its numbers back; a
+  checkout, so two parallel PRs never take the same one. Calling again returns the number the task already holds, also
+  in a later run; `further: true` takes another one for a second file of the series. A host whose `fanin` is older
+  cannot send `further`: update it. A task that is canceled or done gives its numbers back; a
   PR whose new numbered file uses a number its task did not reserve is RED `reserve` until the worker renames it.
 - `fanin_pr_images` (`pr`, `files`: 1 to 10 `.png` or `.jpg` paths inside the worker's worktree, at most 2 MiB
   each): hosts the images of a PR body. fanind checks that the PR is the run's own, pushes the images in one commit
