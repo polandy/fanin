@@ -231,6 +231,11 @@ func TestForgeOutageGH112(t *testing.T) {
 			if down {
 				t.Error("the outage is still open after a run without error")
 			}
+			// The red verdict is gated again; wait for that step, so it never races the end of the test.
+			r.noBackground()
+			if got := r.task("a1").State; got != model.TaskRunning {
+				t.Errorf("task state = %s, want %s: the red run goes back to its worker", got, model.TaskRunning)
+			}
 		})
 	}
 

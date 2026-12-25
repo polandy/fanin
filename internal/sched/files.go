@@ -74,7 +74,8 @@ type RunPaths struct {
 // deniedClaude are the permission rules that keep a Claude worker from approving its own work, force-pushing,
 // pushing to the base branch or touching release files (SCENARIOS GD-3, GD-6).
 var deniedClaude = []string{
-	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(gh pr merge *)", "Bash(gh api *statuses*)",
+	"Bash(fanin answer *)", "Bash(fanin task *)", "Bash(fanin autonomy *)", "Bash(fanin away *)", "Bash(gh pr merge *)",
+	"Bash(gh api *statuses*)",
 	"mcp__" + ownermcp.ServerName + "__" + ownermcp.ToolAnswer,
 	"Bash(git push *--force)", "Bash(git push *--force *)", "Bash(git push *-f)", "Bash(git push *-f *)",
 	"Bash(git push * main)", "Bash(git push * master)", "Bash(git push *:main)", "Bash(git push *:master)",
@@ -84,7 +85,8 @@ var deniedClaude = []string{
 }
 
 // deniedOpencode are the same commands as opencode bash patterns, plus the owner MCP server's tools.
-var deniedOpencode = []string{"fanin answer*", "fanin task*", "gh pr merge*", "gh api *statuses*"}
+var deniedOpencode = []string{"fanin answer*", "fanin task*", "fanin autonomy*", "fanin away*", "gh pr merge*",
+	"gh api *statuses*"}
 
 // Files writes each run's MCP config and Claude settings into <Dir>/<run ID>/, the run directory that also takes
 // result.json.
