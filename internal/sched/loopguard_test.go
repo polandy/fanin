@@ -2,12 +2,15 @@ package sched
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/polandy/fanin/internal/config"
 )
 
 // errorReporter is the part of a test the guard reports to.
@@ -24,7 +27,6 @@ var knownInline = map[string]bool{
 	"Gates.For":                true,
 	"Forge.PR":                 true,
 	"ReviewText.ReviewText":    true,
-	"FailLog.FailedLog":        true,
 	"BaseCI.BaseChecks":        true,
 	"Busy.Busy":                true,
 	"Runtime.Observe":          true,
@@ -62,6 +64,56 @@ func offLoop(call string) {
 	if ok && !knownInline[call] {
 		t.(errorReporter).Errorf("adapter call %s ran on the scheduler loop; run it off the loop and post the answer", call)
 	}
+}
+
+// The failed-log reads, which never run on the loop (SCENARIOS GH-114).
+const (
+	callFailedLog   = "FailLog.FailedLog"
+	callFailedLogOn = "BaseLog.FailedLogOn"
+)
+
+// guardedLogs reports the reads of any FailLogs to the guard, whether or not the fake does.
+type guardedLogs struct{ FailLogs }
+
+func (g guardedLogs) FailedLog(ctx context.Context, p config.Project, pr int) (string, error) {
+	offLoop(callFailedLog)
+	return g.FailLogs.FailedLog(ctx, p, pr)
+}
+
+// guardedBaseLogs is guardedLogs of a reader that also reads the log of a commit.
+type guardedBaseLogs struct {
+	guardedLogs
+	base BaseFailLogs
+}
+
+func (g guardedBaseLogs) FailedLogOn(ctx context.Context, p config.Project, sha string) (string, error) {
+	offLoop(callFailedLogOn)
+	return g.base.FailedLogOn(ctx, p, sha)
+}
+
+// guardedCheckLogs is guardedLogs of a reader that also reads the checks of a commit.
+type guardedCheckLogs struct {
+	guardedLogs
+	BaseChecks
+}
+
+// guardLogs wraps fl with the optional reads it offers.
+func guardLogs(fl FailLogs) FailLogs {
+	if fl == nil {
+		return nil
+	}
+	g := guardedLogs{fl}
+	base, hasBase := fl.(BaseFailLogs)
+	checks, hasChecks := fl.(BaseChecks)
+	switch {
+	case hasBase && hasChecks:
+		panic("sched test: guardLogs lacks a wrapper for a log reader with FailedLogOn and ChecksOn")
+	case hasBase:
+		return guardedBaseLogs{g, base}
+	case hasChecks:
+		return guardedCheckLogs{g, checks}
+	}
+	return g
 }
 
 // guardProbe records what the guard reports.
