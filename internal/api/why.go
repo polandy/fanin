@@ -22,6 +22,7 @@ const (
 	WhyAfterTasks    WhyCode = "after_tasks"
 	WhyPRLimit       WhyCode = "pr_limit"
 	WhyNoSlot        WhyCode = "no_slot"
+	WhyHostFull      WhyCode = "host_full"
 	WhyWorkerRunning WhyCode = "worker_running"
 	WhyLease         WhyCode = "lease"
 	WhyGate          WhyCode = "gate"
@@ -35,7 +36,7 @@ const (
 
 // AllWhyCodes lists every WhyCode in precedence order.
 var AllWhyCodes = []WhyCode{WhyTerminal, WhyOwnerQuestion, WhyOwnerAction, WhyHold, WhyProjectPaused, WhyAfterTasks,
-	WhyPRLimit, WhyNoSlot, WhyUndriven, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
+	WhyPRLimit, WhyNoSlot, WhyHostFull, WhyUndriven, WhyWorkerRunning, WhyLease, WhyGate, WhyTimer, WhyReady, WhyNoDriver}
 
 // waitWhy is the reason code each wait kind of a queued task shows as.
 var waitWhy = map[model.WaitKind]WhyCode{
@@ -50,6 +51,7 @@ var waitWhy = map[model.WaitKind]WhyCode{
 	model.WaitDuplicate:     WhyAfterTasks,
 	model.WaitModelQuota:    WhyTimer,
 	model.WaitHost:          WhyTimer,
+	model.WaitHostFull:      WhyHostFull,
 }
 
 // shortHead is how many characters of a head commit a reason shows.
@@ -273,6 +275,10 @@ func waitingWhy(in WhyInput) (Why, bool) {
 	code, ok := waitWhy[w.Kind]
 	if !ok {
 		return Why{}, false
+	}
+	if w.Kind == model.WaitHost || w.Kind == model.WaitHostFull {
+		// The text may end with a second sentence.
+		return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, strings.TrimSuffix(w.Text, ".")), true
 	}
 	body := sentenceBody(w.Text)
 	if code == WhyAfterTasks && len(in.AfterOpen) > 0 {

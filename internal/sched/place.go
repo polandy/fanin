@@ -50,6 +50,10 @@ type PlaceReason struct {
 	Text string
 	// Verdict is the judge's for PlaceFull and PlaceUnknown: measure, value and limit, or why nothing is known.
 	Verdict hostload.Verdict
+	// State is the health of a host that is PlaceNotUp.
+	State model.HostState
+	// Missing are the needs a PlaceLabel host does not have.
+	Missing []string
 }
 
 // PlaceReasonKind is the kind of a PlaceReason.
@@ -84,8 +88,26 @@ type LoadWatch interface {
 	// Watch is at, the answer for a start of task now, with WouldHold and the candidate's reason set when the load of
 	// at.Host speaks against it. An error leaves at as it was.
 	Watch(ctx context.Context, task model.Task, p config.Project, class hostload.Class, at Placement) (Placement, error)
+	// Choose is which of hosts, those a new task may start on, takes it by its load; picking counts the starts per host
+	// that still wait for their picker. An empty host leaves the choice to the caller: no load is read, or no host has a
+	// reading.
+	Choose(ctx context.Context, hosts []string, picking map[string]int) (LoadChoice, error)
 	// Started is Placer.Started.
 	Started(host string, run model.RunID, at time.Time)
+}
+
+// LoadChoice is the host with the lowest load, and why each other one was not chosen.
+type LoadChoice struct {
+	Host   string
+	Others map[string]PlaceReason
+}
+
+// LoadReason is the reason of a host that v holds: full, or unknown.
+func LoadReason(host string, v hostload.Verdict) PlaceReason {
+	if v.State == model.HostLoadUnknown {
+		return PlaceReason{Kind: PlaceUnknown, Verdict: v, Text: fmt.Sprintf("host %s has no usable load reading: %s", host, v.Words())}
+	}
+	return PlaceReason{Kind: PlaceFull, Verdict: v, Text: fmt.Sprintf("host %s is full (%s)", host, v.Words())}
 }
 
 // watched is a Placer whose answers loads judges.

@@ -22,11 +22,13 @@ const (
 	WaitDuplicate     WaitKind = "duplicate"
 	WaitModelQuota    WaitKind = "model_quota"
 	WaitHost          WaitKind = "host"
+	WaitHostFull      WaitKind = "host_full"
 )
 
 // AllWaitKinds lists every WaitKind.
 var AllWaitKinds = []WaitKind{WaitActivePR, WaitParkedCeiling, WaitProjectPaused, WaitHold, WaitSlotsBusy,
-	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota, WaitHost}
+	WaitPredecessor, WaitOwnerQuestion, WaitFixLane, WaitDuplicate, WaitModelQuota, WaitHost,
+	WaitHostFull}
 
 // waitsForAnswer is the line of a task that waits on an owner question.
 const waitsForAnswer = "waits for your answer"
@@ -148,8 +150,8 @@ func skipWaiting(sk Skip, in WaitInput) Waiting {
 		}
 		return Waiting{Kind: WaitActivePR, Class: sk.WaitClass(), Short: "waits on PR " + sk.Wait.Label(),
 			Text: fmt.Sprintf("waits on open PR %s: %s", sk.Wait.Label(), limit) + holderAsked(sk.Wait.Task, in)}
-	case SkipHost:
-		return Waiting{Kind: WaitHost, Short: sk.Detail, Text: sk.Detail}
+	case SkipHost, SkipHostFull:
+		return Waiting{Kind: sk.Kind.WaitKind(), Short: sk.Detail, Text: sk.Text}
 	case SkipFixLane:
 		return Waiting{Kind: WaitFixLane, Short: "fix lane full", Text: sk.Detail}
 	case SkipParkedCeiling:

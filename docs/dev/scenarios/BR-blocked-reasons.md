@@ -97,6 +97,7 @@ A blocked result names one reason class; `fanind` applies its policy ([sched](..
   (named, with kind and reason: a ci or stop hold holds a queued task, any hold a gating one); `project_paused`
   (queued); `after_tasks` (the open after-tasks, resolved through `superseded_by`, or a duplicate); `pr_limit`
   (behind PR #n of task Y, or the parked ceiling); `no_slot` (busy slots or the fix lane);
+  `host_full` (no host of the project takes it, LD-17);
   `worker_running` (a starting, working or stalled run); `lease` (kind and since); `gate` (waiting for CI, review,
   the owner's go or a re-gate, on the head); `timer` (the next fire time); `ready` (queued, nothing holds it: the next
   tick starts it); `no_driver`. A queued task's wait comes from `model.WaitingOf` (BR-9); every wait kind maps to a

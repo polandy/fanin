@@ -2,8 +2,8 @@
 
 The load reading of a worker host ([`spec/placement.md`](../spec/placement.md), [ADR-0034](../adr/0034-own-load-probe.md)).
 The judge is a pure function: LD-3, LD-4, LD-6, LD-18 and LD-19 state its answers. The scheduler asks a placement for
-the host of every start (LD-1), which spreads a project's tasks over its hosts by their live workers and reads no load
-(LD-12, LD-13, LD-17); `fanind` records what the judge says of the chosen host (LD-9). The rest (waits, `fanin why`)
+the host of every start (LD-1), which chooses among the allowed hosts by their charged load, else by their live workers
+(LD-12, LD-13, LD-15 to LD-17); `fanind` records what the judge says of the chosen host (LD-9). The hold on load
 stays in the [concept](../concepts/load-placement.md) until it is built. What the owner sees of the keeper's answer
 (`fanin status`, the Hosts view, the queue chip, the project rank) is in ST-11, ST-12 and UI-38 to UI-41.
 
@@ -75,8 +75,8 @@ stays in the [concept](../concepts/load-placement.md) until it is built. What th
 
 The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labels and needs
 ([`spec/placement.md`](../spec/placement.md)) and the doctor rows of a listed host
-([`spec/remote-hosts.md`](../spec/remote-hosts.md#doctor-rh-29)) and the spread of a project's tasks over its hosts
-([`spec/placement.md`](../spec/placement.md#the-spread)). Choosing a host by load, label or `host_check` is not built.
+([`spec/remote-hosts.md`](../spec/remote-hosts.md#doctor-rh-29)) and the choice of a new task's host
+([`spec/placement.md`](../spec/placement.md#the-choice)).
 
 **LD-12**
 - Given: a project with `hosts: [a, b]`, both up, no load judge; two ready tasks.
@@ -88,10 +88,13 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   temp sweep covers every listed host; the capacity of each listed host counts the project's `max_parallel`, and
   the placement list has one entry per host.
 - A project with one host behaves as before (LD-1).
-- Source: concept load-placement. Test: `internal/sched` `TestLD12TwoTasksOfOneProjectRunOnTwoHosts`,
+- With a load judge, A full and B with room: the task starts on B; its worktree steps and worker use B's runner, the
+  task and the run store B. The judge is asked for the allowed hosts only.
+- Every listed host gets its tunnel, probe, run-file host and scheduler entry.
+- Source: concept load-placement. Test: `internal/sched` `TestLD12TheLoadChoosesAmongTheAllowedHosts`, `TestLD12TwoTasksOfOneProjectRunOnTwoHosts`,
   `TestLD12OneHostDownNeverStopsTheProject`, `TestLD12EveryListedHostMustBeWired`,
   `TestLD12TheTempSweepListsEveryListedHost`; `cmd/fanind` `TestCapacityOfAProjectOnSeveralHosts`,
-  `TestPlacement`. Mark: CHANGES (new).
+  `TestPlacement`, `TestLD12EveryListedHostIsWired`. Mark: CHANGES (new).
 
 **LD-13**
 - Given: hosts A and B with live workers; then A with 8 cores and B with 4.
@@ -99,12 +102,15 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   of both known the workers count per core (2 on A against 1 on B is a tie, 2 against 2 goes to A); with the cores of
   one unknown the plain count decides. The cores of the control host are its own count, those of a worker host its
   reading's.
+- With readings the charged load per core decides: 0.3 and 0.3 goes to A, 0.3 and 0.6 to A, 0.6 and 0.3 to B; 0.3 with
+  a worker against 0.35 without goes to B. A start in its pick is charged.
 - The answer names every host: the chosen one without a reason, the others with `not_best` and both counts,
   `kept_elsewhere`, `not_up`, `no_mirror` or `worker_kind` (a task whose next run is `opencode`, also by quota
   fallback, stays on the control host). A live count that cannot be read is an error, never zero.
 - Source: concept load-placement. Test: `internal/sched` `TestLD13LeastLoaded`,
   `TestLD13TheSpreadWeighsTheWorkersByTheCores`, `TestLD13TheAnswerNamesEveryHost`,
-  `TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost`; `cmd/fanind` `TestHostCores`, `TestSchedDepsWireTheSpread`.
+  `TestLD13AQuotaFallbackToOpencodeStaysOnTheControlHost`; `cmd/fanind` `TestHostCores`, `TestSchedDepsWireTheSpread`,
+  `TestLD13ChooseByLoad`.
   Mark: CHANGES (new).
 
 **LD-17**
@@ -115,17 +121,25 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   whose health is unknown is not up. A mirror that is missing names its `git clone --bare`; one that cannot be read
   is an error text of its own, never "present". Without the mirror of the project's first host no host takes a
   task, the control host included. A project without tasks is held by the same rule.
+- The wait is of kind `host` when a host that is not up is a cause, else `host_full`, and `fanin why` says per host what
+  it lacks, or that the worktree of a started task is there. It raises no stalled loop.
+- With `observe` and every host up but full the task starts on the one with the lowest charged load and the would-hold
+  is recorded. A host without a reading comes after those with one. With `off` or no reading at all the live workers
+  decide. A count that cannot be read is an error and no host.
 - Source: concept load-placement. Test: `internal/sched` `TestLD17NoHostUpHoldsTheProject`,
   `TestLD17NoHostAllowedKeepsTheTaskQueued`, `TestLD17TheFirstHostsMirrorIsNeededForEveryHost`,
-  `TestLD17ATaskNoHostTakesSpendsNoPicker`, `TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp`; `cmd/fanind`
-  `TestHostMirror`. Mark: CHANGES (new).
+  `TestLD17ATaskNoHostTakesSpendsNoPicker`, `TestLD12AProjectWithoutTasksIsHeldOnlyWithNoHostUp`,
+  `TestLD17HostWaitText`, `TestLD17ProjectWhoseTasksWaitForHostsIsNotStalled`; `cmd/fanind` `TestHostMirror`,
+  `TestLD17ChooseWithoutRoom`; `internal/hostload` `TestLD17VerdictWords`, `TestLD17LeastLoaded`; `internal/model`
+  `TestLD17HostSkip`; `internal/api` `TestWhyRouteWaits`. Mark: CHANGES (new).
 
 **LD-14**
 - Given: a task whose first run started on host B, and later a project whose configured host is A, also after a restart.
 - Then: the first run stored B on the task and the run, and every later run (handover, resume) uses B. While B is
   down the task waits; a B that is no longer configured holds it with `host B is not configured`. No run starts on A.
-  A task that continues a branch with an open worktree on B starts on B. Once the reaper has removed the worktree and its
+  A task that continues a branch with an open worktree on B starts on B, if the project still lists B. Once the reaper has removed the worktree and its
   branch the host is released and the next run may start on A; a failed removal keeps it.
+- A host that the store refuses to write gets no worktree and no run.
 - Two tasks of one project on A and B with the same `path` and `worktree_dir`: git, guard, stop check, push, skills and
   removal of each reach only its own host. The stop check of a remote task compares with `origin/<branch>` and names
   `fanin_push`, that of a local one compares with the upstream and names `git push`. A path of a project that lists a
@@ -136,7 +150,7 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   local branch still open, keeps the host of its newest run that launched, `local` for the control host; a run that
   never launched proves no host. A task whose rows are released, or without a launched run, stays free.
 - Source: concept load-placement. Test: `internal/store/task_host_test.go`, `internal/sched/task_host_test.go`,
-  `internal/sched` `TestScopeCompanionReadsSC38`, `internal/verify` `TestVerifyRunsOnTheTasksHost`,
+  `internal/sched` `TestLD14AStartedTaskWaitsForItsHost`, `TestLD14AHostThatCannotBeStoredGetsNoWorktree`, `TestScopeCompanionReadsSC38`, `internal/verify` `TestVerifyRunsOnTheTasksHost`,
   `internal/guard` `TestStopAsksTheTasksHost`, `cmd/fanind/task_host_test.go`. Mark: CHANGES (new).
 
 **LD-15**
@@ -146,14 +160,25 @@ The host a task keeps ([`spec/kept-host.md`](../spec/kept-host.md)), hosts, labe
   `needs_rules` entry without needs, `host` beside `hosts`, an unknown host, an empty or repeated list and two hosts
   with one `mirror_dir` fail the load. A valid file loads, `TaskNeeds` returns the union, and `host: a` loads as
   `hosts: [a]`.
-- Source: —. Test: `internal/config` `TestLD15HostsList`, `TestLD15Needs`, `TestLD15ReloadClasses`. Mark: CHANGES (new).
+- A task whose label needs `docker` starts only on the host that states it, also as a `high` or a fix-lane task; with
+  that host down it waits, spends no run row, and the task behind it starts in the same pass. An `os:` or `arch:` need is
+  judged by the reading; a host without one is not allowed yet, and its first reading wakes the scheduler. The one host
+  of a project is judged too.
+- Source: —. Test: `internal/config` `TestLD15HostsList`, `TestLD15Needs`, `TestLD15ReloadClasses`; `internal/sched`
+  `TestLD15OnlyAHostWithEveryNeededLabelTakesTheTask`, `TestLD15ATaskNoHostSuitsIsSkipped`; `cmd/fanind`
+  `TestLD15TheFirstPlatformWakesTheScheduler`. Mark: CHANGES (new).
 
 **LD-16**
 - Given: `host_check` passes on A, fails on B and cannot be read on C.
 - Then: `fanin doctor` prints three `host-toolchain` rows with their reasons; an ssh failure or a timeout is a
   failure, never a pass. A stated `docker` whose check fails is a `host-label` warning, not a failure, and the label
   stays.
-- Source: —. Test: `internal/doctor` `TestLD16HostToolchain`, `TestLD16HostLabel`. Mark: CHANGES (new).
+- Tasks start on A only: a failed check names its first output line, an ssh failure or an unreadable answer is unknown,
+  and neither is allowed. `fanind` runs the check when the host becomes up, forgets the result while it is down or when
+  the command changed, and runs one that did not pass again after 5 min. A new result wakes the scheduler.
+- Source: —. Test: `internal/doctor` `TestLD16HostToolchain`, `TestLD16HostLabel`; `internal/sched`
+  `TestLD16OnlyAHostThatPassedTheCheckTakesATask`; `cmd/fanind` `TestLD16TheCheckRunsWhenTheHostComesUp`,
+  `TestLD16AFailedOrUnknownCheck`, `TestLD16TheLoopChecksEachHost`. Mark: CHANGES (new).
 
 The order in which projects that wait for one host are served ([`spec/placement.md`](../spec/placement.md#order-of-the-waiters)).
 

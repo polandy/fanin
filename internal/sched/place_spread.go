@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -20,18 +21,19 @@ const PlaceWorkerKind PlaceReasonKind = "worker_kind"
 // PlaceVerifyMaintain is a remote host for the maintain task of a verify skill, which runs where the verify run does (VF-62).
 const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
 
-// spread is the placement without a load reading (docs/dev/spec/placement.md, The spread): a new task of a project
-// with several hosts goes to the allowed host with the fewest live workers for its size. A project with one host gets
-// the answer of placeOff. The scheduler uses it when no Placer is wired.
+// spread is the placement fanind uses (docs/dev/spec/placement.md, The choice): a new task goes to the allowed host with
+// the lowest charged load, and without a load reading to the one with the fewest live workers for its size. The scheduler
+// uses it when no Placer is wired.
 type spread struct{ s *Scheduler }
 
-func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
-	names := p.HostNames()
-	if len(names) < 2 {
-		return placeOff{}.Place(ctx, task, p, class)
+func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _ hostload.Class) (Placement, error) {
+	names := hostNames(p)
+	if len(names) == 1 {
+		host := cmp.Or(task.Host, names[0])
+		return oneHost(host, sp.s.d.unfit(p, task, host)), nil
 	}
 	if task.Host != "" {
-		return keptPlacement(names, task.Host), nil
+		return keptPlacement(names, task.Host, sp.s.d.unfit(p, task, task.Host)), nil
 	}
 	at := Placement{Candidates: make([]Candidate, 0, len(names))}
 	var allowed []string
@@ -49,30 +51,66 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, c
 	if len(allowed) == 0 {
 		return at, nil
 	}
-	live, err := sp.live(ctx)
+	best, err := sp.choose(ctx, allowed)
 	if err != nil {
 		return Placement{}, err
 	}
-	at.Host = leastLoaded(allowed, live, sp.s.d.HostCores)
+	at.Host = best.Host
 	for i, c := range at.Candidates {
 		if c.Reason.Kind == "" && c.Host != at.Host {
-			at.Candidates[i].Reason = PlaceReason{Kind: PlaceNotBest,
-				Text: fmt.Sprintf("%s has %d live, %s has %d", c.Host, live[c.Host], at.Host, live[at.Host])}
+			at.Candidates[i].Reason = best.Others[c.Host]
 		}
 	}
 	return at, nil
 }
 
+// choose is which of the allowed hosts takes a new task: by load where one is read, else by the live workers.
+func (sp spread) choose(ctx context.Context, allowed []string) (LoadChoice, error) {
+	picking := map[string]int{}
+	for _, r := range sp.s.picking {
+		if r.host != "" {
+			picking[r.host]++
+		}
+	}
+	if sp.s.d.Loads != nil {
+		c, err := sp.s.d.Loads.Choose(ctx, allowed, picking)
+		if err != nil || c.Host != "" {
+			return c, err
+		}
+	}
+	live, err := sp.live(ctx, picking)
+	if err != nil {
+		return LoadChoice{}, err
+	}
+	c := LoadChoice{Host: leastLoaded(allowed, live, sp.s.d.HostCores), Others: map[string]PlaceReason{}}
+	for _, name := range allowed {
+		if name != c.Host {
+			c.Others[name] = PlaceReason{Kind: PlaceNotBest,
+				Text: fmt.Sprintf("%s has %d live, %s has %d", name, live[name], c.Host, live[c.Host])}
+		}
+	}
+	return c, nil
+}
+
 func (spread) Started(string, model.RunID, time.Time) {}
 
-// keptPlacement answers for a task that stays on kept: every other host of names is refused for it.
-func keptPlacement(names []string, kept string) Placement {
-	at := Placement{Host: kept}
-	if !slices.Contains(names, kept) {
-		at.Candidates = append(at.Candidates, Candidate{Host: kept})
+// oneHost answers for the one host a task may go to, which why, unless it is zero, speaks against.
+func oneHost(host string, why PlaceReason) Placement {
+	at := Placement{Host: host, Candidates: []Candidate{{Host: host, Reason: why}}}
+	if why.Kind != "" {
+		at.Host = ""
+	}
+	return at
+}
+
+// keptPlacement is oneHost for a task that stays on kept: every other host of names is refused for it.
+func keptPlacement(names []string, kept string, why PlaceReason) Placement {
+	at := oneHost(kept, why)
+	if slices.Contains(names, kept) {
+		at.Candidates = nil
 	}
 	for _, name := range names {
-		c := Candidate{Host: name}
+		c := Candidate{Host: name, Reason: why}
 		if name != kept {
 			c.Reason = PlaceReason{Kind: PlaceKept, Text: kept}
 		}
@@ -81,15 +119,12 @@ func keptPlacement(names []string, kept string) Placement {
 	return at
 }
 
-// refused is why a new task of p cannot start on host now; the zero reason when it can. A host whose health or mirror
-// cannot be told is refused: no start is a guess.
+// refused is why a new task of p cannot start on host now; the zero reason when it can. What no wait changes comes
+// first. A host whose health, mirror or host_check cannot be told is refused: no start is a guess.
 func (sp spread) refused(p config.Project, task model.Task, host string) PlaceReason {
 	d := &sp.s.d
-	if h, down := d.hostDown(host); down {
-		return PlaceReason{Kind: PlaceNotUp, Text: model.HostReason(host, h.State)}
-	}
 	if host == config.HostLocal {
-		return PlaceReason{}
+		return d.unfit(p, task, host)
 	}
 	if kind, _ := sp.s.fallbackOf(task.ID, cmp.Or(task.WorkerKind, p.WorkerKind)); kind == intake.KindOpencode {
 		return PlaceReason{Kind: PlaceWorkerKind,
@@ -99,12 +134,18 @@ func (sp spread) refused(p config.Project, task model.Task, host string) PlaceRe
 		return PlaceReason{Kind: PlaceVerifyMaintain,
 			Text: fmt.Sprintf("host %s: a %s task runs on the control host", host, model.LabelVerifyMaintain)}
 	}
+	if why := d.lacksLabel(p, task, host); why.Kind != "" {
+		return why
+	}
+	if h, down := d.hostDown(host); down {
+		return notUp(host, h.State)
+	}
 	if d.HostMirror != nil {
 		if err := d.HostMirror(p, host); err != nil {
 			return PlaceReason{Kind: PlaceNoMirror, Text: fmt.Sprintf("host %s: %v", host, err)}
 		}
 	}
-	return PlaceReason{}
+	return d.unfit(p, task, host)
 }
 
 // homeMirror is why no host of p takes a new task while the mirror of its first host is missing: fanind reads the
@@ -121,8 +162,8 @@ func (sp spread) homeMirror(p config.Project, home string) PlaceReason {
 
 // live counts the live workers of every scheduled project and the tasks in their pick by host: a task whose newest
 // run has not ended is one worker on the host of that run.
-func (sp spread) live(ctx context.Context) (map[string]int, error) {
-	out := map[string]int{}
+func (sp spread) live(ctx context.Context, picking map[string]int) (map[string]int, error) {
+	out := maps.Clone(picking)
 	for _, p := range sp.s.projects {
 		v, err := sp.s.view(ctx, p)
 		if err != nil {
@@ -133,11 +174,6 @@ func (sp spread) live(ctx context.Context) (map[string]int, error) {
 			if n := len(runs); n > 0 && !runs[n-1].State.Terminal() {
 				out[cmp.Or(runs[n-1].Worker.Host, t.Host, hostName(p))]++
 			}
-		}
-	}
-	for _, r := range sp.s.picking {
-		if r.host != "" {
-			out[r.host]++
 		}
 	}
 	return out, nil
