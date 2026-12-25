@@ -114,7 +114,8 @@ const (
 	// task and the option (SCENARIOS OA-23).
 	EventAutoAnswered EventType = "auto_answered"
 	// EventAutoRefused records an open question fanin left to the owner; the detail names the task, the question and
-	// why, and the class attr its class (SCENARIOS OA-25, AU-2).
+	// why, and the class attr its class, or the rule attr the rule that refused a scope question (SCENARIOS OA-25, AU-2,
+	// SC-46).
 	EventAutoRefused    EventType = "auto_refused"
 	EventReviewPosted   EventType = "review_posted"
 	EventReviewFailed   EventType = "review_failed"

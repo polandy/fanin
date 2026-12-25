@@ -193,8 +193,11 @@ and `git` on PATH in the integration tests.
 - Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
 
 **RH-34**
-- A project on a remote worker host with `verify_run` is refused at load (rule `remote-no-verify-run`).
-- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`. Mark: CHANGES (new).
+- A project with `verify_run` whose first host is a worker host is refused at load (rule `verify-run-home-local`); the
+  error names `/verify_run`, the first host and the fix: put `local` first in `hosts`, or drop `verify_run`. With
+  `local` first the project loads with any worker hosts after it; with `local` alone it loads as before.
+- Source: —. Test: `internal/config` `TestLoadRemoteHostKeysRH5`, `TestRH34VerifyRunNeedsTheControlHostAsHome`.
+  Mark: CHANGES (changed).
 
 **RH-35**
 - `POST /api/v1/runs/{id}/push` (`fanin_push`) checks the run token first: a missing or wrong token is 401 and a run

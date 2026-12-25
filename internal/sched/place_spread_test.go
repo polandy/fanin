@@ -541,3 +541,30 @@ func TestLD17ATaskNoHostTakesSpendsNoPicker(t *testing.T) {
 		t.Errorf("%d picker calls and %d runs, want none while no host takes the task", got, len(h.runs("a1")))
 	}
 }
+
+// TestVF62AMaintainTaskStaysOnTheControlHost pins the maintain task of a verify skill (see SCENARIOS VF-62): its
+// run writes its evidence where the verify run does, so no worker host takes it, while an ordinary task still spreads.
+func TestVF62AMaintainTaskStaysOnTheControlHost(t *testing.T) {
+	h := spreadHarness(t, []string{config.HostLocal, hostFar}, map[string]model.HostState{hostFar: model.HostUp},
+		func(p *config.Project) { p.VerifyRun = &config.VerifyRun{Skill: testVerifySkill} })
+	h.start()
+	h.startOwner("a1")
+	free := model.Task{ID: "n1", Project: projAlpha, Title: "skill upkeep"}
+	got, err := h.placeOf(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Host != hostFar {
+		t.Fatalf("an ordinary task goes to %q, want %s: the control host has the one live worker", got.Host, hostFar)
+	}
+	free.Labels = []string{model.LabelVerifyMaintain}
+	got, err = h.placeOf(free)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Placement{Host: config.HostLocal, Candidates: []Candidate{{Host: config.HostLocal},
+		{Host: hostFar, Reason: PlaceReason{Kind: PlaceVerifyMaintain, Text: "host far: a verify-maintain task runs on the control host"}}}}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("placement (-want +got):\n%s", diff)
+	}
+}

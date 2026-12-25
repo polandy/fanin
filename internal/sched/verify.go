@@ -280,8 +280,15 @@ func (s *Scheduler) skillBroken(ctx context.Context, p config.Project, run model
 	})
 }
 
-// verifyHint is the nudge text of a failed verify: the gate's reason, the findings of the run and where its evidence is.
-func (s *Scheduler) verifyHint(id model.TaskID, res gate.Result, why string) string {
+// Where a verify nudge says the evidence is: beside the worker, or on the control host for a worker on another host.
+const (
+	verifyEvidenceHere    = "; evidence: "
+	verifyEvidenceControl = "; evidence on the control host: "
+)
+
+// verifyHint is the nudge text of a failed verify: the gate's reason, the findings of the run and where its evidence
+// is. The verify run of p's task ran on the control host, so a worker elsewhere is told that the path is there (VF-61).
+func (s *Scheduler) verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string {
 	out, ok := s.verifyOut[id]
 	if !ok || out.Head != res.Head {
 		return why
@@ -290,8 +297,11 @@ func (s *Scheduler) verifyHint(id model.TaskID, res gate.Result, why string) str
 	if len(out.Reasons) > 0 {
 		hint += "; findings: " + strings.Join(out.Reasons, "; ")
 	}
-	if out.Evidence != "" {
-		hint += "; evidence: " + out.Evidence
+	if out.Evidence == "" {
+		return hint
 	}
-	return hint
+	if isRemote(p) {
+		return hint + verifyEvidenceControl + out.Evidence
+	}
+	return hint + verifyEvidenceHere + out.Evidence
 }

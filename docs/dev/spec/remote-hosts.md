@@ -147,6 +147,8 @@ clone gets its host from the caller, and a remote project's path without either 
   without force and feeds the branch back (`BranchDelivery.PushTree`). Any other push is an error.
 - `fetch origin [<branch>…]` feeds the base and the named branches, or the worktree's own one when none is named.
 - `ls-remote` and `remote prune` run on the mirror.
+- The diff of a scope holder's branch must move no ref, so it uses no feed: `hostGit.OriginOf` names the mirror and
+  `sched` fetches and diffs there ([gate](gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45), SC-49).
 
 The Stop hook ([worker contract](worker-contract.md)) counts a remote run's unpushed commits as `origin/<branch>..HEAD`,
 the ref the feed back keeps current, and names `fanin_push` as the fix (RH-40): the clone has no remote, so no branch
@@ -452,7 +454,9 @@ project, the host and the fix:
 
 - `worker_runtime: herdr` (or unset, since herdr is the default): rule `remote-runtime-hc`; set `worker_runtime: hc`.
 - An opencode `worker_kind` or `fallback`: rule `remote-no-opencode`; the sandbox wrapper is local only.
-- `verify_run`: rule `remote-no-verify-run`; verify runs need a local checkout (VF-6).
+- `verify_run` on a project whose first host is a worker host: rule `verify-run-home-local`; put `local` first in
+  `hosts`. The verify run stays on the control host and uses the project's clone there, while the tasks run on any
+  listed host ([verify](verify.md#the-run-and-worker-hosts), RH-34, VF-61).
 
 ## Unknown, never a verdict
 

@@ -236,6 +236,89 @@ func TestRH39HostGitReachesOriginThroughTheMirror(t *testing.T) {
 	})
 }
 
+// see SCENARIOS SC-49
+func TestBranchFilesOfAHolderOnAWorkerHostSC49(t *testing.T) {
+	const baseRef, branchRef = "refs/heads/" + baseBranch, "refs/heads/" + hgBranch
+	argv := func(dir string, args ...string) []string { return gitIn(dir, args...).Argv }
+	diff := func(dir, from, to string) []string {
+		return argv(dir, "diff", "--name-only", "--no-renames", "-z", from+"..."+to, "--")
+	}
+	atRest := func(r hgRig) {
+		r.host.Expect(argv(hgTree, "symbolic-ref", "--short", "HEAD"), testutil.Reply{Stdout: hgBranch + "\n"})
+		for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD"} {
+			r.host.Expect(argv(hgTree, "rev-parse", "-q", "--verify", ref), testutil.Reply{Err: &runtime.ExitError{Code: 1}})
+		}
+	}
+	read := func(r hgRig) ([]string, error) {
+		diff, err := sched.GitBranchWork{Runner: r.hostGit}.BranchFiles(t.Context(), hgConfig().Projects[0], hgTree, hgBranch)
+		return diff.Files, err
+	}
+	for _, tc := range []struct {
+		name, heads string
+		fetched     []string
+		pushed      bool
+		want        []string
+	}{
+		{"SC-49_the_mirrors_diff_joins_the_hosts", "b0\t" + baseRef + "\nc1\t" + branchRef + "\n",
+			[]string{baseRef, branchRef}, true, []string{"ahead.go", "both.go", "local.go"}},
+		{"SC-49_a_branch_never_pushed_is_read_on_the_host", "b0\t" + baseRef + "\n", []string{baseRef}, false,
+			[]string{"both.go", "local.go"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newHGRig(t)
+			atRest(r)
+			r.control.Expect(argv(hgMirror, gitLsRemote, mirrorRemote, baseRef, branchRef), testutil.Reply{Stdout: tc.heads})
+			r.control.Expect(argv(hgMirror, append([]string{gitFetch, "-q", "--no-tags", "--no-write-fetch-head", "--refmap=",
+				mirrorRemote}, tc.fetched...)...), testutil.Reply{})
+			r.host.Expect(diff(hgTree, "refs/remotes/origin/"+baseBranch, branchRef), testutil.Reply{Stdout: "both.go\x00local.go\x00"})
+			if tc.pushed {
+				r.control.Expect(diff(hgMirror, "b0", "c1"), testutil.Reply{Stdout: "ahead.go\x00both.go\x00"})
+			}
+			got, err := read(r)
+			if d := cmp.Diff(tc.want, got); err != nil || d != "" {
+				t.Errorf("BranchFiles: %v (-want +got):\n%s", err, d)
+			}
+			if len(r.feed.fed) != 0 {
+				t.Errorf("fed %v, want no feed: it moves the refs of the host's clone", r.feed.fed)
+			}
+		})
+	}
+	t.Run("SC-49_a_project_without_a_mirror_is_unreadable", func(t *testing.T) {
+		r := newHGRig(t)
+		r.delivery.Mirror = func(config.Project) string { return "" }
+		atRest(r)
+		if got, err := read(r); !errors.Is(err, errNoMirrorDir) {
+			t.Errorf("BranchFiles = %q, %v; want errNoMirrorDir", got, err)
+		}
+	})
+	t.Run("SC-49_an_owner_unreadable_from_the_origin_on_is_unreadable", func(t *testing.T) {
+		r, asked := newHGRig(t), 0
+		r.owner = func(ctx context.Context, dir string) (config.Project, bool, error) {
+			if asked++; asked > 3 {
+				return config.Project{}, false, errHG
+			}
+			return hgOwner(ctx, dir)
+		}
+		atRest(r)
+		if got, err := read(r); !errors.Is(err, errHG) {
+			t.Errorf("BranchFiles = %q, %v; want the owner's error", got, err)
+		}
+	})
+	t.Run("SC-49_a_worktree_here_reads_its_own_origin", func(t *testing.T) {
+		const tree = "/work/trees/local1-3-y"
+		r := newHGRig(t)
+		r.control.Expect(argv(tree, "symbolic-ref", "--short", "HEAD"), testutil.Reply{Stdout: hgBranch + "\n"})
+		for _, ref := range []string{"MERGE_HEAD", "REBASE_HEAD"} {
+			r.control.Expect(argv(tree, "rev-parse", "-q", "--verify", ref), testutil.Reply{Err: &runtime.ExitError{Code: 1}})
+		}
+		r.control.Expect(argv(tree, gitLsRemote, mirrorRemote, baseRef, branchRef), testutil.Reply{Err: errHG})
+		got, err := sched.GitBranchWork{Runner: r.hostGit}.BranchFiles(t.Context(), hgConfig().Projects[1], tree, hgBranch)
+		if !errors.Is(err, errHG) {
+			t.Errorf("BranchFiles = %q, %v; want the error of the worktree's own origin", got, err)
+		}
+	})
+}
+
 func hgForges(t *testing.T) (*forges, *testutil.RecordingRunner) {
 	t.Helper()
 	r := testutil.NewRecordingRunner(t)

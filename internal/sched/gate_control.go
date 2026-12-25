@@ -166,7 +166,7 @@ type gateHost interface {
 	triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, note string, err error)
 	verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
-	verifyHint(id model.TaskID, res gate.Result, why string) string
+	verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string
 	writeReviewResult(ctx context.Context, p config.Project, path string, run model.Run, pr int, out ReviewOutcome)
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
 	busyTurns() map[model.TaskID]turnState
