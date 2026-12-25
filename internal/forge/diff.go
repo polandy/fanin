@@ -2,7 +2,9 @@ package forge
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -72,7 +74,7 @@ const (
 	removedMark = "-"
 	devNull     = "/dev/null"
 	renameToPre = "rename to "
-	renameFrom  = "rename from "
+	renameOfPre = "rename from "
 	newFileMode = "new file mode "
 	deletedMode = "deleted file mode "
 	bSide       = " b/"
@@ -105,15 +107,17 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	inHunks := false
 	var cur *FilePatch
 	var body strings.Builder
-	var deleted bool
+	var deleted, renamed bool
+	var broken error
 	flush := func() {
 		if cur != nil {
+			broken = errors.Join(broken, cur.readFrom(renamed))
 			cur.Patch = body.String()
 			cur.Deleted = cur.Deleted || deleted
 			out = append(out, *cur)
 		}
 		body.Reset()
-		inHunks, deleted = false, false
+		inHunks, deleted, renamed = false, false, false
 	}
 	for line := range strings.Lines(diff) {
 		text := strings.TrimRight(line, "\r\n")
@@ -138,10 +142,11 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 		case strings.HasPrefix(text, hunkMark):
 			inHunks = true
 			body.WriteString(line)
-		case strings.HasPrefix(text, renameFrom):
-			cur.From = strings.TrimPrefix(text, renameFrom)
 		case strings.HasPrefix(text, renameToPre):
 			cur.Path = strings.TrimPrefix(text, renameToPre)
+			renamed = true
+		case strings.HasPrefix(text, renameOfPre):
+			cur.From = strings.TrimPrefix(text, renameOfPre)
 		case text == "+++ "+devNull:
 			deleted = true
 		case strings.HasPrefix(text, newFilePre):
@@ -154,12 +159,34 @@ func SplitDiff(diff string) ([]FilePatch, error) {
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%w: diff has no %q header; got %q", ErrUnreadable, diffHeader, head(diff))
 	}
+	if broken != nil {
+		return nil, broken
+	}
 	for _, p := range out {
 		if p.Path == "" {
 			return nil, fmt.Errorf("%w: diff file without a path", ErrUnreadable)
 		}
 	}
 	return out, nil
+}
+
+// readFrom unquotes the old path of a renamed file, which git quotes when it holds bytes outside plain ASCII.
+func (p *FilePatch) readFrom(renamed bool) error {
+	if !renamed {
+		return nil
+	}
+	if p.From == "" {
+		return fmt.Errorf("%w: diff has %q without %q", ErrUnreadable, renameToPre, renameOfPre)
+	}
+	if !strings.HasPrefix(p.From, `"`) {
+		return nil
+	}
+	plain, err := strconv.Unquote(p.From)
+	if err != nil {
+		return fmt.Errorf("%w: quoted %q path %s: %w", ErrUnreadable, renameOfPre, p.From, err)
+	}
+	p.From = plain
+	return nil
 }
 
 func head(s string) string { return s[:min(len(s), 80)] }

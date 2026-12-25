@@ -1,6 +1,7 @@
 package forge_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -155,5 +156,33 @@ func TestSplitDiffRenumberedCH106(t *testing.T) {
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL51SplitDiffRenamedFrom: the old path git quotes is read unquoted (SCENARIOS QL-51).
+func TestQL51SplitDiffRenamedFrom(t *testing.T) {
+	const diff = "diff --git a/x b/y\nsimilarity index 100%\nrename from \"g/\\303\\244.go\"\nrename to y\n"
+	got, err := forge.SplitDiff(diff)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff([]forge.FilePatch{{Path: "y", From: "g/ä.go", ModeUnknown: true}}, got); diff != "" {
+		t.Fatalf("SplitDiff (-want +got):\n%s", diff)
+	}
+}
+
+// TestQL51RenameWithoutOldPathUnreadable: see SCENARIOS QL-51.
+func TestQL51RenameWithoutOldPathUnreadable(t *testing.T) {
+	const head = "diff --git a/x b/y\nsimilarity index 100%\n"
+	for name, in := range map[string]string{
+		"a_rename_without_its_old_path":       head + "rename to y\n",
+		"a_rename_with_a_broken_quoted_path":  head + "rename from \"x\nrename to y\n",
+		"a_later_rename_without_its_old_path": head + "rename from x\nrename to y\n" + head + "rename to y\n",
+	} {
+		t.Run("QL-51_"+name, func(t *testing.T) {
+			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
+				t.Fatalf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
 	}
 }

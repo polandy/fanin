@@ -41,7 +41,7 @@ func TestGateRateLimit(t *testing.T) {
 		f := answer(openPR())
 		f.filesErr = limitedAt(2 * time.Minute)
 		clk := clock.NewManual(start)
-		w := gate.NewWatcher(f, clk, limits(), project, taskID, guarded(githubTarget()))
+		w := gate.NewWatcher(&patchForge{fakeForge: f}, clk, limits(), project, taskID, guarded(githubTarget()))
 		timers := &fakeTimers{}
 		step, err := w.Turn(context.Background(), timers, gate.State{})
 		if err != nil || step.Final {
