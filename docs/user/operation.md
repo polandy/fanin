@@ -1719,7 +1719,8 @@ There is no separate sweep.
 Each reconcile pass (every minute) removes those of a `done` or `canceled` task, run directories after 7
 days, and the panes and review worktrees of a `failed` task or of an ended run that is not the task's latest. A
 worktree with uncommitted files stays: the task's feed shows one `resource_kept` event with its path; commit or clean
-the files and the next pass removes it. Any other failure is logged as a warning and retried each minute. The metric
+the files and a later pass removes it. A removal that fails is logged as a warning once, until its error changes, and tried
+again after a minute, then after twice as long each time, up to an hour; `fanin sweep --now` tries it at once. The metric
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
 
@@ -1734,12 +1735,12 @@ in that same cancel (`fanin task cancel --replacement`): a task that is queued, 
 continues the saved branch, and one that names the canceled run's own branch gets the work pushed there. For a branch
 left by an earlier version, open a PR from it before you upgrade. Branches of `paused` or `needs_owner` tasks and of task ids fanin does
 not know stay. The feed shows one `wip_branch_deleted` event per branch; a failed delete shows as a `resource_kept`
-event and is retried each pass.
+event and is retried with the same growing pause.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
 uncommitted files, `unreachable` for a worker host that is not `up`); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
 --now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of
-waiting for the next minute. A worktree that existed before the resource table has no row and stays; list it with
+waiting for the next minute; it also tries the removals that failed before and wait for their next try. A worktree that existed before the resource table has no row and stays; list it with
 `worktrees`.
 
 `fanin --config DIR worktrees [PROJECT...]` lists every linked worktree with its path, branch, task state (`orphan`

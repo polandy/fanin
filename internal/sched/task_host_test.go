@@ -263,11 +263,9 @@ func TestSweepByTaskHost(t *testing.T) {
 				h.tx(func(ctx context.Context, tx *store.Tx) error { return tx.PlaceTask(ctx, id, host) })
 			}
 		}
-		s := &Scheduler{d: Deps{Worktrees: h.wt, Store: h.st, Log: slog.New(slog.DiscardHandler)}}
 		p := h.cfg.Projects[0]
 		p.Host = projectHost
-		s.projects = []config.Project{p}
-		s.sweepTrees(t.Context())
+		h.bareSweeper(p).sweep(t.Context())
 		for i, o := range h.wt.on {
 			h.wt.on[i] = strings.ReplaceAll(o, dir+string(os.PathSeparator), "")
 		}

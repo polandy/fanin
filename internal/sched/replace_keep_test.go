@@ -719,13 +719,13 @@ func TestOwedSalvageAndTheReaper(t *testing.T) {
 		r, run, release := cutOff(t)
 		restart(r)
 		r.salvageCalls(2)
-		r.advance(ReconcileEvery)
+		r.reapPass()
 		if got := r.wt.removedAll(); len(got) != 0 {
 			t.Errorf("removed = %v while a1 is salvaged, want none", got)
 		}
 		release()
 		r.until(r.hasEvent(run.TaskID, salvageEnded))
-		r.advance(ReconcileEvery)
+		r.reapPass()
 		if got := r.wt.removedAll(); len(got) == 0 {
 			t.Error("removed nothing after the salvage ended, want a1's worktree")
 		}
