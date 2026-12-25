@@ -22,10 +22,10 @@ func loadAlpha(t *testing.T, alpha string) (Config, error) {
 	return Load(writeTree(t, with(map[string]string{fileAlpha: alpha})))
 }
 
-// see SCENARIOS QL-48
-func TestGuardCheckQL48(t *testing.T) {
+// see SCENARIOS QL-49
+func TestGuardCheckQL49(t *testing.T) {
 	off := GuardCheck{Mode: GuardModeOff, Model: "opus", Timeout: Duration(15 * time.Minute)}
-	t.Run("QL-48 a project without the block has mode off", func(t *testing.T) {
+	t.Run("QL-49 a project without the block has mode off", func(t *testing.T) {
 		for name, alpha := range map[string]string{
 			"no_block": alphaYAML, "empty_block": alphaYAML + "gate:\n  guard_check: {}\n",
 		} {
@@ -41,7 +41,7 @@ func TestGuardCheckQL48(t *testing.T) {
 			t.Errorf("Effective of the zero block (-want +got):\n%s", d)
 		}
 	})
-	t.Run("QL-48 the three modes load and config effective prints model and timeout", func(t *testing.T) {
+	t.Run("QL-49 the three modes load and config effective prints model and timeout", func(t *testing.T) {
 		for _, mode := range []GuardMode{GuardModeOff, GuardModeShadow, GuardModeOn} {
 			cfg, err := loadAlpha(t, guardBlock("{mode: "+string(mode)+"}"))
 			if err != nil {
@@ -73,13 +73,13 @@ func TestGuardCheckQL48(t *testing.T) {
 			t.Errorf("GuardCheck (-want +got):\n%s", d)
 		}
 	})
-	t.Run("QL-48 guard paths are a list to check too", func(t *testing.T) {
+	t.Run("QL-49 guard paths are a list to check too", func(t *testing.T) {
 		alpha := alphaYAML + qualityMirrorYAML + "  guard_paths: [Makefile]\ngate:\n  guard_check: {mode: on}\n"
 		if _, err := loadAlpha(t, alpha); err != nil {
 			t.Errorf("Load = %v, want nil", err)
 		}
 	})
-	t.Run("QL-48 a change of the mode is a live change", func(t *testing.T) {
+	t.Run("QL-49 a change of the mode is a live change", func(t *testing.T) {
 		old, _ := mustLoad(t, with(map[string]string{fileAlpha: guardBlock("{mode: off}")}))
 		next := sameDir(t, old, with(map[string]string{fileAlpha: guardBlock("{mode: on}")}))
 		want := []Change{{Key: "projects.alpha.gate", Class: ClassLive}}
@@ -89,22 +89,22 @@ func TestGuardCheckQL48(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-49
-func TestGuardCheckQL49(t *testing.T) {
+// see SCENARIOS QL-50
+func TestGuardCheckQL50(t *testing.T) {
 	for _, tc := range []struct{ name, body, pointer string }{
 		{"an_unknown_mode", "{mode: audit}", "/gate/guard_check/mode"},
 		{"an_empty_model", "{mode: on, model: \"\"}", "/gate/guard_check/model"},
 		{"a_bad_timeout", "{timeout: soon}", "/gate/guard_check/timeout"},
 		{"an_unknown_key", "{modes: on}", "/gate/guard_check"},
 	} {
-		t.Run("QL-49 an unknown mode, an empty model or the block under defaults fails the load/"+tc.name, func(t *testing.T) {
+		t.Run("QL-50 an unknown mode, an empty model or the block under defaults fails the load/"+tc.name, func(t *testing.T) {
 			_, err := loadAlpha(t, guardBlock(tc.body))
 			if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), tc.pointer) {
 				t.Errorf("Load = %v, want ErrInvalid naming %s", err, tc.pointer)
 			}
 		})
 	}
-	t.Run("QL-49 an unknown mode, an empty model or the block under defaults fails the load/under_defaults", func(t *testing.T) {
+	t.Run("QL-50 an unknown mode, an empty model or the block under defaults fails the load/under_defaults", func(t *testing.T) {
 		for _, block := range []string{"{mode: off}", "{}"} {
 			_, err := Load(writeTree(t, with(map[string]string{
 				fileFanin: faninYAML + "  gate:\n    guard_check: " + block + "\n",
@@ -124,13 +124,13 @@ func TestGuardCheckQL49(t *testing.T) {
 			t.Errorf("Load with another gate default = %v, want nil", err)
 		}
 	})
-	t.Run("QL-49 the block under defaults fails the load with no project file", func(t *testing.T) {
+	t.Run("QL-50 the block under defaults fails the load with no project file", func(t *testing.T) {
 		_, err := Load(writeTree(t, map[string]string{fileFanin: faninYAML + "  gate:\n    guard_check: {mode: on}\n"}))
 		if !errors.Is(err, ErrGuardCheck) {
 			t.Errorf("Load = %v, want ErrGuardCheck", err)
 		}
 	})
-	t.Run("QL-49 mode on without a list and without guard paths fails the load", func(t *testing.T) {
+	t.Run("QL-50 mode on without a list and without guard paths fails the load", func(t *testing.T) {
 		for _, mode := range []GuardMode{GuardModeShadow, GuardModeOn} {
 			alpha := alphaYAML + qualityMirrorYAML + "gate:\n  guard_check: {mode: " + string(mode) + "}\n"
 			_, err := loadAlpha(t, alpha)
@@ -147,7 +147,7 @@ func TestGuardCheckQL49(t *testing.T) {
 			t.Errorf("Load with mode off and no list = %v, want nil", err)
 		}
 	})
-	t.Run("QL-49 the schema has no default for guard_check", func(t *testing.T) {
+	t.Run("QL-50 the schema has no default for guard_check", func(t *testing.T) {
 		raw, err := schema.FS.ReadFile(schemaSettings)
 		if err != nil {
 			t.Fatal(err)

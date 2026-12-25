@@ -262,7 +262,7 @@
             "review_parallel": {"description": "GitHub: start the review of a head with its gate turn, in parallel with CI; false reviews only after green CI (GH-44, GH-48)", "type": "boolean", "default": true},
             "owner_paths_file": {"description": "repo-relative file, read from the base branch, listing the globs whose change needs the owner's go; a change to the file itself needs it too (QL-16)", "type": "string", "minLength": 1, "pattern": "^(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+)(?:/(?:[^/\\\\.][^/\\\\]*|\\.[^/\\\\.][^/\\\\]*|\\.\\.[^/\\\\]+))*$"},
             "guard_check": {
-              "description": "the guard check of a project; a project key only, never under defaults; nothing reads it yet (QL-48)",
+              "description": "the guard check of a project; a project key only, never under defaults; nothing reads it yet (QL-49)",
               "type": "object",
               "additionalProperties": false,
               "properties": {

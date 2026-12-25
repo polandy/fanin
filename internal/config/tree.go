@@ -378,16 +378,7 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		p = p.onControlHost()
-		if err := p.Learn.validate(d.path, p.Quality); err != nil {
-			return Config{}, err
-		}
-		if err := validateShared(d.path, p.ScopeSharedPaths, p.DefaultAllowedPaths); err != nil {
-			return Config{}, err
-		}
-		if err := validateCompanions(d.path, p); err != nil {
-			return Config{}, err
-		}
-		if err := validateGuardCheck(d.path, p); err != nil {
+		if err := validateProject(d.path, p); err != nil {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)

@@ -73,3 +73,17 @@ func validateGuardCheck(file string, p Project) error {
 	return fmt.Errorf("%w: %s: gate.guard_check.mode %q has nothing to check; set gate.owner_paths_file or "+
 		"quality.guard_paths, or set the mode to %q", ErrGuardCheck, file, mode, GuardModeOff)
 }
+
+// validateProject runs the checks of a merged project that the schema cannot express.
+func validateProject(file string, p Project) error {
+	if err := p.Learn.validate(file, p.Quality); err != nil {
+		return err
+	}
+	if err := validateShared(file, p.ScopeSharedPaths, p.DefaultAllowedPaths); err != nil {
+		return err
+	}
+	if err := validateCompanions(file, p); err != nil {
+		return err
+	}
+	return validateGuardCheck(file, p)
+}
