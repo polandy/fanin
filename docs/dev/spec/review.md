@@ -245,7 +245,10 @@ The prompt keeps what fanind read itself apart from what the worker says:
   several commits carry a trailer, the oldest `pure move` one is proved. Any other reason (`config only` too) stays
   `broken` with `reason "<text>" is not accepted; use pure move, or commit the failing test first`, and a line not of
   the form `none (<reason>)` with `the trailer "Test-First: ..." is not accepted`. The proof reads only git: the merge
-  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0`) and the touched
+  base (`git merge-base`), the diff of the head against it (`git diff --find-renames --unified=0` with the options that
+  pin every `diff.*` key of the git config: no external diff, textconv, prefix, algorithm, relative path, submodule
+  format or inter-hunk context, so a config key never changes what is read; a hunk line that is no change, such as a
+  context line, is refused) and the touched
   `.go` files at both revisions (`git cat-file`); a failed read is an error and posts nothing. It is one closed list,
   checked in full before it answers proved; anything else, and anything the parser cannot decide, is refused:
   - Every changed source file is a `.go` file and no test: a test file that changes in any way, a renamed one too,

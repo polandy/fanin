@@ -49,8 +49,12 @@ counts, so a push that only adds commits to a broken, already pushed history is 
   parent (`git diff <sha>^ <sha>`). Then the order is judged again on the rest, so each commit is proved on its own and
   no trailer exempts another commit or the branch. The review proves the whole PR diff instead, so the two can differ:
   a proved move before the tests and their source passes here, and the review still states that order as `broken`.
-  - Refused: any other reason, a proof that fails, a file that does not parse, and a diff that lacks a source file of the
-    commit. The denial then adds `Its Test-First trailer does not count: <why>` below the files.
+  `fanin_verify` (VF-63) does not use this exemption: it passes a broken order only as a change of `review_skip_paths`
+  only, exactly as before this task (`review.SkipPathsOnly`).
+  - The trailers are read per commit (`git log -z`), so text in one message never plants a trailer in another; the
+    diff of the proof ignores the git config (see [review](review.md), OC-74).
+  - Refused: any other reason, a proof that fails, a file that does not parse, a diff line that is no change and a diff
+    that lacks a source file of the commit. The denial then adds `Its Test-First trailer does not count: <why>` below the files.
   - `chore(deps)` and `ci` commits have no exemption here, although `scripts/check-test-first.sh` passes them, and
     neither has an owner waiver.
 - No order needed: docs only, tests only, a merge from the base, and a branch without commits above its base (it
