@@ -12,6 +12,7 @@ import (
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/runtime"
+	"github.com/polandy/fanin/internal/runtime/sshexec"
 	"github.com/polandy/fanin/internal/store"
 	"github.com/polandy/fanin/internal/worktree"
 )
@@ -68,7 +69,7 @@ type reapTask struct {
 	last model.RunID
 }
 
-// reapItem is one due resource and the task it belongs to.
+// reapItem is one due resource and the task it belongs to; p is on the host the resource is on.
 type reapItem struct {
 	p  config.Project
 	r  model.Resource
@@ -76,7 +77,8 @@ type reapItem struct {
 }
 
 // reap removes the open resources of finished tasks and ended runs and releases them; a failure is kept on the
-// resource and tried again next pass, never an error of the pass (SCENARIOS SW-6 to SW-9, SW-11).
+// resource and tried again next pass, never an error of the pass (SCENARIOS SW-6 to SW-9, SW-11). A resource on a host
+// that is not up, or lost within the pass, is marked unreachable and takes no try (SCENARIOS RH-27).
 func (s *Scheduler) reap(ctx context.Context) {
 	var due []reapItem
 	for _, p := range s.projects {
@@ -95,22 +97,48 @@ func (s *Scheduler) reap(ctx context.Context) {
 		}
 	}
 	slices.SortStableFunc(due, s.reapOrder)
-	for _, it := range due[:min(len(due), ReapPerPass)] {
-		if it.r.LastError != "" {
-			s.reapCursor = it.r.ID
-		}
-		if err := s.remove(ctx, it.p, it.r, it.rt.runs[it.r.RunID]); err != nil {
-			s.reapFailed(ctx, it.p, it.r, err)
-			continue
-		}
-		if err := s.d.Store.ReleaseResource(ctx, it.r.ID); err != nil {
-			s.logFor(it.p.Name, it.r.TaskID, it.r.RunID).ErrorContext(ctx, "sched: reaper: release",
-				"kind", it.r.Kind, "locator", it.r.Locator, "err", err)
-		}
-	}
+	s.reapItems(ctx, due)
 	s.sweepTrees(ctx)
 	s.sweepWip(ctx)
 	s.cleanTemp(ctx)
+}
+
+// reapItems removes the due resources in order until ReapPerPass were tried; every one on a host that is down is marked.
+func (s *Scheduler) reapItems(ctx context.Context, due []reapItem) {
+	tries, lost := 0, map[string]bool{}
+	for _, it := range due {
+		if _, down := s.d.hostDown(it.p.Host); down || lost[it.p.Host] {
+			s.reapUnreachable(ctx, it)
+			continue
+		}
+		if tries == ReapPerPass {
+			continue
+		}
+		err := s.remove(ctx, it.p, it.r, it.rt.runs[it.r.RunID])
+		if errors.Is(err, sshexec.ErrHostUnreachable) {
+			lost[it.p.Host] = true
+			s.reapUnreachable(ctx, it)
+			continue
+		}
+		tries++
+		s.reapTried(ctx, it, err)
+	}
+}
+
+// reapTried records the outcome of a removal the host answered: the resource is released, or kept with err.
+func (s *Scheduler) reapTried(ctx context.Context, it reapItem, err error) {
+	if !untried(it.r) {
+		s.reapCursor = it.r.ID
+	}
+	if err != nil {
+		s.reapFailed(ctx, it.p, it.r, err)
+		return
+	}
+	delete(s.reapWas, it.r.ID)
+	if err := s.d.Store.ReleaseResource(ctx, it.r.ID); err != nil {
+		s.logFor(it.p.Name, it.r.TaskID, it.r.RunID).ErrorContext(ctx, "sched: reaper: release",
+			"kind", it.r.Kind, "locator", it.r.Locator, "err", err)
+	}
 }
 
 // reapItemOf is open resource r of p with its task when it is due; one whose task cannot be read is kept, as are the
@@ -142,7 +170,40 @@ func (s *Scheduler) reapItemOf(ctx context.Context, p config.Project, r model.Re
 			return reapItem{}, false
 		}
 	}
-	return reapItem{p: OnTaskHost(p, rt.task), r: r, rt: rt}, true
+	host, err := resourceHost(p, r, rt)
+	if err != nil {
+		s.reapFailed(ctx, p, r, err)
+		return reapItem{}, false
+	}
+	return reapItem{p: onHost(p, host), r: r, rt: rt}, true
+}
+
+// resourceHost is the host r is on: a worktree and its branch are on the task's, a run directory and a pane on their
+// run's, which outlives the task's (LD-14), and a review worktree is always here. A run that cannot be told in a
+// project with a worker host is ErrBadLocator, never a guess.
+func resourceHost(p config.Project, r model.Resource, rt reapTask) (string, error) {
+	switch r.Kind {
+	case model.ResourceReviewWorktree:
+		return config.HostLocal, nil
+	case model.ResourceRunDir, model.ResourcePane:
+	default:
+		return OnTaskHost(p, rt.task).Host, nil
+	}
+	run, ok := rt.runs[r.RunID]
+	if !ok && len(p.RemoteHosts()) > 0 {
+		return "", fmt.Errorf("%w: %s %s names run %q, which task %s does not have; its host is unknown, delete it by hand",
+			ErrBadLocator, r.Kind, r.Locator, r.RunID, r.TaskID)
+	}
+	if run.Worker.Host == "" && run.Worker.Pane == "" {
+		// A run from before runs.host was written at its creation.
+		return cmp.Or(rt.task.Host, config.HostLocal), nil
+	}
+	return cmp.Or(run.Worker.Host, config.HostLocal), nil
+}
+
+// untried reports whether the reaper never tried r: a host that is not up takes no try (SCENARIOS RH-27).
+func untried(r model.Resource) bool {
+	return r.LastError == "" || r.LastError == model.ResourceUnreachable
 }
 
 // salvageHeld reports whether the work of task is being saved or still has to be; the store decides, the mark of a
@@ -158,10 +219,10 @@ func (s *Scheduler) salvageHeld(ctx context.Context, p config.Project, task mode
 // reapOrder puts resources never tried first, by kind; then the failed ones by id, starting after the last one tried,
 // so failing rows rotate and never starve the rest of the budget (SCENARIOS SW-8).
 func (s *Scheduler) reapOrder(a, b reapItem) int {
-	if c := boolCompare(a.r.LastError != "", b.r.LastError != ""); c != 0 {
+	if c := boolCompare(!untried(a.r), !untried(b.r)); c != 0 {
 		return c
 	}
-	if a.r.LastError == "" {
+	if untried(a.r) {
 		return slices.Index(model.AllResourceKinds, a.r.Kind) - slices.Index(model.AllResourceKinds, b.r.Kind)
 	}
 	if c := boolCompare(a.r.ID <= s.reapCursor, b.r.ID <= s.reapCursor); c != 0 {
@@ -245,6 +306,11 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 	case model.ResourceWorktree, model.ResourceReviewWorktree, model.ResourceLocalBranch:
 		return removeTree(ctx, wt, p, r.Kind, r.Locator)
 	case model.ResourceRunDir:
+		if isRemote(p) {
+			if err := s.d.Files.RemoveRemoteRunDir(ctx, p, r.RunID); err != nil {
+				return err
+			}
+		}
 		return s.d.Files.RemoveRunDir(r.Locator)
 	case model.ResourcePane:
 		if run.Worker.Pane == "" {
@@ -258,6 +324,28 @@ func (s *Scheduler) remove(ctx context.Context, p config.Project, r model.Resour
 	return fmt.Errorf("%w: resource %d has kind %q", ErrBadLocator, r.ID, r.Kind)
 }
 
+// reapUnreachable marks the resource of it unreachable, once per outage and without an event: nothing is known about it
+// (SCENARIOS RH-27).
+func (s *Scheduler) reapUnreachable(ctx context.Context, it reapItem) {
+	if it.r.LastError == model.ResourceUnreachable {
+		return
+	}
+	if err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.MarkResource(ctx, it.r.ID, model.ResourceUnreachable)
+		return err
+	}); err != nil {
+		s.logFor(it.p.Name, it.r.TaskID, it.r.RunID).ErrorContext(ctx, "sched: reaper: record the unreachable host",
+			"host", it.p.Host, "kind", it.r.Kind, "locator", it.r.Locator, "err", err)
+		return
+	}
+	if s.reapWas == nil {
+		s.reapWas = map[int64]string{}
+	}
+	s.reapWas[it.r.ID] = it.r.LastError
+	s.logFor(it.p.Name, it.r.TaskID, it.r.RunID).InfoContext(ctx, "sched: reaper waits for the host", "host", it.p.Host,
+		"kind", it.r.Kind, "locator", it.r.Locator)
+}
+
 // reapFailed keeps r open with the failure; a dirty worktree or an undeletable leftover is reported once as resource_kept (SCENARIOS SW-8, SW-9, SW-17).
 func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Resource, cause error) {
 	log := s.logFor(p.Name, r.TaskID, r.RunID)
@@ -267,6 +355,9 @@ func (s *Scheduler) reapFailed(ctx context.Context, p config.Project, r model.Re
 	}
 	err := s.d.Store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 		prev, err := tx.MarkResource(ctx, r.ID, msg)
+		if prev == model.ResourceUnreachable {
+			prev = s.reapWas[r.ID]
+		}
 		leftover := errors.Is(cause, worktree.ErrLeftover)
 		if err != nil || prev == msg || (msg != model.ResourceDirty && !leftover) {
 			return err

@@ -169,8 +169,9 @@ project and host; each failure names its fix.
 `fanin status` shows each worker host's state; workers start there once it is `up`
 ([hosts.yaml](configuration.md)).
 
-For now `fanind` warns at start that the run directories of finished runs (`<workdir>/runs/`) stay on the host; delete old
-ones by hand.
+`fanind` removes the worktrees, branches, terminals and run directories (`<workdir>/runs/<run>/`) of ended tasks on the
+host as it does on its own ([Worktrees and logs](operation.md#worktrees-and-logs)). While the host is not `up` it removes
+nothing there and goes on once it is.
 
 ## Opencode sandbox
 

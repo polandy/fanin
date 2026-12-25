@@ -267,7 +267,7 @@ func TestLD12EveryListedHostIsWired(t *testing.T) {
 		got["probe"] = append(got["probe"], h.Name)
 	}
 	remotes := remoteHosts(cfg, &checkRunner{})
-	wired := wiredHosts(remotes, slog.New(slog.DiscardHandler))
+	wired := wiredHosts(remotes)
 	for _, name := range []string{loadHost, otherHost} {
 		if _, ok := remotes[name]; ok {
 			got["run files"] = append(got["run files"], name)

@@ -553,6 +553,10 @@ func (failingFiles) RunDir(run model.RunID) string { return string(run) }
 
 func (failingFiles) RemoveRunDir(string) error { return errDisk }
 
+func (failingFiles) RemoveRemoteRunDir(context.Context, config.Project, model.RunID) error {
+	return errDisk
+}
+
 func (failingFiles) Live() ([]model.RunID, error) { return nil, nil }
 
 func (failingFiles) Closed(model.RunID) error { return errDisk }

@@ -426,15 +426,10 @@ Host C is new, project alpha lists it, a task runs there from start to cleanup:
 | Review | On the control host, from the home's mirror or clone, which reads the pushed branch from origin | 7 |
 | Fix round, handover, resume | The kept host C, also when it is full (a wait with its reason) or no longer listed | 4, 7, 8 |
 | Merge | On the forge; the base feed then updates each host's own mirror and clone | 7 |
-| Reap | The worktree and the branch on C go, then `tasks.host` is released. An unreachable C is an error: the worktree counts as still there and the task keeps its host | 7 |
+| Reap | The worktree and the branch on C go, then `tasks.host` is released; the run directory follows by `runs.host` (RH-26). An unreachable C is an error: the worktree counts as still there and the task keeps its host | 7 |
 
 **Still missing after all eleven tasks**, none of it on the shortest path:
 
-- **Run directories, terminals and mirror refs on a remote host (RH-26).** They stay after a finished run; fanind
-  warns at start. Every added host fills slowly, and from `enforce` on the disk limit stops its new starts. Until it
-  is built the owner deletes old run directories by hand. Recommended next, before a third host is in daily use.
-- **Reaping while a host is down (RH-27).** Nothing is lost, but each pass still tries, spends its budget and writes
-  `resource_kept`. Recommended together with RH-26.
 - **A key for the origin URL**, so that fanind clones a missing mirror itself. Until then one command per host and
   project.
 - **Work not pushed on a host that is lost for good** is lost. Only pushed commits go on in a new task.

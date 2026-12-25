@@ -1,8 +1,8 @@
 # Remote worker hosts spec
 
-Status: `loop: fanin` runs on remote hosts; remote reaping and the rest of [Not yet](#not-yet) are not built.
+Status: `loop: fanin` runs on remote hosts; what is not built is in [Not yet](#not-yet).
 Its scenarios are RH-1 to RH-48 in [`scenarios/RH-remote-hosts.md`](../scenarios/RH-remote-hosts.md),
-RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`, RH-47 and RH-48 in `internal/sched`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
+RH-11, RH-12 and RH-21 are tested in `internal/sched`, RH-13 to RH-15 in `internal/hosttunnel` and `cmd/fanind`, RH-16 in `internal/runtime/hc`, RH-22 in `internal/sched`, `internal/api` and `cmd/fanind`, RH-23 and RH-25 in `internal/sched` and `cmd/fanind`, RH-28 in `internal/hosthealth`, `cmd/fanin` and `cmd/fanind`, RH-30 in `internal/fleet`, `internal/api` and `cmd/fanin`, RH-31 in `internal/sched`, RH-3 in `internal/runtime/sshexec`, `internal/config`, `internal/hosttunnel`, `internal/hosthealth` and `cmd/fanind`, RH-24 in `internal/sched` and the forge clients, RH-29 in `internal/doctor` and `cmd/fanind`, RH-32 to RH-34 in `internal/config`, RH-35 to RH-37 in `pkg/faninmcp`, `internal/sched` and `internal/api`, RH-47 and RH-48 in `internal/sched`, RH-26 and RH-27 in `internal/sched`, `internal/cleanup` and `cmd/fanind`; the rest stay open until the code PRs add their tests. [ADR-0027](../adr/0027-remote-hosts-over-ssh.md) is the decision:
 plain ssh from `fanind`, no daemon on the host, no shared filesystem, delivery by `fanind`. Roadmap: concept.md,
 [Worker runtime step 11](../concept.md#worker-runtime-adr-0003).
 
@@ -11,9 +11,6 @@ control host and is the only process that talks to the forge, holds the store an
 the hc terminal, the worktree and the worker's own `fanin` CLI (MCP server and hooks), nothing that lives longer
 than a run. A project whose host lacks the keys below is refused at load (`remote-host-keys`); `ErrRemoteHost`
 ([sched: Limits](sched-restart.md#limits)) is the scheduler's own guard for a host `fanind` did not wire at its start.
-
-Until Reaper below is built, `fanind` logs one warning per worker host at start: the run directories of finished runs stay
-on it. The warning was taken over an opt-in key: it is the smaller change and leaves no key behind once reaping is built.
 
 ## Host runner (RH-1 to RH-4)
 
@@ -175,8 +172,7 @@ has no entry is `ErrNoRemoteHost`; `Prepare` fails closed.
   accepted the files: `Files.Live` and the `worker.closed` marker (`Files.Closed`) work on it as for a local run.
   `result.json` lives in the remote directory; `resultwatch` reads it through a `ReadFunc` (`sshexec.Runner.ReadFile`),
   and a read that fails, such as `ErrHostUnreachable`, is `resultwatch.ErrUnreadable`, never a missing or finished
-  result. The run-directory reaper's remote reads and the removal of a reported remote `result.json` come with the
-  runtime wiring.
+  result. The [reaper](#reaper-rh-26-rh-27) removes `result.json` with the run directory.
 - `Files.CopySkills` copies a provisioned skills directory to `<worktree>-skills` on the host as a tar stream on the host
   runner's stdin (`mkdir -p` and `tar -x` in one remote `sh -c`) and returns the remote directory.
 
@@ -375,14 +371,44 @@ as inside that task's allowed_paths.
 ## Reaper (RH-26, RH-27)
 
 The resource reaper ([sched: Resource reaper](sched-reconcile.md#resource-reaper-sw-6-to-sw-11)) and the run-end reaper
-treat a remote resource the same way, with the host runner for the removal: `worktree.Maker.Remove`, branch
-delete, `rm -rf <workdir>/runs/<run>` and `Runtime.Stop` (hc `kill`/`rm` with `--on` addressing). The merge
-cleanup (MG-7) also deletes the mirror's `refs/fanin/remote/<branch>` ref of the merged branch.
+treat a remote resource the same way as a local one, with the host runner for the removal: `worktree.Maker.Remove`,
+branch delete, `rm -rf <workdir>/runs/<run>` and `Runtime.Stop` (hc `kill`/`rm` with `--on` addressing). A dirty
+worktree and one with unpushed commits stay, as on `local`. The merge cleanup (MG-7) also deletes the mirror's
+`refs/fanin/remote/<branch>` ref of the merged branch, in the mirror of the task's host, also when an earlier step of
+the cleanup failed: origin had the branch.
 
-While the host is not `up` (see Health), nothing on it is reaped and nothing is judged: no resource counts as
+**Which host.** Never the project's first host by default:
+
+| Resource | Host |
+|---|---|
+| `worktree`, `local_branch` | the task's kept host ([kept host](kept-host.md)) |
+| `run_dir`, `pane` | the run's own, `runs.host`: the task lets go of its host with its last branch, days before its run directories are due |
+| `review_worktree` | always the control host, whatever worker host is down |
+
+A run written before `runs.host` was kept from its creation, whose worker never started, goes with the task's host while
+the task keeps one, else it counts as local. A `run_dir` or `pane` row that names no run of its task, in a project with
+a worker host, is kept with an error: its host is unknown.
+
+**The run directory's path** is built from the host's `workdir` and the run ID alone, never from the row's locator. It
+must be a direct child of `<workdir>/runs/`: an empty run ID, one with a `/`, `.` or `..`, and a `workdir` that is not
+absolute are `ErrRunDirPath` before any command runs. After the `rm`, `test ! -e` must confirm that it is gone. The
+control host's copy (`runs/<run>/`) goes after the host's directory, so a removal that fails half way keeps the row
+and the copy, and the next pass does the whole removal again.
+
+**While the host is not `up`** (see Health), nothing on it is reaped and nothing is judged: no resource counts as
 removed or gone, no worktree as clean or dirty, no branch as pushed (`Worktrees.Release` refuses with
-`ErrHostUnreachable`), and no `resource_kept` event is written. The resource keeps `last_error` `unreachable`,
-does not take a try of the `ReapPerPass` budget, and is tried again at the first pass after the host is `up`.
+`ErrHostUnreachable`), and no `resource_kept` event is written. The resource keeps `last_error` `unreachable`
+(`model.ResourceUnreachable`), does not take a try of the `ReapPerPass` budget, and is tried again at the first pass
+after the host is `up`, before the rows that failed there on their own. Also:
+
+- `last_error` is written once per outage. fanind remembers the error the row had before, so a worktree reported
+  `dirty` is not reported again after the outage; after a restart of `fanind` it is reported once more.
+- A removal that ends in `ErrHostUnreachable` although the last probe said `up` counts as the host being down for the
+  rest of the pass: the row is `unreachable`, takes no try, and the host is not asked again before the next pass.
+- The run-end reaper ends the run of an ended task at once, but closes its terminal only when the host is `up`.
+- The merge cleanup removes nothing on such a host (`sched.Remover.Hosts`): it fails with `ErrHostUnreachable`, is
+  logged, and the row stays for the reaper. The branch on the forge and the mirror's ref still go.
+- A tracked run temp directory (SW-22) waits for the host too. The sweep's listing still asks every host.
 
 ## Health (RH-28 to RH-31)
 
@@ -440,7 +466,8 @@ order, so the note does not say older. A change of the note alone appends no eve
   run, the stall and worker timers are spared, the owner is asked only after `unknown_status_limit`). A run's
   status is read again when the host is `up`, with a fresh stall window. Until then no observation is retried, and
   `snapshot.hosts` lists these runs as workers with status `unknown`, whatever `hc` answered; `fanin status` names
-  them on the host's line. The run stores its host (`runs.host`) when its worker starts.
+  them on the host's line. The run stores its host (`runs.host`) when it is created, so a run
+  whose worker never started names it too; a local run's stays empty.
 
 ### The load in the probe answer
 
@@ -520,7 +547,6 @@ Fail closed. Each of these is an error, never an outcome, a judgement or a state
 
 ## Not yet
 
-- Remote reaping (RH-26, RH-27; see the start warning above).
 - The base feed before a fix nudge: a live worker gets the new base with its next push.
 - Reading a remote run's `result.json` when its report never arrived.
 - Reads of a learn curate task and of the formal coverage in a remote project's mirror; `quality.mirror` runs there.

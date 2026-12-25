@@ -145,16 +145,21 @@ func toQuestion(task model.Task, run model.RunID, in faninmcp.Ask) (model.OwnerQ
 	return q, nil
 }
 
-// answer maps a closed question to the tool result; an owner answer equal to a label is that option.
+// answer maps a closed question to the tool result; an owner or fanind answer equal to a label is that option.
 func answer(q model.OwnerQuestion) faninmcp.AskAnswer {
 	a := faninmcp.AskAnswer{QuestionID: q.ID, Answer: q.Answer, Owner: q.AnsweredBy == model.AnsweredByOwner}
-	if q.AnsweredBy != model.AnsweredByOwner {
+	if !a.Owner && q.AnsweredBy != model.AnsweredByFanin {
 		return a
 	}
-	for i, o := range q.Options {
-		if o.Label == q.Answer {
-			a.Option = i + 1
-			break
+	i := slices.IndexFunc(q.Options, func(o model.Option) bool { return o.Label == q.Answer })
+	if i < 0 {
+		return a
+	}
+	a.Option = i + 1
+	if !a.Owner {
+		a.PickedByFanind = true
+		if q.Kind == model.QuestionScope && q.Answer == model.ScopeWiden {
+			a.Widened = strings.Join(q.WidenPaths, ", ")
 		}
 	}
 	return a
