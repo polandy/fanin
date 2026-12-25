@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -214,19 +213,8 @@ func (s *Server) headSection(ctx context.Context, snap *wire.Snapshot) error {
 	}
 	snap.Deploy = &wire.Deploy{Running: snap.Commit, Merged: rec.Merged, Deployed: rec.Deployed, DeployedAt: rec.DeployedAt,
 		Behind: deploy.Behind(snap.Commit, rec), Pending: pending}
-	dw, ok := src.(deployWaiter)
-	if !ok {
-		return nil
-	}
-	w, err := dw.CurrentDeployWait(ctx)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-	case err != nil:
-		return fmt.Errorf("read the deploy wait: %w", err)
-	default:
-		snap.Deploy.Wait = &wire.DeployWait{Reason: w.Attrs[model.AttrReason], Detail: w.Detail, At: w.At}
-	}
-	return nil
+	snap.Deploy.Wait, err = deployWaitOf(ctx, src)
+	return err
 }
 
 // taskSection lists the open tasks and their runs, without the task text, and indexes what they say about the rest.
@@ -409,9 +397,4 @@ func fixLaneOf(f snapFacts, p string) *wire.FixLane {
 		out.BlockedReason = b.Attrs[model.AttrReason]
 	}
 	return out
-}
-
-// deployWaiter is the source read of the wait a self-deploy is in now; a source without it shows no wait.
-type deployWaiter interface {
-	CurrentDeployWait(ctx context.Context) (model.Event, error)
 }
