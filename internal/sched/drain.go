@@ -104,7 +104,7 @@ func (s *Scheduler) drained(ctx context.Context) bool {
 	if s.drainUntil.IsZero() {
 		return false
 	}
-	if len(s.inflight) > 0 || len(s.spawning) > 0 {
+	if len(s.inflight) > 0 || len(s.spawning) > 0 || s.reaper.busy {
 		if s.d.Clock.Now().Before(s.drainUntil) {
 			return false
 		}
@@ -114,8 +114,8 @@ func (s *Scheduler) drained(ctx context.Context) bool {
 	return true
 }
 
-// cutAll cancels every activity and worker start in flight and records each activity as cut; its lease stays for
-// the next start to drop (SCENARIOS RP-18).
+// cutAll cancels every activity, worker start and reaper removal in flight and records each activity as cut; its lease
+// stays for the next start to drop (SCENARIOS RP-18, SW-29).
 func (s *Scheduler) cutAll(ctx context.Context) {
 	for token, a := range s.inflight {
 		l := a.lease
@@ -130,6 +130,10 @@ func (s *Scheduler) cutAll(ctx context.Context) {
 		}
 		a.cancel()
 		delete(s.inflight, token)
+	}
+	if s.reaper.claim != nil {
+		s.d.Log.WarnContext(ctx, ActivityCutLog, "kind", activityReap, "subject", s.reaper.claim.locators)
+		s.reaper.cancel()
 	}
 	for run, cancel := range s.spawning {
 		s.d.Log.WarnContext(ctx, ActivityCutLog, "run_id", run)
