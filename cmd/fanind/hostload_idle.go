@@ -273,6 +273,15 @@ func (k *hostLoads) idlePlaces() map[string]int {
 	return out
 }
 
+// watchedIdle turns the idle watch of k on with the queues of s, when there is one, and is k's idle block for the API.
+func watchedIdle(k *hostLoads, s *sched.Scheduler, checks *hostChecks,
+	health func(string) (model.HostHealth, bool)) func(string) (wire.HostIdle, bool) {
+	if k != nil && s != nil {
+		k.watchIdle(idleDepsOf(s.Queues, k, checks, health))
+	}
+	return hostIdleOf(k)
+}
+
 // hostIdleOf is the keeper's idle block for the API, nil without a keeper.
 func hostIdleOf(k *hostLoads) func(string) (wire.HostIdle, bool) {
 	if k == nil {
