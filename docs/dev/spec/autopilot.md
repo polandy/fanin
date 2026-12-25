@@ -113,7 +113,7 @@ with the option named here, only when the question recommends it.
 | `failed` | a `failed` task whose cause is `worker` or `transient` | `resume` | 1 |
 
 Each answer runs the option's existing owner command with the reason `fanin answered question <id>` and, in the
-same transaction, appends `auto_answered` (attrs `class`, `cause`) and stores one `model.Decision` with
+same transaction, appends `auto_answered` (attrs `class`, `stop_cause`, `option`) and stores one `model.Decision` with
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
 `pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
 Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to the live
@@ -142,12 +142,23 @@ No limit is ever answered with a retry. A limit that is hit ends in exactly one 
 | resumes | `resumes_per_task` | 2 | those of them that started a new run (`resume`, `auto_resumed`) |
 | per class | none, a constant per row | the "Per task" column | `auto_answered` events of the task with that `class` (and `cause` for `worker`) |
 
-Counts are read from the task's events, so a restart keeps them and no counter row can drift (AU-7). A stop past a
-limit is refused with `ErrAutoRefused`: the question stays open, its text gains the limit that was hit
-(`fanin resumed this task 2 times; the next one is yours`), `auto_refused` carries `limit=<key>`, and the note goes
-out at high priority. The scheduler does not offer a refused question again (OA-25), also after a restart, because
-the refusal is derived from the same counts (AU-8, AU-9). The same cause twice in a row on one task is a limit of
-its own (`same_cause`): a resume that led to the same stop is not tried again (AU-10).
+Counts are read from the task's events, so a restart keeps them and no counter row can drift (AU-7); the read asks
+for the three self-help types only ([store](store.md#tables)). An `auto_answered` event carries `class`,
+`stop_cause`, `option` and the question's run; one without them counts only as an answer. `auto_resumed` counts as a
+resume of class `worker` with cause `worker`. The project's `answers_per_task` and `resumes_per_task` in effect are
+read from the [owner settings](#owner-settings) on each offer (`owner.Limits`); `resumes_per_task` refuses only a
+`resume` pick, since a retry gate starts no run.
+
+The per-class constants are: `transient` 2, `budget` 1, `worker` 1 per cause, `undecided` 1, `env` 1, `own_red` 1,
+`gate` 2, `failed` 1, `parked` 1; the other classes have none here. The checks run in this order and the first hit
+names the limit: `same_cause`, `class`, `resumes_per_task`, `answers_per_task`. `same_cause` applies when the pick is
+`resume` and the newest self-help that started a run had the same cause: a resume that led to the same stop is not
+tried again (AU-10).
+
+A stop past a limit is refused with `ErrAutoRefused`: the question stays open, its text gains the limit that was hit
+(`fanin resumed this task 2 times; the next one is yours`), `auto_refused` carries `class`, `question` and
+`limit=<key>`, and one note goes out at high priority (AU-8, AU-9). A question has one `auto_refused` at most, also
+across restarts: fanin reads the task's events before it records one, and an unreadable read answers nothing (OA-25).
 
 ### Per unattended run
 
@@ -239,8 +250,9 @@ A limit is an integer of at least 1: there is no "unlimited". An unreadable sett
 value that does not parse) is an error that names scope and key: the read gives no values and `AutoAnswer` leaves the
 question open until it reads again (fail closed, AU-25); the scheduler holds that project for the retry delay and tries
 again. Scope widening (`scope_auto_widen`) does not read the settings and goes on. No project may be named `global`,
-the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`:
-the stored policy and limits are recorded and shown, and not yet enforced.
+the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`
+whether fanin answers at all. `answers_per_task` and `resumes_per_task` are enforced; the stored policy and the
+per-run limits are recorded and shown, and not yet enforced.
 
 | Command | Effect |
 |---|---|
@@ -272,10 +284,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
 | AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
 | AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
-| AU-7 | Counts come from events: after a restart the next answer sees the same counts |
-| AU-8 | `answers_per_task` hit: refused, question text names the limit, `auto_refused` has `limit=answers_per_task`, one high-priority note |
-| AU-9 | `resumes_per_task` hit: the same, and no run starts |
-| AU-10 | The same cause twice in a row: refused with `limit=same_cause` |
 | AU-11 | `new_tasks_per_run` hit: no task is created, one `limit` question lists what waits, a second trigger opens no second question |
 | AU-12 | `merges_per_run` hit: the green PR stays `gating` with reason `merge limit`, nothing merges, one `limit` question |
 | AU-13 | `continue` queues the waiting tasks or merges the waiting PRs and starts a new unattended run; `pause project` pauses |
