@@ -167,6 +167,9 @@ func (s *Scheduler) verifyEnded(ctx context.Context, p config.Project, run model
 func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run model.Run, pr int, head string,
 	cause error) error {
 	log := s.logFor(p.Name, run.TaskID, run.ID)
+	if !forgeOutage(cause) {
+		delete(s.agentDown, run.TaskID)
+	}
 	if verifyNoResult(cause) {
 		return s.verifyDeferred(ctx, p, run, pr, head, cause)
 	}
@@ -176,7 +179,7 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 	}
 	if forgeOutage(cause) {
 		delete(s.verifyWaits, run.TaskID)
-		return s.verifyOutage(ctx, p, run, cause)
+		return s.verifyOutage(ctx, p, run, head, cause)
 	}
 	if limited, err := s.quotaAgent(ctx, p, run, cause); err != nil || limited {
 		return err
@@ -193,7 +196,6 @@ func (s *Scheduler) verifyFailed(ctx context.Context, p config.Project, run mode
 		f = verifyFails{head: head}
 	}
 	f.n++
-	delete(s.agentDown, run.TaskID)
 	if f.n < VerifyAttempts {
 		log.ErrorContext(ctx, VerifyFailed, "pr", pr, "head", head, "attempt", f.n, "err", cause)
 		s.verifyFails[run.TaskID] = f

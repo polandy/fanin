@@ -45,18 +45,23 @@ func (s *Scheduler) outageWait(p config.Project, down map[model.TaskID]netOutage
 	return now.Add(min(gate.RetryInterval<<(out.fails-1), gate.NetworkBackoffMax, ends.Sub(now))), nil
 }
 
-// agentOutage is outageWait for a review, a verify or the catch-up of run's task; detail is set once the outage is
-// spent and is what the owner is asked.
-func (s *Scheduler) agentOutage(ctx context.Context, p config.Project, run model.Run,
+// agentOutage is outageWait for a review, a verify or the catch-up of head of run's task; detail is set once the
+// outage is spent and is what the owner is asked.
+func (s *Scheduler) agentOutage(ctx context.Context, p config.Project, run model.Run, head string,
 	cause error) (due time.Time, detail string) {
 	since := s.d.Clock.Now()
-	if out, ok := s.agentDown[run.TaskID]; ok {
+	if out, ok := s.agentDown[run.TaskID]; ok && out.head == head {
 		since = out.since
+	} else {
+		delete(s.agentDown, run.TaskID)
 	}
 	due, spent := s.outageWait(p, s.agentDown, run.TaskID, cause)
 	if spent != nil {
 		return due, ForgeOutageDetail + since.UTC().Format(forge.RateLimitClockFormat) + ": " + spent.Error()
 	}
+	out := s.agentDown[run.TaskID]
+	out.head = head
+	s.agentDown[run.TaskID] = out
 	s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, ForgeOutageRetry, "until", due, "err", cause)
 	return due, ""
 }
@@ -72,9 +77,9 @@ func (s *Scheduler) forgetAgentFails(id model.TaskID) {
 
 // reviewOutage ends a review that met a forge outage without counting it: it runs again after the wait, and the
 // owner is asked, without a project hold, once the outage is spent.
-func (s *GateControl) reviewOutage(ctx context.Context, p config.Project, run model.Run, detail string,
+func (s *GateControl) reviewOutage(ctx context.Context, p config.Project, run model.Run, head, detail string,
 	cause error) error {
-	due, spent := s.host.agentOutage(ctx, p, run, cause)
+	due, spent := s.host.agentOutage(ctx, p, run, head, cause)
 	if err := s.reviewEnd(ctx, p, run, model.EventReviewFailed, detail, due, reviewResult{}); err != nil {
 		return err
 	}
@@ -85,23 +90,36 @@ func (s *GateControl) reviewOutage(ctx context.Context, p config.Project, run mo
 }
 
 // verifyOutage is reviewOutage for a verify.
-func (s *Scheduler) verifyOutage(ctx context.Context, p config.Project, run model.Run, cause error) error {
-	due, spent := s.agentOutage(ctx, p, run, cause)
+func (s *Scheduler) verifyOutage(ctx context.Context, p config.Project, run model.Run, head string,
+	cause error) error {
+	due, spent := s.agentOutage(ctx, p, run, head, cause)
 	if spent != "" {
 		return s.askOwnerErr(ctx, p, run, model.StopGate, cause, spent)
 	}
 	return s.armRegate(ctx, p, run.TaskID, due)
 }
 
+// endIdleOutage ends the outage of task id after a successful catch-up with no run of kind behind it.
+func (s *Scheduler) endIdleOutage(ctx context.Context, id model.TaskID, kind model.LeaseKind) error {
+	running, err := s.hasLease(ctx, id, kind)
+	if err == nil && !running {
+		delete(s.agentDown, id)
+	}
+	return err
+}
+
 // catchUpFailed waits out a forge outage of the catch-up before a review or verify, and asks the owner otherwise.
-func (s *Scheduler) catchUpFailed(ctx context.Context, p config.Project, run model.Run, ref string, err error) error {
+func (s *Scheduler) catchUpFailed(ctx context.Context, p config.Project, run model.Run, ref, head string,
+	err error) error {
 	detail := HygieneFailedDetail + ref + ": " + err.Error()
 	if forgeOutage(err) {
-		due, spent := s.agentOutage(ctx, p, run, err)
+		due, spent := s.agentOutage(ctx, p, run, head, err)
 		if spent == "" {
 			return s.armRegate(ctx, p, run.TaskID, due)
 		}
 		detail = spent
+	} else {
+		delete(s.agentDown, run.TaskID)
 	}
 	return s.askOwnerErr(ctx, p, run, model.StopGate, err, detail)
 }

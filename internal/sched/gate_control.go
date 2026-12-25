@@ -47,7 +47,8 @@ type gateHost interface {
 	acceptedReview(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (done bool, err error)
 	activeCIHold(ctx context.Context, project string, task model.TaskID) (model.Hold, bool, error)
-	agentOutage(ctx context.Context, p config.Project, run model.Run, cause error) (due time.Time, detail string)
+	agentOutage(ctx context.Context, p config.Project, run model.Run, head string,
+		cause error) (due time.Time, detail string)
 	agentOutages() map[model.TaskID]netOutage
 	adoptHead(ctx context.Context, p config.Project, run model.Run, task model.Task, head string) error
 	alsoReview(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result) string
