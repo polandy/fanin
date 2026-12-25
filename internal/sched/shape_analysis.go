@@ -310,10 +310,19 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		s.logFor(p.Name, run.TaskID, run.ID).WarnContext(ctx, "sched: PR files unreadable; counted as code",
 			"pr", ref, "err", filesErr)
 	}
-	s.bindReady(run.TaskID, step.Result.Head)
+	head := step.Result.Head
+	if !s.standingGo(run.TaskID, head) {
+		if err := s.endGo(ctx, p, run, head, approvalEnded); err != nil {
+			return err
+		}
+		delete(s.goAgain, run.TaskID)
+	}
 	v := greenVerdict(target, step.Result)
 	v.Summary = step.Result.String() + "; " + note
-	return s.askCurrent(ctx, p, run, pr, step.Result.Head, func(ctx context.Context) error { return s.ready(ctx, p, run, v) })
+	return s.askCurrent(ctx, p, run, pr, head, func(ctx context.Context) error {
+		s.bindAsked(run.TaskID, head)
+		return s.ready(ctx, p, run, v)
+	})
 }
 
 // verdict records v, stamped now, as the task's gate verdict; the task stays gating (SCENARIOS UI-11).
