@@ -210,6 +210,8 @@ type harness struct {
 	posting atomic.Int64
 	// handed, when set before start, runs on the loop right after it handed a wait over, with that wait's number.
 	handed func(wait int64)
+	// woken, when set, runs on the driver right after settle posted a wake.
+	woken func()
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -474,7 +476,9 @@ func (h *harness) step() (parked bool) {
 	var p *pokeWake
 	for {
 		if p == nil {
-			p = h.wake()
+			if p = h.wake(); p != nil && h.woken != nil {
+				h.woken()
+			}
 		}
 		var spin chan struct{}
 		if p == nil {
@@ -519,6 +523,10 @@ type pokeWake struct {
 
 // wake posts a wake to the loop unless one is pending or counted work, a fed event or a reap request is on its way.
 func (h *harness) wake() *pokeWake {
+	h.t.Helper()
+	if n := h.rt.inFlight.Load(); n < 0 {
+		h.t.Fatalf("runtime events in flight = %d: an event was fed without feedEvent, so settle could never wake the loop", n)
+	}
 	h.pokeMu.Lock()
 	defer h.pokeMu.Unlock()
 	if h.poke != nil || h.s.background.Load() != 0 || h.posting.Load() != 0 || h.rt.inFlight.Load() != 0 || len(h.reap.C()) != 0 ||

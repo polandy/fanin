@@ -115,6 +115,22 @@ func TestLoopWake(t *testing.T) {
 		}
 		<-settled
 	})
+	// The wake settle posted is withdrawn at a wait another reader took: settle must post a fresh one, not wait on it.
+	t.Run("WD-8_settle_wakes_again_when_its_wake_is_withdrawn_at_a_wait_it_did_not_take", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		h.start()
+		h.quiet()
+		var wakes int
+		h.woken = func() {
+			if wakes++; wakes == 1 {
+				<-h.waiting // another reader takes the wait the first wake stepped to
+			}
+		}
+		h.settle()
+		if wakes != 2 {
+			t.Errorf("wakes settle posted = %d, want a second one after its first was withdrawn at a wait it did not take", wakes)
+		}
+	})
 	t.Run("WD-8_settle_wakes_a_parked_loop_that_owes_no_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()
