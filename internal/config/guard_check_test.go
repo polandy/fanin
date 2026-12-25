@@ -33,7 +33,7 @@ func TestGuardCheckQL48(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			if d := cmp.Diff(off, mustProject(t, cfg, "alpha").Gate.GuardCheck); d != "" {
+			if d := cmp.Diff(off, mustProject(t, cfg, "alpha").Gate.GuardCheck.Effective()); d != "" {
 				t.Errorf("%s (-want +got):\n%s", name, d)
 			}
 		}
@@ -60,7 +60,7 @@ func TestGuardCheckQL48(t *testing.T) {
 					t.Errorf("%s: effective config lacks %q:\n%s", mode, want, out.String())
 				}
 			}
-			if got := mustProject(t, cfg, "alpha").Gate.GuardCheck.Mode; got != mode {
+			if got := mustProject(t, cfg, "alpha").Gate.GuardCheck.Effective().Mode; got != mode {
 				t.Errorf("Mode = %q, want %q", got, mode)
 			}
 		}

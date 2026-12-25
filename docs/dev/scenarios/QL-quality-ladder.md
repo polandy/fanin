@@ -325,3 +325,17 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
   runs the check through `scripts/source-rules.txt` (QL-45).
 - Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
+
+**QL-48**
+- Given: a project's `gate.guard_check` block with `mode`, `model` and `timeout`. Nothing reads it yet.
+- Then: a project without the block, or with an empty one, has mode `off`, model `opus` and timeout `15m`; the modes
+  `off`, `shadow` and `on` load; `config effective` prints a set block with model and timeout; a changed mode is a live
+  change. `quality.guard_paths` counts as something to check, like `gate.owner_paths_file`.
+- Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
+
+**QL-49**
+- Given: a `gate.guard_check` block that cannot be used.
+- Then: an unknown mode or key, an empty model, a bad timeout, the block under `defaults` of `fanin.yaml`, and mode
+  `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` fail the load with the file and
+  the key. The schema has no `default` for the block or its keys, so a schema change cannot turn the check on.
+- Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
