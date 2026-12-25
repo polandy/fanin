@@ -124,6 +124,12 @@ func TestGuardCheckQL49(t *testing.T) {
 			t.Errorf("Load with another gate default = %v, want nil", err)
 		}
 	})
+	t.Run("QL-49 the block under defaults fails the load with no project file", func(t *testing.T) {
+		_, err := Load(writeTree(t, map[string]string{fileFanin: faninYAML + "  gate:\n    guard_check: {mode: on}\n"}))
+		if !errors.Is(err, ErrGuardCheck) {
+			t.Errorf("Load = %v, want ErrGuardCheck", err)
+		}
+	})
 	t.Run("QL-49 mode on without a list and without guard paths fails the load", func(t *testing.T) {
 		for _, mode := range []GuardMode{GuardModeShadow, GuardModeOn} {
 			alpha := alphaYAML + qualityMirrorYAML + "gate:\n  guard_check: {mode: " + string(mode) + "}\n"
