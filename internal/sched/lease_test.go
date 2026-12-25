@@ -394,6 +394,27 @@ func TestLeaseFaults(t *testing.T) {
 		}
 	})
 
+	t.Run("WD-9_a_pre-go_result_after_its_lease_ended_gives_no_verdict", func(t *testing.T) {
+		fr := &preGoRunner{out: preGoOut, in: make(chan struct{}, 1), block: make(chan struct{})}
+		r := preGoRig(t, fr)
+		r.start()
+		r.report(r.startPR("a1", ""), donePR)
+		r.await(fr.in)
+		// Ended in the store alone, so the activity is not cancelled and its result always reaches the loop.
+		for _, l := range r.leases() {
+			if ended, err := r.st.EndLease(t.Context(), l); err != nil || !ended {
+				t.Fatalf("EndLease of %s = %v, %v; want true", l.Kind, ended, err)
+			}
+		}
+		close(fr.block)
+		r.until(r.logged(LeaseStaleLog))
+		r.noBackground()
+		if v := r.events("a1", model.EventGateVerdict); len(v) != 0 {
+			t.Errorf("verdicts = %q, want the late check result dropped", v)
+		}
+		r.noMerge()
+	})
+
 	t.Run("WD-9_an_expired_lease_this_process_never_took_is_ended_alone", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.start()

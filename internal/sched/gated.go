@@ -42,11 +42,12 @@ func (s *GateControl) awaitGo(ctx context.Context, p config.Project, run model.R
 		delete(s.host.goAgains(), run.TaskID)
 	}
 	v.State, v.Head, v.Summary = model.VerdictGreen, res.Head, why
-	s.host.bindReady(run.TaskID, res.Head)
 	if stands {
+		s.host.bindReady(run.TaskID, res.Head)
 		return s.host.ready(ctx, p, run, v)
 	}
 	return s.host.askCurrent(ctx, p, run, v.PR, res.Head, func(ctx context.Context) error {
+		s.host.bindAsked(run.TaskID, res.Head)
 		if err := s.host.ready(ctx, p, run, v); err != nil {
 			return err
 		}

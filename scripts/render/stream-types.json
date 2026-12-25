@@ -121,6 +121,7 @@
     "salvage_ended",
     "go_carried",
     "go_ended",
+    "green_discarded",
     "owner_note"
   ],
   "heartbeat_event": "heartbeat",
@@ -245,6 +246,7 @@
     "salvage_ended",
     "go_carried",
     "go_ended",
+    "green_discarded",
     "owner_note"
   ]
 }

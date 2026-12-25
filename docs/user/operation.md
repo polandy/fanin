@@ -579,7 +579,12 @@ scheduler's rules are in the model and sched specs of the fanin repository.
   cause `owner`), a PR that changes a path the repo's `gate.owner_paths_file` lists, or that list itself (RED,
   cause `owner`; a missing list holds every PR), and every PR of a project with `merge.policy: go`. A Gitea project without `quality.mirror`
   keeps its old rule: docs-only merges, code changes or no CI wait for your go. The gate and sched specs have the
-  details.
+  details. Green PRs of a project merge one at a time, in the order they first turned green. Only the first in line is
+  updated with the base branch, and it keeps its turn while CI and the review run on the new head; the others wait with
+  their green result ("Waits for merge turn"). The turn passes on when the first PR turns red, conflicts, is closed, is
+  stopped by a hold that does not stop a waiting PR, or takes over an hour while another PR waits. A PR that waits for your go is not in line.
+  When a waiting PR gets a new head, or the project's config changes, your go for it ends: the gate decides anew, and the PR
+  merges only if it needs no go or you give it again.
 - `post_merge`: the PR is merged and the project's post-merge hook runs. A failed hook leaves a `merge` hold
   and the task still ends `done`.
 - `done`: finished. This is terminal. A PR you merge yourself, outside fanind, also ends `done` with
@@ -1423,6 +1428,7 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   `fanin_reconcile_loops_total{reason}` (a repair that failed three times went to the owner; restarts at 0 with the daemon),
   `fanin_merge_retries_total{reason}` (a pre-go check or merge retried after an expired lease or a store error;
   restarts at 0 with the daemon),
+  `fanin_green_discarded_total` (green results thrown away because the same PR in line was updated with the base again; expected 0),
   `fanin_tasks_without_driver` (open tasks the last reconcile pass found without a driver; one left so for two passes is flagged `undriven`), `fanin_nudges_avoided_total`, `fanin_reconcile_deferrals_total` (passes that waited for unread store events; both restart at 0 with the daemon) and
   `fanin_oldest_gate_episode_seconds`, `fanin_task_state_age_seconds{project,state}` (age of the oldest open task in a state; the web UI shows each task's age and marks it `over` past `worker_max_wall` or `review_timeout`), `fanin_stalled_projects`, `fanin_stall_alarms_total` and `fanin_state_budget_exceeded_total{phase}` (tasks past a `budgets.state` limit);
   `fanin_review_findings_total{project,rule,layer}` counts the findings of posted reviews: the review comment
@@ -1628,6 +1634,10 @@ the files and the next pass removes it. Any other failure is logged as a warning
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
 
+On a [remote worker host](install.md#remote-worker-hosts) the same rules hold. While the host is not `up`, nothing there
+is removed or reported; the resource shows `unreachable` in `fanin sweep` and goes in the first pass after the host is
+back.
+
 The same pass deletes `wip/<task>` branches on the forge: those of a `done`, `canceled`, superseded or finally
 `failed` task (no automatic resume pending) with no live run and no open PR, including branches left from earlier
 versions. This also removes the work fanind saved for a task you cancel without a replacement. To keep it, name a replacement
@@ -1638,7 +1648,7 @@ not know stay. The feed shows one `wip_branch_deleted` event per branch; a faile
 event and is retried each pass.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
-uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
+uncommitted files, `unreachable` for a worker host that is not `up`); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
 --now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of
 waiting for the next minute. A worktree that existed before the resource table has no row and stays; list it with
 `worktrees`.

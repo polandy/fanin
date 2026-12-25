@@ -58,7 +58,12 @@ const (
 	dirModeArg   = "umask 077; mkdir -p -- \"$1\""
 	untarArg     = "mkdir -p -- \"$1\" && tar -xf - -C \"$1\""
 	shellName    = "sh"
+	// testFailed is the exit code of test(1) for a condition that does not hold.
+	testFailed = 1
 )
+
+// ErrRunDirPath is a remote run directory that is no direct child of <workdir>/runs; nothing is deleted (RH-26).
+var ErrRunDirPath = errors.New("sched: refused run directory path")
 
 // deniedRemote are the extra rules of a remote run: the host cannot push; fanind delivers (RH-21).
 var deniedRemote = []string{"Bash(git push *)", "Bash(gh *)", "Bash(git remote *)"}
@@ -112,6 +117,43 @@ func (f Files) target(ctx context.Context, p config.Project, run model.Run) (run
 	}
 	return runTarget{dir: dir, cmd: remote.FaninPath, url: loopbackHost + strconv.Itoa(remote.TunnelPort),
 		deny: append(slices.Clone(deniedClaude), deniedRemote...), remote: remote}, nil
+}
+
+// remoteRunDir is the directory of run below workdir on host. A workdir that is not absolute and a run ID that is not
+// one plain name are ErrRunDirPath, so no removal can leave <workdir>/runs/.
+func remoteRunDir(host, workdir string, run model.RunID) (string, error) {
+	runs := path.Join(workdir, RemoteRunsDir)
+	dir := path.Join(runs, string(run))
+	if !path.IsAbs(workdir) || path.Dir(dir) != runs || dir != runs+"/"+string(run) {
+		return "", fmt.Errorf("%w: run %q below workdir %q of host %s; fix workdir in hosts.yaml or delete the directory by hand",
+			ErrRunDirPath, run, workdir, host)
+	}
+	return dir, nil
+}
+
+// RemoveRemoteRunDir deletes the run directory of run on p's host and checks that it is gone; its path is built from
+// the host's workdir and the run ID alone.
+func (f Files) RemoveRemoteRunDir(ctx context.Context, p config.Project, run model.RunID) error {
+	remote, err := f.remoteOf(p)
+	if err != nil {
+		return err
+	}
+	dir, err := remoteRunDir(p.Host, remote.Workdir, run)
+	if err != nil {
+		return err
+	}
+	if _, err := remote.FS.Run(ctx, runtime.Cmd{Argv: []string{"rm", "-rf", "--", dir}, Timeout: runtime.ToolTimeout}); err != nil {
+		return fmt.Errorf("sched: remove the run directory %s on host %s: %w", dir, p.Host, err)
+	}
+	_, err = remote.FS.Run(ctx, runtime.Cmd{Argv: []string{"test", "!", "-e", dir}, Timeout: runtime.ToolTimeout})
+	var exit *runtime.ExitError
+	if errors.As(err, &exit) && exit.Code == testFailed {
+		return fmt.Errorf("sched: the run directory %s on host %s is still there after the delete; delete it by hand", dir, p.Host)
+	}
+	if err != nil {
+		return fmt.Errorf("sched: check that the run directory %s on host %s is gone: %w", dir, p.Host, err)
+	}
+	return nil
 }
 
 // put writes the JSON of v as name into the run directory: on the host for a remote run, whose MCP config also gets a

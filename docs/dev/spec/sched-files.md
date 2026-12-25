@@ -11,6 +11,8 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `merge_after.go` | Records a merge, lifts its ci hold and runs the hook | - |
 | `merge_ci.go` | Judges the checks on a base head and finds active ci holds | `merge_ci_test.go` |
+| `merge_decided.go` | Decides a merge anew when the head or the project config changed | `merge_decided_test.go` |
+| `merge_held.go` | Held merges: passes the turn past a hold and starts them again after the lift | `merge_queue_test.go` |
 | `merge_policy.go` | Applies the go merge policy and binds a go to its head | `merge_policy_test.go` |
 | `merge_queue.go` | MergeQueue: serial merge, the owner's go and the CI hold | `merge_queue_test.go` |
 | `merge_regate.go` | Reads the gate again under the merge lock before merging | `merge_queue_test.go` |
@@ -325,7 +327,7 @@ group of the file it was split from, else of the code it serves; a removed file 
 | --- | --- | --- |
 | `cancel.go` | Drops loop state and closes panes of cancelled or resumed tasks | `cancel_test.go` |
 | `reap.go` | Closes live workers of ended runs and tasks | `reap_test.go` |
-| `reaper.go` | Registers run resources and removes them through the worktree maker | `reaper_test.go` |
+| `reaper.go` | Registers run resources and removes them through the worktree maker, on the host each is on | `reaper_test.go`, `reaper_remote_test.go` |
 | `remover.go` | Removes one registered resource outside the reaper's pass | `remover_test.go` |
 | `run_temp.go` | Creates, lists and removes the temp directories of runs | `run_temp_test.go` |
 | `sweep_trees.go` | Removes worktree directories of done or canceled tasks | `sweep_trees_test.go` |
