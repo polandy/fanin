@@ -12,11 +12,13 @@ import (
 )
 
 const (
-	moveSHA   = "1111111111111111"
-	mergeBase = "feedfacefeedface"
-	yFile     = "internal/x/y.go"
-	zFile     = "internal/x/z.go"
-	movedTest = "internal/x/y_test.go"
+	moveSHA      = "1111111111111111"
+	mergeBase    = "feedfacefeedface"
+	yFile        = "internal/x/y.go"
+	zFile        = "internal/x/z.go"
+	movedTest    = "internal/x/y_test.go"
+	reasonMove   = "pure move"
+	reasonConfig = "config only"
 )
 
 var (
@@ -250,6 +252,20 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{"scripts/a.sh"},
 			[]read{{showArgv(moveSHA, "scripts/a.sh"), diffOf("+x")}}, pureMove, diffReads(diff)...)
 		wantBrokenFact(t, facts, err, "says pure move, but scripts/a.sh changes")
+	})
+	quoted := "diff --git \"a/internal/x/\\tx.go\" \"b/internal/x/\\tx.go\"\nindex 1..2 100644\n" +
+		"--- \"a/internal/x/\\tx.go\"\n+++ \"b/internal/x/\\tx.go\"\n@@ -1 +1 @@\n-a\n+b\n"
+	for _, tt := range []struct{ name, reason string }{{"pure_move", reasonMove}, {"config_only", reasonConfig}} {
+		t.Run("OC-75_a_quoted_path_is_no_"+tt.name, func(t *testing.T) {
+			facts, err := exemptFacts(t, newForge(nil), []string{"deploy/fanin.json"}, nil,
+				trailerOf("Test-First: none ("+tt.reason+")"), diffReads(quoted)...)
+			wantBrokenFact(t, facts, err, "says "+tt.reason+", but a file with a quoted path changes")
+		})
+	}
+	t.Run("OC-75_a_go_file_that_does_not_parse_keeps_its_package_line", func(t *testing.T) {
+		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+			diffReads(moveDiff(movedA, yAfter), xBlob, blob(headSHA, yFile, "package x\nimport (\n"))...)
+		wantBrokenFact(t, facts, err, `internal/x/y.go adds a line that was not removed: "package x"`)
 	})
 	t.Run("OC-75_a_config_only_PR_with_a_test_file_is_not_exempt", func(t *testing.T) {
 		diff := fileDiff("deploy/fanin.json", "deploy/fanin.json", nil, []string{"{}"}) +
