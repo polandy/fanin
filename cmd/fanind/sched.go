@@ -188,7 +188,7 @@ func schedDepsForges(live config.Source, st *store.Store, notifier notify.Notifi
 		BaseFeed:    feed,
 		RemoteHosts: wiredHosts(remotes)}
 	if d.loads != nil {
-		sd.HostPlatform = d.loads.Platform
+		sd.HostPlatform, d.loads.d.Notify = d.loads.Platform, notifier
 	}
 	if d.checks != nil {
 		sd.HostCheck, sd.HostChanged = d.checks.Result, d.checks.changed

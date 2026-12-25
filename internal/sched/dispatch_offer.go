@@ -8,6 +8,43 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
+// dispatch fills the free slots of every project a failed step does not hold, then checks its waits-for invariants
+// (SCENARIOS FP-12, FX-5, FX-6).
+func (s *Admission) dispatch(ctx context.Context) error {
+	if _, limited := s.host.quotaUntil(); !limited {
+		var err error
+		if s.d.loadHolds() {
+			err = s.dispatchByOffer(ctx, s.host.projectList())
+		} else {
+			for _, p := range s.host.projectList() {
+				if _, err = s.fillOne(ctx, p); err != nil {
+					break
+				}
+			}
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return s.host.checkLiveness(ctx)
+}
+
+// fillOne fills p unless a failed step holds it; a failure holds p and is an error only when ctx ended. It reports
+// whether fill started a ready task.
+func (s *Admission) fillOne(ctx context.Context, p config.Project) (bool, error) {
+	if s.host.errHeld(p.Name) {
+		return false, nil
+	}
+	before := s.turn.started
+	if err := s.fillChecked(ctx, p); err != nil {
+		if ctx.Err() != nil {
+			return false, err
+		}
+		s.host.holdProject(ctx, p.Name, s.logFor(p.Name, "", ""), err)
+	}
+	return s.turn.started > before, nil
+}
+
 // dispatchByOffer is dispatch while the load can hold a start (docs/dev/spec/placement.md, Order of the waiters): one
 // start at a time goes to the project whose offer comes first, the fix lane, then rank top, then rank normal, each by
 // longest waiting. A project that starts nothing is not asked again in this pass, so a normal project takes the slot
