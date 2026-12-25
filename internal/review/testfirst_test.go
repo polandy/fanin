@@ -27,6 +27,9 @@ func TestTestFirstVF63(t *testing.T) {
 		t.Run("VF-63_"+tt.name, func(t *testing.T) {
 			rr := testutil.NewRecordingRunner(t)
 			rr.Expect(logArgv, tt.log)
+			if !tt.pass {
+				rr.Expect(trailerArgv, testutil.Reply{}) // a broken order reads its Test-First trailer (OC-74)
+			}
 			got, err := review.TestFirst(context.Background(), rr, repoDir, baseBranch, headSHA)
 			if err != nil {
 				t.Fatalf("TestFirst: %v", err)
@@ -41,6 +44,9 @@ func TestTestFirstVF63(t *testing.T) {
 			rr = testutil.NewRecordingRunner(t)
 			rr.Expect(fetchArgv, testutil.Reply{})
 			rr.Expect(logArgv, tt.log)
+			if !tt.pass {
+				rr.Expect(trailerArgv, testutil.Reply{}) // a broken order reads its Test-First trailer (OC-74)
+			}
 			_, facts, err := newSetup(rr, newForge(nil)).reviewer().Facts(context.Background(), request())
 			if err != nil {
 				t.Fatalf("Facts: %v", err)

@@ -279,6 +279,9 @@ func (s *GateControl) gatedRed(ctx context.Context, p config.Project, run model.
 	res gate.Result, files []string, filesErr error) error {
 	v.Red = res.Failed
 	if res.Cause == gate.CauseCI {
+		if err := s.host.logRead(run.TaskID, v.PR); err != nil {
+			return err
+		}
 		v.Description = s.host.gatedText(run.TaskID)
 	}
 	res.RedKey = s.host.redKey(ctx, p, run, v.PR, res)

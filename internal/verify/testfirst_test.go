@@ -29,6 +29,7 @@ const (
 
 var (
 	tfLog       = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--diff-merges=off", "--name-only", "--format=\x1e%H", "origin/main.." + HeadRef}
+	tfTrailers  = []string{gitProgram, "-C", testTree, "log", "--reverse", "--first-parent", "--no-merges", "--format=\x1e%H%n%B", "origin/main.." + HeadRef}
 	tfBranchArg = []string{gitProgram, "-C", testTree, gitRevParse, "--abbrev-ref", HeadRef}
 	tfPushedArg = []string{gitProgram, "-C", testTree, gitRevParse, "--verify", "--quiet", "origin/" + tfBranch}
 )
@@ -62,6 +63,7 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 	t.Run("VF-63_source_and_test_in_one_commit_fails_before_any_step", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(tfLog, tfCommits([]string{tfSource, tfTest}))
+		r.Expect(tfTrailers, testutil.Reply{})
 		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
 		r.Expect(tfPushedArg, testutil.Reply{ExitCode: 1})
 		runs := tfRuns()
@@ -81,8 +83,8 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 			}
 		}
 		r.Done()
-		if n := len(r.Calls()); n != 3 {
-			t.Errorf("%d commands ran, want the three git reads and no step", n)
+		if n := len(r.Calls()); n != 4 {
+			t.Errorf("%d commands ran, want the four git reads and no step", n)
 		}
 	})
 	t.Run("VF-63_test_before_source_passes_and_the_steps_run", func(t *testing.T) {
@@ -110,6 +112,7 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 	t.Run("VF-63_a_broken_order_on_a_pushed_branch_passes_with_a_warning", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(tfLog, tfCommits([]string{tfSource}))
+		r.Expect(tfTrailers, testutil.Reply{})
 		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
 		r.Expect(tfPushedArg, testutil.Reply{Stdout: "abc\n"})
 		r.Expect(sh("make lint"), testutil.Reply{})
@@ -165,6 +168,7 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 	t.Run("VF-63_WithTestFirst_adds_the_check_to_a_service_without_it", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(tfLog, tfCommits([]string{tfSource, tfTest}))
+		r.Expect(tfTrailers, testutil.Reply{})
 		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
 		r.Expect(tfPushedArg, testutil.Reply{ExitCode: 1})
 		s := tfService(t, r, tfRuns(), &bytes.Buffer{}, lint)
@@ -178,6 +182,7 @@ func TestVerifyTestFirstVF63(t *testing.T) {
 	t.Run("VF-63_a_project_without_steps_is_checked_then_not_configured", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
 		r.Expect(tfLog, tfCommits([]string{tfSource, tfTest}))
+		r.Expect(tfTrailers, testutil.Reply{})
 		r.Expect(tfBranchArg, testutil.Reply{Stdout: tfBranch + "\n"})
 		r.Expect(tfPushedArg, testutil.Reply{ExitCode: 1})
 		got, err := tfService(t, r, tfRuns(), &bytes.Buffer{}).Run(ctx, "r1", testToken)

@@ -592,6 +592,31 @@ fanin never merges a head that lacks the current base: it updates the branch and
 newer review), and a PR adding a series number (`clash_series`) the base took since the branch point is RED `series`
 before CI: "renumber X after merging main".
 
+## The failed log of a red (SCENARIOS GH-114)
+
+The scheduler reads the failed CI log of a final CI red once per verdict, in the background job that read the gate
+(`finalReads`) or re-gated under the merge lock (`withRedLog`, after the lock is released), before the verdict is
+posted to the loop. The digest is kept per task in `ciLogs` until the next final verdict, a failed read as
+`digest.Unreadable`, and is not read again in between:
+
+- On the loop `ciDigest` only looks the digest up. A gate red whose digest is missing fails the step with
+  `ErrLogNotRead`, never a verdict without it, and the reconciler reads the gate again.
+- Off the loop `readCIDigest` (fix nudge, handover, flaky triage) uses the kept digest and reads the log only when there
+  is none, as for a red with a conflict as its first cause, or after a restart.
+- After a restart the digest is gone. The question of a second `done_pr` on the red head then waits for a background
+  read (`withCIDigest`), and a resumed task stays queued until the read is back (`continuation`).
+- A red an earlier run already got on that head (GH-32) also needs the base: `readGateLogs` reads the base checks and,
+  when the base is red on the same checks, its failed log, so `repeatRed` and `setCIHold` read nothing.
+- A gate read may end while a triage or a main check of the red before it still runs. When its verdict renewed the
+  record and no digest is there yet, the late answer is dropped and the gate is read again (`overtaken`).
+- The main check of the failing tests (`MainTests.TestsOnMain`) takes all tests of the digest in one call, and its
+  answer is kept with the digest.
+
+While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
+and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
+turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
+newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
+
 ## A red head stays red (SCENARIOS GH-83)
 
 A red build is never flaky and never merges on a rerun. Once a gate read recorded a CI red on head H (a red
