@@ -114,7 +114,7 @@ func TestQL16OwnerPathsWithALoosening(t *testing.T) {
 		ff := answer(openPR())
 		ff.files = []string{gateGo, guardFile}
 		return &ownerPatchForge{fileForge: &fileForge{fakeForge: ff, contents: listing(fullList)},
-			patches: onePatch(guardFile, "-max: 10\n+max: 12\n")}
+			patches: onePatch(guardFile, baselineUp)}
 	}
 	t.Run("MG-43_both_are_named", func(t *testing.T) {
 		got, err := gate.Read(context.Background(), newForge(), tg)

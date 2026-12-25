@@ -24,6 +24,7 @@ import (
 
 const (
 	gitProgram     = "git"
+	gitDiff        = "diff"
 	killProgram    = "kill"
 	killSignal     = "-TERM"
 	remote         = "origin"

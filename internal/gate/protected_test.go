@@ -12,13 +12,21 @@ import (
 )
 
 const (
-	verifyScript = "scripts/verify.sh"
-	lintConfig   = ".golangci.yml"
-	agentConfig  = ".claude/settings.json"
-	secretFile   = "secrets/prod.yaml"
-	featureMap   = ".claude/skills/verify-widget/features/login.md"
-	neutralEdit  = "-# old note\n+# new note\n"
-	protected    = "changes protected files: "
+	verifyScript    = "scripts/verify.sh"
+	lintConfig      = ".golangci.yml"
+	agentConfig     = ".claude/settings.json"
+	secretFile      = "secrets/prod.yaml"
+	featureMap      = ".claude/skills/verify-widget/features/login.md"
+	neutralEdit     = "-# old note\n+# new note\n"
+	giteaFlow       = ".gitea/workflows/ci.yml"
+	exceptionReason = "exception added: go vet ./... || true"
+	forgejoFlow     = ".forgejo/workflows/ci.yml"
+	checkScript     = "scripts/check-x.sh"
+	tightKind       = "tightening"
+	baselineUp      = "-max: 10\n+max: 12\n"
+	stepRemoved     = "-\tgo vet ./...\n"
+	exceptionAdded  = "+go vet ./... || true\n"
+	protected       = "changes protected files: "
 )
 
 // see SCENARIOS QL-57
@@ -29,9 +37,9 @@ func TestQL57OwnerFilesNeedGo(t *testing.T) {
 		target gate.Target
 	}{forgeGH: {openPR(), githubTarget()}, forgeGT: {giteaPR, giteaTarget()}}
 	for name, fg := range forges {
-		for _, file := range []string{workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", secretFile} {
+		for _, file := range []string{workflow, giteaFlow, forgejoFlow, secretFile} {
 			for kind, body := range map[string]string{"loosening": "-      - run: make test\n",
-				"neutral": neutralEdit, "tightening": "+      - run: make vuln\n"} {
+				"neutral": neutralEdit, tightKind: "+      - run: make vuln\n"} {
 				t.Run("QL-57 a "+kind+" change without any project setting is RED/"+name+"/"+file, func(t *testing.T) {
 					got := readClear(t, clearForge(fg.pr, "", change{file, body}), fg.target)
 					wantResult(t, redAt(gate.CauseOwner, protected+file, gate.ProtectedNeedGo), got)
@@ -72,11 +80,11 @@ func TestQL57OwnerFilesNeedGo(t *testing.T) {
 // see SCENARIOS QL-58
 func TestQL58LooseningNeedsGo(t *testing.T) {
 	tests := map[string]struct{ loose, reason string }{
-		makefile:              {"-\tgo vet ./...\n", "check step removed: go vet ./..."},
-		lintConfig:            {"-max: 10\n+max: 12\n", "baseline up: max: 12"},
-		verifyScript:          {"+go vet ./... || true\n", "exception added: go vet ./... || true"},
-		"scripts/ci-lint.sh":  {"+go vet ./... || true\n", "exception added: go vet ./... || true"},
-		"scripts/check-x.sh":  {"+go vet ./... || true\n", "exception added: go vet ./... || true"},
+		makefile:              {stepRemoved, "check step removed: go vet ./..."},
+		lintConfig:            {baselineUp, "baseline up: max: 12"},
+		verifyScript:          {exceptionAdded, exceptionReason},
+		"scripts/ci-lint.sh":  {exceptionAdded, exceptionReason},
+		checkScript:           {exceptionAdded, exceptionReason},
 		".claude/hooks/x.yml": {"+enabled: false\n", "rule disabled: enabled: false"},
 	}
 	for file, tc := range tests {
@@ -91,7 +99,7 @@ func TestQL58LooseningNeedsGo(t *testing.T) {
 			got := readClear(t, clearForge(openPR(), "", change{file, tc.loose}), tg)
 			wantResult(t, redAt(gate.CauseOwner, guarded+tc.reason, gate.GuardNeedsGo), got)
 		})
-		for kind, body := range map[string]string{"neutral": neutralEdit, "tightening": tightening} {
+		for kind, body := range map[string]string{"neutral": neutralEdit, tightKind: tightening} {
 			t.Run("QL-58 a "+kind+" change stays green/"+file, func(t *testing.T) {
 				if got := readClear(t, clearForge(openPR(), "", change{file, body}), githubTarget()); !got.Verdict.IsGreen() {
 					t.Errorf("Read = %+v; want green", got)

@@ -10,7 +10,10 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-var hintDiff = []string{"git", "-c", "core.quotePath=false", "diff", "-M", "origin/main...HEAD"}
+// baseRange is the diff range of the fake branch.
+const baseRange = "origin/main...HEAD"
+
+var hintDiff = []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M", baseRange}
 
 const (
 	hintMakefile = "diff --git a/Makefile b/Makefile\nindex 1..2 100644\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n" +
@@ -46,7 +49,7 @@ func TestOwnerHintGD16(t *testing.T) {
 		}
 	})
 	t.Run("GD-16_an_unreadable_diff_is_said_not_silent", func(t *testing.T) {
-		for name, reply := range map[string]testutil.Reply{"git": {Err: errors.New("no origin/main")}, "diff": {Stdout: "junk"}} {
+		for name, reply := range map[string]testutil.Reply{gitProgram: {Err: errors.New("no origin/main")}, gitDiff: {Stdout: "junk"}} {
 			if got := hint(t, scopedRuns(), reply); !strings.Contains(got, "cannot tell") {
 				t.Errorf("%s: hint = %q, want it to say so", name, got)
 			}

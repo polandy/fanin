@@ -10,6 +10,8 @@ import (
 	"github.com/polandy/fanin/internal/loosen"
 )
 
+const skillFile = ".claude/skills/x/SKILL.md"
+
 // patch builds a unified-diff body from lines that already carry their +, - or space prefix.
 const (
 	makefile = "Makefile"
@@ -105,9 +107,9 @@ func TestQL58NoComment(t *testing.T) {
 		"a_changed_interpreter":            {"scripts/verify.sh", "+#!/bin/true"},
 		"a_command_that_looks_like_a_//":   {"scripts/verify.sh", "+//bin/true"},
 		"a_//_line_of_a_makefile":          {makefile, "+//bin/true"},
-		"a_heading_of_an_instruction":      {".claude/skills/x/SKILL.md", "+# Never run the tests"},
-		"a_removed_rule_that_names_skip":   {".claude/skills/x/SKILL.md", "-Never skip the review."},
-		"a_list_item_that_looks_as_a_step": {".claude/skills/x/SKILL.md", "+- name: done without tests"},
+		"a_heading_of_an_instruction":      {skillFile, "+# Never run the tests"},
+		"a_removed_rule_that_names_skip":   {skillFile, "-Never skip the review."},
+		"a_list_item_that_looks_as_a_step": {skillFile, "+- name: done without tests"},
 	} {
 		t.Run("QL-58_"+name+"_is_ambiguous", func(t *testing.T) {
 			got := loosen.Diff(tc.file, patch(tc.line))

@@ -228,7 +228,7 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 	if len(task.AllowedPaths) == 0 {
 		return pass, nil
 	}
-	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, "diff", "--name-only", "--no-renames", "-z",
+	res, err := r.Run(ctx, runtime.Cmd{Argv: []string{gitProgram, gitDiff, "--name-only", "--no-renames", "-z",
 		remote + "/" + p.Base + "...HEAD"}, Dir: tree, Timeout: scopeDiffTimeout})
 	if err != nil {
 		return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: list the changed paths against %s/%s: %w; "+
@@ -272,7 +272,7 @@ func (s *Service) scope(ctx context.Context, r runtime.Runner, p config.Project,
 // diffPatches reads the branch's diff of paths against the base (SCENARIOS SC-18, SC-21..SC-23).
 func (s *Service) diffPatches(ctx context.Context, r runtime.Runner, p config.Project, tree string, paths []string) (
 	[]forge.FilePatch, error) {
-	argv := append([]string{gitProgram, "diff", "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, paths...)
+	argv := append([]string{gitProgram, gitDiff, "--no-renames", "-U0", remote + "/" + p.Base + "...HEAD", "--"}, paths...)
 	res, err := r.Run(ctx, runtime.Cmd{Argv: argv, Dir: tree, Timeout: scopeDiffTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("verify: project %q: read the diff of the paths outside allowed_paths: %w; "+

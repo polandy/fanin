@@ -185,10 +185,10 @@ func TestQL56OwnerOnlyFile(t *testing.T) {
 // see SCENARIOS QL-56
 func TestQL56DefiniteLoosening(t *testing.T) {
 	for name, tc := range map[string]struct{ body, reason string }{
-		"baseline_up":     {"-max: 10\n+max: 12\n", "baseline up: max: 12"},
+		"baseline_up":     {baselineUp, "baseline up: max: 12"},
 		"rule_disabled":   {"+disable: true\n", "rule disabled: disable: true"},
 		"exception_added": {"+skip: x\n", "exception added: skip: x"},
-		"step_removed":    {"-\tgo vet ./...\n", "check step removed: go vet ./..."},
+		"step_removed":    {stepRemoved, "check step removed: go vet ./..."},
 		"no_diff":         {"", "ambiguous change: no diff available"},
 	} {
 		t.Run("QL-56 a definite loosening is RED although the head is cleared/"+name, func(t *testing.T) {
@@ -206,9 +206,9 @@ func TestQL56DefiniteLoosening(t *testing.T) {
 // of the owner-path list (SCENARIOS QL-57, QL-58).
 func fixedReasons(file string) (before, after []string) {
 	switch file {
-	case workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", "secrets/a":
+	case workflow, giteaFlow, forgejoFlow, "secrets/a":
 		before = []string{protected + file, gate.ProtectedNeedGo}
-	case agentConfig, "scripts/check-x.sh", verifyScript, "scripts/ci.sh":
+	case agentConfig, checkScript, verifyScript, "scripts/ci.sh":
 		after = []string{"guarded file " + file + ": ambiguous change: foo: bar", gate.GuardNeedsGo}
 	}
 	return before, after
@@ -217,8 +217,8 @@ func fixedReasons(file string) (before, after []string) {
 // see SCENARIOS QL-56
 func TestQL56ProtectedKinds(t *testing.T) {
 	const name = "QL-56 a workflow, .claude or secret file in the checkable part is owner-only/"
-	files := []string{workflow, ".gitea/workflows/ci.yml", ".forgejo/workflows/ci.yml", ".claude/settings.json",
-		"web/.claude/settings.json", "scripts/check-x.sh", "scripts/verify.sh", "scripts/ci.sh", "secrets/a",
+	files := []string{workflow, giteaFlow, forgejoFlow, ".claude/settings.json",
+		"web/.claude/settings.json", checkScript, "scripts/verify.sh", "scripts/ci.sh", "secrets/a",
 		"deploy/tls.pem", "deploy/.env.prod", "deploy/my-secret.yaml"}
 	for _, file := range files {
 		t.Run(name+"owner_list/"+file, func(t *testing.T) {

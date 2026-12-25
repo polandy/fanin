@@ -442,11 +442,11 @@ func TestVerifyMirror(t *testing.T) {
 }
 
 // scopeDiff is the git call that lists the branch's changed paths against its merge base with the base branch.
-var scopeDiff = []string{"git", "diff", "--name-only", "--no-renames", "-z", "origin/main...HEAD"}
+var scopeDiff = []string{gitProgram, gitDiff, "--name-only", "--no-renames", "-z", baseRange}
 
 // scopePatch is the git call that reads the hunks of the paths outside the scope.
 func scopePatch(paths ...string) []string {
-	return slices.Concat([]string{"git", "diff", "--no-renames", "-U0", "origin/main...HEAD", "--"}, paths,
+	return slices.Concat([]string{gitProgram, gitDiff, "--no-renames", "-U0", baseRange, "--"}, paths,
 		scope.RegistryFiles())
 }
 
