@@ -68,33 +68,116 @@ func (f WidenFacts) TakenCompanions() []Companion {
 	return out
 }
 
-// held lists the paths another open task holds, each once: on a question also a path its scope overlaps.
+// StartedHolder is a started task whose allowed_paths cover a requested file (SCENARIOS SC-41 to SC-44).
+type StartedHolder struct {
+	// Allowed are its allowed_paths.
+	Allowed []string
+	// Changed are the files its branch changed against the base.
+	Changed []string
+	// Unread is true when Changed could not be read.
+	Unread bool
+}
+
+// holding is how strongly a started task holds a file its allowed_paths cover.
+type holding int
+
+const (
+	// holdsNothing is a file only a glob or directory covers.
+	holdsNothing holding = iota
+	// holdsFile is a file an entry names or the branch changed.
+	holdsFile
+	// holdsUnread is a file only a glob covers while the branch diff is unreadable.
+	holdsUnread
+)
+
+// holding weighs h against the exact file p.
+func (h StartedHolder) holding(p string) holding {
+	switch {
+	case !h.covers(p):
+		return holdsNothing
+	case NamedBy(h.Allowed, p), slices.Contains(h.Changed, p):
+		return holdsFile
+	case h.Unread:
+		return holdsUnread
+	}
+	return holdsNothing
+}
+
+func (h StartedHolder) covers(p string) bool { return len(Inside(h.Allowed, []string{p})) > 0 }
+
+// NamedBy reports whether an entry of allowed names the exact file p, not through a glob or directory.
+func NamedBy(allowed []string, p string) bool {
+	return slices.ContainsFunc(allowed, func(a string) bool { return a == p || !isPattern(a) && Match(a, p) })
+}
+
+// held lists the paths the allowed_paths of another open task cover, each once: on a question also a path its scope
+// overlaps.
 func (f WidenFacts) held() []string {
 	var out []string
 	for _, p := range f.Paths {
-		if !slices.Contains(out, p) && slices.ContainsFunc(f.Others, func(o []string) bool {
-			if f.Question {
-				return slices.ContainsFunc(o, func(g string) bool { return Overlaps(g, p) })
-			}
-			return len(Inside(o, []string{p})) > 0
-		}) {
+		if !slices.Contains(out, p) && (f.heldByScope(p) ||
+			slices.ContainsFunc(f.Started, func(h StartedHolder) bool { return h.covers(p) })) {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
+// heldByScope reports whether a task of f.Others, which holds all its allowed_paths cover, holds p.
+func (f WidenFacts) heldByScope(p string) bool {
+	return slices.ContainsFunc(f.Others, func(o []string) bool {
+		if f.Question {
+			return slices.ContainsFunc(o, func(g string) bool { return Overlaps(g, p) })
+		}
+		return len(Inside(o, []string{p})) > 0
+	})
+}
+
+// holding is the strongest holding of p by another open task; an unreadable diff wins, so no replacement is tried.
+func (f WidenFacts) holding(p string) holding {
+	out := holdsNothing
+	if f.heldByScope(p) {
+		out = holdsFile
+	}
+	for _, h := range f.Started {
+		out = max(out, h.holding(p))
+	}
+	return out
+}
+
+// GlobOnly lists the covered files of f.Paths no other task names or changed and no companion rule covers.
+func (f WidenFacts) GlobOnly() []string {
+	taken := f.TakenCompanions()
+	return slices.DeleteFunc(f.held(), func(p string) bool {
+		return f.holding(p) != holdsNothing ||
+			slices.ContainsFunc(taken, func(c Companion) bool { return c.Path == p })
+	})
+}
+
 // checkHolders refuses a path another open task holds, unless every such path is a companion of the task's own
-// change and none is on the owner-path list (SCENARIOS SC-37, SC-38).
+// change, and a covered path on the owner-path list; without the companion facts every covered path is refused
+// (SCENARIOS SC-37, SC-38, SC-41 to SC-45).
 func (f WidenFacts) checkHolders() Refusal {
 	held := f.held()
 	if len(held) == 0 {
 		return ""
 	}
-	if len(f.TakenCompanions()) < len(held) {
+	if f.Companions == nil {
 		return RefusedOtherTask
 	}
-	if len(Inside(f.Companions.OwnerPaths, held)) > 0 {
+	taken := f.TakenCompanions()
+	worst := holdsNothing
+	for _, p := range held {
+		if !slices.ContainsFunc(taken, func(c Companion) bool { return c.Path == p }) {
+			worst = max(worst, f.holding(p))
+		}
+	}
+	switch {
+	case worst == holdsUnread:
+		return RefusedUnreadable
+	case worst == holdsFile:
+		return RefusedOtherTask
+	case len(Inside(f.Companions.OwnerPaths, held)) > 0:
 		return RefusedOwnerPath
 	}
 	return ""

@@ -368,10 +368,10 @@ func TestCompanionStoreErrorsSC37(t *testing.T) {
 	p, run := s.d.Config.Projects[0], model.Run{ID: RunID("a1", 1), TaskID: "a1"}
 	w := widening{files: []string{companionFile}, done: func(context.Context, scope.Refusal) error { return nil }}
 	t.Run("SC-37_an_unreadable_store_is_an_error_not_a_refusal", func(t *testing.T) {
-		if err := s.weighCompanions(t.Context(), p, run, w, &scope.CompanionFacts{}, nil); err == nil {
+		if err := s.weighCompanions(t.Context(), p, run, w, &scope.CompanionFacts{}, nil, nil); err == nil {
 			t.Error("weighCompanions = nil, want the store's error")
 		}
-		if _, err := s.widenTx(t.Context(), p, run, w, &scope.CompanionFacts{}); err == nil {
+		if _, err := s.widenTx(t.Context(), p, run, w, &scope.CompanionFacts{}, nil); err == nil {
 			t.Error("widenTx = nil, want the store's error")
 		}
 	})
