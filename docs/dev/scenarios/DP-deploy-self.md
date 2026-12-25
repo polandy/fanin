@@ -196,3 +196,33 @@ The self-deploy record, the drift it shows and the deploy drain.
   names the deploy.
 - Source: owner task fanin-1585. Test: `internal/sched/state_budget_hold_test.go`, `internal/api/why_test.go`,
   `internal/api/why_route_test.go`. Mark: NEW.
+
+**DP-26**
+- Given: `self_deploy.min_interval: 2h`, a deploy at 10:00, merges at 10:10 and 10:40.
+- Then: one `deploy_waiting` `reason=interval` (`the last deploy was at <time>; next not before <time>`), no
+  `deploy_started`; at 12:00 one `deploy_started` for both merges.
+- Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
+
+**DP-27**
+- Without `min_interval`, or with `0`, every merge triggers as before.
+- Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
+
+**DP-28**
+- A retry after a failed deploy keeps `retry_after` and is not delayed by `min_interval`: a deploy that failed at
+  10:05 with `retry_after` 20m retries at 10:25. The owner's manual deploy and `fanin drain` are untouched.
+- Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
+
+**DP-29**
+- The last deploy comes from the event log: a restart of fanind at 11:00 still waits until 12:00. A log with no
+  `deployed` event delays nothing.
+- Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
+
+**DP-30**
+- `self_deploy.min_interval` is a duration of zero or more (default `0`, restart-only); `config validate` refuses
+  `-1m`, naming `/self_deploy/min_interval`.
+- Source: owner task fanin-1707. Test: `internal/config/selfdeploy_test.go`. Mark: NEW.
+
+**DP-31**
+- Failure paths: an event log that cannot be read is a tick error and triggers nothing; a deployer with a negative
+  `min_interval` is `ErrConfig`.
+- Source: owner task fanin-1707. Test: `internal/selfdeploy/selfdeploy_test.go`. Mark: NEW.
