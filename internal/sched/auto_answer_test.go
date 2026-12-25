@@ -235,6 +235,8 @@ func TestAutoAnswerUnreadableSettingOfAHeldProjectAU25(t *testing.T) {
 	h.retryableQuestion(ownerTask("a1"))
 	var at, kept time.Time
 	var err error
+	h.onLoop(func(context.Context) { h.s.errHold[projAlpha] = h.clk.Now().Add(2 * autoGrace) })
+	h.clk.Advance(autoGrace)
 	h.onLoop(func(ctx context.Context) {
 		err = h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
 			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
@@ -247,12 +249,20 @@ func TestAutoAnswerUnreadableSettingOfAHeldProjectAU25(t *testing.T) {
 		h.s.errHold[projAlpha] = at
 		err = h.s.autoAnswerDue(ctx)
 		kept = h.s.errHold[projAlpha]
+		// The policy reads again, but the hold stands: the due question waits for the retry.
+		err = errors.Join(err, h.st.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+			return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: "autonomy.policy",
+				Value: "autopilot"})
+		}), h.s.autoAnswerDue(ctx))
 	})
 	if err != nil || !kept.Equal(at) {
 		t.Errorf("autoAnswerDue = %v, retry at %s; want no error and the retry kept at %s", err, kept, at)
 	}
 	if logs := h.logs.String(); !strings.Contains(logs, "the autonomy policy does not read") {
 		t.Errorf("the log lacks the unreadable policy:\n%s", logs)
+	}
+	if got := h.events("a1", model.EventAutoAnswered); len(got) != 0 || h.questionsOf("a1") != 1 {
+		t.Errorf("auto_answered = %q, open = %d while held; want the question left open", got, h.questionsOf("a1"))
 	}
 }
 
