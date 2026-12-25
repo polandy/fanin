@@ -18,7 +18,7 @@ func startSelfDeploy(ctx context.Context, cfg config.Config, st *store.Store, lo
 	if sd == nil {
 		return func() {}
 	}
-	dep, err := selfdeploy.New(selfdeploy.Deps{Project: sd.Project, Command: sd.Command, RetryAfter: sd.RetryAfter.Std(),
+	dep, err := selfdeploy.New(selfdeploy.Deps{Project: sd.Project, Command: sd.Command, RetryAfter: sd.RetryAfter.Std(), MinInterval: sd.MinInterval.Std(),
 		Store: st, Runner: runnerOf(d), Clock: d.clock, Running: version.CommitID(),
 		StateDir: filepath.Join(filepath.Dir(cfg.Store), StateDir), Drain: d.drain, Log: log})
 	if err != nil {

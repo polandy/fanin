@@ -44,9 +44,11 @@ type Deps struct {
 	Project, Command string
 	// RetryAfter is how long fanind waits after a failed deploy before it triggers again.
 	RetryAfter time.Duration
-	Store      *store.Store
-	Runner     runtime.Runner
-	Clock      clock.Clock
+	// MinInterval is the least time between the last deploy and the next trigger; zero is off.
+	MinInterval time.Duration
+	Store       *store.Store
+	Runner      runtime.Runner
+	Clock       clock.Clock
 	// Running is the commit fanind runs.
 	Running string
 	// StateDir holds the deploy record; the command runs in it.
@@ -66,6 +68,8 @@ func New(d Deps) (*Deployer, error) {
 		return nil, fmt.Errorf("%w: no project; set self_deploy.project", ErrConfig)
 	case d.Command == "":
 		return nil, fmt.Errorf("%w: no command; set self_deploy.command", ErrConfig)
+	case d.MinInterval < 0:
+		return nil, fmt.Errorf("%w: min_interval %s; set self_deploy.min_interval to zero or more", ErrConfig, d.MinInterval)
 	case d.RetryAfter <= 0:
 		return nil, fmt.Errorf("%w: retry_after %s; set self_deploy.retry_after above zero", ErrConfig, d.RetryAfter)
 	}
@@ -156,6 +160,10 @@ func (d *Deployer) Tick(ctx context.Context) error {
 	}
 	if len(holds) > 0 {
 		return d.wait(ctx, h, since, holds[0].Wait, strings.Join(deploy.Texts(holds), "; "))
+	}
+	if at := h.deployed.At.Add(d.d.MinInterval); !retry && h.deployed.Seq > 0 && now.Before(at) {
+		return d.wait(ctx, h, since, model.WaitInterval, "the last deploy was at "+h.deployed.At.Format(time.RFC3339)+
+			"; next not before "+at.Format(time.RFC3339))
 	}
 	return d.trigger(ctx, h, since, retry, now)
 }

@@ -32,6 +32,7 @@ self_deploy:                        # optional; deploy merges of fanin's own rep
   project: fanin                    # a project of projects/
   command: systemctl start --no-block fanin-self-deploy.service  # must detach; runs in the state directory
   retry_after: 20m                  # optional; wait after a failed deploy (default 20m)
+  min_interval: 2h                  # optional; least time between two deploys (default 0, off)
 notify:                             # optional push channel for owner questions
   kind: signal                      # log (default), signal or webhook
   signal_number: "+15550100"        # your own number: signal-cli account and the only recipient
@@ -155,7 +156,7 @@ must be above zero and below the unit's `TimeoutStopSec=45min`, else `fanind` do
 
 `self_deploy` makes fanind run `command` after a merge of `project` reaches its base, once no merge or post-merge
 step of it is in flight; see [Self-deploy](install.md#self-deploy-after-a-merge-to-fanins-own-repo). The project must
-be configured (`project-known`), the command set, and `retry_after` a positive duration. Unset, nothing is
+be configured (`project-known`), the command set, `retry_after` a positive duration and `min_interval` zero or more. With `min_interval`, merges that arrive less than that after the last deploy wait (`deploy_waiting` `interval`) and deploy together; a retry after a failed deploy is not delayed. Unset, nothing is
 triggered.
 
 PR titles and bodies, comments, review texts and status descriptions that `fanind` posts to a forge never carry
