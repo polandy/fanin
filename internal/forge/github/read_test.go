@@ -230,59 +230,6 @@ func TestListOpen(t *testing.T) {
 	})
 }
 
-func TestFiles(t *testing.T) {
-	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag, ".[].filename"}
-	t.Run("one_path_per_line", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "go.mod\ninternal/forge/forge.go\n"})
-		got, err := c.Files(context.Background(), repo, number)
-		if diff := cmp.Diff([]string{"go.mod", "internal/forge/forge.go"}, got); err != nil || diff != "" {
-			t.Errorf("Files err %v (-want +got):\n%s", err, diff)
-		}
-	})
-	t.Run("no_files_is_an_empty_list", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{})
-		if got, err := c.Files(context.Background(), repo, number); err != nil || got == nil || len(got) != 0 {
-			t.Errorf("Files = %#v, %v; want an empty list", got, err)
-		}
-	})
-	t.Run("GH-5_empty_line_is_unreadable", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "go.mod\n\n"})
-		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-	t.Run("not_found", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{ExitCode: 1, Stderr: notFoundStderr})
-		if _, err := c.Files(context.Background(), repo, number); !errors.Is(err, forge.ErrNotFound) {
-			t.Errorf("err = %v, want ErrNotFound", err)
-		}
-	})
-}
-
-func TestAddedFiles(t *testing.T) {
-	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/pulls/42/files", jqFlag,
-		`.[] | select(.status == "added") | .filename`}
-	t.Run("CH-33_only_added_paths", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "docs/dev/adr/0010-x.md\n"})
-		got, err := c.AddedFiles(context.Background(), repo, number)
-		if diff := cmp.Diff([]string{"docs/dev/adr/0010-x.md"}, got); err != nil || diff != "" {
-			t.Errorf("AddedFiles err %v (-want +got):\n%s", err, diff)
-		}
-	})
-	t.Run("empty_line_is_unreadable", func(t *testing.T) {
-		c, r := newClient(t)
-		r.Expect(argv, testutil.Reply{Stdout: "a.go\n\n"})
-		if _, err := c.AddedFiles(context.Background(), repo, number); !errors.Is(err, forge.ErrUnreadable) {
-			t.Errorf("err = %v, want ErrUnreadable", err)
-		}
-	})
-}
-
 func TestComments(t *testing.T) {
 	argv := []string{"gh", api, paginateFlag, "repos/acme/widget/issues/42/comments", jqFlag,
 		".[] | {id, body, html_url} | @json"}

@@ -13,8 +13,8 @@ with `net/http` (see Gitea below).
 | Method | GitHub call |
 |---|---|
 | `PR(repo, n)` | `gh pr view n --repo R --json number,title,body,url,state,mergeable,isDraft,headRefName,headRefOid,baseRefName,statusCheckRollup` |
-| `Files(repo, n)` | `gh api --paginate repos/R/pulls/n/files --jq '.[].filename'` (not capped at 100 like `gh pr view`) |
-| `AddedFiles(repo, n)` | the same list with `select(.status == "added")`: the paths a PR adds (CH-30) |
+| `Files(repo, n)` | `gh api repos/R/compare/base...head` with the base branch and head commit of `PR(repo, n)`: [changed files](#changed-files-of-a-github-pull-request-scenarios-sc-55) |
+| `AddedFiles(repo, n)` | the same list, entries whose `status` is `added`: the paths a PR adds (CH-30) |
 | `ListOpen(repo)` | `gh pr list --repo R --state open --limit 1000 --json …` (no checks, no mergeable); `isCrossRepository` is `PR.Fork` (RH-45) |
 | `Open(req)` | `gh pr create --repo R --head H --base B --title T --body-file -`, body on stdin; returns the PR number |
 | `SetText(repo, n, title, body)` | `gh pr edit n --repo R --body-file - [--title T]`, body on stdin. Interface `forge.PRText`, for `fanin_push` (RH-43) |
@@ -125,6 +125,22 @@ head-bound reads `Files`, `AddedFiles`, `Commits` and `Patches` are kept for the
 head moves. Without a noted head they always run, and a failed read is never kept. A listed head that moved drops
 that PR's view. Any write of the client (PR create, edit, comment, merge, auto-merge, status, branch update or
 delete, rerun, asset push) drops every kept view. Each map holds at most 1024 entries and starts over when full.
+
+## Changed files of a GitHub pull request (SCENARIOS SC-55)
+
+`Files` and `AddedFiles` compare `base...head`. The three dots make GitHub diff from the merge base of the current
+base branch and the head, so a file only the base changed is never listed, also right after the branch was rebased or
+force-pushed. `repos/R/pulls/n/files` is not the source: it can still answer for the old base commit. The head commit
+id is part of the call, so an answer kept for an older head is never served for a new one. A renamed file counts with
+its new name. A PR without base branch or head is `forge.ErrInvalidRequest`; an answer without `files` or
+`merge_base_commit`, with an empty path, or one that cannot be decoded is `forge.ErrUnreadable`.
+
+The compare answer holds at most 300 files. With 300 or more the list may be cut, so the client logs a warning with
+repo and number and reads `gh api --paginate repos/R/pulls/n/files` instead, which can be too long but never too
+short. A failed compare is an error and reads no fallback.
+
+A PR merged by a merge commit has its head in the base, so its list is empty; fanind merges by squash, which keeps
+the list.
 
 ## Squash merge (SCENARIOS MG-6)
 
