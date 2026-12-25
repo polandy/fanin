@@ -18,8 +18,10 @@ const GuardNeedsGo = "loosens a quality guard; it needs the owner's go for this 
 // guard turns the green res into a RED with CauseOwner when the PR changes a guarded file and the change loosens it.
 // A suppression list is judged by its content, every other file by its diff; an unreadable diff or list is an error
 // wrapping ErrUnreadable, never a pass (SCENARIOS QL-6).
-func guard(ctx context.Context, r Reader, t Target, files []string, res Result) (Result, error) {
+func guard(ctx context.Context, r Reader, t Target, files []string,
+	patches []forge.FilePatch, res Result) (Result, error) {
 	changed := scope.Inside(t.GuardPaths, files)
+	gone := scope.Inside(t.GuardPaths, oldPaths(patches))
 	var lists []string
 	fr, canRead := r.(forge.FileReader)
 	if canRead {
@@ -29,12 +31,8 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 			}
 		}
 	}
-	if len(changed) == 0 {
+	if len(changed) == 0 && len(gone) == 0 {
 		return res, nil
-	}
-	patches, err := guardPatches(ctx, r, t)
-	if err != nil {
-		return Result{}, err
 	}
 	var found []loosen.Finding
 	var regular []string
@@ -59,10 +57,10 @@ func guard(ctx context.Context, r Reader, t Target, files []string, res Result) 
 		}
 	}
 	found = append(found, loosen.Guarded(t.GuardPaths, in)...)
-	if len(found) == 0 {
+	if len(found) == 0 && len(gone) == 0 {
 		return res, nil
 	}
-	reasons := make([]string, 0, len(found)+1)
+	reasons := movedReasons(gone)
 	for _, f := range found {
 		reasons = append(reasons, fmt.Sprintf("guarded file %s: %s: %s", f.File, f.Kind, f.Line))
 	}
@@ -78,14 +76,18 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: files of %s#%d for the guard: %w", ErrUnreadable, t.Repo, t.Number, err)
 	}
+	patches, err := guardPatches(ctx, r, t)
+	if err != nil {
+		return Result{}, err
+	}
 	owned, loosened := res, res
 	if t.OwnerPathsFile != "" {
-		if owned, err = ownerPaths(ctx, r, t, files, res); err != nil {
+		if owned, err = ownerPaths(ctx, r, t, slices.Concat(files, oldPaths(patches)), res); err != nil {
 			return Result{}, err
 		}
 	}
 	if len(t.GuardPaths) > 0 {
-		if loosened, err = guard(ctx, r, t, files, res); err != nil {
+		if loosened, err = guard(ctx, r, t, files, patches, res); err != nil {
 			return Result{}, err
 		}
 	}
@@ -102,7 +104,8 @@ func ownerFindings(ctx context.Context, r Reader, t Target, res Result) (Result,
 func guardPatches(ctx context.Context, r Reader, t Target) ([]forge.FilePatch, error) {
 	pr, ok := r.(forge.Patches)
 	if !ok {
-		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths needs",
+		return nil, fmt.Errorf("%w: the forge of %s cannot read PR diffs, which quality.guard_paths and "+
+			"gate.owner_paths_file need",
 			ErrUnreadable, t.Repo)
 	}
 	patches, err := pr.Patches(ctx, t.Repo, t.Number)
