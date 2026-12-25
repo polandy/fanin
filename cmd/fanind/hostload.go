@@ -67,6 +67,8 @@ type hostEntry struct {
 	starts    []hostload.Start
 	workers   int
 	wouldHold int64
+	// held are the tasks this host held, or would hold, by id.
+	held map[model.TaskID]heldTask
 }
 
 // askedStart is an answer whose start may follow.
@@ -236,8 +238,10 @@ func (k *hostLoads) Watch(ctx context.Context, task model.Task, p config.Project
 	v := e.explain(answer.Verdict)
 	k.asked = &askedStart{task: task.ID, host: at.Host, passes: answer.Passes}
 	if answer.Start {
+		delete(e.held, task.ID)
 		return at, nil
 	}
+	e.hold(task.ID, k.d.Clock.Now())
 	ev := loadEvent(at.Host, e.recorded, v)
 	ev.Detail, ev.Project, ev.TaskID = model.DetailWouldHold, p.Name, task.ID
 	k.asked.held = &ev

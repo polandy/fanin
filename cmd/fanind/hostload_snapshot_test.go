@@ -13,7 +13,7 @@ import (
 // see SCENARIOS UI-38: a full host gives its state, sentence, numbers with limits and the tasks it would hold.
 func TestUI38SnapshotOfAFullHost(t *testing.T) {
 	r := newLoadRig(t, config.PlacementObserve)
-	r.reads(busy)
+	r.reads(49.6)
 	r.start("t1", hostload.ClassOrdinary)
 	held := r.clk.Now()
 	r.clk.Advance(time.Second)
