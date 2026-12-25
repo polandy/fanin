@@ -216,6 +216,9 @@ Any other failure sets `last_error`, logs a warning and is tried again next pass
 logged and skips what could not be read for that pass, without a `last_error`: that would end a salvage still owed
 (SP-42). A resource whose task has no row gets one. The reconcile pass itself never fails on it.
 
+On a worker host the same removals run over its runner; a due resource on a host that is not `up` takes no try and keeps
+`last_error` `unreachable` ([remote hosts](remote-hosts.md#reaper-rh-26-rh-27)).
+
 `Deps.Reap` (`*ReapTrigger`) lets `POST /api/v1/reap` ask for a pass: the loop sets `reconcileAt` to zero, so the
 next step runs the full reconcile pass and with it the reaper (SW-16). `Remover` is the same removal for the merge
 cleanup and the review's leftover guard (SW-12, SW-13); `Deps.Cleaner.Cleanup` takes the task id for it.
@@ -285,7 +288,7 @@ start or close is not in flight it reads the run and task: a run that is termina
 canceled, has an open run ended `canceled` (`ended by the reaper: task <state>`) and its worker closed; a run
 without a pane is only marked. A run whose `pane` resource is still open has its run ended here, but its pane is
 left to the resource reaper, which skips a pane whose close is in flight and marks `worker.closed` after its own
-successful stop, so no pane is closed twice. A failed close is retried at the next pass. The active run of a running
+successful stop, so no pane is closed twice. A worker on a host that is not `up` is closed once it is (RH-27). A failed close is retried at the next pass. The active run of a running
 task is never touched.
 
 ## Reconfigure (CR-5 to CR-8, CR-11)

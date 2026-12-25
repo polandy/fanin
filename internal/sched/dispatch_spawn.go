@@ -41,7 +41,7 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, host string, s
 		return model.Run{}, err
 	}
 	run := model.Run{ID: RunID(task.ID, n), TaskID: task.ID, Number: n, Slot: slot, Hint: hint, Branch: branch,
-		Token: model.Token(rand.Text()), Worker: model.Worker{Agent: AgentName(task.ID, n)}}
+		Token: model.Token(rand.Text()), Worker: newWorker(host, AgentName(task.ID, n))}
 	if err := tx.SetTaskState(ctx, task.ID, model.TaskRunning, fmt.Sprintf("slot %d", slot)); err != nil {
 		return model.Run{}, err
 	}
@@ -60,6 +60,12 @@ func writeRun(ctx context.Context, tx *store.Tx, task model.Task, host string, s
 		return model.Run{}, err
 	}
 	return run, tx.CreateRun(ctx, run)
+}
+
+// newWorker is the worker of a run created on host: a run whose start fails still names the host its files are on
+// (SCENARIOS RH-26).
+func newWorker(host, agent string) model.Worker {
+	return model.Worker{Host: remoteHost(config.Project{Host: host}), Agent: agent}
 }
 
 // spec builds the run spec of task without the run's ID, agent and MCP config; a follow-up run's prompt ends

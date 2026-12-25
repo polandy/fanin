@@ -163,6 +163,9 @@ func (s *Scheduler) removeEndedTemp(ctx context.Context) {
 	var due []tempDir
 	tasks := map[model.TaskID]reapTask{}
 	for d := range s.temp.open {
+		if _, down := s.d.hostDown(d.host); down {
+			continue
+		}
 		over, err := s.tempDue(ctx, d.run, unclosed, tasks)
 		if err != nil {
 			s.d.Log.WarnContext(ctx, tempUndecided, "run_id", string(d.run), "err", err)
