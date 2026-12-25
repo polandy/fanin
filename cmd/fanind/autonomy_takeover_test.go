@@ -11,6 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/owner"
 	"github.com/polandy/fanin/internal/store"
+	"github.com/polandy/fanin/internal/storetest"
 )
 
 // autoAnswerConfig writes the config of writeConfig with an auto_answer line in alpha and beta.
@@ -33,10 +34,7 @@ func autoAnswerConfig(t *testing.T, dir, alpha, beta string) string {
 // storedPolicies reads the project policy rows the stopped daemon left.
 func storedPolicies(t *testing.T, dir string) map[string]string {
 	t.Helper()
-	st, err := store.Open(context.Background(), filepath.Join(dir, "fanin.db"), clock.NewManual(t0))
-	if err != nil {
-		t.Fatal(err)
-	}
+	st := storetest.OpenFile(t, filepath.Join(dir, "fanin.db"), clock.NewManual(t0), nil)
 	defer func() {
 		if err := st.Close(); err != nil {
 			t.Error(err)
