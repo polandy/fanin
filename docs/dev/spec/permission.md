@@ -63,7 +63,7 @@ matches that list itself and its `*` spans `..`. Nothing that deletes is approve
 or after it, words split by single spaces. Every path lies strictly inside the task's worktree or the run's
 [temp directory](worker-contract.md#the-runs-temp-directory) (the run's own scratch directory; Claude's shared
 `/tmp/claude-<uid>` is not one). A relative path is taken from the hook's `cwd`, which the hook sends from
-`faninmcp.Protocol` 5; without it only absolute paths count. The rule reads only the tool and its input, never the
+`faninmcp.Protocol` 6; without it only absolute paths count. The rule reads only the tool and its input, never the
 prompt's description.
 
 Refused, so the prompt goes the way of Decision 2 to 4 (PM-13): any other option (`-R`, `-fr`, `-i`, `--`, two
