@@ -32,8 +32,8 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 **SC-4**
 - A red `fanin/scope` on a reported PR head whose outside files pass fanind's widening rule is widened by fanind
   itself: every path an exact file (no glob, no directory), none under `quality.guard_paths` or a forge workflow
-  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none in another started task's
-  `allowed_paths` unless it is a companion of the task's own change (SC-37, SC-38), at most 10 self-widened files per
+  directory (`.github/workflows/`, `.gitea/workflows/`, `.forgejo/workflows/`), none held by another
+  started task (SC-41) unless it is a companion of the task's own change (SC-37, SC-38), at most 10 self-widened files per
   fix round (SC-39), at most 20 entries, and
   `projects.<p>.scope_auto_widen` on (default true). fanind widens like `fanin task scope --add`, logs
   `scope_widened` with actor `fanind` and the files, records one decision taken by `fanind`, posts `fanin/scope`
@@ -50,8 +50,11 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
 **SC-6**
 - `Widen allowed_paths` on that question applies the paths, posts `fanin/scope` again and goes on with the gate with
   no second question. `Leave as is` changes nothing: the gate runs on the head with `fanin/scope` red and nudges the
-  worker.
-- Source: —. Test: `internal/sched/scope_widen_test.go`. Mark: CHANGES (C-LOOP).
+  worker. The answer covers only the head the question was about, kept as the question's `head`. Another head pushed
+  meanwhile gets its own hygiene and scope check, which posts `fanin/scope` on it, and the owner is asked again when
+  its files are outside; a slot wait (CH-10) can never merge it.
+- Source: owner task fanin-1646 (the moved head). Test: `internal/sched/scope_widen_test.go`,
+  `internal/sched/head_gating_test.go` (`TestLeftScopeOfAMovedHead`). Mark: CHANGES (C-LOOP).
 
 **SC-7**
 - The repost after a widening finds the PR from the newest run that reported one, so a widening after run 1's
@@ -233,7 +236,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   task (its question answered `Widen allowed_paths` by `fanin`, a blocked run nudged on), and each holder gains an
   `after` on the task in the same transaction, its `allowed_paths` unchanged; the decision's reason names the
   holders. No replacement is queued and the task is not canceled. A holder that is running (or paused, waiting for
-  the owner, or with a PR) keeps the refusal, and the replacement of SC-14 stays, unless the files are companions
+  the owner, or with a PR) that holds a file (SC-41) keeps the refusal, and the replacement of SC-14 stays, unless the files are companions
   (SC-37, SC-38).
 - Source: owner task fanin-1025 (2026-12-15: honeycomb-437 and honeycomb-440 were replaced for paths held only by
   queued tasks; 440's work was done). Test: `internal/sched/scope_holder_test.go`. Mark: CHANGES (C-LOOP).
@@ -264,7 +267,7 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   alike, fanind widens the task itself (SC-29): `scope_widened` by `fanind`, one decision, the question answered by
   `fanin`, no owner question and no replacement tried. The holders whose globs cover a file gain an `after` on the
   task; a task whose glob only shares a prefix with an exact file holds none of it and gains nothing. A holder with
-  a run, a pushed branch or a PR keeps the owner question (but for companions, SC-37, SC-38) and the high-priority task is not canceled; a protected
+  a run, a pushed branch or a PR that holds a file (SC-41) keeps the owner question (but for companions, SC-37, SC-38) and the high-priority task is not canceled; a protected
   path keeps it and the text names the path. A brace pattern in `widen_paths` or in the question's text
   (`config-effective-{alpha,beta}.{json,yaml}.golden`) is stored expanded, never as a literal path; a nested or
   unbalanced one is dropped, and a question with no path left is refused.
@@ -379,3 +382,122 @@ A task's `allowed_paths` and the `fanin/scope` commit status ([spec](spec/gate.m
   and merges nothing. A late result of any other kind asks nobody and changes nothing. A store error while adopting is
   returned and leaves the run's result as it was.
 - Source: owner task fanin-1234. Test: `internal/sched/scope_resume_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-41**
+- Given: a task asks, by a scope question, a refused push or a red `fanin/scope`, for exact files that another started
+  task covers only by a glob or directory (`config/**`), and that task's branch has not changed them
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Then: fanind widens the task (SC-4) and answers the question as `fanin`, with one decision that names the files; the
+  holder keeps its `allowed_paths` and gains no `after`. A request that holds a glob or directory, a covering task that
+  is paused without ever having started, and a serial project with `serial_parallel: disjoint` or `optimistic`
+  (CH-62, CH-93) refuse as before.
+- Source: owner task fanin-1680 (2026-12-24: 70 of 110 scope questions in three days met a started task's glob). Test:
+  `internal/scope/companion_test.go`, `internal/owner/auto_widen_test.go`, `internal/sched/scope_broad_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-42**
+- Given: the request of SC-41, and the diff of the holder's branch against the base holds one of the files.
+- Then: fanind refuses (`a path is in the allowed_paths of another open task`) and widens nothing; the question stays
+  with the owner, unless the replacement of SC-14 applies.
+- Source: owner task fanin-1680. Test: `internal/scope/companion_test.go`, `internal/owner/auto_widen_test.go`,
+  `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-43**
+- Given: the request of SC-41, and an entry of the holder's `allowed_paths` names one of the files exactly.
+- Then: fanind refuses as in SC-42, whether or not the holder changed the file.
+- Source: owner task fanin-1680. Test: `internal/scope/companion_test.go`, `internal/sched/scope_broad_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-44**
+- Given: the request of SC-41, and the diff of the holder's branch cannot be read (git fails, no worktree, no reader).
+- Then: fanind refuses with the unreadable rule, widens nothing, tries no replacement and leaves the question open. A
+  companion (SC-37, SC-38) needs no diff and still passes. A store that cannot be read is an error, not a refusal.
+- Source: owner task fanin-1680. Test: `internal/scope/companion_test.go`, `internal/owner/auto_widen_test.go`,
+  `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-45**
+- Given: the request of SC-41 for a protected path, or for a path on the project's owner-path list.
+- Then: fanind refuses (`a path is protected ...`, `... on the owner-path list ...`), although only a glob covers the
+  path, and the question stays with the owner.
+- Source: owner task fanin-1680. Test: `internal/scope/companion_test.go`,
+  `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-46**
+- Given: a worker's scope question fanind weighs and refuses, by any rule.
+- Then: one `auto_refused` event for the task and run has the attr `rule` with the refusal text and `question` with the
+  question's ID, and the later `question_answered` event of that question has the same `rule`. A question fanind never
+  refused has none; an unreadable old event does not block the answer
+  ([spec](../spec/gate.md#a-refused-scope-question-is-recorded-scenarios-sc-46)).
+- Source: owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`, `internal/store/question_test.go`,
+  `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-47**
+- Given: the request of SC-41, and the holder's worktree is not at rest on the holder's branch: a rebase or merge
+  stopped on a conflict, a detached `HEAD`, another branch checked out, or no branch at all.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44, also when `HEAD` shows no change to the file. At
+  rest, the diff is that of the holder's branch by name, not of `HEAD`
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-48**
+- Given: the request of SC-41, and the holder's branch on origin holds commits its worktree lacks, fetched there or not.
+- Then: a file changed on the local branch or on the branch head of origin is changed, and fanind refuses as in SC-42. A
+  pure merge of the base on origin changes nothing, and a branch that was never pushed is read locally alone. When
+  origin cannot be read, fanind refuses as in SC-44. No ref of the holder's worktree moves
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: second guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-49**
+- Given: the request of SC-41, and the holder's worktree is on a worker host, whose clone has no origin.
+- Then: the diff joins the local branch, read on the host, and the branch head of origin, read in the project's mirror on
+  the control host, and SC-41, SC-42 and SC-48 hold as for a worktree here. No ref moves on the host or in the mirror.
+  When the project has no mirror or origin cannot be read, fanind refuses as in SC-44
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: review of PR 943, owner task fanin-1680. Test: `internal/sched/scope_broad_holder_test.go`,
+  `cmd/fanind/remotehosts_test.go`, `cmd/fanind/branch_files_integration_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-50**
+- Given: the request of SC-41, and the run of the holder recorded a branch or PR head (GH-31) that is not the branch of the
+  holder's worktree.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44; the recorded branch is not diffed
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-51**
+- Given: the request of SC-41, and the holder reported one `done_pr` whose PR is not proven to be on the branch of its
+  worktree: the PR heads another branch (GH-64) or a fork, or its head cannot be read.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44, whatever became of the task meanwhile. A report that
+  arrives while the diff is read counts too. When the forge names the holder's branch as the head, SC-41 and SC-42 hold
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-52**
+- Given: a request names a file with an escaped glob character, such as `app/x\].ts` for `app/x].ts`.
+- Then: the entry is no exact file, so the diff rule of SC-41 does not apply: a glob of a started task holds it and
+  fanind refuses with the other-task rule, and a refused push is refused as no exact file
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: independent guard check of PR 943, owner task fanin-1680. Test: `internal/scope/widen_test.go`,
+  `internal/sched/scope_broad_holder_test.go`. Mark: CHANGES (C-LOOP).
+
+**SC-53**
+- Given: the request of SC-41, and the holder's one accepted `done_pr` names another branch than its worktree's, or the PR's
+  head commit is not the head of that branch on origin.
+- Then: the diff counts as unreadable and fanind refuses as in SC-44 ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: second independent guard check of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`.
+  Mark: CHANGES (C-LOOP).
+
+**SC-54**
+- Given: the request of SC-41, and the holder is in any other state than one live or succeeded run that reported nothing or
+  had exactly one result accepted, a `done_pr`: a result without a PR, a second or late result, a report that was not stored
+  (a second late one of its kind, a refused one, a repeated `done_pr` on another branch, one of an ended run), a run that
+  timed out, was handed over, failed or was canceled, or an earlier run.
+- Then: the holder holds every file its globs name, whatever its diff says, and fanind refuses as in SC-42. A report that was
+  not stored leaves one `progress` event with the attr `report_dropped` per run,
+  except a plain repeat and a malformed report that names neither a PR nor a branch
+  ([spec](../spec/gate.md#what-a-started-task-holds-scenarios-sc-41-to-sc-45)).
+- Source: guard check 6 of PR 943, owner task fanin-1680. Test: `internal/sched/scope_holder_test.go`,
+  `internal/report/dropped_test.go`, `internal/model/attrs_test.go`. Mark: CHANGES (C-LOOP).

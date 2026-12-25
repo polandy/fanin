@@ -169,7 +169,7 @@ The numbers are reasoned starting values, not measured ones. `observe` mode reco
 | Toolchain | A project key `host_check`, a shell command (for example the versions of its build tools). fanind runs it in the host's `workdir` (on `local` in the project's `path`), not in the clone, which a new host does not have before its first start. It runs on each host of the list at start and when the host becomes `up`; `fanin doctor` prints one row per project and host. A host that fails is not allowed for that project, with the first output line as the reason. An unreadable check is `unknown`, never passed |
 | Worktree and caches | The worktree is made on the chosen host. Build caches and dependency directories are per host and are not synced: the first run on a new host is slower. The tie-break keeps a project at home while it can |
 | Credentials | A remote host holds no forge or git credential by design; delivery is `fanin_push`. The worker's own login must exist on every allowed host (part of the doctor row `remote-host`, task 6). Secrets a project's tests need are the owner's to place, and `host_check` can test for them. The quota gate stays per worker kind, not per host |
-| Runtime | A project with any remote host in its list follows the remote rules for all of them: hc, Claude only, no `verify_run` (RH-32 to RH-34). How a worker delivers follows the task's host: `fanin_push` on a remote one, `git push` on `local` |
+| Runtime | A project with any remote host in its list follows the remote rules for all of them: hc, Claude only, and `verify_run` only with `local` as the first host (RH-32 to RH-34; the verify run itself stays on the control host, VF-61). How a worker delivers follows the task's host: `fanin_push` on a remote one, `git push` on `local` |
 | Wiring | Every host a `loop: fanin` project lists gets its runner, tunnel, health probe and run-file host at fanind's start, not only the first one (task 8). `local` has no health probe and is always `up`. A project is held as a whole only when none of its hosts is `up` |
 | Which host a call goes to | Below |
 | Labels and needs | Below |
@@ -259,8 +259,7 @@ moves a running worker; `placement.load: off` is exactly today's behaviour for a
 Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement.md` with the PR that tests each):
 
 **LD-1**
-- Given: `placement.load: off`, or no `placement` block.
-- Then: no reading gates a start and no `host_load` event is written; admission is unchanged.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-2**
 - Given: `enforce`, host A reads load 1.2 per core, a ready ordinary task of a project on host A.
@@ -268,8 +267,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   the value and the limit. After two readings at 0.6 the task starts on the next pass.
 
 **LD-3**
-- The judge's part has [moved](../scenarios/LD-load-placement.md).
-- Still to test: one `host_load` event to full and one to room, none between.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-4**
 - The arithmetic has [moved](../scenarios/LD-load-placement.md).
@@ -297,13 +295,11 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
   second note follows only after the host had room in between.
 
 **LD-9**
-- Given: `observe`, host A over a soft limit.
-- Then: the task starts; one `host_load` event and the counter record that it would have been held.
+- Has [moved](../scenarios/LD-load-placement.md).
 
 **LD-10**
-- Given: fanind restarts while host A is full and two runs there are 1 min old.
-- Then: host A is `unknown` until its first reading, both runs count as unsettled, and no ordinary task starts before.
-  Until its first probe says `up`, a remote host A takes no start of any class.
+- The keeper's part has [moved](../scenarios/LD-load-placement.md).
+- Still to test: with `enforce` no ordinary task starts on host A before that reading.
 
 **LD-11**
 - Has [moved](../scenarios/LD-load-placement.md).
@@ -350,8 +346,7 @@ Scenario drafts (prefix `LD`; they move to `docs/dev/scenarios/LD-load-placement
 
 **LD-18**
 - The order has [moved](../scenarios/LD-load-placement.md).
-- Still to test: the tasks start in that order on host A's free slots. A `rank` other than `top` or `normal` fails the
-  config load, naming the project, the value and the fix.
+- Still to test: the tasks start in that order on host A's free slots.
 
 **LD-19**
 - The order has [moved](../scenarios/LD-load-placement.md).

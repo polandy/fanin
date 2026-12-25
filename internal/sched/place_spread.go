@@ -17,6 +17,9 @@ import (
 // PlaceWorkerKind is a remote host for a task whose worker kind runs on the control host only (RH-17).
 const PlaceWorkerKind PlaceReasonKind = "worker_kind"
 
+// PlaceVerifyMaintain is a remote host for the maintain task of a verify skill, which runs where the verify run does (VF-62).
+const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
+
 // spread is the placement without a load reading (docs/dev/spec/placement.md, The spread): a new task of a project
 // with several hosts goes to the allowed host with the fewest live workers for its size. A project with one host gets
 // the answer of placeOff. The scheduler uses it when no Placer is wired.
@@ -92,6 +95,10 @@ func (sp spread) refused(p config.Project, task model.Task, host string) PlaceRe
 		return PlaceReason{Kind: PlaceWorkerKind,
 			Text: fmt.Sprintf("host %s runs no %s worker", host, intake.KindOpencode)}
 	}
+	if p.VerifyRun != nil && isMaintain(task) {
+		return PlaceReason{Kind: PlaceVerifyMaintain,
+			Text: fmt.Sprintf("host %s: a %s task runs on the control host", host, model.LabelVerifyMaintain)}
+	}
 	if d.HostMirror != nil {
 		if err := d.HostMirror(p, host); err != nil {
 			return PlaceReason{Kind: PlaceNoMirror, Text: fmt.Sprintf("host %s: %v", host, err)}
@@ -163,11 +170,12 @@ func leastLoaded(hosts []string, live map[string]int, cores func(host string) (i
 	return best
 }
 
-// placeWhy names why no host of at takes the start, one reason per host, for the owner.
+// placeWhy names why the hosts of at do not take the start, one reason per host, for the owner. The chosen host is left
+// out: its reason is what its load would hold it for.
 func placeWhy(at Placement) string {
 	var out []string
 	for _, c := range at.Candidates {
-		if c.Reason.Kind != "" {
+		if c.Reason.Kind != "" && c.Host != at.Host {
 			out = append(out, cmp.Or(c.Reason.Text, fmt.Sprintf("host %s %s", c.Host, c.Reason.Kind)))
 		}
 	}

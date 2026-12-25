@@ -94,7 +94,7 @@ tags C-STORE and C-LOCK.
 | `holds` | `id` | `model.Hold`; `lifted_at = 0` while active; `base_sha` (0025) is the base head a ci hold opened for, `Store.LastCIBase` reads the newest, `Tx.SetHoldFix` re-points a ci hold (MG-8) |
 | `bot_holds` | (`project`, `pr`) | the auto-merge setting fanind switched off on a bot PR for a ci or release hold (0113, SCENARIOS MG-38): `method`, `subject` and `body` (NULL when the setting had none), `held_at`; written by `Tx.SaveBotHold` before the forge call, deleted by `Tx.DropBotHold` once restored, read by `Store.BotHolds` |
 | `timers` | `id` | project, task, kind, `due_at`; armed timers only: `Tx.DisarmTimer` deletes the row (0065, SQ-35) |
-| `owner_questions` | `id` | `model.OwnerQuestion`; `cause` (0114) is the `model.StopCause` the task stops for ([autopilot](autopilot.md#stop-causes)); an unknown value is a corrupt row; `widen_paths` (0040) is the JSON list a `scope` question widens the task by; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0021) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before; `head` (0099) the PR head a `gated` question was asked for, empty for other kinds (its `Go` binds to it, MG-34); `SetRunState` to a terminal state closes the run's open `tool` questions with `worker ended: run <id> is <state>` (`store.RunEndedAnswer`), answered by `fanin` |
+| `owner_questions` | `id` | `model.OwnerQuestion`; `cause` (0114) is the `model.StopCause` the task stops for ([autopilot](autopilot.md#stop-causes)); an unknown value is a corrupt row; `widen_paths` (0040) is the JSON list a `scope` question widens the task by; `options` is JSON, `kind` and `allow_text` (0002), `answered_at = 0` while open; `task_revision` (0008) the task's revision when it was asked; `answered_by` (0021) who closed it: `owner`, `pane` or `fanin`, empty for rows answered before; `head` (0099) the PR head a `gated` question was asked for (its `Go` binds to it, MG-34) or whose files a `scope` question fanind raised is about (`Leave as is` covers only that head, SC-6), empty for other kinds; `SetRunState` to a terminal state closes the run's open `tool` questions with `worker ended: run <id> is <state>` (`store.RunEndedAnswer`), answered by `fanin` |
 | `project_pauses` | `project` | pause flag, `requested_at` (0002); `consumed_at` (0011) once a worker start consumed it (see Pause); `resume_at` (0060) is the deadline of a pause with an expiry, NULL for none (FP-13) |
 | `suspect_tests` | `rowid`, index (`project`, `test`, `reported_at`) | `model.SuspectTest` (0015): one row per `verify_red_outside_diff` report, `fix_task` the fix task it queued or empty; `Tx.AddSuspectTest` appends the `suspect_test` event (BR-2) |
 | `suspect_waits` | (`task_id`, `test`), index (`project`, `test`) | a task paused on a suspect test until its fix task merges (0026): `waited_at`; `Tx.AddSuspectWait` appends `suspect_wait`, `SuspectWaiters` and `DropSuspectWait` read and clear it (BR-6) |
@@ -146,14 +146,16 @@ The newest verdict's attrs are kept in `task_loop.verdict_attrs` next to `verdic
 | `review_requested` | `head`, `reason` (`fact`, `resume`, `restart`); `detail` is `#<pr>` (OC-63 to OC-65) |
 | `merged` | `head`, the PR head the merge merged; none on a merge outside fanind seen by the gate (MG-8) or one recorded before it (MG-21); a merge outside fanind seen by PR hygiene (PH-8) has it; `pr`, the merged PR's number, on every merge recorded since VF-29 |
 | `worker_nudged` | `kind` |
-| `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover); the default `detail` is empty and the line is `<from> -> <to>` |
+| `run_state` | `state` (the state moved to), `from_state` (the state left; EA-15), `reason` (stall or rollover), `head` (origin's branch head before a follow-up run's worker started, on its move to `working`; GH-105); the default `detail` is empty and the line is `<from> -> <to>` |
 | `question_asked` | `kind` |
-| `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16) |
+| `question_answered` | `kind`, `answered_by`; `answer` when an option or a free text of the owner answered it (EA-16); `rule` when fanind had refused the scope question (SC-46) |
+| `auto_refused` | `class` of a stuck question (AU-2); `rule` and `question` (its ID) of a refused scope question (SC-46) |
 | `hold_set`, `hold_lifted` | `hold_kind` (`merge`, `ci`, `stop`), `hold_id`, `reason` when there is one (EA-8) |
-| `progress` | of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
+| `progress` | `description_refused` (AW-66) or `report_dropped` (SC-54) of a report that was not stored; of a verify run: `verify_step` (the step it starts) or `verify_outcome` (`pass`, `fail`, `timeout`, `busy`) (EA-9); since the progress record (OB-15) they go into `Tx.NoteProgress` with the same validation, no longer onto an event; the verify service wrote them on every verify progress event, next to the `verify: <note>` detail (EA-13); the handover and the Stop judge (AW-56) read them, and an event stored before them is still read from its detail (EA-14) |
 | `event_suppressed` | `suppressed_type` (the dropped type), `dropped` (the drops since the previous `event_suppressed` of the type and task) (SQ-23) |
 | `host_state` | `host`, `host_was` and `host_state` (each a `model.HostState`, RH-28); a daemon event |
 | `host_held` | `host`, `host_state` (a `model.HostState`, RH-31) |
+| `host_load` | `host`, `load_was` and `load_state` (each a `model.HostLoadState`), `measure` (a `model.HostMeasure`), `value` and `limit` when something was measured; the detail `would_hold` marks a start that would be held (LD-9); a daemon event |
 | `stack_changed` | `kind` (a `model.StackStep`), `head` (the synced head), `note` (CH-78) |
 | `gate_phase` | `gate_phase` (a `model.GatePhase`), `head` when the reading names one; appended only when the phase of a gating task changes (GH-86) |
 | `budget_exceeded` | `phase` (a `model.BudgetPhase`), `budget_s` (the budget in seconds), `since` (RFC 3339, when the phase began or last made progress) (WD-28) |
@@ -275,6 +277,8 @@ late result is undecided while `late_seq` is set and `late_decided_seq` is not a
 `TestNoEventReadsInDecisions` fails when a non-test file of `internal/owner` or `internal/arbiter`, or one of
 `internal/sched` outside its shrinking `eventsReaders` list, calls `Store.Events` (OA-93, OA-94); the API read routes
 may keep it. Each remaining reader moves onto facts the same way and leaves the list.
+The holder rule of a widening reads a task's report events by type (`TaskEventsOfType`, indexed by task and type), to
+see whether a second, late or dropped report came besides the run's result (SC-54).
 
 ## Feed for the API
 

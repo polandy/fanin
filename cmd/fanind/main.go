@@ -26,6 +26,7 @@ import (
 	"github.com/polandy/fanin/internal/fleet"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/hosthealth"
+	"github.com/polandy/fanin/internal/hostload"
 	"github.com/polandy/fanin/internal/intake"
 	"github.com/polandy/fanin/internal/metrics"
 	"github.com/polandy/fanin/internal/milestone"
@@ -101,6 +102,7 @@ type deps struct {
 	hosts *hosthealth.Monitor
 	// loops starts the long-lived loops whose panic stops fanind; serveDaemon sets it (SCENARIOS FP-17 to FP-19).
 	loops        *loops
+	loads        *hostLoads     // the load of every worker host; serveDaemon sets it (LD-9)
 	book         *verify.Book   // verify outcomes the forges post per head; serveDaemon sets it (GT-14)
 	verifyStop   chan struct{}  // closed after the drain: kills the verify steps still running (AW-69)
 	tempBase     string         // the temp directory of the runs' root; main sets it, empty keeps no run directories (SP-39)
@@ -178,12 +180,16 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	if err != nil {
 		return fmt.Errorf("fanind: open the store %s: %w", cfg.Store, err)
 	}
-	d.hosts = newHostHealth(cfg, st, log, d)
 	defer func() {
 		if err := st.Close(); err != nil {
 			log.Error("fanind: close the store", "err", err)
 		}
 	}()
+	d.loads, err = newHostLoads(ctx, hostLoadDeps{Config: live, Store: st, Clock: d.clock, Reader: hostload.Host(), Log: log})
+	if err != nil {
+		return err
+	}
+	d.hosts = newHostHealth(cfg, st, log, d)
 	if err := backfillCost(ctx, st, log); err != nil {
 		return fmt.Errorf("fanind: %w", err)
 	}
@@ -294,7 +300,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		Projects: projectsOf(live), ConfigGeneration: live.Generation, Kinds: runKinds(live), ProjectInfo: projectInfo(live), Placement: placementOf(live), Fleet: fleet.New(fleet.Deps{Config: live, Runner: runnerOf(d), Clock: d.clock, Managed: managedAgents(st), Health: d.hosts.Health, Log: log}), Owner: svc, Intake: in, Milestones: ms,
 		VerifyInit: vinit, VerifyViews: vviews, Webhooks: hooks, Reports: reports, Reload: reloadCommand{svc: reloader},
 		Verify: verifier, Ask: workers.ask, Decide: workers.decide, Reserve: workers.reserve, PRImages: workers.prImages, Push: workers.push, Decisions: svc, Stats: statsRebuilder{st: st},
-		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
+		StatsRead: st, CacheLoss: newCacheLossReader(st, live), AfterWindows: st, Learn: st, Causes: st, Lessons: st, Formal: st, FormalCoverage: formalCoverage{cfg: live, runner: runnerOf(d)}, StatsMarkers: st, StatsTargets: statsTargetsOf(live), StatsCost: statsCostOf(live), UsageReadings: usageOf(parts.sched), Metrics: metrics.Gate(prometheusOn(live), metrics.Handler(st, log, metrics.WithLoop(loop, d.clock), metrics.WithFacts(st), metrics.WithSuppressed(st.SuppressedCounts), metrics.WithDBSize(sizeWatch.Last), metrics.WithStreams(streams), metrics.WithHosts(d.loads.Metrics), metrics.WithTimings(timings))), ForgeTokens: forgeTokens(cfg, d.getenv), StoreProblems: sizeWatch.Problems, LoopProblems: d.loops.Problems,
 		MaxStreams: cfg.API.MaxStreams, StreamWriteTimeout: cfg.API.StreamWriteTimeout.Std(), Streams: streams,
 		Screens: parts.screens, MaxLiveViewers: cfg.API.LiveViewers,
 		PRLinks: prLinks(live), ForgeLinks: forgeLinks(live, parts.forges.repo), MainChecks: mainChecksOf(live, parts.forges), TrustedProxy: proxy, OIDC: oidc, Queue: queuesOf(parts.sched), Drain: d.drain, Reap: d.reap, ForgeLimits: parts.forges.rateLimits, ModelLimits: d.modelLimits, Archive: archiveOpener(st, cfg.Store),
@@ -310,6 +316,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer tunnels.Stop()
 	d.hosts.Start(ctx, tunnels)
 	defer d.hosts.Stop()
+	defer startHostLoads(ctx, d.loops, d.loads)()
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
 }
 

@@ -141,6 +141,7 @@ type gateHost interface {
 	repeatRed(ctx context.Context, p config.Project, run model.Run, pr int,
 		res gate.Result) (repeated, parked bool, err error)
 	reportPushOf(ctx context.Context, p config.Project, run model.Run) (reportPush, error)
+	retryCarried(ctx context.Context, p config.Project, task model.Task, runs []model.Run) bool
 	reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) string
 	reviewResultPath(run model.Run, head string) string
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
@@ -161,7 +162,7 @@ type gateHost interface {
 	triageRed(ctx context.Context, p config.Project, run model.Run, pr int, res gate.Result,
 		why string) (handled bool, note string, err error)
 	verdict(ctx context.Context, p config.Project, run model.Run, v model.GateVerdict) error
-	verifyHint(id model.TaskID, res gate.Result, why string) string
+	verifyHint(p config.Project, id model.TaskID, res gate.Result, why string) string
 	writeReviewResult(ctx context.Context, p config.Project, path string, run model.Run, pr int, out ReviewOutcome)
 	logFor(project string, task model.TaskID, run model.RunID) *slog.Logger
 	busyTurns() map[model.TaskID]turnState

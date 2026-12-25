@@ -54,7 +54,7 @@ overlap judge `Admit` treats every pair as overlapping (fail closed). The API sn
 `project_info.serial_parallel` (empty while off) and applies the same rule to its waiting reasons.
 
 A running holder's scope can grow (CH-62). fanind's own widening already refuses a file in another open task's
-`allowed_paths` (SC-4, SC-30) unless it is a companion of the holder's own change (SC-37, SC-38,
+`allowed_paths` (SC-4, SC-30), here also one only a glob covers (SC-41), unless it is a companion of the holder's own change (SC-37, SC-38,
 [gate](gate.md#companions-another-started-task-holds-scenarios-sc-37-sc-38)); in a disjoint project that refusal becomes `scope.RefusedSerialHolder` and goes to the
 owner like any other refused widening (a scope question, or the worker's question left open) instead of the
 replacement of SC-14, so no running task is canceled or replaced for it. The owner's own `fanin task scope` stays the
@@ -227,7 +227,8 @@ alone does not repeat the pick. `--fix-for <task|pr|hold>` records a suspect tes
 `resumeFixWaiters` queues it again once when the fix merges (BR-6); a hold target only marks the lane.
 
 A task that neither its host, a hold nor a branch wait keeps back is then [placed](placement.md#the-seam): without a host
-in the answer the next ready task is tried in the same pass. The answer is asked again when the run is written.
+in the answer the next ready task is tried in the same pass. The answer is asked again when the run is written. The load of
+the host holds no start yet: with `placement.load: observe` it is [recorded](placement.md#the-modes).
 
 ### Lane slots and the waits-for invariant (FX-4 to FX-6)
 

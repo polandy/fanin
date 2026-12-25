@@ -27,6 +27,7 @@ const (
 	loopStats       = "stats"
 	loopShadow      = "shadow"
 	loopHangups     = "hangups"
+	loopHostLoad    = "hostload"
 	// loopPRClose closes the open PRs of tasks that ended without a merge (SCENARIOS PC-4).
 	loopPRClose = "prclose"
 	// loopVerifyMaintain queues the verify-maintain tasks (SCENARIOS VF-29).

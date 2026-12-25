@@ -103,6 +103,9 @@ type Deps struct {
 	Protocol, MinProtocol int
 	// Record stores a change; a failed one is tried again after the next probe.
 	Record func(ctx context.Context, c Change) error
+	// Loaded is told of every probe after its health is set: the reading, nil without a usable one, and whether the host
+	// answered at all. Nil tells nobody.
+	Loaded func(ctx context.Context, host string, load *hostload.Reading, answered bool)
 	// Log is nil for slog.Default.
 	Log *slog.Logger
 }
@@ -206,8 +209,11 @@ func (m *Monitor) run(ctx context.Context, h Host, tunnels Tunnels) {
 			return
 		}
 		last = answer.Protocol
-		m.setLoad(ctx, h.Name, state, answer.Load)
+		load := m.setLoad(ctx, h.Name, state, answer.Load)
 		m.set(ctx, h.Name, state, note, cause)
+		if m.d.Loaded != nil {
+			m.d.Loaded(ctx, h.Name, load, answer.Version != "")
+		}
 		recorded = m.record(ctx, h.Name, recorded, state, cause)
 		wait = ProbeEvery
 	}
@@ -229,8 +235,8 @@ func (m *Monitor) set(ctx context.Context, host string, state model.HostState, n
 	m.health[host] = next
 }
 
-// setLoad keeps the load of an answer fanind can serve; a missing or unreadable one drops the last reading.
-func (m *Monitor) setLoad(ctx context.Context, host string, state model.HostState, raw json.RawMessage) {
+// setLoad keeps and returns the load of an answer fanind can serve; a missing or unreadable one drops the last reading.
+func (m *Monitor) setLoad(ctx context.Context, host string, state model.HostState, raw json.RawMessage) *hostload.Reading {
 	var reading hostload.Reading
 	ok := false
 	if len(raw) > 0 && state != model.HostVersionMismatch {
@@ -243,11 +249,12 @@ func (m *Monitor) setLoad(ctx context.Context, host string, state model.HostStat
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if ok {
-		m.loads[host] = reading
-	} else {
+	if !ok {
 		delete(m.loads, host)
+		return nil
 	}
+	m.loads[host] = reading
+	return &reading
 }
 
 // record stores the change from the state recorded last and returns the state that is recorded now.

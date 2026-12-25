@@ -284,7 +284,8 @@ inside the other project's clone, and not the same worktree dir when their clone
 `host-paths-apart`). The error names both projects, the host and the key to change.
 
 A project with any remote host in its list follows the remote rules for all of them: `loop: fanin` needs
-`worker_runtime: hc`, Claude kinds only and no `verify_run`.
+`worker_runtime: hc` and Claude kinds only. A `verify_run` needs `local` as the first entry of `hosts`
+(see [Verify run](#verify-run)).
 
 Keys for a remote worker host, one that a `loop: fanin` project lists in `host` or `hosts` (setup:
 [Remote worker hosts](install.md#remote-worker-hosts)):
@@ -307,7 +308,7 @@ hosts:
 | `control_master` | `false` | `true` shares one ssh connection per host for 10 minutes, through a socket `ssh/<host>.sock` under the state dir |
 
 A `loop: fanin` project on such a host also needs `worker_runtime: hc` (rule `remote-runtime-hc`), no `opencode`
-kind or fallback (rule `remote-no-opencode`) and no `verify_run` (rule `remote-no-verify-run`), and no `loop: fanin` project on another
+kind or fallback (rule `remote-no-opencode`) and, with a `verify_run`, `local` as its first host (rule `verify-run-home-local`), and no `loop: fanin` project on another
 host may have the same clone or worktree path, `host_paths` included (rule `remote-host-path`). Restart `fanind` after adding a worker host. These five keys are
 restart-only: a reload that changes them is named in the answer and keeps the old value; `address` and `observe`
 stay live.
@@ -318,9 +319,31 @@ number that `fanind` serves; install `fanind`'s own build at `fanin_path`). The 
 host of another build shows `other build <version>`. No run starts on a host that is not `up`; its queued tasks wait and its live runs show `unknown`.
 
 The same probe reads the host's load: cores, 1-minute load, memory, swap-out, CPU ticks (Linux only) and the free and
-total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. Nothing is configured, and no start is
-held on these numbers yet. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
+total bytes of the filesystems of `workdir` and of the worktree dir of each project that lists the host. `fanind` reads
+the host it runs on itself. A host gets its disk numbers from its second probe on; one with an older `fanin` stays `up`
 and reports no load until `fanind`'s build is installed there.
+
+What `fanind` does with these numbers is `placement.load` in `fanin.yaml`. No start is held yet, in any mode:
+
+| Value | Effect |
+|---|---|
+| `off` (default) | the load plays no part in a start |
+| `observe` | every start goes ahead; `fanind` records each host that becomes full or has room again, and each start it would have held, as `host_load` events and in the metric `fanin_host_would_hold_total` |
+| `enforce` | for now the same as `observe`, with a warning from `fanin config validate` |
+
+Start with `observe` and look at the events of a week before you rely on the limits.
+
+```yaml
+# fanin.yaml
+placement: {load: observe}
+local_max_workers: 4        # workers on the host fanind runs on
+# hosts.yaml
+hosts:
+  host-a: {address: host-a.example.com, max_workers: 6}
+```
+
+`max_workers` and `local_max_workers` (at least 1) count the live workers of all projects on a host; without them the limit
+is the sum of `max_parallel` of the projects that may use it. All three keys are live on `fanin reload`.
 
 ```yaml
 forges:
@@ -529,6 +552,13 @@ verify_run:
 load with the key, the value and the fix. `fanin config effective <project>` shows the block with its defaults, and
 `fanin doctor` adds the rows `verify-skill` (the skill dir exists on the base branch, else FAIL) and `verify-host`.
 The key is separate from `verify`, the list of fast steps behind `fanin_verify`.
+
+A project with `verify_run` can use worker hosts when `local` is the first entry of `hosts`, such as
+`hosts: [local, build1]`: its tasks then run on any listed host. The verify run itself always runs on the control
+host, in the project's clone there, on the exact head of the PR fetched from the forge; a head it cannot fetch gives no
+verdict and the gate waits. A failed run sends the worker back with the findings wherever it runs; the evidence stays
+on the control host. The skill's `verify-maintain` tasks run on the control host too. With a worker host first in
+`hosts` the load fails (rule `verify-run-home-local`): put `local` first, or drop `verify_run`.
 
 `maintain` is on by default once `verify_run` is set (see [Verify maintenance](operation.md#verify-maintenance)).
 `schedule` takes only a weekly cron, `M H * * D` with D 0-7 (0 and 7 are Sunday), or `off`; another form or a
@@ -744,6 +774,7 @@ Project-only keys (not allowed under `defaults`):
 | `needs` | list of labels | none | what every task needs of a host, see [Labels and needs](#labels-and-needs) |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task with that label |
 | `host_check` | shell command | none | proves the toolchain, such as `go version && golangci-lint version`; `fanin doctor` runs it on each host, 60 s limit |
+| `rank` | `top` or `normal` | `normal` | when several projects wait for a free slot on one host, `top` is to go before `normal`; it reserves no slot. The key is checked and kept, but does not change the order of starts yet |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once; a task waiting on the owner or in gating, post-merge or merging counts against none, and a CI fix task may run one past it. A red PR that goes back to its worker needs a free slot like any start |
 | `fallback` | kind name | none | kind used when `worker_kind` is unavailable |

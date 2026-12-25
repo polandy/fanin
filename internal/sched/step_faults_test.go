@@ -167,7 +167,7 @@ func TestStepFaultSweep(t *testing.T) {
 				ruled(false, confirm("B1")))
 		}},
 		{"a_scope_widening", fullStepRig, func(r *mergeRig, ctx context.Context, a swept) error {
-			return r.s.widenOrAsk(ctx, r.alpha(), a.run, plainFiles, "outside", entryGate)
+			return r.s.widenOrAsk(ctx, r.alpha(), a.run, plainFiles, "", "outside", entryGate)
 		}},
 		{"a_scope_repost", fullStepRig, func(r *mergeRig, ctx context.Context, _ swept) error {
 			return r.s.repostScope(ctx, r.alpha(), "a1")

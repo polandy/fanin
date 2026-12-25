@@ -266,25 +266,13 @@ func (s *Scheduler) gated(ctx context.Context, p config.Project, run model.Run, 
 		return err
 	}
 	if !step.Final {
-		prev := s.gates[run.TaskID]
-		s.gates[run.TaskID] = step.State
-		if !step.RateLimitedUntil.IsZero() {
-			if err := s.startRateHold(ctx, p, run, step.RateLimitedUntil); err != nil {
-				return err
-			}
-		}
-		log := s.logFor(p.Name, run.TaskID, run.ID)
-		if step.Timer.Kind == gate.TimerWait && step.State.Waits != prev.Waits {
-			log.InfoContext(ctx, GateWaits, "pr", ref, "wait", step.Result.Wait, "waits", step.State.Waits,
-				"until", step.State.WaitEnds, "pending", step.Result.Pending)
-		} else {
-			log.DebugContext(ctx, gateReadsAgain, "pr", ref, "wait", step.Result.Wait, "pending", step.Result.Pending,
-				"timer", step.Timer.Kind, "due", step.Timer.DueAt)
-		}
-		return nil
+		return s.gateWaiting(ctx, p, run, ref, step)
 	}
 	s.observeCIWait(ctx, p.Name, run)
 	delete(s.gates, run.TaskID)
+	if dropped, err := s.uncheckedHead(ctx, p, run, pr, step.Result); dropped || err != nil {
+		return err
+	}
 	if step.Err == nil {
 		step.Result, step.Err = s.stickyRed(ctx, run.TaskID, step.Result)
 	}

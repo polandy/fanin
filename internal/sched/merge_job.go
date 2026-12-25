@@ -24,6 +24,8 @@ type mergeJob struct {
 	lease store.Lease
 	// goHead is the head the owner's go was given for; the re-gate merges only that head (SCENARIOS MG-12).
 	goHead string
+	// checkedHead, when set, is the only head whose scope was checked; a re-gate of another ends as moved (GH-105).
+	checkedHead string
 	// readyHead is the head of the last green verdict, the merge's head without a go head or re-gate (MG-20).
 	readyHead string
 	// mergedHead is the merged head; hookStarts, hookAttempt and hookHold are a restart's hook retry (MG-21, RP-26).

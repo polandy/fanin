@@ -35,12 +35,17 @@ func newVerifyRuns(f *forges, runner runtime.Runner, st *store.Store, runsDir st
 		runsDir: runsDir}
 }
 
-// Verify runs the verify skill against head of PR pr of p and posts fanin/verify on it.
+// Verify runs the verify skill against head of PR pr of p and posts fanin/verify on it. The run uses the project's
+// clone on the control host, whichever host the task runs on (SCENARIOS VF-61).
 func (v *verifyRuns) Verify(ctx context.Context, p config.Project, run model.Run, pr int,
 	head string) (sched.VerifyOutcome, error) {
 	if p.VerifyRun == nil {
 		return sched.VerifyOutcome{}, fmt.Errorf("%w: project %s has no verify_run; add it or post fanin/verify on PR #%d by hand",
 			runtime.ErrInvalidSpec, p.Name, pr)
+	}
+	p, err := v.forges.control(p)
+	if err != nil {
+		return sched.VerifyOutcome{}, fmt.Errorf("fanind: clone of project %s for the verify of PR #%d: %w", p.Name, pr, err)
 	}
 	client, _, err := v.forges.res.For(p.Name)
 	if err != nil {

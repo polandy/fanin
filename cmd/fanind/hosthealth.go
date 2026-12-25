@@ -24,13 +24,13 @@ func healthHosts(cfg config.Config) []hosthealth.Host {
 	return out
 }
 
-// hostDisks are the paths the probe measures on host: its workdir and each of its projects' worktree dirs.
+// hostDisks are the paths measured on host: its workdir, which this host has none of, and its projects' worktree dirs.
 func hostDisks(cfg config.Config, host string) []string {
-	disks := []string{cfg.Hosts[host].Workdir}
-	for _, p := range cfg.Projects {
-		if !slices.Contains(p.RemoteHosts(), host) {
-			continue
-		}
+	var disks []string
+	if dir := cfg.Hosts[host].Workdir; dir != "" {
+		disks = append(disks, dir)
+	}
+	for _, p := range cfg.ProjectsOn(host) {
 		disks = append(disks, path.Dir(p.OnHost(host).TreeRoot()))
 	}
 	slices.Sort(disks)
@@ -44,8 +44,12 @@ func newHostHealth(cfg config.Config, st *store.Store, log *slog.Logger, d deps)
 
 // healthDeps are the monitor's seams: this build and the host protocol numbers it serves (RH-41).
 func healthDeps(st *store.Store, log *slog.Logger, d deps) hosthealth.Deps {
-	return hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock, Version: hosthealth.BuildVersion(),
+	hd := hosthealth.Deps{Runner: runnerOf(d), Clock: d.clock, Version: hosthealth.BuildVersion(),
 		Protocol: faninmcp.Protocol, MinProtocol: faninmcp.MinProtocol, Record: recordHostState(st), Log: log}
+	if d.loads != nil {
+		hd.Loaded = d.loads.Loaded
+	}
+	return hd
 }
 
 // recordHostState appends one host_state event per change, which also wakes the scheduler (RH-28).

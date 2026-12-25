@@ -60,6 +60,7 @@ const SpawnFailedDetail = model.DetailSpawnFailed
 // is closed, and a stop by ctx changes nothing.
 func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run, h runtime.RunHandle, err error) {
 	delete(s.spawning, run.ID)
+	attrs := s.startAttrs(run.ID)
 	if ctx.Err() != nil {
 		return
 	}
@@ -83,7 +84,7 @@ func (s *Scheduler) started(ctx context.Context, p config.Project, run model.Run
 			return err
 		}
 		live = true
-		if err := tx.SetRunState(ctx, run.ID, model.RunWorking, ""); err != nil {
+		if err := tx.SetRunStateAttrs(ctx, run.ID, model.RunWorking, "", attrs); err != nil {
 			return err
 		}
 		if err := reportAgain(ctx, tx, p.Name, cur, s.cursorOf(p.Name)); err != nil {

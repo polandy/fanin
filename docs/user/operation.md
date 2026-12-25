@@ -119,8 +119,8 @@ tool `fanin_why` (`task`) answers the same JSON.
 ### Undriven tasks
 
 Every open task needs a driver: a working run, a timer, a lease, an open question, a hold, an after task, your go
-or its queue slot. When the reconcile pass finds a running, gating or merging task with none of them on two passes
-in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
+or its queue slot. A task in the backlog is parked on purpose and never flagged. When the reconcile pass finds a
+running, gating or merging task with none of them on two passes in a row, it flags the task `undriven` once: one push note, the task under "Needs you" with the attention
 `undriven`, `fanin why` code `undriven`, and its PR parked instead of holding the active PR slot. The attention
 names the repair, and nothing runs it on its own:
 
@@ -130,7 +130,8 @@ names the repair, and nothing runs it on its own:
 
 `fanin task repair <task>` (owner token, `POST /api/v1/tasks/{id}/repair`) runs exactly that repair. When the task
 got a driver meanwhile (a new run, a question, a lease, a timer, a changed state), it is refused with 409 and the
-reason, and nothing changes. A task that gets its driver back on its own leaves the list by itself.
+reason, and nothing changes. A backlog task is always refused; `fanin task promote` queues it. A task
+that gets its driver back on its own leaves the list by itself.
 
 ## Owner commands
 
@@ -433,17 +434,23 @@ and answer 410.
   unescaped bracket that matches no tracked file and shows the escaped form (SC-13). fanind posts `fanin/scope` on each PR
   head: failure when the PR changes a file outside, success otherwise. On a failure fanind first tries to widen the
   scope itself: when every outside path is an exact file, none is under `quality.guard_paths` or a workflow
-  directory, none is in another started task's scope unless it is a companion of the task's change
+  directory, none is held by another started task unless it is a companion of the task's change
   (`scope_companions` in [configuration](configuration.md)), the task stays at 10 self-widened files or fewer in this
   fix round and at 20 entries, and `scope_auto_widen` is on, it adds the files, logs `scope_widened` by `fanind`, records a decision
   (`fanin decision list`) and gates the PR again. Otherwise you get one scope question naming the files and the rule
   that refused: `Widen allowed_paths` widens and goes on, `Leave as is` sends the worker the red `fanin/scope`.
+  A started task holds a file when its `allowed_paths` name exactly that file or its branch has changed it; a glob or
+  directory over the file alone does not hold it (SC-41), except with `serial_parallel: disjoint` or `optimistic`. If both tasks then
+  edit the file, the later PR gets a merge conflict and its worker is told to resolve it. A branch fanind cannot read
+  counts as a refusal (SC-44), and so does a task whose PR is on another branch than its worktree's (SC-51, SC-53).
+  A task that did anything but report nothing or one `done_pr` (a `blocked` or second report, a run that timed out or was replaced) holds all its globs cover until it ends (SC-54).
   A file in `scope_shared_paths` is never widened into: a tightening of it is in scope without an entry, a loosening
   stays red and comes to you as a scope question (SC-34, SC-35).
   A worker's own scope question that recommends `Widen allowed_paths` is answered by fanind too when no path is
   protected (a guard path, a CI or workflow file, a verify script, lint or scope config, a secret-like file;
   directories and globs are fine otherwise); a protected path keeps the question for you and its text names the
-  protected paths, and a question recommending `Leave as is` is never answered by fanind (SC-30). A `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
+  protected paths, and a question recommending `Leave as is` is never answered by fanind (SC-30). Each question fanind refuses to answer logs `auto_refused`
+  with the rule that refused in its `rule` attribute, and the question's `question_answered` event repeats it (SC-46). A `blocked` report on a red scope and a `blocked` report whose `widen_paths` name the
   files a push was refused on (before or after the PR exists) take the same rule; a widening nudges the worker to
   push again. When no companion rule covers them and every file asked for belongs to the scope of other open tasks, fanind replaces the task instead
   of asking you: it queues the same prompt after those tasks with both scopes, cancels the original with that
@@ -771,7 +778,8 @@ one PR of proven corrections; with nothing to correct it ships none. A behavior 
 a fix task, not a note. Like a verify run, the worker finds `EVIDENCE_DIR` set to a fresh directory of its own run,
 and fanind first runs `verify_run.maintain.setup` (such as `npm ci`) in the worktree. When the directory cannot be
 created or the setup fails, no worker starts and the task pauses `env_broken` with the cause: fix the command or the
-dependencies, then resume it.
+dependencies, then resume it. In a project with worker hosts the maintain task runs on the control host, where the
+verify run runs.
 
 When the skill dir is not on the base branch yet, the weekly run queues nothing and records a
 `verify_maintain_skipped` event, which `fanin wait --owner` shows: run `fanin verify init <project>`, or set
@@ -890,6 +898,10 @@ question then, and `fanin why` names the wait. After a drain the short budgets
 (reported run, gate read, review start, red CI) start anew; the 24-hour queued wait is not restarted. A verify or slot
 wait restarts a budget only if it was due during the wait. The wait is bounded: a drain holds
 nothing past `drain_timeout` (a deploy drain past its `--for` time), a verify nothing past `push_verify_timeout`.
+
+A reported run whose agent is still seen at work (it is working, was answered in the pane, or has background work) is
+not asked about either: fanind looks again after another budget. The question comes once the agent has stopped or its
+status cannot be read.
 
 ## What makes a review not ready
 

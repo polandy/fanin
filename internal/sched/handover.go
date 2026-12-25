@@ -290,8 +290,12 @@ func (s *Scheduler) launch(ctx context.Context, p config.Project, task model.Tas
 			s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, runtime.RunHandle{}, err) })
 			return
 		}
+		begun := s.readStartHead(sctx, p, run, spec)
 		h, err := s.d.Runtime.Start(sctx, spec)
-		s.post(ctx, func(ctx context.Context) { s.started(ctx, p, run, h, err) })
+		s.post(ctx, func(ctx context.Context) {
+			s.heads.begun[run.ID] = begun
+			s.started(ctx, p, run, h, err)
+		})
 	})
 }
 
