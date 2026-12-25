@@ -123,6 +123,7 @@
     "go_ended",
     "green_discarded",
     "owner_note",
+    "verify_hold_started",
     "host_idle"
   ],
   "heartbeat_event": "heartbeat",
@@ -249,6 +250,7 @@
     "go_ended",
     "green_discarded",
     "owner_note",
+    "verify_hold_started",
     "host_idle"
   ]
 }

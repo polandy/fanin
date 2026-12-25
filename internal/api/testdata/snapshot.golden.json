@@ -671,6 +671,7 @@
       "go_ended",
       "green_discarded",
       "owner_note",
+      "verify_hold_started",
       "host_idle"
     ],
     "refresh_types": [
@@ -795,6 +796,7 @@
       "go_ended",
       "green_discarded",
       "owner_note",
+      "verify_hold_started",
       "host_idle"
     ]
   },
