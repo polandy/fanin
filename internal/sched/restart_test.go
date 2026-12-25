@@ -362,8 +362,8 @@ func TestRestart(t *testing.T) {
 		r.restartWith(func(*fakeRuntime) {})
 		r.until(func() bool { return len(r.events("a1", model.EventGateVerdict)) == 2 })
 		r.until(func() bool { return r.loopOf("a1").Phase == "" })
-		if got := r.loopOf("a1").ReadyHead; got != greenPR().HeadSHA {
-			t.Errorf("ready head = %q, want %q: the read again binds the green head (MG-20)", got, greenPR().HeadSHA)
+		if got := r.loopOf("a1").AskedHead; got != greenPR().HeadSHA {
+			t.Errorf("asked head = %q, want %q: the read again binds the green head (MG-20)", got, greenPR().HeadSHA)
 		}
 	})
 

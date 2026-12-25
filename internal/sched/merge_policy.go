@@ -37,17 +37,32 @@ func goRule(p config.Project, auto bool, note string, files []string) (bool, str
 	return auto, note
 }
 
-// bindReady marks head as the one the green verdict of task id is for; a standing go for another head is dropped.
+// bindReady marks head as the one the merge rule or a standing go lets task id merge; a go for another head is dropped.
 func (s *MergeQueue) bindReady(id model.TaskID, head string) {
+	s.bindAsked(id, head)
+	s.allowAsked(id)
+}
+
+// bindAsked marks head as the one the owner is asked about: it is no ready head before the go (SCENARIOS MG-50). A
+// standing go for another head is dropped.
+func (s *MergeQueue) bindAsked(id model.TaskID, head string) {
 	if g := s.goHead[id]; g != "" && g != head {
 		delete(s.goAgain, id)
 		delete(s.goHead, id)
 	}
-	if head == "" {
-		delete(s.readyHead, id)
-		return
+	delete(s.readyHead, id)
+	delete(s.askedHead, id)
+	if head != "" {
+		s.askedHead[id] = head
 	}
-	s.readyHead[id] = head
+}
+
+// allowAsked makes the head task id asked about its ready head, once a go allows the merge.
+func (s *MergeQueue) allowAsked(id model.TaskID) {
+	if h := s.askedHead[id]; h != "" {
+		s.readyHead[id] = h
+		delete(s.askedHead, id)
+	}
 }
 
 // standingGo says whether the standing go of task id was given for head.
@@ -55,14 +70,14 @@ func (s *MergeQueue) standingGo(id model.TaskID, head string) bool {
 	return head != "" && s.goAgain[id] && s.goHead[id] == head
 }
 
-// ownerGo applies the owner's go on task id: a PR task's go is for head when the go names one (a gated question's
-// Go, MG-34), else for the head of the ready verdict. A go for a head the task moved past is refused.
+// ownerGo applies the owner's go on task id: the go is for head when it names one (a gated question's
+// Go, MG-34), else for the head asked about. A go for a head the task moved past is refused.
 func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.TaskID, head string) error {
 	task, err := s.d.Store.Task(ctx, id)
 	if err != nil {
 		return fmt.Errorf("sched: read task %s for its go: %w", id, err)
 	}
-	h := s.readyHead[id]
+	h := cmp.Or(s.askedHead[id], s.readyHead[id])
 	if head != "" {
 		if cur := cmp.Or(s.host.gatedHead(id), h); cur != "" && cur != head {
 			s.logFor(p.Name, id, "").WarnContext(ctx, "sched: go refused: it was given for an older PR head; the gate of "+
@@ -71,7 +86,11 @@ func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.Tas
 		}
 		h = head
 	}
-	if h != "" && task.Shape != model.ShapeAnalysis {
+	// A PR task's go before its verdict binds no head: it covers no owner finding.
+	if task.Shape == model.ShapeAnalysis {
+		h = cmp.Or(h, s.host.gatedHead(id))
+	}
+	if h != "" {
 		s.goHead[id] = h
 	}
 	if err := s.host.closeGated(ctx, id); err != nil {
@@ -80,7 +99,28 @@ func (s *MergeQueue) ownerGo(ctx context.Context, p config.Project, id model.Tas
 	if err := s.host.freezeOnGo(ctx, p, task); err != nil {
 		return err
 	}
+	s.allowAsked(id)
 	return s.startMerge(ctx, p, id, false)
+}
+
+// dropUngivenGo ends the standing go of task id when the owner gave none for head nor any since the last verdict, or
+// the merge line has it approved for another head: a merge that started on its own is no go for a PR that now needs one (SCENARIOS MG-40).
+func (s *GateControl) dropUngivenGo(ctx context.Context, id model.TaskID, head string) error {
+	if !s.host.goAgains()[id] || s.host.standingGo(id, head) {
+		return nil
+	}
+	f, err := s.d.Store.DecisionFacts(ctx, id)
+	if err != nil {
+		return fmt.Errorf("sched: read the go of %s: %w", id, err)
+	}
+	other, err := s.host.approvedOther(ctx, id, head)
+	if err != nil {
+		return err
+	}
+	if other || f.GoSeq <= f.VerdictSeq {
+		delete(s.host.goAgains(), id)
+	}
+	return nil
 }
 
 // needsFiles reports whether the gate reads the PR's changed files with a final verdict v: a green analysis PR

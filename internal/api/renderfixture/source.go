@@ -96,6 +96,9 @@ func (s *source) GateRecordsOf(_ context.Context, ids []model.TaskID) (map[model
 	return out, nil
 }
 
+// MergeTurns is empty: the fixture's green tasks line up by the start of their phase.
+func (s *source) MergeTurns(context.Context) ([]model.MergeTurn, error) { return nil, nil }
+
 // CIGreenSpans is empty: the fixture has no CI history, so no gate shows an ETA.
 func (s *source) CIGreenSpans(context.Context, string, int) ([]time.Duration, error) { return nil, nil }
 

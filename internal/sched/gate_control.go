@@ -58,7 +58,9 @@ type gateHost interface {
 	askOwnerErr(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, err error, detail string) error
 	askOwnerWith(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, build detailTx) error
 	awaitSlot(ctx context.Context, p config.Project, run model.Run) (bool, error)
+	approvedOther(ctx context.Context, id model.TaskID, head string) (bool, error)
 	bindReady(id model.TaskID, head string)
+	bindAsked(id model.TaskID, head string)
 	blockAnalysis(ctx context.Context, p config.Project, run model.Run, cause model.StopCause, why string) error
 	blocked(ctx context.Context, p config.Project, task model.Task, run model.Run,
 		res model.Result) error

@@ -569,3 +569,70 @@ These scenarios cover how merges are serialised and what happens after one.
   `internal/sched/go_carry_test.go`, `internal/sched/pure_merge_test.go`,
   `internal/sched/realgit/pure_merge_integration_test.go`, `internal/sched/branchwork_test.go`,
   `internal/hygiene/hygiene_test.go`, `cmd/fanind/basesync_test.go`. Mark: NEW.
+
+**MG-44**
+- Given: several green PRs of one project that may merge, all behind the base.
+- Then: each gets a position when it is first green. Only the first is updated with the base; the others get no branch
+  update and keep their head and green result until their turn, so each PR catches up once.
+- The positions and the turn are stored: after a daemon restart the same PR has the turn and the order is the same. An
+  unreadable line starts no merge.
+- Source: owner task fanin-997 (gate visibility series, approved 2026-12-14; 2,210 runner minutes in 12 hours went into
+  catch-ups of PRs that were ready). Test: `internal/sched/merge_queue_test.go`, `internal/store/merge_turn_test.go`.
+  Mark: NEW.
+
+**MG-45**
+- Given: the first PR in line was updated with the base and its CI runs.
+- Then: it keeps the turn until it merged. A PR behind it that is up to date and green does not overtake it. A head that
+  lacks the current base is never merged (MG-29). A go carried to the new head (MG-43) keeps the turn.
+- Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/store/merge_turn_test.go`.
+  Mark: NEW.
+
+**MG-46**
+- Given: the PR with the turn cannot use it.
+- Then:
+  - A red catch-up, a conflict with the base or a closed PR takes it out of the line and the next PR gets the turn. Once
+    green again it enters at the end.
+  - A hold that stops it but not a waiting PR passes the turn on at once, past every PR it stops; each keeps its position. A hold that stops every
+    PR keeps the turn, and the lift starts the held merges in line order.
+  - A PR whose go ended on the new head and that waits for the owner again, or that nothing moves any more, passes the turn on and keeps its position.
+  - A lease, hold or line that cannot be read, or a failed write, keeps the turn. A merge that took the turn but failed to begin
+    starts again on the next loop step, without a restart or a lifted hold, also when no other PR waits.
+- Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/store/merge_turn_test.go`.
+  Mark: NEW.
+
+**MG-47**
+- Given: the PR with the turn has not merged after `MergeTurnLimit` (1 h) and another PR waits.
+- Then: the turn passes on and the PR goes to the end of the line; it merges after the others once it is green. A PR alone
+  in line keeps its turn.
+- Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/store/merge_turn_test.go`.
+  Mark: NEW.
+
+**MG-48**
+- Given: a stored merge line.
+- Then: the `turn` of the `gate` object follows it: `next` for the PR with the turn, also while its catch-up CI runs,
+  `queued` with `position` and `ahead` for the waiting ones by position, `none` for a parked one, also when it is green. An unreadable line
+  fails the snapshot.
+- Source: owner task fanin-997. Test: `internal/api/gate_view_test.go`. Mark: NEW.
+
+**MG-49**
+- Given: fanind updates the branch of a green PR.
+- Then: `fanin_green_discarded_total{project}` rises by one only when that PR had been caught up before in the same place
+  in line, so an earlier CI result is thrown away. The first catch-up and a repeated request for the same head count
+  nothing; with the ordered turn the value stays 0. A record the store refuses is logged and the merge goes on.
+- Source: owner task fanin-997. Test: `internal/sched/merge_queue_test.go`, `internal/sched/stale_head_test.go`,
+  `internal/store/merge_turn_test.go`, `internal/metrics/metrics_test.go`. Mark: NEW.
+
+**MG-50**
+- Given: a green PR that may merge, on its own or on the owner's go, and waits, in line or on a hold. Its line entry stores the
+  approved head and config and whether a go was given for that head. Meanwhile its head changes (a push outside
+  `merge.auto_paths`, or any push to an analysis PR) or a reload or restart brings another project config.
+- Then: nothing that happens during the wait changes the entry, a leftover gate timer that reads the new head green neither.
+  When the merge starts, the head is compared before its CI counts: with CI pending, red or green, nothing merges and the go
+  ends. The PR goes through one normal gate turn with the present config, keeps its place, and waits for the owner's go when
+  the head or the config now needs one. This holds for a turn that passed on, the turn limit, a restart and a lifted hold.
+  An unknown head or config counts as changed.
+- The head of an open go question is no ready head: only the go makes it one, also after a restart.
+- A go given before any verdict merges only the head the gate had read by then. A PR whose head and config are unchanged
+  merges straight away, an analysis PR on its go too.
+- Source: guard checks of PR #968. Test: `internal/sched/merge_decided_test.go`, `internal/sched/go_review_test.go`, `internal/sched/merge_queue_test.go`,
+  `internal/store/merge_turn_test.go`. Mark: NEW.
