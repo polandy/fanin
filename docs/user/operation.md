@@ -1634,6 +1634,10 @@ the files and the next pass removes it. Any other failure is logged as a warning
 `fanin_resources_open{kind}` counts the resources still open per kind; a count that only grows points at a removal
 that keeps failing.
 
+On a [remote worker host](install.md#remote-worker-hosts) the same rules hold. While the host is not `up`, nothing there
+is removed or reported; the resource shows `unreachable` in `fanin sweep` and goes in the first pass after the host is
+back.
+
 The same pass deletes `wip/<task>` branches on the forge: those of a `done`, `canceled`, superseded or finally
 `failed` task (no automatic resume pending) with no live run and no open PR, including branches left from earlier
 versions. This also removes the work fanind saved for a task you cancel without a replacement. To keep it, name a replacement
@@ -1644,7 +1648,7 @@ not know stay. The feed shows one `wip_branch_deleted` event per branch; a faile
 event and is retried each pass.
 
 `fanin --config DIR sweep` lists the resources the reaper could not remove, with the error it kept (`dirty` for
-uncommitted files); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
+uncommitted files, `unreachable` for a worker host that is not `up`); it deletes nothing and prints `nothing is stuck` when no resource carries an error. `fanin sweep
 --now` (with `$FANIN_URL` and the owner token, like `fanin drain`) asks fanind for one reaper pass instead of
 waiting for the next minute. A worktree that existed before the resource table has no row and stays; list it with
 `worktrees`.

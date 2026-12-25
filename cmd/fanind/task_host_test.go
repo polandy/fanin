@@ -241,8 +241,9 @@ func TestTwoTasksReachOnlyTheirOwnHost(t *testing.T) {
 			if err := c.Cleanup(t.Context(), sched.OnTaskHost(r.p, r.tasks[id]), id, 7); err != nil {
 				t.Fatal(err)
 			}
-			if len(git.argv) != 1 || !strings.Contains(git.argv[0], "/"+config.DefaultMirrorDirPrefix+want+"/") {
-				t.Errorf("git %q, want one prune in the mirror of %s", git.argv, want)
+			elsewhere := func(l string) bool { return !strings.Contains(l, "/"+config.DefaultMirrorDirPrefix+want+"/") }
+			if len(git.argv) != 2 || slices.ContainsFunc(git.argv, elsewhere) {
+				t.Errorf("git %q, want the prune and the ref's removal in the mirror of %s", git.argv, want)
 			}
 		})
 	}
