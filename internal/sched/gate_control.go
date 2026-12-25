@@ -156,6 +156,7 @@ type gateHost interface {
 	reportPushOf(ctx context.Context, p config.Project, run model.Run) (reportPush, error)
 	retryCarried(ctx context.Context, p config.Project, task model.Task, runs []model.Run) bool
 	reviewHint(ctx context.Context, p config.Project, run model.Run, pr int, head, why string) string
+	reviewTreeFree(project string) func(context.Context) time.Time
 	reviewResultPath(run model.Run, head string) string
 	scopeOrGate(ctx context.Context, p config.Project, run model.Run, task model.Task, pr int,
 		head forge.PR) error
