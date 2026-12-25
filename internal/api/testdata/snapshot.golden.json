@@ -671,7 +671,8 @@
       "go_ended",
       "green_discarded",
       "autonomy_set",
-      "owner_note"
+      "owner_note",
+      "verify_hold_started"
     ],
     "refresh_types": [
       "task_created",
@@ -795,7 +796,8 @@
       "go_ended",
       "green_discarded",
       "autonomy_set",
-      "owner_note"
+      "owner_note",
+      "verify_hold_started"
     ]
   },
   "last_seq": 13

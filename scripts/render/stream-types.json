@@ -123,7 +123,8 @@
     "go_ended",
     "green_discarded",
     "autonomy_set",
-    "owner_note"
+    "owner_note",
+    "verify_hold_started"
   ],
   "heartbeat_event": "heartbeat",
   "heartbeat_ms": 25000,
@@ -249,6 +250,7 @@
     "go_ended",
     "green_discarded",
     "autonomy_set",
-    "owner_note"
+    "owner_note",
+    "verify_hold_started"
   ]
 }
