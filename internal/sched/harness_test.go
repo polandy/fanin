@@ -208,6 +208,8 @@ type harness struct {
 	pokeLoop func(expire <-chan struct{}) bool
 	// posting counts the harness's own posts the loop has not taken yet.
 	posting atomic.Int64
+	// handed, when set before start, runs on the loop right after it handed a wait over, with that wait's number.
+	handed func(wait int64)
 	// cursor is the loop's event cursor at its latest wait.
 	cursor atomic.Int64
 	// idle says the loop had no activity in flight and no unread event at its latest wait; an unreadable store is not idle.
@@ -353,6 +355,9 @@ func (h *harness) start() {
 			select {
 			case h.waiting <- struct{}{}:
 			case <-ctx.Done():
+			}
+			if h.handed != nil {
+				h.handed(h.waits.Load())
 			}
 			h.withdrawPoke()
 		}})

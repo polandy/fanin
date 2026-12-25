@@ -1,6 +1,8 @@
 package sched
 
 import (
+	"context"
+	goruntime "runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -75,6 +77,43 @@ func TestLoopWake(t *testing.T) {
 		if got := h.waits.Load() - n; got != 1 {
 			t.Errorf("loop waits = %d, want the one step until woke", got)
 		}
+	})
+	// The review's order: a step that posted no wake returns on wait k, the next one posts its wake while the loop is
+	// still between handing k over and going back to its select; that wake must outlive the handoff of k.
+	t.Run("WD-8_a_wake_posted_after_a_handoff_survives_it", func(t *testing.T) {
+		h := newHarness(t, testConfig())
+		var target atomic.Int64
+		held, release := make(chan struct{}), make(chan struct{})
+		h.handed = func(wait int64) {
+			if wait == target.Load() {
+				close(held)
+				<-release
+			}
+		}
+		h.start()
+		h.quiet()
+		target.Store(h.waits.Load() + 1)
+		h.posting.Add(1) // counted work on its way: the next step posts no wake of its own
+		h.postOff(t.Context(), func(context.Context) {})
+		h.settle()
+		<-held
+		h.posting.Add(-1)
+		settled := make(chan struct{})
+		go func() { defer close(settled); h.settle() }()
+		var p *pokeWake
+		for p == nil {
+			h.pokeMu.Lock()
+			p = h.poke
+			h.pokeMu.Unlock()
+			goruntime.Gosched()
+		}
+		close(release)
+		<-p.settled
+		if !p.woke {
+			t.Errorf("the wake posted after the loop handed wait %d over was withdrawn before the loop took it", target.Load())
+			h.postOff(t.Context(), func(context.Context) {}) // the driver waits for a step nothing owes it: give it one
+		}
+		<-settled
 	})
 	t.Run("WD-8_settle_wakes_a_parked_loop_that_owes_no_step", func(t *testing.T) {
 		h := newHarness(t, testConfig())
