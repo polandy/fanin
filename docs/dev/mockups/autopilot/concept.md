@@ -138,7 +138,7 @@ must hold; all are deterministic (manual clock, real SQLite, signalled completio
 | 7 | `feat(mcp)`: `fanin_ask` classes `guard` and `rework`; prompt part, tool descriptions, refusal text | haiku | one list, golden files | unknown class 400; a routine question still opens nothing (6) |
 | 8 | `feat(sched)`: `pane`: one `nudge-decide` per run for a transcript question or a dialog with a free-text option | sonnet | reuses the dialog delivery (OA-21) and the nudge templates | a second dialog waits; no free-text option waits; no option is ever pressed; a failed delivery records nothing (30) |
 | 9 | `feat(sched)`: limits per unattended run: `new_tasks_per_run`, `merges_per_run`, the `limit` question, the waiting reason `merge limit`, `continue` and `pause project` | opus | sits in the merge path and in every site that queues a task by itself; must hold under the project lock and across a restart | at each limit nothing is created or merged; one question per project and limit; fanin never answers it; an owner event resets (11 to 14) |
-| 10 | `feat(owner)`: owner settings: the `owner_settings` table, `SetAutonomy`, `ClearProjectAutonomy`, the value per project, routes, `fanin autonomy`, the worker deny list | sonnet | a small table and routes in the pattern of pause and priority | queue token and worker are refused; invalid value changes nothing; an unreadable setting answers nothing (23 to 25) |
+| 10 | `feat(owner)`: owner settings: the `owner_settings` table, `SetAutonomy`, `ResetAutonomy`, the effective value and its source, routes, `fanin autonomy`, the worker deny list | sonnet | a small table and routes in the pattern of pause and priority | queue token and worker are refused; invalid value changes nothing; an unreadable setting answers nothing (23 to 25) |
 | 11 | `feat(notify)`: away: `SetAway`, `fanin away`, notes held while away | sonnet | one check in front of the notifier | the same events with away on and off give the same answers, refusals and merges (15, 16) |
 | 12 | `feat(digest)`: the pure builder (package `internal/daily`, since `internal/digest` is the CI-log digest), `GET /api/v1/digest`, `fanin digest` | sonnet | a pure function over events with golden answers | empty window; a pruned window says so; note, CLI and API agree (17) |
 | 13 | `feat(notify)`: the daily digest note: timer row, `digest` config, `digest_sent`, the digest when away ends | sonnet | the timer pattern of the pause expiry | failed send; restart before and after the send; empty window (18 to 20) |
@@ -149,7 +149,7 @@ must hold; all are deterministic (manual clock, real SQLite, signalled completio
 
 File names other plans build on ([operator run](../../spec/operator-run.md#slice-plan),
 [assistant](../../spec/assistant.md#slice-plan)): task 10 creates `internal/store/owner_setting.go` (the table
-`owner_settings` and its methods), `internal/owner/settings.go` (set, clear and the value per project) and
+`owner_settings` and its methods), `internal/owner/settings.go` (set, reset and the effective value) and
 `internal/api/settings_routes.go` (`/api/v1/settings`); task 12 creates the package `internal/daily`; task 14 creates
 `internal/api/web/settings.js` and `internal/api/web/settings.css`; task 16 creates
 `internal/api/web/report-digest.js` (the block "What happened without you" of Report; there is no Digest view).
