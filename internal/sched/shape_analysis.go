@@ -215,8 +215,8 @@ func (s *Scheduler) gateRead(ctx context.Context, p config.Project, run model.Ru
 		step, err := w.Turn(ctx, storeTimers{s.d.Store}, st)
 		var files []string
 		var filesErr error
-		if err == nil && step.Final && step.Err == nil && needsFiles(p, task, step.Result.Verdict) {
-			files, filesErr = tap.Files(ctx, target.Repo, target.Number)
+		if err == nil && step.Final && step.Err == nil {
+			files, filesErr = s.finalReads(ctx, p, run, task, target, tap, step)
 		}
 		synced := s.readSync(ctx, p, run, sync, tap)
 		s.post(ctx, func(ctx context.Context) {
