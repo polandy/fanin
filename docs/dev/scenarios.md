@@ -108,6 +108,7 @@ One file per area under `scenarios/`, `<PREFIX>-<area>.md`; IDs never change. Ea
 - [`LR`](scenarios/LR-learning-loop.md): Learning loop
 - [`RH`](scenarios/RH-remote-hosts.md): Remote hosts
 - [`LD`](scenarios/LD-load-placement.md): Load-aware placement
+- [`UT`](scenarios/UT-ui-target.md): UI target
 
 ## Adding a scenario
 
