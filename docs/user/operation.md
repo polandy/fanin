@@ -75,7 +75,8 @@ then waits a little.
 A start also waits on a host that still has room when the newest reading plus that charge (2 cores for each start of the
 last 3 min and 2 for this one) reaches 1.0 per core: one high reading does not make the host full, but it holds the next
 ordinary start. `fanin status` and the Hosts view then still show the host with room, while `fanin why <task>` names the
-newest reading without a time, for example `host A is full (load 1.2 per core, limit 1.0)`. The start goes ahead at the
+newest reading plus that charge, without a time: a 16-core host that reads 1.2 per core with no start in the last 3 min
+shows `host A is full (load 1.3 per core, limit 1.0)`. The start goes ahead at the
 next reading whose charge stays under 1.0.
 
 - The fix lane, `high` tasks and your start now still start on a host that is full by its load or memory, one per host

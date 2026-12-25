@@ -109,8 +109,8 @@ value, the limit, the unit and whether the limit is hard or soft; a disk verdict
   nothing, so a host whose first reading is there has room.
 - The charge of the starts is not held back by this: `Load.Admit` still refuses a start whose charge brings the newest
   reading to 1.0 per core, on a host whose state is `room`, and the choice among hosts compares the charged load of the
-  newest reading. Only the host's state waits for the lasting load. Such a hold names the newest reading without a
-  time; the host's state, and so the 30-minute note and the held tasks of the Hosts view, stay with `room`.
+  newest reading. Only the host's state waits for the lasting load. Such a hold names the charged load of the newest
+  reading (with this start), without a time; the host's state, and so the 30-minute note and the held tasks of the Hosts view, stay with `room`.
 - The state is kept per host and measure in a value (`hostload.State`) that `Load.Observe` returns and the caller
   stores. It is not persisted: after a restart every host is `unknown` until its first reading.
 - "In a row" ends at a reading without the field and at a gap of more than 90 s. A reading not newer than the last one is
