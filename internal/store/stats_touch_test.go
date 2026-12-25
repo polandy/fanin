@@ -48,6 +48,24 @@ func TestOwnerTouchFactsSF59(t *testing.T) {
 			t.Errorf("rebuild differs from update (-update +rebuild):\n%s", d)
 		}
 	})
+	t.Run("SF-98_facts_of_version_8_are_rebuilt", func(t *testing.T) {
+		s := statsRig(t)
+		touch(t, s, model.EventTaskEdited)
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `UPDATE stats_state SET facts_version = 8;
+			UPDATE task_facts SET owner_touches = 9, facts_version = 8`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatal(err)
+		}
+		tf, _ := factsOf(t, s)
+		if tf.Version != model.FactsVersion || tf.OwnerTouches == 9 {
+			t.Errorf("version %d, touches %d; want rebuilt at %d", tf.Version, tf.OwnerTouches, model.FactsVersion)
+		}
+	})
 	t.Run("SF-59_a_task_without_touch_reads_back_as_none", func(t *testing.T) {
 		s := statsRig(t)
 		if _, err := s.UpdateStats(ctx); err != nil {

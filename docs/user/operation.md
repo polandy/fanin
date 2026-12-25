@@ -1423,7 +1423,7 @@ webhooks, cron and release tasks are not checked. See [configuration](configurat
   reading that never came shows as `MISSING`, never as zero tokens. `GET /api/v1/snapshot` carries the same as `tokens`.
 - `fanin doctor` checks config, store (its `store-events` row shows the database size, free pages, WAL, rows per big table and the events of the last hour
   per type, so a runaway writer shows up there), herdr, the forge login and the `fanin/review` branch protection per project,
-  and the systemd unit. It adds a `remote-host` row per remote worker host, a `host-toolchain` row per project and
+  and the systemd unit. It adds a `remote-host` row per remote worker host and, per host a `loop: fanin` project lists, the health rows `host-ssh` (a BatchMode ssh call answers), `host-hc` (hc knows the host and does not list it offline), `host-fanin` (`fanin_path` runs and is the build of the `fanin` that runs doctor (fanind's own); another build fails and names the install fix), `host-tools` (`git` and `claude` on the ssh PATH), `host-clone` (per project: its path on the host is a clone with `refs/remotes/origin/<base>`), `host-tunnel` (the reverse tunnel answers the host's probe) and `host-disk` (the `workdir` has 5 GiB free). When ssh fails, `host-fanin`, `host-tools`, `host-clone`, `host-tunnel` and `host-disk` show `skip` and name `host-ssh`. It also adds a `host-toolchain` row per project and
   host (the project's `host_check`; `skip` without one) and a `host-label` row per host that states labels (a warning
   when a stated `docker` or `browser` does not work). The `gh` checks get the forge's `token_env` value as `GH_TOKEN` and nothing else from your shell; with that variable unset `forge-auth` warns by its name and `gh` uses its own login. Per project it also checks that the picker, worker and reviewer model exist for their
   runtime (`models`; an opencode reviewer must be listed by `opencode models`) and, once the project has a
@@ -1512,7 +1512,9 @@ that is not the recommended option) is logged as an `owner_intervened` event wit
 workaround was needed. Answers and steps by fanin itself are not counted.
 `touch_free_ratio` is the share of merged tasks nobody but fanin touched: a touch is an answer, go, resume, retry,
 release, mark-done, scope widening, edit or workaround by anyone who is not fanin (owner key, confirmed action, queue
-key or signed-in person); events within 15 s are one touch, steering is not a touch.
+key or signed-in person); events within 15 s are one touch. Steering is not a touch: priority, move and expedite at
+any time, and, before the task's first run, a task edit, a scope widening or a hold added, lifted or changed. The
+measure has a default target of at least 40 % (`stats.targets.touch_free_ratio`).
 `owner_touches` counts the touches: `fanin stats breakdown --metric owner_touches --by cause|kind|project`.
 To tune model choice, `tokens_per_merge`, `first_review_ready_ratio` and `runs_per_merge` break down by worker model
 and by task size class (`fanin stats breakdown --metric runs_per_merge --by model|size [--project p]`, the Stats view's
