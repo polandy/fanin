@@ -242,7 +242,7 @@ to. It never implies a `quality.guard_paths` file, a workflow directory, `scope.
 `implied by the task: <files>`, and the scheduler records the files as one decision by fanind on the run (SC-24). The
 scenario pages are read from the project's checkout; a page that cannot be read is an error.
 
-### Renumbered series files (SCENARIOS CH-95 to CH-98)
+### Renumbered series files (SCENARIOS CH-102 to CH-105)
 
 In a project with `reserve_numbers: true`, a task whose `allowed_paths` name a series file by a number it cannot
 take (main took it, `fanin_reserve` gave the next) adds or renames the file to the reserved number (an ADR moves from
@@ -263,7 +263,7 @@ file, series <pattern>, reserved number <n>`, under a strict rule:
 - The number is one the task holds in that series (`store.Reservations`).
 
 Any other change to such a file is judged as before. The reservations and the head tree are read only for a candidate;
-an unreadable answer is an error, never a verdict (CH-98). Without `reserve_numbers` the rule is off. The readers
+an unreadable answer is an error, never a verdict (CH-105). Without `reserve_numbers` the rule is off. The readers
 agree: `fanin/scope` (`forges.renumberFacts`: `store.PRReservations`, numbers of a PR of another task count as none;
 the head tree is the PR head SHA in the project checkout or, for a remote project, the mirror, fetched from origin when
 missing there), `fanin_verify` and the push guard (`verify.Deps.Reservations`; their patch diff runs with

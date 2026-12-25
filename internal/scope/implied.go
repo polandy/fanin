@@ -88,12 +88,12 @@ type Facts struct {
 	Read func(path string) ([]byte, error)
 	// List returns the file names of a repo directory; nil means none is listable. A missing directory is fs.ErrNotExist.
 	List func(dir string) ([]string, error)
-	// Series are the project's numbered series; none turns the renumber rule off (SCENARIOS CH-95).
+	// Series are the project's numbered series; none turns the renumber rule off (SCENARIOS CH-102).
 	Series []clash.Series
-	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-98).
+	// Reserved returns the numbers the task holds by series pattern; nil holds none. An error fails closed (CH-105).
 	Reserved func() (map[string][]int, error)
 	// AtHead reports whether a path is a file in the tree of the judged head; nil leaves only the diff's rename
-	// sources and deletions gone. An unreadable head is an error, never gone (CH-97, CH-98).
+	// sources and deletions gone. An unreadable head is an error, never gone (CH-104, CH-105).
 	AtHead func(path string) (bool, error)
 }
 
@@ -115,7 +115,7 @@ func RegistryFiles() []string {
 // Resolve splits outside into the files that stay outside and those the task's own scope implies: the test file of
 // an allowed file, the scenario and spec page of a cited scenario ID and the fixtures of an enum the diff extends
 // (patches), and a series file renumbered to a number the task reserved. A protected path is never implied; an
-// unreadable page or reservation is an error (SCENARIOS SC-21..SC-23, CH-95..CH-98). A shared path is implied exactly
+// unreadable page or reservation is an error (SCENARIOS SC-21..SC-23, CH-102..CH-105). A shared path is implied exactly
 // when its patch tightens it (loosen.Ratchet), guard path or not (SCENARIOS SC-34, SC-35).
 func Resolve(f Facts, outside []string, patches []forge.FilePatch) ([]string, []Implied, error) {
 	if len(outside) == 0 {

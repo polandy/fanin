@@ -34,8 +34,8 @@ const (
 	alphaPath = "/srv/src/alpha"
 )
 
-// see SCENARIOS CH-95
-func TestRenumberFactsCH95(t *testing.T) {
+// see SCENARIOS CH-102
+func TestRenumberFactsCH102(t *testing.T) {
 	p := config.Project{Name: project, ReserveNumbers: true}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	renamed := []forge.FilePatch{{Path: adrNew, From: adrOld}}
@@ -44,11 +44,11 @@ func TestRenumberFactsCH95(t *testing.T) {
 		res  fakeReservations
 		rest []string
 	}{
-		{"CH-95_the_PR's_task_holds_the_number", fakeReservations{task: "t1",
+		{"CH-102_the_PR's_task_holds_the_number", fakeReservations{task: "t1",
 			numbers: map[string][]int{adrSeries: {28}}}, nil},
-		{"CH-96_another_task_holds_it", fakeReservations{task: "t2",
+		{"CH-103_another_task_holds_it", fakeReservations{task: "t2",
 			numbers: map[string][]int{adrSeries: {28}}}, []string{adrNew}},
-		{"CH-96_the_task_holds_another_number", fakeReservations{task: "t1",
+		{"CH-103_the_task_holds_another_number", fakeReservations{task: "t1",
 			numbers: map[string][]int{adrSeries: {29}}}, []string{adrNew}},
 	}
 	for _, tt := range tests {
@@ -70,7 +70,7 @@ func TestRenumberFactsCH95(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-95_without_reserve_numbers_the_rule_is_off", func(t *testing.T) {
+	t.Run("CH-102_without_reserve_numbers_the_rule_is_off", func(t *testing.T) {
 		f := &forges{reservations: fakeReservations{task: "t1"}}
 		facts, err := f.renumberFacts(t.Context(), config.Project{Name: project}, 7, headSHA, task, scope.Facts{})
 		if err != nil || facts.Series != nil || facts.Reserved != nil {
@@ -79,8 +79,8 @@ func TestRenumberFactsCH95(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-98
-func TestRenumberFactsCH98(t *testing.T) {
+// see SCENARIOS CH-105
+func TestRenumberFactsCH105(t *testing.T) {
 	errDisk := errors.New("disk I/O error")
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
 	r := testutil.NewRecordingRunner(t)
@@ -106,15 +106,15 @@ func TestRenumberFactsCH98(t *testing.T) {
 const renameDiff = "diff --git a/" + adrOld + " b/" + adrNew + "\nsimilarity index 96%\nrename from " + adrOld +
 	"\nrename to " + adrNew + "\n"
 
-// see SCENARIOS CH-95
-func TestPostScopeRenumberedCH95(t *testing.T) {
+// see SCENARIOS CH-102
+func TestPostScopeRenumberedCH102(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		held  []int
 		state forge.StatusState
 	}{
-		{"CH-95_fanin_scope_is_green_for_the_reserved_number", []int{28}, forge.StatusSuccess},
-		{"CH-96_fanin_scope_is_red_for_another_number", []int{29}, forge.StatusFailure},
+		{"CH-102_fanin_scope_is_green_for_the_reserved_number", []int{28}, forge.StatusSuccess},
+		{"CH-103_fanin_scope_is_red_for_another_number", []int{29}, forge.StatusFailure},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, cfg, r, err := forgeSeam(t, faninConfig(t), nil)
@@ -166,9 +166,9 @@ func (renumberGit) Run(_ context.Context, cmd runtime.Cmd) (runtime.Result, erro
 	return runtime.Result{}, nil
 }
 
-// TestNewVerifierRenumberedCH95: the verifier fanind wires reads the task's reserved numbers from the store, so
-// fanin_verify and the push guard pass a file renamed to a held number (SCENARIOS CH-95).
-func TestNewVerifierRenumberedCH95(t *testing.T) {
+// TestNewVerifierRenumberedCH102: the verifier fanind wires reads the task's reserved numbers from the store, so
+// fanin_verify and the push guard pass a file renamed to a held number (SCENARIOS CH-102).
+func TestNewVerifierRenumberedCH102(t *testing.T) {
 	const (
 		run   = model.RunID("r1")
 		token = "run-token"
@@ -218,8 +218,8 @@ func expectAtHead(r *testutil.RecordingRunner, dir, path string, present bool) {
 		testutil.Reply{Stdout: out})
 }
 
-// see SCENARIOS CH-97
-func TestRenumberFactsAtHeadCH97(t *testing.T) {
+// see SCENARIOS CH-104
+func TestRenumberFactsAtHeadCH104(t *testing.T) {
 	p := config.Project{Name: project, ReserveNumbers: true, Path: alphaPath, Base: baseBranch,
 		Host: config.HostLocal}
 	task := model.Task{ID: "t1", AllowedPaths: []string{adrOld}}
@@ -240,18 +240,18 @@ func TestRenumberFactsAtHeadCH97(t *testing.T) {
 		rest    []string
 		wantErr bool
 	}{
-		{"CH-95_the_old_file_is_not_in_the_head_tree", []call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{}}},
+		{"CH-102_the_old_file_is_not_in_the_head_tree", []call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{}}},
 			nil, false},
 		// The base ref lacks the old file in both; it is never read, the head tree still has it.
-		{"CH-97_B_main_deleted_the_old_file_after_the_branch_point",
+		{"CH-104_B_main_deleted_the_old_file_after_the_branch_point",
 			[]call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}}, []string{adrNew}, false},
-		{"CH-97_B_a_stale_base_ref_lacks_the_old_file", []call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}},
+		{"CH-104_B_a_stale_base_ref_lacks_the_old_file", []call{{hasCommit, testutil.Reply{}}, {lsTree, inTree}},
 			[]string{adrNew}, false},
-		{"CH-95_a_head_missing_here_is_fetched_from_origin",
+		{"CH-102_a_head_missing_here_is_fetched_from_origin",
 			[]call{{hasCommit, missing}, {fetch, testutil.Reply{}}, {lsTree, testutil.Reply{}}}, nil, false},
-		{"CH-98_a_head_origin_cannot_give_fails_closed",
+		{"CH-105_a_head_origin_cannot_give_fails_closed",
 			[]call{{hasCommit, missing}, {fetch, testutil.Reply{ExitCode: 128, Stderr: "fatal: remote error"}}}, nil, true},
-		{"CH-98_an_unreadable_head_tree_fails_closed",
+		{"CH-105_an_unreadable_head_tree_fails_closed",
 			[]call{{hasCommit, testutil.Reply{}}, {lsTree, testutil.Reply{ExitCode: 128, Stderr: notARepo}}}, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,7 +277,7 @@ func TestRenumberFactsAtHeadCH97(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-98_a_remote_project_without_a_mirror_is_an_error", func(t *testing.T) {
+	t.Run("CH-105_a_remote_project_without_a_mirror_is_an_error", func(t *testing.T) {
 		f := &forges{reservations: fakeReservations{task: "t1"}}
 		remote := p
 		remote.Host = hostNUC

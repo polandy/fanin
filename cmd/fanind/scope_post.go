@@ -40,7 +40,7 @@ func (f *forges) PostScope(ctx context.Context, p config.Project, pr int, head s
 }
 
 // renumberFacts adds to facts, where p reserves numbers, its series, the numbers task holds (a PR of another task
-// holds none for it) and the files in the tree of the judged head (SCENARIOS CH-95, CH-97, CH-98).
+// holds none for it) and the files in the tree of the judged head (SCENARIOS CH-102, CH-104, CH-105).
 func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, head string, task model.Task,
 	facts scope.Facts) (scope.Facts, error) {
 	if !p.ReserveNumbers || f.reservations == nil {
@@ -70,7 +70,7 @@ func (f *forges) renumberFacts(ctx context.Context, p config.Project, pr int, he
 }
 
 // atHead reports whether path is a file in the tree of head in dir, fetching head from origin when dir lacks it. An
-// unreadable head is an error, never an absent file (SCENARIOS CH-97, CH-98).
+// unreadable head is an error, never an absent file (SCENARIOS CH-104, CH-105).
 func (f *forges) atHead(ctx context.Context, p config.Project, dir, head, path string) (bool, error) {
 	git := func(timeout time.Duration, args ...string) (string, error) {
 		res, err := f.runner.Run(ctx, runtime.Cmd{Argv: append([]string{gitProgram, "-C", dir}, args...),

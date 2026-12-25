@@ -22,7 +22,7 @@ const (
 
 // renumberFacts adds to facts, where p reserves numbers and a series file is outside, the series, the numbers task
 // holds and the files of the HEAD tree, and returns patches with git's renames and the other changed paths
-// (SCENARIOS CH-95, CH-97).
+// (SCENARIOS CH-102, CH-104).
 func (s *Service) renumberFacts(ctx context.Context, r runtime.Runner, p config.Project, task model.Task, tree string,
 	facts scope.Facts, out []string, patches []forge.FilePatch) (scope.Facts, []forge.FilePatch, error) {
 	if !p.ReserveNumbers || s.d.Reservations == nil {

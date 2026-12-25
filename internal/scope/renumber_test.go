@@ -47,16 +47,16 @@ func atHead(f *scope.Facts, paths ...string) {
 	f.AtHead = func(p string) (bool, error) { return slices.Contains(paths, p), nil }
 }
 
-// see SCENARIOS CH-95
-func TestResolveRenumberedCH95(t *testing.T) {
+// see SCENARIOS CH-102
+func TestResolveRenumberedCH102(t *testing.T) {
 	rule := scope.RenumberedRule(adrSeries, "0028")
 	tests := []struct {
 		name    string
 		patches []forge.FilePatch
 	}{
-		{"CH-95_git_rename_of_the_allowed_file", []forge.FilePatch{{Path: adrNew, From: adrOld}}},
-		{"CH-95_file_new_on_the_branch_shows_as_added", []forge.FilePatch{{Path: adrNew, Added: true}}},
-		{"CH-95_added_while_the_diff_deletes_the_old_file", []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
+		{"CH-102_git_rename_of_the_allowed_file", []forge.FilePatch{{Path: adrNew, From: adrOld}}},
+		{"CH-102_file_new_on_the_branch_shows_as_added", []forge.FilePatch{{Path: adrNew, Added: true}}},
+		{"CH-102_added_while_the_diff_deletes_the_old_file", []forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Deleted: true}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestResolveRenumberedCH95(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-95_fanin_scope_posts_success_naming_the_file", func(t *testing.T) {
+	t.Run("CH-102_fanin_scope_posts_success_naming_the_file", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
 		fg := &patchForge{fakeForge: fakeForge{files: []string{adrNew}},
 			patches: []forge.FilePatch{{Path: adrNew, From: adrOld}}}
@@ -99,19 +99,19 @@ func TestResolveRenumberedCH95(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-96
-func TestResolveRenumberedCH96(t *testing.T) {
+// see SCENARIOS CH-103
+func TestResolveRenumberedCH103(t *testing.T) {
 	tests := []struct {
 		name  string
 		held  []int
 		patch forge.FilePatch
 	}{
-		{"CH-96_rename_to_an_unreserved_number", []int{29}, forge.FilePatch{Path: adrNew, From: adrOld}},
-		{"CH-96_no_number_reserved", nil, forge.FilePatch{Path: adrNew, Added: true}},
-		{"CH-96_added_file_of_another_name", []int{28}, forge.FilePatch{Path: adrOther, Added: true}},
-		{"CH-96_rename_of_a_file_outside_the_scope", []int{28},
+		{"CH-103_rename_to_an_unreserved_number", []int{29}, forge.FilePatch{Path: adrNew, From: adrOld}},
+		{"CH-103_no_number_reserved", nil, forge.FilePatch{Path: adrNew, Added: true}},
+		{"CH-103_added_file_of_another_name", []int{28}, forge.FilePatch{Path: adrOther, Added: true}},
+		{"CH-103_rename_of_a_file_outside_the_scope", []int{28},
 			forge.FilePatch{Path: adrNew, From: "docs/dev/adr/0026-x.md"}},
-		{"CH-96_a_modified_file_is_judged_as_today", []int{28}, forge.FilePatch{Path: adrNew, Patch: "@@ -1 +1 @@\n"}},
+		{"CH-103_a_modified_file_is_judged_as_today", []int{28}, forge.FilePatch{Path: adrNew, Patch: "@@ -1 +1 @@\n"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -125,7 +125,7 @@ func TestResolveRenumberedCH96(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-96_no_patch_and_no_readers", func(t *testing.T) {
+	t.Run("CH-103_no_patch_and_no_readers", func(t *testing.T) {
 		f, _ := renumberFacts(t)
 		f.Reserved, f.AtHead = nil, nil
 		for _, patches := range [][]forge.FilePatch{nil, {{Path: adrNew, From: adrOld}}, {{Path: adrNew, Added: true}}} {
@@ -145,56 +145,56 @@ type renumberCase struct {
 	patches []forge.FilePatch
 }
 
-// strictCases are the refusals of the strict rule (SCENARIOS CH-97): A only the number differs, B the old file is
+// strictCases are the refusals of the strict rule (SCENARIOS CH-104): A only the number differs, B the old file is
 // gone and gives one target, C no protected path, D no shared path.
 var strictCases = []renumberCase{
-	{"CH-97_A_another_slug", nil, []string{adrOther},
+	{"CH-104_A_another_slug", nil, []string{adrOther},
 		[]forge.FilePatch{{Path: adrOther, From: adrOld}}},
-	{"CH-97_A_another_complete_extension", func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_x.up.sql"} },
+	{"CH-104_A_another_complete_extension", func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_x.up.sql"} },
 		[]string{"m/migrations/0028_x.down.sql"},
 		[]forge.FilePatch{{Path: "m/migrations/0028_x.down.sql", From: "m/migrations/0027_x.up.sql"}}},
-	{"CH-97_A_another_slug_of_a_migration", nil, []string{"internal/store/migrations/0028_other.sql"},
+	{"CH-104_A_another_slug_of_a_migration", nil, []string{"internal/store/migrations/0028_other.sql"},
 		[]forge.FilePatch{{Path: "internal/store/migrations/0028_other.sql", From: migOld}}},
-	{"CH-97_A_another_extension", nil, []string{"docs/dev/adr/0028-x.go"},
+	{"CH-104_A_another_extension", nil, []string{"docs/dev/adr/0028-x.go"},
 		[]forge.FilePatch{{Path: "docs/dev/adr/0028-x.go", From: adrOld}}},
-	{"CH-97_A_into_another_directory", nil, []string{"cmd/fanind/migrations/0028_x/main_test.go"},
+	{"CH-104_A_into_another_directory", nil, []string{"cmd/fanind/migrations/0028_x/main_test.go"},
 		[]forge.FilePatch{{Path: "cmd/fanind/migrations/0028_x/main_test.go", From: migOld}}},
-	{"CH-97_A_into_another_directory_same_name", nil, []string{"cmd/fanind/migrations/0028_x.sql"},
+	{"CH-104_A_into_another_directory_same_name", nil, []string{"cmd/fanind/migrations/0028_x.sql"},
 		[]forge.FilePatch{{Path: "cmd/fanind/migrations/0028_x.sql", From: migOld}}},
-	{"CH-97_A_into_a_sibling_series_directory", nil, []string{"internal/adr/0028-x.md"},
+	{"CH-104_A_into_a_sibling_series_directory", nil, []string{"internal/adr/0028-x.md"},
 		[]forge.FilePatch{{Path: "internal/adr/0028-x.md", From: adrOld}}},
-	{"CH-97_A_into_a_subdirectory_after_the_number", nil, []string{"docs/dev/adr/0028-x.md/main.go"},
+	{"CH-104_A_into_a_subdirectory_after_the_number", nil, []string{"docs/dev/adr/0028-x.md/main.go"},
 		[]forge.FilePatch{{Path: "docs/dev/adr/0028-x.md/main.go", From: adrOld}}},
-	{"CH-97_A_from_another_series", nil, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: migOld}}},
-	{"CH-97_A_outside_any_series", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/0027-x.md"} },
+	{"CH-104_A_from_another_series", nil, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: migOld}}},
+	{"CH-104_A_outside_any_series", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/0027-x.md"} },
 		[]string{"docs/notes/0028-x.md"}, []forge.FilePatch{{Path: "docs/notes/0028-x.md", From: "docs/notes/0027-x.md"}}},
-	{"CH-97_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/x.md"} },
+	{"CH-104_A_into_a_series_from_outside_it", func(f *scope.Facts) { f.Allowed = []string{"docs/notes/x.md"} },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: "docs/notes/x.md"}}},
-	{"CH-97_B_the_old_file_stays_at_the_head", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
+	{"CH-104_B_the_old_file_stays_at_the_head", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}}},
-	{"CH-97_B_a_rename_whose_source_is_still_in_the_head_tree", func(f *scope.Facts) { atHead(f, adrOld) },
+	{"CH-104_B_a_rename_whose_source_is_still_in_the_head_tree", func(f *scope.Facts) { atHead(f, adrOld) },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}},
-	{"CH-97_B_the_old_file_is_changed_not_removed", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
+	{"CH-104_B_the_old_file_is_changed_not_removed", func(f *scope.Facts) { atHead(f, adrOld) }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrOld, Added: true}}},
-	{"CH-97_B_two_added_targets_of_one_source", nil, []string{adrNew, adrNext},
+	{"CH-104_B_two_added_targets_of_one_source", nil, []string{adrNew, adrNext},
 		[]forge.FilePatch{{Path: adrNew, Added: true}, {Path: adrNext, Added: true}}},
-	{"CH-97_B_a_rename_and_an_added_target_of_one_source", nil, []string{adrNew, adrNext},
+	{"CH-104_B_a_rename_and_an_added_target_of_one_source", nil, []string{adrNew, adrNext},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld}, {Path: adrNext, Added: true}}},
-	{"CH-97_C_a_secret_like_file", func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-secret.md"} },
+	{"CH-104_C_a_secret_like_file", func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-secret.md"} },
 		[]string{"docs/dev/adr/0028-secret.md"},
 		[]forge.FilePatch{{Path: "docs/dev/adr/0028-secret.md", From: "docs/dev/adr/0027-secret.md"}}},
-	{"CH-97_C_a_guard_path_source", func(f *scope.Facts) { f.Guard = []string{adrOld} }, []string{adrNew},
+	{"CH-104_C_a_guard_path_source", func(f *scope.Facts) { f.Guard = []string{adrOld} }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld}}},
-	{"CH-97_C_a_guard_path_target", func(f *scope.Facts) { f.Guard = []string{"docs/dev/adr/0028-*"} },
+	{"CH-104_C_a_guard_path_target", func(f *scope.Facts) { f.Guard = []string{"docs/dev/adr/0028-*"} },
 		[]string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}}},
-	{"CH-97_C_a_workflow_source", func(f *scope.Facts) { f.Allowed = []string{".github/adr/0027-x.md"} },
+	{"CH-104_C_a_workflow_source", func(f *scope.Facts) { f.Allowed = []string{".github/adr/0027-x.md"} },
 		[]string{".github/adr/0028-x.md"}, []forge.FilePatch{{Path: ".github/adr/0028-x.md", From: ".github/adr/0027-x.md"}}},
-	{"CH-97_D_a_loosened_shared_path", func(f *scope.Facts) { f.Shared = []string{adrNew} }, []string{adrNew},
+	{"CH-104_D_a_loosened_shared_path", func(f *scope.Facts) { f.Shared = []string{adrNew} }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld, Patch: "@@ -1 +1,2 @@\n+loosen\n"}}},
 }
 
-// see SCENARIOS CH-97
-func TestResolveRenumberedCH97(t *testing.T) {
+// see SCENARIOS CH-104
+func TestResolveRenumberedCH104(t *testing.T) {
 	for _, tt := range strictCases {
 		t.Run(tt.name, func(t *testing.T) {
 			f, _ := renumberFacts(t, 28, 29)
@@ -214,7 +214,7 @@ func TestResolveRenumberedCH97(t *testing.T) {
 			}
 		})
 	}
-	t.Run("CH-97_positive_control_one_source_one_target", func(t *testing.T) {
+	t.Run("CH-104_positive_control_one_source_one_target", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28, 29)
 		got, err := scope.Renumbered(f, []string{adrNew}, []forge.FilePatch{{Path: adrNew, From: adrOld}})
 		if err != nil || len(got) != 1 {
@@ -223,10 +223,10 @@ func TestResolveRenumberedCH97(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-98
-func TestResolveRenumberedCH98(t *testing.T) {
+// see SCENARIOS CH-105
+func TestResolveRenumberedCH105(t *testing.T) {
 	added := []forge.FilePatch{{Path: adrNew, Added: true}}
-	t.Run("CH-98_unreadable_reservations", func(t *testing.T) {
+	t.Run("CH-105_unreadable_reservations", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
 		f.Reserved = func() (map[string][]int, error) { return nil, errReserve }
 		patches := []forge.FilePatch{{Path: adrNew, From: adrOld}}
@@ -239,14 +239,14 @@ func TestResolveRenumberedCH98(t *testing.T) {
 			t.Fatalf("PostFor = %v after %d posts, want %v and no status", err, len(fg.posted), errReserve)
 		}
 	})
-	t.Run("CH-98_unreadable_head_tree", func(t *testing.T) {
+	t.Run("CH-105_unreadable_head_tree", func(t *testing.T) {
 		f, _ := renumberFacts(t, 28)
 		f.AtHead = func(string) (bool, error) { return false, errReserve }
 		if _, _, err := scope.Resolve(f, []string{adrNew}, added); !errors.Is(err, errReserve) {
 			t.Fatalf("Resolve = %v, want %v", err, errReserve)
 		}
 	})
-	t.Run("CH-98_no_candidate_reads_nothing", func(t *testing.T) {
+	t.Run("CH-105_no_candidate_reads_nothing", func(t *testing.T) {
 		f, reads := renumberFacts(t, 28)
 		f.Allowed = []string{"internal/a/"}
 		f.AtHead = func(string) (bool, error) { return false, errReserve }
@@ -258,8 +258,8 @@ func TestResolveRenumberedCH98(t *testing.T) {
 	})
 }
 
-// see SCENARIOS CH-95
-func TestMarkChangesCH95(t *testing.T) {
+// see SCENARIOS CH-102
+func TestMarkChangesCH102(t *testing.T) {
 	got := scope.MarkChanges([]forge.FilePatch{{Path: adrNew, Added: true, Patch: "@@\n"}},
 		"M\x00cmd/z.go\x00R096\x00"+adrOld+"\x00"+adrNew+"\x00D\x00gone.md\x00A\x00new.md\x00")
 	want := []forge.FilePatch{{Path: adrNew, Added: true, Patch: "@@\n", From: adrOld}, {Path: cmdZ},
@@ -269,8 +269,8 @@ func TestMarkChangesCH95(t *testing.T) {
 	}
 }
 
-// see SCENARIOS CH-95
-func TestInSeriesCH95(t *testing.T) {
+// see SCENARIOS CH-102
+func TestInSeriesCH102(t *testing.T) {
 	series, err := clash.ParseSeries(nil)
 	if err != nil {
 		t.Fatal(err)

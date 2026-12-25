@@ -31,7 +31,7 @@ func prFilesOutside(ctx context.Context, r gate.Reader, target gate.Target, allo
 }
 
 // withoutRenumbered returns outside less the files the verdict of fanin/scope took as renumbered: the widening
-// reader judges them exactly as the gate did (SCENARIOS CH-95, CH-97).
+// reader judges them exactly as the gate did (SCENARIOS CH-102, CH-104).
 func withoutRenumbered(outside []string, v scope.Verdict) []string {
 	renumbered := scope.RenumberedPaths(v.Implied)
 	return slices.DeleteFunc(outside, func(o string) bool { return slices.Contains(renumbered, o) })

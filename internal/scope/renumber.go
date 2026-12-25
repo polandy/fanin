@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 )
 
-// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-95).
+// RenumberedRule is RuleRenumbered naming the series and the reserved number the file moved to (SCENARIOS CH-102).
 func RenumberedRule(series, number string) Rule {
 	return Rule(fmt.Sprintf("%s, series %s, reserved number %s", RuleRenumbered, series, number))
 }
@@ -19,7 +19,7 @@ func RenumberedRule(series, number string) Rule {
 // Renumbered maps each path of outside that renumbers a series file to its rule. Strict: the target equals its
 // source except for the digits of the number; the source is an allowed file absent from the tree of the judged head
 // (AtHead); one source gives at most one target; neither path is protected (scope.Protected) and the target is no
-// shared path; the number is one the task holds in that series. Reserved and AtHead are read only for a candidate; their errors are returned (SCENARIOS CH-95..CH-98).
+// shared path; the number is one the task holds in that series. Reserved and AtHead are read only for a candidate; their errors are returned (SCENARIOS CH-102..CH-105).
 func Renumbered(f Facts, outside []string, patches []forge.FilePatch) (map[string]Rule, error) {
 	held := onceReserved(f.Reserved)
 	targets := map[string][]string{}
