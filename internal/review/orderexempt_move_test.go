@@ -65,7 +65,7 @@ func TestOrderExemptMoveUnitsOC75(t *testing.T) {
 			name: "a_moved_init_function",
 			diff: edited(srcFile, "@@ -3 +2,0 @@\n-func init() {}\n") + fileDiff(yFile, yFile, nil,
 				[]string{pkgLine, "", "func init() {}"}),
-			want:  "internal/x/x.go moves func init, whose run order is behaviour",
+			want:  `internal/x/x.go moves "func init() {}", whose initialisation order is behaviour`,
 			blobs: []read{blob(mergeBase, srcFile, "package x\n\nfunc init() {}\n")},
 		},
 		{

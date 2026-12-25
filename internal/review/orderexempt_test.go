@@ -26,6 +26,7 @@ const (
 	funcA        = "func A() int {"
 	pkgLine      = "package x"
 	funcB        = "func B() { fmt.Println() }"
+	emptyA       = "func A() {}"
 	xRemoves     = "internal/x/x.go removes "
 )
 
@@ -152,7 +153,8 @@ func TestOrderExemptOC74(t *testing.T) {
 		diff := moveDiff(movedA, yAfter) + pureRename(testFile, movedTest)
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile, movedTest}, goReads(srcFile),
 			trailerOf("Test-First: none (pure move)"),
-			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)))...)
+			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)),
+				blob(headSHA, movedTest, pkgLine+"\n"))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 	t.Run("OC-74_a_config-only_PR_with_the_trailer_is_exempt", func(t *testing.T) {
@@ -393,7 +395,9 @@ func TestOrderExemptRenameOC75(t *testing.T) {
 			pureRename("internal/x/t_windows_amd64.go", "internal/y/t_windows_amd64.go") + pureRename(faninJSON, "deploy/quill.json")
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile),
 			trailerOf("Test-First: none (pure move)"),
-			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)))...)
+			diffReads(diff, blob(mergeBase, srcFile, lines(xBefore)), blob(headSHA, yFile, lines(yAfter)),
+				blob(headSHA, "internal/y/w.go", "package y\n"), blob(headSHA, "internal/x/u_linux.go", pkgLine+"\n"),
+				blob(headSHA, "internal/y/t_windows_amd64.go", "package y\n"))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 }
@@ -525,10 +529,67 @@ func TestOrderExemptHeaderOC75(t *testing.T) {
 	}
 	t.Run("OC-74_a_whole_file_with_its_preamble_and_directives_moved_in_its_package_is_a_pure_move", func(t *testing.T) {
 		file := []string{"//go:build linux", "", "//go:debug panicnil=1", pkgLine, "", "// #define N 1",
-			`import "C"`, "", "func A() {}"}
+			`import "C"`, "", emptyA}
 		diff := fileDiff(srcFile, srcFile, file, nil) + fileDiff(yFile, yFile, nil, file)
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 			diffReads(diff, blob(mergeBase, srcFile, lines(file)), blob(headSHA, yFile, lines(file)))...)
+		wantExempt(t, facts, err, "pure move")
+	})
+}
+
+// TestOrderExemptRefusedOC75 covers SCENARIOS OC-75: what the proof cannot decide from the parsed files is refused:
+// initialisation order, a //line directive, and an import that does not come with the code that uses it.
+func TestOrderExemptRefusedOC75(t *testing.T) {
+	pureMove := trailerOf("Test-First: none (pure move)")
+	order := ", whose initialisation order is behaviour"
+	for _, tt := range []struct {
+		name, diff, want string
+		blobs            []read
+	}{
+		{"swapped_package_vars_with_initialisers",
+			edited(srcFile, "@@ -3 +2,0 @@\n-var first = next()\n@@ -4,0 +4 @@\n+var first = next()\n"),
+			`internal/x/x.go moves "var first = next()"` + order,
+			[]read{blob(mergeBase, srcFile, "package x\n\nvar first = next()\nvar second = next()\n")}},
+		{"a_renamed_file_with_func_init", pureRename(wFile, "internal/x/v.go"),
+			`internal/x/w.go is renamed to internal/x/v.go and holds "func init() {}"` + order,
+			[]read{blob(headSHA, "internal/x/v.go", "package x\n\nfunc init() {}\n")}},
+		{"a_renamed_file_with_an_initialised_var", pureRename(wFile, "internal/x/v.go"),
+			`internal/x/w.go is renamed to internal/x/v.go and holds "var a = f()"` + order,
+			[]read{blob(headSHA, "internal/x/v.go", "package x\n\nvar a = f()\n")}},
+		{"an_import_replaced_by_a_package_of_another_path",
+			edited(srcFile, "@@ -3 +3 @@\n-import \"crypto/rand\"\n+import \"example.com/m/weak\"\n"),
+			`internal/x/x.go replaces the import "crypto/rand" by "example.com/m/weak"`,
+			[]read{blob(mergeBase, srcFile, "package x\n\nimport \"crypto/rand\"\n"),
+				blob(headSHA, srcFile, "package x\n\nimport \"example.com/m/weak\"\n")}},
+		{"a_changed_body_in_a_file_with_a_line_directive",
+			edited(srcFile, "@@ -5 +5 @@\n-\tcheck()\n+\tdel()\n"),
+			"internal/x/x.go has a //line directive",
+			[]read{blob(mergeBase, srcFile, "package x\n\n//line a.go:1\nfunc A() {\n\tcheck()\n}\n")}},
+		{"a_declaration_moved_into_a_file_with_an_import_the_source_lacks",
+			modified(srcFile, movedA) + edited(yFile, "@@ -4,0 +5,3 @@\n+func A() int {\n+\treturn 1\n+}\n"),
+			`internal/x/y.go imports "os", which no file its code moves from imports`,
+			[]read{blob(mergeBase, srcFile, lines(xBefore)),
+				blob(headSHA, yFile, "package x\n\nimport \"os\"\n\nfunc A() int {\n\treturn 1\n}\n\nvar _ = os.Args\n")}},
+		{"declarations_of_two_files_moved_into_one",
+			fileDiff(srcFile, srcFile, []string{pkgLine, "", emptyA}, nil) +
+				fileDiff(wFile, wFile, []string{pkgLine, "", "func B() {}"}, nil) +
+				fileDiff(yFile, yFile, nil, []string{pkgLine, "", emptyA, "", "func B() {}"}),
+			"internal/x moves declarations out of more than one file: internal/x/x.go, internal/x/w.go",
+			[]read{blob(mergeBase, srcFile, "package x\n\nfunc A() {}\n"), blob(mergeBase, wFile, "package x\n\nfunc B() {}\n"),
+				blob(headSHA, yFile, "package x\n\nfunc A() {}\n\nfunc B() {}\n")}},
+	} {
+		t.Run("OC-75_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
+			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+				diffReads(tt.diff, tt.blobs...)...)
+			wantBrokenFact(t, facts, err, "says pure move, but "+tt.want)
+		})
+	}
+	t.Run("OC-74_a_constant_package_var_moved_to_another_file_is_a_pure_move", func(t *testing.T) {
+		x := []string{pkgLine, "", "var n = (1 + -2)", "", "var s string"}
+		y := []string{pkgLine, "", "var n = (1 + -2)"}
+		diff := edited(srcFile, "@@ -3,2 +2,0 @@\n-var n = (1 + -2)\n-\n") + fileDiff(yFile, yFile, nil, y)
+		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+			diffReads(diff, blob(mergeBase, srcFile, lines(x)), blob(headSHA, yFile, lines(y)))...)
 		wantExempt(t, facts, err, "pure move")
 	})
 }
