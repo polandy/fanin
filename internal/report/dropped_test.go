@@ -11,6 +11,9 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
+// branchB is a branch no stored result names.
+const branchB = "feat/b"
+
 // marks counts the notes of a dropped report.
 func (e *env) marks(t *testing.T) int {
 	t.Helper()
@@ -27,9 +30,9 @@ func (e *env) marks(t *testing.T) int {
 // (SCENARIOS SC-54).
 func TestDroppedReportIsNotedSC54(t *testing.T) {
 	done := model.Result{Kind: model.ResultDonePR, PR: 42}
-	onB := model.Result{Kind: model.ResultDonePR, PR: 42, Branch: "feat/b"}
+	onB := model.Result{Kind: model.ResultDonePR, PR: 42, Branch: branchB}
 	again := model.Result{Kind: model.ResultDonePR, PR: 42, Text: "done again"}
-	commit := model.Result{Kind: model.ResultCommitted, Branch: "feat/b"}
+	commit := model.Result{Kind: model.ResultCommitted, Branch: branchB}
 	end := func(state model.RunState) func(*testing.T, *env) {
 		return func(t *testing.T, e *env) {
 			t.Helper()
@@ -57,7 +60,7 @@ func TestDroppedReportIsNotedSC54(t *testing.T) {
 		{"SC-54_a_malformed_blocked", nil, nil, curToken, model.Result{Kind: model.ResultBlocked, Text: "x"},
 			model.ErrInvalidResult, 0},
 		{"SC-54_a_malformed_done_pr_that_names_a_branch", nil, nil, curToken,
-			model.Result{Kind: model.ResultDonePR, Branch: "feat/b"}, model.ErrInvalidResult, 1},
+			model.Result{Kind: model.ResultDonePR, Branch: branchB}, model.ErrInvalidResult, 1},
 		{"SC-54_a_refused_commit", nil, func(_ *testing.T, e *env) {
 			e.svc.RefuseCommits(func(model.Task) (string, bool) { return "worker", false })
 		}, curToken, commit, ErrCommitRefused, 1},

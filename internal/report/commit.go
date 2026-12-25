@@ -70,23 +70,28 @@ func (s *Service) dropped(ctx context.Context, id model.RunID, token string, res
 		if err != nil || task.State.Terminal() {
 			return err
 		}
-		events, err := tx.TaskEventsOfType(ctx, run.TaskID, model.EventProgress)
-		if err != nil {
-			return err
-		}
-		for _, ev := range events {
-			if ev.RunID == id && ev.Attrs[model.AttrReportDropped] != "" {
-				return nil
-			}
-		}
-		_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: task.Project, TaskID: run.TaskID,
-			RunID: id, Detail: droppedDetail, Attrs: model.Attrs{model.AttrReportDropped: model.AttrTrue}})
-		return err
+		return noteDrop(ctx, tx, task, id)
 	})
 	if err != nil {
 		return fmt.Errorf("report: note the dropped %s of run %q: %w; report it again", res.Kind, id, errors.Join(err, cause))
 	}
 	return cause
+}
+
+// noteDrop appends the drop note of run id of task unless there is one.
+func noteDrop(ctx context.Context, tx *store.Tx, task model.Task, id model.RunID) error {
+	events, err := tx.TaskEventsOfType(ctx, task.ID, model.EventProgress)
+	if err != nil {
+		return err
+	}
+	for _, ev := range events {
+		if ev.RunID == id && ev.Attrs[model.AttrReportDropped] != "" {
+			return nil
+		}
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventProgress, Project: task.Project, TaskID: task.ID,
+		RunID: id, Detail: droppedDetail, Attrs: model.Attrs{model.AttrReportDropped: model.AttrTrue}})
+	return err
 }
 
 // repeats reports whether res names no PR or branch that the stored result does not.
