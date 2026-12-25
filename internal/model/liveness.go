@@ -28,7 +28,29 @@ const (
 	SkipFixLane       SkipKind = "fix_lane"
 	// SkipHost is a task whose worker host is not up (SCENARIOS RH-31).
 	SkipHost SkipKind = "host"
+	// SkipHostFull is a task that no host of its project takes, though not only because one is down (SCENARIOS LD-17).
+	SkipHostFull SkipKind = "host_full"
 )
+
+// HostWait is why no host takes the start of a ready task.
+type HostWait struct {
+	// NotUp is set when a host that is not up is a cause.
+	NotUp bool
+	// Short joins the reason of each host; Text is the wait of the task as a sentence body.
+	Short, Text string
+}
+
+// HostSkip is the skip of task by w; fanind asks the hosts again by itself.
+func HostSkip(task TaskID, w HostWait) Skip {
+	sk := Skip{Task: task, Kind: SkipHostFull, Class: ReasonSelf, Event: "a host takes the task", Live: true,
+		Detail: w.Short, Text: w.Text,
+		Action: "change what the reason names on a host of the project, or cancel " + string(task)}
+	if w.NotUp {
+		sk.Kind, sk.Event = SkipHost, "the host is up"
+		sk.Action = "check the host's ssh access, tunnel and fanin version; fanind probes it again by itself"
+	}
+	return sk
+}
 
 // Skip is why one ready task is not started: its class, the event that clears it and whether something drives it.
 type Skip struct {
@@ -42,6 +64,8 @@ type Skip struct {
 	Live bool
 	// Detail is the reason line for the board and the log.
 	Detail string
+	// Text is the waiting line of a host skip.
+	Text string
 	// Action is what the owner can do about it.
 	Action string
 	// Wait is the active PR a SkipActivePR waits behind.
@@ -84,8 +108,8 @@ type LivenessInput struct {
 	FixDepth map[TaskID]int
 	// LaneUnreadable is true when the store could not say whether the lane is free.
 	LaneUnreadable bool
-	// HostDown is why the host of a ready task holds its start, for each one it holds (SCENARIOS RH-31, LD-14).
-	HostDown map[TaskID]string
+	// HostWaits is why no host takes a ready task, for each such task (SCENARIOS RH-31, LD-14, LD-17).
+	HostWaits map[TaskID]HostWait
 }
 
 // FixBlockReason names why a ready fix-lane task that has a lane slot still cannot start.
@@ -157,9 +181,8 @@ func Evaluate(in LivenessInput) Liveness {
 }
 
 func skipOf(in LivenessInput, t Task) (Skip, bool) {
-	if why := in.HostDown[t.ID]; why != "" {
-		return Skip{Task: t.ID, Kind: SkipHost, Class: ReasonSelf, Event: "the host is up", Live: true, Detail: why,
-			Action: "check the host's ssh access, tunnel and fanin version; fanind probes it again by itself"}, true
+	if w, ok := in.HostWaits[t.ID]; ok {
+		return HostSkip(t.ID, w), true
 	}
 	switch adm := Admit(t, in.Open, in.Limits, in.FixLane[t.ID]); {
 	case adm.Ceiling:

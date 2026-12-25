@@ -107,6 +107,15 @@ func (s *Timers) watchStall(ctx context.Context, p config.Project) error {
 		s.stalled[p.Name] = true
 		return nil
 	}
+	waits, err := s.hostWaits(ctx, p, ready)
+	if err != nil {
+		return err
+	}
+	if len(waits) == len(ready) {
+		// Each waits for a host and says so; fanind asks the hosts again by itself (LD-17).
+		delete(s.stalled, p.Name)
+		return nil
+	}
 	return s.raiseStall(ctx, p, ready, s.d.Clock.Now().Sub(last))
 }
 

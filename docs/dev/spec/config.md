@@ -165,7 +165,7 @@ Project-only keys (not allowed under `defaults`):
 | `host_paths` | map of host to `{path, worktree_dir}` | none | another clone or worktree dir on a listed host, absolute, at least one key per entry; an unlisted host is refused (`host-paths-listed`) ([placement](placement.md#hosts-of-a-project)); restart-only |
 | `needs` | list of label names | none | what every task of the project needs of a host ([placement](placement.md#needs)); live |
 | `needs_rules` | list of `{label, needs}` | none | needs added for a task that carries `label`; both keys required; live |
-| `host_check` | shell command | none | proves the project's toolchain on a host; `fanin doctor` runs it ([remote-hosts](remote-hosts.md#doctor-rh-29)); live |
+| `host_check` | shell command | none | proves the project's toolchain on a host; tasks start only where it [passed](placement.md#the-host-check); `fanin doctor` runs it too ([remote-hosts](remote-hosts.md#doctor-rh-29)); live |
 | `rank` | `top` or `normal` | `normal` | the project's place among those that wait for one host's free slot ([placement](placement.md#order-of-the-waiters)), which nothing asks for yet; any other value is a load error; live |
 | `forge` | name | required | a forge of `forges.yaml` |
 | `max_parallel` | integer ≥ 1 | required | workers that work at once (a gating task takes no slot, CH-9); replaces lanes (LN-2) |
