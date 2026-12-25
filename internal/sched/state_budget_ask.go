@@ -28,7 +28,7 @@ func (s *Scheduler) fireStateBudget(ctx context.Context, p config.Project, t sto
 		return s.rearm(ctx, t, time.Time{}, nil)
 	}
 	now := s.d.Clock.Now()
-	if s.logs.awaited(t.TaskID) {
+	if s.logs.holds(t.TaskID, v.since, now, leaseTerm(p, model.LeaseGate)) {
 		s.budgets.held(t.TaskID, now)
 		return s.rearm(ctx, t, now.Add(SlotRepoll), nil)
 	}

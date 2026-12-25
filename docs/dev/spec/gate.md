@@ -576,7 +576,8 @@ posted to the loop. The digest is kept per task in `ciLogs` until the next final
 
 While the loop waits for such a read, the task's state budget stands still: the check looks again after `SlotRepoll`
 and the budget counts anew from the last look. The read is bounded by the forge timeout of each call and, in a gate
-turn, by the gate lease.
+turn, by the gate lease. Reads hold the budget for one gate lease at most, counted from the first hold since the task's
+newest progress; a new gate turn does not start that time again (GH-115). A read that panics ends the wait (GH-116).
 
 ## A red head stays red (SCENARIOS GH-83)
 

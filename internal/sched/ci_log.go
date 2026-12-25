@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/digest"
@@ -26,6 +27,8 @@ type ciLogs struct {
 	byTask map[model.TaskID]*verdictLog
 	// reads counts the reads the loop waits for, per task.
 	reads map[model.TaskID]int
+	// heldFrom is when a read first held the budget of a task since its newest progress.
+	heldFrom map[model.TaskID]time.Time
 }
 
 // verdictLog is the reads of one gate verdict on PR pr.
@@ -135,6 +138,25 @@ func (l *ciLogs) awaited(id model.TaskID) bool {
 	return l.reads[id] > 0
 }
 
+// holds reports whether a log read keeps the budget of task id still at now: for limit from the first hold since the
+// task's newest progress, however many reads follow (SCENARIOS GH-115).
+func (l *ciLogs) holds(id model.TaskID, progress, now time.Time, limit time.Duration) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.reads[id] == 0 {
+		return false
+	}
+	from, ok := l.heldFrom[id]
+	if !ok || progress.After(from) {
+		if l.heldFrom == nil {
+			l.heldFrom = map[model.TaskID]time.Time{}
+		}
+		from = now
+		l.heldFrom[id] = from
+	}
+	return now.Before(from.Add(limit))
+}
+
 // keep drops the records of the tasks that are no longer open.
 func (l *ciLogs) keep(open map[model.TaskID]bool) {
 	l.mu.Lock()
@@ -142,6 +164,11 @@ func (l *ciLogs) keep(open map[model.TaskID]bool) {
 	for id := range l.byTask {
 		if !open[id] {
 			delete(l.byTask, id)
+		}
+	}
+	for id := range l.heldFrom {
+		if !open[id] {
+			delete(l.heldFrom, id)
 		}
 	}
 }
@@ -306,8 +333,14 @@ func (s *Scheduler) readAhead(ctx context.Context, p config.Project, run model.R
 	log := s.logFor(p.Name, run.TaskID, run.ID)
 	end := s.logs.begin(run.TaskID)
 	s.goCounted(ctx, log, func(ctx context.Context) {
+		posted := false
+		defer func() {
+			if !posted { // a panic or a stopped loop: no step ends the wait
+				end()
+			}
+		}()
 		s.readCIDigest(ctx, p, run, pr)
-		s.post(ctx, func(ctx context.Context) {
+		posted = s.post(ctx, func(ctx context.Context) {
 			end()
 			if ctx.Err() != nil {
 				return
