@@ -296,16 +296,24 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 			wantBrokenFact(t, facts, err, "says config only, but "+tt.file+" "+tt.want)
 		})
 	}
-	for _, tt := range []struct{ name, line, text string }{
-		{"pure_refactor", "Test-First: none (pure refactor)", "pure refactor"},
-		{"an_empty_reason", "Test-First: none ()", ""},
-		{"no_reason", "Test-First: none", ""},
-		{"an_upper_case_reason", "Test-First: none (Pure Move)", "Pure Move"},
+	notAccepted := func(text string) string {
+		return `reason "` + text + `" is not accepted; use pure move or config only, or commit the failing test first`
+	}
+	notForm := func(rest string) string {
+		return `the trailer "Test-First: ` + rest + `" is not accepted; write Test-First: none (pure move) or ` +
+			"Test-First: none (config only), or commit the failing test first"
+	}
+	for _, tt := range []struct{ name, line, want string }{
+		{"pure_refactor", "Test-First: none (pure refactor)", notAccepted("pure refactor")},
+		{"an_empty_reason", "Test-First: none ()", notAccepted("")},
+		{"no_reason", "Test-First: none", notForm("none")},
+		{"a_reason_without_none_and_parentheses", "Test-First: pure move", notForm("pure move")},
+		{"a_reason_without_parentheses", "Test-First: none pure move", notForm("none pure move")},
+		{"an_upper_case_reason", "Test-First: none (Pure Move)", notAccepted("Pure Move")},
 	} {
 		t.Run("OC-75_"+tt.name+"_is_broken", func(t *testing.T) {
 			facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil, trailerOf(tt.line))
-			wantBrokenFact(t, facts, err, `reason "`+tt.text+`" is not accepted; use pure move or config only, `+
-				"or commit the failing test first")
+			wantBrokenFact(t, facts, err, tt.want)
 		})
 	}
 	t.Run("OC-75_a_trailer_in_the_PR_body_only_is_broken", func(t *testing.T) {
@@ -328,6 +336,8 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		{"the_diff", pureMove, []read{mb, {prDiffArgv, gitFailure}}},
 		{"a_file_before_the_move", pureMove,
 			diffReads(moveDiff(movedA, yAfter), read{blobArgv(mergeBase, srcFile), gitFailure})},
+		{"a_file_after_the_move", pureMove,
+			diffReads(moveDiff(movedA, yAfter), xBlob, read{blobArgv(headSHA, yFile), gitFailure})},
 	} {
 		t.Run("OC-75_a_failing_git_read_of_"+tt.name+"_is_an_error", func(t *testing.T) {
 			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), tt.trailer,
@@ -340,3 +350,94 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 }
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
+
+// TestOrderExemptRenameOC75 covers SCENARIOS OC-75: a rename into another kind or extension is no pure move.
+func TestOrderExemptRenameOC75(t *testing.T) {
+	for _, tt := range []struct{ name, from, to string }{
+		{"source_to_non_source", "internal/x/w.go", "internal/x/w.go.txt"},
+		{"source_to_docs", "internal/x/w.go", "docs/w.go"},
+		{"source_to_test", "internal/x/w.go", "internal/x/w_test.go"},
+		{"source_to_testdata", "internal/x/w.go", "internal/x/testdata/w.go"},
+		{"source_to_another_extension", "internal/x/w.go", "internal/x/w.go.bak"},
+		{"test_to_non_test", testFile, "internal/x/x_test.go.txt"},
+		{"non_source_to_source", "internal/x/w.go.txt", "internal/x/w.go"},
+	} {
+		t.Run("OC-75_a_rename_"+tt.name+"_is_no_pure_move", func(t *testing.T) {
+			diff := moveDiff(movedA, yAfter) + pureRename(tt.from, tt.to)
+			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile),
+				trailerOf("Test-First: none (pure move)"), diffReads(diff)...)
+			wantBrokenFact(t, facts, err, "says pure move, but "+tt.from+" is renamed to "+tt.to+
+				", another kind or extension")
+		})
+	}
+}
+
+// TestOrderExemptImportsOC75 covers SCENARIOS OC-74/OC-75: blank and dot imports count as moved lines, and an import
+// path changed under the same name is no pure move.
+func TestOrderExemptImportsOC75(t *testing.T) {
+	pureMove := trailerOf("Test-First: none (pure move)")
+	withImport := func(imp ...string) []string {
+		return append(append([]string{pkgLine, ""}, imp...), "", funcA, returnOne, "}")
+	}
+	for _, tt := range []struct{ name, imp, want string }{
+		{"blank", `import _ "embed"`, `import _ "embed"`},
+		{"dot", `import . "strings"`, `import . "strings"`},
+	} {
+		t.Run("OC-75_an_added_"+tt.name+"_import_is_no_pure_move", func(t *testing.T) {
+			y := withImport(tt.imp)
+			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+				diffReads(moveDiff(movedA, y), blob(mergeBase, srcFile, lines(xBefore)),
+					blob(headSHA, yFile, lines(y)))...)
+			wantBrokenFact(t, facts, err, "internal/x/y.go adds a line that was not removed: "+strconv.Quote(tt.want))
+		})
+	}
+	t.Run("OC-74_a_blank_import_moved_into_a_group_is_a_pure_move", func(t *testing.T) {
+		x := withImport(`import _ "embed"`)
+		y := withImport("import (", "\t_ \"embed\"", ")")
+		diff := fileDiff(srcFile, srcFile, x, nil) + fileDiff(yFile, yFile, nil, y)
+		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
+			diffReads(diff, blob(mergeBase, srcFile, lines(x)), blob(headSHA, yFile, lines(y)))...)
+		wantExempt(t, facts, err, "pure move")
+	})
+	for _, tt := range []struct{ name, from, to string }{
+		{"a_path", `import "crypto/rand"`, `import "math/rand"`},
+		{"an_aliased_path", `import r "crypto/rand"`, `import r "math/rand"`},
+	} {
+		t.Run("OC-75_"+tt.name+"_changed_under_the_same_name_is_no_pure_move", func(t *testing.T) {
+			before, after := withImport(tt.from), withImport(tt.to)
+			diff := "diff --git a/" + srcFile + " b/" + srcFile + "\nindex 1..2 100644\n--- a/" + srcFile +
+				"\n+++ b/" + srcFile + "\n@@ -3 +3 @@\n-" + tt.from + "\n+" + tt.to + "\n"
+			facts, err := exemptFacts(t, newForge(nil), []string{srcFile}, goReads(srcFile), pureMove,
+				diffReads(diff, blob(mergeBase, srcFile, lines(before)), blob(headSHA, srcFile, lines(after)))...)
+			wantBrokenFact(t, facts, err, `internal/x/x.go imports "math/rand" in place of "crypto/rand"`)
+		})
+	}
+}
+
+// TestOrderExemptTrailersOC74 covers SCENARIOS OC-74: the oldest accepted trailer is proved, and a path with a space
+// is read without git's closing tab.
+func TestOrderExemptTrailersOC74(t *testing.T) {
+	t.Run("OC-74_the_oldest_accepted_trailer_of_several_commits_is_proved", func(t *testing.T) {
+		const configSHA = "2222222222222222"
+		log := testutil.Reply{Stdout: "\x1e" + moveSHA + "\nfix: a\n\nTest-First: none (pure refactor)\n" +
+			"\x1e" + configSHA + "\nchore: b\n\nTest-First: none (config only)\n" +
+			"\x1e3333333333333333\nrefactor: c\n\nTest-First: none (pure move)\n"}
+		facts, err := exemptFacts(t, newForge(nil), []string{faninJSON}, nil, log,
+			diffReads(fileDiff(faninJSON, faninJSON, nil, []string{"{}"}))...)
+		if err != nil {
+			t.Fatalf("Facts: %v", err)
+		}
+		if len(facts) != 1 || !facts[0].Pass || !strings.Contains(facts[0].Reason,
+			"exempt by the Test-First: none (config only) trailer of "+configSHA[:12]) {
+			t.Errorf("facts = %+v, want a passing fact exempt by the config only trailer of %s", facts, configSHA)
+		}
+	})
+	t.Run("OC-74_a_config_file_with_a_space_in_its_path_is_config_only", func(t *testing.T) {
+		file := "deploy/my fanin.json"
+		diff := "diff --git a/" + file + " b/" + file + "\nindex 1..2 100644\n--- a/" + file + "\t\n+++ b/" + file +
+			"\t\n@@ -1 +1 @@\n-{}\n+{\"a\": 1}\n"
+		facts, err := exemptFacts(t, newForge(nil), []string{file}, nil, trailerOf("Test-First: none (config only)"),
+			diffReads(diff)...)
+		wantExempt(t, facts, err, "config only")
+	})
+}
