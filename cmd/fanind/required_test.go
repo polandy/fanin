@@ -112,8 +112,8 @@ func TestForgesOwnerPathsFile(t *testing.T) {
 	}
 }
 
-// see SCENARIOS QL-54: the gate gets the project's shared ratchet files, the only owner paths a tightening diff leaves out.
-func TestQL54ForgesSharedPaths(t *testing.T) {
+// see SCENARIOS QL-56: the gate gets the project's shared ratchet files, the only owner paths a tightening diff leaves out.
+func TestQL56ForgesSharedPaths(t *testing.T) {
 	f := &requiredForge{}
 	fs, _, p := requiredRig(t, f, 1)
 	p.ScopeSharedPaths = []string{"scripts/scenario-open.txt"}

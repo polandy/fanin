@@ -17,7 +17,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - [formal](spec/formal.md): Formal verification, mostly design
 - [gate](spec/gate.md): How a PR head turns green, pending or red
 - [guard](spec/guard.md): What the push guard hook refuses
-- [guard-check](spec/guard-check.md): The planned second check of guarded PRs (not built)
+- [guard-check](spec/guard-check.md): The second check of guarded PRs (prompt and parser built, nothing calls it)
 - [handover](spec/handover.md): Follow-up run after a spent budget
 - [hc-program-status](spec/hc-program-status.md): Spike record on the hc program status
 - [headless-picker](spec/headless-picker.md): Headless runs and the next-task picker
@@ -96,6 +96,7 @@ Also: [concept](concept.md), [scenarios](scenarios.md), [guidelines](guidelines.
 - `internal/forge`: Seam to a code forge
 - `internal/gate`: Reads a PR: green, pending or red
 - `internal/guard`: Worker rules checked by Claude Code hooks
+- `internal/guardcheck`: Asks a fresh agent whether a guarded change loosens anything
 - `internal/hook`: Post-merge hook under a merge hold
 - `internal/hosthealth`: Health probe of each remote worker host
 - `internal/hostload`: Reads the load of the host it runs on

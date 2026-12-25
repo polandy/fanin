@@ -359,7 +359,32 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `rename from` are errors, never a pass.
 - Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).
 
+**QL-52**
+- Given: a PR's guarded files, its other files, the head and a nonce.
+- Then: the prompt holds the spec's definition of loosening word for word and the diff between two marker lines with the
+  nonce, each file with its modes and old path, and no PR text; past 200 KB, or with a hidden character, an other file is
+  only named, a guarded patch never. The run is offered `Read`, `Grep` and `Glob` only, with the flags that confine it to
+  its working directory and load no settings, `CLAUDE.md` or MCP servers. Every file judged `no` is `clear`, one `yes` is
+  `loosens`, else `unsure`. `why` and `summary` are plain text of at most 300 characters.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
 **QL-53**
+- Given: an answer of the guard check that is not exactly the asked one.
+- Then: no block, two blocks, an open block, text after the block, any other code fence, bad JSON, an unknown or double
+  key, a wrong nonce or head (also in a block quoted from the diff), a file missing, twice or not guarded, an empty `why`
+  or `summary` and any other value are `ErrUnreadable`, never a verdict. A timeout and an input without a head, a nonce or
+  a guarded file are errors too.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-54**
+- Given: guarded files of which one has no hunks, changes its mode, is or was no regular file, is renamed, has an unknown
+  mode or old path or is in the diff twice; or more than 800 changed lines or 100,000 bytes of guarded patches; or a
+  control (tab excepted), separator, zero-width or bidirectional character in a changed line; or the nonce in the diff.
+- Then: the verdict is `unsure` with that reason and no model is asked; an added or deleted regular file, exactly 800
+  lines, a tab, or a hidden character in an unchanged line do not stop the run.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-55**
 - Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
   checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
   PR's diff, files, head, base, checks and required contexts on both forges, the scheduler files that answer,
@@ -369,7 +394,7 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   cause `owner` until the owner's go (QL-16).
 - Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
 
-**QL-54**
+**QL-56**
 - Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
   `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
 - Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
