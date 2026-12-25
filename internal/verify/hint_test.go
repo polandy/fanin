@@ -13,7 +13,8 @@ import (
 // baseRange is the diff range of the fake branch.
 const baseRange = "origin/main...HEAD"
 
-var hintDiff = []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M", baseRange}
+var hintDiff = []string{gitProgram, "-c", "core.quotePath=false", gitDiff, "-M", "--src-prefix=a/",
+	"--dst-prefix=b/", baseRange}
 
 const (
 	hintMakefile = "diff --git a/Makefile b/Makefile\nindex 1..2 100644\n--- a/Makefile\n+++ b/Makefile\n@@ -1 +1 @@\n" +

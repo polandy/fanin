@@ -200,3 +200,50 @@ func TestQL51RenameWithoutOldPathUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// TestSplitDiffQuotedPathsQL59: git quotes a path outside plain ASCII in every header line (SCENARIOS QL-59).
+func TestSplitDiffQuotedPathsQL59(t *testing.T) {
+	const (
+		quoted = `docs/\303\274ber \"x\".md`
+		plain  = `docs/über "x".md`
+		header = `diff --git "a/` + quoted + `" "b/` + quoted + "\"\n"
+		hunk   = "@@ -1 +1 @@\n-a\n+b\n"
+	)
+	for name, tc := range map[string]struct {
+		diff string
+		want forge.FilePatch
+	}{
+		"added": {header + "new file mode 100644\nindex 0..1\n--- /dev/null\n+++ \"b/" + quoted + "\"\t\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk, Added: true}},
+		"edited": {header + "index 1..2 100644\n--- \"a/" + quoted + "\"\t\n+++ \"b/" + quoted + "\"\t\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk}},
+		"deleted": {header + "deleted file mode 100644\nindex 1..0\n--- \"a/" + quoted + "\"\t\n+++ /dev/null\n" + hunk,
+			forge.FilePatch{Path: plain, Patch: hunk, Deleted: true}},
+		"without_hunks": {header + "new file mode 100644\nindex 0..1\n", forge.FilePatch{Path: plain, Added: true}},
+		"renamed_to": {`diff --git a/x "b/` + quoted + "\"\nsimilarity index 100%\nrename from x\nrename to \"" + quoted + "\"\n",
+			forge.FilePatch{Path: plain, From: "x", ModeUnknown: true}},
+		"renamed_from": {`diff --git "a/` + quoted + "\" b/y\nsimilarity index 100%\nrename from \"" + quoted + "\"\nrename to y\n",
+			forge.FilePatch{Path: "y", From: plain, ModeUnknown: true}},
+	} {
+		t.Run("QL-59_"+name, func(t *testing.T) {
+			got, err := forge.SplitDiff(tc.diff)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff([]forge.FilePatch{tc.want}, got); diff != "" {
+				t.Errorf("SplitDiff (-want +got):\n%s", diff)
+			}
+		})
+	}
+	for name, in := range map[string]string{
+		"header":    "diff --git \"a/x\\q\" \"b/x\\q\"\nindex 1..2 100644\n",
+		"new_file":  "diff --git a/x b/x\nindex 1..2 100644\n--- a/x\n+++ \"b/x\\q\"\n" + hunk,
+		"rename_to": "diff --git a/x b/y\nrename from x\nrename to \"y\\q\"\n",
+	} {
+		t.Run("QL-59_a_broken_quoted_path_is_unreadable_"+name, func(t *testing.T) {
+			if got, err := forge.SplitDiff(in); !errors.Is(err, forge.ErrUnreadable) {
+				t.Errorf("SplitDiff = %v, %v; want ErrUnreadable", got, err)
+			}
+		})
+	}
+}
