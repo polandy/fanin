@@ -250,7 +250,7 @@ take (main took it, `fanin_reserve` gave the next) adds or renames the file to t
 file, series <pattern>, reserved number <n>`, under a strict rule:
 
 - **A. Only the number differs.** The old path is an entry of the task's `allowed_paths` written out in full; a glob or a
-  directory entry that merely covers it does not count. The new path has the same directory, the same prefix, the same
+  directory entry does not count, not even for a file whose name equals the entry (`0027_[ab].sql`, `0027_*.sql`). The new path has the same directory, the same prefix, the same
   suffix (slug and complete extension) and the same zero padding. The number counts only in the file name, never in a
   directory name, and only as a whole run of digits: letters in the number, or a series pattern that takes a part of
   it, are out. The new path is a git rename target (git's default similarity) whose source is the old path, or an
