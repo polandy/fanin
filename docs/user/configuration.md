@@ -1115,8 +1115,9 @@ At its first start with this version fanind takes your entries over once: `false
 `ask`, `true` becomes `autopilot`. A policy you already stored stays, and `true` does not override a global `ask`.
 If any project's value is neither `true` nor `false`, nothing is taken over and the log and an
 `auto_answer_rejected` event name the project and the value; set the policy with `fanin autonomy set` or correct the
-key, then restart fanind. Until then a project whose entry is not `true` is treated as `ask`. Keep the entries until
-that first start has run.
+key, then restart fanind. Until then a project whose entry is not `true` is treated as `ask`. `fanin autonomy` shows the
+stored settings, so it does not show that `ask`. Keep the entries until fanind has taken them over, that is until a
+start recorded no `auto_answer_rejected`: a refused take-over reads them again at the next start.
 
 ## Change the config at runtime
 

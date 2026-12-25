@@ -90,22 +90,28 @@ func takeOver(ctx context.Context, tx *store.Tx, project string, policy Policy) 
 	if policy == "" {
 		return nil
 	}
-	before, _, err := resolve(func(scope, key string) (string, bool, error) {
-		o, ok, err := tx.OwnerSetting(ctx, scope, key)
-		return o.Value, ok, err
-	}, project)
+	// Only the policy rows are read: another setting that does not parse must not stop the start. The project has no
+	// row of its own here, so the global one or the built-in holds.
+	before := string(BuiltinAutonomy().Policy)
+	global, ok, err := tx.OwnerSetting(ctx, store.OwnerScopeGlobal, keyPolicy)
 	if err != nil {
 		return err
 	}
-	// The built-in value and a global autopilot need no protection; a global ask is the owner's own word.
-	if policy == PolicyAutopilot && before.Policy == PolicyAsk {
+	if ok {
+		before = global.Value
+		if parsePolicy(&Autonomy{}, before) != nil {
+			before = unreadableValue
+		}
+	}
+	// Autopilot is written over nothing but autopilot: a global ask is the owner's word, an unreadable one gets no guess.
+	if policy == PolicyAutopilot && before != string(PolicyAutopilot) {
 		return nil
 	}
 	if err := tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: project, Key: keyPolicy, Value: string(policy)}); err != nil {
 		return err
 	}
 	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutonomySet, Project: project,
-		Detail: fmt.Sprintf(takenOverDetail, project, before.Policy, policy)})
+		Detail: fmt.Sprintf(takenOverDetail, project, before, policy)})
 	return err
 }
 

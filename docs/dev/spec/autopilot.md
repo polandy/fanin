@@ -241,18 +241,6 @@ again. Scope widening (`scope_auto_widen`) does not read the settings and goes o
 the scope of the global setting. The scheduler answers by the policy in effect; the limits are recorded and shown,
 and not yet enforced.
 
-### The moved key `auto_answer`
-
-fanin no longer reads `auto_answer`: any value loads, and `config validate`, `doctor`, the start and a reload say it
-has no effect and can be deleted. It is taken over once per installation (AU-22). At a start, after the store is open
-and before the scheduler starts, one transaction writes each written entry as the project's policy (`false` is `ask`,
-`true` is `autopilot`), one `autonomy_set` per project written and the mark `auto_answer_taken_over` (scope
-`global`). A project with a stored policy keeps it, and `true` writes nothing over a global `ask`: the owner's own
-setting wins. The take-over is all or nothing: one value that is neither `true` nor `false` writes no row and no
-mark, records `auto_answer_rejected` with an error line, and the start goes on; the next start tries again. Until the
-take-over ran or the owner stored the project's policy, a project whose entry is not `true` is treated as `ask`, so
-a refused take-over never turns a written `false` into answers. A reload takes nothing over.
-
 | Command | Effect |
 |---|---|
 | `SetAutonomy(scope, policy, limits)` | stores the named keys only and logs `autonomy_set` (`<scope>: policy ask -> autopilot`) with the actor; an unknown policy, a limit below 1 or a call that names nothing is `ErrInvalidSetting` and changes nothing (the route answers 404 for a project the config does not name) |
@@ -272,6 +260,20 @@ header shows the pill "Away"; the policy is one sentence on the project page ("f
 "fanin merges when everything is green") instead of a lane chip; the class or the limit of a waiting item is the
 Inbox line "Why it is yours" instead of a reason chip, and a limit that was hit is an Inbox item; the digest is the
 block "What happened without you" of `#report`; fanin's decisions are entries of `#report/log`.
+
+### The moved key `auto_answer`
+
+fanin no longer reads `auto_answer`: any value loads, and `config validate`, `doctor`, the start and a reload say it
+has no effect and can be deleted. It is taken over once per installation (AU-22). At a start, after the store is open
+and before the scheduler starts, one transaction writes each written entry as the project's policy (`false` is `ask`,
+`true` is `autopilot`), one `autonomy_set` per project written and the mark `auto_answer_taken_over` (scope
+`global`). A project with a stored policy keeps it, and `true` writes nothing over a global `ask`: the owner's own
+setting wins. A stored setting that does not parse stops no start: only the policy rows are read, and `true` writes
+nothing over an unreadable global policy. The take-over is all or nothing: one value that is neither `true` nor `false` writes no row and no
+mark, records `auto_answer_rejected` with an error line, and the start goes on; the next start tries again. Until the
+take-over ran or the owner stored the project's policy, a project whose entry is not `true` is treated as `ask`, so
+a refused take-over never turns a written `false` into answers. `fanin autonomy` shows the stored settings, not that
+fallback. A reload takes nothing over.
 
 ## Requirements
 
