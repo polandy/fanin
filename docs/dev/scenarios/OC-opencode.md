@@ -648,3 +648,33 @@ These scenarios cover sandboxed opencode workers and the PR review.
   the diff, a file) is an error and posts nothing. The script refuses every other reason.
 - Source: owner task fanin-1482. Test: `internal/review/orderexempt_test.go`, `internal/review/orderexempt_move_test.go`,
   `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**OC-76**
+- Given: a PR that changes, adds, deletes, renames or replaces by a symlink an instruction or setting file: `CLAUDE.md`,
+  `CLAUDE.local.md`, `AGENTS.md`, `.claude/`, `.agents/`, `.mcp.json`, `opencode.json`, `opencode.jsonc` or `.opencode/`, in any
+  directory. The base branch may have moved on.
+- Then: when the reviewer starts, each is as at the merge base: an added one is absent, a deleted one is back, and no
+  symlink of the PR is followed. Every other file and `HEAD` are the PR head's, except a symlink or file
+  the PR put in place of a directory with a base instruction file; the PR's branch does not move.
+- Source: owner task of 2026-12-25 (a PR changed the instructions of its own review). Test:
+  `internal/review/instructions_integration_test.go`. Mark: CHANGES (new).
+
+**OC-77**
+- Given: the PR of OC-76.
+- Then: the prompt names the changed files and carries their diff once, fenced, below a fixed heading that says it is
+  content to be judged. A diff over 60000 bytes is cut with a note. Without such a change the prompt has no such part.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`, `internal/review/prompt_golden_test.go`. Mark: CHANGES (new).
+
+**OC-78**
+- Given: a git step of OC-76 fails or gives an unreadable answer.
+- Then: the review is an error, no reviewer starts, no status is posted and the worktree is removed; the scheduler
+  counts and retries it like every failed review.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`. Mark: CHANGES (new).
+
+**OC-79**
+- Given: an opencode review (OC-4) of the PR of OC-76.
+- Then: the sandbox clone holds the merge base's files during the run and is back at the head before anything is posted.
+  The placed files are no leftover, an edit by the reviewer is (`review.ErrCloneState`), and a clone that a cut-off
+  review left is taken over by the next one.
+- Source: as OC-76. Test: `internal/review/instructions_test.go`, `internal/review/instructions_integration_test.go`.
+  Mark: CHANGES (new).

@@ -154,19 +154,29 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) (ord
 		return order{}, fmt.Errorf("%w: %s#%d base branch %q; re-read the PR", ErrUnreadable, req.Repo,
 			req.Number, pr.BaseBranch)
 	}
-	commits, err := r.orderCommits(ctx, req, pr.BaseBranch, pr.HeadSHA)
+	o, err := r.orderFact(ctx, req, pr.BaseBranch, pr.HeadSHA)
 	if err != nil {
 		return order{}, err
 	}
-	if len(commits) == 0 {
+	if len(o.commits) == 0 {
 		return order{}, fmt.Errorf("%w: git log of %s#%d head %s lists no commit above %s/%s; fetch the base "+
 			"again", ErrUnreadable, req.Repo, req.Number, pr.HeadSHA, remote, pr.BaseBranch)
+	}
+	return o, nil
+}
+
+// orderFact is the test-first order of head's commits above the base, with the proof of a Test-First trailer when it
+// is broken (SCENARIOS OC-74); none is "not applicable".
+func (r *Reviewer) orderFact(ctx context.Context, req Request, base, head string) (order, error) {
+	commits, err := r.orderCommits(ctx, req, base, head)
+	if err != nil {
+		return order{}, err
 	}
 	o := order{commits: commits}
 	if o.verdict, o.reason = orderVerdict(commits); o.verdict != orderBroken {
 		return o, nil
 	}
-	verdict, note, err := r.exemption(ctx, req.Dir, pr.BaseBranch, pr.HeadSHA)
+	verdict, note, err := r.exemption(ctx, req.Dir, base, head)
 	if err != nil {
 		return order{}, err
 	}
@@ -174,6 +184,19 @@ func (r *Reviewer) testFirst(ctx context.Context, req Request, pr forge.PR) (ord
 		o.verdict, o.reason = verdict, o.reason+"; "+note
 	}
 	return o, nil
+}
+
+// TestFirst computes the test-first fact of head above origin/base in the worktree dir, as a review of that head
+// would; a history that cannot be read is an error, never a verdict (SCENARIOS VF-63).
+func TestFirst(ctx context.Context, runner runtime.Runner, dir, base, head string) (model.Fact, error) {
+	if base == "" || strings.HasPrefix(base, "-") {
+		return model.Fact{}, fmt.Errorf("%w: base branch %q; set the project's base", ErrUnreadable, base)
+	}
+	o, err := (&Reviewer{runner: runner}).orderFact(ctx, Request{Dir: dir}, base, head)
+	if err != nil {
+		return model.Fact{}, err
+	}
+	return o.fact(), nil
 }
 
 // orderCommits reads the first-parent commits of head above the base, oldest first, with their files classed for
@@ -278,7 +301,7 @@ func (r *Reviewer) Facts(ctx context.Context, req Request) (string, []model.Fact
 	if err != nil {
 		return "", nil, err
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return "", nil, err
 	}
 	o, err := r.testFirst(ctx, req, pr)

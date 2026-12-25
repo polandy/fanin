@@ -8,6 +8,7 @@ import (
 
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/review"
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
@@ -101,7 +102,9 @@ func exemptFacts(t *testing.T, f *fakeForge, files []string, before []read, trai
 	for _, q := range after {
 		rr.Expect(q.argv, q.reply)
 	}
-	_, facts, err := newSetup(rr, f).reviewer().Facts(context.Background(), request())
+	s := newSetup(rr, f)
+	s.runner = rr // the proof's own merge-base read goes to rr, not to the instruction step's fake
+	_, facts, err := s.reviewer().Facts(context.Background(), request())
 	rr.Done()
 	return facts, err
 }
@@ -159,6 +162,19 @@ func TestOrderExemptOC74(t *testing.T) {
 				xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)
 		wantExempt(t, facts, err, "pure move")
 	})
+	t.Run("OC-74_the_push_check_of_VF-63_proves_the_same_trailer", func(t *testing.T) {
+		rr := testutil.NewRecordingRunner(t)
+		rr.Expect(logArgv, logOf([]string{srcFile, yFile}))
+		reads := append(goReads(srcFile), read{trailerArgv, pureMove})
+		reads = append(reads, diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)),
+			xAfterRead, blob(headSHA, yFile, lines(yAfter)))...)
+		for _, q := range reads {
+			rr.Expect(q.argv, q.reply)
+		}
+		fact, err := review.TestFirst(context.Background(), rr, repoDir, baseBranch, headSHA)
+		rr.Done()
+		wantExempt(t, []model.Fact{fact}, err, "pure move")
+	})
 	t.Run("OC-74_a_move_with_a_changed_doc_beside_it_is_exempt", func(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 			diffReads(moveDiff(movedA, yAfter)+fileDiff(specFile, specFile, nil, []string{"x"}),
@@ -210,13 +226,15 @@ func TestOrderExemptOC74(t *testing.T) {
 		}
 		rr.Expect(trailerArgv, pureMove)
 		for _, q := range diffReads(moveDiff(movedA, yAfter), blob(mergeBase, srcFile, lines(xBefore)), xAfterRead,
-			blob(headSHA, yFile, lines(yAfter))) {
+			blob(headSHA, yFile, lines(yAfter)))[1:] {
 			rr.Expect(q.argv, q.reply)
 		}
 		rr.Expect(claudeArgv, testutil.Reply{Stdout: okJSON})
 		rr.Expect(removeArgv, testutil.Reply{})
 		f := newForge(nil, []forge.Comment{comment(9, readyBody)})
-		if _, err := newSetup(rr, f).reviewer().Review(context.Background(), request()); err != nil {
+		s := newSetup(rr, f)
+		s.runner = &instructionGit{Runner: rr, base: mergeBase + "\n"} // it answers every merge-base read
+		if _, err := s.reviewer().Review(context.Background(), request()); err != nil {
 			t.Fatalf("Review: %v", err)
 		}
 		rr.Done()
