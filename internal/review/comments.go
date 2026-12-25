@@ -13,7 +13,7 @@ import (
 func WithClock(c clock.Clock) Option { return func(r *Reviewer) { r.clock = c } }
 
 // commentsAfter reads the PR's comments after a run, again after each of github.MergeRetryDelays while the forge is
-// unreachable, so a finished review is not paid for twice (SCENARIOS GH-109).
+// unreachable, so a finished review is not paid for twice (SCENARIOS GH-112).
 func (r *Reviewer) commentsAfter(ctx context.Context, req Request) ([]forge.Comment, error) {
 	for attempt := 0; ; attempt++ {
 		comments, err := r.forge.Comments(ctx, req.Repo, req.Number)

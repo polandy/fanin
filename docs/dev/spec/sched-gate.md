@@ -51,7 +51,7 @@ appends `gate_retried`), `close PR, keep branch` (resume; the owner closes the P
 
 A run takes the PR's head as its branch, even when the worker opened the PR from a branch other than the one it was
 given (GH-31); the task then continues on that branch, so the next worktree is prepared on it (SP-17), unless it already
-names one. `Deps.Hygiene` then repairs the PR's title and a behind base
+names one. A report on a head that is still red ends here (see [A report on an unmoved red head](#a-report-on-an-unmoved-red-head-gh-109-to-gh-111)). `Deps.Hygiene` then repairs the PR's title and a behind base
 (PH-1 to PH-13, see [gate](gate.md#pr-hygiene-scenarios-ph-1-to-ph-13)) and reads the PR again when it changed;
 a repair that fails goes to the owner as `PR hygiene #<n>: …` and never gates. `Deps.Scopes` then posts `fanin/scope` on the head from the task's
 `allowed_paths` (SC-2, see [gate](gate.md#task-scope-scenarios-sc-1-sc-2)); the read's checks take its result, so
@@ -154,6 +154,32 @@ task's last `RunawayRepeats` (2) runs: the first worker question of a run (`tool
 `runaway: ...` and the owner gets one stuck question naming the lead with `cancel` and `redirect` (free text, required).
 A redirect queues the task with the text as its `task_resumed` reason, which the next handover carries; runs up to the
 one the question names no longer count.
+
+### A report on an unmoved red head (GH-109 to GH-111)
+
+A gate turn on a head that did not move can only repeat its result. So before hygiene, scope and gate, `unmovedReport`
+looks at a `done_pr` on the `gated_head` of a run that was put to work after the last gate start:
+
+- **Still open** is a check of the newest red CI verdict that the PR read just now still shows finished and red, and
+  fanind's newest review of the head when it is not ready and came before the last message to the worker.
+- **First report** of a run on a head: the run goes back to `working` with `nudge-no-push`. No fix round and no review nudge is
+  counted, because the worker got no new finding. The `head` on the `worker_nudged` event is the memory, so it survives a
+  restart and holds per run and head.
+- **A stop** with the stored `done_pr` counts as a report (AW-57), but not while the answer to the report is still being
+  prepared (`watch.unanswered`): reading the CI log takes seconds, and the turn that reported ends meanwhile.
+- **Second report**: a stuck question with what is open and the worker's last output, no gate turn. It recommends
+  `resume` for a review; a CI red takes the recommendation of `askRepeatedRed`.
+
+The check runs before hygiene, so fanind's own base merge does not move the head and start a new CI run for a worker that
+changed nothing. A red the base has fixed meanwhile still gets through: the nudge says to merge the base and push.
+
+A fix may need no push. An edited PR title or body therefore goes to the gate: the red CI verdict stores the fingerprint
+of the text it was read with (`description`), the review stores its own (OC-30). Both are
+compared with the PR read of the report, not with a second read. Any edit counts, as fanind cannot know which checks
+read the text. An edit that fixes nothing costs one gate turn, and its verdict stores the new fingerprint. The gate
+also keeps every case where it decides something else: ci holds (GH-49), a fresh run's red that the base has too (GH-32), a
+fact that passes now, accepted or disputed blockers, a red scope. A review posted by someone else than fanind is not looked
+at; the gate re-reads it as in GH-10.
 
 ### Failure triage
 
@@ -330,11 +356,11 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   task's fresh review (OC-64) starts the hold too. A queued task whose fresh review waits for the hold stays held:
   no worker starts until the hold ends and the review has run, also when that review ran and failed in the hold.
 - A review, a verify or the catch-up before them that fails on a forge network failure (`forge.Transient`, never a
-  rate limit; GH-109) counts no attempt, posts no result and sets no hold: the task stays gating behind a
+  rate limit; GH-112) counts no attempt, posts no result and sets no hold: the task stays gating behind a
   `gate_retry`, 60 s, doubling, capped at `gate.NetworkBackoffMax` (`ForgeOutageRetry`). The three share one outage
   per task, held in memory (a restart starts it again). It ends when a review or a verify returns without error,
   when a failed run is counted, when the task ends, or when `gate.network_outage` is spent. Then the owner gets one
-  question `forge unreachable since <HH:MM UTC>: <error>`, without a broken gate hold (GH-110). A verify that
+  question `forge unreachable since <HH:MM UTC>: <error>`, without a broken gate hold (GH-113). A verify that
   fails on a rate limit waits for the reset like a gate step (GH-106).
 - After a run finished, its comments are read again after 10, 30 and 60 s (`github.MergeRetryDelays`) while the
   forge is unreachable, so a finished review is not paid for twice; when all reads fail, the wait above applies and
@@ -367,7 +393,7 @@ A gate that cannot reach a verdict stops its project instead of freeing the slot
 count: the review run failed on every attempt on one head (`ReviewAttempts`), and a required check nobody posts
 while a run of the head was active (RED `unposted`, see [`gate.md`](gate.md); one that never started with nothing
 running is RED `never_started` or `behind`, scoped to its PR, GH-59), for a PR or an analysis task. A forge outage
-during a review or verify is neither (GH-110). In one transaction the scheduler:
+during a review or verify is neither (GH-113). In one transaction the scheduler:
 
 - sets a `stop` hold on the project with reason `broken gate #<n>: <cause>`, or reuses the project's active
   `stop` hold, so a second broken gate sets no second hold;

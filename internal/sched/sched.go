@@ -46,7 +46,7 @@ type Scheduler struct {
 	netDown map[model.TaskID]netOutage
 	// hygieneDown tracks the forge network outage a task's PR hygiene met (SCENARIOS PH-14).
 	hygieneDown map[model.TaskID]netOutage
-	// agentDown tracks the forge network outage a task's reviews, verifies and catch-ups met (SCENARIOS GH-109).
+	// agentDown tracks the forge network outage a task's reviews, verifies and catch-ups met (SCENARIOS GH-112).
 	agentDown map[model.TaskID]netOutage
 	busy      map[model.TaskID]turnState
 	// slotWaits are the gate returns waiting for a slot (CH-10), drainHeld those a drain holds back (RP-42).

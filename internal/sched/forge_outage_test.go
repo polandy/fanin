@@ -97,10 +97,10 @@ func (r failingStep) nextOutageWait(n int) time.Duration {
 	return wait
 }
 
-// see SCENARIOS GH-109
-func TestForgeOutageGH109(t *testing.T) {
-	names := map[string]string{stepReview: "GH-109_three_reviews_failing_on_a_network_error_count_nothing",
-		stepVerify: "GH-109_the_same_for_verify", stepCatchUp: "GH-109_the_same_for_the_catch_up"}
+// see SCENARIOS GH-112
+func TestForgeOutageGH112(t *testing.T) {
+	names := map[string]string{stepReview: "GH-112_three_reviews_failing_on_a_network_error_count_nothing",
+		stepVerify: "GH-112_the_same_for_verify", stepCatchUp: "GH-112_the_same_for_the_catch_up"}
 	for _, step := range failingSteps {
 		t.Run(names[step.name], func(t *testing.T) {
 			r := step.rig(t, []error{errOutage, errOutage, errOutage})
@@ -126,7 +126,7 @@ func TestForgeOutageGH109(t *testing.T) {
 	}
 
 	for _, step := range failingSteps[:2] {
-		t.Run("GH-109_one_outage_then_real_failures/"+step.name, func(t *testing.T) {
+		t.Run("GH-112_one_outage_then_real_failures/"+step.name, func(t *testing.T) {
 			attempts := ReviewAttempts
 			if step.name == stepVerify {
 				attempts = VerifyAttempts
@@ -156,7 +156,7 @@ func TestForgeOutageGH109(t *testing.T) {
 		})
 	}
 
-	t.Run("GH-109_a_counted_failure_ends_the_outage", func(t *testing.T) {
+	t.Run("GH-112_a_counted_failure_ends_the_outage", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
 		r.p.Gate.NetworkOutage = config.Duration(2 * time.Hour)
 		for _, cause := range []error{errOutage, review.ErrUnreadable} {
@@ -173,7 +173,7 @@ func TestForgeOutageGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_a_rate_limited_verify_waits_for_the_reset_and_counts_nothing", func(t *testing.T) {
+	t.Run("GH-112_a_rate_limited_verify_waits_for_the_reset_and_counts_nothing", func(t *testing.T) {
 		r := newSiteRig(t, model.TaskGating, model.RunReported, model.Result{Kind: model.ResultDonePR, PR: heldPR})
 		for range VerifyAttempts {
 			cause := fmt.Errorf("verify: %w", limited(resetIn))
@@ -192,7 +192,7 @@ func TestForgeOutageGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_a_rate_limit_is_no_outage", func(t *testing.T) {
+	t.Run("GH-112_a_rate_limit_is_no_outage", func(t *testing.T) {
 		if forgeOutage(limited(resetIn)) {
 			t.Error("forgeOutage(rate limit) = true, want false")
 		}
@@ -202,10 +202,10 @@ func TestForgeOutageGH109(t *testing.T) {
 	})
 }
 
-// see SCENARIOS GH-110
-func TestForgeOutageSpentGH110(t *testing.T) {
+// see SCENARIOS GH-113
+func TestForgeOutageSpentGH113(t *testing.T) {
 	for _, step := range failingSteps {
-		t.Run("GH-110_the_spent_outage_asks_once_without_a_hold/"+step.name, func(t *testing.T) {
+		t.Run("GH-113_the_spent_outage_asks_once_without_a_hold/"+step.name, func(t *testing.T) {
 			var errs []error
 			for range 30 {
 				errs = append(errs, errOutage)

@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16)
+## Owner paths (SCENARIOS QL-16, QL-48)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -599,6 +599,15 @@ sees everything the go releases and a go is not carried over a finding it did no
 Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (absolute, `..`, a malformed glob)
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
+
+The list may have a second, checkable part: the line `[checkable]` (`gate.CheckableSection`), alone and at most
+once, starts it. The entries before it are for the owner only; a file that matches only entries after it may be
+released by the second check (`gate.OwnerList`: `OwnerOnly` and `CheckableOf`). A file both parts match is
+owner-only, as is a file neither matches and the list file itself. A second section line, or any other line in square
+brackets without a slash, is an invalid line, so a typo never becomes a glob. The gate and the companion rules hold
+every entry of both parts: a PR on a checkable path is still RED with cause `owner`. An older fanind reads
+`[checkable]` as a glob that matches only a root file with a one-letter name, so in practice nothing, and holds every
+entry, so a rollback stays safe.
 
 fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
 verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
@@ -657,7 +666,7 @@ timer is due; every turn counts.
 | Forge rate limit (`forge.ErrRateLimited`) | `gate_retry` at the reset plus `gate.RateLimitMargin` (5 s); uses up no wait and no read error | `gate.rate_limit_resets` (default 3) guessed resets in a row; a reset the forge named is not counted (GH-103), such limits end after `gate.KnownRateLimitMax` (6 h) since the first without a good read | `gate unreachable` naming the count or the time, one question (GH-94) |
 | GitHub PENDING | `gate_wait` every 30 s (`gate.WatchInterval`) within a wait of `watch_timeout` | `max_waits` | RED `still <reason> after <n> waits`; with `Result.Unposted` and nothing running RED `never_started` `required check <name> never started on <sha>` after `required_wait`, RED `behind` when the head lacks base commits (GH-59); with a check running, `required check <name> never posted after <n> waits` (`required checks <a>, <b> …` for more) |
 | Forge network failure (refused, DNS, timeout, 5xx; `forge.ErrNetwork`) | `gate_retry`, 60 s, doubling, capped at 10 min (`gate.NetworkBackoffMax`); uses up no wait and no read error | `gate.network_outage` since the first failure in a row | `gate unreachable`, a retryable question with `retry gate` recommended (GH-57) |
-| Forge network failure in a review, a verify or the catch-up before them (GH-109) | `gate_retry`, the same backoff; no attempt counted | `gate.network_outage` since the first failure in a row | `forge unreachable since <HH:MM UTC>: <error>`, one question, no project hold (GH-110) |
+| Forge network failure in a review, a verify or the catch-up before them (GH-112) | `gate_retry`, the same backoff; no attempt counted | `gate.network_outage` since the first failure in a row | `forge unreachable since <HH:MM UTC>: <error>`, one question, no project hold (GH-113) |
 | GitHub verdict after a wait | `gate_settle`, `settle`, once | | the next read is final |
 | Gitea `no checks` | `gate_poll`, `poll_interval` | `noci_after_polls` | `NOCI` |
 | Gitea other PENDING | `gate_poll`, `poll_interval` | `max_polls` | RED `still <reason> after <n> polls`; with `Result.Unposted` RED `unposted` `required check <name> never posted after <n> polls` |

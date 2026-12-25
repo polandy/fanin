@@ -74,9 +74,9 @@ func claudeRuns(rr *testutil.RecordingRunner) int {
 	return n
 }
 
-// see SCENARIOS GH-109
-func TestCommentsAfterGH109(t *testing.T) {
-	t.Run("GH-109_the_comments_read_keeps_ErrNetwork", func(t *testing.T) {
+// see SCENARIOS GH-112
+func TestCommentsAfterGH112(t *testing.T) {
+	t.Run("GH-112_the_comments_read_keeps_ErrNetwork", func(t *testing.T) {
 		for name, errs := range map[string][]error{"before": {errForgeNet}, "after": {nil, errForgeNet}} {
 			t.Run(name, func(t *testing.T) {
 				rr := testutil.NewRecordingRunner(t)
@@ -96,7 +96,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_a_late_read_saves_the_finished_review", func(t *testing.T) {
+	t.Run("GH-112_a_late_read_saves_the_finished_review", func(t *testing.T) {
 		c := &instantClock{Clock: clock.NewManual(start)}
 		f := commentsForge(nil, errForgeNet, errForgeNet)
 		rr, err := reviewWith(t, f, review.WithClock(c))
@@ -111,7 +111,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_three_delays_spent_return_the_error", func(t *testing.T) {
+	t.Run("GH-112_three_delays_spent_return_the_error", func(t *testing.T) {
 		c := &instantClock{Clock: clock.NewManual(start)}
 		f := commentsForge(nil, errForgeNet, errForgeNet, errForgeNet, errForgeNet)
 		rr, err := reviewWith(t, f, review.WithClock(c))
@@ -126,7 +126,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_a_permanent_error_is_not_read_again", func(t *testing.T) {
+	t.Run("GH-112_a_permanent_error_is_not_read_again", func(t *testing.T) {
 		c := &instantClock{Clock: clock.NewManual(start)}
 		f := commentsForge(nil, fmt.Errorf("%w: HTTP 401", forge.ErrAuth))
 		_, err := reviewWith(t, f, review.WithClock(c))
@@ -138,7 +138,7 @@ func TestCommentsAfterGH109(t *testing.T) {
 		}
 	})
 
-	t.Run("GH-109_a_cancelled_wait_ends_the_read", func(t *testing.T) {
+	t.Run("GH-112_a_cancelled_wait_ends_the_read", func(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		rr := testutil.NewRecordingRunner(t)
 		scriptOK(rr, testutil.Reply{Stdout: okJSON})

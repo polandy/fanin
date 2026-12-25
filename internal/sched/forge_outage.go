@@ -11,7 +11,7 @@ import (
 	"github.com/polandy/fanin/internal/model"
 )
 
-// The words of a forge outage met by a review, a verify or the catch-up before them (SCENARIOS GH-109, GH-110).
+// The words of a forge outage met by a review, a verify or the catch-up before them (SCENARIOS GH-112, GH-113).
 const (
 	// ForgeOutageDetail leads the owner detail of an outage past gate.network_outage.
 	ForgeOutageDetail = "forge unreachable since "

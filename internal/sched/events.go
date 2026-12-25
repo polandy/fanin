@@ -388,7 +388,7 @@ func (s *Scheduler) reconcile(ctx context.Context, id model.TaskID) error {
 		delete(s.verifyWaits, id)
 		delete(s.readyHead, id)
 		s.forgetGo(id)
-		delete(s.heads.gated, id)
+		s.heads.forget(id)
 		delete(s.expected, id)
 		s.heads.endTurn(id)
 	}
