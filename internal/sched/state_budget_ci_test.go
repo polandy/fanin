@@ -9,6 +9,7 @@ import (
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 )
 
 // The check names of the CI budget tests.
@@ -46,23 +47,23 @@ func (r *budgetRig) read(pr forge.PR) {
 	r.sync()
 }
 
-// quietUntil fails the test when the task got a budget_exceeded or a budget question by d after the epoch.
+// quietUntil fails the test when the task got a budget_exceeded or a budget note by d after the epoch.
 func (r *budgetRig) quietUntil(d time.Duration) {
 	r.h.t.Helper()
 	r.at(d)
-	if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
-		r.h.t.Fatalf("at +%s: %d budget_exceeded, %d questions (%+v); want none", d, n, q, r.questions())
+	if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
+		r.h.t.Fatalf("at +%s: %d budget_exceeded, %d notes (%+v); want none", d, n, q, r.notes())
 	}
 }
 
-// asked fails the test unless the task has exactly one budget question, of phase.
-func (r *budgetRig) asked(phase model.BudgetPhase) model.OwnerQuestion {
+// asked fails the test unless the task has exactly one budget note, of phase.
+func (r *budgetRig) asked(phase model.BudgetPhase) notify.Note {
 	r.h.t.Helper()
-	ev, qs := r.exceeded(), r.questions()
-	if len(ev) != 1 || ev[0].Attrs[model.AttrBudgetPhase] != string(phase) || len(qs) != 1 {
-		r.h.t.Fatalf("budget_exceeded = %+v, questions = %+v; want one of phase %s", ev, qs, phase)
+	ev, ns := r.exceeded(), r.notes()
+	if len(ev) != 1 || ev[0].Attrs[model.AttrBudgetPhase] != string(phase) || len(ns) != 1 {
+		r.h.t.Fatalf("budget_exceeded = %+v, notes = %+v; want one of phase %s", ev, ns, phase)
 	}
-	return qs[0]
+	return ns[0]
 }
 
 // see SCENARIOS WD-33
@@ -80,16 +81,8 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		r.quietUntil(8*time.Hour - time.Second)
 		r.at(8 * time.Hour)
 		q := r.asked(model.PhaseCIBacklog)
-		if got := q.Options[q.Recommended].Label; got != budgetWait {
-			t.Errorf("recommended = %q, want %q", got, budgetWait)
-		}
-		if text := strings.ToLower(q.Question); strings.Contains(text, "re-run") || !strings.Contains(text, "runner") {
-			t.Errorf("question = %q, want a runner backlog without a re-run", q.Question)
-		}
-		for _, o := range q.Options {
-			if strings.Contains(strings.ToLower(o.Description), "re-run") {
-				t.Errorf("option %q recommends a re-run: %q", o.Label, o.Description)
-			}
+		if text := strings.ToLower(q.Text); strings.Contains(text, "re-run") || !strings.Contains(text, "wait: the check runs") {
+			t.Errorf("note = %q, want a runner backlog that recommends waiting, never a re-run", q.Text)
 		}
 		r.at(24 * time.Hour)
 		r.asked(model.PhaseCIBacklog)
@@ -114,8 +107,8 @@ func TestStateBudgetCIBacklog(t *testing.T) {
 		r.quietUntil(2*time.Hour - time.Second)
 		r.at(2 * time.Hour)
 		q := r.asked(model.PhaseCIPending)
-		if !strings.Contains(q.Question, "re-run") {
-			t.Errorf("question = %q, want the stalled run's re-run advice", q.Question)
+		if !strings.Contains(q.Text, "re-run") {
+			t.Errorf("question = %q, want the stalled run's re-run advice", q.Text)
 		}
 	})
 

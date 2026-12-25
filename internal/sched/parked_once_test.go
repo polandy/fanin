@@ -9,21 +9,20 @@ import (
 	"github.com/polandy/fanin/internal/store"
 )
 
-// parkedRig is a harness with paused fix-lane task fixID and no running loop.
-func parkedRig(t *testing.T, fix model.Task) *harness {
+// parkedRig is a budgetRig, so no loop runs, with paused fix-lane task fixID.
+func parkedRig(t *testing.T, fix model.Task) *budgetRig {
 	t.Helper()
-	h := newHarness(t, testConfig())
-	h.withOwner()
+	r := newBudgetRig(t)
 	fix.FixLane, fix.Priority = true, model.PriorityHigh
-	h.addTask(fix)
-	h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
-	return h
+	r.h.addTask(fix)
+	r.h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
+	return r
 }
 
-func (h *harness) askPark() {
-	h.t.Helper()
-	if err := h.s.askFixPark(h.t.Context(), h.alpha(), h.task(fixID)); err != nil {
-		h.t.Fatalf("askFixPark = %v", err)
+func (r *budgetRig) askPark() {
+	r.h.t.Helper()
+	if err := r.s.askFixPark(r.h.t.Context(), r.h.cfg.Projects[0], r.h.task(fixID)); err != nil {
+		r.h.t.Fatalf("askFixPark = %v", err)
 	}
 }
 
@@ -32,20 +31,26 @@ func TestParkedTaskAsksOnce(t *testing.T) {
 	parallel(t)
 	for _, kind := range model.AllQuestionKinds {
 		t.Run("CH-106_an_open_"+string(kind)+"_question_holds_the_parked_one_back", func(t *testing.T) {
-			h := parkedRig(t, ownerTask(fixID))
+			r := parkedRig(t, ownerTask(fixID))
+			h := r.h
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
-				_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "open", TaskID: fixID, Kind: kind,
-					Cause: model.StopOther, Question: "?", Options: []model.Option{{Label: "ok"}}})
+				q := model.OwnerQuestion{ID: "open", TaskID: fixID, Kind: kind, Cause: model.StopOther, Question: "?",
+					Options: []model.Option{{Label: "ok"}, {Label: "no"}}}
+				if kind == model.QuestionScope {
+					q.WidenPaths = []string{"docs/dev/spec/owner.md"}
+					q.Options = []model.Option{{Label: model.ScopeWiden}, {Label: model.ScopeLeave}}
+				}
+				_, err := tx.AskQuestion(ctx, q)
 				return err
 			})
-			h.askPark()
+			r.askPark()
 			if qs := h.openQuestions(); len(qs) != 1 || qs[0].ID != "open" {
 				t.Fatalf("open questions = %+v, want only the %s one", qs, kind)
 			}
 			h.tx(func(ctx context.Context, tx *store.Tx) error {
 				return tx.AnswerQuestion(ctx, "open", "ok", model.AnsweredByOwner)
 			})
-			h.askPark()
+			r.askPark()
 			want := 1
 			if kind == model.QuestionParked {
 				want = 0 // the same pause was already asked about
@@ -60,10 +65,10 @@ func TestParkedTaskAsksOnce(t *testing.T) {
 // see SCENARIOS CH-106
 func TestParkedQuestionNamesTheWait(t *testing.T) {
 	parallel(t)
-	ask := func(t *testing.T, h *harness) string {
+	ask := func(t *testing.T, r *budgetRig) string {
 		t.Helper()
-		h.askPark()
-		qs := h.parkedQuestions()
+		r.askPark()
+		qs := r.h.parkedQuestions()
 		if len(qs) != 1 {
 			t.Fatalf("parked questions = %d, want 1", len(qs))
 		}
@@ -81,17 +86,18 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 	t.Run("CH-106_a_predecessor_by_id_and_title", func(t *testing.T) {
 		fix := ownerTask(fixID)
 		fix.After = []model.TaskID{"a2"}
-		h := newHarness(t, testConfig())
-		h.withOwner()
-		h.addTask(pred)
+		r := newBudgetRig(t)
+		h := r.h
 		fix.FixLane = true
+		h.addTask(pred)
 		h.addTask(fix)
 		h.sql(`UPDATE tasks SET state = 'paused' WHERE id = 'f1'`)
-		want(t, ask(t, h), "It waits for predecessor a2 (the predecessor).")
+		want(t, ask(t, r), "It waits for predecessor a2 (the predecessor).")
 	})
 
 	t.Run("CH-106_a_ci_hold_by_id_and_reason", func(t *testing.T) {
-		h := parkedRig(t, ownerTask(fixID))
+		r := parkedRig(t, ownerTask(fixID))
+		h := r.h
 		h.addTask(pred)
 		h.sql(`UPDATE tasks SET state = 'failed' WHERE id = 'a2'`)
 		var id string
@@ -103,11 +109,12 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 			id = hold
 			return tx.AddSuspectWait(ctx, projAlpha, model.HoldCheckKey+"ci", fixID)
 		})
-		want(t, ask(t, h), "It waits for ci hold "+id+" ("+mainRed+").")
+		want(t, ask(t, r), "It waits for ci hold "+id+" ("+mainRed+").")
 	})
 
 	t.Run("CH-106_a_suspect_test_fix_by_id_and_title", func(t *testing.T) {
-		h := parkedRig(t, ownerTask(fixID))
+		r := parkedRig(t, ownerTask(fixID))
+		h := r.h
 		h.addTask(pred)
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.AddSuspectTest(ctx, model.SuspectTest{Project: projAlpha, Test: redTest, TaskID: fixID,
@@ -116,20 +123,25 @@ func TestParkedQuestionNamesTheWait(t *testing.T) {
 			}
 			return tx.AddSuspectWait(ctx, projAlpha, redTest, fixID)
 		})
-		want(t, ask(t, h), "It waits for predecessor a2 (the predecessor).")
+		want(t, ask(t, r), "It waits for predecessor a2 (the predecessor).")
 	})
 
 	t.Run("CH-106_its_PR_by_number_and_title", func(t *testing.T) {
 		fix := ownerTask(fixID)
 		fix.Title = "mend the test"
-		h := parkedRig(t, fix)
-		h.sql(`UPDATE tasks SET pr = 12 WHERE id = 'f1'`)
-		h.sql(`INSERT INTO runs (id, task_id, attempt, state, created_at, updated_at) VALUES ('f1-1', 'f1', 1, 'succeeded', 1, 1)`)
-		want(t, ask(t, h), "It waits on you for PR #12 (mend the test).")
+		r := parkedRig(t, fix)
+		h := r.h
+		h.tx(func(ctx context.Context, tx *store.Tx) error {
+			if err := tx.CreateRun(ctx, model.Run{ID: "f1-1", TaskID: fixID, Number: 1, Branch: heldBranch, Token: "t"}); err != nil {
+				return err
+			}
+			return tx.SetRunResult(ctx, "f1-1", model.Result{Kind: model.ResultDonePR, PR: 12, Branch: heldBranch})
+		})
+		want(t, ask(t, r), "It waits on you for PR #12 of f1 (mend the test).")
 	})
 
 	t.Run("CH-106_nothing_else_waits_on_the_owner", func(t *testing.T) {
-		h := parkedRig(t, ownerTask(fixID))
-		want(t, ask(t, h), "It waits for you to unpark it.")
+		r := parkedRig(t, ownerTask(fixID))
+		want(t, ask(t, r), "It waits for you to unpark it.")
 	})
 }

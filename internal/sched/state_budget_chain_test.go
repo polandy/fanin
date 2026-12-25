@@ -36,11 +36,11 @@ func (r *budgetRig) waits(id model.TaskID, kind model.WaitKind) {
 	})
 }
 
-// budgetAsked lists the task of every open budget question.
+// budgetAsked lists the task of every budget note.
 func (r *budgetRig) budgetAsked() []model.TaskID {
 	var out []model.TaskID
-	for _, q := range r.questions() {
-		out = append(out, model.TaskID(q.TaskID))
+	for _, q := range r.notes() {
+		out = append(out, q.TaskID)
 	}
 	return out
 }
@@ -69,38 +69,38 @@ func serialRig(t *testing.T, state model.TaskState) *budgetRig {
 	return r
 }
 
-// wantAsked checks that exactly the tasks want have an open budget question.
+// wantAsked checks that exactly the tasks want have an budget note.
 func (r *budgetRig) wantAsked(want ...model.TaskID) {
 	r.h.t.Helper()
 	got := r.budgetAsked()
 	if len(got) != len(want) {
-		r.h.t.Fatalf("budget questions for %v, want %v", got, want)
+		r.h.t.Fatalf("budget notes for %v, want %v", got, want)
 	}
 	for i := range want {
 		if got[i] != want[i] {
-			r.h.t.Fatalf("budget questions for %v, want %v", got, want)
+			r.h.t.Fatalf("budget notes for %v, want %v", got, want)
 		}
 	}
 }
 
-// wantSilent checks that id has no open budget question; a holder may have its own.
+// wantSilent checks that id has no budget note; a holder may have its own.
 func (r *budgetRig) wantSilent(id model.TaskID) {
 	r.h.t.Helper()
 	if got := r.budgetAsked(); slices.Contains(got, id) {
-		r.h.t.Errorf("budget questions for %v, want none for %s", got, id)
+		r.h.t.Errorf("budget notes for %v, want none for %s", got, id)
 	}
 }
 
-// wantNamed checks that the only budget question holds every part.
+// wantNamed checks that the only budget note holds every part.
 func (r *budgetRig) wantNamed(parts ...string) {
 	r.h.t.Helper()
-	qs := r.questions()
+	qs := r.notes()
 	if len(qs) != 1 {
-		r.h.t.Fatalf("budget questions = %d, want 1", len(qs))
+		r.h.t.Fatalf("budget notes = %d, want 1", len(qs))
 	}
 	for _, p := range parts {
-		if !strings.Contains(qs[0].Question, p) {
-			r.h.t.Errorf("question %q does not name %q", qs[0].Question, p)
+		if !strings.Contains(qs[0].Text, p) {
+			r.h.t.Errorf("note %q does not name %q", qs[0].Text, p)
 		}
 	}
 }
@@ -125,7 +125,7 @@ func TestStateBudgetChain(t *testing.T) {
 		}
 		r.at(72 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 0 {
-			t.Errorf("budget questions for %v, want none", got)
+			t.Errorf("budget notes for %v, want none", got)
 		}
 	})
 
@@ -136,11 +136,11 @@ func TestStateBudgetChain(t *testing.T) {
 		r.queuedAfter("c2", "c1", model.WaitPredecessor)
 		r.at(24 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 1 || got[0] != "h0" {
-			t.Fatalf("budget questions for %v, want one for h0", got)
+			t.Fatalf("budget notes for %v, want one for h0", got)
 		}
 		r.at(96 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 1 {
-			t.Errorf("budget questions for %v after more waiting, want still one", got)
+			t.Errorf("budget notes for %v after more waiting, want still one", got)
 		}
 	})
 
@@ -155,7 +155,7 @@ func TestStateBudgetChain(t *testing.T) {
 		r.queuedAfter("c2", "c1", model.WaitPredecessor)
 		r.at(24 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 1 || got[0] != "c1" {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	})
 
@@ -176,7 +176,7 @@ func TestStateBudgetChain(t *testing.T) {
 		}
 		r.at(34 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 1 || got[0] != "c1" {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	})
 
@@ -185,32 +185,24 @@ func TestStateBudgetChain(t *testing.T) {
 		r.queuedAfter("c1", "ghost", model.WaitPredecessor)
 		r.at(24 * time.Hour)
 		if got := r.budgetAsked(); len(got) != 1 || got[0] != "c1" {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	})
 
-	t.Run("WD-28_an_acknowledged_question_is_not_asked_again_when_the_wait_kind_changes", func(t *testing.T) {
+	t.Run("WD-28_a_note_is_not_sent_again_when_the_wait_kind_changes", func(t *testing.T) {
 		r := newBudgetRig(t)
 		r.queuedAfter(budgetTask, "", model.WaitActivePR)
 		r.at(24 * time.Hour)
-		if n := len(r.questions()); n != 1 {
-			t.Fatalf("budget questions = %d, want 1", n)
+		if n := len(r.notes()); n != 1 {
+			t.Fatalf("budget notes = %d, want 1", n)
 		}
-		svc, ok := r.h.questions.(*owner.Service)
-		if !ok {
-			t.Fatalf("owner channel %T, want *owner.Service", r.h.questions)
-		}
-		if _, err := svc.Answer(t.Context(), budgetTask, "2", owner.Ref{}); err != nil {
-			t.Fatal(err)
-		}
-		r.sync()
 		r.at(30 * time.Hour)
 		r.waits(budgetTask, model.WaitParkedCeiling)
 		r.at(40 * time.Hour)
 		r.waits(budgetTask, model.WaitActivePR)
 		r.at(200 * time.Hour)
-		if n, q := len(r.exceeded()), len(r.questions()); n != 1 || q != 0 {
-			t.Errorf("after new wait kinds: %d budget_exceeded, %d open questions; want 1 and 0", n, q)
+		if n, q := len(r.exceeded()), len(r.notes()); n != 1 || q != 1 {
+			t.Errorf("after new wait kinds: %d budget_exceeded, %d notes; want 1 and 1", n, q)
 		}
 	})
 
@@ -244,7 +236,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Errorf("state_budget of c1 armed at %v, want none", due)
 		}
 		if got := r.budgetAsked(); slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want none for c1", got)
+			t.Errorf("budget notes for %v, want none for c1", got)
 		}
 	})
 
@@ -309,7 +301,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Errorf("state_budget of c1 armed at %v, want none", due)
 		}
 		if got := r.budgetAsked(); slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want none for c1", got)
+			t.Errorf("budget notes for %v, want none for c1", got)
 		}
 	})
 
@@ -336,7 +328,7 @@ func TestStateBudgetWaitChain(t *testing.T) {
 			t.Errorf("state_budget of c1 armed at %v, want none", due)
 		}
 		if got := r.budgetAsked(); slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want none for c1", got)
+			t.Errorf("budget notes for %v, want none for c1", got)
 		}
 	})
 
@@ -345,8 +337,8 @@ func TestStateBudgetWaitChain(t *testing.T) {
 		r.queuedAfter("c1", "", model.WaitActivePR)
 		r.at(24 * time.Hour)
 		r.wantAsked("c1")
-		if q := r.questions()[0].Question; strings.Contains(q, "It waits on") {
-			t.Errorf("question %q names a task, want none", q)
+		if q := r.notes()[0].Text; strings.Contains(q, "It waits on") {
+			t.Errorf("note %q names a task, want none", q)
 		}
 	})
 
@@ -491,7 +483,7 @@ func TestStateBudgetBlockerLeaves(t *testing.T) {
 		r.restart()
 		r.at(54 * time.Hour)
 		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	}
 
@@ -533,7 +525,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		}
 		r.at(54 * time.Hour)
 		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	}
 	two := func(h *harness) {
@@ -618,7 +610,7 @@ func TestStateBudgetNothingBlocks(t *testing.T) {
 		due()
 		r.at(24 * time.Hour)
 		if got := r.budgetAsked(); !slices.Contains(got, "c1") {
-			t.Errorf("budget questions for %v, want one for c1", got)
+			t.Errorf("budget notes for %v, want one for c1", got)
 		}
 	})
 	t.Run("WD-38_a_holder_parking_on_its_reserved_numbers_asks_nothing_at_once", func(t *testing.T) {

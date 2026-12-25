@@ -888,3 +888,11 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
 - Then: the other is never answered that number; it gets its own.
 - Source: owner task fanin-1723. Test: `internal/store/reservation_test.go`, `internal/reserve/reserve_test.go`.
   Mark: CHANGES (new).
+
+**CH-106**
+- Given: a parked fix-lane task (CH-8).
+- Then: no parked question is asked while the task has an open question of any kind; once that one is answered and
+  the task is still parked, the next pass asks as before. The parked question names what the task waits for: the ci
+  hold (ID and reason), the predecessor or suspect-test fix (ID and title), its PR (number and title), else the owner.
+- Source: owner task fanin-1701 (2026-12-25). Test: `internal/sched/parked_once_test.go`,
+  `internal/sched/pileup_test.go`. Mark: CHANGES (new).

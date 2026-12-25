@@ -13,6 +13,7 @@ import (
 	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/notify"
 	"github.com/polandy/fanin/internal/store"
 )
 
@@ -118,11 +119,12 @@ func (r *budgetRig) event(typ model.EventType, detail string, attrs model.Attrs)
 	})
 }
 
-func (r *budgetRig) questions() []model.OwnerQuestion {
-	var out []model.OwnerQuestion
-	for _, q := range r.h.openQuestions() {
-		if q.Kind == model.QuestionBudget {
-			out = append(out, q)
+// notes lists the budget notes sent, without the owner-wait reminders.
+func (r *budgetRig) notes() []notify.Note {
+	var out []notify.Note
+	for _, n := range r.h.nt.sent() {
+		if strings.Contains(n.Text, "without progress") && !strings.Contains(n.Text, string(model.PhaseOwnerWait)) {
+			out = append(out, n)
 		}
 	}
 	return out
@@ -277,8 +279,8 @@ func TestStateBudget(t *testing.T) {
 				t.Errorf("state_budget still armed at %v after it ran over", r.due())
 			}
 			r.at(10 * c.limit)
-			if n, q := len(r.exceeded()), len(r.questions()); n != 1 || q != 0 {
-				t.Errorf("after more waiting: %d budget_exceeded, %d questions; want one and none", n, q)
+			if n, q := len(r.exceeded()), len(r.h.nt.sent()); n != 1 || q != 1 {
+				t.Errorf("after more waiting: %d budget_exceeded, %d notes; want one each", n, q)
 			}
 			if r.h.stats.StateBudgetExceeded(c.phase) != 1 {
 				t.Errorf("fanin_state_budget_exceeded_total{phase=%s} = %d, want 1", c.phase,
@@ -336,8 +338,8 @@ func TestStateBudget(t *testing.T) {
 			t.Errorf("state_budget armed at %v for a task waiting for the go", r.due())
 		}
 		r.at(72 * time.Hour)
-		if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
-			t.Errorf("go wait: %d budget_exceeded, %d questions; want none", n, q)
+		if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
+			t.Errorf("go wait: %d budget_exceeded, %d notes; want none", n, q)
 		}
 		if got := r.h.task(budgetTask).StateSince; !got.Equal(epoch) {
 			t.Errorf("state_since = %v, want %v: the age stays readable", got, epoch)
@@ -599,8 +601,8 @@ func TestStateBudgetGatePending(t *testing.T) {
 		// The gate turn disarmed its timer and reads again; the last read left a pending wait until +30m.
 		r.s.gates[budgetTask] = gate.State{Waits: 1, WaitEnds: epoch.Add(30 * time.Minute)}
 		r.at(5 * time.Minute)
-		if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
-			t.Errorf("after 5m of a pending wait: %d budget_exceeded, %d questions; want none", n, q)
+		if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
+			t.Errorf("after 5m of a pending wait: %d budget_exceeded, %d notes; want none", n, q)
 		}
 		if n := len(r.h.nt.sent()); n != 0 {
 			t.Errorf("notes = %+v, want none", r.h.nt.sent())
@@ -615,8 +617,8 @@ func TestStateBudgetGatePending(t *testing.T) {
 		r := gatingBudgetRig(t)
 		r.s.gates[budgetTask] = gate.State{}
 		r.at(2 * time.Minute)
-		qs := r.questions()
-		if len(qs) != 1 || !strings.Contains(qs[0].Question, string(model.PhaseGateRead)) {
+		qs := r.notes()
+		if len(qs) != 1 || !strings.Contains(qs[0].Text, string(model.PhaseGateRead)) {
 			t.Errorf("budget questions = %+v, want one naming %s", qs, model.PhaseGateRead)
 		}
 	})

@@ -140,6 +140,9 @@ func hasBudgets(p config.Project) bool {
 // armAllBudgets arms the budget of every open task of the scheduled projects at start; a timer already due at the
 // same time is kept, so a restart keeps each deadline.
 func (s *Scheduler) armAllBudgets(ctx context.Context) error {
+	if err := s.closeOldBudgetQuestions(ctx); err != nil {
+		return err
+	}
 	tasks, err := s.d.Store.OpenTasks(ctx)
 	if err != nil {
 		return fmt.Errorf("sched: read the open tasks for their state budgets: %w", err)
@@ -159,19 +162,14 @@ func (s *Scheduler) armAllBudgets(ctx context.Context) error {
 	return errors.Join(broken...)
 }
 
-// armStateBudget arms the task's budget at the end of its current phase, disarms it when the phase has none or ran
-// over already, and closes a budget question the task has moved past (SCENARIOS WD-28).
+// armStateBudget arms the task's budget at the end of its current phase and disarms it when the phase has none or
+// ran over already (SCENARIOS WD-28).
 func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id model.TaskID) error {
 	v, err := s.budgetState(ctx, id)
 	if err != nil {
 		return err
 	}
 	mark, armed := v.mark, v.armed
-	if mark.ok && !mark.current {
-		if err := s.closeBudget(ctx, id); err != nil {
-			return err
-		}
-	}
 	limit := stateBudget(p, v.phase)
 	var due time.Time
 	if limit > 0 && !mark.current {
@@ -198,20 +196,22 @@ func (s *Scheduler) armStateBudget(ctx context.Context, p config.Project, id mod
 	return nil
 }
 
-// closeBudget closes the budget questions of a task that made progress.
-func (s *Scheduler) closeBudget(ctx context.Context, id model.TaskID) error {
+// closeOldBudgetQuestions closes the budget questions an older version asked; a note replaced them (WD-40).
+func (s *Scheduler) closeOldBudgetQuestions(ctx context.Context) error {
 	if s.d.Owner == nil {
 		return nil
 	}
 	qs, err := s.d.Store.OpenQuestions(ctx)
 	if err != nil {
-		return fmt.Errorf("sched: read the open questions for the budget of %s: %w", id, err)
+		return fmt.Errorf("sched: read the open questions for old budget questions: %w", err)
 	}
-	if !slices.ContainsFunc(qs, func(q model.OwnerQuestion) bool { return q.TaskID == id && q.Kind == model.QuestionBudget }) {
-		return nil
-	}
-	if err := s.d.Owner.CloseBudget(ctx, id); err != nil {
-		return fmt.Errorf("sched: close the budget question of %s: %w", id, err)
+	for _, q := range qs {
+		if q.Kind != model.QuestionBudget {
+			continue
+		}
+		if err := s.d.Owner.CloseBudget(ctx, q.TaskID); err != nil {
+			return fmt.Errorf("sched: close the budget question of %s: %w", q.TaskID, err)
+		}
 	}
 	return nil
 }

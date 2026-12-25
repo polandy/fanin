@@ -171,16 +171,16 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
   time stays, so a restart keeps each deadline. `reconciled` never arms it. A phase change without an event (a gate
   wait armed after a pending read) is found when the timer fires: the loop decides the phase again and, not yet due,
   arms the new end. Past it, in one transaction, it disarms the timer, appends `budget_exceeded` (`phase`, `budget_s`,
-  `since`) and asks one `budget` question (`AskNoteWith`, no task moves; options `Act` with the phase's command,
-  recommended, and `Acknowledged`); the counter `fanin_state_budget_exceeded_total{phase}` counts it. A
-  `reported` budget whose run's agent is still seen at work records and asks nothing: its timer is armed for one more
-  budget (WD-37). A `queued_blocked` question also names the stuck end of the chain and what it waits for (`It waits on x0, which is
-  failed.`; `unknown` for a task the store does not know). No phase recommends a resume: none changed the task's
-  input. An `owner_wait`, or a daemon without an owner channel, gets a note (`notified`) instead. A `budget_exceeded`
-  of the same phase and `since` keeps the budget off, so neither a later firing nor a restart asks again; a
-  `queued_blocked` one keeps it off for the whole queued stay, so a new wait kind (`queue_waiting`) neither re-asks an
-  acknowledged question nor closes an open one; only a new `state_since`, `task_released` or `task_edited` starts a
-  new stay that may ask again; once the task makes progress, the open budget question closes (`the task moved on`). An
+  `since`) and sends one note (`notified`): the task, the phase, its age, the budget, the one thing it waits for and the
+  phase's recommended command. It asks no question and moves no task; the counter
+  `fanin_state_budget_exceeded_total{phase}` counts it. A `reported` budget whose run's agent is still seen at work
+  records and notes nothing: its timer is armed for one more budget (WD-37). A `queued_blocked` note names the stuck
+  end of the chain and what it waits for (`It waits on x0, which is failed.`; `unknown` for a task the store does not
+  know). No phase recommends a resume: none changed the task's input. A `budget_exceeded` of the same phase and `since`
+  keeps the budget off, so neither a later firing nor a restart notes it again; a `queued_blocked` one keeps it off for
+  the whole queued stay, so a new wait kind (`queue_waiting`) sends no second note; only a new `state_since`,
+  `task_released` or `task_edited` starts a new stay. An open `budget` question of an older version is closed at start,
+  once, as `superseded by the note`, without a new note (WD-40). An
   arm that cannot read the store is logged and owed: the applied event stands and the next timer pass arms it; failing
   there holds the project like any timer error.
 
@@ -188,7 +188,7 @@ run's start, a `progress` event, an owner answer (`question_answered`), or a run
 
 While something other than the task keeps it from its next step, its budget does not count
 (`internal/sched/budget_hold.go`). The timer looks again every `SlotRepoll` (30 s), writes no `budget_exceeded` and
-asks nothing; `fanin_state_budget_held_total{cause}` counts each such look.
+notes nothing; `fanin_state_budget_held_total{cause}` counts each such look.
 
 | Cause | Held phases | Ends |
 |---|---|---|

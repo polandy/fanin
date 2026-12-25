@@ -57,7 +57,7 @@ func (r *budgetRig) quietAt(d time.Duration, why model.BudgetHold) {
 	r.h.t.Helper()
 	before := r.h.stats.StateBudgetHeld(why)
 	r.at(d)
-	if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
+	if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
 		r.h.t.Fatalf("at %s: budget_exceeded = %d, questions = %d, want none", d, n, q)
 	}
 	if r.h.stats.StateBudgetHeld(why) <= before {
@@ -69,7 +69,7 @@ func (r *budgetRig) quietAt(d time.Duration, why model.BudgetHold) {
 func (r *budgetRig) silentAt(d time.Duration) {
 	r.h.t.Helper()
 	r.at(d)
-	if n, q := len(r.exceeded()), len(r.questions()); n != 0 || q != 0 {
+	if n, q := len(r.exceeded()), len(r.notes()); n != 0 || q != 0 {
 		r.h.t.Fatalf("at %s: budget_exceeded = %d, questions = %d, want none", d, n, q)
 	}
 }
@@ -77,8 +77,8 @@ func (r *budgetRig) silentAt(d time.Duration) {
 func (r *budgetRig) asksAt(d time.Duration) {
 	r.h.t.Helper()
 	r.at(d)
-	if n, q := len(r.exceeded()), len(r.questions()); n != 1 || q != 1 {
-		r.h.t.Fatalf("at %s: budget_exceeded = %d, questions = %d, want 1 each", d, n, q)
+	if n, q := len(r.exceeded()), len(r.notes()); n != 1 || q != 1 {
+		r.h.t.Fatalf("at %s: budget_exceeded = %d, notes = %d, want 1 each", d, n, q)
 	}
 }
 

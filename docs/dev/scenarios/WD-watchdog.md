@@ -278,20 +278,17 @@ These scenarios cover how a hung loop is detected and killed.
   `task_edited`, `question_answered`, ...) at the phase's start or newest progress plus its budget. `reconciled`
   never moves it. At the deadline the loop decides the phase again: not yet due, it arms the new end; due, it
   appends exactly one `budget_exceeded` (attrs `phase`, `budget_s`, `since`), counts
-  `fanin_state_budget_exceeded_total{phase}` and asks exactly one `budget` question (acknowledge only; the text and
-  the recommended option name the command per phase, never a resume without a changed input). An `owner_wait`
-  gets a reminder note instead of a question, the task already has its question. No later firing and no restart
-  asks again for the same phase and start; a progress event before the deadline moves it, and one after closes
-  the open budget question. A restart keeps each deadline. A gating task waiting for the go (green, ready) and a
+  `fanin_state_budget_exceeded_total{phase}` and notes it to
+  the owner (WD-40). No later firing and no restart notes the same phase and start again; a progress event before the
+  deadline moves it. A restart keeps each deadline. A gating task waiting for the go (green, ready) and a
   task whose lease (merge, pre-go, verify, review) drives it have no budget; their age shows only in
   `fanin_task_state_age_seconds` (fanin-536, OB-37). A failed arm never fails the applied event: the task is
   owed and the next timer pass arms it. A queued task whose first open `after` task is live (queued, running,
   gating, post_merge, needs_owner, paused) waits as planned and has no budget: a chain of 3 behind a running task
-  asks nothing past the budget, a chain whose head is stuck asks exactly once, for the head, and a waiter behind a
+  notes nothing past the budget, a chain whose head is stuck is noted exactly once, for the head, and a waiter behind a
   canceled, failed, backlog or unknown task is the head, its budget counted from that task's state change. Which wait
-  is live, and what the question names, is WD-38. A
-  `queued_blocked` question is asked once per queued stay: a new wait kind neither re-asks an acknowledged one nor
-  closes an open one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
+  is live, and what the note names, is WD-38. A `queued_blocked` note is sent once per queued stay: a new wait kind
+  sends no second one; `task_released`, `task_edited` or a new state start a new stay (fanin-1008).
 - Source: owner task fanin-657. Test: `internal/sched/state_budget_test.go`,
   `internal/sched/state_budget_chain_test.go`,
   `internal/config/config_test.go`.
@@ -365,9 +362,10 @@ These scenarios cover how a hung loop is detected and killed.
 - Then: while every pending check run of the head is queued and none runs (a runner backlog), neither `ci_pending`
   nor `gate_read` runs out: the reading keeps `queued_since` (kept while the backlog holds on the same head) and the
   gate view says `CI on <head> waits for runners since HH:MM UTC`; past `ci_backlog` from `queued_since` fanind asks
-  exactly one `budget` question of phase `ci_backlog` that names a runner backlog and recommends `Wait`, with no
-  re-run anywhere in it. Queued and running checks mixed, or running checks only, are `ci_pending`, counted from the
-  last reading change, and a started run that makes no progress still asks the re-run question at 2h. A stored
+  sends
+  exactly one note of phase `ci_backlog` that names a runner backlog and recommends waiting, with no re-run anywhere
+  in it. Queued and running checks mixed, or running checks only, are `ci_pending`, counted from the
+  last reading change, and a started run that makes no progress still gets the re-run note at 2h. A stored
   reading with running checks is never a `gate_read` stall, even between two gate turns without a wait timer; a new
   head whose checks restart after a base update is progress. A reading older than the task's `state_since` is left
   out. The reading counts open checks as `queued` (check runs waiting for a runner) and `running` (the rest, commit
@@ -378,7 +376,7 @@ These scenarios cover how a hung loop is detected and killed.
 
 **WD-34**
 - Given: a drain (`fanin drain`, a stop, or a deploy drain) and a task whose next step the drain refuses.
-- Then: its state budget does not count: no `budget_exceeded` and no `budget` question, and
+- Then: its state budget does not count: no `budget_exceeded` and no budget note, and
   `fanin_state_budget_held_total{cause="drain"}` counts the look. Work that goes on in the drain (a gate read outside
   a stop, a running CI, a worker) keeps its budget. After a process drain that ended inside `drain_timeout`, also by
   a restart, the budget starts anew; past `drain_timeout` it counts as before. The reported run has the driver
@@ -393,8 +391,7 @@ These scenarios cover how a hung loop is detected and killed.
 - Given: a running task whose latest run reported while fanind's verify of that run is in flight.
 - Then: the `reported` budget does not count and the task has the driver `verify`; `fanin why` answers `lease` and names the verify.
   Once the call ends, a budget that was
-  due while it ran starts anew from the last look that held it; one not yet due keeps its old due time. A verify still in flight `push_verify_timeout` after the report counts
-  from the report, so the owner is asked.
+  due while it ran starts anew from the last look that held it; one not yet due keeps its old due time. A verify still in flight `push_verify_timeout` after the report counts from the report, so the owner is told.
 - Source: owner task fanin-1585 (2026-12-23: "no driver on 2 passes" and a budget question for a run in
   `drain.verifying`). Test: `internal/sched/state_budget_hold_test.go` (`TestStateBudgetVerify`, `TestDriverWaits`),
   `internal/api/why_route_test.go`. Mark: NEW.
@@ -410,7 +407,7 @@ These scenarios cover how a hung loop is detected and killed.
 - Given: a running or gating task whose newest run counts as `reported` while the agent of that run is still seen at work (its
   newest pane status is working, answered in the pane, or background work).
 - Then: the run drives the task (WD-30 driver `run`), so no `undriven` event comes, and a `reported` state budget (WD-28)
-  that runs out appends no `budget_exceeded` and asks nothing: its timer is armed again for one more budget. Once the
+  that runs out appends no `budget_exceeded` and notes nothing: its timer is armed again for one more budget. Once the
   agent has stopped or its status cannot be read, both come as WD-28 and WD-30 say.
 - Source: owner task fanin-1646. Test: `internal/sched/head_carry_test.go`. Mark: NEW.
 
@@ -448,3 +445,12 @@ These scenarios cover how a hung loop is detected and killed.
   nothing. An unreadable event log ends no run.
 - Source: owner task fanin-1715 (a finished run was refused `fanin_push` for over half an hour and ended with `wall
   time spent`). Test: `internal/sched/wall_test.go` (`TestWallDrainCredit`, `TestVerifyHoldEvents`). Mark: NEW.
+
+**WD-40**
+- Given: a task past a state budget of WD-28, in any phase, or a `budget` question left open by an older version.
+- Then: fanind appends one `budget_exceeded` and sends one note that names the task, the phase, how long it lasts, the
+  budget, the one thing it waits for and the recommended command. It opens no question and moves no task; a second
+  pass adds nothing. At start an open `budget` question is closed by fanin as `superseded by the note`, once, without
+  a new note. A task that nothing drives still gets its question (WD-30).
+- Source: owner task fanin-1701 (2026-12-25). Test: `internal/sched/state_budget_note_test.go`,
+  `internal/sched/state_budget_test.go`. Mark: CHANGES (new).

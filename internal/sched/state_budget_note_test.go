@@ -65,7 +65,7 @@ func TestStateBudgetIsANote(t *testing.T) {
 		r.sync()
 		r.do(func(ctx context.Context, tx *store.Tx) error {
 			_, err := tx.AskQuestion(ctx, model.OwnerQuestion{ID: "old", TaskID: budgetTask, Kind: model.QuestionBudget,
-				Cause: model.StopOther, Question: "too long", Options: []model.Option{{Label: "Act"}}})
+				Cause: model.StopOther, Question: "too long", Options: []model.Option{{Label: "Act"}, {Label: "Acknowledged"}}})
 			return err
 		})
 		r.restart()
