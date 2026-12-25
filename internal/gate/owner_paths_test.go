@@ -306,6 +306,25 @@ func TestQL49ShippedListCoversTheWall(t *testing.T) {
 	}
 }
 
+// TestQL49ShippedListHoldsAllOfOwner: see SCENARIOS QL-49. internal/owner/ is one directory entry: it matches a new or
+// nested file of the package too, and no entry names a single file of it (owner, 2026-12-25).
+func TestQL49ShippedListHoldsAllOfOwner(t *testing.T) {
+	globs := shippedList(t)
+	if !slices.Contains(globs, "internal/owner/") {
+		t.Errorf("%s has no entry internal/owner/", ownerList)
+	}
+	for _, g := range globs {
+		if strings.HasPrefix(g, "internal/owner/") && g != "internal/owner/" {
+			t.Errorf("entry %s names a part of internal/owner/; the directory entry covers it", g)
+		}
+	}
+	for _, f := range []string{"internal/owner/new_rule.go", "internal/owner/sub/deep.go"} {
+		if len(scope.Inside(globs, []string{f})) == 0 {
+			t.Errorf("%s: no entry of %s matches it", f, ownerList)
+		}
+	}
+}
+
 // repoFiles lists the repository's regular files outside .git and vendor.
 func repoFiles(t *testing.T) []string {
 	t.Helper()

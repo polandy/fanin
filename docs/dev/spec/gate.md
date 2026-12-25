@@ -635,7 +635,8 @@ go, never give one, since the listed files decide what a go does. The
 present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
 `internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
 directories, must exist and be matched by the owner-only part, every entry must match a file of the repository (`.git` and `vendor/` aside),
-and no entry may be covered by another.
+and no entry may be covered by another. `internal/owner/` is one directory entry that holds every file below it, new and
+nested ones too, and no entry names a single file of it (owner decision, 2026-12-25).
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
