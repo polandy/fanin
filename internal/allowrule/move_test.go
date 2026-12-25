@@ -203,7 +203,7 @@ func TestMovesAnyDepthGlob(t *testing.T) {
 		{"PM-13_any_depth_other_file", "rm a.txt", true},
 		{"PM-13_any_depth_matching_file", "rm sub/c.txt", false},
 		{"PM-13_any_depth_rm_r", "rm -r sub", false},
-		{"PM-13_any_depth_mv", "mv a.txt b.txt", false},
+		{"PM-13_any_depth_mv", "mv a.txt sub/a.txt", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
