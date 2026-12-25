@@ -82,9 +82,7 @@ func (s *source) LatestVerdictsOf(ctx context.Context, ids []model.TaskID) (map[
 }
 
 // CurrentDeployWait is not found: the fixture deploy waits on nothing.
-func (s *source) CurrentDeployWait(context.Context) (model.Event, error) {
-	return model.Event{}, store.ErrNotFound
-}
+func (s *source) CurrentDeployWait(context.Context) (model.Event, error) { return model.Event{}, store.ErrNotFound }
 
 // SuspectWaitsOf is empty: no fixture task waits on a fix.
 func (s *source) SuspectWaitsOf(context.Context, []model.TaskID) (map[model.TaskID][]string, error) {
