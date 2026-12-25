@@ -63,6 +63,12 @@ func TestWhyOf(t *testing.T) {
 		{"LD-17_no_host_takes_it", WhyInput{Task: whyOfTask(model.TaskQueued),
 			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A is full (6 of 6 workers), host B is unreachable"}},
 			WhyTimer, whyT0, []string{"task t1 waits: host A is full (6 of 6 workers), host B is unreachable."}},
+		{"LD-2_a_full_host_names_its_measure_and_what_starts_it", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room"}},
+			WhyTimer, whyT0, []string{"task t1 waits: host A is full (load 3.1 per core, limit 1.0). It starts when host A has room."}},
+		{"LD-5_a_host_without_a_reading", WhyInput{Task: whyOfTask(model.TaskQueued),
+			Waiting: &model.Waiting{Kind: model.WaitHostFull, Text: "waits: host A has given no load reading for 2 min"}},
+			WhyTimer, whyT0, []string{"task t1 waits: host A has given no load reading for 2 min."}},
 		{"BR-12_worker_running", WhyInput{Task: whyOfTask(model.TaskRunning), Runs: []model.Run{working}}, WhyWorkerRunning,
 			later, []string{"r1", string(model.RunWorking)}},
 		{"BR-12_lease_in_flight_names_kind_and_since", WhyInput{Task: whyOfTask(model.TaskPostMerge),
@@ -120,7 +126,9 @@ func TestWhyOf(t *testing.T) {
 					t.Errorf("sentence %q lacks %q", got.Sentence, w)
 				}
 			}
-			if strings.Contains(strings.TrimSuffix(got.Sentence, "."), ". ") || !strings.HasSuffix(got.Sentence, ".") {
+			// A host wait may add a second sentence on what starts the task.
+			hostWait := c.in.Waiting != nil && (c.in.Waiting.Kind == model.WaitHost || c.in.Waiting.Kind == model.WaitHostFull)
+			if !hostWait && strings.Contains(strings.TrimSuffix(got.Sentence, "."), ". ") || !strings.HasSuffix(got.Sentence, ".") {
 				t.Errorf("sentence %q is not one sentence ending in a period", got.Sentence)
 			}
 		})
