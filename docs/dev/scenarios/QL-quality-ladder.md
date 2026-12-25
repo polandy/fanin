@@ -350,3 +350,25 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   `shadow` or `on` without `gate.owner_paths_file` and without `quality.guard_paths` fail the load with the file and
   the key. The schema has no `default` for the block or its keys, so a schema change cannot turn the check on.
 - Source: task fanin-1474. Test: `internal/config/guard_check_test.go`. Mark: CHANGES (new).
+
+**QL-51**
+- Given: a PR's guarded files, its other files, the head and a nonce.
+- Then: the prompt holds the spec's definition of loosening word for word and the diff between two marker lines with the
+  nonce, and no PR text; past 200 KB an other file is only named, a guarded patch never. The run gets `Read(./**)`,
+  `Grep` and `Glob`, no shell. Every file judged `no` is `clear`, one `yes` is `loosens`, else `unsure`. `why` and
+  `summary` are plain text of at most 300 characters.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-52**
+- Given: an answer of the guard check that is not exactly the asked one.
+- Then: no block, two blocks, an open block, bad JSON, an unknown or double key, a wrong nonce or head (also in a block
+  quoted from the diff), a file missing, twice or not guarded, an empty `why` or `summary` and any other value are
+  `ErrUnreadable`, never a verdict. A timeout and an input without a head, a nonce or a guarded file are errors too.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
+
+**QL-53**
+- Given: guarded files with more than 800 changed lines, one without hunks, or a character that shows nothing
+  (bidirectional control, zero-width, variation selector) in a changed line.
+- Then: the verdict is `unsure` with that reason and no model is asked; exactly 800 lines, or such a character in an
+  unchanged line, do not stop the run.
+- Source: task fanin-1476. Test: `internal/guardcheck/guardcheck_test.go`. Mark: CHANGES (new).
