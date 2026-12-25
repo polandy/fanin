@@ -113,7 +113,7 @@ with the option named here, only when the question recommends it.
 | `failed` | a `failed` task whose cause is `worker` or `transient` | `resume` | 1 |
 
 Each answer runs the option's existing owner command with the reason `fanin answered question <id>` and, in the
-same transaction, appends `auto_answered` (attrs `class`, `cause`) and stores one `model.Decision` with
+same transaction, appends `auto_answered` (attrs `class`, `stop_cause`, `option`) and stores one `model.Decision` with
 `DecidedBy: fanind`: the question, its options, the option taken, why (`routine: <class>, <n> of <limit>`), state
 `pending`; like a worker decision, the task's merge confirms it and an end without a merge voids it (OA-96, OA-97).
 Confirm and Overturn work as for a worker decision (OA-42 to OA-44): an overturn sends the correction to the live
@@ -136,22 +136,33 @@ No limit is ever answered with a retry. A limit that is hit ends in exactly one 
 
 ### Per task
 
-| Limit | Key (`autonomy.limits`) | Default | Counts |
+| Limit | Key (owner setting) | Default | Counts |
 |---|---|---|---|
 | answers | `answers_per_task` | 4 | every `auto_answered` and `auto_resumed` event of the task |
 | resumes | `resumes_per_task` | 2 | those of them that started a new run (`resume`, `auto_resumed`) |
 | per class | none, a constant per row | the "Per task" column | `auto_answered` events of the task with that `class` (and `cause` for `worker`) |
 
-Counts are read from the task's events, so a restart keeps them and no counter row can drift (AU-7). A stop past a
-limit is refused with `ErrAutoRefused`: the question stays open, its text gains the limit that was hit
-(`fanin resumed this task 2 times; the next one is yours`), `auto_refused` carries `limit=<key>`, and the note goes
-out at high priority. The scheduler does not offer a refused question again (OA-25), also after a restart, because
-the refusal is derived from the same counts (AU-8, AU-9). The same cause twice in a row on one task is a limit of
-its own (`same_cause`): a resume that led to the same stop is not tried again (AU-10).
+Counts are read from the task's events, so a restart keeps them and no counter row can drift (AU-7); the read asks
+for the three self-help types only ([store](store.md#tables)). An `auto_answered` event carries `class`,
+`stop_cause`, `option` and the question's run; one without them counts only as an answer. `auto_resumed` counts as a
+resume of class `worker` with cause `worker`. The project's `answers_per_task` and `resumes_per_task` in effect are
+read from the [owner settings](#owner-settings) on each offer (`owner.Limits`); `resumes_per_task` refuses only a
+`resume` pick, since a retry gate starts no run.
+
+The per-class constants are: `transient` 2, `budget` 1, `worker` 1 per cause, `undecided` 1, `env` 1, `own_red` 1,
+`gate` 2, `failed` 1, `parked` 1; the other classes have none here. The checks run in this order and the first hit
+names the limit: `same_cause`, `class`, `resumes_per_task`, `answers_per_task`. `same_cause` applies when the pick is
+`resume` and the newest self-help that started a run had the same cause: a resume that led to the same stop is not
+tried again (AU-10).
+
+A stop past a limit is refused with `ErrAutoRefused`: the question stays open, its text gains the limit that was hit
+(`fanin resumed this task 2 times; the next one is yours`), `auto_refused` carries `class`, `question` and
+`limit=<key>`, and one note goes out at high priority (AU-8, AU-9). A question has one `auto_refused` at most, also
+across restarts: fanin reads the task's events before it records one, and an unreadable read answers nothing (OA-25).
 
 ### Per unattended run
 
-| Limit | Key (`autonomy.limits`) | Default | Counts, per project, since the newest owner event |
+| Limit | Key (owner setting) | Default | Counts, per project, since the newest owner event |
 |---|---|---|---|
 | new tasks | `new_tasks_per_run` | 10 | `task_created` events with the actor `fanind`: ci-hold fix tasks, red-test fix tasks, quality and learn tasks. Tasks of a plan the owner approved, of an input module or with the actor `owner` or `queue` do not count |
 | merges | `merges_per_run` | 30 | `merged` events |
@@ -211,50 +222,50 @@ a date it serves the window that is open now ("since the last digest").
 ### Config
 
 ```yaml
-defaults:
-  autonomy:
-    policy: autopilot        # autopilot | ask
-    limits:
-      answers_per_task: 4
-      resumes_per_task: 2
-      new_tasks_per_run: 10
-      merges_per_run: 30
-projects:
-  stella:
-    autonomy: {policy: ask}  # any key overrides the default
 digest:
   at: "07:00"
   when_empty: false
 ```
 
-- `autonomy` is allowed under `defaults` and per project; a missing key takes the default, a missing default the
-  built-in value above. Every limit is an integer of at least 1: there is no "unlimited" (AU-21).
-- `auto_answer` stays readable for one release: `false` means `policy: ask`, `true` nothing; `config validate` warns
-  and names `autonomy.policy`. Both keys with contradicting values are an error. `auto_answer_grace` stays (AU-22).
-- `autonomy` is live at a reload ([config](config.md)); `digest` applies from the next digest.
+- The policy and the limits have no config key: they live in the store ([Owner settings](#owner-settings)).
+- `auto_answer` stays readable until the task that takes it over, which defines how it maps to the stored policy.
+  `auto_answer_grace` stays.
+- `digest` applies from the next digest.
 
 ### Owner settings
 
-The owner changes the policy without editing a file. An owner setting is a store row (`owner_settings`: scope
-`global` or a project, key, value, set at) that wins over the config file:
+The owner changes the policy and the limits without editing a file. An owner setting is a store row
+(`owner_settings`: scope `global` or a project, key, value, set at, [store](store.md#tables)). The store is the only
+home of the policy and the limits: no config key takes part, the global setting is never deleted and nothing resets to
+a config value (owner decision of 2026-12-22).
 
-effective value = owner setting of the project, else the project's config, else the owner's global setting, else
-`defaults`, else the built-in value.
+A project's value is, key by key:
 
-The table and its store methods exist ([store](store.md#tables)); `SetAutonomy` builds on them.
+1. its own row,
+2. else the global row,
+3. else the built-in value: policy `autopilot`, `answers_per_task` 4, `resumes_per_task` 2, `new_tasks_per_run` 10,
+   `merges_per_run` 30.
+
+A limit is an integer of at least 1: there is no "unlimited". An unreadable setting (a row the store cannot read, a
+value that does not parse) is an error that names scope and key: the read gives no values and `AutoAnswer` leaves the
+question open until it reads again (fail closed, AU-25); the scheduler holds that project for the retry delay and tries
+again. Scope widening (`scope_auto_widen`) does not read the settings and goes on. No project may be named `global`,
+the scope of the global setting. Until the task that takes `auto_answer` over, the scheduler decides by `auto_answer`
+whether fanin answers at all. `answers_per_task` and `resumes_per_task` are enforced; the stored policy and the
+per-run limits are recorded and shown, and not yet enforced.
 
 | Command | Effect |
 |---|---|
-| `SetAutonomy(scope, policy, limits)` | stores the override and logs `autonomy_set` (`<scope>: policy ask -> autopilot`) with the actor; an unknown policy or a limit below 1 is `ErrInvalidSetting` and changes nothing |
-| `ResetAutonomy(scope)` | deletes the override, so the config value applies again |
-| `SetAway(on, until)` | sets or clears `away`; logs `away_set` |
+| `SetAutonomy(scope, policy, limits)` | stores the named keys only and logs `autonomy_set` (`<scope>: policy ask -> autopilot`) with the actor; an unknown policy, a limit below 1 or a call that names nothing is `ErrInvalidSetting` and changes nothing (the route answers 404 for a project the config does not name) |
+| `ClearProjectAutonomy(project)` | deletes the project's rows, so it follows the global value again, and logs `autonomy_set`; it refuses the scope `global` |
+| `SetAway(on, until)` | sets or clears `away`; logs `away_set` (not built) |
 
-Routes: `GET /api/v1/settings` (the effective value per project with its source: `built-in`, `config`,
-`owner`), `PUT /api/v1/settings/autonomy`, `PUT /api/v1/projects/{p}/autonomy`, their `DELETE`, and
-`PUT /api/v1/settings/away`. CLI: `fanin autonomy [show|set|reset] [--project P]`, `fanin away [on|off] [--until T]`.
-All are owner commands: the owner token only, never the queue token, and the worker's settings deny
-`Bash(fanin autonomy *)`, `Bash(fanin away *)` and the owner MCP tools for them, as they deny `fanin answer`
-(AU-23, AU-24). An unreadable setting is an error and fanin answers nothing until it reads again (fail closed, AU-25).
+Routes: `GET /api/v1/settings` (the global value, and per project the value with `own: true|false`, whether the project
+has a row of its own), `PUT /api/v1/settings/autonomy`, `PUT /api/v1/projects/{p}/autonomy` and its `DELETE`;
+`PUT /api/v1/settings/away` is not built. CLI: `fanin autonomy [show|set|clear] [--project P]`; `fanin away [on|off]
+[--until T]` is not built. The changes are owner commands: the owner token only, never the queue token (401, as on every
+owner route, AC-4), and the worker's settings deny `Bash(fanin autonomy *)` and `Bash(fanin away *)`, as they deny `fanin answer`
+(AU-24).
 
 The UI is specified in the [concept](../mockups/autopilot/concept.md#the-views) and placed by the [target](ui.md#target-inbox-work-report-ask-approved-2026-12-22-not-built): the
 Settings view is `#system/settings`, reached through the gear and System; the Away switch is its first card and the
@@ -273,10 +284,6 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-3 | For every routine class: the answer is the named option, the command runs, `auto_answered` carries class and cause, a `fanind` decision is stored, all in one transaction. A failed command leaves the question open and stores no decision |
 | AU-5 | `policy: ask` refuses every class; a worker's `fanin_decide` still records |
 | AU-6 | `fanin_ask` accepts `guard` and `rework`; `fanin_decide` text and prompt no longer list costly rework; golden files |
-| AU-7 | Counts come from events: after a restart the next answer sees the same counts |
-| AU-8 | `answers_per_task` hit: refused, question text names the limit, `auto_refused` has `limit=answers_per_task`, one high-priority note |
-| AU-9 | `resumes_per_task` hit: the same, and no run starts |
-| AU-10 | The same cause twice in a row: refused with `limit=same_cause` |
 | AU-11 | `new_tasks_per_run` hit: no task is created, one `limit` question lists what waits, a second trigger opens no second question |
 | AU-12 | `merges_per_run` hit: the green PR stays `gating` with reason `merge limit`, nothing merges, one `limit` question |
 | AU-13 | `continue` queues the waiting tasks or merges the waiting PRs and starts a new unattended run; `pause project` pauses |
@@ -287,11 +294,8 @@ failure paths: each asserts the refusal next to a positive signal (`auto_refused
 | AU-18 | The digest note has the four counts and exactly one link; no task text |
 | AU-19 | An empty window sends nothing unless `when_empty`; away ending sends one digest over the away period |
 | AU-20 | A failed digest send is `notify_failed`; a restart neither repeats nor skips a digest |
-| AU-21 | Config: unknown policy, a limit below 1 and an unknown key are errors naming key, value and fix |
-| AU-22 | `auto_answer: false` reads as `ask` with a warning; a contradiction with `autonomy.policy` is an error |
-| AU-23 | The effective value follows the order above; `GET /settings` names the source |
-| AU-24 | The queue token and a worker cannot change autonomy or away (403, denied command) |
-| AU-25 | An unreadable setting answers nothing and is an error, never a default |
+| AU-21 | Config: an `autonomy` key is an unknown key, an error naming key, value and fix |
+| AU-22 | `auto_answer: false` is taken over as policy `ask`, with a warning |
 | AU-26 | A mockup, plan or milestone question is never answered by fanin and its dependents stay queued, under either policy and with `merge.policy: auto` |
 | AU-27 | A release PR and a guard-loosening PR wait for the go under `autopilot` |
 | AU-28 | A paused project is never resumed by fanin except at the owner's own `resume_at` |

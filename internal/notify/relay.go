@@ -109,6 +109,8 @@ const (
 	stateHoldSet    = "hold_set"
 	stateHoldLifted = "hold_lifted"
 	stateUndriven   = string(model.EventUndriven)
+	// limitStateSuffix ends the state of a note about a limit that was hit.
+	limitStateSuffix = ":limit"
 )
 
 // RepairCommand is the command an undriven note names; the task id follows (SCENARIOS WD-31).
@@ -239,11 +241,21 @@ func legacyHold(ev model.Event) (kind, id, reason string) {
 	return kind, id, reason
 }
 
-// Questions adapts N to the owner's question port: one high-priority note per new owner question.
+// Questions adapts N to the owner's question port: one high-priority note per new owner question and limit hit.
 type Questions struct{ N Notifier }
 
 // NotifyQuestion sends the note about the stored question id of project.
 func (q Questions) NotifyQuestion(ctx context.Context, project, id string, oq model.OwnerQuestion) error {
+	return q.send(ctx, project, oq, QuestionState(id))
+}
+
+// NotifyLimit sends the note that a limit on self-help left question id to the owner; its state differs from the
+// question's own, so the dedup keeps it.
+func (q Questions) NotifyLimit(ctx context.Context, project, id string, oq model.OwnerQuestion) error {
+	return q.send(ctx, project, oq, QuestionState(id)+limitStateSuffix)
+}
+
+func (q Questions) send(ctx context.Context, project string, oq model.OwnerQuestion, state string) error {
 	return q.N.Notify(ctx, Note{Project: project, TaskID: oq.TaskID, Text: oq.Question, Priority: PriorityHigh,
-		Key: TaskKey(oq.TaskID), State: QuestionState(id)})
+		Key: TaskKey(oq.TaskID), State: state})
 }

@@ -538,7 +538,7 @@ func TestBlockOutlivesOtherAnswers(t *testing.T) {
 
 	t.Run("MG-41_fanind_s_own_answer_to_the_question_keeps_the_block", func(t *testing.T) {
 		r := paused(t)
-		if err := r.owner().AutoAnswer(t.Context(), r.stuckQuestion("a1").ID); err != nil {
+		if err := r.owner().AutoAnswer(t.Context(), r.stuckQuestion("a1").ID, owner.BuiltinAutonomy().Limits); err != nil {
 			t.Fatal(err)
 		}
 		r.until(r.runIn(RunID("a1", 3), model.RunWorking))

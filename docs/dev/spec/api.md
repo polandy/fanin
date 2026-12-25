@@ -139,6 +139,8 @@ none of the existing ones.
 | `POST /api/v1/projects/{p}/holds/ci` | body `wire.CIHoldRequest` (`fix`, `reason`, `scope` base or branches, `prs`); `wire.Ack` whose detail names the new ci hold; 404 for an unknown project or task, 400 for a bad fix task or an unknown scope (SCENARIOS MG-8, FX-2) |
 | `GET /api/v1/projects/{p}/paths?prefix=` | `wire.PathList` (`prefix`, `entries` of `path`, `dir`, `files`, `truncated`): one directory of a local project's repo tree, at most 50 entries; 404 unknown project, 409 `conflict` for a project on another host or a fanind without a file lister, 500 when the listing fails, see [intake](intake.md#dry-run-and-repo-tree-scenarios-in-24-in-25) (SCENARIOS IN-25) |
 | `POST /api/v1/projects/{p}/verify/init` | optional body `wire.VerifyInitRequest` (`app`); 201 with the queued `wire.Task`; 409 `conflict` for a refusal (no `verify_run`, app mismatch, skill dir on base, paused project), 404 for an unknown project, 500 without `Config.VerifyInit` (SCENARIOS VF-23) |
+| `GET /api/v1/settings` | `wire.Settings`: the global autonomy `policy` and `limits`, and per configured project the value with `own` (it has a setting of its own); 500 naming scope and key when a stored setting does not read (AU-23, AU-25) |
+| `PUT /api/v1/settings/autonomy`, `PUT /api/v1/projects/{p}/autonomy`, `DELETE /api/v1/projects/{p}/autonomy` | owner token only; body `wire.AutonomyRequest` (only the keys it names change; 400 for an unknown key or policy, a limit below 1 or a body that names nothing); DELETE lets the project follow the global value; `wire.Ack`; 404 for a project outside the config ([autopilot](autopilot.md#owner-settings)) |
 | `POST /api/v1/projects/{p}/pause`, `/resume` | `wire.Ack`; 404 for a project outside the config; `pause` takes an optional body `wire.PauseRequest` (`for`, a Go duration above zero: the project resumes by itself then, FP-13), 400 for a bad duration |
 | `POST /api/v1/runs/{id}/report`, `/progress`, `/usage` | run token; `wire.Ack`, see [worker contract](worker-contract.md); a report identical to the run's recorded result is 200 with `status` `unchanged` (`wire.StatusUnchanged`) and records nothing (SCENARIOS WD-18) |
 | `POST /api/v1/tasks/{id}/scope` | body `wire.ScopeRequest` (`add`: globs, `reason` optional); `wire.Ack`; 400 on no globs, an invalid glob or a body that is no JSON, 404 when unknown, 409 when the task is finished (SCENARIOS SC-3) |
@@ -255,6 +257,23 @@ it admits, or asks for another host, leaves the list. A host with state `room` l
   host's slots only when its runs there end. `used` can therefore exceed `capacity`; a client clamps its bar and
   never divides by a `capacity` of 0.
 - A host the fleet does not list is not shown, even when a project names it.
+
+### Host idle
+
+`host.idle` (`wire.HostIdle`) is set while the host has had free places for 15 minutes with queued work waiting that
+may run there ([placement](placement.md#the-idle-watch), LD-22), in every mode of `placement.load`; it is absent
+otherwise. `api.Config.HostIdle` asks the keeper for each host by name, beside `HostLoads`, because the load block is
+absent while `placement.load` is `off` and the idle block is not. A client prints `sentence` and judges nothing.
+
+| Field | Meaning |
+|---|---|
+| `since` | when the free places and the waiting work began |
+| `free` | `max_workers` less the runs on the host that hold a slot |
+| `waiting` | the queued tasks of the `loop: fanin` projects that list the host and may run there |
+| `kind` | the wait kind of the cause that holds the most of them back; `ready` when nothing holds them |
+| `task` | the root task of that wait; absent without one |
+| `project` | the project of the root when it is another one, else that of the cause's first waiting task |
+| `sentence` | the state in one sentence, e.g. `Host far: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running.` |
 
 ## Task read
 

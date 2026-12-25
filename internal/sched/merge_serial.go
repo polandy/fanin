@@ -181,7 +181,7 @@ func (s *MergeQueue) beginMerge(ctx context.Context, j mergeJob) error {
 	}
 	log := s.logFor(j.p.Name, id, j.run.ID)
 	s.host.goCounted(actx, log, func(ctx context.Context) {
-		end := s.mergeOnce(ctx, j)
+		end := s.host.withRedLog(ctx, j, s.mergeOnce(ctx, j))
 		s.host.post(ctx, func(ctx context.Context) { s.mergeEnded(ctx, j, end) })
 	})
 	return nil

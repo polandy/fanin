@@ -56,7 +56,11 @@ The `resume` option of a plan task does not promise a note (`owner.DescResumePla
 
 The steps below are for every other kind than `stuck`.
 
-`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53). `ask` moves the task to
+`Service.Answer(ctx, task, raw, ref)` takes the task's only open question; with several open questions and no `Ref.QuestionID` it is `ErrAmbiguousAnswer` (409 `conflict`) listing each ID, kind and options and naming `--question` (SCENARIOS OA-53).
+A `stuck` question asked in the step that ended its run, in place of a question of that run (closed `worker ended: ...` at
+the same time, WD-40), takes an answer without `Ref.QuestionID` only with text, which redirects. Anything else may have
+been read from the old question and is `ErrStaleAnswer` naming the new ID and options; `Ref.Revision` alone does not
+bind it, as the new question leaves the revision as it was. `ask` moves the task to
 `needs_owner` before it stores the question, so `TaskRevision` is the revision an answer must name.
 `owner.Ref` (`QuestionID`, `Revision`) binds the answer: a set field that names an unknown or closed question, a
 question of another task, or a revision other than the task's current one is
@@ -104,7 +108,7 @@ the run's pane, [sched](sched.md)); without one it keeps `owner.NoDeliverer`, an
 | `QueueBatch(project, batch)` | applies `batch.Ops` (a priority change via `SetPriority`'s rules, a move via `MoveTask`'s, or both, priority first) in one store transaction: one error rolls every op back. A `batch.Revision` above 0 that is not `store.QueueRevision(project)` is `ErrQueueChanged` (409 `stale`). No ops, more than `model.MaxQueueBatchOps` or an op with neither priority nor place is `ErrInvalidBatch`, a task of another project `ErrCrossProject`. The answer is the queue revision the batch left and the undo: the old priorities, then each moved task `after` its old predecessor (or `top`), in the old order, which rebuilds the old order exactly while the revision holds. A scheduler start waits for the batch's commit (one write connection), so it never lands mid-batch (SCENARIOS OA-61, OA-62) |
 | `AskStuckWith(task, before)` | `AskStuck` that first runs `before` in the same transaction: the scheduler's move to `needs_owner` and the question land together (SCENARIOS OA-16) |
 | `CloseStale(task)` | closes the open `stuck` questions of a task that is no longer stuck, and every open question of a `done` or `canceled` one, with `no longer stuck: <task> is <state>`, logged as `question_answered`; it returns whether it closed one (SCENARIOS OA-18) |
-| `AutoAnswer(question)` | answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and fanind answered fewer than `AutoAnswerLimit` (2) of the task's questions; it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` (SCENARIOS OA-23..OA-25, AU-2, AU-4) |
+| `AutoAnswer(question)` | refuses while the project's [owner settings](autopilot.md#owner-settings) do not read (AU-25); otherwise answers an open `stuck` question with its recommended option as `fanin` when the [autopilot class table](autopilot.md#classes) makes it routine and that option is one of the row's, and no [limit on self-help](autopilot.md#per-task) is hit (`AutoAnswer` takes the project's `owner.Limits`; a hit names itself in the question's text and sends one note); it runs the option's command with reason `fanin answered question <id>` and logs `auto_answered` (`auto-answered <task>: <option>`) in the same transaction. A question of a cause `other`, a high-impact label or an owner-only class, or recommending an option of no row (`cancel`, `release`, `mark done`, ...), is `ErrAutoRefused`, stays open and logs `auto_refused` with its `class` and `question`, once per question (SCENARIOS OA-23..OA-25, AU-2, AU-4, AU-7 to AU-10) |
 | `Decisions(openOnly)` | lists the worker decisions `fanin_decide` recorded, or with `openOnly` only the unsettled ones (`pending`, legacy `open`), important ones first, each group oldest first (SCENARIOS OA-42, OA-46) |
 | `DecisionsPage(query)` | one page of the decisions log, newest first, filtered by project, state and text, with the count of the matches and the cursor of the next page (SCENARIOS AC-35) |
 | `TaskDecisions(task)` | every decision of a task in any state, oldest first; a pending one carries the task's PR and `SpecMissing` while the PR's blocker ledger holds an open `fanind-decision-spec` blocker (SCENARIOS AC-36) |
@@ -138,8 +142,9 @@ by an owner review queue (owner decision 2026-12-17). Its states (`model.Decisio
   the notifications send nothing for it, `fanin overview` has no decision section, and the snapshot carries no decisions and the web UI has no count, no Confirm and no
   Accept all (UI-R17, UI-R19). `fanin decision list` and `overturn` stay; the confirm routes answer 410 (OA-56).
 
-The scheduler offer of the other routine classes, the limits, owner settings, away and the digest are specified, not
-built: [autopilot](autopilot.md).
+The owner's [settings](autopilot.md#owner-settings) for the policy and limits are stored and shown (AU-23 to AU-25).
+The scheduler offer of the other routine classes, the enforcement of the policy and the per-run limits, away and the digest are
+specified, not built: [autopilot](autopilot.md).
 
 ## Waiting
 

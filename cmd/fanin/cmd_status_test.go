@@ -507,3 +507,39 @@ func TestST11StatusPrintsTheLoadLineFromTheDaemon(t *testing.T) {
 		t.Errorf("status lines = %q, want one equal to %q", lines, want)
 	}
 }
+
+// see SCENARIOS LD-22: status prints the idle sentence of each idle host under the host lines, and nothing for a host
+// that is not idle.
+func TestLD22StatusPrintsTheIdleSentence(t *testing.T) {
+	clk := clock.NewManual(statusT0)
+	st := storetest.Open(t, clk)
+	reg := api.NewRegistry()
+	api.RegisterBuiltins(reg)
+	sentence := "Host A: 3 of 4 places free for 15 min while 5 tasks wait. 4 stand behind t-1, which is running."
+	h, err := api.New(api.Config{Source: st, OwnerToken: statusToken, Clock: clk, Registry: reg,
+		Projects: fixed([]string{projAlpha}), Fleet: fleetOf{{Name: "A"}, {Name: "B"}},
+		HostIdle: func(host string) (wire.HostIdle, bool) {
+			return wire.HostIdle{Since: statusT0, Free: 3, Waiting: 5, Kind: "predecessor", Sentence: sentence}, host == "A"
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	code, lines, errOut := statusRun(t, srv.URL)
+	if code != cli.ExitOK {
+		t.Fatalf("exit %d, stderr %s", code, errOut)
+	}
+	n := 0
+	for _, l := range lines {
+		if strings.HasPrefix(l, "Host ") {
+			n++
+		}
+	}
+	if !slices.Contains(lines, sentence) || n != 1 {
+		t.Errorf("status lines = %q, want the one sentence %q", lines, sentence)
+	}
+	if got := idleLines([]wire.Host{{Name: "B"}}); len(got) != 0 {
+		t.Errorf("idle lines without an idle host = %q", got)
+	}
+}

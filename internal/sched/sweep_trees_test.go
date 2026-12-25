@@ -2,7 +2,6 @@ package sched
 
 import (
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/model"
 	"github.com/polandy/fanin/internal/worktree"
 )
@@ -115,13 +113,21 @@ func TestSweepWorktreeDir(t *testing.T) {
 	t.Run("SW-18_a_remote_project_is_not_swept_here", func(t *testing.T) {
 		h, dir := sweepHarness(t, "alpha-a5-done")
 		h.addTask(model.Task{ID: "a5", State: model.TaskDone})
-		s := &Scheduler{d: Deps{Worktrees: h.wt, Store: h.st, Log: slog.New(slog.DiscardHandler)}}
 		p := h.cfg.Projects[0]
 		p.Host = hostFar
-		s.projects = []config.Project{p}
-		s.sweepTrees(t.Context())
+		h.bareSweeper(p).sweep(t.Context())
 		if got := h.wt.removedAll(); len(got) != 0 {
 			t.Errorf("removed = %v from %s, want none", got, dir)
 		}
 	})
+}
+
+// mkTree makes the directory name in dir and returns its path.
+func mkTree(t *testing.T, dir, name string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.Mkdir(path, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

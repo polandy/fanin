@@ -329,7 +329,7 @@ func TestQL48CheckablePathStillHeld(t *testing.T) {
 		ff := &fileForge{fakeForge: answer(openPR()), contents: listing("internal/gate/\n[checkable]\ndocs/\n")}
 		ff.files = []string{mainGo, "docs/y.md"}
 		got := readOwner(t, ff, ownerTarget(githubTarget()))
-		want := redAt(gate.CauseOwner, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
+		want := checkableAt([]string{"docs/y.md"}, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Fatalf("verdict (-want +got):\n%s", diff)
 		}
