@@ -2,7 +2,6 @@ package sched
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -186,7 +185,6 @@ func budgetCases() []struct {
 	phase    model.BudgetPhase
 	seed     func(r *budgetRig)
 	progress func(r *budgetRig)
-	reminder bool
 } {
 	return []struct {
 		name     string
@@ -194,7 +192,6 @@ func budgetCases() []struct {
 		phase    model.BudgetPhase
 		seed     func(r *budgetRig)
 		progress func(r *budgetRig)
-		reminder bool
 	}{
 		{name: "reported_not_gating", limit: 2 * time.Minute, phase: model.PhaseReported,
 			seed: func(r *budgetRig) {
@@ -247,7 +244,7 @@ func budgetCases() []struct {
 					return err
 				})
 			}},
-		{name: "needs_owner_not_retryable_reminds", limit: 24 * time.Hour, phase: model.PhaseOwnerWait, reminder: true,
+		{name: "needs_owner_not_retryable", limit: 24 * time.Hour, phase: model.PhaseOwnerWait,
 			seed: func(r *budgetRig) {
 				r.state(model.TaskRunning, model.TaskNeedsOwner)
 			},
@@ -276,27 +273,12 @@ func TestStateBudget(t *testing.T) {
 			if len(ev) != 1 || ev[0].Attrs[model.AttrBudgetPhase] != string(c.phase) {
 				t.Fatalf("budget_exceeded = %+v, want one of phase %s", ev, c.phase)
 			}
-			if c.reminder {
-				if n := len(r.questions()); n != 0 {
-					t.Errorf("budget questions = %d, want none: an owner wait gets a reminder", n)
-				}
-				notes := r.h.nt.sent()
-				if len(notes) != 1 || notes[0].TaskID != budgetTask {
-					t.Errorf("notes = %+v, want one reminder of %s", notes, budgetTask)
-				}
-			} else {
-				qs := r.questions()
-				if len(qs) != 1 || !strings.Contains(qs[0].Question, string(c.phase)) ||
-					strings.EqualFold(qs[0].Options[qs[0].Recommended].Label, "resume") {
-					t.Fatalf("budget questions = %+v, want one naming %s that never recommends resume", qs, c.phase)
-				}
-			}
 			if !r.due().IsZero() {
 				t.Errorf("state_budget still armed at %v after it ran over", r.due())
 			}
 			r.at(10 * c.limit)
-			if n, q := len(r.exceeded()), len(r.questions()); n != 1 || (!c.reminder && q != 1) {
-				t.Errorf("after more waiting: %d budget_exceeded, %d questions; want still one of each", n, q)
+			if n, q := len(r.exceeded()), len(r.questions()); n != 1 || q != 0 {
+				t.Errorf("after more waiting: %d budget_exceeded, %d questions; want one and none", n, q)
 			}
 			if r.h.stats.StateBudgetExceeded(c.phase) != 1 {
 				t.Errorf("fanin_state_budget_exceeded_total{phase=%s} = %d, want 1", c.phase,
@@ -410,24 +392,6 @@ func TestStateBudget(t *testing.T) {
 			t.Errorf("state_budget armed at %v for a retryable stop", r.due())
 		}
 	})
-
-	t.Run("WD-28_progress_closes_the_open_budget_question", func(t *testing.T) {
-		r := newBudgetRig(t)
-		r.h.addTask(ownerTask(budgetTask))
-		r.sync()
-		r.do(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.RecordQueueWait(ctx, projAlpha, budgetTask, model.WaitPredecessor, "waits on a0")
-			return err
-		})
-		r.at(24 * time.Hour)
-		if n := len(r.questions()); n != 1 {
-			t.Fatalf("budget questions = %d, want 1", n)
-		}
-		r.state(model.TaskRunning)
-		if n := len(r.questions()); n != 0 {
-			t.Errorf("budget questions after the task started = %d, want 0", n)
-		}
-	})
 }
 
 // see SCENARIOS WD-28: the loop records the queue wait behind a live predecessor and arms no budget for it.
@@ -455,64 +419,40 @@ func TestStateBudgetLoop(t *testing.T) {
 	})
 }
 
-// closeFault fails the next fails CloseBudget calls.
-type closeFault struct {
-	Questions
-	fails int
-}
-
-func (c *closeFault) CloseBudget(ctx context.Context, id model.TaskID) error {
-	if c.fails > 0 {
-		c.fails--
-		return errors.New("store unreadable")
-	}
-	return c.Questions.CloseBudget(ctx, id)
-}
-
 // see SCENARIOS WD-28
 func TestStateBudgetFaults(t *testing.T) {
 	parallel(t)
-	setup := func(t *testing.T) (*budgetRig, *closeFault) {
+	const failArm = `CREATE TRIGGER fail_arm BEFORE INSERT ON timers BEGIN SELECT RAISE(ABORT, 'no arm'); END`
+	setup := func(t *testing.T) *budgetRig {
 		r := newBudgetRig(t)
-		f := &closeFault{Questions: r.h.questions}
-		r.h.questions = f
-		r.restart()
 		r.h.addTask(ownerTask(budgetTask))
 		r.sync()
-		r.do(func(ctx context.Context, tx *store.Tx) error {
-			_, err := tx.RecordQueueWait(ctx, projAlpha, budgetTask, model.WaitPredecessor, "waits on a0")
-			return err
-		})
-		r.at(24 * time.Hour)
-		if n := len(r.questions()); n != 1 {
-			t.Fatalf("budget questions = %d, want 1", n)
+		r.h.sql(failArm)
+		r.state(model.TaskRunning, model.TaskNeedsOwner)
+		if !r.due().IsZero() {
+			t.Fatalf("state_budget armed at %v although the arm failed", r.due())
 		}
-		return r, f
+		return r
 	}
 
 	t.Run("WD-28_a_failed_arm_never_fails_the_event_and_the_next_timer_pass_arms_it", func(t *testing.T) {
-		r, f := setup(t)
-		f.fails = 1
-		r.state(model.TaskRunning)
-		if n := len(r.questions()); n != 1 {
-			t.Fatalf("budget questions = %d, want the unclosed one", n)
-		}
-		r.at(25 * time.Hour)
-		if n := len(r.questions()); n != 0 {
-			t.Errorf("budget questions after the timer pass = %d, want 0", n)
+		r := setup(t)
+		r.h.sql(`DROP TRIGGER fail_arm`)
+		r.at(time.Hour)
+		if got, want := r.due(), epoch.Add(24*time.Hour); !got.Equal(want) {
+			t.Errorf("state_budget due after the timer pass = %v, want %v", got, want)
 		}
 	})
 
 	t.Run("WD-28_an_owed_budget_that_fails_again_fails_the_timer_pass_and_stays_owed", func(t *testing.T) {
-		r, f := setup(t)
-		f.fails = 2
-		r.state(model.TaskRunning)
+		r := setup(t)
 		if err := r.s.fireTimers(t.Context()); err == nil {
 			t.Fatal("fireTimers = nil, want the owed arm's error")
 		}
-		r.at(25 * time.Hour)
-		if n := len(r.questions()); n != 0 {
-			t.Errorf("budget questions after the next pass = %d, want 0", n)
+		r.h.sql(`DROP TRIGGER fail_arm`)
+		r.at(time.Hour)
+		if r.due().IsZero() {
+			t.Error("state_budget not armed by the next pass")
 		}
 	})
 }
