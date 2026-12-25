@@ -325,3 +325,11 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
   runs the check through `scripts/source-rules.txt` (QL-45).
 - Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
+
+**QL-48**
+- Given: a green PR without a go that renames a file, in a project with `gate.owner_paths_file` or `quality.guard_paths`.
+- Then: the old path counts as changed. Out of a listed path it is RED with cause `owner` and names the old path; an
+  old path matching `quality.guard_paths` is RED with `guarded file <old path>: moved away`. A rename whose two paths
+  are unguarded stays green. A failed diff read, a forge that cannot read diffs, and a `rename to` line without
+  `rename from` are errors, never a pass.
+- Source: task fanin-1472. Test: `internal/gate/moved_test.go`, `internal/forge/diff_test.go`. Mark: CHANGES (new).

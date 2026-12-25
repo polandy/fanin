@@ -590,6 +590,10 @@ change to the guard code and to its list are reviewed together.
 
 After every other check is green and no go is bound to the head, `gate.Read` lists the PR's files once and reads
 the list from the base branch (`forge.FileReader`), never from the PR head, so a PR cannot drop its own entry.
+A renamed file counts under its old path too, here and for `quality.guard_paths`, where an old path that matches
+is RED with `guarded file <old path>: moved away` whatever the diff does (QL-48). The old paths come from the
+`rename from` lines of the diff (`forge.Patches`), unquoted where git quotes them; a diff that cannot be read, or a
+rename without its old path, is an error wrapping `ErrUnreadable`.
 The list file always counts as listed: editing it needs the go too. A match is RED with cause `owner` (event
 reason `guarded_path`), reasons `changes owner paths: <files>` and `gate.OwnerPathsNeedGo`; the scheduler treats
 it like a loosening guarded diff (QL-6): ready for go with one owner question (MG-15), and the go on that head

@@ -657,7 +657,8 @@ With `mirror`, a worker's `fanin_verify` and the push guard hook run that one co
 disabled, an exception added, a check step removed, or any change fanin cannot tell from one) turns RED with cause
 `owner` and waits for your go for that PR; a tightening diff passes. A guarded lint suppression list (a file whose name ends in
 `suppressions.json`, such as `eslint-suppressions.json`) passes as long as it only loses entries or lowers counts. To hold every change to a set of files, not only a loosening one, list
-them in the repo file `gate.owner_paths_file` names.
+them in the repo file `gate.owner_paths_file` names. Renaming a file counts as changing it under its old path: moving
+a file out of `guard_paths` or out of a listed path waits for your go too.
 
 Lessons: each review finding counts a hit on its rule as a lesson of the project (with the reviewer's one-line
 `lesson`, if it gave one), and a milestone close counts one more for each rule found on two or more of its tasks. A
