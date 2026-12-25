@@ -60,10 +60,7 @@ func guard(ctx context.Context, r Reader, t Target, files []string,
 	if len(found) == 0 && len(gone) == 0 {
 		return res, nil
 	}
-	reasons := make([]string, 0, len(gone)+len(found)+1)
-	for _, f := range gone {
-		reasons = append(reasons, "guarded file "+f+": moved away")
-	}
+	reasons := movedReasons(gone)
 	for _, f := range found {
 		reasons = append(reasons, fmt.Sprintf("guarded file %s: %s: %s", f.File, f.Kind, f.Line))
 	}

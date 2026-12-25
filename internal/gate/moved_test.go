@@ -85,7 +85,7 @@ func TestQL48GuardPathMovedAway(t *testing.T) {
 func TestQL48OldPathsFailClosed(t *testing.T) {
 	guarded := githubTarget()
 	guarded.GuardPaths = []string{guardFile}
-	for name, tg := range map[string]gate.Target{"owner_paths": ownerTarget(githubTarget()), "guard_paths": guarded} {
+	for name, tg := range map[string]gate.Target{"owner_list": ownerTarget(githubTarget()), "quality_guard": guarded} {
 		t.Run("QL-48_a_failed_read_of_the_old_paths_is_an_error_not_green_"+name, func(t *testing.T) {
 			f := movedForge(openPR(), movedFrom, movedTo)
 			f.patchErr = forge.ErrNetwork

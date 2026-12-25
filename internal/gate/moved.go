@@ -12,3 +12,12 @@ func oldPaths(patches []forge.FilePatch) []string {
 	}
 	return old
 }
+
+// movedReasons names each guarded file the PR moved away.
+func movedReasons(gone []string) []string {
+	var reasons []string
+	for _, f := range gone {
+		reasons = append(reasons, "guarded file "+f+": moved away")
+	}
+	return reasons
+}
