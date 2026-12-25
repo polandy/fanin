@@ -758,7 +758,9 @@ expect fail "OC-75 test-first refuses an empty reason" tf_run empty
 tf_repo noform && tf_commit noform internal/x/x.go "refactor: move" -m "Test-First: pure move"
 expect fail "OC-75 test-first refuses a trailer without none (...)" tf_run noform
 expect pass "OC-75 test-first names the form of a trailer without none (...)" bash -c "cd '$tmp/tf/noform' && '$PWD/scripts/check-test-first.sh' 2>&1 | grep -q 'is not of the form Test-First: none (<reason>)'"
-tf_repo notrailer && tf_commit notrailer internal/x/x.go "refactor: move" -m "Test-First: none"
+tf_repo indent && tf_commit indent internal/x/x.go "refactor: move" -m "  Test-First: none (pure move)"
+expect fail "OC-75 test-first refuses an indented trailer" tf_run indent
+tf_repo notrailer &&tf_commit notrailer internal/x/x.go "refactor: move" -m "Test-First: none"
 expect fail "test-first rejects a trailer without a reason" tf_run notrailer
 tf_repo rel && git -C "$tmp/tf/rel" checkout -qb release-please--branches--main && tf_commit rel internal/x/x.go "chore: release 1.0.0"
 expect pass "test-first exempts a release branch" tf_run rel

@@ -2,6 +2,7 @@ package review_test
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,7 +26,7 @@ const (
 	funcA        = "func A() int {"
 	pkgLine      = "package x"
 	funcB        = "func B() { fmt.Println() }"
-	xRemoves     = "internal/x/x.go removes a line that was not added"
+	xRemoves     = "internal/x/x.go removes "
 )
 
 var (
@@ -233,7 +234,8 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 		added   []string
 		want    string
 	}{
-		{"adds", movedA, append(slicesClone(yAfter), "\tlog()"), "internal/x/y.go adds a line that was not removed"},
+		{"adds", movedA, append(slicesClone(yAfter), "", "func C() {}"),
+			`internal/x/y.go adds "func C() {}", which was not removed unchanged in the same package and build`},
 		{"drops", append(slicesClone(movedA), "func C() {}"), yAfter,
 			xRemoves},
 		{"changes", movedA, []string{pkgLine, funcA, "\treturn 2", "}"},
@@ -268,10 +270,10 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 			wantBrokenFact(t, facts, err, "says "+tt.reason+", but a file with a quoted path changes")
 		})
 	}
-	t.Run("OC-75_a_go_file_that_does_not_parse_keeps_its_package_line", func(t *testing.T) {
+	t.Run("OC-75_a_go_file_that_does_not_parse_is_no_pure_move", func(t *testing.T) {
 		facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 			diffReads(moveDiff(movedA, yAfter), xBlob, blob(headSHA, yFile, "package x\nimport (\n"))...)
-		wantBrokenFact(t, facts, err, `internal/x/y.go adds a line that was not removed: "package x"`)
+		wantBrokenFact(t, facts, err, "internal/x/y.go does not parse")
 	})
 	t.Run("OC-75_a_config_only_PR_with_a_test_file_is_not_exempt", func(t *testing.T) {
 		diff := fileDiff(faninJSON, faninJSON, nil, []string{"{}"}) +
@@ -352,6 +354,10 @@ func TestOrderExemptBrokenOC75(t *testing.T) {
 
 func slicesClone(s []string) []string { return append([]string(nil), s...) }
 
+func containsAny(s string, subs ...string) bool {
+	return slices.ContainsFunc(subs, func(sub string) bool { return strings.Contains(s, sub) })
+}
+
 // TestOrderExemptRenameOC75 covers SCENARIOS OC-75: a rename into another kind or extension is no pure move.
 func TestOrderExemptRenameOC75(t *testing.T) {
 	for _, tt := range []struct{ name, from, to string }{
@@ -400,15 +406,15 @@ func TestOrderExemptImportsOC75(t *testing.T) {
 		return append(append([]string{pkgLine, ""}, imp...), "", funcA, returnOne, "}")
 	}
 	for _, tt := range []struct{ name, imp, want string }{
-		{"blank", `import _ "embed"`, `import _ "embed"`},
-		{"dot", `import . "strings"`, `import . "strings"`},
+		{"blank", `import _ "embed"`, `internal/x adds or removes the blank import "embed"`},
+		{"dot", `import . "strings"`, "internal/x/y.go has a dot import"},
 	} {
 		t.Run("OC-75_an_added_"+tt.name+"_import_is_no_pure_move", func(t *testing.T) {
 			y := withImport(tt.imp)
 			facts, err := exemptFacts(t, newForge(nil), []string{srcFile, yFile}, goReads(srcFile), pureMove,
 				diffReads(moveDiff(movedA, y), blob(mergeBase, srcFile, lines(xBefore)),
 					blob(headSHA, yFile, lines(y)))...)
-			wantBrokenFact(t, facts, err, "internal/x/y.go adds a line that was not removed: "+strconv.Quote(tt.want))
+			wantBrokenFact(t, facts, err, tt.want)
 		})
 	}
 	t.Run("OC-74_a_blank_import_moved_into_a_group_is_a_pure_move", func(t *testing.T) {
