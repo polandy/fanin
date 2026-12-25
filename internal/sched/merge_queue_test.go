@@ -15,6 +15,7 @@ import (
 
 	"github.com/polandy/fanin/internal/clock"
 	"github.com/polandy/fanin/internal/config"
+	"github.com/polandy/fanin/internal/drain"
 	"github.com/polandy/fanin/internal/forge"
 	"github.com/polandy/fanin/internal/gate"
 	"github.com/polandy/fanin/internal/model"
@@ -747,6 +748,21 @@ func TestMergeLineUnreadable(t *testing.T) {
 				t.Error("the held merge is gone, want it kept for the retry")
 			}
 		})
+	}
+}
+
+// see SCENARIOS MG-46: a drain neither reads nor advances the line; the step without it reads the closed store and fails.
+func TestMergeLineDrain(t *testing.T) {
+	sw := drain.New()
+	q, host := newUnitQueue(t, Deps{Merger: unitMerger{}, Store: closedStore(t, clock.NewManual(epoch)), Drain: sw})
+	host.held["a1"] = mergeJob{p: config.Project{Name: projAlpha}, run: model.Run{ID: "r1", TaskID: "a1"}, pr: prNumber}
+	if err := q.advanceTurns(t.Context()); err == nil {
+		t.Fatal("advanceTurns before the drain = nil on a closed store, want an error")
+	}
+	sw.Start()
+	q.turnWake = epoch
+	if err := q.advanceTurns(t.Context()); err != nil || !q.turnWake.IsZero() {
+		t.Errorf("advanceTurns in a drain = %v, wake %v; want nil and no wake", err, q.turnWake)
 	}
 }
 
