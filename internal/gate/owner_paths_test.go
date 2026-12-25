@@ -259,10 +259,18 @@ var wall = []string{
 	"internal/sched/own_repo.go", "internal/sched/loop_state.go", "internal/sched/sticky_red.go",
 }
 
-// TestQL48ShippedListCoversTheWall: see SCENARIOS QL-48. Every file of the wall exists and the shipped list matches it, every file below
-// a wall directory too; every entry matches a file and none is covered by a wider one.
-func TestQL48ShippedListCoversTheWall(t *testing.T) {
+// TestQL49ShippedListCoversTheWall: see SCENARIOS QL-49. Every file of the wall exists and the shipped list matches it, every file below
+// a wall directory too, all in the owner-only part; every entry matches a file and none is covered by a wider one.
+func TestQL49ShippedListCoversTheWall(t *testing.T) {
 	globs := shippedList(t)
+	body, err := os.ReadFile(filepath.Join(repoRoot, ownerList))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := gate.ParseOwnerList(body)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, w := range wall {
 		probe := []string{w}
 		if dir, ok := strings.CutSuffix(w, "/"); ok {
@@ -274,6 +282,10 @@ func TestQL48ShippedListCoversTheWall(t *testing.T) {
 			}
 			if len(scope.Inside(globs, []string{f})) == 0 {
 				t.Errorf("wall file %s: no entry of %s matches it", f, ownerList)
+			}
+			if !slices.Contains(list.OwnerOnly([]string{f}), f) {
+				t.Errorf("wall file %s: matched by the checkable part of %s; move its entry before %s", f, ownerList,
+					gate.CheckableSection)
 			}
 		}
 	}
@@ -358,9 +370,9 @@ func sharedTarget(t gate.Target) gate.Target {
 	return t
 }
 
-// TestQL49SharedTightenedIsNoOwnerPath: see SCENARIOS QL-49. An exact shared ratchet file the PR only tightens is no changed owner path;
+// TestQL50SharedTightenedIsNoOwnerPath: see SCENARIOS QL-50. An exact shared ratchet file the PR only tightens is no changed owner path;
 // any doubt about its patch, and any other listed file, keeps it one.
-func TestQL49SharedTightenedIsNoOwnerPath(t *testing.T) {
+func TestQL50SharedTightenedIsNoOwnerPath(t *testing.T) {
 	owned := func(files ...string) []string { return []string{"changes owner paths: " + strings.Join(files, ", ")} }
 	tests := []struct {
 		name    string
@@ -434,9 +446,9 @@ func TestQL49SharedTightenedIsNoOwnerPath(t *testing.T) {
 	}
 }
 
-// TestQL49SharedFailClosed: see SCENARIOS QL-49. An unreadable diff is an error and a forge without diffs keeps the shared file an owner
+// TestQL50SharedFailClosed: see SCENARIOS QL-50. An unreadable diff is an error and a forge without diffs keeps the shared file an owner
 // path, so neither makes the PR green.
-func TestQL49SharedFailClosed(t *testing.T) {
+func TestQL50SharedFailClosed(t *testing.T) {
 	t.Run("diff_read_fails", func(t *testing.T) {
 		f := sharedForge(openPR(), []string{mainGo, scenarioOpen}, nil)
 		f.patchErr = forge.ErrNetwork
@@ -462,6 +474,67 @@ func TestQL49SharedFailClosed(t *testing.T) {
 	})
 }
 
+// TestQL48OwnerList: the list splits at the section line, and only a path on the checkable part alone is checkable.
+func TestQL48OwnerList(t *testing.T) {
+	const (
+		gateDir, docsDir, docFile = "internal/gate/", "docs/", "docs/x.md"
+		both                      = "internal/gate/\n# guard code\n[checkable]\n\ndocs/\ninternal/gate/gate.go\n"
+	)
+	files := []string{gateGo, docFile, mainGo}
+	tests := []struct {
+		name, body                 string
+		owner, checkable           []string
+		ownerOnly, checkableOfList []string
+	}{
+		{name: "a_list_without_the_section_is_owner-only", body: "internal/gate/\ndocs/\n",
+			owner: []string{gateDir, docsDir}, ownerOnly: files},
+		{name: "entries_after_the_section_are_checkable", body: "internal/gate/\n [checkable] \ndocs/\n",
+			owner: []string{gateDir}, checkable: []string{docsDir},
+			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{docFile}},
+		{name: "a_file_both_parts_match_is_owner-only", body: both,
+			owner: []string{gateDir}, checkable: []string{docsDir, gateGo},
+			ownerOnly: []string{gateGo, mainGo}, checkableOfList: []string{docFile}},
+		{name: "a_bracket_line_with_a_slash_is_a_glob", body: "[ab]/x\n", owner: []string{"[ab]/x"}, ownerOnly: files},
+	}
+	for _, tc := range tests {
+		t.Run("QL-48_"+tc.name, func(t *testing.T) {
+			list, err := gate.ParseOwnerList([]byte(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(gate.OwnerList{Owner: tc.owner, Checkable: tc.checkable}, list); diff != "" {
+				t.Errorf("list (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.ownerOnly, list.OwnerOnly(files)); diff != "" {
+				t.Errorf("OwnerOnly (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.checkableOfList, list.CheckableOf(files)); diff != "" {
+				t.Errorf("CheckableOf (-want +got):\n%s", diff)
+			}
+			all, err := gate.ParseOwnerPaths([]byte(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(append(append([]string(nil), tc.owner...), tc.checkable...), all); diff != "" {
+				t.Errorf("ParseOwnerPaths (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// TestQL48CheckablePathStillHeld: the gate holds a PR on a checkable path like one on an owner path.
+func TestQL48CheckablePathStillHeld(t *testing.T) {
+	t.Run("QL-48_a_PR_on_a_checkable_path_is_still_RED_with_cause_owner", func(t *testing.T) {
+		ff := &fileForge{fakeForge: answer(openPR()), contents: listing("internal/gate/\n[checkable]\ndocs/\n")}
+		ff.files = []string{mainGo, "docs/y.md"}
+		got := readOwner(t, ff, ownerTarget(githubTarget()))
+		want := redAt(gate.CauseOwner, "changes owner paths: docs/y.md", gate.OwnerPathsNeedGo)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Fatalf("verdict (-want +got):\n%s", diff)
+		}
+	})
+}
+
 // baseFailForge reads the owner-path list and fails every other file read.
 type baseFailForge struct{ *ownerPatchForge }
 
@@ -470,4 +543,27 @@ func (f *baseFailForge) File(ctx context.Context, repo, ref, p string) ([]byte, 
 		return nil, forge.ErrNetwork
 	}
 	return f.ownerPatchForge.File(ctx, repo, ref, p)
+}
+
+// TestQL48OwnerListErrors: a bad section or glob names its line and the gate holds the PR.
+func TestQL48OwnerListErrors(t *testing.T) {
+	tests := []struct{ name, body, want string }{
+		{"a_second_section_line", "a/\n[checkable]\nb/\n[checkable]\n", "line 4: section [checkable] stands twice"},
+		{"an_unknown_section", "a/\n[checkabel]\n", "line 2: unknown section [checkabel]"},
+		{"a_bad_glob_in_the_second_part", "a/\n[checkable]\n[\n", "line 3: entry \"[\" is no valid glob"},
+	}
+	for _, tc := range tests {
+		t.Run("QL-48_"+tc.name, func(t *testing.T) {
+			if _, err := gate.ParseOwnerList([]byte(tc.body)); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("ParseOwnerList = %v, want %q", err, tc.want)
+			}
+			ff := &fileForge{fakeForge: answer(openPR()), contents: listing(tc.body)}
+			ff.files = []string{mainGo}
+			got := readOwner(t, ff, ownerTarget(githubTarget()))
+			if got.Cause != gate.CauseOwner || len(got.Reasons) != 2 || got.Reasons[1] != gate.OwnerPathsNeedGo ||
+				!strings.Contains(got.Reasons[0], tc.want) {
+				t.Errorf("Read = %+v, want RED owner naming %q", got, tc.want)
+			}
+		})
+	}
 }

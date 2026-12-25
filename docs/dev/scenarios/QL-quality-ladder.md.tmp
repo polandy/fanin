@@ -1,0 +1,356 @@
+## Quality ladder
+
+Every quality requirement moves as far down as it can: compiler, deterministic checks, verification, review skills,
+the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check itself.
+
+**QL-1**
+- Given: a project with and without `quality`; the block may leave `mirror` out (QL-41).
+- Then: without it the project is unchanged (no `Quality`); with it, `promote_after` defaults to 2 and
+  `auto_task_limit` to 3, from the embedded schema.
+- Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
+
+**QL-2**
+- Given: an unknown key, a block with neither `mirror` nor a non-empty `guard_paths`, an empty `mirror`, an unknown `preset` or `nightly` value, a bad `report` name, a
+  `promote_after` or `auto_task_limit` below 1, a duplicate glob, or `quality` under `defaults`.
+- Then: the load fails with the file and the pointer.
+- Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
+
+**QL-3**
+- `fanin config effective` prints `quality` with its defaults for a project that sets it, and nothing for one that
+  does not.
+- Source: issue Q-01. Test: `internal/config/quality_test.go`. Mark: CHANGES (new).
+
+**QL-4**
+- Given: a project with `quality.mirror`.
+- Then: the push hook (the verify tier, also behind `fanin_verify`) runs it as one step `mirror` instead of the
+  `verify` steps; a red or unreadable run denies the push. The worker prompt names it. Without `quality` or
+  without `mirror` both stay as before.
+- Source: issue Q-01, Q-02. Test: `internal/verify/verify_test.go`, `internal/prompt/worker_test.go`,
+  `internal/sched/dispatch_test.go`. Mark: CHANGES (new).
+
+**QL-5**
+- Given: `quality.report` names a CI artifact.
+- Then: fanin reads `quality-report.json` from the head's artifact; a missing or unparsable report is an error, never
+  a pass.
+- Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-6**
+- Given: a PR that loosens a file matching `quality.guard_paths`.
+- Then: the gate is RED with cause `owner` and a reason naming each file, the kind of loosening and the line, even
+  when every check is green; the owner's go for that PR releases it. The task then waits in `gating` as ready for
+  go with one owner question (MG-15), never in `needs_owner`. A tightening diff stays green. An unreadable
+  file list or diff is an error, never a pass. A guarded suppression list (`*suppressions.json`) is judged by its
+  content at the merge base and the head: one that only shrinks stays green, a new entry or a higher count is RED and
+  named with both counts, a list that does not parse exactly, is no regular file (a symlink) or shows no file mode in
+  the diff (a pure rename) is ambiguous, and a failed read is an error.
+- Source: issue Q-01, Q-09, task fanin-1237. Test: `internal/loosen/loosen_test.go`,
+  `internal/loosen/suppressions_test.go`, `internal/gate/guard_test.go`,
+  `internal/forge/diff_test.go`, `internal/forge/github/read_test.go`, `internal/forge/github/mergebase_test.go`,
+  `internal/forge/gitea/read_test.go`, `internal/forge/gitea/mergebase_test.go`, `internal/sched/attrs_test.go`,
+  `internal/sched/gate_go_test.go`, `internal/sched/reader_forward_test.go`. Mark: CHANGES (new).
+
+**QL-7**
+- Given: a finding seen `quality.promote_after` times.
+- Then: it is proposed as a check one rung down the ladder: a lesson whose rung is `compiler` or `check` opens a
+  check task (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-8**
+- Given: `quality.nightly` lists a kind.
+- Then: fanin shows that kind's nightly CI result and a red one; it runs no nightly check itself.
+- Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-9**
+- Given: more findings than `quality.auto_task_limit`.
+- Then: fanin opens that many tasks at once; the rest wait. Built for the check tasks of lessons (QL-29).
+- Source: issue Q-01. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-10**
+- Given: a quality requirement fanin proposes.
+- Then: it names the lowest ladder rung that can hold it.
+- Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-11**
+- Given: a project with `quality.mirror`.
+- Then: the gate runs it; a red or unreadable run blocks the gate. Built for Gitea projects (GT-11, GT-12).
+- Source: issue Q-01. Mark: CHANGES (new).
+
+**QL-12**
+- Given: a review comment with one fenced `fanin-findings` block, a JSON list of findings with `rule`, `layer`
+  (`compiler`, `check`, `verify`, `review`, `human`), `path` and `severity` (`blocker`, `major`, `minor`).
+- Then: `review.ParseFindings` returns the findings in order; `[]` is a review without findings; the review's
+  `Result` carries them.
+- Source: issue Q-06. Test: `internal/review/findings_test.go`, `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**QL-13**
+- Given: a review comment with no block, an unclosed or a second block, JSON that does not parse, an unknown key, or
+  a finding without `rule` or `path` or with an unknown `layer` or `severity`.
+- Then: the comment is unreadable (`ErrUnreadable`), never a verdict with no findings; the review run retries once
+  with a correction note and then fails.
+- Source: issue Q-06. Test: `internal/review/findings_test.go`, `internal/review/review_test.go`. Mark: CHANGES (new).
+
+**QL-14**
+- Given: a posted review with findings.
+- Then: fanind records each as a `review_finding` event whose detail is the finding as JSON, in the transaction of
+  `review_posted`; a review without findings records none.
+- Source: issue Q-06. Test: `internal/sched/review_test.go`. Mark: CHANGES (new).
+
+**QL-15**
+- Given: `review_finding` events.
+- Then: `/metrics` serves `fanin_review_findings_total{project,rule,layer}` counted from the store; an event detail
+  that is not a finding fails the scrape with the cause.
+- Source: issue Q-06. Test: `internal/metrics/metrics_test.go`, `internal/store/count_test.go`. Mark: CHANGES (new).
+
+**QL-16**
+- Given: `gate.owner_paths_file` names a list of globs in the repo (fanin's own: `.fanin/owner-paths`).
+- Then: the gate reads the list from the PR's base branch; a green PR that changes a listed path, or the list file
+  itself, is RED with cause `owner`, a reason naming the matched paths and `changes fanind's guard code; it needs
+  the owner's go for this PR`, together with the reasons of a loosened guard (QL-6); the task waits in `gating` as ready for go (MG-15) and the owner's go merges it. A
+  PR outside the list merges as before. A list missing on the base, an invalid entry or a forge that cannot read
+  repo files holds the PR the same way (fail closed); a forge read that fails is an error, never a pass.
+- Source: task fanin-636. Test: `internal/gate/owner_paths_test.go`, `internal/sched/gate_go_test.go`,
+  `internal/forge/github/read_test.go`, `internal/forge/gitea/read_test.go`, `internal/config/config_test.go`,
+  `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-17**
+- Given: a cover profile and `quality/coverage.txt` (`<pkg> <percent>` lines).
+- Then: `scripts/check-coverage.sh` passes a package at or above its floor and fails one below it, naming the package,
+  its measure and the floor; a malformed floor line or missing floors file is a usage error, never a pass.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-18**
+- Given: a floor line for a package that has code but no statements in the profile.
+- Then: the script fails and tells to add tests (fail closed); a package without code yet is skipped.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-19**
+- Given: a package more than 1.0 point above its floor.
+- Then: the script prints a hint to raise the floor and still passes; floors only rise
+  ([guidelines](guidelines.md)).
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-20**
+- Given: `quality/coverage.txt`.
+- Then: it holds a floor for gate, sched, store, hook, permission, report, owner, review and watchdog; `make coverage`
+  reads its packages from it.
+- Source: arch review E39. Test: `internal/coveragefloor/script_test.go`. Mark: CHANGES (new).
+
+**QL-21**
+- Given: `.golangci.yml`, the depguard `store` rule.
+- Then: its allow list is exactly `$gostd`, `internal/model`, `internal/clock` and the SQLite driver; it never
+  grows for a pure function the store needs at write time, which lives in `internal/model`
+  ([guidelines](guidelines.md)).
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-22**
+- Given: `internal/stats` as a package.
+- Then: it does not exist; the derivation code the store calls (`Derive`, `Rollup`, `AfterWindows`, the stats
+  types) lives in `internal/model` and behaves as before: the moved tests stay green.
+- Source: arch review E36. Test: `internal/model/layering_test.go`. Mark: CHANGES (new).
+
+**QL-23**
+- Given: `quality/baseline.json`, `scripts/scenario-open.txt`.
+- Then: the baseline holds `scenario_open`, the count of open scenarios; `ratchet-measure.sh` measures it and
+  `check-ratchet.sh` fails when it rises (and when it falls with the baseline not lowered).
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-24**
+- Given: the Test field of every scenario under `docs/dev/scenarios/`.
+- Then: it names a fanin test or `—`, never a test of the retired bash orchestrator (`loop.sh#21`); the Source field
+  keeps the origin.
+- Source: arch review E40. Test: `internal/scenariocheck/ratchet_test.go`. Mark: CHANGES (new).
+
+**QL-25**
+- Given: a project with `quality` and a posted review whose findings name rules, some with a one-line `lesson`.
+- Then: each finding's rule is a lesson of the project in the transaction of `review_posted`: a new rule gets its
+  first date, the source `review:<task>`, its layer, its text (the `lesson`, else the rule key) and one hit; a known
+  rule gets one more hit and a new last-hit date, keeps its first date and source, and takes a new non-empty text. A
+  project without `quality` records none.
+- Source: task fanin-874. Test: `internal/store/lesson_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-26**
+- Given: lessons of a project and `quality.lesson_decay_weeks` (default 8).
+- Then: a lesson whose last hit is that many weeks old or older moves to the cold archive; a younger one stays. A
+  new hit on an archived lesson brings it back with its count kept and one more hit.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`, `internal/store/lesson_test.go`,
+  `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-27**
+- Given: the hot prose lessons of a project and `quality.lesson_budget_bytes` (default 2048).
+- Then: they are ordered by hits, then by last hit (newer first), then by rule; lines are taken in that order while
+  the rendered block stays within the budget, and the first lesson that does not fit and every one after it move
+  to the archive.
+- Source: task fanin-874. Test: `internal/lesson/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-28**
+- Given: a worker run of a project with hot prose lessons.
+- Then: its prompt ends with a `Lessons from past reviews` block, one line per lesson in the QL-27 order with its
+  hits and last-hit date; a project without `quality`, or without hot prose lessons, gets no block. A store read that
+  fails refuses the spawn, never a prompt without lessons.
+- Source: task fanin-874. Test: `internal/prompt/prompt_test.go`, `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-29**
+- Given: a lesson whose layer is `compiler` or `check`.
+- Then: it is never prose in a prompt. Once it has `quality.promote_after` hits it opens one owner PR task
+  `check: enforce <rule>` naming the rule, its text, layer and hits, and the lesson keeps that task; it opens no second
+  one. While `quality.auto_task_limit` such tasks are open, a further one waits for a later hit.
+- Source: task fanin-874. Test: `internal/sched/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-30**
+- Given: a milestone of a project with `quality` closes.
+- Then: each rule that review findings named on two or more of its tasks gets one hit with the source
+  `retro:<milestone>`.
+- Source: task fanin-874, ADR-0010. Test: `internal/milestone/lesson_test.go`. Mark: CHANGES (new).
+
+**QL-31**
+- Given: a finding with a `lesson` that is not a string, holds a line break or is longer than 200 bytes.
+- Then: the review comment is unreadable (QL-13); a finding without `lesson` stays readable.
+- Source: task fanin-874. Test: `internal/review/findings_test.go`. Mark: CHANGES (new).
+
+**QL-32**
+- Given: a function whose cognitive complexity is over 20 (`gocognit`, `min-complexity: 20`) is added.
+- Then: `make lint` flags it and `scripts/check-ratchet.sh` fails because `lint.gocognit` is above the baseline;
+  `scripts/ratchet-measure.sh` counts the whole tree, not only the diff.
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-33**
+- Given: a change that lowers the `lint.gocognit` count.
+- Then: `scripts/check-ratchet.sh` fails and asks to lower `quality/baseline.json` to the new count in the same PR; with
+  the baseline lowered it passes.
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-34**
+- Given: the repository at a head.
+- Then: `gocognit` is enabled in `.golangci.yml` and `quality/baseline.json` holds the current count of existing
+  offenders under `lint.gocognit`, with no `//nolint`.
+- Source: task fanin-818. Test: `internal/scenariocheck/gocognit_ratchet_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-35**
+- Given: a domain service (`gate`, `review`, `owner`, `report`, `intake`, `scope`) imports an edge (`api`, `notify`,
+  `cli`) or `sched`.
+- Then: `make lint` fails with a depguard finding that names the layer rule; an import of a lower layer (`model`)
+  passes.
+- Source: task fanin-485 (arch review E37). Test: `internal/model/layering_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-36**
+- Given: `internal/config` imports `internal/forge` or `internal/scope`.
+- Then: `make lint` fails with a depguard finding; on the repo tree `go list -deps ./internal/config` lists no
+  `internal/forge`.
+- Source: task fanin-485 (arch review E37). Test: `internal/model/layering_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-37**
+- Given: a PR diff whose changed files are test files or Markdown docs, whose added code lines in the test files all
+  loosen timing (a longer timeout, a retry, a sleep, `waitForTimeout`, `test.slow()`, a skip or fixme, retry config)
+  and whose removed lines are timing lines or lines an added timing line only extends, as in honeycomb #894.
+- Then: `timingfix.Only` returns the added timing lines.
+- Source: task fanin-1039 (honeycomb-486). Test: `internal/timingfix/timingfix_test.go`. Mark: CHANGES (new).
+
+**QL-38**
+- Given: a diff that adds a completion signal or any other non-timing line, changes a production file, only removes a
+  sleep, or has a test file without hunks.
+- Then: `timingfix.Only` returns nothing.
+- Source: task fanin-1039. Test: `internal/timingfix/timingfix_test.go`. Mark: CHANGES (new).
+
+**QL-39**
+- Given: a PR whose checks are green, or only its review is missing, and whose diff is timing-only (QL-37).
+- Then: the gate is RED with cause `timing_fix` (reason `timing_fix`, red cause `test`), naming the timing lines and
+  `gate.TimingFixReason`, before the owner-path and guard checks; the worker gets a fix nudge with those reasons and the
+  owner no question. A seam diff stays green; a pending or CI-red head reads no diff; an unreadable diff is an error.
+- Source: task fanin-1039. Test: `internal/gate/timing_test.go`, `internal/sched/timing_fix_test.go`,
+  `cmd/fanind/required_test.go`. Mark: CHANGES (new).
+
+**QL-40**
+- Given: a prompt that fixes a failing test (`nudge-fix`, the ci hold fix task, the suspect-test and flaky-triage fix
+  tasks) or the review run's prompt.
+- Then: it carries `prompt.TimingRule`: no longer timeout, retry, sleep, slow or skip; a deterministic seam the test
+  asserts on; a `Root cause:` section naming the cause, not the symptom. The review prompt adds that such a fix is not
+  ready, a blocker of kind `weakened-guard` (OC-73).
+- Source: task fanin-1039. Test: `internal/prompt/timing_test.go`, `internal/sched/timing_fix_test.go`,
+  `internal/review/prompt_test.go`. Mark: CHANGES (new).
+
+**QL-41**
+- Given: a project whose `quality` names `guard_paths` but no `mirror`.
+- Then: it loads with the defaults; the push check runs its `verify` steps; a Gitea gate runs no mirror; a green PR
+  that loosens a guarded file is RED with cause `owner` (QL-6), the same PR without the loosening passes.
+- Source: task fanin-1381. Test: `internal/config/quality_test.go`, `internal/verify/verify_test.go`,
+  `cmd/fanind/guard_only_test.go`. Mark: CHANGES (new).
+
+**QL-42**
+- Given: a project with `quality` and an enforceable lesson that reaches `quality.promote_after` hits.
+- Then: its check task has priority high and, written in the same transaction, a learn row of kind `check`, cause
+  `review:<rule>`, the hits, `promote_after` and `lessons.window`; a failed row write creates no task. No red trigger
+  reads the cause, `fanin stats learn` lists the task with cause and kind, and its PR needs no `Learned` section.
+- Source: task fanin-1564. Test: `internal/lesson/propose_test.go`, `internal/model/learn_task_test.go`,
+  `internal/store/rulerate_test.go`. Mark: CHANGES (new).
+
+**QL-43**
+- Given: a merged check task of a project with `quality`, one window after its merge.
+- Then: it is judged from the tasks created since the merge, without learn and check tasks: 2 or more tasks with a
+  finding of the rule are `ineffective`, none in 30 or more reviewed tasks `effective`, else `inconclusive`, judged
+  again each window at most 3 times. Nothing is judged before the window, without `quality` or from a failed read.
+  `fanin stats learn` counts the leaking tasks since the merge, at most one window.
+- Source: task fanin-1564. Test: `internal/lesson/verdict_test.go`, `internal/store/rulerate_test.go`,
+  `internal/sched/lesson_eval_test.go`. Mark: CHANGES (new).
+
+**QL-44**
+- Given: a check task judged `ineffective`.
+- Then: one high-priority task `check: close the gaps of <rule>` is queued with the rule, the first task and PR and the
+  newest 5 leaked findings fenced as data; at `auto_task_limit` open check tasks none is queued and the check stays
+  unjudged. An `ineffective` follow-up sends one note and queues no task.
+- Source: task fanin-1564. Test: `internal/sched/lesson_eval_test.go`, `internal/store/rulerate_test.go`.
+  Mark: CHANGES (new).
+
+**QL-45**
+- Given: the list `scripts/source-rules.txt` of source-rule tests, run by `scripts/check-source-rules.sh`.
+- Then: `ci-checks` runs it first, one `go test` per package and tag in list order; a listed test that fails, is
+  skipped or does not exist is red with its rerun command; a red first group (the migration numbers) stops the run,
+  a later one lets the other groups run on; a `go test` that fails although every listed test passed names the
+  package and its rerun command; a missing or empty list and a malformed line exit 2. Every listed test
+  exists in its package.
+- Source: task fanin-1309. Test: `scripts/test-checks.sh`, `internal/scenariocheck/source_rules_test.go`.
+  Mark: CHANGES (new).
+
+**QL-46**
+- Given: the production files of `internal/sched` and `make test-sched`.
+- Then: `docs/dev/spec/sched-files.md` has exactly one row per non-test `.go` file, under a group heading; a missing,
+  stale, double or ungrouped row is a test failure that names the file. `make test-sched RUN=<regex>` on the command
+  line runs the matching tests without `-race`; without it, or with `RUN` from the environment only, the race run
+  stays.
+- Source: task fanin-1023. Test: `internal/sched/filetable_test.go`, `scripts/test-checks.sh`. Mark: CHANGES (new).
+
+**QL-47**
+- Given: `docs/dev/README.md`, the page that says where code goes and what a change must touch.
+- Then: a file of `docs/dev/spec` it does not link, a first-level folder of `cmd`, `internal` or `pkg` whose
+  backticked path it lacks, or a backticked path under `cmd/`, `internal/`, `pkg/`, `scripts/`, `config/` or `docs/`
+  that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
+  runs the check through `scripts/source-rules.txt` (QL-45).
+- Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
+
+**QL-48**
+- Given: an owner-path list with a `[checkable]` line.
+- Then: the entries before it are owner-only and those after it checkable; a file both parts match, one neither matches
+  and the list itself are owner-only, as is every entry of a list without the line. A PR on a checkable path is still
+  RED with cause `owner`, and a companion rule may not reach one. A second section line, another bracketed line without
+  a slash and a bad glob are errors naming the line, and the gate holds the PR.
+- Source: task fanin-1475. Test: `internal/gate/owner_paths_test.go`, `internal/config/companion_test.go`.
+@@POST@@- Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
+  checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
+  PR's diff, files, head, base, checks and required contexts on both forges, and the scheduler files that answer,
+  carry, park or accept a go.
+- Then: every file of the wall, and every file below its directories, exists and an entry of the list matches it;
+  every entry matches a file of the repository and none is covered by a wider one. A PR on any of them is RED with
+  cause `owner` until the owner's go (QL-16).
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
+
+**QL-50**
+- Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
+  `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
+- Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
+  nothing else listed stays green on both forges. A loosened line, a missing, truncated or binary patch, a pure
+  rename, a file not on the base (moved in), a new, emptied or deleted file, a non-regular file, a forge without diffs
+  and a listed file that is not an exact shared entry keep it an owner path; a diff or base read that fails is an
+  error, never a pass. The RED names only the files still matched.
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`, `cmd/fanind/required_test.go`.
+
+----
+  Mark: CHANGES (new).

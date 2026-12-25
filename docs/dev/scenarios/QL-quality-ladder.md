@@ -327,16 +327,25 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
 - Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
 
 **QL-48**
+- Given: an owner-path list with a `[checkable]` line.
+- Then: the entries before it are owner-only and those after it checkable; a file both parts match, one neither matches
+  and the list itself are owner-only, as is every entry of a list without the line. A PR on a checkable path is still
+  RED with cause `owner`, and a companion rule may not reach one. A second section line, another bracketed line without
+  a slash and a bad glob are errors naming the line, and the gate holds the PR.
+- Source: task fanin-1475. Test: `internal/gate/owner_paths_test.go`, `internal/config/companion_test.go`.
+  Mark: CHANGES (new).
+
+**QL-49**
 - Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
   checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
   PR's diff, files, head, base, checks and required contexts on both forges, and the scheduler files that answer,
   carry, park or accept a go.
-- Then: every file of the wall, and every file below its directories, exists and an entry of the list matches it;
-  every entry matches a file of the repository and none is covered by a wider one. A PR on any of them is RED with
+- Then: every file of the wall, and every file below its directories, exists and an entry of the owner-only part
+  matches it; every entry matches a file of the repository and none is covered by a wider one. A PR on any of them is RED with
   cause `owner` until the owner's go (QL-16).
 - Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
 
-**QL-49**
+**QL-50**
 - Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
   `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
 - Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with

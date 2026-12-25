@@ -65,6 +65,24 @@ func TestMetricsData(t *testing.T) {
 			t.Errorf("CI runs = %d, want 2 (%v)", ci, d.CIRuns)
 		}
 	})
+	t.Run("SF-85_a_live_run_without_host_is_busy_on_local", func(t *testing.T) {
+		ctx := context.Background()
+		s, _ := newStore(t)
+		createTasks(t, s, "t1")
+		mustTx(t, s, func(ctx context.Context, tx *Tx) error {
+			return tx.CreateRun(ctx, model.Run{ID: statsRunID, TaskID: "t1", Number: 1})
+		})
+		if _, err := s.UpdateStats(ctx); err != nil {
+			t.Fatalf("UpdateStats: %v", err)
+		}
+		d, err := s.MetricsData(ctx)
+		if err != nil {
+			t.Fatalf("MetricsData: %v", err)
+		}
+		if diff := cmp.Diff(map[string]int{model.LocalHost: 1}, d.SlotsBusy); diff != "" {
+			t.Errorf("busy slots (-want +got):\n%s", diff)
+		}
+	})
 	t.Run("OB-22_an_empty_store_gives_empty_data", func(t *testing.T) {
 		s, _ := newStore(t)
 		d, err := s.MetricsData(context.Background())
