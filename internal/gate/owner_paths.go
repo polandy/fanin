@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/polandy/fanin/internal/forge"
@@ -27,7 +29,10 @@ func ownerPaths(ctx context.Context, r Reader, t Target, files []string, res Res
 		return Result{}, err
 	}
 	if why == "" {
-		matched := scope.Inside(append(globs, t.OwnerPathsFile), files)
+		matched, err := exemptShared(ctx, r, t, scope.Inside(append(globs, t.OwnerPathsFile), files))
+		if err != nil {
+			return Result{}, err
+		}
 		if len(matched) == 0 {
 			return res, nil
 		}
@@ -78,4 +83,115 @@ func ParseOwnerPaths(body []byte) ([]string, error) {
 		return nil, fmt.Errorf("read: %w", err)
 	}
 	return globs, nil
+}
+
+// exemptShared drops from matched the exact shared paths whose patch only tightens them (loosen.Ratchet through
+// scope.DropTightened). It fails closed: a forge without diffs, a patch that is missing, truncated, binary or of a
+// moved, new or deleted file keeps the path (SCENARIOS QL-49).
+func exemptShared(ctx context.Context, r Reader, t Target, matched []string) ([]string, error) {
+	shared := slices.DeleteFunc(slices.Clone(matched), func(p string) bool {
+		return p == t.OwnerPathsFile || !slices.Contains(t.SharedPaths, p)
+	})
+	pr, ok := r.(forge.Patches)
+	fr, readsFiles := r.(forge.FileReader)
+	if len(shared) == 0 || !ok || !readsFiles {
+		return matched, nil
+	}
+	patches, err := pr.Patches(ctx, t.Repo, t.Number)
+	if err != nil {
+		return nil, fmt.Errorf("%w: diff of %s#%d for its shared paths: %w", ErrUnreadable, t.Repo, t.Number, err)
+	}
+	var whole []forge.FilePatch
+	for _, p := range shared {
+		pt, ok, err := wholePatch(ctx, fr, t, p, patches)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			whole = append(whole, pt)
+		}
+	}
+	return scope.DropTightened(shared, matched, whole), nil
+}
+
+// wholePatch returns the one patch of the shared path p when it is complete text of a regular file that is on the
+// base branch and stays on the head.
+func wholePatch(ctx context.Context, fr forge.FileReader, t Target, p string, patches []forge.FilePatch) (forge.FilePatch,
+	bool, error) {
+	var found []forge.FilePatch
+	for _, pt := range patches {
+		if pt.Path == p {
+			found = append(found, pt)
+		}
+	}
+	if len(found) != 1 || found[0].Irregular || found[0].ModeUnknown || !intactHunks(found[0].Patch) {
+		return forge.FilePatch{}, false, nil
+	}
+	_, err := fr.File(ctx, t.Repo, t.Base, p)
+	if errors.Is(err, forge.ErrNotFound) {
+		return forge.FilePatch{}, false, nil
+	}
+	if err != nil {
+		return forge.FilePatch{}, false, fmt.Errorf("%w: shared path %s on %s: %w", ErrUnreadable, p, t.Base, err)
+	}
+	return found[0], true, nil
+}
+
+// The marks of a unified diff hunk.
+const (
+	hunkStart = "@@ -"
+	hunkEnd   = " @@"
+	noNewline = "\\"
+)
+
+// intactHunks reports whether patch is hunks whose lines match their header counts, none of a new or deleted file
+// (a range that starts at line 0).
+func intactHunks(patch string) bool {
+	oldLeft, newLeft, hunks := 0, 0, 0
+	for line := range strings.Lines(patch) {
+		line = strings.TrimRight(line, "\r\n")
+		switch {
+		case strings.HasPrefix(line, hunkStart):
+			r, ok := hunkRanges(line)
+			if !ok || oldLeft != 0 || newLeft != 0 || r[0] == 0 || r[2] == 0 {
+				return false
+			}
+			oldLeft, newLeft = r[1], r[3]
+			hunks++
+		case strings.HasPrefix(line, noNewline) && hunks > 0:
+		case strings.HasPrefix(line, "-") && oldLeft > 0:
+			oldLeft--
+		case strings.HasPrefix(line, "+") && newLeft > 0:
+			newLeft--
+		case strings.HasPrefix(line, " ") && oldLeft > 0 && newLeft > 0:
+			oldLeft--
+			newLeft--
+		default:
+			return false
+		}
+	}
+	return hunks > 0 && oldLeft == 0 && newLeft == 0
+}
+
+// hunkRanges parses "@@ -a,b +c,d @@" into a, b, c, d; a missing count is 1.
+func hunkRanges(line string) ([4]int, bool) {
+	var out [4]int
+	ranges, _, ok := strings.Cut(strings.TrimPrefix(line, hunkStart), hunkEnd)
+	oldR, newR, split := strings.Cut(ranges, " +")
+	if !ok || !split {
+		return out, false
+	}
+	for i, rg := range []string{oldR, newR} {
+		start, count, hasCount := strings.Cut(rg, ",")
+		if !hasCount {
+			count = "1"
+		}
+		a, errA := strconv.Atoi(start)
+		b, errB := strconv.Atoi(count)
+		if errA != nil || errB != nil || a < 0 || b < 0 {
+			return out, false
+		}
+		out[2*i], out[2*i+1] = a, b
+	}
+	return out, true
 }

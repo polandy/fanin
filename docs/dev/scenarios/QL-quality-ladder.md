@@ -325,3 +325,24 @@ the human ([spec](spec/quality.md)). The block is `quality`; fanin runs no check
   that does not exist is a test failure that names it; a path with `<`, `*` or `NNNN` is a placeholder. The push hook
   runs the check through `scripts/source-rules.txt` (QL-45).
 - Source: task fanin-1341. Test: `internal/scenariocheck/devreadme_test.go`. Mark: CHANGES (new).
+
+**QL-48**
+- Given: fanin's own owner-path list `.fanin/owner-paths` and the wall: the list and the agent instructions, CI and
+  checks, `internal/owner/`, `internal/pathglob/`, `internal/review/`, the gate and scope code, the forge reads of a
+  PR's diff, files, head, base, checks and required contexts on both forges, and the scheduler files that answer,
+  carry, park or accept a go.
+- Then: every file of the wall, and every file below its directories, exists and an entry of the list matches it; no
+  entry is covered by a wider one; an entry that matches no file yet is allowed. A PR on any of them is RED with cause
+  `owner` until the owner's go (QL-16).
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`. Mark: CHANGES (new).
+
+**QL-49**
+- Given: a green PR that changes a file the owner-path list matches and that is an exact entry of
+  `scope_shared_paths` (fanin's: `scripts/scenario-open.txt`, `quality/baseline.json`).
+- Then: when its patch only tightens the file (`loosen.Ratchet`), the file is no changed owner path and a PR with
+  nothing else listed stays green on both forges. A loosened line, a missing, truncated or binary patch, a pure
+  rename, a file not on the base (moved in), a new, emptied or deleted file, a non-regular file, a forge without diffs
+  and a listed file that is not an exact shared entry keep it an owner path; a diff or base read that fails is an
+  error, never a pass. The RED names only the files still matched.
+- Source: task fanin-1697. Test: `internal/gate/owner_paths_test.go`, `cmd/fanind/required_test.go`.
+  Mark: CHANGES (new).

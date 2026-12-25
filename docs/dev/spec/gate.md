@@ -581,7 +581,7 @@ answer, so the worker is nudged or the owner asked as before. A green reached af
 "a red head stays red" (GH-83): the re-run is the one fanind waited for. A check without a finish time is never
 stale, so a read that cannot tell stays red.
 
-## Owner paths (SCENARIOS QL-16)
+## Owner paths (SCENARIOS QL-16, QL-48, QL-49)
 
 `gate.owner_paths_file` names a file in the project's repo that lists the paths whose change needs the owner's go,
 whatever the diff does: one glob per line in `allowed_paths` syntax (`dir/` holds everything below it, `*` stays
@@ -600,9 +600,28 @@ Fail closed: a list missing on the base, an entry `allowed_paths` would refuse (
 or a forge without `FileReader` is the same RED with the cause as its first reason. A file list or list read that
 fails (network, auth) is an error wrapping `ErrUnreadable`, retried like any unreadable gate, never a pass.
 
-fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths): scope checks and widening, the gate and its
-verdicts, quality guards, owner-only actions and their authorisation, merge policy, hold handling, the hooks that
-deny pushes, and the config code and schema that switch any of these.
+Shared ratchet files (SCENARIOS QL-49): a matched file that is an exact entry of `projects.<p>.scope_shared_paths`
+(`Target.SharedPaths`) and that the PR only tightens is no changed owner path. The judgement is `loosen.Ratchet`
+through `scope.DropTightened`, the same as the scope check (SC-34), and it fails closed: the file stays an owner path
+when the forge offers no diff (`forge.Patches`), when the diff has no patch or more than one for it, when the file is
+or was no regular file or the diff shows no mode (a pure rename), when a hunk's lines do not match its header counts
+(a truncated patch, or a binary file with no hunks), when a hunk range starts at line 0 (a new, emptied or deleted
+file), when the file is not on the base branch (moved in), and when any line loosens. A diff or base read that fails is
+an error wrapping `ErrUnreadable`. The list file itself and every glob entry are never exempt. The RED keeps its form
+and names only the files still matched, so a PR on gate code that also tightens a shared file names only the gate
+code.
+
+fanin's own list is [`.fanin/owner-paths`](../../../.fanin/owner-paths), the whole wall of code that can give,
+carry, skip or judge a go (SCENARIOS QL-48): scope checks and widening, the gate and its verdicts, quality guards,
+owner-only actions and their authorisation (all of `internal/owner/`), merge policy, hold handling, the hooks that
+deny pushes, the config code and schema that switch any of these, the list itself with the agent instructions
+(`.fanin/`, `.claude/`, `CLAUDE.md`), CI and checks (`.github/`, `Makefile`, `scripts/`, `quality/`, `.golangci.yml`),
+path matching and the review (`internal/pathglob/`, `internal/review/`), the forge code that reads a PR's diff, files,
+head, base, checks and required contexts, and the scheduler files that answer, carry, park or accept a go. The
+present groups come first; a new group is appended at the end of the file. An entry a wider entry covers is dropped.
+`internal/gate/owner_paths_test.go` holds the wall as a list: each of its files, and every file below its
+directories, must exist and be matched, and no entry may be covered by another. An entry may name code that is not
+built yet, so an entry that matches no file is no failure.
 
 ## Timing-only fixes (SCENARIOS QL-37 to QL-40)
 
