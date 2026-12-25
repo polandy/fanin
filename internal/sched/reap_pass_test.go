@@ -152,9 +152,13 @@ func TestReaperNeverHoldsTheLoop(t *testing.T) {
 			}
 			return runtime.Result{}, nil
 		}), clock.NewManual(epoch))
-		go func() {
-			_, _ = git.Run(t.Context(), runtime.Cmd{Argv: []string{gitBin, "-C", clone, fetchCmd}})
-		}()
+		runGit := func(ctx context.Context, args ...string) {
+			argv := append([]string{gitBin, "-C", clone}, args...)
+			if _, err := git.Run(ctx, runtime.Cmd{Argv: argv}); err != nil && ctx.Err() == nil {
+				t.Errorf("git %v: %v", args, err)
+			}
+		}
+		go runGit(t.Context(), fetchCmd)
 		<-fetching
 		waiting := make(chan struct{}, 8)
 		r.wt.setBefore(func(ctx context.Context, what string) {
@@ -162,7 +166,7 @@ func TestReaperNeverHoldsTheLoop(t *testing.T) {
 				return
 			}
 			waiting <- struct{}{}
-			_, _ = git.Run(ctx, runtime.Cmd{Argv: []string{gitBin, "-C", clone, "worktree", "list"}})
+			runGit(ctx, "worktree", "list")
 		})
 		r.start()
 		r.await(waiting)

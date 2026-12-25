@@ -285,14 +285,20 @@ func (s *Scheduler) launchAfterReap(ctx context.Context, p config.Project, task 
 	s.launch(ctx, p, task, run, spec)
 }
 
-// reviewTreeFree is closed once the reaper removes no review worktree of project (SCENARIOS SW-26).
-func (s *Scheduler) reviewTreeFree(project string) <-chan struct{} {
-	if c := s.reaper.claim; c != nil && c.project == project && c.kind == model.ResourceReviewWorktree {
-		return c.done
+// reviewTreeFree answers a wait, called off the loop, until the reaper no longer removes a review worktree of project;
+// it returns the time the review may begin (SCENARIOS SW-26).
+func (s *Scheduler) reviewTreeFree(project string) func(context.Context) time.Time {
+	c := s.reaper.claim
+	if c == nil || c.project != project || c.kind != model.ResourceReviewWorktree {
+		return func(context.Context) time.Time { return s.d.Clock.Now() }
 	}
-	free := make(chan struct{})
-	close(free)
-	return free
+	return func(ctx context.Context) time.Time {
+		select {
+		case <-c.done:
+		case <-ctx.Done():
+		}
+		return s.d.Clock.Now()
+	}
 }
 
 // reviewing says whether a review of task, or of the one that replaced it, is in flight: it may be about to use the
