@@ -154,6 +154,7 @@ func blockedPick(h *harness) chan struct{} {
 
 // see SCENARIOS WD-9
 func TestLeaseExpiry(t *testing.T) {
+	parallel(t)
 	t.Run("WD-9_a_gate_read_that_never_returns_is_read_again", func(t *testing.T) {
 		r := newMergeRig(t, mergeConfig())
 		g := &stuckGates{forge: r.f, in: make(chan struct{}, 1)}
@@ -271,6 +272,7 @@ func TestLeaseExpiry(t *testing.T) {
 
 // see SCENARIOS WD-9
 func TestLeaseFaults(t *testing.T) {
+	parallel(t)
 	t.Run("WD-9_an_unwritable_lease_starts_no_pick_and_is_retried", func(t *testing.T) {
 		h := newHarness(t, testConfig())
 		h.fault("leases", "INSERT")

@@ -45,6 +45,7 @@ func (f *fakeCleaner) calls() []string {
 }
 
 func TestMergeCleanup(t *testing.T) {
+	parallel(t)
 	cleaned := func(c *fakeCleaner) func() bool { return func() bool { return len(c.calls()) > 0 } }
 
 	t.Run("MG-7_a_merge_cleans_up_after_its_pane_is_closed", func(t *testing.T) {

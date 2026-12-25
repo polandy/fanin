@@ -106,6 +106,7 @@ func (h *harness) askedNotResumed(want int, why string) {
 }
 
 func TestStallAutoResume(t *testing.T) {
+	parallel(t)
 	t.Run("AW-60_a_stall_with_an_intact_worktree_is_resumed_once_by_fanind", func(t *testing.T) {
 		h, trees := stallHarness(t, testConfig())
 		h.start()

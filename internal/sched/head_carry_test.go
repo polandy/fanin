@@ -117,6 +117,7 @@ func (r *mergeRig) wantNoQuestion() {
 
 // see SCENARIOS GH-105
 func TestCarriedHead(t *testing.T) {
+	parallel(t)
 	t.Run("GH-105_a_head_the_previous_run_pushed_is_gated_after_a_widening_and_the_fresh_run_works_on", func(t *testing.T) {
 		r, run := carriedRig(t, plainFiles, false, headSecond, nil)
 		r.f.answer(headed(pendingPR(), headSecond))
@@ -318,6 +319,7 @@ func TestCarriedHead(t *testing.T) {
 
 // see SCENARIOS GH-39, GH-104
 func TestHeadTurnAlwaysStarts(t *testing.T) {
+	parallel(t)
 	t.Run("GH-104_a_pushed_head_whose_scope_is_widened_starts_its_gate_once", func(t *testing.T) {
 		cfg := widenConfig()
 		cfg.Projects[0].Gate = gateConfig().Projects[0].Gate
@@ -409,6 +411,7 @@ func TestHeadTurnAlwaysStarts(t *testing.T) {
 
 // see SCENARIOS WD-37
 func TestReportedRunWithAWorkingAgent(t *testing.T) {
+	parallel(t)
 	setup := func(t *testing.T) (*mergeRig, model.Run) {
 		cfg := guardConfig()
 		cfg.Projects[0].Budgets.State = testStateBudgets

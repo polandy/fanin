@@ -25,15 +25,15 @@ func (s *Scheduler) postWithin(ctx context.Context, expire <-chan time.Time, fn 
 	s.background.Add(1)
 	select {
 	case s.done <- func(ctx context.Context) {
-		defer s.background.Add(-1)
+		defer s.endBackground()
 		fn(ctx)
 	}:
 		return postTaken
 	case <-ctx.Done():
-		s.background.Add(-1)
+		s.endBackground()
 		return postCancelled
 	case <-expire:
-		s.background.Add(-1)
+		s.endBackground()
 		return postExpired
 	}
 }
@@ -42,7 +42,15 @@ func (s *Scheduler) postWithin(ctx context.Context, expire <-chan time.Time, fn 
 func (s *Scheduler) goCounted(ctx context.Context, log *slog.Logger, fn func(context.Context)) {
 	s.background.Add(1)
 	safego.Go(ctx, log, func(ctx context.Context) {
-		defer s.background.Add(-1)
+		defer s.endBackground()
 		fn(ctx)
 	})
+}
+
+// endBackground takes one goroutine or post off background, then tells backgroundEnded.
+func (s *Scheduler) endBackground() {
+	s.background.Add(-1)
+	if s.backgroundEnded != nil {
+		s.backgroundEnded()
+	}
 }

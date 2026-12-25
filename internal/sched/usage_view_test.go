@@ -11,6 +11,7 @@ import (
 // TestUsageReadingsSF58: see SCENARIOS SF-58. The scheduler's last usage reading of each kind is readable off the
 // loop for the stats cost answer: the windows of a good reading, unknown without windows after a failed one.
 func TestUsageReadingsSF58(t *testing.T) {
+	parallel(t)
 	t.Run("SF-58_last_reading_per_kind", func(t *testing.T) {
 		h, u := usageHarness(t, usageConfig())
 		now := h.clk.Now()

@@ -10,6 +10,7 @@ import (
 
 // see SCENARIOS QD-8
 func TestQuotaPlanWarningFault(t *testing.T) {
+	parallel(t)
 	t.Run("QD-8_an_unwritable_warning_fails_the_step_and_the_retry_records_it", func(t *testing.T) {
 		cfg := usageConfig()
 		k := cfg.WorkerKinds[kindCC]

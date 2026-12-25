@@ -53,6 +53,7 @@ func cancelF1(ctx context.Context, h *harness) error {
 
 // see SCENARIOS CH-90, OA-55
 func TestMoveBeforeAFreeDecidesTheStart(t *testing.T) {
+	parallel(t)
 	const holdID = "h-order"
 	cases := []moveThenFree{
 		{"CH-90_a_full_lane", func(t *testing.T) *harness {
@@ -169,6 +170,7 @@ func TestPickInOrderFailsClosed(t *testing.T) {
 
 // see SCENARIOS CH-90, FP-20
 func TestPausedLanePickFailsClosed(t *testing.T) {
+	parallel(t)
 	for name, breakRead := range map[string]func(h *harness, host *fakeAdmissionHost){
 		"the_lane_tasks": func(h *harness, host *fakeAdmissionHost) {
 			host.viewErr = errUnitStore
