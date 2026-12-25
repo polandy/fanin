@@ -42,7 +42,7 @@ match, is the owner's. Today the list has no such line. (Not built: S2.)
 
 ## Before the run
 
-`Precheck` answers "unsure" without asking a model (QL-53) in each of these cases.
+`Precheck` answers "unsure" without asking a model (QL-54) in each of these cases.
 
 - **Not a plain edit.** A guarded file has no hunks, changes its mode, is or was a symlink, submodule or anything else
   that is no regular file, or is renamed. The caller names the mode and the path before and after; a fact it leaves
@@ -116,12 +116,12 @@ Exactly one fenced block `fanin-guard` with this JSON, one entry per guarded fil
 ```
 
 - The block ends the answer and is its only code fence; text may stand before it.
-- Unreadable (QL-52): no block, two blocks, an open block, text after the block, any other run of three backticks or
+- Unreadable (QL-53): no block, two blocks, an open block, text after the block, any other run of three backticks or
   tildes in the answer (in a `why` too), a block that is not that JSON alone, an unknown key, a key in
   another case or twice in one object, a wrong nonce or head, a guarded file missing, a file listed twice or not
   guarded, an empty `why` or `summary`, any other value of `loosens`. An unreadable answer and a timeout are errors,
   never a verdict.
-- The code derives the verdict (QL-51): every file `no` is `clear`, one `yes` is `loosens`, anything else is `unsure`.
+- The code derives the verdict (QL-52): every file `no` is `clear`, one `yes` is `loosens`, anything else is `unsure`.
 - `why` and `summary` are shown as plain text: white space becomes a space, control characters and characters that show
   nothing go, then at most 300 characters stay.
 - After an unreadable answer the caller asks once more and then stores `failed`, which is the owner's. (Not built: S4.)

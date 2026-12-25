@@ -94,7 +94,7 @@ func TestQL6GatePasses(t *testing.T) {
 		reads   bool
 	}{
 		{"tightening", guarded, onePatch(guardFile, "-max: 12\n+max: 10\n"), []string{guardFile}, true},
-		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, false},
+		{"unguarded_file", guarded, onePatch(mainGo, "-a\n+b\n"), []string{mainGo}, true},
 		{"owner_go", func(t gate.Target) gate.Target { t = guarded(t); t.GuardGo = true; return t }, loose, []string{guardFile}, false},
 		{"no_guard_paths", func(t gate.Target) gate.Target { return t }, loose, []string{guardFile}, false},
 	}

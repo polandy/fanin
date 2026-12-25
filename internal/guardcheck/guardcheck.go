@@ -1,5 +1,5 @@
 // Package guardcheck asks a fresh headless agent one question about a PR's guarded files: does the change loosen
-// anything (SCENARIOS QL-51 to QL-53). It trusts neither the diff nor the answer: whatever is unclear is not clear.
+// anything (SCENARIOS QL-52 to QL-54). It trusts neither the diff nor the answer: whatever is unclear is not clear.
 package guardcheck
 
 import (

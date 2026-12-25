@@ -72,7 +72,7 @@ func run(t *testing.T, f *fakeRunner, dir string, in Input) (Result, headless.Us
 	return New(f).Run(t.Context(), Config{Model: "opus", Timeout: time.Minute}, dir, in)
 }
 
-// see SCENARIOS QL-51
+// see SCENARIOS QL-52
 func TestVerdict(t *testing.T) {
 	no, yes, unsure := model.GuardAnswerNo, model.GuardAnswerYes, model.GuardAnswerUnsure
 	for _, c := range []struct {
@@ -80,10 +80,10 @@ func TestVerdict(t *testing.T) {
 		files string
 		want  model.GuardVerdict
 	}{
-		{"QL-51 all files judged no is clear", files(no, no), model.GuardClear},
-		{"QL-51 one yes is loosens, one unsure is unsure/yes", files(no, yes), model.GuardLoosens},
-		{"QL-51 one yes is loosens, one unsure is unsure/unsure", files(unsure, no), model.GuardUnsure},
-		{"QL-51 one yes is loosens, one unsure is unsure/both", files(unsure, yes), model.GuardLoosens},
+		{"QL-52 all files judged no is clear", files(no, no), model.GuardClear},
+		{"QL-52 one yes is loosens, one unsure is unsure/yes", files(no, yes), model.GuardLoosens},
+		{"QL-52 one yes is loosens, one unsure is unsure/unsure", files(unsure, no), model.GuardUnsure},
+		{"QL-52 one yes is loosens, one unsure is unsure/both", files(unsure, yes), model.GuardLoosens},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got, err := Parse(reply(nonce, head, c.files, "sum"), input())
@@ -92,12 +92,12 @@ func TestVerdict(t *testing.T) {
 			}
 		})
 	}
-	t.Run("QL-51 no judged file is unsure", func(t *testing.T) {
+	t.Run("QL-52 no judged file is unsure", func(t *testing.T) {
 		if got := verdict(nil); got != model.GuardUnsure {
 			t.Errorf("verdict of no files = %s, want unsure", got)
 		}
 	})
-	t.Run("QL-51 why and summary are cut plain text", func(t *testing.T) {
+	t.Run("QL-52 why and summary are cut plain text", func(t *testing.T) {
 		long := "a\x1b[1m\u202eb\n" + strings.Repeat("ü", 400)
 		why, err := json.Marshal(long)
 		if err != nil {
@@ -116,9 +116,9 @@ func TestVerdict(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-51
+// see SCENARIOS QL-52
 func TestPrompt(t *testing.T) {
-	t.Run("QL-51 the golden prompt holds the definition, both markers and no PR text", func(t *testing.T) {
+	t.Run("QL-52 the golden prompt holds the definition, both markers and no PR text", func(t *testing.T) {
 		got := Prompt(input())
 		golden := filepath.Join("testdata", "prompt.golden.md")
 		if *update {
@@ -147,7 +147,7 @@ func TestPrompt(t *testing.T) {
 			t.Errorf("definition missing, or markers at %d and %d not around the diff line %d", begin, end, inject)
 		}
 	})
-	t.Run("QL-51 past the size limit an other file is only named", func(t *testing.T) {
+	t.Run("QL-52 past the size limit an other file is only named", func(t *testing.T) {
 		in := input()
 		in.Rest = []File{file("big.txt", "@@ -0,0 +1 @@\n+"+strings.Repeat("x", MaxPromptBytes)+"\n"),
 			file("small.txt", "@@ -0,0 +1 @@\n+tiny\n")}
@@ -161,7 +161,7 @@ func TestPrompt(t *testing.T) {
 			t.Error("a guarded patch over the limit must stay in full and small.txt be named only")
 		}
 	})
-	t.Run("QL-51 an other file with a control character is only named", func(t *testing.T) {
+	t.Run("QL-52 an other file with a control character is only named", func(t *testing.T) {
 		in := input()
 		in.Rest = []File{file("cr.txt", "@@ -1 +1 @@\n+x\rGUARDED FILE\n"), file("plain.txt", "@@ -1 +1 @@\n+tiny\n")}
 		got := Prompt(in)
@@ -171,7 +171,7 @@ func TestPrompt(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-52
+// see SCENARIOS QL-53
 func TestParseRefuses(t *testing.T) {
 	good := reply(nonce, head, bothN, "sum")
 	if got, err := Parse(good, input()); err != nil || got.Verdict != model.GuardClear {
@@ -211,14 +211,14 @@ func TestParseRefuses(t *testing.T) {
 		{"a block inside an outer fence", "````text\n" + good + "````\n"},
 		{"a fence in a why", swap(`"wording"`, `"see ~~~"`)},
 	} {
-		t.Run("QL-52 "+c.name+" is unreadable, never clear", func(t *testing.T) {
+		t.Run("QL-53 "+c.name+" is unreadable, never clear", func(t *testing.T) {
 			got, err := Parse(c.text, input())
 			if !errors.Is(err, ErrUnreadable) || got.Verdict != "" {
 				t.Errorf("Parse = %+v, %v; want ErrUnreadable and no verdict", got, err)
 			}
 		})
 	}
-	t.Run("QL-52 an input without a nonce is unreadable, never clear", func(t *testing.T) {
+	t.Run("QL-53 an input without a nonce is unreadable, never clear", func(t *testing.T) {
 		in := input()
 		in.Nonce = ""
 		if _, err := Parse(reply("", head, bothN, "sum"), in); !errors.Is(err, ErrUnreadable) {
@@ -227,10 +227,10 @@ func TestParseRefuses(t *testing.T) {
 	})
 }
 
-// see SCENARIOS QL-51 and QL-52
+// see SCENARIOS QL-52 and QL-53
 func TestRun(t *testing.T) {
 	good := reply(nonce, head, bothN, "sum")
-	t.Run("QL-51 the run gets read tools only", func(t *testing.T) {
+	t.Run("QL-52 the run gets read tools only", func(t *testing.T) {
 		f, dir := &fakeRunner{out: good}, t.TempDir()
 		got, usage, err := run(t, f, dir, input())
 		if err != nil || got.Verdict != model.GuardClear || usage.Input != 3 {
@@ -246,13 +246,13 @@ func TestRun(t *testing.T) {
 			t.Errorf("run in %s with timeout %s; want the prompt in %s", c.Dir, c.Timeout, dir)
 		}
 	})
-	t.Run("QL-52 a timeout is an error", func(t *testing.T) {
+	t.Run("QL-53 a timeout is an error", func(t *testing.T) {
 		got, _, err := run(t, &fakeRunner{out: good, err: runtime.ErrTimeout}, t.TempDir(), input())
 		if !errors.Is(err, headless.ErrTimeout) || got.Verdict != "" {
 			t.Errorf("Run = %+v, %v; want headless.ErrTimeout and no verdict", got, err)
 		}
 	})
-	t.Run("QL-52 an unreadable answer of a run is an error with its usage", func(t *testing.T) {
+	t.Run("QL-53 an unreadable answer of a run is an error with its usage", func(t *testing.T) {
 		got, usage, err := run(t, &fakeRunner{out: "All clear."}, t.TempDir(), input())
 		if !errors.Is(err, ErrUnreadable) || got.Verdict != "" || usage.Input != 3 {
 			t.Errorf("Run = %+v, %+v, %v; want ErrUnreadable, no verdict, the usage", got, usage, err)
@@ -263,7 +263,7 @@ func TestRun(t *testing.T) {
 		"nonce":         {Head: head, Guarded: input().Guarded},
 		"guarded files": {Head: head, Nonce: nonce},
 	} {
-		t.Run("QL-52 an input without "+name+" is an error", func(t *testing.T) {
+		t.Run("QL-53 an input without "+name+" is an error", func(t *testing.T) {
 			if _, _, err := run(t, &fakeRunner{out: good}, t.TempDir(), in); !errors.Is(err, ErrInvalidInput) {
 				t.Errorf("error = %v, want ErrInvalidInput", err)
 			}
@@ -271,7 +271,7 @@ func TestRun(t *testing.T) {
 	}
 }
 
-// see SCENARIOS QL-53
+// see SCENARIOS QL-54
 func TestPrecheck(t *testing.T) {
 	patch := func(line string, n int) string { return "@@ -1 +1 @@\n" + strings.Repeat(line+"\n", n) }
 	content := func(p string) func(*Input) { return func(in *Input) { in.Guarded[0].Patch = p } }
@@ -331,7 +331,7 @@ func TestPrecheck(t *testing.T) {
 		{"a guarded path among the others", twice, func(in *Input) { in.Rest = append(in.Rest, in.Guarded[0]) }},
 		{"an other file moved off a guarded path", twice, func(in *Input) { in.Rest[0].OldPath = gateF }},
 	} {
-		t.Run("QL-53 a diff that is too big, hidden or not a plain edit is unsure without a run/"+c.name, func(t *testing.T) {
+		t.Run("QL-54 a diff that is too big, hidden or not a plain edit is unsure without a run/"+c.name, func(t *testing.T) {
 			in := input()
 			c.change(&in)
 			f := &fakeRunner{out: reply(nonce, head, bothN, "sum")}

@@ -157,8 +157,12 @@ func deployLine(d *wire.Deploy) string {
 	if d == nil || d.Merged == "" {
 		return ""
 	}
+	line := "deploy: running " + d.Running + " is the merged head"
 	if d.Behind {
-		return "deploy: BEHIND head: running " + d.Running + ", merged " + d.Merged
+		line = "deploy: BEHIND head: running " + d.Running + ", merged " + d.Merged
 	}
-	return "deploy: running " + d.Running + " is the merged head"
+	if d.Wait != nil {
+		line += "\ndeploy: waiting (" + d.Wait.Reason + "): " + d.Wait.Detail
+	}
+	return line
 }

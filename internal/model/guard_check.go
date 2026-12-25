@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// GuardVerdict is the result of the second guard check on one head (SCENARIOS QL-51 to QL-53).
+// GuardVerdict is the result of the second guard check on one head (SCENARIOS QL-52 to QL-54).
 type GuardVerdict string
 
 // The verdicts of a guard check; only GuardClear ever spares the owner's go.
