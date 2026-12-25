@@ -103,6 +103,7 @@ func (e *env) assertLimit(t *testing.T, fn *fakeNotifier, qid string, l Limits, 
 	}
 }
 
+// see SCENARIOS AU-8
 func TestAU8AnswersPerTask(t *testing.T) {
 	e := newEnv(t)
 	fn := e.noted()
@@ -112,6 +113,7 @@ func TestAU8AnswersPerTask(t *testing.T) {
 		"fanin answered this task 4 times; the next one is yours")
 }
 
+// see SCENARIOS AU-9
 func TestAU9ResumesPerTask(t *testing.T) {
 	e := newEnv(t)
 	fn := e.noted()
@@ -124,6 +126,7 @@ func TestAU9ResumesPerTask(t *testing.T) {
 	}
 }
 
+// see SCENARIOS AU-9
 func TestAU9ARetryGateStartsNoRun(t *testing.T) {
 	e := newEnv(t)
 	e.earlier(t, model.EventAutoResumed, nil, 2)
@@ -134,6 +137,7 @@ func TestAU9ARetryGateStartsNoRun(t *testing.T) {
 	}
 }
 
+// see SCENARIOS AU-10
 func TestAU10SameCause(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -181,6 +185,7 @@ func TestAU10SameCause(t *testing.T) {
 	})
 }
 
+// see SCENARIOS AU-8
 func TestAU8PerClassLimits(t *testing.T) {
 	paused := func(cause model.StopCause) func(*testing.T, *env) string {
 		return func(t *testing.T, e *env) string {
@@ -239,6 +244,7 @@ func TestAU8PerClassLimits(t *testing.T) {
 	})
 }
 
+// see SCENARIOS AU-7
 func TestAU7CountsSurviveRestart(t *testing.T) {
 	e := newEnv(t)
 	fn := e.noted()
@@ -253,6 +259,7 @@ func TestAU7CountsSurviveRestart(t *testing.T) {
 	e.assertLimit(t, fn, qid, BuiltinAutonomy().Limits, model.LimitResumesPerTask, "the next one is yours")
 }
 
+// see SCENARIOS AU-7
 func TestAU7UnreadableEvents(t *testing.T) {
 	for _, typ := range []model.EventType{model.EventAutoAnswered, model.EventAutoResumed, model.EventAutoRefused} {
 		t.Run(string(typ), func(t *testing.T) {

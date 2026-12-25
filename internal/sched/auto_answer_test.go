@@ -266,11 +266,8 @@ func (h *harness) restarted() {
 	h.start()
 }
 
-func TestAutoAnswerLimitAfterRestart(t *testing.T) {
+func TestAutoAnswerCountsAfterRestartAU7(t *testing.T) {
 	parallel(t)
-	t.Run("OA-25_a_restart_records_no_second_refusal", func(t *testing.T) {
-		testNoSecondRefusal(t)
-	})
 	t.Run("AU-7_a_new_service_and_scheduler_count_the_same", func(t *testing.T) {
 		h := autoHarness(t, true)
 		h.atTheAnswerLimit("a1")
@@ -284,7 +281,8 @@ func TestAutoAnswerLimitAfterRestart(t *testing.T) {
 	})
 }
 
-func testNoSecondRefusal(t *testing.T) {
+func TestOA25_a_restart_records_no_second_refusal(t *testing.T) {
+	parallel(t)
 	h := autoHarness(t, true)
 	h.atTheAnswerLimit("a1")
 	h.advance(autoGrace)
