@@ -87,6 +87,7 @@ func (s *Scheduler) redVerdict(ctx context.Context, p config.Project, run model.
 		return err
 	}
 	v.State, v.Summary, v.At, v.Reason = model.VerdictRed, res.String(), s.d.Clock.Now(), reason
+	v.BaseConflict = res.Cause == gate.CauseConflict
 	detail, attrs, err := v.Record()
 	if err != nil {
 		return fmt.Errorf("sched: %w", err)

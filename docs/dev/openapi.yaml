@@ -4385,6 +4385,21 @@ components:
           description: 'Pending are the merged tasks no deploy has built yet (SCENARIOS DP-16).'
           items:
             $ref: '#/components/schemas/PendingTask'
+        wait:
+          $ref: '#/components/schemas/DeployWait'
+    DeployWait:
+      type: object
+      description: >-
+        DeployWait is a deploy_waiting event: the reason (merge, interval, ...), its detail and when it was recorded.
+      required: [reason, at]
+      properties:
+        reason:
+          type: string
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
     DeployMain:
       type: object
       description: >-

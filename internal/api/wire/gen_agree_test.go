@@ -79,6 +79,7 @@ func TestWireMatchesGenerated(t *testing.T) {
 		{"Decision", wire.Decision{}, gen.Decision{}},
 		{"Decisions", wire.Decisions{}, gen.Decisions{}},
 		{"Deploy", wire.Deploy{}, gen.Deploy{}},
+		{"DeployWait", wire.DeployWait{}, gen.DeployWait{}},
 		{"Drain", wire.Drain{}, gen.Drain{}},
 		{"Error", wire.Error{}, gen.Error{}},
 		{"ErrorBody", wire.ErrorBody{}, gen.ErrorBody{}},
