@@ -378,7 +378,7 @@ func TestDP33DeployIntervalWaitLine(t *testing.T) {
 	st, _, url := startDaemonIn(t, dir)
 	detail := "the last deploy was at 10:00; next not before 12:00"
 	err := st.Transition(context.Background(), func(ctx context.Context, tx *store.Tx) error {
-		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDeployWaiting, Project: "fanin", Detail: detail,
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventDeployWaiting, Project: projAlpha, Detail: detail,
 			Attrs: model.Attrs{model.AttrReason: string(model.WaitInterval)}})
 		return err
 	})
