@@ -72,7 +72,7 @@ func (r *Reviewer) exemption(ctx context.Context, dir, base, head string) (verdi
 
 // trailers reads the Test-First trailers of the first-parent non-merge commits of head above the base, oldest first.
 func (r *Reviewer) trailers(ctx context.Context, dir, base, head string) ([]trailer, error) {
-	out, err := r.gitOut(ctx, dir, "log", "--reverse", "--first-parent", "--no-merges", "--format="+commitMark+"%H%n%B",
+	out, err := r.gitOut(ctx, dir, "log", "-z", "--reverse", "--first-parent", "--no-merges", "--format=%H%n%B",
 		remote+"/"+base+".."+head)
 	if err != nil {
 		return nil, fmt.Errorf("review: the commit messages of %s for the Test-First trailer: %w", short(head), err)
@@ -173,10 +173,10 @@ func refused(t trailer) string {
 	return fmt.Sprintf("reason %q is not accepted; use %s, or commit the failing test first", t.reason, reasonPureMove)
 }
 
-// parseTrailers reads `git log --format=%x1e%H%n%B` output: every Test-First line, oldest commit first.
+// parseTrailers reads `git log -z --format=%H%n%B` output (a message holds no NUL): every Test-First line, oldest commit first.
 func parseTrailers(out string) []trailer {
 	var ts []trailer
-	for _, chunk := range strings.Split(out, commitMark) {
+	for _, chunk := range strings.Split(out, "\x00") {
 		sha, body, _ := strings.Cut(chunk, "\n")
 		for _, l := range strings.Split(body, "\n") {
 			if rest, ok := strings.CutPrefix(strings.TrimRight(l, " \t\r"), trailerKey); ok {
