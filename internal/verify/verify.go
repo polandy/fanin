@@ -177,6 +177,13 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if len(steps) == 0 {
 		return faninmcp.VerifyResult{}, notConfigured(p.Name)
 	}
+	return s.steps(ctx, id, token, r, p, tree, log)
+}
+
+// steps runs the steps of p in order and books their outcomes on a clean head.
+func (s *Service) steps(ctx context.Context, id model.RunID, token string, r runtime.Runner, p config.Project,
+	tree string, log *slog.Logger) (faninmcp.VerifyResult, error) {
+	steps := tierOf(p)
 	st, err := s.state(ctx, r, p, tree)
 	if err != nil && s.d.Book != nil {
 		return faninmcp.VerifyResult{}, err
@@ -185,13 +192,9 @@ func (s *Service) checks(ctx context.Context, id model.RunID, token string, r ru
 	if s.d.Book != nil && st.clean {
 		head = st.head
 	}
-	env := []string{hook.EnvProject + "=" + p.Name}
-	if s.d.Temp != nil {
-		dir, err := s.d.Temp(ctx, p.Host, id)
-		if err != nil {
-			return faninmcp.VerifyResult{}, fmt.Errorf("verify: project %q: %w", p.Name, err)
-		}
-		env = append(env, runtime.TempEnv(dir)...)
+	env, err := s.env(ctx, p, id)
+	if err != nil {
+		return faninmcp.VerifyResult{}, err
 	}
 	c := &tier{r: r, p: p, tree: tree, env: env, owner: string(id), st: st}
 	skip := s.reusedAtStart(c, steps)
@@ -292,6 +295,19 @@ func (s *Service) detached(ctx context.Context) (context.Context, context.Cancel
 		})
 	}
 	return run, cancel
+}
+
+// env is what every step of run id gets on top of the runner's environment.
+func (s *Service) env(ctx context.Context, p config.Project, id model.RunID) ([]string, error) {
+	env := []string{hook.EnvProject + "=" + p.Name}
+	if s.d.Temp == nil {
+		return env, nil
+	}
+	dir, err := s.d.Temp(ctx, p.Host, id)
+	if err != nil {
+		return nil, fmt.Errorf("verify: project %q: %w", p.Name, err)
+	}
+	return append(env, runtime.TempEnv(dir)...), nil
 }
 
 // excerpt is the end of stdout then stderr, capped by faninmcp.VerifyLogLines and faninmcp.VerifyLogBytes.
