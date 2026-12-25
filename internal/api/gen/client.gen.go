@@ -679,7 +679,12 @@ type CIHoldRequest struct {
 
 // CancelRequest CancelRequest is the optional body of POST /api/v1/tasks/{id}/cancel; an empty reason is the default one. A non-empty Replacement takes over the waits on the canceled task; Cascade cancels the tasks that wait on it too and excludes a replacement (SCENARIOS OA-22).
 type CancelRequest struct {
-	Cascade     *bool   `json:"cascade,omitempty"`
+	// ApprovesNow The asker approves in the same step. It grants nothing.
+	ApprovesNow *bool `json:"approves_now,omitempty"`
+	Cascade     *bool `json:"cascade,omitempty"`
+
+	// Origin Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+	Origin      *string `json:"origin,omitempty"`
 	Reason      *string `json:"reason,omitempty"`
 	Replacement *string `json:"replacement,omitempty"`
 }
@@ -708,7 +713,10 @@ type Confirmation struct {
 	Action string `json:"action"`
 
 	// Cascade The cancel also cancels the tasks that wait on the task.
-	Cascade   *bool     `json:"cascade,omitempty"`
+	Cascade *bool `json:"cascade,omitempty"`
+
+	// Created Set on the answer of go and cancel only; false when an identical pending request was returned (SCENARIOS UT-3).
+	Created   *bool     `json:"created,omitempty"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Id        string    `json:"id"`
 
@@ -1165,6 +1173,15 @@ type GateVerdict struct {
 	// State State is green, pending, red or VerdictUnparsed.
 	State   string `json:"state"`
 	Summary string `json:"summary"`
+}
+
+// GoRequest GoRequest is the optional body of POST /api/v1/tasks/{id}/go (SCENARIOS UT-3). Unknown keys are ignored.
+type GoRequest struct {
+	// ApprovesNow The asker approves in the same step. It grants nothing.
+	ApprovesNow *bool `json:"approves_now,omitempty"`
+
+	// Origin Where the request came from, web, cli, mcp or api; missing means api. It grants nothing.
+	Origin *string `json:"origin,omitempty"`
 }
 
 // Health Health is the answer of GET /api/v1/health.
@@ -3540,6 +3557,9 @@ type PostTasksIdDropJSONRequestBody = ReasonRequest
 // PostTasksIdExpediteJSONRequestBody defines body for PostTasksIdExpedite for application/json ContentType.
 type PostTasksIdExpediteJSONRequestBody = ReasonRequest
 
+// PostTasksIdGoJSONRequestBody defines body for PostTasksIdGo for application/json ContentType.
+type PostTasksIdGoJSONRequestBody = GoRequest
+
 // PostTasksIdLaneJSONRequestBody defines body for PostTasksIdLane for application/json ContentType.
 type PostTasksIdLaneJSONRequestBody = LaneRequest
 
@@ -4485,12 +4505,23 @@ type ClientInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
 	GetTasksIdFilesName(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostTasksIdGoWithBody Ask to release a gating task to merge
+	//
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
+	PostTasksIdGoWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// PostTasksIdGo Ask to release a gating task to merge
 	//
 	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
+	// Takes a body of the `application/json` content type.
+	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
-	PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	PostTasksIdGo(ctx context.Context, id string, body PostTasksIdGoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostTasksIdLaneWithBody Set the lane of a queued task in a serial_parallel lanes project
 	//
@@ -6643,13 +6674,34 @@ func (c *Client) GetTasksIdFilesName(ctx context.Context, id string, name string
 	return c.Client.Do(req)
 }
 
+// PostTasksIdGoWithBody Ask to release a gating task to merge
+//
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
+func (c *Client) PostTasksIdGoWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdGoRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // PostTasksIdGo Ask to release a gating task to merge
 //
 // Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
+// Takes a body of the `application/json` content type.
+//
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
-func (c *Client) PostTasksIdGo(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewPostTasksIdGoRequest(c.Server, id)
+func (c *Client) PostTasksIdGo(ctx context.Context, id string, body PostTasksIdGoJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostTasksIdGoRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -11455,8 +11507,19 @@ func NewGetTasksIdFilesNameRequest(server string, id string, name string) (*http
 	return req, nil
 }
 
-// NewPostTasksIdGoRequest constructs an http.Request for the PostTasksIdGo method
-func NewPostTasksIdGoRequest(server string, id string) (*http.Request, error) {
+// NewPostTasksIdGoRequest calls the generic PostTasksIdGo builder with application/json body
+func NewPostTasksIdGoRequest(server string, id string, body PostTasksIdGoJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostTasksIdGoRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPostTasksIdGoRequestWithBody constructs an http.Request for the PostTasksIdGo method, with any body, and a specified content type
+func NewPostTasksIdGoRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -11481,10 +11544,12 @@ func NewPostTasksIdGoRequest(server string, id string) (*http.Request, error) {
 		return nil, err
 	}
 
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -13231,14 +13296,23 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/v1/tasks/{id}/files/{name} (the `GetTasksIdFilesName` operationId).
 	GetTasksIdFilesNameWithResponse(ctx context.Context, id string, name string, reqEditors ...RequestEditorFn) (*GetTasksIdFilesNameResponse, error)
 
+	// PostTasksIdGoWithBodyWithResponse Ask to release a gating task to merge
+	//
+	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
+	PostTasksIdGoWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error)
+
 	// PostTasksIdGoWithResponse Ask to release a gating task to merge
 	//
 	// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 	//
-	// Returns a wrapper object for the known response body format(s).
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
-	PostTasksIdGoWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error)
+	PostTasksIdGoWithResponse(ctx context.Context, id string, body PostTasksIdGoJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error)
 
 	// PostTasksIdLaneWithBodyWithResponse Set the lane of a queued task in a serial_parallel lanes project
 	//
@@ -18540,6 +18614,8 @@ type PostTasksIdGoResponse struct {
 	HTTPResponse *http.Response
 	// JSON202 the response for an HTTP 202 `application/json` response
 	JSON202 *Confirmation
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error400
 	// JSON404 the response for an HTTP 404 `application/json` response
 	JSON404 *Error404
 	// JSON409 the response for an HTTP 409 `application/json` response
@@ -18553,6 +18629,11 @@ type PostTasksIdGoResponse struct {
 // GetJSON202 returns the response for an HTTP 202 `application/json` response
 func (r PostTasksIdGoResponse) GetJSON202() *Confirmation {
 	return r.JSON202
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostTasksIdGoResponse) GetJSON400() *Error400 {
+	return r.JSON400
 }
 
 // GetJSON404 returns the response for an HTTP 404 `application/json` response
@@ -21405,15 +21486,30 @@ func (c *ClientWithResponses) GetTasksIdFilesNameWithResponse(ctx context.Contex
 	return ParseGetTasksIdFilesNameResponse(rsp)
 }
 
+// PostTasksIdGoWithBodyWithResponse Ask to release a gating task to merge
+//
+// Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
+func (c *ClientWithResponses) PostTasksIdGoWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error) {
+	rsp, err := c.PostTasksIdGoWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostTasksIdGoResponse(rsp)
+}
+
 // PostTasksIdGoWithResponse Ask to release a gating task to merge
 //
 // Validates the go as before (409 when the task is not in gating) and stores a pending confirmation; the task changes only when the confirm token approves it (SCENARIOS OA-68). 500 when owner_confirm_token_env is unset (OA-73).
 //
-// Returns a wrapper object for the known response body format(s).
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /api/v1/tasks/{id}/go (the `PostTasksIdGo` operationId).
-func (c *ClientWithResponses) PostTasksIdGoWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error) {
-	rsp, err := c.PostTasksIdGo(ctx, id, reqEditors...)
+func (c *ClientWithResponses) PostTasksIdGoWithResponse(ctx context.Context, id string, body PostTasksIdGoJSONRequestBody, reqEditors ...RequestEditorFn) (*PostTasksIdGoResponse, error) {
+	rsp, err := c.PostTasksIdGo(ctx, id, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -25670,6 +25766,13 @@ func ParsePostTasksIdGoResponse(rsp *http.Response) (*PostTasksIdGoResponse, err
 			return nil, err
 		}
 		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error400
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Error404
