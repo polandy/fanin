@@ -96,7 +96,7 @@ func newSnapshot(s *Server, seq int64) wire.Snapshot {
 		Locks: []wire.Lock{}, Latest: []wire.Event{}, Board: []wire.BoardProject{}, Hosts: []wire.Host{},
 		MergedToday: []wire.MergedTask{}, Tokens: []wire.TokenTotal{}, ProjectInfo: []wire.ProjectInfo{}, LastSeq: seq,
 		Leases: []wire.Lease{}, Milestones: []wire.Milestone{},
-		Drain:  wire.Drain{Draining: s.cfg.Drain.On(), Verifying: s.cfg.Drain.Verifying()},
+		Drain:  drainSection(s.cfg.Drain),
 		Stream: streamInfo(),
 	}
 	snap.ForgeLimits = []wire.ForgeLimit{}

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,13 +20,19 @@ import (
 // tasksPath is the route that adds a task.
 const tasksPath = "/api/v1/tasks"
 
-// blockingVerifier signals in as a run starts and answers once release closes.
+// blockingVerifier counts each run in ds as verify.Service does, signals in and answers once release closes.
 type blockingVerifier struct {
+	ds      *drain.State
 	in      chan struct{}
 	release chan struct{}
 }
 
-func (v *blockingVerifier) Run(context.Context, model.RunID, string) (faninmcp.VerifyResult, error) {
+func (v *blockingVerifier) Run(_ context.Context, id model.RunID, _ string) (faninmcp.VerifyResult, error) {
+	end, err := v.ds.BeginVerify(string(id))
+	if err != nil {
+		return faninmcp.VerifyResult{}, fmt.Errorf("verify: %w", err)
+	}
+	defer end()
 	v.in <- struct{}{}
 	<-v.release
 	return faninmcp.VerifyResult{Outcome: faninmcp.OutcomePass}, nil
@@ -127,7 +134,7 @@ func TestDrainRoute(t *testing.T) {
 
 	t.Run("RP-20_a_verify_run_in_flight_is_listed_and_a_new_one_refused_in_drain", func(t *testing.T) {
 		ds := drain.New()
-		v := &blockingVerifier{in: make(chan struct{}, 1), release: make(chan struct{})}
+		v := &blockingVerifier{ds: ds, in: make(chan struct{}, 1), release: make(chan struct{})}
 		srv := newDrainServer(t, ds, v)
 		c, err := faninmcp.NewClient(srv.URL, "r2", runToken, nil)
 		if err != nil {
@@ -142,7 +149,9 @@ func TestDrainRoute(t *testing.T) {
 		if got := snapshotOf(t, srv).Drain.Verifying; len(got) != 1 || got[0] != "r2" {
 			t.Errorf("verifying = %v, want [r2]", got)
 		}
-		ds.Start()
+		if code := ownerCall(t, srv, http.MethodPost, "/api/v1/drain", "", nil); code != http.StatusOK {
+			t.Fatalf("drain = %d, want 200", code)
+		}
 		c3, err := faninmcp.NewClient(srv.URL, "r3", runToken, nil)
 		if err != nil {
 			t.Fatal(err)

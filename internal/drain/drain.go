@@ -1,10 +1,31 @@
-// Package drain is fanind's drain switch: once on, no new work starts and what is in flight runs to its end.
+// Package drain is fanind's drain switch: once on, no new work starts and what is in flight runs to its end. A drain
+// that finds verify runs in flight first holds new ones only, until the last of them ended.
 package drain
 
 import (
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
+)
+
+// Stage is how far a drain is.
+type Stage string
+
+const (
+	// StageNone is a State that does not drain.
+	StageNone Stage = ""
+	// StageVerifyHold refuses new verify runs only and waits for those in flight.
+	StageVerifyHold Stage = "verify_hold"
+	// StageDraining is the full drain.
+	StageDraining Stage = "draining"
+)
+
+const (
+	// HoldLog is logged with the count of verify runs in flight when a drain begins with the hold.
+	HoldLog = "drain: holding new verify runs"
+	// HoldEndedLog is logged when the last verify run ended and the hold became the full drain.
+	HoldEndedLog = "drain: verify runs ended, draining"
 )
 
 // ErrDraining refuses work that would start while fanind drains for a restart.
@@ -15,7 +36,9 @@ var ErrStopping = errors.New("fanind is stopping, not only draining; a stop cann
 
 // State is the drain switch shared by the scheduler, the API and the daemon; a nil State never drains.
 type State struct {
+	log       *slog.Logger
 	mu        sync.Mutex
+	hold      bool
 	started   chan struct{}
 	resumed   chan struct{}
 	stopping  chan struct{}
@@ -27,17 +50,35 @@ type State struct {
 func New() *State {
 	idle := make(chan struct{})
 	close(idle)
-	return &State{started: make(chan struct{}), resumed: make(chan struct{}), stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle}
+	return &State{log: slog.New(slog.DiscardHandler), started: make(chan struct{}), resumed: make(chan struct{}),
+		stopping: make(chan struct{}), verifying: map[string]int{}, idle: idle}
 }
 
-// Start switches drain on and reports whether this call did it.
+// WithLog makes s log its verify hold to log and returns s; call it before s is shared.
+func (s *State) WithLog(log *slog.Logger) *State {
+	if s != nil && log != nil {
+		s.log = log
+	}
+	return s
+}
+
+// Start begins a drain and reports whether this call did it: the verify hold with a verify run in flight, else the
+// full drain.
 func (s *State) Start() bool {
 	if s == nil {
 		return false
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.startLocked()
+	if s.hold {
+		return false
+	}
+	if len(s.verifying) == 0 || s.onLocked() {
+		return s.startLocked()
+	}
+	s.hold = true
+	s.log.Info(HoldLog, "count", len(s.verifying))
+	return true
 }
 
 func (s *State) startLocked() bool {
@@ -50,7 +91,7 @@ func (s *State) startLocked() bool {
 	}
 }
 
-// Cancel switches a drain off and reports whether one was on; a nil State and a State not draining are a no-op.
+// Cancel ends either stage of a drain and reports whether one was on; a nil State and a State not draining are a no-op.
 // A stop cannot be canceled: it answers ErrStopping and the drain stays on.
 func (s *State) Cancel() (bool, error) {
 	if s == nil {
@@ -63,6 +104,10 @@ func (s *State) Cancel() (bool, error) {
 		return false, ErrStopping
 	default:
 	}
+	if s.hold {
+		s.hold = false
+		return true, nil
+	}
 	select {
 	case <-s.started:
 	default:
@@ -74,7 +119,7 @@ func (s *State) Cancel() (bool, error) {
 	return true, nil
 }
 
-// Stop switches drain on and asks the daemon to exit once the drain ends.
+// Stop switches the full drain on, also from the verify hold, and asks the daemon to exit once the drain ends.
 func (s *State) Stop() {
 	if s == nil {
 		return
@@ -86,11 +131,39 @@ func (s *State) Stop() {
 	default:
 		close(s.stopping)
 	}
+	s.hold = false
 	// stopping closes first: a reader that sees started also sees stopping
 	s.startLocked()
 }
 
-// On reports whether drain is on.
+// Draining reports whether a drain is on in either stage.
+func (s *State) Draining() bool {
+	stage, _ := s.Status()
+	return stage != StageNone
+}
+
+// Status is the stage of the drain and the runs with a verify in flight, sorted and never nil, read at one moment.
+func (s *State) Status() (stage Stage, verifying []string) {
+	if s == nil {
+		return StageNone, []string{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case s.hold:
+		stage = StageVerifyHold
+	case s.onLocked():
+		stage = StageDraining
+	}
+	verifying = make([]string, 0, len(s.verifying))
+	for run := range s.verifying {
+		verifying = append(verifying, run)
+	}
+	slices.Sort(verifying)
+	return stage, verifying
+}
+
+// On reports whether the full drain is on; it is false in the verify hold.
 func (s *State) On() bool {
 	if s == nil {
 		return false
@@ -109,7 +182,7 @@ func (s *State) onLocked() bool {
 	}
 }
 
-// Started is closed once drain is on and replaced by a fresh channel when it is canceled; nil on a nil State.
+// Started is closed once the full drain is on and replaced by a fresh channel when it is canceled; nil on a nil State.
 func (s *State) Started() <-chan struct{} {
 	if s == nil {
 		return nil
@@ -137,14 +210,15 @@ func (s *State) Stopping() <-chan struct{} {
 	return s.stopping
 }
 
-// BeginVerify counts a verify run of run as in flight until end is called; in drain it answers ErrDraining.
+// BeginVerify counts a verify run of run as in flight until end is called; in either stage of a drain it
+// answers ErrDraining.
 func (s *State) BeginVerify(run string) (end func(), err error) {
 	if s == nil {
 		return func() {}, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.onLocked() {
+	if s.hold || s.onLocked() {
 		return nil, ErrDraining
 	}
 	if len(s.verifying) == 0 {
@@ -161,24 +235,21 @@ func (s *State) endVerify(run string) {
 	if s.verifying[run]--; s.verifying[run] <= 0 {
 		delete(s.verifying, run)
 	}
-	if len(s.verifying) == 0 {
-		close(s.idle)
+	if len(s.verifying) > 0 {
+		return
+	}
+	close(s.idle)
+	if s.hold {
+		s.hold = false
+		s.startLocked()
+		s.log.Info(HoldEndedLog)
 	}
 }
 
 // Verifying lists the runs with a verify in flight, sorted; never nil.
 func (s *State) Verifying() []string {
-	if s == nil {
-		return []string{}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]string, 0, len(s.verifying))
-	for run := range s.verifying {
-		out = append(out, run)
-	}
-	slices.Sort(out)
-	return out
+	_, runs := s.Status()
+	return runs
 }
 
 // VerifyIdle is closed while no verify run is in flight.

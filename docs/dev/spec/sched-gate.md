@@ -201,7 +201,9 @@ diagnosis as detail; the snapshot's and task read's `task.triage` is the latest 
 A ready PR waits gating for the owner's go. A red re-gate under the merge (see Merge) takes the same nudges; the
 go stands, so a ready PR after the fix merges without a new go; a conflict there is CF-3. A re-gate that finds a
 head without a review that fanin has not reviewed starts fanin's review as the gate turn does and nudges nobody;
-the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). Under `merge.policy:
+the go stands, so a ready review merges and a not ready one sends its blockers (OC-41). A re-gate whose
+`no_review` is older than the end of fanin's review of that head is dropped and the gate reads again, as in a gate
+turn (OC-15, [sched-merge](sched-merge.md)). Under `merge.policy:
 go` a go stands only for its own head: a ready verdict for another head drops it and waits for a new go, unless fanind's own
 pure catch-ups lie between ([MG-43](sched-merge.md#the-gated-question-and-its-go-mg-15-mg-16-mg-34)).
 
@@ -308,7 +310,9 @@ the head (`gate.Result.Head`). For a PR or an analysis task the scheduler then s
   The count and its head are part of the task's loop state, written with the review's end event, so a restart
   keeps them (SP-18).
 - A new push is a new head without a status, so the next read starts a new run. A head fanin already reviewed
-  that still reads `no_review` goes on as RED, review: one review per head (OC-15). A red or pending head is
+  that still reads `no_review` goes on as RED, review: one review per head (OC-15). Only a read that began after
+  the review ended counts for that: an older one's `no_review` is dropped (`ReviewOutran`) and the gate reads
+  again. A red or pending head is
   never `no_review`, so it starts none, and the PR hygiene runs before the first gate read.
 - The run gets the head fanin reviewed last on the task (`since`, the loop state's review head, "" for none), so a
   fix push on a not-ready review can be reviewed on its own diff (OC-16, [`review.md`](review.md)).

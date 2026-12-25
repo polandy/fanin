@@ -367,6 +367,16 @@ func (s *Scheduler) readAgain(ctx context.Context, p config.Project, run model.R
 	return s.gateTurn(ctx, p, run, pr)
 }
 
+// gateOutran drops a gate answer older than the review of head and reads the gate again (SCENARIOS OC-15).
+func (s *Scheduler) gateOutran(ctx context.Context, p config.Project, run model.Run, pr int, head string) error {
+	if skip, err := s.staleGate(ctx, run); err != nil || skip {
+		return err
+	}
+	delete(s.gates, run.TaskID)
+	s.logFor(p.Name, run.TaskID, run.ID).InfoContext(ctx, ReviewOutran, "pr", pr, "head", head)
+	return s.gateAgain(ctx, p, run, pr)
+}
+
 // gateAgain reads the gate of pr again while the task still gates and its own merge is not in flight.
 func (s *Scheduler) gateAgain(ctx context.Context, p config.Project, run model.Run, pr int) error {
 	task, err := s.d.Store.Task(ctx, run.TaskID)
