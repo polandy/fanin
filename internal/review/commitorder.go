@@ -250,7 +250,7 @@ func (r *Reviewer) Facts(ctx context.Context, req Request) (string, []model.Fact
 	if err != nil {
 		return "", nil, err
 	}
-	if err := r.git(ctx, req.Dir, nil, "fetch", "-q", remote, pr.HeadBranch); err != nil {
+	if err := r.fetch(ctx, req.Dir, pr); err != nil {
 		return "", nil, err
 	}
 	_, fact, err := r.testFirst(ctx, req, pr)

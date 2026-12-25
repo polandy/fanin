@@ -264,6 +264,8 @@ func TestReviewUnreadableForge(t *testing.T) {
 		{"no_head_sha", func(p *forge.PR) { p.HeadSHA = "" }, review.ErrUnreadable},
 		{"odd_head_sha", func(p *forge.PR) { p.HeadSHA = "--upload-pack=x" }, review.ErrUnreadable},
 		{"no_head_branch", func(p *forge.PR) { p.HeadBranch = "" }, review.ErrUnreadable},
+		{"no_base_branch", func(p *forge.PR) { p.BaseBranch = "" }, review.ErrUnreadable},
+		{"option_base", func(p *forge.PR) { p.BaseBranch = "-x" }, review.ErrUnreadable},
 		{"option_branch", func(p *forge.PR) { p.HeadBranch = "-x" }, review.ErrUnreadable},
 		{"merged", func(p *forge.PR) { p.State = forge.StateMerged }, forge.ErrNotOpen},
 	} {
