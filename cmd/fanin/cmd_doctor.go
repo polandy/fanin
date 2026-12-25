@@ -7,6 +7,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/polandy/fanin/internal/cli"
+	"github.com/polandy/fanin/internal/config"
 	"github.com/polandy/fanin/internal/doctor"
 	"github.com/polandy/fanin/internal/runtime"
 	"github.com/polandy/fanin/internal/runtime/exec"
@@ -34,6 +35,7 @@ func runDoctor(ctx context.Context, g Globals, out cli.Output, _ []string) error
 		return cli.Usagef("doctor needs the config directory; set --config or $%s", envConfig)
 	}
 	res := doctor.Run(ctx, doctor.Deps{ConfigDir: g.Config, Getenv: g.Getenv, Runner: doctorRunner})
+	res = append(res, movedKeyRows(g.Config)...)
 	var rows, sb strings.Builder
 	rows.WriteString("CHECK\tSUBJECT\tSTATUS\tDETAIL\n")
 	for _, r := range res {
@@ -51,6 +53,24 @@ func runDoctor(ctx context.Context, g Globals, out cli.Output, _ []string) error
 		return fmt.Errorf("doctor: %d of %d checks failed; fix the FAIL rows above", n, len(res))
 	}
 	return nil
+}
+
+// checkMovedKey is the doctor row of a key the config still writes and fanin no longer reads.
+const checkMovedKey = "moved-key"
+
+// movedKeyRows warns once per moved key; a config that does not load has its own failed row.
+func movedKeyRows(dir string) []doctor.Result {
+	cfg, err := config.Load(dir)
+	if err != nil {
+		return nil
+	}
+	var rows []doctor.Result
+	for _, p := range cfg.Projects {
+		for _, w := range p.MovedKeys() {
+			rows = append(rows, doctor.Result{Check: checkMovedKey, Subject: p.Name, Status: doctor.Warn, Detail: w})
+		}
+	}
+	return rows
 }
 
 func orDash(s string) string {

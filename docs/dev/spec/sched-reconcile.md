@@ -38,7 +38,7 @@ failed wait was resumed) closes with `no longer stuck: <task> is <state>`; a `do
 every open question. On start the loop runs `CloseStale` once for every task of its projects with an open question
 (OA-18).
 
-Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects with `auto_answer` on whose
+Each step also (decision: [ADR-0018](../adr/0018-automatic-owner-answers-and-workers-never-ask.md)) calls `Questions.AutoAnswer` for the open `stuck` questions of projects whose stored [policy](autopilot.md#owner-settings) is `autopilot` and whose
 `auto_answer_grace` has passed since they were asked (OA-23); the loop wakes at the earliest such time. An
 `owner.ErrAutoRefused` leaves the question to the owner and the loop does not offer it again until it restarts
 (OA-25); a question whose cause is not `transient` is refused before its grace period ends and logs `auto_refused` once, with the question's
@@ -48,7 +48,7 @@ Every move into an owner wait names a [stop cause](autopilot.md#stop-causes): `a
 `stop_cause` attr that the stuck question copies. A repeated red (GH-32, GH-33) asks through `askRepeatedRed`: the detail adds the failing tests and first
 assertion lines of the failed log and names a failed diagnosis run, capped at `model.FieldCap` characters with the
 assertion lines cut first, and a test failure inside the task's
-`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. `auto_answer: false` offers nothing (OA-26). A question whose task
+`allowed_paths` sets the `resume` attr, so the question recommends `resume` (GH-53). Any other failure fails the step. The policy `ask` offers nothing (OA-26), and neither does a policy that does not read (AU-25). A question whose task
 holds a suspect wait (a hold or fix park) is neither answered nor timed: the lift moves the task on (OA-50).
 
 A `gate_retried` event (the owner's `retry gate`, OA-17) gates the reported run's PR again, as its

@@ -228,7 +228,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   Mark: CHANGES.
 
 **OA-23**
-- Given: a project with `auto_answer: true` (the default) and a task paused or `needs_owner` whose open `stuck`
+- Given: a project under the policy `autopilot` (the built-in) and a task paused or `needs_owner` whose open `stuck`
   question recommends `resume`.
 - Then: while `auto_answer_grace` (default 5 min) has not passed since the question was asked it stays open. Once it
   has, fanind answers it with the recommended option as its own answer (`answered_by` fanin), runs that option's
@@ -258,7 +258,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/sched/auto_answer_test.go`, `internal/sched/ask_retryable_test.go`. Mark: CHANGES.
 
 **OA-26**
-- Given: a project with `auto_answer: false`.
+- Given: a project whose stored policy is `ask`.
 - Then: no question is answered by fanind, however long it waits.
 - Source: owner addition 2026-12-02. Test: `internal/sched/auto_answer_test.go`. Mark: CHANGES.
 
@@ -445,7 +445,7 @@ These scenarios cover how owner answers reach workers and what the owner session
   `internal/intake/replaces_test.go`. Mark: CHANGES.
 
 **OA-50**
-- Given: a project with `auto_answer` and an open stuck question past its grace on a task that waits on a hold or a
+- Given: a project under `autopilot` and an open stuck question past its grace on a task that waits on a hold or a
   fix (a suspect wait, GH-49 or BR-6).
 - Then: fanin does not answer it and arms no timer for it: the lift or the fix merge moves the task on. Other due
   questions are answered as usual. An unreadable wait table is an error, never an answer.

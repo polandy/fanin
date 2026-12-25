@@ -280,8 +280,9 @@ type Project struct {
 	ScopeSharedPaths []string `yaml:"scope_shared_paths,omitempty"`
 	// ScopeCompanions let fanind widen onto a file another started task holds (SCENARIOS SC-37).
 	ScopeCompanions []ScopeCompanion `yaml:"scope_companions,omitempty"`
-	// AutoAnswer lets fanind answer routine stuck questions with its own recommendation after AutoAnswerGrace (OA-23).
-	AutoAnswer      bool     `yaml:"auto_answer"`
+	// AutoAnswer is a moved key: the policy is an owner setting and only the one-time take-over reads it (AU-22).
+	AutoAnswer *MovedKey `yaml:"auto_answer,omitempty"`
+	// AutoAnswerGrace is how long a routine stuck question waits before fanind answers it (OA-23).
 	AutoAnswerGrace Duration `yaml:"auto_answer_grace"`
 	Gate            Gate     `yaml:"gate"`
 	OCMerge         string   `yaml:"oc_merge"`

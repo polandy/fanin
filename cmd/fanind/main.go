@@ -226,6 +226,9 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 		}
 		return nil
 	})
+	if err := takeOverAutoAnswer(ctx, svc, cfg, log); err != nil {
+		return fmt.Errorf("fanind: %w", err)
+	}
 	ms := milestone.New(live, st, svc, d.clock)
 	svc.SetMilestones(ms)
 	loop, timings := &metrics.Loop{}, metrics.NewTimings()
@@ -236,6 +239,7 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	}
 	defer stopSched()
 	reloader := newReloader(cfg.Dir, live, st, parts, log)
+	reloader.Hooks = append(reloader.Hooks, movedKeyNotes{log})
 	defer startHangups(ctx, d.hangups, reloader, log, d.loops)()
 	if *shadowDir != "" {
 		stop, err := startShadow(ctx, *shadowDir, cfg, st, log, d)
@@ -318,6 +322,37 @@ func serveDaemon(ctx context.Context, cancel context.CancelCauseFunc, args []str
 	defer d.hosts.Stop()
 	defer startHostLoops(ctx, d)()
 	return serve(ctx, ln, h, log, d, func() { drainDaemon(live, parts.loopDone, log, d); close(d.verifyStop); d.hosts.Stop(); tunnels.Stop() })
+}
+
+// takeOverAutoAnswer logs the moved keys of cfg and hands the auto_answer entries to the owner service, which takes
+// them over once. An invalid value is logged and the start goes on (AU-22).
+func takeOverAutoAnswer(ctx context.Context, svc *owner.Service, cfg config.Config, log *slog.Logger) error {
+	movedKeyNotes{log}.Apply(cfg)
+	var entries []owner.AutoAnswerEntry
+	for _, p := range cfg.Projects {
+		if p.AutoAnswer != nil {
+			entries = append(entries, owner.AutoAnswerEntry{Project: p.Name, Value: p.AutoAnswer.Value})
+		}
+	}
+	err := svc.TakeOverAutoAnswer(ctx, entries)
+	if errors.Is(err, owner.ErrInvalidSetting) {
+		log.ErrorContext(ctx, "fanind: auto_answer not taken over", "err", err)
+		return nil
+	}
+	return err
+}
+
+// movedKeyNotes says which written keys have no effect, at the start and at each reload.
+type movedKeyNotes struct{ log *slog.Logger }
+
+// Check accepts every config: a moved key refuses nothing.
+func (movedKeyNotes) Check(config.Config) error { return nil }
+
+// Apply logs one warning per moved key.
+func (n movedKeyNotes) Apply(c config.Config) {
+	for _, w := range c.MovedKeys() {
+		n.log.Warn("fanind: " + w)
+	}
 }
 
 // newVerifier runs the verify steps of fanin_verify through d's runner, one heavy step per host (AW-17, AW-19).

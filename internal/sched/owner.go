@@ -35,6 +35,8 @@ type Questions interface {
 	CloseStale(ctx context.Context, task model.TaskID) (bool, error)
 	// AutoAnswer answers an open stuck question with its recommended option; owner.ErrAutoRefused leaves it open (OA-23).
 	AutoAnswer(ctx context.Context, question string) error
+	// PolicyInEffect is whether fanin answers routine stops of project (AU-22); owner.ErrUnreadableSetting is no answer.
+	PolicyInEffect(ctx context.Context, project string, unclaimedAsk bool) (owner.Policy, error)
 	// AskNote asks about a project's stalled loop without moving the task (WD-13); CloseNote closes it once it runs.
 	AskNote(ctx context.Context, q model.OwnerQuestion) (string, error)
 	CloseNote(ctx context.Context, task model.TaskID) error

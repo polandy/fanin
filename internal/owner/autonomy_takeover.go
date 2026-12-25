@@ -1,0 +1,125 @@
+package owner
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/polandy/fanin/internal/model"
+	"github.com/polandy/fanin/internal/store"
+)
+
+// keyAutoAnswerTakenOver marks in owner_settings, under the global scope, that the take-over ran.
+const keyAutoAnswerTakenOver = "auto_answer_taken_over"
+
+const (
+	takenOverDetail = "%s: policy %s -> %s (taken over from auto_answer)"
+	rejectedDetail  = "project %s: auto_answer %v is not true or false, so no auto_answer entry was taken over; " +
+		"set the policy in fanin ('fanin autonomy set --project %s --policy %s|%s') or correct the key, then restart fanind"
+)
+
+// AutoAnswerEntry is a project's auto_answer as its config writes it.
+type AutoAnswerEntry struct {
+	Project string
+	Value   any
+}
+
+// TakeOverAutoAnswer stores each entry as the project's policy, once per installation: false is ask, true is
+// autopilot. A project with a stored policy keeps it, and true does not override a global ask. One invalid value
+// writes no row and no mark, logs auto_answer_rejected and returns ErrInvalidSetting (SCENARIOS AU-22).
+func (s *Service) TakeOverAutoAnswer(ctx context.Context, entries []AutoAnswerEntry) error {
+	var rejected model.Event
+	err := s.store.Transition(ctx, func(ctx context.Context, tx *store.Tx) error {
+		_, done, err := tx.OwnerSetting(ctx, store.OwnerScopeGlobal, keyAutoAnswerTakenOver)
+		if err != nil || done {
+			return err
+		}
+		policies := map[string]Policy{}
+		for _, e := range entries {
+			_, own, err := tx.OwnerSetting(ctx, e.Project, keyPolicy)
+			if err != nil {
+				return err
+			}
+			if own {
+				continue
+			}
+			on, ok := e.Value.(bool)
+			if !ok {
+				rejected = model.Event{Type: model.EventAutoAnswerRejected, Project: e.Project,
+					Detail: fmt.Sprintf(rejectedDetail, e.Project, e.Value, e.Project, PolicyAutopilot, PolicyAsk)}
+				_, err := tx.AppendEvent(ctx, rejected)
+				return err
+			}
+			policies[e.Project] = PolicyAsk
+			if on {
+				policies[e.Project] = PolicyAutopilot
+			}
+		}
+		for _, e := range entries {
+			if err := takeOver(ctx, tx, e.Project, policies[e.Project]); err != nil {
+				return err
+			}
+		}
+		return tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: store.OwnerScopeGlobal, Key: keyAutoAnswerTakenOver,
+			Value: "true"})
+	})
+	if err != nil {
+		return fmt.Errorf("owner: take over auto_answer: %w", err)
+	}
+	if rejected.Detail != "" {
+		return fmt.Errorf("%w: %s", ErrInvalidSetting, rejected.Detail)
+	}
+	return nil
+}
+
+// takeOver stores one project's policy; the empty policy is none to store.
+func takeOver(ctx context.Context, tx *store.Tx, project string, policy Policy) error {
+	if policy == "" {
+		return nil
+	}
+	before, _, err := resolve(func(scope, key string) (string, bool, error) {
+		o, ok, err := tx.OwnerSetting(ctx, scope, key)
+		return o.Value, ok, err
+	}, project)
+	if err != nil {
+		return err
+	}
+	// The built-in value and a global autopilot need no protection; a global ask is the owner's own word.
+	if policy == PolicyAutopilot && before.Policy == PolicyAsk {
+		return nil
+	}
+	if err := tx.SetOwnerSetting(ctx, store.OwnerSetting{Scope: project, Key: keyPolicy, Value: string(policy)}); err != nil {
+		return err
+	}
+	_, err = tx.AppendEvent(ctx, model.Event{Type: model.EventAutonomySet, Project: project,
+		Detail: fmt.Sprintf(takenOverDetail, project, before.Policy, policy)})
+	return err
+}
+
+// PolicyInEffect is the policy the scheduler answers by. unclaimedAsk says the project still writes an auto_answer
+// that is not true: until the take-over ran or the owner stored a policy, that is ask (SCENARIOS AU-22, AU-25).
+func (s *Service) PolicyInEffect(ctx context.Context, project string, unclaimedAsk bool) (Policy, error) {
+	look, err := s.snapshot(ctx)
+	if err != nil {
+		return "", err
+	}
+	a, _, err := resolve(look, project)
+	if err != nil {
+		return "", err
+	}
+	if !unclaimedAsk {
+		return a.Policy, nil
+	}
+	_, own, err := look(project, keyPolicy)
+	if err != nil {
+		return "", fmt.Errorf("%w: scope %q key %q: %w", ErrUnreadableSetting, project, keyPolicy, err)
+	}
+	_, done, err := look(store.OwnerScopeGlobal, keyAutoAnswerTakenOver)
+	if err != nil {
+		return "", fmt.Errorf("%w: scope %q key %q: %w", ErrUnreadableSetting, store.OwnerScopeGlobal,
+			keyAutoAnswerTakenOver, err)
+	}
+	if own || done {
+		return a.Policy, nil
+	}
+	return PolicyAsk, nil
+}

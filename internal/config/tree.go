@@ -383,6 +383,10 @@ func (t tree) build() (Config, error) {
 			return Config{}, err
 		}
 		p.Name = projectName(d.path)
+		// yaml leaves the pointer nil for an empty value, which is an entry all the same.
+		if _, ok := merged[keyAutoAnswer]; ok && p.AutoAnswer == nil {
+			p.AutoAnswer = &MovedKey{}
+		}
 		p.applyRoles()
 		cfg.Projects = append(cfg.Projects, p)
 	}
