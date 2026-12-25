@@ -186,6 +186,12 @@ var strictCases = []renumberCase{
 	{"CH-104_A_the_old_file_is_allowed_by_a_glob_only",
 		func(f *scope.Facts) { f.Allowed = []string{"docs/dev/adr/0027-*.md"} }, []string{adrNew},
 		[]forge.FilePatch{{Path: adrNew, From: adrOld}}},
+	{"CH-104_A_a_bracket_glob_entry_is_no_literal_source",
+		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_[ab].sql"} }, []string{"m/migrations/0028_[ab].sql"},
+		[]forge.FilePatch{{Path: "m/migrations/0028_[ab].sql", From: "m/migrations/0027_[ab].sql"}}},
+	{"CH-104_A_a_star_glob_entry_is_no_literal_source",
+		func(f *scope.Facts) { f.Allowed = []string{"m/migrations/0027_*.sql"} }, []string{"m/migrations/0028_*.sql"},
+		[]forge.FilePatch{{Path: "m/migrations/0028_*.sql", From: "m/migrations/0027_*.sql"}}},
 	{"CH-104_A_the_old_number_is_not_digits_only", func(f *scope.Facts) {
 		f.Allowed = []string{"docs/dev/adr/a027-x.md"}
 		inSeries(f, `adr/(\w{4})-`, 28)
