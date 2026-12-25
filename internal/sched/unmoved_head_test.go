@@ -334,3 +334,25 @@ func TestUnmovedReportUnreadableStore(t *testing.T) {
 		}
 	})
 }
+
+// see SCENARIOS GH-109
+func TestOpenChecksOfTheVerdict(t *testing.T) {
+	r := prRig(t, mergeConfig(), buildRedPR("h1"))
+	r.start()
+	run := r.startPR("a1", "")
+	open := func() (checks []string, err error) {
+		r.onLoop(func(ctx context.Context) { checks, err = r.s.openChecks(ctx, r.alpha(), run, buildRedPR("h1")) })
+		return checks, err
+	}
+	if got, err := open(); err != nil || len(got) != 0 {
+		t.Errorf("GH-109: open checks without a verdict = %q, %v, want none", got, err)
+	}
+	r.tx(func(ctx context.Context, tx *store.Tx) error {
+		_, err := tx.AppendEvent(ctx, model.Event{Type: model.EventGateVerdict, Project: projAlpha, TaskID: "a1", RunID: run.ID,
+			Detail: "junk"})
+		return err
+	})
+	if got, err := open(); err == nil {
+		t.Errorf("GH-109: open checks of an unreadable verdict = %q, want an error", got)
+	}
+}
