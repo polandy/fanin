@@ -119,7 +119,22 @@ type Option struct {
 }
 
 // FreeTextLabels are the labels of the dialog options that open a text field.
-var FreeTextLabels = []string{"Type something.", "Chat about this"}
+var FreeTextLabels = []string{"Type something.", "Chat about this", "Type something else"}
+
+// The options of a question about a dialog page that no option number answers; neither presses a key (AW-70).
+const (
+	PaneAnswered  = "Answered in the pane"
+	PaneLookAgain = "Look at the pane again"
+)
+
+// RecommendedMark is how a worker marks the option it recommends in a dialog label.
+const RecommendedMark = "(Recommended)"
+
+// PaneOnly reports whether q asks for an answer in the worker's pane, so its own answer reaches no worker.
+func (q OwnerQuestion) PaneOnly() bool {
+	return q.Kind == QuestionDialog && len(q.Options) == 2 && q.Options[0].Label == PaneAnswered &&
+		q.Options[1].Label == PaneLookAgain
+}
 
 // OwnerQuestion is a decision a task waits for while it is needs_owner.
 type OwnerQuestion struct {

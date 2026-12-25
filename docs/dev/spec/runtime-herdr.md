@@ -90,7 +90,7 @@ Every `PollInterval` one probe runs `agent get` and `pane read <pane> --lines 20
 | `working` | the agent starts working | |
 | `idle` | herdr says `idle` or `done`, once per stop | `LastWords`, `Tail` |
 | `gone` | herdr no longer lists the agent; the channel closes, the pane is not read (AW-7) | |
-| `dialog` | herdr says `blocked`; again when the dialog text changes | `Dialog`, `Options` |
+| `dialog` | every poll while herdr says `blocked`, with `Repeat` when the page is the one sent before (AW-71); a final page with every answer gets one `1` key instead (HC-26) | `Dialog`, `Options`, `Screen` |
 | `background` | an idle agent's live background footer starts holding it, once per hold (AW-29) | |
 | `stalled` | see Stalls | `Reason`, `LastWords`, `Tail` |
 | `answered_in_pane` | the agent leaves a dialog, or goes from idle to working, and fanin sent it no prompt, Enter or key since it began waiting (WA-3) | |
@@ -106,7 +106,7 @@ Every event carries herdr's `Status` and the clock time `At`. The channel also c
 - **Dialogs (AW-9).** The bottom `DialogLines` (30) are searched for numbered options counted from 1, at least two,
   one of them behind claude's `❯` cursor. The question is the nearest text line above the first option.
   `Dialog` is `<question> 1. <option> / 2. <option>`, cut to 400 runes; `Options` are the labels without their
-  numbers. A blocked pane without such options is `unreadable` and has no `Options`. A numbered list in a reply has no cursor and is no dialog.
+  numbers. A blocked pane without such options is `unreadable` and has no `Options`, nor has a multi-select page (HC-27). A numbered list in a reply has no cursor and is no dialog.
 - **Background work (AW-3).** A footer in the bottom `FooterLines` (4) that counts background tasks, agents or
   shells holds an idle agent: `background` is sent once as the hold begins, and no `idle` is sent for up to
   `MaxBGWaits` (50) slices of `StallSlice`. The `idle`

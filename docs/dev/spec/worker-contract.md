@@ -12,7 +12,8 @@ Status: implemented in `pkg/faninmcp` (types, client, MCP tools), `cmd/fanin/cmd
   once, so the worker does not poll a background shell turn by turn.
 - A worker asks the owner a decision with `fanin_ask` (see [Ask](#ask)): fanind stores it as an owner question and
   answers with the owner's answer, so no pane text is read and no key is typed. Pane dialog detection stays for
-  dialogs the agent raises by itself.
+  dialogs the agent raises by itself; each question of such a dialog reaches the owner in turn and fanin submits the
+  answered dialog (SCENARIOS HC-26, OA-105).
 - A worker hosts the images of its PR body with `fanin_pr_images` (see [PR images](#pr-images)): fanind pushes them
   to the PR's assets branch with its own forge login, so the worker never pushes a branch for them.
 - A worker on a remote host delivers its branch with `fanin_push` (`branch`, optional `title` and `body`): fanind
