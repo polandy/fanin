@@ -18,9 +18,12 @@ const (
 	rhOpencode      = `"opencode"`
 	rhPtrFallback   = "/fallback"
 	rhPtrVerifyRun  = "/verify_run"
-	rhAddrA         = "host-a.example.com"
-	rhHosts         = "hosts"
-	rhPtrHost       = "/host"
+	// rhVerifyHomeRule and rhVerifyHomeFix are the rule and the fix of a verify_run whose first host is a worker host.
+	rhVerifyHomeRule = "verify-run-home-local"
+	rhVerifyHomeFix  = "put local first in hosts"
+	rhAddrA          = "host-a.example.com"
+	rhHosts          = "hosts"
+	rhPtrHost        = "/host"
 )
 
 func remoteTree(hosts, gamma string) map[string]string {
@@ -31,7 +34,8 @@ func remoteTree(hosts, gamma string) map[string]string {
 
 // see SCENARIOS RH-32, RH-33, RH-34
 // TestLoadRemoteHostKeysRH5 covers SCENARIOS RH-5 and RH-6: the host keys load, a worker host without them, with a
-// clashing tunnel port, a bad runtime or kind, a verify_run or a bad mirror_dir is refused naming key, value and fix.
+// clashing tunnel port, a bad runtime or kind, a verify_run away from the control host or a bad mirror_dir is refused
+// naming key, value and fix.
 func TestLoadRemoteHostKeysRH5(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -57,13 +61,12 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 			[]string{"/worker_runtime", "remote-runtime-hc"}},
 		{"RH-33_opencode_kind", remoteHostsYAML, gammaYAML + "worker_kind: opencode\n", fileGamma, []string{"remote-no-opencode"}},
 		{"RH-33_opencode_fallback", remoteHostsYAML, gammaYAML + "fallback: opencode\n", fileGamma, []string{"remote-no-opencode"}},
-		{"RH-34_verify_run", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma, []string{"remote-no-verify-run"}},
+		{"RH-34_verify_run_on_a_worker_host_only", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma,
+			[]string{rhPtrVerifyRun, rhVerifyHomeRule, rhVerifyHomeFix}},
 		{"RH-5_opencode_kind", remoteHostsYAML, gammaYAML + "worker_kind: opencode\n", fileGamma,
 			[]string{"/worker_kind", rhOpencode, ruleRemoteHostKind}},
 		{"RH-5_opencode_fallback", remoteHostsYAML, gammaYAML + "fallback: opencode\n", fileGamma,
 			[]string{rhPtrFallback, rhOpencode, ruleRemoteHostKind}},
-		{"RH-5_verify_run", remoteHostsYAML, gammaYAML + verifyRunSkillYAML, fileGamma,
-			[]string{rhPtrVerifyRun, ruleRemoteHostVerifyRun}},
 		{"RH-5_tunnel_port_twice", remoteHostsYAML + "  host-b:\n    address: b.example.com\n    tunnel_port: 7421\n", gammaYAML,
 			fileHosts, []string{"/hosts/host-b/tunnel_port", "7421", ruleTunnelPort, rhHostA}},
 		{"RH-5_tunnel_port_below_1024", strings.Replace(remoteHostsYAML, "7421", "80", 1), gammaYAML, fileHosts,
@@ -90,6 +93,28 @@ func TestLoadRemoteHostKeysRH5(t *testing.T) {
 			}
 		})
 	}
+}
+
+// see SCENARIOS RH-34: verify_run and worker hosts go together when the control host is the project's first host.
+func TestRH34VerifyRunNeedsTheControlHostAsHome(t *testing.T) {
+	t.Run("RH-34_the_control_host_first_loads_with_worker_hosts", func(t *testing.T) {
+		p := loadGamma(t, "hosts: [local, host-a, host-b]\n"+verifyRunSkillYAML)
+		if p.VerifyRun == nil || p.Host != HostLocal {
+			t.Fatalf("project = %+v, want verify_run and home %s", p, HostLocal)
+		}
+		if diff := cmp.Diff([]string{rhHostA, "host-b"}, p.RemoteHosts()); diff != "" {
+			t.Errorf("worker hosts (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("RH-34_a_worker_host_first_is_refused_naming_the_fix", func(t *testing.T) {
+		wantLoadError(t, gammaTree("hosts: [host-a, local]\n"+verifyRunSkillYAML), rhPtrVerifyRun, rhVerifyHomeRule,
+			rhHostA, rhVerifyHomeFix)
+	})
+	t.Run("RH-34_the_control_host_alone_loads_as_before", func(t *testing.T) {
+		if p := loadGamma(t, "hosts: [local]\n"+verifyRunSkillYAML); p.VerifyRun == nil || len(p.RemoteHosts()) != 0 {
+			t.Errorf("project = %+v, want verify_run and no worker host", p)
+		}
+	})
 }
 
 // TestRemoteHostPassesRH5 covers SCENARIOS RH-5 and RH-6: a valid worker host passes the remote rules, mirror_dir
