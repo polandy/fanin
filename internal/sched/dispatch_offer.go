@@ -117,8 +117,8 @@ func (s *Admission) offerOrder(ctx context.Context, projects []config.Project) (
 	return append(out, rest...), ctx.Err()
 }
 
-// offerOf is the task p offers for a host's free slot: its ready fix-lane task, else the one its pick order puts
-// first; ok is false without a ready task.
+// offerOf is the task p offers for a host's free slot: of the ready tasks its fill could start now, the fix-lane one,
+// else the one its pick order puts first; ok is false when it could start none.
 func (s *Admission) offerOf(ctx context.Context, p config.Project) (hostload.Waiter, bool, error) {
 	if s.host.errHeld(p.Name) {
 		return hostload.Waiter{}, false, nil
@@ -137,9 +137,56 @@ func (s *Admission) offerOf(ctx context.Context, p config.Project) (hostload.Wai
 	}
 	fixes := fixLaneOf(v.tasks)
 	sortPickOrder(ready, s.host.overlapping(ctx, p, ready, open, fixes))
-	waiters := make([]hostload.Waiter, len(ready))
-	for i, t := range ready {
-		waiters[i] = hostload.Waiter{Project: p.Name, Task: string(t.ID), Rank: p.Rank, FixLane: fixes[t.ID], Since: t.StateSince}
+	can, err := s.startsNow(ctx, p, open, fixes)
+	if err != nil {
+		return hostload.Waiter{}, false, err
 	}
-	return hostload.Offers(waiters)[0], true, nil
+	var first *model.Task
+	for i, t := range ready {
+		ok, err := can(ctx, t)
+		if err != nil {
+			return hostload.Waiter{}, false, err
+		}
+		if !ok {
+			continue
+		}
+		if first == nil {
+			first = &ready[i]
+		}
+		if fixes[t.ID] {
+			first = &ready[i]
+			break
+		}
+	}
+	if first == nil {
+		return hostload.Waiter{}, false, nil
+	}
+	return hostload.Waiter{Project: p.Name, Task: string(first.ID), Rank: p.Rank, FixLane: fixes[first.ID],
+		Since: first.StateSince}, true, nil
+}
+
+// startsNow is whether nextTask would start a ready task now: not backing off, admitted by the PR limits, its fix
+// lane free and no hold keeping it back.
+func (s *Admission) startsNow(ctx context.Context, p config.Project, open []model.OpenPR,
+	fixes map[model.TaskID]bool) (func(context.Context, model.Task) (bool, error), error) {
+	laneBusy, err := s.laneBusyCheck(ctx, p, fixes)
+	if err != nil {
+		return nil, err
+	}
+	backoff, err := s.host.backingOff(ctx, p.Name)
+	if err != nil {
+		return nil, err
+	}
+	return func(ctx context.Context, t model.Task) (bool, error) {
+		if backoff[t.ID] || !model.Admit(t, open, limits(p), fixes[t.ID]).Admit {
+			return false, nil
+		}
+		if fixes[t.ID] {
+			if busy, err := laneBusy(ctx, t.ID); err != nil || busy {
+				return false, err
+			}
+		}
+		held, err := s.heldBack(ctx, p, t, s.dispatchHold)
+		return !held && err == nil, err
+	}, nil
 }

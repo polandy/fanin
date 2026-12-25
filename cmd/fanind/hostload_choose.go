@@ -11,8 +11,10 @@ import (
 )
 
 // Choose is the host of hosts with the lowest charged load (sched.LoadWatch): of those with room when one has it, else
-// of those with a reading. It names none with placement.load off and when no host has a reading.
-func (k *hostLoads) Choose(ctx context.Context, hosts []string, picking map[string]int) (sched.LoadChoice, error) {
+// of those that admit a start of class, else of those with a reading. It names none with placement.load off and when
+// no host has a reading.
+func (k *hostLoads) Choose(ctx context.Context, hosts []string, picking map[string]int,
+	class hostload.Class) (sched.LoadChoice, error) {
 	cfg := k.d.Config.Current()
 	if !cfg.Placement.Watches() {
 		return sched.LoadChoice{}, nil
@@ -35,6 +37,9 @@ func (k *hostLoads) Choose(ctx context.Context, hosts []string, picking map[stri
 		loads[i] = l
 	}
 	best := hostload.Choose(loads, now)
+	if best < 0 && class != hostload.ClassOrdinary {
+		best = hostload.ChooseFor(loads, class, now)
+	}
 	if best < 0 {
 		best = hostload.LeastLoaded(loads, now)
 	}

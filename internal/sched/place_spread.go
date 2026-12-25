@@ -26,7 +26,7 @@ const PlaceVerifyMaintain PlaceReasonKind = "verify_maintain"
 // uses it when no Placer is wired.
 type spread struct{ s *Scheduler }
 
-func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _ hostload.Class) (Placement, error) {
+func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, class hostload.Class) (Placement, error) {
 	names := hostNames(p)
 	if len(names) == 1 {
 		host := cmp.Or(task.Host, names[0])
@@ -51,7 +51,7 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _
 	if len(allowed) == 0 {
 		return at, nil
 	}
-	best, err := sp.choose(ctx, allowed)
+	best, err := sp.choose(ctx, allowed, class)
 	if err != nil {
 		return Placement{}, err
 	}
@@ -64,8 +64,8 @@ func (sp spread) Place(ctx context.Context, task model.Task, p config.Project, _
 	return at, nil
 }
 
-// choose is which of the allowed hosts takes a new task: by load where one is read, else by the live workers.
-func (sp spread) choose(ctx context.Context, allowed []string) (LoadChoice, error) {
+// choose is which of the allowed hosts takes a new task of class: by load where one is read, else by the live workers.
+func (sp spread) choose(ctx context.Context, allowed []string, class hostload.Class) (LoadChoice, error) {
 	picking := map[string]int{}
 	for _, r := range sp.s.picking {
 		if r.host != "" {
@@ -73,7 +73,7 @@ func (sp spread) choose(ctx context.Context, allowed []string) (LoadChoice, erro
 		}
 	}
 	if sp.s.d.Loads != nil {
-		c, err := sp.s.d.Loads.Choose(ctx, allowed, picking)
+		c, err := sp.s.d.Loads.Choose(ctx, allowed, picking, class)
 		if err != nil || c.Host != "" {
 			return c, err
 		}
