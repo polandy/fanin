@@ -1016,7 +1016,8 @@ func TestPushOrderNotNeeded(t *testing.T) {
 func (r orderRig) pureMove() (diffKey string) {
 	const from, content = "internal/x/w.go", "package x\n\nfunc A() {}\n"
 	r.git.out[r.messagesKey()] = "\x1e" + sourceSHA + "\nrefactor: x\n\nTest-First: none (pure move)\n"
-	diffKey = "-C " + r.tree + " diff --no-color --no-ext-diff --no-textconv --find-renames --unified=0 " + sourceSHA +
+	diffKey = "-C " + r.tree + " diff --no-color --no-ext-diff --no-textconv --no-relative --submodule=short --diff-algorithm=myers " +
+		"--src-prefix=a/ --dst-prefix=b/ --find-renames --unified=0 --inter-hunk-context=0 " + sourceSHA +
 		"^ " + sourceSHA
 	r.git.out[diffKey] = "diff --git a/" + from + " b/" + orderSource + "\nsimilarity index 100%\nrename from " + from +
 		"\nrename to " + orderSource + "\n"

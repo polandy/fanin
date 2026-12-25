@@ -30,8 +30,7 @@ func messagesOf(messages ...string) testutil.Reply {
 
 // commitDiff is the read of the diff of sha against its parent.
 func commitDiff(sha string, reply testutil.Reply) read {
-	return read{git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=0",
-		sha+"^", sha), reply}
+	return read{git(append(diffFlags(), sha+"^", sha)...), reply}
 }
 
 // moveReads are the reads that prove the move of func A from x.go to y.go in commit sha.
@@ -170,6 +169,29 @@ func TestPushOrderRefusedGD16(t *testing.T) {
 			got, err := pushOrder(t, [][]string{{srcFile}}, goFile, tt.messages, tt.after...)
 			if err == nil || got != nil {
 				t.Errorf("PushOrder = %+v, %v, want an error and no order", got, err)
+			}
+		})
+	}
+}
+
+// TestPushOrderContextLineGD16 covers SCENARIOS GD-16: a diff line that is no change, as git prints with
+// diff.interHunkContext or diff.suppressBlankEmpty, is no proof of a pure move.
+func TestPushOrderContextLineGD16(t *testing.T) {
+	goFile := []read{{packagesArgv(firstSHA, "internal/x/"), pkgX}, {showArgv(firstSHA, srcFile), diffOf("+var a = 1")}}
+	for _, tt := range []struct{ name, hunk string }{
+		{"a_context_line", "@@ -1,2 +1,2 @@\n package x\n-func A() {}\n+func A() int { return 2 }\n"},
+		{"an_empty_context_line", "@@ -1,3 +1,3 @@\n\n-func A() {}\n+func A() int { return 2 }\n"},
+		{"a_line_of_no_known_kind", "@@ -1 +1 @@\n?func A() {}\n"},
+	} {
+		t.Run("GD-16_"+tt.name+"_is_refused", func(t *testing.T) {
+			diff := testutil.Reply{Stdout: edited(srcFile, tt.hunk)}
+			got, err := pushOrder(t, [][]string{{srcFile}}, goFile, messagesOf("refactor: a\n\n"+pureMoveLine),
+				commitDiff(firstSHA, diff))
+			if err != nil {
+				t.Fatalf("PushOrder: %v", err)
+			}
+			if got == nil || !strings.Contains(got.Note, "its diff holds a line that is no change") {
+				t.Errorf("PushOrder = %+v, want a broken order whose note names the line that is no change", got)
 			}
 		})
 	}

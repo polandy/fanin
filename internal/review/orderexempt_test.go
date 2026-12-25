@@ -33,9 +33,15 @@ const (
 var (
 	trailerArgv   = git("log", "--reverse", "--first-parent", "--no-merges", "--format=\x1e%H%n%B", "origin/main.."+headSHA)
 	mergeBaseArgv = git("merge-base", "origin/main", headSHA)
-	prDiffArgv    = git("diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=0",
-		mergeBase, headSHA)
+	prDiffArgv    = git(append(diffFlags(), mergeBase, headSHA)...)
 )
+
+// diffFlags is the diff of the proof, which no git config key changes (GD-16).
+func diffFlags() []string {
+	return []string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--submodule=short",
+		"--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", "--find-renames", "--unified=0",
+		"--inter-hunk-context=0"}
+}
 
 // git is the argv of a git query in the fixture repo.
 func git(args ...string) []string { return append([]string{gitBin, "-C", repoDir}, args...) }
