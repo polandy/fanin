@@ -154,6 +154,8 @@ func TestWhyNothingStarts(t *testing.T) {
 			"1 ready task waits, none starts: waits on open PR #159 of a1: one open PR per project"},
 		{"UI-R15_project_line_counts_ready_tasks", []Waiting{pr, pr}, false,
 			"2 ready tasks wait, none starts: waits on open PR #159 of a1: one open PR per project"},
+		{"LD-17_project_line_of_a_host_wait", []Waiting{{Kind: WaitHostFull, Text: "waits: host A lacks docker"}}, false,
+			"1 ready task waits, none starts: host A lacks docker"},
 		{"UI-R15_project_line_is_empty_with_a_worker", []Waiting{pr}, true, ""},
 		{"UI-R15_project_line_is_empty_without_ready_tasks", nil, false, ""},
 	}

@@ -98,9 +98,14 @@ func (h *harness) moveHost(state model.HostState) {
 // hostWaits lists the details of id's queue_waiting events of kind host.
 func (h *harness) hostWaits(id model.TaskID) []string {
 	h.t.Helper()
+	return h.waitsOf(id, model.WaitHost)
+}
+
+func (h *harness) waitsOf(id model.TaskID, kind model.WaitKind) []string {
+	h.t.Helper()
 	var out []string
 	for _, ev := range h.eventsOf(id, model.EventQueueWaiting) {
-		if ev.Attrs[model.AttrKind] == string(model.WaitHost) {
+		if ev.Attrs[model.AttrKind] == string(kind) {
 			out = append(out, ev.Detail)
 		}
 	}

@@ -60,18 +60,13 @@ func (d *doctor) hostToolchain(ctx context.Context, p config.Project) {
 		return
 	}
 	for _, host := range p.HostNames() {
-		dir := p.Path
-		if host != config.HostLocal {
-			dir = d.cfg.Hosts[host].Workdir
-		}
-		res, err := d.runnerOn(host).Run(ctx, runtime.Cmd{Argv: []string{shell, "-c", p.HostCheck}, Dir: dir, Timeout: HostCheckTimeout})
+		line, err := RunHostCheck(ctx, d.runnerOn(host), d.cfg, p, host)
 		subject := p.Name + "/" + host
 		if err != nil {
 			d.add(CheckHostToolchain, subject, fmt.Errorf("host_check of project %s on host %s failed: %s; install the toolchain there",
-				p.Name, host, failureLine(res, err)))
+				p.Name, host, line))
 			continue
 		}
-		line := firstLine(string(res.Stdout))
 		if line == "" {
 			line = "passed without output"
 		}

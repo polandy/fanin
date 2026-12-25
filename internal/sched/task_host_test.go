@@ -205,14 +205,30 @@ func TestContinuedBranchTakesTheHost(t *testing.T) {
 		task.Branch = branch
 		return task
 	}
-	t.Run("LD-14_a_branch_with_a_live_worktree_starts_on_its_host", func(t *testing.T) {
-		h, run := setup(t)
+	failed := func(h *harness, run model.Run) {
 		h.tx(func(ctx context.Context, tx *store.Tx) error {
 			if err := tx.SetRunState(ctx, run.ID, model.RunFailed, "x"); err != nil {
 				return err
 			}
 			return tx.SetTaskState(ctx, "a1", model.TaskFailed, "x")
 		})
+	}
+	t.Run("LD-14_a_branch_whose_worktree_is_on_an_unlisted_host_takes_the_projects_host", func(t *testing.T) {
+		h, run := setup(t)
+		failed(h, run)
+		h.addTask(cont(run.Branch))
+		h.quiet()
+		if diff := cmp.Diff([]string{nextDown}, h.hostWaits("a2")); diff != "" {
+			t.Errorf("waits of a2 (-want +got):\n%s", diff)
+		}
+	})
+	t.Run("LD-14_a_branch_with_a_live_worktree_starts_on_its_host", func(t *testing.T) {
+		h, run := setup(t)
+		projects := slices.Clone(h.cfg.Projects)
+		projects[0].Hosts = []string{hostNext, hostFar}
+		h.cfg.Projects = projects
+		h.restart()
+		failed(h, run)
 		h.addTask(cont(run.Branch))
 		h.until(h.runIn(RunID("a2", 1), model.RunWorking))
 		if got := h.startSpec(AgentName("a2", 1)).Host; got != hostFar || h.task("a2").Host != hostFar {

@@ -50,6 +50,7 @@ var waitWhy = map[model.WaitKind]WhyCode{
 	model.WaitDuplicate:     WhyAfterTasks,
 	model.WaitModelQuota:    WhyTimer,
 	model.WaitHost:          WhyTimer,
+	model.WaitHostFull:      WhyTimer,
 }
 
 // shortHead is how many characters of a head commit a reason shows.
@@ -273,6 +274,10 @@ func waitingWhy(in WhyInput) (Why, bool) {
 	code, ok := waitWhy[w.Kind]
 	if !ok {
 		return Why{}, false
+	}
+	if w.Kind == model.WaitHost || w.Kind == model.WaitHostFull {
+		// The text may hold two sentences.
+		return newWhy(code, t.UpdatedAt, "task %s %s", t.ID, w.Text), true
 	}
 	body := sentenceBody(w.Text)
 	if code == WhyAfterTasks && len(in.AfterOpen) > 0 {
