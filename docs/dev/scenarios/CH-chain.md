@@ -816,6 +816,53 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   Mark: CHANGES (new).
 
 **CH-95**
+- Given: task B with `after: ["A@started"]` and a queued A.
+- Then: B stays queued with the text `after A (waits for its start)` (kind `predecessor`, planned), and starts in
+  the step after A's `run_started` when a place is free. The start of A drops the wait and logs `task_released` on B. A
+  task named twice waits at the strongest level; a circle is still shown as one.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`, `internal/model/after_level_test.go`. Mark: CHANGES (new).
+
+**CH-96**
+- Given: B waits `A@started` and A has not started: it is in the backlog or paused before its first run, or it is canceled.
+- Then: B waits while A is in the backlog or paused. A cancel of A without a replacement drops the wait as at the merged
+  level (OA-22). With a replacement the wait moves to it and keeps its level; a replacement that has started meets it.
+- Source: owner task fanin-1705. Test: 
+  `internal/owner/cancel_started_test.go`, `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-97**
+- Given: B waited `A@started`, A started, then failed or went back to `queued`.
+- Then: B is still free and has no stuck question about A. A new `A@started` wait on such an A is met at once.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/intake/after_started_test.go`, `internal/owner/cancel_started_test.go`. Mark: CHANGES (new).
+
+**CH-98**
+- Given: B waits `A@started` and C at the merged level.
+- Then: once A has started, B waits for C's merge only.
+- Source: owner task fanin-1705. Test: 
+  `internal/sched/after_started_test.go`, `internal/store/task_after_test.go`. Mark: CHANGES (new).
+
+**CH-99**
+- Given: an after entry `A@begun` or `A@started` on add or edit.
+- Then: `A@begun` is a 400 naming the entry and the levels `started`, `merged` and `verified`. `A@started` is stored in
+  `after_ids`; an edit to it is an edit of `after` and the edit history keeps the level before.
+- Source: owner task fanin-1705. Test: 
+  `internal/model/after_level_test.go`, `internal/api/task_routes_test.go`, `internal/intake/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-100**
+- Given: a chain file line that ends in one or more `|after=<entry>` segments.
+- Then: the task waits for these entries at their levels, not for the line before. An empty or unknown entry is a usage
+  error naming the line.
+- Source: owner task fanin-1705. Test: 
+  `internal/intake/after_started_test.go`, `cmd/fanin/cmd_task_test.go`. Mark: CHANGES (new).
+
+**CH-101**
+- Given: a predecessor that cannot be read, or a stored after entry with an unknown level.
+- Then: the read is an error of the step and frees nothing; the wait stays.
+- Source: owner task fanin-1705. Test: 
+  `internal/store/task_after_test.go`, `internal/sched/after_started_test.go`. Mark: CHANGES (new).
+
+**CH-102**
 - Given: a project with `reserve_numbers: true`, a task whose `allowed_paths` name `docs/dev/adr/0027-x.md` and which
   holds 0028 of `adr/(\d{4})-`, and a PR that renames the file (git rename) to `docs/dev/adr/0028-x.md`, or adds
   `docs/dev/adr/0028-x.md` while `0027-x.md` is not at the head (new on the branch, or deleted in the diff).
@@ -826,14 +873,14 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/forge/diff_test.go`, `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`,
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
-**CH-96**
-- Given: as CH-95, but the number is not the task's (unreserved, or held by another task), the file is only modified,
+**CH-103**
+- Given: as CH-102, but the number is not the task's (unreserved, or held by another task), the file is only modified,
   is added under another name, or is renamed from a file outside `allowed_paths`.
 - Then: the path stays outside the scope as before: `fanin/scope` is red and the widening path handles it.
 - Source: owner decision 2026-12-25. Test: `internal/scope/renumber_test.go`, `internal/verify/verify_test.go`,
   `cmd/fanind/scope_post_test.go`. Mark: CHANGES (new).
 
-**CH-97**
+**CH-104**
 - Given: a renumber to a held number that breaks the strict rule. A, only the number differs: another slug, another
   directory or extension (`0027_x.up.sql` to `0028_x.down.sql`, `internal/store/migrations/0027_x.sql` to
   `cmd/fanind/migrations/0028_x/main_test.go`), another series or none. B, the old file is gone: it is still in the tree
@@ -846,8 +893,8 @@ These scenarios cover `chain.sh`, which runs a file of tasks in order.
   `internal/verify/verify_test.go`, `internal/sched/scope_shared_test.go`, `cmd/fanind/scope_post_test.go`.
   Mark: CHANGES (new).
 
-**CH-98**
-- Given: a renumber candidate as in CH-95 and a reservation or head-tree read that fails (a head commit that
+**CH-105**
+- Given: a renumber candidate as in CH-102 and a reservation or head-tree read that fails (a head commit that
   cannot be fetched counts), or changes git cannot list.
 - Then: `fanin/scope` and `fanin_verify` return an error, never a verdict; no status is posted. A diff with no
   candidate reads neither.
