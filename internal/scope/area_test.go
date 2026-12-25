@@ -12,16 +12,18 @@ import (
 	"github.com/polandy/fanin/internal/scope"
 )
 
+const outsideDoc = "docs/x.md"
+
 // see SCENARIOS SC-58
 func TestPostForAdvisory(t *testing.T) {
 	facts := scope.Facts{Allowed: []string{internalDir}, Advisory: true}
 	t.Run("SC-58_files_outside_are_green_counted_and_in_the_verdict", func(t *testing.T) {
-		f := &fakeForge{files: []string{internalDir + aGo, readme, "docs/x.md"}}
+		f := &fakeForge{files: []string{internalDir + aGo, readme, outsideDoc}}
 		v, err := scope.PostFor(t.Context(), f, repo, number, head, facts)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if d := cmp.Diff([]string{readme, "docs/x.md"}, v.Outside); d != "" || v.State != forge.StatusSuccess {
+		if d := cmp.Diff([]string{readme, outsideDoc}, v.Outside); d != "" || v.State != forge.StatusSuccess {
 			t.Errorf("verdict = %+v, want success (-want +got outside):\n%s", v, d)
 		}
 		if want := fmt.Sprintf(scope.DescriptionAdvised, 2); len(f.posted) != 1 || f.posted[0].Description != want {

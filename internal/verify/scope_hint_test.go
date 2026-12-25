@@ -13,16 +13,21 @@ import (
 	"github.com/polandy/fanin/pkg/faninmcp"
 )
 
+const (
+	hintDiff    = "internal/a/x.go\x00docs/y.md\x00"
+	badRevision = "fatal: bad revision"
+)
+
 // see SCENARIOS SC-57
 func TestVerifyScopeHint(t *testing.T) {
 	hinted := func(t *testing.T, r *testutil.RecordingRunner, runs *fakeRuns, steps ...config.VerifyStep) *Service {
 		t.Helper()
 		p := project(projAlpha, config.HostLocal, steps...)
-		p.Base, p.ScopeMode = "main", config.ScopeAdvise
+		p.Base, p.ScopeMode = baseMain, config.ScopeAdvise
 		return newService(t, r, clock.NewManual(time.Time{}), runs, p)
 	}
 	outside := func(r *testutil.RecordingRunner) {
-		r.Expect(scopeDiff, testutil.Reply{Stdout: "internal/a/x.go\x00docs/y.md\x00"})
+		r.Expect(scopeDiff, testutil.Reply{Stdout: hintDiff})
 		r.Expect(scopePatch("docs/y.md"), testutil.Reply{})
 	}
 	t.Run("SC-57_a_path_outside_passes_and_is_named_once", func(t *testing.T) {
@@ -56,7 +61,7 @@ func TestVerifyScopeHint(t *testing.T) {
 	})
 	t.Run("SC-57_an_unreadable_diff_is_an_error", func(t *testing.T) {
 		r := testutil.NewRecordingRunner(t)
-		r.Expect(scopeDiff, testutil.Reply{Stderr: "fatal: bad revision", ExitCode: 128})
+		r.Expect(scopeDiff, testutil.Reply{Stderr: badRevision, ExitCode: 128})
 		if got, err := hinted(t, r, scopedRuns("internal/a/"), lint).Run(t.Context(), "r1", testToken); err == nil {
 			t.Errorf("Run = %+v, want an error", got)
 		}

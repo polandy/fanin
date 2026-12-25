@@ -11,7 +11,7 @@ func TestScopeMode(t *testing.T) {
 	load := func(t *testing.T, mode string) Project {
 		t.Helper()
 		cfg, _ := mustLoad(t, with(map[string]string{fileAlpha: alphaYAML + mode}))
-		return mustProject(t, cfg, "alpha")
+		return mustProject(t, cfg, projAlpha)
 	}
 	t.Run("SC-57_scope_mode_defaults_to_enforce", func(t *testing.T) {
 		p := load(t, "")
@@ -20,7 +20,7 @@ func TestScopeMode(t *testing.T) {
 		}
 	})
 	t.Run("SC-57_scope_mode_advise_is_read_from_the_project", func(t *testing.T) {
-		if p := load(t, "scope_mode: advise\n"); !p.ScopeAdvises(model.Task{ID: "t1", Project: "alpha"}) {
+		if p := load(t, "scope_mode: advise\n"); !p.ScopeAdvises(model.Task{ID: "t1", Project: projAlpha}) {
 			t.Errorf("ScopeMode = %q, want the paths to be a hint", p.ScopeMode)
 		}
 	})
@@ -37,9 +37,9 @@ func TestScopeMode(t *testing.T) {
 	})
 	t.Run("SC-61_learn_and_webhook_tasks_keep_the_fence", func(t *testing.T) {
 		p := load(t, "scope_mode: advise\n")
-		for _, task := range []model.Task{{ID: "t1", Project: "alpha", Labels: []string{model.LabelLearn}},
-			{ID: "t1", Project: "alpha", Labels: []string{model.LabelWebhook}},
-			{ID: "alpha-issue-7", Project: "alpha"}, {ID: "alpha-alert-0a1b", Project: "alpha"}} {
+		for _, task := range []model.Task{{ID: "t1", Project: projAlpha, Labels: []string{model.LabelLearn}},
+			{ID: "t1", Project: projAlpha, Labels: []string{model.LabelWebhook}},
+			{ID: "alpha-issue-7", Project: projAlpha}, {ID: "alpha-alert-0a1b", Project: projAlpha}} {
 			if p.ScopeAdvises(task) {
 				t.Errorf("task %+v: the paths are a hint, want a fence", task)
 			}

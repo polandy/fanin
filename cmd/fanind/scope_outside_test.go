@@ -23,10 +23,12 @@ type listedFiles struct {
 
 func (l listedFiles) Files(context.Context, string, int) ([]string, error) { return l.files, l.err }
 
+const outsideFile = "README.md"
+
 // see SCENARIOS SC-62
 func TestReviewGetsTheFilesOutside(t *testing.T) {
 	const text = "add the widget"
-	files := listedFiles{files: []string{"internal/a.go", "README.md"}}
+	files := listedFiles{files: []string{"internal/new.go", outsideFile}}
 	outside := func(t *testing.T, mode config.ScopeMode, labels []string, l listedFiles) (review.OutsideScope, error) {
 		t.Helper()
 		f, cfg, _, err := forgeSeam(t, faninConfig(t), nil)
@@ -44,7 +46,7 @@ func TestReviewGetsTheFilesOutside(t *testing.T) {
 		}
 		return f.outsideScope(t.Context(), st, p, "t1", l, ghRepo, ghPRNumber)
 	}
-	want := review.OutsideScope{Files: []string{"README.md"}, Task: text}
+	want := review.OutsideScope{Files: []string{outsideFile}, Task: text}
 	for _, tc := range []struct {
 		name   string
 		mode   config.ScopeMode

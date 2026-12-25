@@ -13,7 +13,10 @@ import (
 	"github.com/polandy/fanin/internal/runtime/testutil"
 )
 
-const shot = ".shots/login.png"
+const (
+	shot   = ".shots/login.png"
+	source = "a.go"
+)
 
 // fakeFiles lists files as the PR's and reads those of base; fileErr fails every read.
 type fakeFiles struct {
@@ -49,14 +52,14 @@ func TestLeftovers(t *testing.T) {
 	for _, f := range []string{shot, "web/shots/a.png", ".screenshots/a.png", ".logs/run.log", ".idea/x.xml", "a/.DS_Store",
 		"Thumbs.db", "a.go~", ".a.go.swp", "a.go.orig", "a.go.rej"} {
 		t.Run("SC-63_"+f+"_is_named", func(t *testing.T) {
-			got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{"a.go", f}})
-			if err != nil || !strings.Contains(got, f) || strings.Contains(got, "a.go,") {
+			got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{source, f}})
+			if err != nil || !strings.Contains(got, f) || strings.Contains(got, source+",") {
 				t.Errorf("violations = %q, %v; want only %s", got, err, f)
 			}
 		})
 	}
 	t.Run("SC-63_a_file_the_base_tracks_and_a_source_file_are_none", func(t *testing.T) {
-		got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{shot, "a.go", "docs/screenshots/a.png", "shots.go"},
+		got, err := run(t, config.ScopeAdvise, fakeFiles{files: []string{shot, source, "docs/screenshots/a.png", "shots.go"},
 			base: map[string]bool{shot: true}})
 		if err != nil || got != "" {
 			t.Errorf("violations = %q, %v; want none", got, err)

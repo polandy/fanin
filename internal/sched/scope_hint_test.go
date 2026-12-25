@@ -157,10 +157,10 @@ func TestScopeHintStatus(t *testing.T) {
 	})
 	t.Run("SC-58_enforce_still_asks_about_a_guard_path", func(t *testing.T) {
 		cfg := guardConfig()
-		r, _ := hintRig(t, cfg, []string{"docs/note.md"})
+		r, _ := hintRig(t, cfg, []string{plainFiles[0]})
 		r.start()
 		r.report(r.startScoped("a1", widenBase), donePR)
-		r.checkRefused("a1", []string{"docs/note.md"}, scope.RefusedGuard)
+		r.checkRefused("a1", []string{plainFiles[0]}, scope.RefusedGuard)
 	})
 }
 
@@ -217,7 +217,7 @@ func TestScopeHintBlocked(t *testing.T) {
 // see SCENARIOS SC-60
 func TestScopeModeChange(t *testing.T) {
 	parallel(t)
-	guarded := []string{"docs/note.md"}
+	guarded := []string{plainFiles[0]}
 	advised := func() config.Config {
 		cfg := guardConfig()
 		cfg.Projects[0].ScopeMode = config.ScopeAdvise
@@ -371,12 +371,12 @@ func (h leftoverHygiene) Tidy(ctx context.Context, p config.Project, _ model.Tas
 func TestScopeHintFloor(t *testing.T) {
 	parallel(t)
 	t.Run("SC-63_a_screenshot_checked_in_by_accident_sends_the_worker_back", func(t *testing.T) {
-		r, _ := hintRig(t, hintConfig(), []string{"docs/note.md", shotFile})
+		r, _ := hintRig(t, hintConfig(), []string{plainFiles[0], shotFile})
 		r.hygiene = leftoverHygiene{r.f}
 		r.start()
 		run := r.startScoped("a1", widenBase)
 		text := r.redRound(run, 1)
-		if !strings.Contains(text, shotFile) || strings.Contains(text, "docs/note.md") {
+		if !strings.Contains(text, shotFile) || strings.Contains(text, plainFiles[0]) {
 			t.Errorf("nudge = %q, want only %s", text, shotFile)
 		}
 		r.noMerge()
